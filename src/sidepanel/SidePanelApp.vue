@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { defineResilientAsyncComponent } from "../core/resilient-async-component";
 import { onImeEnter } from "../core/ime-keyboard";
 import { todoistService } from "../services/todoist.service";
 import type { TodoistColumnItem, TodoistTaskItem } from "../todoist/task-list-store";
@@ -16,8 +17,21 @@ const emit = defineEmits<{ (e: "close"): void }>();
 // ============================================================================
 // 0. 全网标签页智能聚合中心 (取代就地汉化)
 // ============================================================================
-// 底部视图分段切换: "tabs" (打开的标签页，默认) 或 "todoist" (Todoist 挂载板块)
-const activeViewTab = ref<"tabs" | "todoist">("tabs");
+// 底部视图分段切换: "tabs" (打开的标签页，默认)、"todoist" (Todoist 挂载板块) 或 "ai" (侧边栏 AI 助手)
+const SIDEPANEL_TAB_SESSION_KEY = "lw_sidepanel_active_tab_v1";
+const activeViewTab = ref<"tabs" | "todoist" | "ai">("tabs");
+const aiTabMounted = ref(false);
+const SidePanelAiChat = defineResilientAsyncComponent(() => import("./SidePanelAiChat.vue"));
+
+function switchViewTab(tab: "tabs" | "todoist" | "ai") {
+  if (tab === "ai") aiTabMounted.value = true;
+  activeViewTab.value = tab;
+  if (typeof chrome !== "undefined" && chrome.storage?.session) {
+    void chrome.storage.session.set({
+      [SIDEPANEL_TAB_SESSION_KEY]: tab
+    }).catch(() => {});
+  }
+}
 const tabCenterOpen = ref(true);
 const tabLoading = ref(false);
 const flatTabs = ref<any[]>([]);
@@ -364,7 +378,6 @@ function showNotice(text: string, bad = false): void {
 const currentWebTab = ref<PopupTab | null>(null);
 const webIconVisible = ref(false);
 const manualOpen = ref(false);
-const localizerOpen = ref(false);
 const busy = ref(false);
 const manualUrl = ref("");
 const manualTitle = ref("");
@@ -496,6 +509,15 @@ const refreshPages = () => {
 onMounted(() => {
   syncTheme();
   void refreshActiveTabInfo();
+  if (typeof chrome !== "undefined" && chrome.storage?.session) {
+    void chrome.storage.session.get(SIDEPANEL_TAB_SESSION_KEY).then((stored: any) => {
+      const savedTab = stored?.[SIDEPANEL_TAB_SESSION_KEY];
+      if (savedTab === "ai" || savedTab === "todoist" || savedTab === "tabs") {
+        if (savedTab === "ai") aiTabMounted.value = true;
+        activeViewTab.value = savedTab;
+      }
+    }).catch(() => {});
+  }
 
   // 保证浏览器侧边栏滑出展开动画（~150ms）跑满 60fps：让出主线程，在首帧绘制完成后再装载重型标签页树与待办列表
   requestAnimationFrame(() => {
@@ -545,14 +567,49 @@ onUnmounted(() => {
         <span class="sp-nav-title-icon">⚡</span>
         <span class="sp-nav-title-text">{{ t('sidepanel.title') }}</span>
       </div>
-      <button
-        type="button"
-        class="sp-nav-icon-btn"
-        :title="props.inDrawer ? t('sidepanel.closeDrawerTip') : t('sidepanel.openDashboardTip')"
-        @click="openDashboard"
-      >
-        {{ props.inDrawer ? '✕' : '⌂' }}
-      </button>
+      <div class="sp-nav-actions">
+        <button
+          type="button"
+          class="sp-nav-icon-btn sp-nav-tab-btn"
+          :class="{ active: activeViewTab === 'tabs' }"
+          :title="t('sidepanel.tabOpen', { count: flatTabs.length })"
+          :aria-label="t('sidepanel.tabOpen', { count: flatTabs.length })"
+          @click="switchViewTab('tabs')"
+        >
+          <span>📑</span>
+          <span v-if="activeViewTab === 'tabs'" class="sp-nav-tab-label">网页</span>
+        </button>
+        <button
+          type="button"
+          class="sp-nav-icon-btn sp-nav-tab-btn"
+          :class="{ active: activeViewTab === 'todoist' }"
+          :title="t('sidepanel.todoistOpen')"
+          :aria-label="t('sidepanel.todoistOpen')"
+          @click="switchViewTab('todoist')"
+        >
+          <span>📋</span>
+          <span v-if="activeViewTab === 'todoist'" class="sp-nav-tab-label">清单</span>
+        </button>
+        <button
+          type="button"
+          class="sp-nav-icon-btn sp-nav-tab-btn"
+          :class="{ active: activeViewTab === 'ai' }"
+          title="AI 助手"
+          aria-label="AI 助手"
+          @click="switchViewTab('ai')"
+        >
+          <span>✨</span>
+          <span v-if="activeViewTab === 'ai'" class="sp-nav-tab-label">AI</span>
+        </button>
+        <button
+          type="button"
+          class="sp-nav-icon-btn"
+          :title="props.inDrawer ? t('sidepanel.closeDrawerTip') : t('sidepanel.openDashboardTip')"
+          @click="openDashboard"
+        >
+          {{ props.inDrawer ? '✕' : '⌂' }}
+        </button>
+      </div>
     </header>
 
     <!-- 核心视图：图片收集箱与网页工具合为一体 -->
@@ -637,28 +694,8 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <!-- 3. 下半区切换：打开的标签页 与 Todoist 待办 -->
+      <!-- 3. 下半区切换：打开的标签页、Todoist 待办 与 AI 助手 -->
       <div class="sp-tab-switcher-card">
-        <!-- 分段切换导航栏 -->
-        <div class="sp-segment-bar">
-          <button
-            type="button"
-            class="sp-segment-item"
-            :class="{ active: activeViewTab === 'tabs' }"
-            @click="activeViewTab = 'tabs'"
-          >
-            {{ t('sidepanel.tabOpen', { count: flatTabs.length }) }}
-          </button>
-          <button
-            type="button"
-            class="sp-segment-item"
-            :class="{ active: activeViewTab === 'todoist' }"
-            @click="activeViewTab = 'todoist'"
-          >
-            {{ t('sidepanel.todoistOpen') }}
-          </button>
-        </div>
-
         <!-- 视图 A：打开的标签页（默认激活） -->
         <div v-show="activeViewTab === 'tabs'" class="sp-switcher-view-content">
           <div class="sp-view-subheader">
@@ -817,6 +854,11 @@ onUnmounted(() => {
             {{ t('sidepanel.todoistEmpty') }}
           </div>
         </div>
+
+        <!-- 视图 C：侧边栏 AI 助手 -->
+        <div v-if="aiTabMounted" v-show="activeViewTab === 'ai'" class="sp-switcher-view-content sp-ai-view-wrap">
+          <SidePanelAiChat :active="activeViewTab === 'ai'" @notify="showNotice" />
+        </div>
       </div>
     </main>
 
@@ -857,13 +899,26 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   font-size: 13px;
   font-weight: 700;
   color: var(--heading);
 }
+.sp-nav-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sp-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
 .sp-nav-title-icon {
   font-size: 14px;
   color: #b45309;
+  flex-shrink: 0;
 }
 .sp-nav-icon-btn {
   width: 28px;
@@ -882,6 +937,21 @@ onUnmounted(() => {
 .sp-nav-icon-btn:hover {
   background: var(--surface-hover);
   color: var(--heading);
+}
+.sp-nav-icon-btn.active {
+  background: color-mix(in srgb, #0284c7 14%, var(--surface));
+  border-color: color-mix(in srgb, #0284c7 55%, var(--border));
+  color: #0284c7;
+}
+.sp-nav-tab-btn.active {
+  width: auto;
+  padding: 0 8px;
+  gap: 4px;
+}
+.sp-nav-tab-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 /* 视口滚动容器：确保侧边栏整体在内容超出时顺畅滚动 */
@@ -1609,35 +1679,6 @@ onUnmounted(() => {
   flex: 1 1 auto;
   min-height: 280px;
 }
-.sp-segment-bar {
-  display: flex;
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
-  padding: 3px;
-  gap: 4px;
-}
-.sp-segment-item {
-  flex: 1;
-  padding: 7px 6px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-  text-align: center;
-}
-.sp-segment-item:hover {
-  color: var(--heading);
-  background: var(--surface-hover);
-}
-.sp-segment-item.active {
-  background: var(--surface);
-  color: #b45309;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-}
 .sp-switcher-view-content {
   padding: 10px 10px 14px;
   display: flex;
@@ -1647,6 +1688,10 @@ onUnmounted(() => {
   flex: 1 1 auto;
   min-height: 0;
   overflow: visible;
+}
+.sp-ai-view-wrap {
+  padding: 8px 8px 26px;
+  overflow: hidden;
 }
 .sp-view-subheader {
   display: flex;

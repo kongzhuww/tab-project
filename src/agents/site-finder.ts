@@ -127,7 +127,7 @@ export function buildSiteFinderPrompt(
     emp.customSkillInstructions ? `补充要求：${emp.customSkillInstructions}` : '',
     '',
     `用户模糊记忆描述：${query}`,
-    `Jev/关键词初筛候选（共 ${list.length} 条，按初筛分排序；不传递敏感路径与查询参数）：`,
+    `多路关键词初筛候选（共 ${list.length} 条，按初筛分排序；不传递敏感路径与查询参数）：`,
     JSON.stringify(list),
     '',
     '请严格输出纯 JSON 对象（不要输出 markdown 代码块之外的闲聊）：',

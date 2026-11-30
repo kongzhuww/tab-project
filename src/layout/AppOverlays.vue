@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, onMounted, onUnmounted } from "vue";
+import { defineResilientAsyncComponent } from "../core/resilient-async-component";
 import { ensureViewStyles } from "../core/view-styles";
 import { pluginMarketController } from "../modules/market-store";
 import NotificationHost from "../notifications/NotificationHost.vue";
@@ -49,34 +50,34 @@ const mountLauncherDialogs = useRetainedMount(() => (
 
 const ProfileMenu = defineAsyncComponent(() => import("../profile/ProfileMenu.vue"));
 const BookmarkNoteMenu = defineAsyncComponent(() => import("../bookmarks/BookmarkNoteMenu.vue"));
-const BookmarkPanel = defineAsyncComponent(() => import("../bookmarks/BookmarkPanel.vue"));
+const BookmarkPanel = defineResilientAsyncComponent(() => import("../bookmarks/BookmarkPanel.vue"));
 const ClockSettingsMenu = defineAsyncComponent(() => import("../clock/ClockSettingsMenu.vue"));
 
-const TabManagerPanel = defineAsyncComponent(() => import("../profile/TabManagerPanel.vue"));
+const TabManagerPanel = defineResilientAsyncComponent(() => import("../profile/TabManagerPanel.vue"));
 const LauncherDialogs = defineAsyncComponent(() => import("../launcher/LauncherDialogs.vue"));
 const LauncherFolderDialog = defineAsyncComponent(() => import("../launcher/LauncherFolderDialog.vue"));
 const LauncherMenus = defineAsyncComponent(() => import("../launcher/LauncherMenus.vue"));
-const SettingsDialog = defineAsyncComponent(() => import("../settings/SettingsDialog.vue"));
+const SettingsDialog = defineResilientAsyncComponent(() => import("../settings/SettingsDialog.vue"));
 const BiliMiniPlayer = defineAsyncComponent(() => import("../bilibili/BiliMiniPlayer.vue"));
-const BiliTheaterDialog = defineAsyncComponent(() => import("../bilibili/BiliTheaterDialog.vue"));
+const BiliTheaterDialog = defineResilientAsyncComponent(() => import("../bilibili/BiliTheaterDialog.vue"));
 const BiliMessagePanel = defineAsyncComponent(() => import("../bilibili/BiliMessagePanel.vue"));
-const AiDialog = defineAsyncComponent(() => import("../ai/AiDialog.vue"));
-const AihotViewer = defineAsyncComponent(() => import("../viewers/AihotViewer.vue"));
+const AiDialog = defineResilientAsyncComponent(() => import("../ai/AiDialog.vue"));
+const AihotViewer = defineResilientAsyncComponent(() => import("../viewers/AihotViewer.vue"));
 const NavWheelOverlay = defineAsyncComponent(() => import("../nav-wheel/NavWheelOverlay.vue"));
-const GitHubRepoDetailDrawer = defineAsyncComponent(() => import("../github/GitHubRepoDetailDrawer.vue"));
-const InPageSideDrawer = defineAsyncComponent(() => import("../sidepanel/InPageSideDrawer.vue"));
+const GitHubRepoDetailDrawer = defineResilientAsyncComponent(() => import("../github/GitHubRepoDetailDrawer.vue"));
+const InPageSideDrawer = defineResilientAsyncComponent(() => import("../sidepanel/InPageSideDrawer.vue"));
 const BiliSubtitleModal = defineAsyncComponent(() => import("../bilibili/BiliSubtitleModal.vue"));
 const BiliVideoTaskModal = defineAsyncComponent(() => import("../bilibili/BiliVideoTaskModal.vue"));
 const GitHubTaskModal = defineAsyncComponent(() => import("../github/GitHubTaskModal.vue"));
 const WebSiteTaskModal = defineAsyncComponent(() => import("../launcher/WebSiteTaskModal.vue"));
 const WebSitePreviewModal = defineAsyncComponent(() => import("../launcher/WebSitePreviewModal.vue"));
-const FirecrawlModal = defineAsyncComponent(() => import("../firecrawl/FirecrawlModal.vue"));
+const FirecrawlModal = defineResilientAsyncComponent(() => import("../firecrawl/FirecrawlModal.vue"));
 const FloatingImageViewer = defineAsyncComponent(() => import("../viewers/FloatingImageViewer.vue"));
-const CommandPalette = defineAsyncComponent(() => import("../commands/CommandPalette.vue"));
+const CommandPalette = defineResilientAsyncComponent(() => import("../commands/CommandPalette.vue"));
 const AppPromptModal = defineAsyncComponent(() => import("../core/AppPromptModal.vue"));
 // Library mode does not automatically load split CSS. Load shop-only CSS text
 // on first open before rendering, and retain it for subsequent openings.
-const PluginMarketDialog = defineAsyncComponent(async () => {
+const PluginMarketDialog = defineResilientAsyncComponent(async () => {
   const [view, styles] = await Promise.all([
     import("../modules/PluginMarketDialog.vue"),
     import("../modules/plugin-market.css?inline")

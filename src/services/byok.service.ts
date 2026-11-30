@@ -457,60 +457,6 @@ export async function clearConfig(): Promise<void> {
   await area().set({ [CONFIG]: next });
 }
 
-const JEV_CONFIG_KEY = 'jevApiConfigV1';
-
-export interface JevConfig {
-  endpoint: string;
-  key: string;
-  configured: boolean;
-}
-
-export async function loadJevConfig(): Promise<JevConfig> {
-  const root = (await area().get(JEV_CONFIG_KEY))[JEV_CONFIG_KEY];
-  const rawEndpoint = typeof root?.endpoint === 'string' ? root.endpoint.trim() : '';
-  let endpoint = '';
-  if (rawEndpoint) {
-    try {
-      const parsed = new URL(rawEndpoint);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        endpoint = parsed.href;
-      }
-    } catch {}
-  }
-  const key = typeof root?.key === 'string' ? root.key : '';
-  return {
-    endpoint,
-    key,
-    configured: Boolean(endpoint),
-  };
-}
-
-export async function saveJevConfig(next: { endpoint: string; key?: string }): Promise<JevConfig> {
-  const raw = String(next.endpoint || '').trim();
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    throw new Error('请输入有效的 Jev 接口地址（http:// 或 https://）。');
-  }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error('Jev 接口仅支持 http:// 或 https:// 协议。');
-  }
-  const old = await loadJevConfig();
-  const key = typeof next.key === 'string' ? next.key.trim() : old.key;
-  await area().set({
-    [JEV_CONFIG_KEY]: {
-      endpoint: parsed.href,
-      key,
-    },
-  });
-  return loadJevConfig();
-}
-
-export async function clearJevConfig(): Promise<void> {
-  await area().remove(JEV_CONFIG_KEY);
-}
-
 export async function loadConversations(): Promise<LocalConversation[]> {
   const value = (await area().get(HISTORY))[HISTORY];
   return Array.isArray(value) ? value.filter(v => v && v.provider === 'deepseek' && typeof v.id === 'string' && Array.isArray(v.messages)) : [];
@@ -646,7 +592,8 @@ export async function streamOpenAiCompatible(
   signal: AbortSignal,
   onText: (text: string) => void,
   effort?: ReasoningEffort,
-  onReasoning?: (text: string) => void
+  onReasoning?: (text: string) => void,
+  onUsage?: (usage: { input?: number; output?: number; cacheRead?: number; reasoning?: number; totalTokens?: number }) => void
 ): Promise<void> {
   const baseUrl = normalizeBaseUrl(endpoint.baseUrl || 'https://api.deepseek.com');
   const label = (endpoint.label || '').trim() || '模型服务';
@@ -700,6 +647,15 @@ export async function streamOpenAiCompatible(
     for (const [text, callback] of [[delta?.content, onText], [reasoningText, onReasoning]] as const) {
       if (typeof text === 'string' && text) { length += text.length; if (length > 1000000) throw new Error('回复过长，已停止接收。'); callback?.(text); }
     }
+    if (chunk?.usage && typeof chunk.usage === 'object' && onUsage) {
+      const u = chunk.usage;
+      const input = Number(u.prompt_tokens ?? u.input_tokens ?? 0) || 0;
+      const output = Number(u.completion_tokens ?? u.output_tokens ?? 0) || 0;
+      const cacheRead = Number(u.prompt_tokens_details?.cached_tokens ?? u.cache_read_input_tokens ?? 0) || 0;
+      const reasoning = Number(u.completion_tokens_details?.reasoning_tokens ?? 0) || 0;
+      const totalTokens = Number(u.total_tokens ?? 0) || (input + output);
+      onUsage({ input: Math.max(0, input - cacheRead), output, cacheRead, reasoning, totalTokens });
+    }
   };
   try {
     while (!done) {
@@ -722,7 +678,8 @@ export async function streamDeepSeek(
   signal: AbortSignal,
   onText: (text: string) => void,
   effort?: ReasoningEffort,
-  onReasoning?: (text: string) => void
+  onReasoning?: (text: string) => void,
+  onUsage?: (usage: { input?: number; output?: number; cacheRead?: number; reasoning?: number; totalTokens?: number }) => void
 ): Promise<void> {
   return streamOpenAiCompatible(
     { baseUrl: 'https://api.deepseek.com', key, label: 'DeepSeek', requiresKey: true },

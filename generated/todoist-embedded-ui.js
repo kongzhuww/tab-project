@@ -1,8 +1,8 @@
-import { c as i } from "./chunks/vendor-vue-_upDT3S_.js";
-import { e } from "./chunks/_plugin-vue_export-helper-DtNgUcga.js";
-import { _ as t } from "./chunks/TodoistWorkspace.vue_vue_type_script_setup_true_lang-5AKb_CGV.js";
-import { t as a } from "./chunks/module-state-BGAOq8La.js";
-import { h as r } from "./chunks/calendar.service-l2hESSGs.js";
+import { c as i } from "./chunks/vendor-vue-DVLQ1yru.js";
+import { e } from "./chunks/_plugin-vue_export-helper-DKoq6ovA.js";
+import { _ as t } from "./chunks/TodoistWorkspace.vue_vue_type_script_setup_true_lang-BSzMaJtJ.js";
+import { t as a } from "./chunks/module-state-BLQnoWPq.js";
+import { h as r } from "./chunks/calendar.service-Bn4Brqnd.js";
 e();
 r.isCalendarOpen = !1;
 window.addEventListener("message", (o) => {

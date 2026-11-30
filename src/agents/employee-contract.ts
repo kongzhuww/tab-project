@@ -6,17 +6,16 @@ export const DIGITAL_EMPLOYEE_SITE_FINDER_SEEDED_KEY = 'digitalEmployeeSiteFinde
 export const EMPLOYEE_RUN_LOG_KEY = 'digitalEmployeeRunsV1';
 export const EMPLOYEE_LIVE_PEEK_KEY = 'digitalEmployeeLivePeekV1';
 export const EMPLOYEE_SHARE_FORMAT = 'tab-project-employee-v1';
-export const EMPLOYEE_WORKER_STAMP = 'organizer-approval-safe-v6';
+export const EMPLOYEE_WORKER_STAMP = 'organizer-no-jev-v7';
 
 export type EmployeeSourceKind = 'bili-toview' | 'bili-fav' | 'bili-history' | 'workspace-organizer' | 'site-finder';
 export type EmployeeAnalyzer = 'native-pi' | 'deepseek';
-export type EmployeeDecisionMode = 'llm-fast' | 'jev-http';
+export type EmployeeDecisionMode = 'llm-fast';
 export type EmployeeSkillId =
   | 'bili.source'
   | 'bili.info'
   | 'bili.comments'
   | 'bili.subtitle'
-  | 'jev.triage'
   | 'library.save'
   | 'notify.high_value'
   | 'bookmarks.read'
@@ -35,7 +34,6 @@ export const AVAILABLE_EMPLOYEE_SKILLS: readonly EmployeeSkillDescriptor[] = [
   { id: 'bili.info', name: '视频简介与分P工具', description: '允许员工自主调用工具查看完整简介、分区、播放点赞与分P列表' },
   { id: 'bili.comments', name: '评论区置顶/热评工具', description: '允许员工自主调用工具查看置顶课代表总结、热评口碑与勘误' },
   { id: 'bili.subtitle', name: '字幕分段按需读取工具', description: '允许员工自主按分 P 和页码按需抓取消化字幕全文' },
-  { id: 'jev.triage', name: '双层快筛路由', description: '先用 Jev / 轻模型做 Noul · Score · Choice 快速分拣' },
   { id: 'library.save', name: '沉淀至资料库', description: '将通过阈值的高价值拆解按分类写入「资料库 → 文章」' },
   { id: 'notify.high_value', name: '高价值静默通知', description: '生成深度笔记后向工作区通知中心追加提醒' },
   { id: 'bookmarks.read', name: '浏览器书签树读取', description: '只读读取 Chrome 书签栏与其他书签目录树用于分类盘点' },
@@ -67,6 +65,7 @@ export interface DigitalEmployee {
   };
   runtime: {
     analyzer: EmployeeAnalyzer;
+    model?: string;
     piModel?: string;
     piThinking?: PiThinkingLevel;
     decisionMode: EmployeeDecisionMode;
@@ -283,7 +282,7 @@ export interface EmployeeRunRecord {
   author: string;
   url: string;
   status: EmployeeRunStatus;
-  engine: 'jev' | 'deepseek' | 'pi' | 'heuristic' | 'none';
+  engine: 'deepseek' | 'pi' | 'heuristic' | 'none';
   worth: boolean;
   score: number;
   category: string;
@@ -334,7 +333,7 @@ export function createDefaultBiliEmployee(now = Date.now()): DigitalEmployee {
       reportTemplate:
         '## 一句话结论\n\n## 核心要点\n- ...\n\n## 评论区与补充勘误\n\n## 适合进一步行动的建议',
     },
-    skills: ['bili.source', 'bili.info', 'bili.comments', 'bili.subtitle', 'jev.triage', 'library.save', 'notify.high_value'],
+    skills: ['bili.source', 'bili.info', 'bili.comments', 'bili.subtitle', 'library.save', 'notify.high_value'],
     customSkillInstructions: '',
     decisionGate: {
       worthQuestion: '这个视频是否具有清晰的信息增量、方法论或工程实践价值（而非纯情绪吐槽/水时长/标题党）？',
@@ -412,7 +411,7 @@ export function createDefaultSiteFinderEmployee(now = Date.now()): DigitalEmploy
     id: 'emp-site-finder-default',
     name: '记忆找站专员',
     role: '模糊描述找站 · 未果智能推荐',
-    description: '根据你的零碎记忆描述，先用 Jev/本地召回漏斗从常用网站与书签中快速筛出候选，再由大模型精准推理匹配；若未找到，主动推荐可靠的外部网站入口。',
+    description: '根据你的零碎记忆描述，先用本地多路召回漏斗从常用网站与书签中快速筛出候选，再由大模型精准推理匹配；若未找到，主动推荐可靠的外部网站入口。',
     accentColor: '#8b5cf6',
     enabled: false,
     source: {
@@ -430,13 +429,13 @@ export function createDefaultSiteFinderEmployee(now = Date.now()): DigitalEmploy
       systemPrompt: [
         '你是主人的「记忆找站专员」。主人经常只记得一个网站的大致用途、外观特征、领域或零碎英文关键词，需要你帮他从已收藏的常用网站和浏览器书签里找回来。',
         '工作方式：',
-        '1. 系统会先通过 Jev / 关键词多路召回漏斗初筛出最相关的候选清单；请你结合语义、域名联想和所在文件夹分类，找出 1~5 个最可能的站内命中（matches），说明匹配依据。',
+        '1. 系统会先通过本地关键词多路召回漏斗初筛出最相关的候选清单；请你结合语义、域名联想和所在文件夹分类，找出 1~5 个最可能的站内命中（matches），说明匹配依据。',
         '2. 绝对不要编造站内原本不存在的 id 或链接。',
         '3. 如果站内候选都不太符合（foundInLibrary = false），或需要补充更顺手的替代工具，请在 recommendations 中推荐 2~4 个真实可靠的知名官方网站/工具入口（必须是明确可访问的 https 网址）。',
       ].join('\n'),
       reportTemplate: '输出严格 JSON，包含 summary、foundInLibrary、matches 与 recommendations。',
     },
-    skills: ['bookmarks.read', 'launcher.read', 'jev.triage', 'site.recall'],
+    skills: ['bookmarks.read', 'launcher.read', 'site.recall'],
     customSkillInstructions: '',
     decisionGate: {
       worthQuestion: '哪些本地网站或书签最符合主人的模糊记忆描述？若没有，推荐哪些外部入口？',
@@ -462,7 +461,6 @@ const VALID_SKILL_IDS = new Set<EmployeeSkillId>([
   'bili.info',
   'bili.comments',
   'bili.subtitle',
-  'jev.triage',
   'library.save',
   'notify.high_value',
   'bookmarks.read',
@@ -494,6 +492,13 @@ function cleanHttpUrl(value: unknown): string {
   }
 }
 
+export function resolveEmployeeModel(runtime?: DigitalEmployee['runtime'] | null): string {
+  if (!runtime) return '';
+  const explicit = cleanString(runtime.model, 120);
+  if (explicit) return explicit;
+  return runtime.analyzer === 'native-pi' ? cleanString(runtime.piModel, 120) : '';
+}
+
 export function normalizeEmployee(input: unknown, now = Date.now()): DigitalEmployee {
   if (!input || typeof input !== 'object') {
     throw new Error('员工配置格式无效。');
@@ -518,8 +523,10 @@ export function normalizeEmployee(input: unknown, now = Date.now()): DigitalEmpl
 
   const runtimeRaw = (raw.runtime && typeof raw.runtime === 'object' ? raw.runtime : {}) as Record<string, any>;
   const analyzer: EmployeeAnalyzer = runtimeRaw.analyzer === 'native-pi' ? 'native-pi' : 'deepseek';
-  const decisionMode: EmployeeDecisionMode = runtimeRaw.decisionMode === 'jev-http' ? 'jev-http' : 'llm-fast';
-  const jevEndpoint = cleanHttpUrl(runtimeRaw.jevEndpoint);
+  const rawPiModel = cleanString(runtimeRaw.piModel, 120);
+  const resolvedModel = cleanString(runtimeRaw.model, 120) || (analyzer === 'native-pi' ? rawPiModel : '');
+  const decisionMode: EmployeeDecisionMode = 'llm-fast';
+  const jevEndpoint = '';
 
   const promptRaw = (raw.prompt && typeof raw.prompt === 'object' ? raw.prompt : {}) as Record<string, any>;
   const systemPrompt = cleanString(promptRaw.systemPrompt, 4000, defaults.prompt.systemPrompt);
@@ -543,20 +550,12 @@ export function normalizeEmployee(input: unknown, now = Date.now()): DigitalEmpl
 
   const policyRaw = (raw.schedulePolicy && typeof raw.schedulePolicy === 'object' ? raw.schedulePolicy : {}) as Record<string, any>;
 
-  const feedbackRaw = Array.isArray(raw.ownerFeedback) ? raw.ownerFeedback : [];
-  const ownerFeedback: EmployeeFeedbackExample[] = feedbackRaw
-    .filter((f: any) => f && typeof f === 'object' && typeof f.title === 'string')
-    .slice(0, 16)
-    .map((f: any, idx: number) => ({
-      id: cleanString(f.id, 64) || `fb-${now}-${idx}`,
-      title: cleanString(f.title, 120),
-      verdict: f.verdict === 'skip' ? 'skip' : 'keep',
-      category: cleanString(f.category, 32) || finalCategories[0],
-      note: cleanString(f.note, 200),
-      createdAt: Number.isFinite(f.createdAt) ? f.createdAt : now,
-    }));
+  const ownerFeedback: EmployeeFeedbackExample[] = [];
 
   const id = cleanString(raw.id, 64) || `emp-${now}-${Math.random().toString(36).slice(2, 7)}`;
+
+  const rawLastError = cleanString(raw.lastError, 240);
+  const hadLegacyJevError = /\bjev\b/i.test(rawLastError);
 
   return {
     id,
@@ -578,7 +577,8 @@ export function normalizeEmployee(input: unknown, now = Date.now()): DigitalEmpl
     },
     runtime: {
       analyzer,
-      piModel: cleanString(runtimeRaw.piModel, 120),
+      model: resolvedModel,
+      piModel: analyzer === 'native-pi' ? resolvedModel : '',
       piThinking: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(runtimeRaw.piThinking)
         ? runtimeRaw.piThinking
         : 'medium',
@@ -608,15 +608,15 @@ export function normalizeEmployee(input: unknown, now = Date.now()): DigitalEmpl
     createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : now,
     updatedAt: now,
     lastRunAt: Number.isFinite(raw.lastRunAt) ? raw.lastRunAt : undefined,
-    lastError: cleanString(raw.lastError, 240) || undefined,
-    nextEligibleAt: Number.isFinite(raw.nextEligibleAt) ? raw.nextEligibleAt : undefined,
+    lastError: (hadLegacyJevError ? '' : rawLastError) || undefined,
+    nextEligibleAt: hadLegacyJevError ? undefined : (Number.isFinite(raw.nextEligibleAt) ? raw.nextEligibleAt : undefined),
   };
 }
 
 /** Export a sanitized blueprint for sharing: strips personal folder IDs, owner memory, and runtime state. */
 export function exportEmployeeBlueprint(
   employee: DigitalEmployee,
-  options: { includeFeedbackExamples?: boolean; now?: number } = {}
+  options: { now?: number } = {}
 ): EmployeeSharePackage {
   return {
     format: EMPLOYEE_SHARE_FORMAT,
@@ -641,6 +641,7 @@ export function exportEmployeeBlueprint(
       },
       runtime: {
         analyzer: employee.runtime.analyzer,
+        model: '',
         piModel: '',
         piThinking: employee.runtime.piThinking || 'medium',
         decisionMode: employee.runtime.decisionMode,
@@ -655,9 +656,6 @@ export function exportEmployeeBlueprint(
         skipCategories: [...employee.decisionGate.skipCategories],
       },
       schedulePolicy: { ...employee.schedulePolicy },
-      ...(options.includeFeedbackExamples && employee.ownerFeedback.length
-        ? { ownerFeedback: employee.ownerFeedback.slice(0, 6).map(item => ({ ...item })) }
-        : {}),
     },
   };
 }
@@ -692,17 +690,42 @@ export function parseEmployeeImport(rawText: string, now = Date.now()): DigitalE
   return normalized;
 }
 
+export function isRemovedVibeTutorEmployee(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const obj = raw as Record<string, any>;
+  const id = typeof obj.id === 'string' ? obj.id : '';
+  const sourceKind = typeof obj.source?.kind === 'string' ? obj.source.kind : '';
+  const name = typeof obj.name === 'string' ? obj.name : '';
+  const role = typeof obj.role === 'string' ? obj.role : '';
+  return (
+    sourceKind === 'vibe-tutor'
+    || id === 'emp-vibe-tutor'
+    || id.startsWith('emp-vibe-tutor-')
+    || id.startsWith('emp-vt-')
+    || (name === '图解学习导师' && role.includes('黑板图'))
+  );
+}
+
 export function safeEmployeesList(value: unknown): DigitalEmployee[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw new Error('数字员工配置格式异常，未覆盖原数据。');
-  return value.slice(0, 40).map(item => normalizeEmployee(item, Number((item as any)?.updatedAt) || Date.now()));
+  return value
+    .slice(0, 40)
+    .filter(item => !isRemovedVibeTutorEmployee(item))
+    .map(item => normalizeEmployee(item, Number((item as any)?.updatedAt) || Date.now()));
 }
 
 export function safeRunLogs(value: unknown): EmployeeRunRecord[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) return [];
   return value
-    .filter((item: any): item is EmployeeRunRecord => Boolean(item && typeof item.id === 'string' && typeof item.employeeId === 'string' && typeof item.bvid === 'string'))
+    .filter((item: any): item is EmployeeRunRecord => Boolean(
+      item
+      && typeof item.id === 'string'
+      && typeof item.employeeId === 'string'
+      && typeof item.bvid === 'string'
+      && item.kind !== 'vibe-tutor'
+    ))
     .slice(0, 120);
 }
 

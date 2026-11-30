@@ -152,7 +152,7 @@ onBeforeUnmount(() => {
           <span class="sf-badge">🔍</span>
           <div>
             <strong>{{ employeeName }}</strong>
-            <small>先用 Jev / 本地多路召回初筛，再由大模型推理找回收藏或推荐入口</small>
+            <small>先用本地多路关键词初筛，再由大模型推理找回收藏或推荐入口</small>
           </div>
         </div>
         <button type="button" class="sf-close" aria-label="关闭找站窗口" @click="emit('close')">✕</button>
@@ -197,7 +197,7 @@ onBeforeUnmount(() => {
           <div class="sf-summary-bar">
             <p>{{ activeResult.summary }}</p>
             <small>
-              扫描 {{ activeResult.searchedCount }} 项 · Jev/初筛 {{ activeResult.shortlistCount }} 条
+              扫描 {{ activeResult.searchedCount }} 项 · 初筛 {{ activeResult.shortlistCount }} 条
               <template v-if="activeEngine"> · {{ activeEngine === 'heuristic' ? '本地规则' : activeEngine }}</template>
             </small>
           </div>

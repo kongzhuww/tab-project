@@ -1,5 +1,5 @@
 import { ref, computed } from "vue";
-import { getActiveSearchEngine } from "../services/search.service";
+import { getActiveSearchEngine } from "./engines";
 
 export interface SearchSlotDef {
   id: string;

@@ -3,7 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { isImeComposing } from "../core/ime-keyboard";
 import { searchState, searchController, type SearchSuggestionItem } from "./store";
 import { searchService } from "../services/search.service";
-import { gitHubService, type GitHubSearchRule } from "../services/github.service";
+import { getGitHubSearchRule, cycleGitHubSearchRule, type GitHubSearchRule } from "../github/search-rule";
 import { launcherRuntime } from "../launcher/runtime";
 import { launcherService } from "../services/launcher.service";
 import { launcherGroupsController } from "../launchers/store";
@@ -21,7 +21,7 @@ const searchPlaceholder = computed(() => {
   return searchState.placeholder;
 });
 
-const currentGhRule = ref<GitHubSearchRule>(gitHubService.searchRule || "exact");
+const currentGhRule = ref<GitHubSearchRule>(getGitHubSearchRule());
 const webStatus = computed(() => !searchState.hasQuery ? t("search.status.history") :
   /^\/bm[\s:]/i.test(searchState.query.trim()) ? t("search.status.bookmarks") :
   /^\/sites[\s:]/i.test(searchState.query.trim()) ? t("search.status.sites") : t("search.status.all"));
@@ -39,7 +39,7 @@ const activeGhRuleMeta = computed(() => {
 function onCycleGhRule(e: MouseEvent) {
   e.preventDefault();
   e.stopPropagation();
-  const next = gitHubService.cycleSearchRule();
+  const next = cycleGitHubSearchRule();
   currentGhRule.value = next;
   searchController.update({
     placeholder: t("search.placeholder.gh", { rule: activeGhRuleMeta.value.name })

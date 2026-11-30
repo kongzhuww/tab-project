@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const configs = ["vite.ui.config.ts", "vite.sandbox.config.ts", "vite.localizer.config.ts"];
+const configs = ["vite.ui.config.ts", "vite.sandbox.config.ts"];
 const watchers = await Promise.all(configs.map((name) => build({
   configFile: resolve(root, name),
   build: { watch: {} }

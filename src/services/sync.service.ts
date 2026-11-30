@@ -10,11 +10,17 @@ import { computeConfigDiff, type ChangeSummary } from "./sync-diff";
 import { mergeSyncSettings } from "./sync-merger";
 import { ARTICLE_REVISION_KEY, PROMPT_REVISION_KEY, parseBackpackRevision } from '../backpack/revision-guard';
 import { employeeBackup, employeesForRestore } from './employee-sync';
-import { SENSITIVE_SYNC_KEYS } from "./sync-schema";
+import {
+  BACKUP_MODULES,
+  getKeysForBackupModules,
+  SENSITIVE_SYNC_KEYS,
+  type BackupModuleId
+} from "./sync-schema";
 import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 
 export { MAX_SAFE_SYNC_PAYLOAD_BYTES } from "./sync-payload";
 export type { SyncPayloadResult } from "./sync-payload";
+export type { BackupModuleId } from "./sync-schema";
 
 declare const chrome: any;
 
@@ -152,9 +158,29 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
 }
 
 /** All validation happens before the first write. Storage errors must propagate. */
-export async function restoreSyncBackup(data: unknown, options: { allowCredentials?: boolean; beforeCommit?: () => Promise<void> } = {}) {
-  const parsed = parseSyncBackup(data, SYNC_WHITELIST_KEYS, options);
-  const settings = { ...parsed.sanitized };
+export async function restoreSyncBackup(
+  data: unknown,
+  options: {
+    allowCredentials?: boolean;
+    merge?: boolean;
+    modules?: readonly BackupModuleId[];
+    beforeCommit?: () => Promise<void>;
+  } = {}
+) {
+  const allowedKeys = options.modules?.length
+    ? getKeysForBackupModules(options.modules)
+    : SYNC_WHITELIST_KEYS;
+  const parsed = parseSyncBackup(data, allowedKeys, options);
+  let settings = { ...parsed.sanitized };
+  if (options.merge) {
+    const localSettings = await readSyncSettings();
+    const merged = mergeSyncSettings(localSettings, settings);
+    settings = Object.fromEntries(
+      Object.keys(settings)
+        .filter((key) => Object.hasOwn(merged, key))
+        .map((key) => [key, merged[key]])
+    );
+  }
   const promptChanged = BACKPACK_SYNC_KEYS.slice(0, 2).some(key => Object.hasOwn(settings, key));
   const articleChanged = BACKPACK_SYNC_KEYS.slice(2).some(key => Object.hasOwn(settings, key));
   const revisionKeys = [promptChanged && PROMPT_REVISION_KEY, articleChanged && ARTICLE_REVISION_KEY].filter((key): key is string => Boolean(key));
@@ -269,32 +295,132 @@ export interface SyncBackupEnvelope {
   deviceName?: string;
   exportedAt: string;
   backupKind: string;
+  modules?: BackupModuleId[];
   credentialsIncluded: boolean;
   changeSummary?: ChangeSummary[];
   settings: Record<string, unknown>;
 }
 
+export interface BackupModulePreview {
+  id: BackupModuleId;
+  label: string;
+  description: string;
+  keyCount: number;
+  itemCount: number;
+  existingItemCount: number;
+  sensitive: boolean;
+}
+
+export interface SyncBackupPreview {
+  scope: "full" | "modules";
+  clientDevice: string;
+  deviceName?: string;
+  exportedAt?: string;
+  credentialsIncluded: boolean;
+  totalKeys: number;
+  byteLength: number;
+  modules: BackupModulePreview[];
+}
+
+function countModuleEntries(keys: readonly string[], source: Record<string, unknown>): number {
+  let total = 0;
+  for (const key of keys) {
+    if (!Object.hasOwn(source, key)) continue;
+    const val = source[key];
+    if (Array.isArray(val)) total += val.length;
+    else if (val && typeof val === "object") total += Object.keys(val).length || 1;
+    else total += 1;
+  }
+  return total;
+}
+
+export async function previewSyncBackup(data: unknown): Promise<SyncBackupPreview> {
+  let rawObj: Record<string, unknown> | null = null;
+  if (typeof data === "string") {
+    try {
+      const parsed = JSON.parse(data);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) rawObj = parsed as Record<string, unknown>;
+    } catch {}
+  } else if (data && typeof data === "object" && !Array.isArray(data)) {
+    rawObj = data as Record<string, unknown>;
+  }
+
+  const parsed = parseSyncBackup(data, SYNC_WHITELIST_KEYS, { allowCredentials: true });
+  const incoming = parsed.sanitized;
+  const localSettings = await readSyncSettings();
+
+  const modules: BackupModulePreview[] = [];
+  for (const mod of BACKUP_MODULES) {
+    const presentKeys = mod.keys.filter((k) => Object.hasOwn(incoming, k));
+    if (!presentKeys.length) continue;
+    modules.push({
+      id: mod.id,
+      label: mod.label,
+      description: mod.description,
+      keyCount: presentKeys.length,
+      itemCount: countModuleEntries(presentKeys, incoming),
+      existingItemCount: countModuleEntries(presentKeys, localSettings),
+      sensitive: mod.sensitive
+    });
+  }
+
+  const hasCredentials = [...SENSITIVE_SYNC_KEYS].some((k) => Object.hasOwn(incoming, k));
+  const isModular = rawObj?.backupKind === "modules" || Array.isArray(rawObj?.modules);
+
+  return {
+    scope: isModular ? "modules" : "full",
+    clientDevice: parsed.clientDevice,
+    deviceName: typeof rawObj?.deviceName === "string" ? rawObj.deviceName : undefined,
+    exportedAt: typeof rawObj?.exportedAt === "string" ? rawObj.exportedAt : undefined,
+    credentialsIncluded: rawObj?.credentialsIncluded === true || hasCredentials,
+    totalKeys: parsed.count,
+    byteLength: parsed.byteLength,
+    modules
+  };
+}
+
 export const LAST_SYNCED_SNAPSHOT_KEY = "lw_last_synced_snapshot_v1";
 
-export async function createSyncBackup(settings: Record<string, unknown>, device?: DeviceInfo): Promise<SyncBackupEnvelope> {
+export async function createSyncBackup(
+  settings: Record<string, unknown>,
+  device?: DeviceInfo,
+  options?: { modules?: readonly BackupModuleId[] }
+): Promise<SyncBackupEnvelope> {
   const dev = device || await getLocalDeviceInfo();
-  let prevSnapshot: Record<string, any> | null = null;
-  if (typeof localStorage !== "undefined") {
-    const raw = localStorage.getItem(LAST_SYNCED_SNAPSHOT_KEY);
-    if (raw) {
-      try { prevSnapshot = JSON.parse(raw); } catch {}
+  const targetModules = options?.modules?.length ? [...options.modules] : undefined;
+  const scopedSettings = targetModules
+    ? Object.fromEntries(
+        getKeysForBackupModules(targetModules)
+          .filter((key) => Object.hasOwn(settings, key))
+          .map((key) => [key, settings[key]])
+      )
+    : settings;
+
+  const sanitized = targetModules
+    ? selectSyncSettings(scopedSettings, getKeysForBackupModules(targetModules)).sanitized
+    : extractSyncPayload(scopedSettings).sanitized;
+
+  let changes: ChangeSummary[] = [];
+  if (!targetModules) {
+    let prevSnapshot: Record<string, any> | null = null;
+    if (typeof localStorage !== "undefined") {
+      const raw = localStorage.getItem(LAST_SYNCED_SNAPSHOT_KEY);
+      if (raw) {
+        try { prevSnapshot = JSON.parse(raw); } catch {}
+      }
+    }
+    // This comparison snapshot is not encrypted. Never duplicate credentials in it.
+    const snapshot = Object.fromEntries(Object.entries(sanitized).filter(([key]) => !SENSITIVE_SYNC_KEYS.has(key)));
+    const safePrevious = prevSnapshot && Object.fromEntries(Object.entries(prevSnapshot).filter(([key]) => !SENSITIVE_SYNC_KEYS.has(key)));
+    changes = computeConfigDiff(safePrevious, snapshot);
+    if (typeof localStorage !== "undefined") {
+      try { localStorage.setItem(LAST_SYNCED_SNAPSHOT_KEY, JSON.stringify(snapshot)); } catch {}
     }
   }
 
-  const sanitized = extractSyncPayload(settings).sanitized;
-  // This comparison snapshot is not encrypted. Never duplicate credentials in it.
-  const snapshot = Object.fromEntries(Object.entries(sanitized).filter(([key]) => !SENSITIVE_SYNC_KEYS.has(key)));
-  const safePrevious = prevSnapshot && Object.fromEntries(Object.entries(prevSnapshot).filter(([key]) => !SENSITIVE_SYNC_KEYS.has(key)));
-  const changes = computeConfigDiff(safePrevious, snapshot);
-
-  if (typeof localStorage !== "undefined") {
-    try { localStorage.setItem(LAST_SYNCED_SNAPSHOT_KEY, JSON.stringify(snapshot)); } catch {}
-  }
+  const credentialsIncluded = Boolean(
+    targetModules?.includes("credentials") && [...SENSITIVE_SYNC_KEYS].some((k) => Object.hasOwn(sanitized, k))
+  );
 
   return {
     formatVersion: SYNC_FORMAT_VERSION,
@@ -302,9 +428,10 @@ export async function createSyncBackup(settings: Record<string, unknown>, device
     deviceId: dev.deviceId,
     deviceName: dev.deviceName,
     exportedAt: new Date().toISOString(),
-    backupKind: "preferences",
-    credentialsIncluded: false,
-    changeSummary: changes,
+    backupKind: targetModules ? "modules" : "preferences",
+    ...(targetModules ? { modules: targetModules } : {}),
+    credentialsIncluded,
+    ...(!targetModules ? { changeSummary: changes } : {}),
     settings: sanitized
   };
 }

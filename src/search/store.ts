@@ -1,4 +1,5 @@
 import { reactive, readonly } from "vue";
+import { searchSlots } from "./search-slots.store";
 
 export type SearchMode = "web" | "bilibili" | "github" | "netease" | "qcc" | string;
 
@@ -138,41 +139,30 @@ export const searchController: SearchController = {
     }
   },
   setMode(mode) {
-    // 动态优先从 searchSlots 中提取元数据
-    import("./search-slots.store").then(({ searchSlots }) => {
-      const slot = searchSlots.value.find((s) => s.id === mode);
-      if (slot) {
-        searchState.mode = slot.id;
-        searchState.placeholder = slot.placeholder;
-        searchState.toggleTitle = `当前为 ${slot.name} 搜索，点击切换下一个模式`;
-        searchState.toggleAriaLabel = `切换搜索模式（当前：${slot.name}）`;
-        searchState.modeIconSrc = slot.iconType === "svg" ? slot.iconValue : "";
-        searchState.modeIconText = slot.iconType !== "svg" ? slot.iconValue : "";
-        searchState.modeColor = slot.themeColor || "#38bdf8";
-        searchState.modeName = slot.name;
-        searchState.updatedAt = Date.now();
-        return;
-      }
-      const meta = (SEARCH_MODE_METAS as any)[mode] || SEARCH_MODE_METAS.web;
-      searchState.mode = mode;
-      searchState.placeholder = meta.placeholder;
-      searchState.toggleTitle = meta.title;
-      searchState.toggleAriaLabel = meta.title;
-      searchState.modeIconSrc = meta.iconSrc;
-      searchState.modeIconText = meta.iconText;
-      searchState.modeColor = "#38bdf8";
-      searchState.modeName = mode;
+    // 从 searchSlots 中提取元数据
+    const slot = searchSlots.value.find((s) => s.id === mode);
+    if (slot) {
+      searchState.mode = slot.id;
+      searchState.placeholder = slot.placeholder;
+      searchState.toggleTitle = `当前为 ${slot.name} 搜索，点击切换下一个模式`;
+      searchState.toggleAriaLabel = `切换搜索模式（当前：${slot.name}）`;
+      searchState.modeIconSrc = slot.iconType === "svg" ? slot.iconValue : "";
+      searchState.modeIconText = slot.iconType !== "svg" ? slot.iconValue : "";
+      searchState.modeColor = slot.themeColor || "#38bdf8";
+      searchState.modeName = slot.name;
       searchState.updatedAt = Date.now();
-    }).catch(() => {
-      const meta = (SEARCH_MODE_METAS as any)[mode] || SEARCH_MODE_METAS.web;
-      searchState.mode = mode;
-      searchState.placeholder = meta.placeholder;
-      searchState.toggleTitle = meta.title;
-      searchState.toggleAriaLabel = meta.title;
-      searchState.modeIconSrc = meta.iconSrc;
-      searchState.modeIconText = meta.iconText;
-      searchState.updatedAt = Date.now();
-    });
+      return;
+    }
+    const meta = (SEARCH_MODE_METAS as any)[mode] || SEARCH_MODE_METAS.web;
+    searchState.mode = mode;
+    searchState.placeholder = meta.placeholder;
+    searchState.toggleTitle = meta.title;
+    searchState.toggleAriaLabel = meta.title;
+    searchState.modeIconSrc = meta.iconSrc;
+    searchState.modeIconText = meta.iconText;
+    searchState.modeColor = "#38bdf8";
+    searchState.modeName = mode;
+    searchState.updatedAt = Date.now();
   },
   setQuery(query) {
     searchState.query = query;

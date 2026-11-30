@@ -43,6 +43,7 @@ export interface GlobalSettingsConfig {
   searchEngine?: string;
   singleNewTab: boolean;
   enableQuickSearch: boolean;
+  autoOpenSideDrawerOnAiNav?: boolean;
   showHomeMusicVisualizer: boolean;
   dockPosition?: "bottom" | "left" | "right" | "top";
   customAvatarUrl?: string;
@@ -61,13 +62,13 @@ export const GLOBAL_SETTINGS_KEYS: (keyof GlobalSettingsConfig)[] = [
   "displaySize", "city", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "defaultSitesView", "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
   "showStartupAnimation", "startupAnimationStyle", "searchEngine", "singleNewTab", "enableQuickSearch",
-  "showHomeMusicVisualizer", "dockPosition"
+  "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockPosition"
 ];
 
 export const SETTINGS_TOGGLE_KEYS: (keyof GlobalSettingsConfig)[] = [
   "showStartupAnimation", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
   "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
-  "showBookmarkFoldersTop", "singleNewTab", "enableQuickSearch", "showHomeMusicVisualizer"
+  "showBookmarkFoldersTop", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer"
 ];
 
 export const SHORTCUT_STORAGE_KEY = "customShortcuts";

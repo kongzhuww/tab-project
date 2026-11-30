@@ -187,7 +187,7 @@ jobs:
             --title "tab-project ${TAG}"
   edge-store:
     needs: [build, publish]
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && github.event.head_commit != null && !contains(github.event.head_commit.message, '[skip store]')
     uses: ./.github/workflows/edge-store.yml
     with:
       tag: v${{ needs.build.outputs.version }}
@@ -196,7 +196,7 @@ jobs:
       EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
   chrome-store:
     needs: [build, publish]
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && github.event.head_commit != null && !contains(github.event.head_commit.message, '[skip store]')
     uses: ./.github/workflows/chrome-store.yml
     with:
       tag: v${{ needs.build.outputs.version }}

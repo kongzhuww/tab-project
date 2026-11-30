@@ -2,7 +2,48 @@ import { readGitHubJson, createGitHubReadHeaders, loadGitHubReadHeaders, GitHubR
 import { readAiReadme } from './ai-request';
 import { fetchGitHubTrendingViaNative } from '../services/native-bridge.service';
 
-export type TrendingSincePeriod = 'daily' | 'weekly' | 'monthly';
+export type TrendingSincePeriod = 'daily' | 'weekly' | 'monthly' | 'dedup' | 'rising';
+
+const SEEN_REPOS_STORAGE_KEY = 'ghTrendingSeenReposV1';
+const SEEN_TTL_MS = 7 * 86_400_000;
+
+declare const chrome: any;
+
+export function normalizeTrendingPeriod(value: unknown, fallback: TrendingSincePeriod = 'dedup'): TrendingSincePeriod {
+  if (value === 'dedup' || value === 'rising' || value === 'daily' || value === 'weekly' || value === 'monthly') {
+    return value;
+  }
+  return fallback;
+}
+
+async function readSeenTrendingRepos(now = Date.now()): Promise<Record<string, number>> {
+  if (typeof chrome === 'undefined' || !chrome.storage?.local) return {};
+  try {
+    const res = await chrome.storage.local.get(SEEN_REPOS_STORAGE_KEY);
+    const raw = res?.[SEEN_REPOS_STORAGE_KEY];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const pruned: Record<string, number> = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (typeof v === 'number' && Number.isFinite(v) && now - v < SEEN_TTL_MS) {
+        pruned[k] = v;
+      }
+    }
+    return pruned;
+  } catch {
+    return {};
+  }
+}
+
+export async function recordSeenTrendingRepos(fullNames: readonly string[], now = Date.now()): Promise<void> {
+  if (!fullNames.length || typeof chrome === 'undefined' || !chrome.storage?.local) return;
+  try {
+    const existing = await readSeenTrendingRepos(now);
+    for (const name of fullNames) {
+      if (name) existing[name] = now;
+    }
+    await chrome.storage.local.set({ [SEEN_REPOS_STORAGE_KEY]: existing });
+  } catch {}
+}
 
 export interface GitHubTrendingRepoEntry {
   rank: number;
@@ -145,41 +186,59 @@ async function boundedFetchText(url: string, init: RequestInit, maxBytes: number
   }
 }
 
-/** Fetch today's (or weekly/monthly) GitHub Trending Top N repositories, with API Search fallback. */
+/** Fetch today's (or dedup / rising / weekly / monthly) GitHub Trending Top N repositories, with API Search fallback. */
 export async function fetchGitHubTrendingTopRepos(options: {
   topN?: number;
   since?: TrendingSincePeriod;
   signal?: AbortSignal;
 } = {}): Promise<{ repos: GitHubTrendingRepoEntry[]; sourceLabel: string }> {
   const topN = clampTrendingTopN(options.topN, 10);
-  const since: TrendingSincePeriod = options.since === 'weekly' || options.since === 'monthly' ? options.since : 'daily';
+  const since = normalizeTrendingPeriod(options.since, 'daily');
+  const htmlSince: 'daily' | 'weekly' | 'monthly' = since === 'weekly' || since === 'monthly' ? since : 'daily';
+  const fetchLimit = since === 'dedup' ? 25 : topN;
 
   let trendingErr = '';
-  try {
-    const html = await boundedFetchText(
-      `https://github.com/trending?since=${since}`,
-      { headers: { Accept: 'text/html,application/xhtml+xml' } },
-      2 * 1024 * 1024,
-      15_000,
-      options.signal
-    );
-    const parsed = parseGitHubTrendingHtml(html, topN);
-    if (parsed.length > 0) {
-      const labelMap: Record<TrendingSincePeriod, string> = {
-        daily: 'GitHub 今日官方 Trending 榜',
-        weekly: 'GitHub 本周官方 Trending 榜',
-        monthly: 'GitHub 本月官方 Trending 榜',
-      };
-      return { repos: parsed, sourceLabel: labelMap[since] };
+  if (since !== 'rising') {
+    try {
+      const html = await boundedFetchText(
+        `https://github.com/trending?since=${htmlSince}`,
+        { headers: { Accept: 'text/html,application/xhtml+xml' } },
+        2 * 1024 * 1024,
+        15_000,
+        options.signal
+      );
+      const parsed = parseGitHubTrendingHtml(html, fetchLimit);
+      if (parsed.length > 0) {
+        if (since === 'dedup') {
+          const seen = await readSeenTrendingRepos();
+          const unseen = parsed.filter(r => !seen[r.fullName]);
+          const picked = (unseen.length > 0 ? unseen : parsed).slice(0, topN).map((r, i) => ({
+            ...r,
+            rank: i + 1,
+          }));
+          return {
+            repos: picked,
+            sourceLabel: unseen.length > 0
+              ? 'GitHub 增量去重榜（过滤近 7 天已推送）'
+              : 'GitHub 增量去重榜（暂无新上榜，展示今日最新）',
+          };
+        }
+        const labelMap: Record<'daily' | 'weekly' | 'monthly', string> = {
+          daily: 'GitHub 今日官方 Trending 榜',
+          weekly: 'GitHub 本周官方 Trending 榜',
+          monthly: 'GitHub 本月官方 Trending 榜',
+        };
+        return { repos: parsed.slice(0, topN), sourceLabel: labelMap[htmlSince] };
+      }
+      trendingErr = 'Trending HTML 未解析到仓库条目';
+    } catch (err) {
+      options.signal?.throwIfAborted();
+      trendingErr = err instanceof Error ? err.message : String(err);
     }
-    trendingErr = 'Trending HTML 未解析到仓库条目';
-  } catch (err) {
-    options.signal?.throwIfAborted();
-    trendingErr = err instanceof Error ? err.message : String(err);
   }
 
-  // Fallback to GitHub Search API when trending HTML is unreachable
-  const days = since === 'weekly' ? 7 : since === 'monthly' ? 30 : 2;
+  // Rising stars mode or Fallback to GitHub Search API when trending HTML is unreachable
+  const days = since === 'rising' ? 3 : htmlSince === 'weekly' ? 7 : htmlSince === 'monthly' ? 30 : 2;
   const date = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
   let headers: Record<string, string>;
   try {
@@ -211,12 +270,20 @@ export async function fetchGitHubTrendingTopRepos(options: {
       });
     }
     if (repos.length) {
-      return { repos, sourceLabel: `GitHub Search 新星热榜（${date} 起）` };
+      return {
+        repos,
+        sourceLabel: since === 'rising'
+          ? `GitHub 新星榜（${date} 起近 3 天新建）`
+          : `GitHub Search 新星热榜（${date} 起）`,
+      };
     }
     throw new Error('Search API 返回空仓库列表');
   } catch (apiErr) {
     options.signal?.throwIfAborted();
     const apiMsg = apiErr instanceof GitHubReadError ? apiErr.message : (apiErr instanceof Error ? apiErr.message : String(apiErr));
+    if (since === 'rising') {
+      throw new Error(`新星榜获取失败（${apiMsg}）`);
+    }
     throw new Error(`Trending 网页不可用（${trendingErr}），且 Search API 兜底失败（${apiMsg}）`);
   }
 }
@@ -333,21 +400,34 @@ export async function collectGitHubTrendingInspected(options: {
   signal?: AbortSignal;
 } = {}): Promise<{ repos: GitHubTrendingInspectedRepo[]; sourceLabel: string }> {
   const topN = clampTrendingTopN(options.topN, 10);
-  const since: TrendingSincePeriod = options.since === 'weekly' || options.since === 'monthly' ? options.since : 'daily';
+  const since = normalizeTrendingPeriod(options.since, 'daily');
+  const nativeSince: 'daily' | 'weekly' | 'monthly' = since === 'weekly' || since === 'monthly' ? since : 'daily';
 
   try {
     const fetched = await fetchGitHubTrendingTopRepos({ topN, since, signal: options.signal });
     const inspected = await inspectGitHubTrendingRepos(fetched.repos, { signal: options.signal });
+    if (since === 'dedup') {
+      await recordSeenTrendingRepos(inspected.map(r => r.fullName));
+    }
     return { repos: inspected, sourceLabel: fetched.sourceLabel };
   } catch (browserErr) {
     options.signal?.throwIfAborted();
+    if (since === 'rising') throw browserErr;
     try {
-      const nativeRes = await fetchGitHubTrendingViaNative({ topN, since });
+      const nativeRes = await fetchGitHubTrendingViaNative({ topN: since === 'dedup' ? 25 : topN, since: nativeSince });
       if (nativeRes.repos.length > 0) {
-        return {
-          sourceLabel: nativeRes.sourceLabel,
-          repos: nativeRes.repos as GitHubTrendingInspectedRepo[],
-        };
+        let repos = nativeRes.repos as GitHubTrendingInspectedRepo[];
+        let sourceLabel = nativeRes.sourceLabel;
+        if (since === 'dedup') {
+          const seen = await readSeenTrendingRepos();
+          const unseen = repos.filter(r => !seen[r.fullName]);
+          repos = (unseen.length > 0 ? unseen : repos).slice(0, topN).map((r, i) => ({ ...r, rank: i + 1 }));
+          sourceLabel = unseen.length > 0
+            ? 'GitHub 增量去重榜（过滤近 7 天已推送）'
+            : 'GitHub 增量去重榜（暂无新上榜，展示今日最新）';
+          await recordSeenTrendingRepos(repos.map(r => r.fullName));
+        }
+        return { sourceLabel, repos };
       }
     } catch (nativeErr) {
       const bMsg = browserErr instanceof Error ? browserErr.message : String(browserErr);
@@ -406,6 +486,8 @@ export function buildGitHubTrendingFallbackDigest(
     daily: '今日榜单',
     weekly: '本周榜单',
     monthly: '本月榜单',
+    dedup: '增量去重榜',
+    rising: '新星榜',
   };
 
   const rows = repos

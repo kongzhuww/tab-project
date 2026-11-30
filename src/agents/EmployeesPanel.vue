@@ -6,12 +6,11 @@ import {
   EMPLOYEE_RUN_LOG_KEY,
   EMPLOYEE_WORKER_STAMP,
   createDefaultBiliEmployee,
-  createDefaultOrganizerEmployee,
-  createDefaultSiteFinderEmployee,
   exportEmployeeBlueprint,
   localDayKey,
   normalizeEmployee,
   parseEmployeeImport,
+  resolveEmployeeModel,
   type DigitalEmployee,
   type EmployeePeekSnapshot,
   type EmployeeRunRecord,
@@ -19,6 +18,8 @@ import {
 } from './employee-contract';
 import { callEmployeeBackend, type EmployeeSnapshotResult } from './employee-client';
 import { bilibiliService } from '../services/bilibili.service';
+import { fetchOpenAiCompatibleModels, findOpenAiCompatPreset, loadConfig, type ByokConfig } from '../services/byok.service';
+import { listPiModels, loadNativeBridgeConfig, pingNativeHost, type PiModelInfo } from '../services/native-bridge.service';
 import LivePeekModal from './LivePeekModal.vue';
 import OrganizerPeekModal from './OrganizerPeekModal.vue';
 import SiteFinderModal from './SiteFinderModal.vue';
@@ -53,6 +54,14 @@ const skipCategoriesInput = ref('');
 // Bilibili folders for bili-fav selector
 const biliFolders = ref<Array<{ id: string; title: string; count: number }>>([]);
 const foldersLoading = ref(false);
+
+// Available models for both API and Pi engines
+const byokConfig = ref<ByokConfig | null>(null);
+const apiModels = ref<string[]>([]);
+const piModels = ref<PiModelInfo[]>([]);
+const defaultPiModel = ref('');
+const modelsLoading = ref(false);
+const customModelMode = ref(false);
 
 const peekModal = ref<{
   open: boolean;
@@ -189,27 +198,130 @@ async function loadBiliFolders() {
   }
 }
 
+async function refreshAvailableModels(fetchRemote = false) {
+  if (modelsLoading.value) return;
+  modelsLoading.value = true;
+  try {
+    const [cfg, nCfg, ping] = await Promise.all([
+      loadConfig().catch(() => null),
+      loadNativeBridgeConfig().catch(() => null),
+      pingNativeHost().catch(() => null),
+    ]);
+    byokConfig.value = cfg;
+    defaultPiModel.value = nCfg?.piModel || '';
+
+    const seedSet = new Set<string>();
+    if (cfg?.model) seedSet.add(cfg.model);
+    if (Array.isArray(cfg?.models)) {
+      for (const m of cfg.models) if (m) seedSet.add(m);
+    }
+    if (cfg?.presetId) {
+      const preset = findOpenAiCompatPreset(cfg.presetId);
+      if (preset.defaultModel) seedSet.add(preset.defaultModel);
+    }
+    if (cfg?.configured && (fetchRemote || seedSet.size <= 1)) {
+      try {
+        const fetched = await fetchOpenAiCompatibleModels(cfg);
+        for (const m of fetched) if (m) seedSet.add(m);
+      } catch {}
+    }
+    apiModels.value = Array.from(seedSet);
+
+    const hasPi = Boolean(ping?.piAvailable || ping?.agents?.some(a => a.id === 'pi' && a.installed));
+    if (ping?.ok && hasPi) {
+      piModels.value = await listPiModels().catch(() => []);
+    } else {
+      piModels.value = [];
+    }
+  } finally {
+    modelsLoading.value = false;
+  }
+}
+
+const apiProviderLabel = computed(() => byokConfig.value?.label || 'API 模型服务');
+
+const currentEngineModelOptions = computed<Array<{ value: string; label: string }>>(() => {
+  if (!draft.value) return [];
+  if (draft.value.runtime.analyzer === 'native-pi') {
+    const out: Array<{ value: string; label: string }> = [];
+    const seen = new Set<string>();
+    for (const m of piModels.value) {
+      const id = m.provider && !m.id.includes('/') ? `${m.provider}/${m.id}` : m.id;
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const shortName = m.model || (id.includes('/') ? id.split('/').slice(1).join('/') : id);
+      out.push({ value: id, label: m.provider ? `${m.provider} · ${shortName}` : shortName });
+    }
+    return out;
+  }
+  return apiModels.value.map(id => ({ value: id, label: id }));
+});
+
+const defaultModelHint = computed(() => {
+  if (!draft.value) return '全局默认';
+  if (draft.value.runtime.analyzer === 'native-pi') {
+    return defaultPiModel.value || '本机 Pi 默认';
+  }
+  return byokConfig.value?.model || '全局 API 默认';
+});
+
+const currentDraftModel = computed(() => {
+  if (!draft.value) return '';
+  return resolveEmployeeModel(draft.value.runtime);
+});
+
+const showCustomModelInput = computed(() =>
+  customModelMode.value
+  || (Boolean(currentDraftModel.value) && !currentEngineModelOptions.value.some(opt => opt.value === currentDraftModel.value))
+);
+
+const modelSelectValue = computed(() => (showCustomModelInput.value ? '__custom__' : currentDraftModel.value));
+
+function setDraftModel(modelId: string) {
+  if (!draft.value) return;
+  draft.value.runtime.model = modelId;
+  draft.value.runtime.piModel = draft.value.runtime.analyzer === 'native-pi' ? modelId : '';
+}
+
+function onAnalyzerChange() {
+  customModelMode.value = false;
+  setDraftModel('');
+}
+
+function onModelSelectChange(event: Event) {
+  const value = (event.target as HTMLSelectElement).value;
+  if (value === '__custom__') {
+    customModelMode.value = true;
+    return;
+  }
+  customModelMode.value = false;
+  setDraftModel(value);
+}
+
+function onCustomModelInput(event: Event) {
+  setDraftModel((event.target as HTMLInputElement).value);
+}
+
+function formatEmployeeEngineChip(emp: DigitalEmployee): string {
+  const model = resolveEmployeeModel(emp.runtime);
+  const shortModel = model ? (model.includes('/') ? model.split('/').slice(1).join('/') : model) : '';
+  const base = emp.runtime.analyzer === 'native-pi'
+    ? '本机 Pi'
+    : (byokConfig.value?.label || 'API 模型');
+  return shortModel ? `${base} · ${shortModel}` : base;
+}
+
 function openEmployeeDrawer(emp: DigitalEmployee, tab: 'runtime' | 'skills' | 'prompts' | 'logs' = 'runtime') {
-  draft.value = JSON.parse(JSON.stringify(emp)) as DigitalEmployee;
+  const cloned = JSON.parse(JSON.stringify(emp)) as DigitalEmployee;
+  cloned.runtime.model = resolveEmployeeModel(cloned.runtime);
+  draft.value = cloned;
+  customModelMode.value = false;
   categoriesInput.value = emp.decisionGate.categories.join(', ');
   skipCategoriesInput.value = emp.decisionGate.skipCategories.join(', ');
   drawerTab.value = tab;
   drawerOpen.value = true;
   if (!biliFolders.value.length) void loadBiliFolders();
-}
-
-function createNewOrganizerEmployee() {
-  const fresh = createDefaultOrganizerEmployee();
-  fresh.id = `emp-org-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  fresh.name = `桌面书签整理员 #${employees.value.filter(e => e.source.kind === 'workspace-organizer').length + 1}`;
-  openEmployeeDrawer(fresh, 'runtime');
-}
-
-function createNewSiteFinderEmployee() {
-  const fresh = createDefaultSiteFinderEmployee();
-  fresh.id = `emp-sf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  fresh.name = `记忆找站专员 #${employees.value.filter(e => e.source.kind === 'site-finder').length + 1}`;
-  openEmployeeDrawer(fresh, 'runtime');
+  if (!apiModels.value.length && !piModels.value.length) void refreshAvailableModels(false);
 }
 
 function createNewEmployee() {
@@ -388,33 +500,6 @@ function onImportFile(event: Event) {
   reader.readAsText(file);
 }
 
-async function submitFeedback(run: EmployeeRunRecord, verdict: 'keep' | 'skip') {
-  if (!draft.value) return;
-  try {
-    const updated = await callEmployeeBackend<DigitalEmployee>(
-      typeof chrome === 'undefined' ? null : chrome.runtime,
-      'feedback',
-      {
-        employeeId: draft.value.id,
-        title: run.title,
-        verdict,
-        category: run.category,
-        note: verdict === 'keep' ? '主人标记为有价值' : '主人标记为低价值跳过',
-      }
-    );
-    draft.value = JSON.parse(JSON.stringify(updated));
-    notice.value = verdict === 'keep' ? '已记住：类似内容优先精读。' : '已记住：类似内容以后直接跳过。';
-    await refresh();
-  } catch (err) {
-    errorText.value = err instanceof Error ? err.message : '记录反馈失败。';
-  }
-}
-
-function removeFeedbackItem(id: string) {
-  if (!draft.value) return;
-  draft.value.ownerFeedback = draft.value.ownerFeedback.filter(f => f.id !== id);
-}
-
 async function clearRunLogs(employeeId: string) {
   try {
     await callEmployeeBackend(typeof chrome === 'undefined' ? null : chrome.runtime, 'clear-history', { id: employeeId });
@@ -470,6 +555,7 @@ watch(
 
 onMounted(() => {
   void refresh();
+  void refreshAvailableModels(false);
   if (typeof chrome !== 'undefined' && chrome.storage?.onChanged?.addListener) {
     chrome.storage.onChanged.addListener(onStorageChanged);
   }
@@ -488,6 +574,23 @@ onBeforeUnmount(() => {
       <div class="emp-title-group">
         <h2>数字员工</h2>
         <span class="emp-stats-pill">巡检中 {{ enabledCount }} / {{ employees.length }} · 今日处理 {{ todayTotalCount }} 条</span>
+        <div
+          v-if="errorText || notice"
+          class="emp-head-toast"
+          :class="errorText ? 'error' : 'notice'"
+          :role="errorText ? 'alert' : 'status'"
+          :title="errorText || notice"
+        >
+          <span class="emp-head-toast-text">{{ errorText || notice }}</span>
+          <button
+            type="button"
+            class="emp-head-toast-close"
+            aria-label="关闭提醒"
+            @click="errorText = ''; notice = ''"
+          >
+            ×
+          </button>
+        </div>
       </div>
       <div class="emp-head-actions">
         <button type="button" class="emp-pill-btn subtle" @click="triggerImport">
@@ -495,12 +598,6 @@ onBeforeUnmount(() => {
           <span>导入员工</span>
         </button>
         <input ref="importFileInput" type="file" accept=".json" style="display:none" @change="onImportFile" />
-        <button type="button" class="emp-pill-btn subtle" @click="createNewOrganizerEmployee">
-          <span>+ 桌面书签专员</span>
-        </button>
-        <button type="button" class="emp-pill-btn subtle" @click="createNewSiteFinderEmployee">
-          <span>+ 记忆找站专员</span>
-        </button>
         <button type="button" class="emp-pill-btn primary" @click="createNewEmployee">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
           <span>新建员工</span>
@@ -514,8 +611,6 @@ onBeforeUnmount(() => {
           <span>检测到扩展后台服务脚本尚未更新（仅刷新了页面），实况窥屏与自动重试需重启后台服务后生效。</span>
           <button type="button" class="emp-mini-btn" @click="reloadExtensionWorker">🔄 立即热重载扩展</button>
         </div>
-        <p v-if="errorText" class="emp-banner error" role="alert">{{ errorText }}</p>
-        <p v-if="notice" class="emp-banner notice" role="status">{{ notice }}</p>
 
         <div v-if="loading && !employees.length" class="emp-empty">正在加载数字员工…</div>
 
@@ -557,8 +652,7 @@ onBeforeUnmount(() => {
 
             <div class="emp-card-chips">
               <span class="emp-chip sky">{{ sourceLabel(emp) }}</span>
-              <span class="emp-chip indigo">{{ emp.runtime.decisionMode === 'jev-http' ? 'Jev 端点' : '快筛漏斗' }}</span>
-              <span class="emp-chip neutral">{{ emp.runtime.analyzer === 'native-pi' ? '本机 Pi' : 'DeepSeek' }}</span>
+              <span class="emp-chip neutral" :title="resolveEmployeeModel(emp.runtime) || undefined">{{ formatEmployeeEngineChip(emp) }}</span>
               <span class="emp-chip neutral">{{ emp.skills.length }} Skills</span>
             </div>
 
@@ -623,8 +717,8 @@ onBeforeUnmount(() => {
 
         <nav class="emp-drawer-tabs" role="tablist">
           <button type="button" :class="{ active: drawerTab === 'runtime' }" @click="drawerTab = 'runtime'">基础与来源</button>
-          <button type="button" :class="{ active: drawerTab === 'skills' }" @click="drawerTab = 'skills'">Jev 与 Skills</button>
-          <button type="button" :class="{ active: drawerTab === 'prompts' }" @click="drawerTab = 'prompts'">提示词与记忆</button>
+          <button type="button" :class="{ active: drawerTab === 'skills' }" @click="drawerTab = 'skills'">规则与 Skills</button>
+          <button type="button" :class="{ active: drawerTab === 'prompts' }" @click="drawerTab = 'prompts'">提示词设置</button>
           <button type="button" :class="{ active: drawerTab === 'logs' }" @click="drawerTab = 'logs'">运行记录 ({{ runsForEmployee(draft.id).length }})</button>
         </nav>
 
@@ -657,8 +751,8 @@ onBeforeUnmount(() => {
               </div>
               <div class="emp-field">
                 <label>精读分析引擎</label>
-                <select v-model="draft.runtime.analyzer">
-                  <option value="deepseek">DeepSeek API</option>
+                <select v-model="draft.runtime.analyzer" @change="onAnalyzerChange">
+                  <option value="deepseek">{{ byokConfig?.configured ? `${apiProviderLabel} (API)` : 'API 模型服务' }}</option>
                   <option value="native-pi">本机 Pi Agent</option>
                 </select>
               </div>
@@ -677,13 +771,30 @@ onBeforeUnmount(() => {
               </select>
             </div>
 
-            <div v-if="draft.runtime.analyzer === 'native-pi'" class="emp-row-2">
+            <div :class="draft.runtime.analyzer === 'native-pi' ? 'emp-row-model' : 'emp-field'">
               <div class="emp-field">
-                <label>指定 Pi 模型（留空跟随默认）</label>
-                <input v-model="draft.runtime.piModel" type="text" placeholder="如 openai-codex/gpt-6.1-sol" />
+                <div class="emp-label-inline">
+                  <label title="留空则跟随当前引擎默认模型">指定模型（可选）</label>
+                  <button type="button" class="emp-link-btn" :disabled="modelsLoading" @click="refreshAvailableModels(true)">
+                    {{ modelsLoading ? '读取中…' : '刷新模型' }}
+                  </button>
+                </div>
+                <select :value="modelSelectValue" @change="onModelSelectChange">
+                  <option value="">跟随默认（{{ defaultModelHint }}）</option>
+                  <option v-for="opt in currentEngineModelOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+                  <option value="__custom__">手动输入模型 ID…</option>
+                </select>
+                <input
+                  v-if="showCustomModelInput"
+                  :value="currentDraftModel"
+                  type="text"
+                  style="margin-top: 6px"
+                  :placeholder="draft.runtime.analyzer === 'native-pi' ? '如 openai-codex/gpt-5 或 anthropic/claude-sonnet-4' : '如 deepseek-chat 或 gpt-4o-mini'"
+                  @input="onCustomModelInput"
+                />
               </div>
-              <div class="emp-field">
-                <label>思考强度</label>
+              <div v-if="draft.runtime.analyzer === 'native-pi'" class="emp-field">
+                <label class="emp-label-line">思考强度</label>
                 <select v-model="draft.runtime.piThinking">
                   <option value="off">关闭</option>
                   <option value="low">低</option>
@@ -715,35 +826,17 @@ onBeforeUnmount(() => {
             </label>
           </template>
 
-          <!-- Tab 2: Jev 决策与 Skills -->
+          <!-- Tab 2: 判断规则与 Skills -->
           <template v-else-if="drawerTab === 'skills'">
             <div class="emp-field">
-              <label>System 1 前置分拣引擎</label>
-              <select v-model="draft.runtime.decisionMode">
-                <option value="llm-fast">快速轻量判断（内置 JSON Noul · Score · Choice）</option>
-                <option value="jev-http">外部 Jev 决策模型端点（HTTP JSON API）</option>
-              </select>
-            </div>
-
-            <div v-if="draft.runtime.decisionMode === 'jev-http'" class="emp-field">
-              <label>Jev HTTP 接口地址（支持本地 http://127.0.0.1:...）</label>
-              <input v-model="draft.runtime.jevEndpoint" type="url" placeholder="http://127.0.0.1:8787/decide" />
-            </div>
-
-            <div class="emp-field">
-              <label>价值是非判断问题（Noul）</label>
-              <textarea v-model="draft.decisionGate.worthQuestion" rows="2" />
-            </div>
-
-            <div class="emp-field">
               <div class="emp-label-inline">
-                <label>精读最低分阈值（Score ≥ {{ draft.decisionGate.minScore.toFixed(2) }}）</label>
+                <label>精读最低分阈值（≥ {{ draft.decisionGate.minScore.toFixed(2) }}）</label>
               </div>
               <input v-model.number="draft.decisionGate.minScore" type="range" min="0" max="1" step="0.05" />
             </div>
 
             <div class="emp-field">
-              <label>分类标签选项（Choice，逗号隔开，同时作为资料库文章分类）</label>
+              <label>分类标签选项（逗号隔开，同时作为资料库文章分类）</label>
               <input v-model="categoriesInput" type="text" placeholder="AI 与 Agent, 工程与效率, 行业洞察, 娱乐/低信息跳过" />
             </div>
 
@@ -789,32 +882,15 @@ onBeforeUnmount(() => {
             </div>
           </template>
 
-          <!-- Tab 3: 提示词与记忆 -->
+          <!-- Tab 3: 提示词设置 -->
           <template v-else-if="drawerTab === 'prompts'">
             <div class="emp-field">
               <label>员工核心提示词 (System Prompt)</label>
-              <textarea v-model="draft.prompt.systemPrompt" rows="5" />
+              <textarea v-model="draft.prompt.systemPrompt" rows="6" />
             </div>
             <div class="emp-field">
               <label>沉淀笔记输出模板 (Markdown)</label>
-              <textarea v-model="draft.prompt.reportTemplate" rows="5" class="mono" />
-            </div>
-            <div class="emp-field">
-              <div class="emp-label-inline">
-                <label>主人纠偏偏好记忆 ({{ draft.ownerFeedback.length }})</label>
-                <small style="color: var(--muted,#94a3b8); font-size: 11px;">导出分享时默认剥离保护隐私</small>
-              </div>
-              <div v-if="!draft.ownerFeedback.length" class="emp-sub-empty">
-                在「运行记录」里对判断结果点「标记有价值」或「以后跳过」，员工会自动学会你的口味。
-              </div>
-              <div v-else class="emp-fb-list">
-                <div v-for="fb in draft.ownerFeedback" :key="fb.id" class="emp-fb-row">
-                  <span class="emp-fb-tag" :class="fb.verdict">{{ fb.verdict === 'keep' ? '优先精读' : '跳过' }}</span>
-                  <span class="emp-fb-title" :title="fb.title">{{ fb.title }}</span>
-                  <span class="emp-fb-cat">{{ fb.category }}</span>
-                  <button type="button" class="emp-fb-del" title="移除样本" @click="removeFeedbackItem(fb.id)">×</button>
-                </div>
-              </div>
+              <textarea v-model="draft.prompt.reportTemplate" rows="6" class="mono" />
             </div>
           </template>
 
@@ -861,10 +937,6 @@ onBeforeUnmount(() => {
                     </button>
                     <a v-if="r.url" :href="r.url" target="_blank" rel="noreferrer">原视频 ↗</a>
                     <button v-if="r.articleId" type="button" class="emp-link-btn" @click="emit('openLibrary')">去资料库看笔记 →</button>
-                  </div>
-                  <div v-if="r.bvid !== '-'" class="emp-run-fb-btns">
-                    <button type="button" @click="submitFeedback(r, 'keep')">✓ 记为重要</button>
-                    <button type="button" @click="submitFeedback(r, 'skip')">✕ 以后跳过</button>
                   </div>
                 </div>
               </article>
@@ -941,7 +1013,9 @@ onBeforeUnmount(() => {
 .emp-title-group {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
   flex-wrap: wrap;
 }
 .emp-header h2 {
@@ -949,6 +1023,7 @@ onBeforeUnmount(() => {
   font-size: 18px;
   font-weight: 600;
   color: var(--heading, #0f172a);
+  white-space: nowrap;
 }
 .emp-stats-pill {
   padding: 3px 10px;
@@ -958,7 +1033,46 @@ onBeforeUnmount(() => {
   font-size: 11.5px;
   font-weight: 550;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
+.emp-head-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: min(360px, 100%);
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.emp-head-toast.notice {
+  background: rgba(99, 102, 241, 0.1);
+  border: 1px solid rgba(99, 102, 241, 0.22);
+  color: #4338ca;
+}
+.emp-head-toast.error {
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  color: #b91c1c;
+}
+.emp-head-toast-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.emp-head-toast-close {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.72;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+}
+.emp-head-toast-close:hover { opacity: 1; }
 .emp-head-actions {
   display: flex;
   align-items: center;
@@ -1019,16 +1133,6 @@ onBeforeUnmount(() => {
   padding: 9px 13px;
   border-radius: 10px;
   font-size: 12px;
-}
-.emp-banner.notice {
-  background: rgba(99, 102, 241, 0.1);
-  border: 1px solid rgba(99, 102, 241, 0.22);
-  color: #4338ca;
-}
-.emp-banner.error {
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.25);
-  color: #b91c1c;
 }
 .emp-banner.stale {
   display: flex;
@@ -1318,9 +1422,12 @@ onBeforeUnmount(() => {
   border-color: #6366f1;
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.14);
 }
-.emp-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.emp-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+.emp-row-model { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(88px, 0.85fr); gap: 10px; align-items: start; }
 .emp-row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.emp-label-inline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.emp-label-inline { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 18px; }
+.emp-label-inline label,
+.emp-label-line { white-space: nowrap; min-height: 18px; display: flex; align-items: center; }
 .emp-link-btn {
   border: 0;
   background: transparent;
@@ -1329,6 +1436,8 @@ onBeforeUnmount(() => {
   font-size: 11.5px;
   font-weight: 550;
   padding: 0;
+  white-space: nowrap;
+  flex: none;
   cursor: pointer;
 }
 .emp-check-row {
@@ -1363,28 +1472,6 @@ onBeforeUnmount(() => {
   text-align: center;
   line-height: 1.6;
 }
-.emp-fb-list { display: flex; flex-direction: column; gap: 6px; }
-.emp-fb-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 9px;
-  border-radius: 8px;
-  background: var(--surface, #f6f8fc);
-  font-size: 11.5px;
-}
-.emp-fb-tag {
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 600;
-  flex: none;
-}
-.emp-fb-tag.keep { background: rgba(16, 185, 129, 0.14); color: #059669; }
-.emp-fb-tag.skip { background: rgba(245, 158, 11, 0.14); color: #d97706; }
-.emp-fb-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.emp-fb-cat { color: var(--muted, #64748b); flex: none; }
-.emp-fb-del { border: 0; background: transparent; color: var(--muted, #94a3b8); cursor: pointer; }
 
 .emp-logs-head {
   display: flex;
@@ -1433,18 +1520,6 @@ onBeforeUnmount(() => {
 }
 .emp-run-links { display: flex; align-items: center; gap: 10px; }
 .emp-run-links a { color: #4f6ef7; text-decoration: none; }
-.emp-run-fb-btns { display: flex; gap: 5px; }
-.emp-run-fb-btns button {
-  padding: 2px 7px;
-  border-radius: 999px;
-  border: 1px solid var(--border, #dce2ec);
-  background: var(--surface, #f8fafc);
-  color: var(--text, #334155);
-  font: inherit;
-  font-size: 10.5px;
-  cursor: pointer;
-}
-.emp-run-fb-btns button:hover { border-color: #6366f1; color: #4f46e5; }
 
 .emp-drawer-foot {
   padding: 12px 18px;

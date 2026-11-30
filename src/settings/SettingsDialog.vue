@@ -14,12 +14,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, defineAsyncComponent, onMounted } from "vue";
+import { ref, watch, onMounted } from "vue";
 import { settingsController } from "./store";
 import { windowManagerController } from "../core/window-manager.store";
+import { defineResilientAsyncComponent } from "../core/resilient-async-component";
 import { t } from "../i18n";
 
-const SettingsView = defineAsyncComponent(() => import("./SettingsView.vue"));
+const SettingsView = defineResilientAsyncComponent(() => import("./SettingsView.vue"), {
+  loadingText: "正在加载设置…",
+  errorTitle: "设置面板加载失败（扩展可能刚刚更新）",
+  onClose: () => settingsController.close()
+});
 
 // 全局设置弹窗响应式状态
 const state = settingsController.state;

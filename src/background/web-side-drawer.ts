@@ -3,10 +3,11 @@ declare const chrome: any;
 const EMBED_KEY = "webSideDrawer:";
 
 // Executed in the isolated content-script world, only after an explicit action.
-function toggleWebDrawer(frameUrl: string, token: string): { open: boolean } {
+function toggleWebDrawer(frameUrl: string, token: string, openOnly = false): { open: boolean } {
   const scope = globalThis as any;
   const key = "__tabProjectWebDrawer";
   if (scope[key]) {
+    if (openOnly) return { open: true };
     scope[key].close();
     return { open: false };
   }
@@ -54,7 +55,7 @@ function toggleWebDrawer(frameUrl: string, token: string): { open: boolean } {
   return { open: true };
 }
 
-export async function toggleWebSideDrawer(tabId: number): Promise<void> {
+export async function toggleWebSideDrawer(tabId: number, openOnly = false): Promise<void> {
   const token = crypto.randomUUID();
   const key = EMBED_KEY + tabId;
   await chrome.storage.session.set({ [key]: { token, issuedAt: Date.now() } });
@@ -63,17 +64,51 @@ export async function toggleWebSideDrawer(tabId: number): Promise<void> {
       target: { tabId, frameIds: [0] },
       world: "ISOLATED",
       func: toggleWebDrawer,
-      args: [chrome.runtime.getURL("sidepanel.html") + "#embed=" + token, token]
+      args: [chrome.runtime.getURL("sidepanel.html") + "#embed=" + token, token, openOnly]
     });
-    if (!results?.[0]?.result?.open) await chrome.storage.session.remove(key);
+    if (!results?.[0]?.result?.open) {
+      await chrome.storage.session.remove(key);
+    }
   } catch (error) {
     await chrome.storage.session.remove(key);
     throw error;
   }
 }
 
+async function isAutoOpenOnAiNavEnabled(): Promise<boolean> {
+  try {
+    const stored = await chrome.storage.local.get("autoOpenSideDrawerOnAiNav");
+    return stored?.autoOpenSideDrawerOnAiNav === true;
+  } catch {
+    return false;
+  }
+}
+
 export function initWebSideDrawer(): void {
+  const pendingAiRelayTabs = new Set<number>();
+
   chrome.runtime.onMessage.addListener((message: any, sender: any, respond: (reply: any) => void) => {
+    if (message?.type === "OPEN_AI_RELAY_DRAWER") {
+      if (sender.id !== chrome.runtime.id || !Number.isInteger(message.tabId)) {
+        respond({ ok: false });
+        return;
+      }
+      void isAutoOpenOnAiNavEnabled().then(async (enabled) => {
+        if (!enabled) {
+          pendingAiRelayTabs.delete(message.tabId);
+          respond({ ok: false });
+          return;
+        }
+        if (message.waitForLoad) {
+          pendingAiRelayTabs.add(message.tabId);
+          respond({ ok: true });
+          return;
+        }
+        await toggleWebSideDrawer(message.tabId, true);
+        respond({ ok: true });
+      }).catch(() => respond({ ok: false }));
+      return true;
+    }
     if (message?.type !== "AUTHORIZE_SIDE_DRAWER_EMBED") return;
     // A web page cannot authorize an arbitrary privileged extension iframe.
     if (sender.id !== chrome.runtime.id || !Number.isInteger(sender.tab?.id) || sender.frameId <= 0 ||
@@ -95,7 +130,18 @@ export function initWebSideDrawer(): void {
     }).catch(() => respond({ ok: false }));
     return true;
   });
+  chrome.tabs.onUpdated?.addListener((tabId: number, info: { status?: string }, tab: any) => {
+    if (info?.status === "complete" && pendingAiRelayTabs.has(tabId)) {
+      pendingAiRelayTabs.delete(tabId);
+      if (tab?.url && /^https?:\/\//i.test(tab.url)) {
+        void isAutoOpenOnAiNavEnabled().then((enabled) => {
+          if (enabled) return toggleWebSideDrawer(tabId, true);
+        }).catch(() => {});
+      }
+    }
+  });
   chrome.tabs.onRemoved.addListener((tabId: number) => {
+    pendingAiRelayTabs.delete(tabId);
     void chrome.storage.session.remove(EMBED_KEY + tabId);
   });
 }

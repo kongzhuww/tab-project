@@ -24,6 +24,12 @@ import { createGitHubReadHeaders, GitHubReadError } from "../github/api-client";
 import { readGitHubResponse, waitGitHubRead } from "../github/read-request";
 import { inspectGitHubStar, submitGitHubStar } from "../github/star-request";
 import { patchRemark, readRemarks, isRemarkStorageBusy, GH_REMARKS_KEY } from "../github/remark-storage";
+import {
+  getGitHubSearchRule,
+  onGitHubSearchRuleChange,
+  setGitHubSearchRule as setSharedSearchRule,
+  type GitHubSearchRule
+} from "../github/search-rule";
 type StarWriteOutcome = "saved" | "local-failed" | "rejected" | "unknown";
 type GitHubReadSession = { signal: AbortSignal; controller: AbortController; detach: () => void };
 
@@ -31,8 +37,7 @@ declare const chrome: any;
 
 export const GH_USED_CATEGORY = "正在使用";
 export const GH_REPO_REMARKS_KEY = GH_REMARKS_KEY;
-
-export type GitHubSearchRule = "exact" | "fuzzy" | "topic" | "smart";
+export type { GitHubSearchRule };
 
 export const GH_SEARCH_SYNONYMS: Record<string, string[]> = {
   ai: ["llm", "gpt", "agent", "model", "intelligence", "artificial", "大模型", "智能"],
@@ -237,11 +242,18 @@ export class GitHubService {
   public unstarBusy = new Set<string>();
   public searchQuery = "";
   public searchScope: "local" | "global" = "local";
-  public searchRule: GitHubSearchRule = "exact";
+  public searchRule: GitHubSearchRule = getGitHubSearchRule();
 
   private constructor() {
     this.bindControllerActions();
     this.bindStorageChangeListener();
+    onGitHubSearchRuleChange((rule) => {
+      if (this.searchRule !== rule) {
+        this.searchRule = rule;
+        this.page = 1;
+        this.publishAll();
+      }
+    });
   }
 
   public static getInstance(): GitHubService {
@@ -1343,6 +1355,7 @@ ${repoInfo}`;
 
   public setSearchRule(rule: GitHubSearchRule): void {
     this.searchRule = rule;
+    if (getGitHubSearchRule() !== rule) setSharedSearchRule(rule);
     this.page = 1;
     this.publishAll();
   }

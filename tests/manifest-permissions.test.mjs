@@ -28,9 +28,9 @@ test('every reviewed API permission still has a source usage', async () => {
     declarativeNetRequest: 'declarativeNetRequest', identity: 'chrome.identity',
     scripting: 'chrome.scripting', notifications: 'chrome.notifications',
     downloads: 'downloads.download', contextMenus: 'chrome.contextMenus', clipboardWrite: 'clipboard.write',
-    nativeMessaging: 'sendNativeMessage', offscreen: 'chrome.offscreen',
+    nativeMessaging: 'sendNativeMessage', offscreen: 'chrome.offscreen', debugger: 'chrome.debugger',
   };
-  for (const permission of manifest.permissions) {
+  for (const permission of [...manifest.permissions, ...(manifest.optional_permissions ?? [])]) {
     assert.ok(evidence[permission], 'Missing evidence mapping for ' + permission);
     const output = execFileSync('git', ['grep', '-l', '-F', '--untracked', evidence[permission], '--', 'src'],
       { cwd: new URL('..', import.meta.url), encoding: 'utf8' });

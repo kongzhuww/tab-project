@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
+import { todoistCalendarSidebarController } from '../todoist/calendar-sidebar-store';
 import { ReadSessionSlot } from '../core/read-session';
 import { todoistService, isTodoistTaskCompleted, TODOIST_TOKEN_KEY, type TodoistRawTask } from '../services/todoist.service';
 import { findRepositoryTaskIds } from '../todoist/repository-links';
@@ -112,7 +113,6 @@ async function completeTask(entry: LinkedTask) {
       todoistService.invalidateWorkspaceSnapshots();
       if (!mounted || account !== todoistService.getToken()) return;
       entry.task = { ...snapshot, checked: true, is_completed: true };
-      const { todoistCalendarSidebarController } = await import('../todoist/calendar-sidebar-store');
       if (!mounted || account !== todoistService.getToken()) return;
       todoistCalendarSidebarController.recordTaskCompletion({
         id, content: snapshot.content, description: snapshot.description,

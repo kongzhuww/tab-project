@@ -20,7 +20,6 @@ export const AVAILABLE_SHORTCUT_TOOLS: readonly ShortcutTool[] = [
   { id: "settings", label: "设置", defaultKey: "Alt+,", group: "navigation" },
   { id: "search", label: "聚焦搜索栏", defaultKey: "/", group: "navigation" },
   { id: "todoist", label: "todoist 任务看板", defaultKey: "Alt+D", group: "components", moduleId: "todoist" },
-  { id: "todoist-new-task", label: "todoist 新建任务", defaultKey: "Alt+A", group: "components", moduleId: "todoist" },
   { id: "music", label: "网易云模块", defaultKey: "", group: "components", moduleId: "music" },
   { id: "stickers", label: "表情库", defaultKey: "", group: "components", moduleId: "stickers" }
 ];
@@ -56,9 +55,23 @@ export function parseShortcutEvent(event: KeyboardEvent): string | null {
   if (event.metaKey) parts.push("Meta");
   const key = event.key;
   if (["Control", "Alt", "Shift", "Meta"].includes(key)) return null;
+  const codePunctuation: Record<string, string> = {
+    Comma: ",",
+    Period: ".",
+    Slash: "/",
+    Semicolon: ";",
+    Quote: "'",
+    BracketLeft: "[",
+    BracketRight: "]",
+    Backslash: "\\",
+    Minus: "-",
+    Equal: "=",
+    Backquote: "`"
+  };
   let mainKey = key.toUpperCase();
   if (event.code.startsWith("Key")) mainKey = event.code.slice(3);
   else if (event.code.startsWith("Digit")) mainKey = event.code.slice(5);
+  else if (codePunctuation[event.code]) mainKey = codePunctuation[event.code];
   else if (key === " ") mainKey = "Space";
   else if ([",", ".", "/"].includes(key)) mainKey = key;
   parts.push(mainKey);

@@ -266,7 +266,7 @@ test('write journaling is awaited before business writes; unknown-status steps c
   await assert.rejects(org.applyOrganizerPlanStep(steps[0]), /暂不可执行/);
 });
 
-test('worker persists approvals, feedback and undo; legacy plans and uncertain writes are blocked', async t => {
+test('worker persists approvals and undo; legacy plans and uncertain writes are blocked', async t => {
   const f = fixture(t);
   // Bundle Vue as well: this worker's service imports cannot resolve bare imports from a data: URL.
   const { build } = await import('esbuild');
@@ -290,13 +290,14 @@ test('worker persists approvals, feedback and undo; legacy plans and uncertain w
   f.store[contract.EMPLOYEE_RUN_LOG_KEY] = [{ id: 'run1', employeeId: employee.id, bvid: 'org1', kind: 'organizer', organizerSnapshot: snapshot, planSteps: steps }];
   let reply = await f.request('skip-plan-step', { runId: 'run1', stepId: steps[1].id });
   assert.equal(reply.ok, true);
-  assert.equal(f.store[contract.DIGITAL_EMPLOYEES_KEY][0].ownerFeedback[0].verdict, 'skip');
+  assert.equal(reply.result.step.status, 'skipped');
+  assert.equal(f.store[contract.DIGITAL_EMPLOYEES_KEY][0].ownerFeedback.length, 0);
   reply = await f.request('apply-plan-step', { runId: 'run1', stepId: steps[1].id });
   assert.equal(reply.ok, false); assert.match(reply.error, /暂不可执行/);
   reply = await f.request('apply-plan-step', { runId: 'run1', stepId: steps[0].id, patch: { folderName: '改名开发' } });
   assert.equal(reply.ok, true);
   assert.equal(reply.result.step.status, 'applied'); assert.ok(reply.result.step.undo);
-  assert.equal(f.store[contract.DIGITAL_EMPLOYEES_KEY][0].ownerFeedback.some(v => v.verdict === 'keep'), true);
+  assert.equal(f.store[contract.DIGITAL_EMPLOYEES_KEY][0].ownerFeedback.length, 0);
   reply = await f.request('undo-plan-step', { runId: 'run1', stepId: steps[0].id });
   assert.equal(reply.ok, true); assert.equal(reply.result.step.status, 'undone');
   assert.deepEqual(f.store.launcherFolders, {});
@@ -404,10 +405,12 @@ test('bookmark folder edits keep children and URLs, and rename works for folders
   assert.equal(f.all().find(n => n.id === 'b1').title, '参考');
 });
 
-test('approval window retains explicit batch confirmation, AI cursor, and uses SDK modeless dragging', async () => {
+test('approval window retains explicit batch confirmation, AI cursor, per-step isolation, and SDK modeless dragging', async () => {
   const ui = await readFile(new URL('../src/agents/OrganizerPeekModal.vue', import.meta.url), 'utf8');
   assert.match(ui, /全部生效/); assert.match(ui, /确认全部生效/);
   assert.match(ui, /aria-modal="false"/); assert.match(ui, /useWindowDraggable/);
   assert.match(ui, /class="peek-cursor"/); assert.match(ui, /previewMode === 'step'/);
+  assert.match(ui, /跟随单步/); assert.match(ui, /当前真实/);
+  assert.match(ui, /stageStepsForPreview/); assert.match(ui, /visiblePendingStepIds/);
   assert.doesNotMatch(ui, /class="org-overlay"|backdrop-filter|class="org-disclosure"|dataConsent/);
 });

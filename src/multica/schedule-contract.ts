@@ -43,7 +43,7 @@ export interface SchedulePeekSnapshot {
 
 export interface GitHubTrendingScheduleConfig {
   topN: number;
-  since: 'daily' | 'weekly' | 'monthly';
+  since: 'daily' | 'weekly' | 'monthly' | 'dedup' | 'rising';
   focus?: string;
   saveToLibrary?: boolean;
 }
@@ -67,8 +67,8 @@ export function validateScheduleInput(input:any, now=Date.now()):void {
   if (kind === 'github-trending') {
     const topN = Number(input.githubConfig?.topN ?? 10);
     if (!Number.isFinite(topN) || topN < 1 || topN > 25) throw new Error('GitHub 榜单抓取数量请设置在 1 ~ 25 之间。');
-    if (input.githubConfig?.since && !['daily', 'weekly', 'monthly'].includes(input.githubConfig.since)) {
-      throw new Error('GitHub 榜单周期无效。');
+    if (input.githubConfig?.since && !['daily', 'weekly', 'monthly', 'dedup', 'rising'].includes(input.githubConfig.since)) {
+      throw new Error('GitHub 榜单模式无效。');
     }
   }
   if (typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 10000) throw new Error('请输入不超过 10,000 字的任务内容。');
@@ -109,7 +109,7 @@ export function createDefaultGitHubTrendingSchedule(now=Date.now()):AiSchedule {
     createdAt: now,
     githubConfig: {
       topN: 10,
-      since: 'daily',
+      since: 'dedup',
       focus: '重点判断哪些仓库真正有实用价值、能落地到日常开发或 Agent 工作流；前 N 个全部看一遍并逐一介绍。',
       saveToLibrary: true,
     },

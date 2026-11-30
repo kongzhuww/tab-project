@@ -48,7 +48,7 @@ watch(
   }
 );
 
-const previewMode = ref<'proposal' | 'actual' | 'step'>('proposal');
+const previewMode = ref<'proposal' | 'actual' | 'step'>('step');
 watch(
   () => props.employeeId,
   () => {
@@ -115,12 +115,45 @@ const previewSteps = computed(() => {
   return copy;
 });
 
+const activeFocusStepId = computed<string | undefined>(() =>
+  hoveredStepId.value || busyStepId.value || undefined
+);
+
+const activeFocusStep = computed<OrganizerPlanStep | null>(() => {
+  if (!activeFocusStepId.value) return null;
+  return previewSteps.value.find(s => s.id === activeFocusStepId.value) || null;
+});
+
+const visiblePendingStepIds = computed<Set<string>>(() => {
+  if (previewMode.value === 'actual') return new Set();
+  if (previewMode.value === 'step' && activeFocusStep.value) {
+    return ['pending', 'error'].includes(activeFocusStep.value.status)
+      ? new Set([activeFocusStep.value.id])
+      : new Set();
+  }
+  return new Set(previewSteps.value.filter(s => ['pending', 'error'].includes(s.status)).map(s => s.id));
+});
+
+const stageStepsForPreview = computed(() => {
+  const step = activeFocusStep.value;
+  if (
+    previewMode.value === 'step'
+    && step
+    && ['pending', 'error'].includes(step.status)
+    && (step.type === 'remove_folder' || step.type === 'merge_folders')
+  ) {
+    // Keep the pending source folder visible in step preview so remove/merge badges and cursor stay anchored to it.
+    return previewSteps.value.map(s => (s.id === step.id ? { ...s, status: 'skipped' as const } : s));
+  }
+  return previewSteps.value;
+});
+
 const preview = computed(() => {
   if (!activeWorkspaceSnapshot.value) return { partitions: [], bookmarkFolders: [], warnings: [] };
   return computeOrganizerPreview(
     activeWorkspaceSnapshot.value,
-    previewSteps.value,
-    previewMode.value === 'step' ? hoveredStepId.value : undefined,
+    stageStepsForPreview.value,
+    previewMode.value === 'step' ? activeFocusStepId.value : undefined,
     previewMode.value === 'actual' ? 'actual' : 'proposal'
   );
 });
@@ -205,9 +238,10 @@ const desktopRootLinks = computed<GridDisplayLink[]>(() => {
   const actualPart = actualPreview.value.partitions.find(p => p.id === part.id);
   const folderNames = new Set(part.folders.map(f => f.name));
   const pendingByLinkId = new Map<string, { targetFolder: string; rootFolder: string; stepId: string }>();
+  const activePending = visiblePendingStepIds.value;
 
   for (const step of previewSteps.value) {
-    if (!['pending', 'error'].includes(step.status)) continue;
+    if (!activePending.has(step.id)) continue;
     let p = step.params;
     try { p = resolveOrganizerParams(step, previewSteps.value); } catch { continue; }
     if ((step.type === 'move_quick_link' || step.type === 'promote_bookmark_to_launcher') &&
@@ -250,22 +284,6 @@ const desktopRootLinks = computed<GridDisplayLink[]>(() => {
     if (seen.has(link.id)) continue;
     out.push({ ...link });
     seen.add(link.id);
-  }
-
-  for (const folder of part.folders) {
-    for (const link of folder.links) {
-      if (seen.has(link.id)) continue;
-      const pending = pendingByLinkId.get(link.id);
-      if (pending) {
-        out.push({
-          ...link,
-          pendingTargetFolder: pending.targetFolder,
-          pendingRootFolder: pending.rootFolder,
-          stepId: pending.stepId,
-        });
-        seen.add(link.id);
-      }
-    }
   }
 
   return out;
@@ -364,9 +382,10 @@ const bookmarkRootLinks = computed<GridDisplayLink[]>(() => {
   const all = preview.value.bookmarkFolders;
   const actualRoot = actualPreview.value.bookmarkFolders.find(f => f.id === root.id);
   const pendingByBmId = new Map<string, { targetFolderTitle: string; rootFolderId: string; stepId: string }>();
+  const activePending = visiblePendingStepIds.value;
 
   for (const step of previewSteps.value) {
-    if (step.type !== 'move_bookmark' || !['pending', 'error'].includes(step.status)) continue;
+    if (step.type !== 'move_bookmark' || !activePending.has(step.id)) continue;
     let p = step.params;
     try { p = resolveOrganizerParams(step, previewSteps.value); } catch { continue; }
     if (!p.bookmarkId || !p.targetFolder) continue;
@@ -411,25 +430,6 @@ const bookmarkRootLinks = computed<GridDisplayLink[]>(() => {
     if (seen.has(bm.id)) continue;
     out.push({ id: bm.id, title: bm.title, url: bm.url, badge: bm.badge });
     seen.add(bm.id);
-  }
-
-  for (const folder of all) {
-    for (const bm of folder.items) {
-      if (seen.has(bm.id)) continue;
-      const pending = pendingByBmId.get(bm.id);
-      if (pending) {
-        out.push({
-          id: bm.id,
-          title: bm.title,
-          url: bm.url,
-          badge: 'moved',
-          pendingTargetFolder: pending.targetFolderTitle,
-          pendingRootFolderId: pending.rootFolderId,
-          stepId: pending.stepId,
-        });
-        seen.add(bm.id);
-      }
-    }
   }
 
   return out;
@@ -563,6 +563,8 @@ function updateConnectorLines() {
     return;
   }
   const lines: FlowConnectorLine[] = [];
+  const activePending = visiblePendingStepIds.value;
+
   if (viewTab.value === 'desktop') {
     for (const link of desktopRootLinks.value) {
       if (!link.pendingRootFolder) continue;
@@ -571,10 +573,24 @@ function updateConnectorLines() {
       const toEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-folder]'))
         .find(el => el.dataset.peekFolder === link.pendingRootFolder);
       if (!fromEl || !toEl) continue;
-      const focused = Boolean(hoveredStepId.value && hoveredStepId.value === link.stepId)
+      const focused = Boolean(activeFocusStepId.value && activeFocusStepId.value === link.stepId)
         || isLinkFocused(link.id, link.url)
         || isFolderFocused(link.pendingTargetFolder || link.pendingRootFolder);
       const line = buildConnectorGeometry(`desk:${link.id}->${link.pendingRootFolder}`, fromEl, toEl, wrapRect, focused);
+      if (line) lines.push(line);
+    }
+    for (const step of previewSteps.value) {
+      if (step.type !== 'merge_folders' || !activePending.has(step.id)) continue;
+      let p = step.params;
+      try { p = resolveOrganizerParams(step, previewSteps.value); } catch { continue; }
+      if (p.scope !== 'desktop' || !p.sourceFolder || !p.targetFolder) continue;
+      const fromEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-folder]'))
+        .find(el => el.dataset.peekFolder === p.sourceFolder);
+      const toEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-folder]'))
+        .find(el => el.dataset.peekFolder === findRootDesktopFolderName(p.targetFolder!));
+      if (!fromEl || !toEl || fromEl === toEl) continue;
+      const focused = activeFocusStepId.value === step.id;
+      const line = buildConnectorGeometry(`desk-merge:${p.sourceFolder}->${p.targetFolder}`, fromEl, toEl, wrapRect, focused);
       if (line) lines.push(line);
     }
   } else {
@@ -585,9 +601,25 @@ function updateConnectorLines() {
       const toEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
         .find(el => el.dataset.peekBmId === bm.pendingRootFolderId);
       if (!fromEl || !toEl) continue;
-      const focused = Boolean(hoveredStepId.value && hoveredStepId.value === bm.stepId)
+      const focused = Boolean(activeFocusStepId.value && activeFocusStepId.value === bm.stepId)
         || hoveredResolvedParams.value?.bookmarkId === bm.id;
       const line = buildConnectorGeometry(`bm:${bm.id}->${bm.pendingRootFolderId}`, fromEl, toEl, wrapRect, focused);
+      if (line) lines.push(line);
+    }
+    const rootId = currentBookmarkRoot.value?.id;
+    for (const step of previewSteps.value) {
+      if (step.type !== 'merge_folders' || !activePending.has(step.id) || !rootId) continue;
+      let p = step.params;
+      try { p = resolveOrganizerParams(step, previewSteps.value); } catch { continue; }
+      if (p.scope !== 'bookmarks' || !p.sourceFolder || !p.targetFolder) continue;
+      const targetRootChild = findBookmarkRootChildId(p.targetFolder, rootId) || p.targetFolder;
+      const fromEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
+        .find(el => el.dataset.peekBmId === p.sourceFolder);
+      const toEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
+        .find(el => el.dataset.peekBmId === targetRootChild);
+      if (!fromEl || !toEl || fromEl === toEl) continue;
+      const focused = activeFocusStepId.value === step.id;
+      const line = buildConnectorGeometry(`bm-merge:${p.sourceFolder}->${p.targetFolder}`, fromEl, toEl, wrapRect, focused);
       if (line) lines.push(line);
     }
   }
@@ -604,10 +636,7 @@ const liveTimeline = computed<string[]>(() => {
   return [];
 });
 
-const hoveredStep = computed<OrganizerPlanStep | null>(() => {
-  if (!hoveredStepId.value) return null;
-  return previewSteps.value.find(s => s.id === hoveredStepId.value) || null;
-});
+const hoveredStep = computed<OrganizerPlanStep | null>(() => activeFocusStep.value);
 
 const cursorTooltip = computed(() => {
   if (isLiveGenerating.value && liveSnapshot.value?.cursorLabel) {
@@ -643,6 +672,49 @@ function actionTypeLabel(step: OrganizerPlanStep): string {
   }
 }
 
+const pendingAnnotations = computed(() => {
+  const desktop = new Map<string, { text: string; kind: 'rename' | 'remove' | 'merge' }>();
+  const desktopLinks = new Map<string, string>();
+  const bookmarkFolders = new Map<string, { text: string; kind: 'rename' | 'remove' | 'merge' }>();
+  const bookmarkLinks = new Map<string, string>();
+  const activePending = visiblePendingStepIds.value;
+
+  for (const step of previewSteps.value) {
+    if (!activePending.has(step.id)) continue;
+    let p = step.params;
+    try { p = resolveOrganizerParams(step, previewSteps.value); } catch { continue; }
+    if (step.type === 'rename_folder') {
+      const targetName = p.newName || '';
+      if (!targetName) continue;
+      if (p.scope === 'desktop' && p.sourceFolder) {
+        const key = previewMode.value === 'actual' ? p.sourceFolder : targetName;
+        desktop.set(key, { text: `${p.sourceFolder} → ${targetName}`, kind: 'rename' });
+      } else if (p.scope === 'bookmarks' && p.sourceFolder) {
+        bookmarkFolders.set(p.sourceFolder, { text: `→ ${targetName}`, kind: 'rename' });
+      }
+    } else if (step.type === 'remove_folder' && p.sourceFolder) {
+      if (p.scope === 'desktop') desktop.set(p.sourceFolder, { text: '× 待移除', kind: 'remove' });
+      else if (p.scope === 'bookmarks') bookmarkFolders.set(p.sourceFolder, { text: '× 待移除', kind: 'remove' });
+    } else if (step.type === 'merge_folders' && p.sourceFolder) {
+      if (p.scope === 'desktop') {
+        desktop.set(p.sourceFolder, { text: `→ 并入「${p.targetFolder || ''}」`, kind: 'merge' });
+      } else if (p.scope === 'bookmarks') {
+        const target = preview.value.bookmarkFolders.find(f => f.id === p.targetFolder || f.title === p.targetFolder);
+        bookmarkFolders.set(p.sourceFolder, { text: `→ 并入「${target?.title || p.targetBookmarkPath || ''}」`, kind: 'merge' });
+      }
+    } else if (step.type === 'rename_link' && p.newName) {
+      if (p.scope === 'desktop' && p.linkId) desktopLinks.set(p.linkId, `✎ ${p.newName}`);
+      else if (p.scope === 'bookmarks' && p.bookmarkId) bookmarkLinks.set(p.bookmarkId, `✎ ${p.newName}`);
+    } else if (step.type === 'move_quick_link' && p.linkId && p.targetFolder) {
+      desktopLinks.set(p.linkId, `→ ${p.targetFolder}`);
+    } else if (step.type === 'move_bookmark' && p.bookmarkId && p.targetFolder) {
+      const tf = preview.value.bookmarkFolders.find(f => f.id === p.targetFolder || f.title === p.targetFolder);
+      if (tf) bookmarkLinks.set(p.bookmarkId, `→ ${tf.title}`);
+    }
+  }
+  return { desktop, desktopLinks, bookmarkFolders, bookmarkLinks };
+});
+
 const hoveredResolvedParams = computed<Record<string, string> | null>(() => {
   if (!hoveredStep.value) return null;
   try {
@@ -655,19 +727,36 @@ const hoveredResolvedParams = computed<Record<string, string> | null>(() => {
 function isFolderFocused(folderName: string): boolean {
   const p = hoveredResolvedParams.value;
   if (!p) return false;
-  return p.folderName === folderName || p.targetFolder === folderName || p.parentFolderName === folderName;
+  return (
+    p.folderName === folderName
+    || p.targetFolder === folderName
+    || p.parentFolderName === folderName
+    || p.sourceFolder === folderName
+    || p.newName === folderName
+  );
 }
 
 function isLinkFocused(linkId: string, linkUrl?: string): boolean {
   const p = hoveredResolvedParams.value;
   if (!p) return false;
-  return (Boolean(p.linkId) && p.linkId === linkId) || (Boolean(p.bookmarkUrl) && p.bookmarkUrl === linkUrl);
+  return (
+    (Boolean(p.linkId) && p.linkId === linkId)
+    || (Boolean(p.bookmarkUrl) && p.bookmarkUrl === linkUrl)
+    || (hoveredStep.value?.type === 'promote_bookmark_to_launcher' && linkId === `preview:${hoveredStep.value.id}`)
+  );
 }
 
 function isBookmarkFolderFocused(folderId: string, folderTitle: string): boolean {
   const p = hoveredResolvedParams.value;
   if (!p) return false;
-  return p.targetFolder === folderId || p.targetFolder === folderTitle || p.folderName === folderTitle || p.parentBookmarkId === folderId;
+  return (
+    p.targetFolder === folderId
+    || p.targetFolder === folderTitle
+    || p.folderName === folderTitle
+    || p.parentBookmarkId === folderId
+    || p.sourceFolder === folderId
+    || p.sourceFolder === folderTitle
+  );
 }
 
 function isBookmarkItemFocused(bookmarkId: string): boolean {
@@ -685,16 +774,33 @@ function resolveStageTargetElement(): HTMLElement | null {
     const params = hoveredResolvedParams.value || step.params;
 
     if (step.type === 'create_bookmark_folder' || step.type === 'move_bookmark' || params.scope === 'bookmarks') {
-      const folderRef = params.targetFolder || params.sourceFolder || params.folderName;
-      if (folderRef) {
-        const bmMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-folder]'))
-          .find(el => el.dataset.peekBmFolder === folderRef || el.dataset.peekBmId === folderRef);
-        if (bmMatch) return bmMatch;
-      }
-      if (params.bookmarkId) {
+      if (step.type === 'rename_link' && params.bookmarkId) {
         const bmItemMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-item]'))
           .find(el => el.dataset.peekBmItem === params.bookmarkId);
         if (bmItemMatch) return bmItemMatch;
+      }
+      if (step.type === 'move_bookmark' && params.bookmarkId) {
+        const bmItemMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-item]'))
+          .find(el => el.dataset.peekBmItem === params.bookmarkId);
+        if (bmItemMatch) return bmItemMatch;
+      }
+      const folderRef = step.type === 'create_bookmark_folder'
+        ? (`new:${step.id}`)
+        : (params.sourceFolder || params.targetFolder || params.folderName);
+      if (folderRef) {
+        const bmMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
+          .find(el => el.dataset.peekBmId === folderRef || el.dataset.peekBmFolder === folderRef);
+        if (bmMatch) return bmMatch;
+      }
+      if (params.folderName) {
+        const bmByTitle = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-folder]'))
+          .find(el => el.dataset.peekBmFolder === params.folderName);
+        if (bmByTitle) return bmByTitle;
+      }
+      if (params.parentBookmarkId) {
+        const parentMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
+          .find(el => el.dataset.peekBmId === params.parentBookmarkId);
+        if (parentMatch) return parentMatch;
       }
       return stage.querySelector<HTMLElement>('[data-peek-target="org-bookmarks"]');
     }
@@ -709,8 +815,20 @@ function resolveStageTargetElement(): HTMLElement | null {
       return stage.querySelector<HTMLElement>('[data-peek-target="org-partitions"]');
     }
 
-    const folderName = params.targetFolder || params.folderName;
-    if (folderName) {
+    if (step.type === 'rename_link' || step.type === 'promote_bookmark_to_launcher') {
+      const linkRef = params.linkId || (step.type === 'promote_bookmark_to_launcher' ? `preview:${step.id}` : '') || params.bookmarkUrl;
+      if (linkRef) {
+        const linkEl = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-link]'))
+          .find(el => el.dataset.peekLink === linkRef);
+        if (linkEl) return linkEl;
+      }
+    }
+
+    const folderCandidates = step.type === 'rename_folder'
+      ? [previewMode.value === 'actual' ? params.sourceFolder : params.newName, params.sourceFolder, params.newName]
+      : [params.sourceFolder, params.targetFolder, params.folderName];
+    for (const folderName of folderCandidates) {
+      if (!folderName) continue;
       const folderEl = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-folder]'))
         .find(el => el.dataset.peekFolder === folderName);
       if (folderEl) return folderEl;
@@ -737,8 +855,7 @@ function resolveStageTargetElement(): HTMLElement | null {
   if (targetKey && targetKey !== 'org-approval') {
     return stage.querySelector<HTMLElement>(`[data-peek-target="${targetKey}"]`);
   }
-  return stage.querySelector<HTMLElement>('[data-peek-target="org-folders"]')
-    || stage.querySelector<HTMLElement>('[data-peek-target="org-partitions"]');
+  return null;
 }
 
 async function updateCursorPosition() {
@@ -751,6 +868,16 @@ async function updateCursorPosition() {
   }
   const stageRect = stage.getBoundingClientRect();
   if (stageRect.width <= 0 || stageRect.height <= 0) return;
+
+  if (isLiveGenerating.value && liveSnapshot.value?.cursorTarget === 'org-approval') {
+    cursorPos.value = {
+      x: Math.max(24, Math.round(stageRect.width - 190)),
+      y: 78,
+      visible: Boolean(cursorTooltip.value),
+    };
+    pulseKey.value++;
+    return;
+  }
 
   const target = resolveStageTargetElement();
   if (!target) {
@@ -775,7 +902,8 @@ watch(
     openedFolderName,
     openedBookmarkFolderId,
     viewTab,
-    hoveredStepId,
+    previewMode,
+    activeFocusStepId,
     previewSteps,
     isLiveGenerating,
     () => liveSnapshot.value?.cursorTarget,
@@ -796,22 +924,74 @@ function focusStepPreview(step: OrganizerPlanStep) {
 
   if (step.type === 'create_bookmark_folder' || step.type === 'move_bookmark' || params.scope === 'bookmarks') {
     viewTab.value = 'bookmarks';
-    const folderRef = params.targetFolder || params.sourceFolder || params.folderName || params.parentBookmarkId || activeWorkspaceSnapshot.value?.bookmarks.find(b => b.id === params.bookmarkId)?.parentId;
-    if (folderRef) {
-      const rootId = findOwningBookmarkRootId(folderRef);
-      if (rootId && selectedBookmarkRootId.value !== rootId) {
-        selectBookmarkRoot(rootId);
+    const bm = activeWorkspaceSnapshot.value?.bookmarks.find(b => b.id === params.bookmarkId);
+    const folderRef = params.sourceFolder || params.targetFolder || params.folderName || params.parentBookmarkId || bm?.parentId;
+    const rootId = folderRef ? findOwningBookmarkRootId(folderRef) : (bm?.parentId ? findOwningBookmarkRootId(bm.parentId) : '');
+    if (rootId && selectedBookmarkRootId.value !== rootId) {
+      selectBookmarkRoot(rootId);
+    }
+
+    const previewFolders = preview.value.bookmarkFolders;
+    if (step.type === 'rename_link' && bm?.parentId && bm.parentId !== rootId && bm.parentId !== '0') {
+      openedBookmarkFolderId.value = bm.parentId;
+    } else if (step.type === 'move_bookmark' && params.targetFolder) {
+      const targetFolder = previewFolders.find(f => f.id === params.targetFolder || f.title === params.targetFolder);
+      const bmParentIsRoot = !bm || !bm.parentId || bm.parentId === rootId || bm.parentId === '0';
+      if (!bmParentIsRoot || (targetFolder && targetFolder.parentId !== rootId)) {
+        openedBookmarkFolderId.value = targetFolder?.id || '';
+      } else {
+        openedBookmarkFolderId.value = '';
       }
+    } else if (step.type === 'create_bookmark_folder' && params.parentBookmarkId && params.parentBookmarkId !== rootId && params.parentBookmarkId !== '0') {
+      openedBookmarkFolderId.value = params.parentBookmarkId;
+    } else if (params.sourceFolder) {
+      const src = previewFolders.find(f => f.id === params.sourceFolder);
+      openedBookmarkFolderId.value = src && src.parentId && src.parentId !== rootId && src.parentId !== '0' ? src.parentId : '';
+    } else {
+      openedBookmarkFolderId.value = '';
     }
     return;
   }
+
   viewTab.value = 'desktop';
-  const targetPart = params.partitionName || params.targetPartition || activeWorkspaceSnapshot.value?.folders.find(f => f.name === (params.targetFolder || params.sourceFolder))?.page || activeWorkspaceSnapshot.value?.links.find(l => l.id === params.linkId)?.page;
+  const targetFolderLookup = step.type === 'rename_folder'
+    ? (params.newName || params.sourceFolder)
+    : (params.targetFolder || params.sourceFolder || params.folderName);
+  const targetPart = params.partitionName
+    || params.targetPartition
+    || activeWorkspaceSnapshot.value?.folders.find(f => f.name === (params.sourceFolder || params.targetFolder))?.page
+    || activeWorkspaceSnapshot.value?.links.find(l => l.id === params.linkId)?.page;
   if (targetPart) {
     const matched = preview.value.partitions.find(
       p => p.id === targetPart || p.label.toLowerCase() === targetPart.toLowerCase()
     );
     if (matched && selectedPartitionId.value !== matched.id) selectPartition(matched.id);
+  }
+
+  const folders = currentPartition.value?.folders || [];
+  if (step.type === 'create_launcher_folder' && params.parentFolderName) {
+    openedFolderName.value = params.parentFolderName;
+  } else if (step.type === 'rename_link' && params.linkId) {
+    const linkFolder = folders.find(f => f.links.some(l => l.id === params.linkId));
+    openedFolderName.value = linkFolder?.name || '';
+  } else if (step.type === 'promote_bookmark_to_launcher' && params.targetFolder && params.targetFolder !== '常用网站') {
+    openedFolderName.value = folders.some(f => f.name === params.targetFolder) ? params.targetFolder : '';
+  } else if (step.type === 'move_quick_link' && params.linkId) {
+    const actualLink = activeWorkspaceSnapshot.value?.links.find(l => l.id === params.linkId);
+    const actualParent = actualLink && actualLink.group && actualLink.group !== '常用网站' ? actualLink.group : '';
+    const movedInto = folders.find(f => f.name === params.targetFolder);
+    if (actualParent && actualParent !== params.targetFolder) {
+      openedFolderName.value = movedInto?.name || '';
+    } else if (movedInto?.parent) {
+      openedFolderName.value = movedInto.parent;
+    } else {
+      openedFolderName.value = '';
+    }
+  } else if (targetFolderLookup) {
+    const child = folders.find(f => f.name === targetFolderLookup);
+    openedFolderName.value = child?.parent || '';
+  } else {
+    openedFolderName.value = '';
   }
 }
 
@@ -1067,10 +1247,44 @@ onBeforeUnmount(() => {
               </button>
             </div>
 
-            <span class="org-flow-hint" :data-mode="previewMode === 'step' ? 'step' : 'flow'">
-              <i class="hint-dash" aria-hidden="true"></i>
-              <span>虚线指向待归入文件夹 · 点击文件夹可在下方展开</span>
-            </span>
+            <div class="org-stage-right">
+              <div class="org-view-tabs org-mode-tabs" role="tablist" aria-label="预览视角">
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="previewMode === 'step'"
+                  :class="{ active: previewMode === 'step' }"
+                  title="悬停或执行某一步时，仅隔离展示这一步及其前置效果"
+                  @click="previewMode = 'step'"
+                >
+                  跟随单步
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="previewMode === 'proposal'"
+                  :class="{ active: previewMode === 'proposal' }"
+                  title="预览全部待生效步骤叠加后的最终状态"
+                  @click="previewMode = 'proposal'"
+                >
+                  全案终态
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="previewMode === 'actual'"
+                  :class="{ active: previewMode === 'actual' }"
+                  title="仅展示目前已写入 Chrome 的真实状态"
+                  @click="previewMode = 'actual'"
+                >
+                  当前真实
+                </button>
+              </div>
+              <span class="org-flow-hint" :data-mode="previewMode === 'step' ? 'step' : 'flow'">
+                <i class="hint-dash" aria-hidden="true"></i>
+                <span>{{ previewMode === 'actual' ? '当前已生效现状' : '虚线指向待操作目标' }}</span>
+              </span>
+            </div>
           </div>
 
           <div class="stage-scroll" @scroll="void updateCursorPosition()">
@@ -1133,7 +1347,10 @@ onBeforeUnmount(() => {
                       @keydown.enter.prevent="toggleDesktopFolder(folder.name)"
                     >
                       <LauncherTileContent :folder="buildFolderTileData(folder)" :size="folder.size">
-                        <span v-if="folder.badge" class="peek-corner-badge" :class="folder.badge">
+                        <span v-if="pendingAnnotations.desktop.get(folder.name)" class="peek-corner-badge" :class="pendingAnnotations.desktop.get(folder.name)!.kind">
+                          {{ pendingAnnotations.desktop.get(folder.name)!.text }}
+                        </span>
+                        <span v-else-if="folder.badge" class="peek-corner-badge" :class="folder.badge">
                           {{ folder.badge === 'applied' ? '✓已建' : '+待建' }}
                         </span>
                       </LauncherTileContent>
@@ -1152,7 +1369,10 @@ onBeforeUnmount(() => {
                       :title="link.pendingTargetFolder ? `${link.title} → 待移入「${link.pendingTargetFolder}」\n${link.url}` : `${link.title}\n${link.url}`"
                     >
                       <LauncherTileContent :link="link">
-                        <span v-if="link.pendingTargetFolder" class="peek-corner-badge moved">
+                        <span v-if="pendingAnnotations.desktopLinks.get(link.id)" class="peek-corner-badge moved">
+                          {{ pendingAnnotations.desktopLinks.get(link.id) }}
+                        </span>
+                        <span v-else-if="link.pendingTargetFolder" class="peek-corner-badge moved">
                           → {{ link.pendingTargetFolder }}
                         </span>
                         <span v-else-if="link.badge" class="peek-corner-badge" :class="link.badge">
@@ -1247,10 +1467,14 @@ onBeforeUnmount(() => {
                         :key="link.id"
                         class="launcher-link"
                         :class="[link.badge ? `peek-${link.badge}` : '', isLinkFocused(link.id, link.url) ? 'peek-focus' : '']"
+                        :data-peek-link="link.id"
                         :title="`${link.title}\n${link.url}`"
                       >
                         <LauncherTileContent :link="link">
-                          <span v-if="link.badge" class="peek-corner-badge" :class="link.badge">
+                          <span v-if="pendingAnnotations.desktopLinks.get(link.id)" class="peek-corner-badge moved">
+                            {{ pendingAnnotations.desktopLinks.get(link.id) }}
+                          </span>
+                          <span v-else-if="link.badge" class="peek-corner-badge" :class="link.badge">
                             {{ linkBadgeText(link.badge) }}
                           </span>
                         </LauncherTileContent>
@@ -1305,7 +1529,10 @@ onBeforeUnmount(() => {
                       @keydown.enter.prevent="toggleBookmarkFolder(bf.id)"
                     >
                       <LauncherTileContent :folder="buildBookmarkFolderTileData(bf)" size="small">
-                        <span v-if="bf.badge" class="peek-corner-badge" :class="bf.badge">
+                        <span v-if="pendingAnnotations.bookmarkFolders.get(bf.id)" class="peek-corner-badge" :class="pendingAnnotations.bookmarkFolders.get(bf.id)!.kind">
+                          {{ pendingAnnotations.bookmarkFolders.get(bf.id)!.text }}
+                        </span>
+                        <span v-else-if="bf.badge" class="peek-corner-badge" :class="bf.badge">
                           {{ bf.badge === 'applied' ? '✓已建' : '+待建' }}
                         </span>
                       </LauncherTileContent>
@@ -1324,7 +1551,10 @@ onBeforeUnmount(() => {
                       :title="bm.pendingTargetFolder ? `${bm.title} → 待移入「${bm.pendingTargetFolder}」\n${bm.url}` : `${bm.title}\n${bm.url}`"
                     >
                       <LauncherTileContent :link="bm">
-                        <span v-if="bm.pendingTargetFolder" class="peek-corner-badge moved">
+                        <span v-if="pendingAnnotations.bookmarkLinks.get(bm.id)" class="peek-corner-badge moved">
+                          {{ pendingAnnotations.bookmarkLinks.get(bm.id) }}
+                        </span>
+                        <span v-else-if="bm.pendingTargetFolder" class="peek-corner-badge moved">
                           → {{ bm.pendingTargetFolder }}
                         </span>
                         <span v-else-if="bm.badge" class="peek-corner-badge" :class="bm.badge">
@@ -1420,10 +1650,14 @@ onBeforeUnmount(() => {
                         :key="item.id"
                         class="launcher-link"
                         :class="[item.badge ? `peek-${item.badge}` : '', isBookmarkItemFocused(item.id) ? 'peek-focus' : '']"
+                        :data-peek-bm-item="item.id"
                         :title="`${item.title}\n${item.url}`"
                       >
                         <LauncherTileContent :link="item">
-                          <span v-if="item.badge" class="peek-corner-badge" :class="item.badge">
+                          <span v-if="pendingAnnotations.bookmarkLinks.get(item.id)" class="peek-corner-badge moved">
+                            {{ pendingAnnotations.bookmarkLinks.get(item.id) }}
+                          </span>
+                          <span v-else-if="item.badge" class="peek-corner-badge" :class="item.badge">
                             {{ item.badge === 'applied' ? '✓' : '移入' }}
                           </span>
                         </LauncherTileContent>
@@ -1722,6 +1956,16 @@ onBeforeUnmount(() => {
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
+.org-stage-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.org-mode-tabs button {
+  padding: 4px 8px;
+  font-size: 11px;
+}
 .org-flow-hint {
   display: inline-flex;
   align-items: center;
@@ -1909,6 +2153,15 @@ onBeforeUnmount(() => {
 }
 .peek-corner-badge.applied {
   background: #10b981;
+  color: #ffffff;
+}
+.peek-corner-badge.rename,
+.peek-corner-badge.merge {
+  background: #7c3aed;
+  color: #ffffff;
+}
+.peek-corner-badge.remove {
+  background: #ef4444;
   color: #ffffff;
 }
 /* 虚线归入流向 SVG 动画层 */

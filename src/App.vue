@@ -45,7 +45,7 @@ import { settingsController } from './settings/store';
 import { installQuickSearchReceiver, type QuickSearchRequest } from './search/quick-search-bridge';
 import { requestWorkspaceSearch } from './search/workspace-search';
 import { fullscreenCardsController } from './core/fullscreen-cards.store';
-import { gitHubService } from './services/github.service';
+import { setGitHubSearchRule } from './github/search-rule';
 
 interface ViewMeta {
   title: string;
@@ -101,7 +101,7 @@ let currentFaviconHref = "";
 let autoSyncTimer: ReturnType<typeof setTimeout> | undefined;
 let removeQuickSearchReceiver: (() => void) | undefined;
 function acceptQuickWorkspaceSearch(request:QuickSearchRequest) {
-  if (request.target === 'github' && request.githubRule) gitHubService.setSearchRule(request.githubRule);
+  if (request.target === 'github' && request.githubRule) setGitHubSearchRule(request.githubRule);
   requestWorkspaceSearch(request.target, request.keyword);
   if (request.target === 'netease') windowManagerController.open('music');
   else fullscreenCardsController.enter(request.target === 'github' ? 'card-github' : 'daily-bilibili');

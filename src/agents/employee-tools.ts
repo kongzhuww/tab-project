@@ -1,7 +1,7 @@
 import { bilibiliService } from '../services/bilibili.service';
-import { loadConfig } from '../services/byok.service';
+import { loadConfig, runOpenAiCompatibleToolTurn } from '../services/byok.service';
 import { runLocalAgent } from '../services/native-bridge.service';
-import type { DigitalEmployee, EmployeePeekSnapshot, EmployeeSkillId, EmployeeToolTraceStep } from './employee-contract';
+import { resolveEmployeeModel, type DigitalEmployee, type EmployeePeekSnapshot, type EmployeeSkillId, type EmployeeToolTraceStep } from './employee-contract';
 
 export interface EmployeeToolDefinition {
   name: 'bili_get_video_info' | 'bili_get_comments' | 'bili_get_subtitle';
@@ -367,13 +367,6 @@ export function parseAgentFinalOutcome(
 }
 
 function buildAutonomousSystemPrompt(employee: DigitalEmployee, tools: readonly EmployeeToolDefinition[]): string {
-  const feedbackBlock = employee.ownerFeedback.length
-    ? `\n\n主人历史反馈偏好：\n${employee.ownerFeedback
-        .slice(-8)
-        .map(f => `- 《${f.title}》 -> ${f.verdict === 'keep' ? '优先精读' : '建议跳过'}（${f.category}）`)
-        .join('\n')}`
-    : '';
-
   const toolDesc = tools.length
     ? `你可以根据自己判断自由组合调用以下只读工具（不要虚构未读取内容）：\n${tools
         .map(t => `- ${t.name}: ${t.description}`)
@@ -384,7 +377,6 @@ function buildAutonomousSystemPrompt(employee: DigitalEmployee, tools: readonly 
     employee.prompt.systemPrompt,
     employee.customSkillInstructions.trim() ? `补充 Skill 规则：\n${employee.customSkillInstructions.trim()}` : '',
     toolDesc,
-    feedbackBlock,
     '',
     '工作要求：',
     '1. 当你收到一条 B 站视频基本信息时，除非你判断无需工具即可直接下结论，否则请优先调用至少一个已开启的工具（如先用 bili_get_video_info 看简介与分P，再按需用 bili_get_comments 看评论区置顶/热评，或用 bili_get_subtitle 分页读字幕），不要只靠标题猜测。',
@@ -404,9 +396,10 @@ async function runDeepSeekToolLoop(
   ctx: ToolExecContext
 ): Promise<AutonomousAnalysisOutcome> {
   const config = await loadConfig();
-  if (!config.key) {
-    throw new Error('请先在 AI 设置中配置 DeepSeek API Key，或将员工分析引擎切换为本机 Pi。');
+  if (!config.configured) {
+    throw new Error('请先在 AI 设置中配置模型服务，或将员工分析引擎切换为本机 Pi。');
   }
+  const chosenModel = resolveEmployeeModel(employee.runtime) || config.model || 'deepseek-chat';
 
   const systemPrompt = buildAutonomousSystemPrompt(employee, tools);
   const messages: Array<Record<string, any>> = [
@@ -427,7 +420,7 @@ async function runDeepSeekToolLoop(
   ];
 
   const openAiTools = tools.map(t => ({
-    type: 'function',
+    type: 'function' as const,
     function: {
       name: t.name,
       description: t.description,
@@ -449,47 +442,30 @@ async function runDeepSeekToolLoop(
           : `第 ${step + 1} 轮思考：决定继续深入或收尾…`,
       toolHistory: [...toolTrace],
     });
-    const response = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.key.trim()}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      signal: AbortSignal.timeout(90_000),
-      credentials: 'omit',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-      cache: 'no-store',
-      body: JSON.stringify({
-        model: config.model || 'deepseek-chat',
-        messages,
-        stream: false,
-        ...(openAiTools.length && !isLastTurn ? { tools: openAiTools, tool_choice: 'auto' } : {}),
-      }),
-    });
+    const turn = await runOpenAiCompatibleToolTurn(
+      config,
+      chosenModel,
+      messages as any,
+      openAiTools.length && !isLastTurn ? openAiTools : [],
+      AbortSignal.timeout(90_000)
+    );
 
-    if (!response.ok) {
-      throw new Error(`DeepSeek 接口请求失败（HTTP ${response.status}）`);
-    }
-
-    const payload = await response.json();
-    const assistantMsg = payload?.choices?.[0]?.message;
-    if (!assistantMsg) throw new Error('DeepSeek 未返回有效消息');
-
-    const toolCalls = Array.isArray(assistantMsg.tool_calls) ? assistantMsg.tool_calls : [];
-    if (toolCalls.length > 0 && !isLastTurn) {
+    if (turn.toolCalls.length > 0 && !isLastTurn) {
       messages.push({
         role: 'assistant',
-        content: assistantMsg.content ?? null,
-        tool_calls: toolCalls,
+        content: turn.content || null,
+        tool_calls: turn.toolCalls.map(tc => ({
+          id: tc.id,
+          type: 'function',
+          function: { name: tc.name, arguments: tc.argumentsJson },
+        })),
       });
 
-      for (const tc of toolCalls.slice(0, 4)) {
-        const fnName = String(tc?.function?.name || '');
+      for (const tc of turn.toolCalls.slice(0, 4)) {
+        const fnName = String(tc.name || '');
         let fnArgs: any = {};
         try {
-          fnArgs = tc?.function?.arguments ? JSON.parse(tc.function.arguments) : {};
+          fnArgs = tc.argumentsJson ? JSON.parse(tc.argumentsJson) : {};
         } catch {}
         const result = await executeEmployeeTool(fnName, fnArgs, employee, ctx);
         toolTrace.push({ tool: fnName, summary: result.traceSummary, ok: result.ok });
@@ -503,9 +479,9 @@ async function runDeepSeekToolLoop(
       continue;
     }
 
-    const finalText = String(assistantMsg.content || '').trim();
+    const finalText = String(turn.content || '').trim();
     if (!finalText) {
-      throw new Error('DeepSeek 未返回有效分析正文。');
+      throw new Error(`${config.label || '模型服务'} 未返回有效分析正文。`);
     }
     const parsed = parseAgentFinalOutcome(finalText, employee);
     return { ...parsed, engine: 'deepseek', toolTrace };
@@ -562,7 +538,7 @@ async function runPiToolLoop(
     const res = await invokePi({
       agentId: 'pi',
       sessionId,
-      model: employee.runtime.piModel || undefined,
+      model: resolveEmployeeModel(employee.runtime) || undefined,
       thinking: employee.runtime.piThinking || 'medium',
       toolsEnabled: false,
       timeoutMs: 120_000,

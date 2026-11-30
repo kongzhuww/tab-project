@@ -6,7 +6,7 @@ export const reviewedApiPermissions = Object.freeze([
   'notifications', 'downloads', 'contextMenus', 'clipboardWrite', 'nativeMessaging', 'offscreen',
 ]);
 
-export const reviewedOptionalApiPermissions = Object.freeze([]);
+export const reviewedOptionalApiPermissions = Object.freeze(['debugger']);
 
 const retiredHosts = ['multica.ai', 'weread.qq.com'];
 

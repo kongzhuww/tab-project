@@ -55,7 +55,13 @@ export const bookmarkPanelController = {
     bookmarkPanelState.open = false;
   },
   toggle() {
-    bookmarkPanelState.open = !bookmarkPanelState.open;
+    const nextOpen = !bookmarkPanelState.open;
+    bookmarkPanelState.open = nextOpen;
+    if (nextOpen && bookmarkPanelState.items.length === 0) {
+      void import("../services/bookmarks.service")
+        .then(({ bookmarksService }) => bookmarksService.openBookmarkPanel())
+        .catch(() => {});
+    }
   },
   setPinned(pinned: boolean) {
     bookmarkPanelState.pinned = !!pinned;

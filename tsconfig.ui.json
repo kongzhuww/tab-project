@@ -10,5 +10,5 @@
     "types": ["vite/client", "node"],
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "src/**/*.vue", "vite.ui.config.ts", "vite.sandbox.config.ts", "vite.localizer.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.vue", "vite.ui.config.ts", "vite.sandbox.config.ts"]
 }

@@ -25,7 +25,7 @@ const runtimeFiles = safe.filter(file => /^(?:assets|third_party|_locales)\//.te
   /^[^/]+\.html$/.test(file) || ["manifest.json", "favicon.ico", "popup.css", "legal.css", "legal.js", "LICENSE", "ATTRIBUTION.md", "THIRD-PARTY-LICENSES.md", "THIRD-PARTY-SERVICES.md", "PRIVACY.md"].includes(file));
 const sourceFiles = safe.filter(file => file.startsWith("src/") ||
   // Public compile-time contract only: never copy the whole server/config tree.
-  ["package.json", "scripts/validate-locales.mjs", "tsconfig.ui.json", "vite.ui.config.ts", "vite.sandbox.config.ts", "vite.localizer.config.ts",
+  ["package.json", "scripts/validate-locales.mjs", "tsconfig.ui.json", "vite.ui.config.ts", "vite.sandbox.config.ts",
     "server/private-chat/protocol.json", "server/private-chat/README.md",
     "native-host/tab-project-native-host.mjs"].includes(file));
 

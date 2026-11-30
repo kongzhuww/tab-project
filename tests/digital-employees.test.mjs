@@ -37,19 +37,19 @@ test('decision JSON parser and gate filter worth, threshold, and skip categories
     emp.decisionGate.categories
   );
   assert.ok(parsed);
-  assert.equal(decision.passesDecisionGate({ ...parsed, engine: 'jev' }, emp), true);
+  assert.equal(decision.passesDecisionGate({ ...parsed, engine: 'deepseek' }, emp), true);
 
   const lowScore = decision.extractJsonDecision(
     '{"worth": true, "score": 0.45, "category": "AI 与 Agent", "reason": "略浅"}',
     emp.decisionGate.categories
   );
-  assert.equal(decision.passesDecisionGate({ ...lowScore, engine: 'jev' }, emp), false);
+  assert.equal(decision.passesDecisionGate({ ...lowScore, engine: 'deepseek' }, emp), false);
 
   const skippedCat = decision.extractJsonDecision(
     '{"worth": true, "score": 0.9, "category": "娱乐/低信息跳过", "reason": "水视频"}',
     emp.decisionGate.categories
   );
-  assert.equal(decision.passesDecisionGate({ ...skippedCat, engine: 'jev' }, emp), false);
+  assert.equal(decision.passesDecisionGate({ ...skippedCat, engine: 'deepseek' }, emp), false);
 });
 
 test('employee backend client surfaces unavailable runtime clearly', async () => {
@@ -342,4 +342,95 @@ test('workspace organizer builds partition/folder/bookmark proposals in pending 
   for (const target of ['org-partitions', 'org-folders', 'org-links', 'org-bookmarks', 'org-approval']) {
     assert.ok(orgModal.includes(`data-peek-target="${target}"`), `Missing organizer peek target ${target}`);
   }
+});
+
+test('legacy jev config is stripped and employees run without external Jev settings', async () => {
+  const emp = contract.normalizeEmployee({
+    name: '直通员工',
+    skills: ['bili.source', 'jev.triage', 'bili.subtitle'],
+    runtime: { analyzer: 'deepseek', decisionMode: 'jev-http', jevEndpoint: 'http://127.0.0.1:8787/decide' },
+  }, 1000);
+  assert.deepEqual(emp.skills, ['bili.source', 'bili.subtitle']);
+  assert.equal(emp.runtime.decisionMode, 'llm-fast');
+  assert.equal(emp.runtime.jevEndpoint, '');
+
+  const verdict = await decision.evaluateWithDecisionGate(emp, {
+    bvid: 'BV1xx',
+    title: 'Test video',
+    author: 'tester',
+    durationSec: 60,
+    subtitleExcerpt: 'hello',
+  });
+  assert.equal(verdict.worth, true);
+  assert.equal(verdict.engine, 'heuristic');
+
+  const panelUi = await readFile(new URL('../src/agents/EmployeesPanel.vue', import.meta.url), 'utf8');
+  const settingsUi = await readFile(new URL('../src/multica/AiSettings.vue', import.meta.url), 'utf8');
+  assert.doesNotMatch(panelUi, /Jev|Noul|System 1/);
+  assert.doesNotMatch(settingsUi, /Jev 快筛/);
+});
+
+test('legacy persisted vibe-tutor employee and run records are automatically pruned', () => {
+  const rawEmployees = [
+    contract.createDefaultBiliEmployee(1000),
+    {
+      id: 'emp-vibe-tutor-default',
+      name: '图解学习导师',
+      role: '边讲边画黑板图 · 划词追问 · 费曼复述',
+      source: { kind: 'vibe-tutor' },
+    },
+    {
+      id: 'emp-vt-1234',
+      name: '自定义图解',
+      source: { kind: 'bili-toview' },
+    },
+  ];
+  const sanitized = contract.safeEmployeesList(rawEmployees);
+  assert.equal(sanitized.length, 1);
+  assert.equal(sanitized[0].id, 'emp-bili-curator-default');
+
+  const runs = contract.safeRunLogs([
+    { id: 'r1', employeeId: 'emp-bili-curator-default', bvid: 'BV1xx', kind: 'bili' },
+    { id: 'r2', employeeId: 'emp-vibe-tutor-default', bvid: 'vt-1', kind: 'vibe-tutor' },
+  ]);
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].id, 'r1');
+});
+
+test('runtime model works across API and Pi engines, is scrubbed on export, and UI exposes unified model selector', async () => {
+  const apiEmp = contract.normalizeEmployee({
+    name: 'API 专员',
+    runtime: { analyzer: 'deepseek', model: 'deepseek-reasoner', piModel: 'should-not-leak' },
+  }, 1000);
+  assert.equal(contract.resolveEmployeeModel(apiEmp.runtime), 'deepseek-reasoner');
+  assert.equal(apiEmp.runtime.piModel, '');
+
+  const legacyPiEmp = contract.normalizeEmployee({
+    name: 'Pi 专员',
+    runtime: { analyzer: 'native-pi', piModel: 'openai-codex/gpt-5' },
+  }, 1000);
+  assert.equal(contract.resolveEmployeeModel(legacyPiEmp.runtime), 'openai-codex/gpt-5');
+  assert.equal(legacyPiEmp.runtime.model, 'openai-codex/gpt-5');
+
+  const exported = contract.exportEmployeeBlueprint(legacyPiEmp);
+  assert.equal(exported.blueprint.runtime.model, '');
+  assert.equal(exported.blueprint.runtime.piModel, '');
+
+  const ui = await readFile(new URL('../src/agents/EmployeesPanel.vue', import.meta.url), 'utf8');
+  assert.match(ui, /指定模型（可选）/);
+  assert.match(ui, /emp-row-model/);
+  assert.match(ui, /提示词设置/);
+  assert.doesNotMatch(ui, /指定 Pi 模型|主人纠偏偏好记忆|提示词与记忆/);
+  assert.match(ui, /currentEngineModelOptions/);
+  assert.match(ui, /refreshAvailableModels/);
+
+  const clearedEmp = contract.normalizeEmployee({
+    name: '清理旧记忆',
+    ownerFeedback: [{ id: 'f1', title: 'legacy', verdict: 'keep', category: 'AI' }],
+    lastError: '尚未配置 Jev API 接口地址（可在 AI 设置 → Jev 快筛 API 中配置）。',
+    nextEligibleAt: 9999999,
+  }, 1000);
+  assert.deepEqual(clearedEmp.ownerFeedback, []);
+  assert.equal(clearedEmp.lastError, undefined);
+  assert.equal(clearedEmp.nextEligibleAt, undefined);
 });

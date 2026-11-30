@@ -47,7 +47,7 @@ const runGuide = ref<{
 }>({ open: false, job: null, reason: 'auto-unconfigured', title: '', desc: '' });
 const jobKind = ref<'prompt' | 'github-trending'>('prompt');
 const githubTopN = ref(10);
-const githubSince = ref<'daily' | 'weekly' | 'monthly'>('daily');
+const githubSince = ref<'dedup' | 'rising'>('dedup');
 const githubSaveToLibrary = ref(true);
 const title = ref('');
 const prompt = ref('');
@@ -277,7 +277,7 @@ function openEditor(job: AiSchedule) {
     prompt.value = job.prompt;
   }
   githubTopN.value = job.githubConfig?.topN || 10;
-  githubSince.value = job.githubConfig?.since || 'daily';
+  githubSince.value = job.githubConfig?.since === 'rising' ? 'rising' : 'dedup';
   githubSaveToLibrary.value = job.githubConfig?.saveToLibrary !== false;
   confirmed.value = true;
   showCreator.value = true;
@@ -462,7 +462,7 @@ async function runNow(job: AiSchedule) {
   runningJobId.value = job.id;
   actionError.value = '';
   notice.value = job.kind === 'github-trending'
-    ? `正在抓取 ${job.githubConfig?.since === 'weekly' ? '本周' : job.githubConfig?.since === 'monthly' ? '本月' : '今日'} GitHub 榜单前 ${job.githubConfig?.topN || 10} 个仓库并逐一分析…`
+    ? `正在抓取 ${job.githubConfig?.since === 'rising' ? '新星榜' : '增量去重'} GitHub 榜单前 ${job.githubConfig?.topN || 10} 个仓库并逐一分析…`
     : '正在立即执行自动化任务…';
   try {
     const res = await invoke('run-now', { id: job.id }) as { message?: string; item?: AiSchedule } | undefined;
@@ -547,9 +547,10 @@ function agentText(job: AiSchedule): string {
 }
 
 function githubPeriodLabel(since?: string): string {
+  if (since === 'rising') return '新星榜';
   if (since === 'weekly') return '本周榜';
   if (since === 'monthly') return '本月榜';
-  return '今日榜';
+  return '增量去重榜';
 }
 
 function onStorage(changes: any, area: string) {
@@ -718,50 +719,59 @@ onBeforeUnmount(() => {
                     ◷ {{ dateText(job.runAt) }}
                   </span>
                 </div>
-                <p v-if="job.lastResult" class="job-last-result">{{ job.lastResult }}</p>
               </div>
-              <div class="job-controls">
-                <button
-                  type="button"
-                  title="打开实时窥屏"
-                  @click="openLivePeek(job)"
+              <div class="job-side">
+                <div class="job-controls">
+                  <button
+                    type="button"
+                    title="打开实时窥屏"
+                    @click="openLivePeek(job)"
+                  >
+                    窥屏
+                  </button>
+                  <button
+                    v-if="job.peekFrames?.length"
+                    type="button"
+                    title="回放最近一次窥屏轨迹"
+                    @click="openReplayPeek(job)"
+                  >
+                    ▶ 回放窥屏
+                  </button>
+                  <button
+                    v-if="job.lastReportContent"
+                    type="button"
+                    class="report-btn"
+                    @click="readingJob = job"
+                  >
+                    📄 查看报告
+                  </button>
+                  <button
+                    type="button"
+                    class="run-now-btn"
+                    :disabled="!backendReady || busy || job.state === 'running'"
+                    @click="requestRunJob(job)"
+                  >
+                    {{ runningJobId === job.id || job.state === 'running' ? '运行中…' : '▶ 立即试跑' }}
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="!backendReady || busy || job.state === 'running'"
+                    @click="openEditor(job)"
+                  >
+                    编辑
+                  </button>
+                  <button v-if="job.state === 'pending'" type="button" :disabled="!backendReady || busy" @click="change('pause', job)">暂停</button>
+                  <button v-if="canResume(job)" type="button" :disabled="!backendReady || busy" @click="change('resume', job)">恢复</button>
+                  <button type="button" class="danger" :disabled="!backendReady || busy || job.state === 'running'" @click="change('delete', job)">删除</button>
+                </div>
+                <p
+                  v-if="job.lastResult"
+                  class="job-last-result"
+                  :class="{ err: job.state === 'failed' || job.state === 'unknown' }"
+                  :title="job.lastResult"
                 >
-                  窥屏
-                </button>
-                <button
-                  v-if="job.peekFrames?.length"
-                  type="button"
-                  title="回放最近一次窥屏轨迹"
-                  @click="openReplayPeek(job)"
-                >
-                  ▶ 回放窥屏
-                </button>
-                <button
-                  v-if="job.lastReportContent"
-                  type="button"
-                  class="report-btn"
-                  @click="readingJob = job"
-                >
-                  📄 查看报告
-                </button>
-                <button
-                  type="button"
-                  class="run-now-btn"
-                  :disabled="!backendReady || busy || job.state === 'running'"
-                  @click="requestRunJob(job)"
-                >
-                  {{ runningJobId === job.id || job.state === 'running' ? '运行中…' : '▶ 立即试跑' }}
-                </button>
-                <button
-                  type="button"
-                  :disabled="!backendReady || busy || job.state === 'running'"
-                  @click="openEditor(job)"
-                >
-                  编辑
-                </button>
-                <button v-if="job.state === 'pending'" type="button" :disabled="!backendReady || busy" @click="change('pause', job)">暂停</button>
-                <button v-if="canResume(job)" type="button" :disabled="!backendReady || busy" @click="change('resume', job)">恢复</button>
-                <button type="button" class="danger" :disabled="!backendReady || busy || job.state === 'running'" @click="change('delete', job)">删除</button>
+                  {{ job.lastResult }}
+                </p>
               </div>
             </article>
           </div>
@@ -829,10 +839,9 @@ onBeforeUnmount(() => {
                 </div>
                 <div class="gh-cfg-field">
                   <span class="gh-cfg-lbl">榜单范围</span>
-                  <select v-model="githubSince" class="gh-cfg-select" aria-label="榜单周期">
-                    <option value="daily">今日榜单 (Daily)</option>
-                    <option value="weekly">本周榜单 (Weekly)</option>
-                    <option value="monthly">本月榜单 (Monthly)</option>
+                  <select v-model="githubSince" class="gh-cfg-select" aria-label="榜单模式">
+                    <option value="dedup">增量去重榜（每日新上榜）</option>
+                    <option value="rising">新星榜（近 3 天新建）</option>
                   </select>
                 </div>
               </div>
@@ -1405,15 +1414,38 @@ onBeforeUnmount(() => {
   border-radius: 6px;
   background: color-mix(in srgb, var(--text, #1e293b) 5%, transparent);
 }
+.job-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex: 0 1 390px;
+  min-width: 0;
+}
 .job-last-result {
-  margin: 2px 0 0;
-  font-size: 11.5px;
+  margin: 0;
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.45;
   color: var(--muted, #64748b);
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-align: left;
+}
+.job-last-result.err {
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(245, 158, 11, 0.1);
+  color: #b45309;
 }
 .job-controls {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 4px;
   flex: none;
 }
@@ -1424,8 +1456,23 @@ onBeforeUnmount(() => {
   border-radius: 6px;
   font: inherit;
   font-size: 11.5px;
+  white-space: nowrap;
   color: var(--muted, #64748b);
   cursor: pointer;
+}
+@media (max-width: 700px) {
+  .auto-job-card {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .job-side {
+    width: 100%;
+    flex: none;
+    align-items: flex-start;
+  }
+  .job-controls {
+    justify-content: flex-start;
+  }
 }
 .job-controls button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text, #1e293b) 7%, transparent);

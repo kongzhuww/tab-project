@@ -10,15 +10,15 @@ import {
   createDefaultSiteFinderEmployee,
   localDayKey,
   normalizeEmployee,
+  resolveEmployeeModel,
   safeEmployeesList,
   safeRunLogs,
   type DigitalEmployee,
-  type EmployeeFeedbackExample,
   type EmployeePeekSnapshot,
   type EmployeeRunRecord,
   type OrganizerPlanStep,
 } from '../agents/employee-contract';
-import { evaluateWithDecisionGate, passesDecisionGate } from '../agents/decision-engine';
+import { passesDecisionGate } from '../agents/decision-engine';
 import { runAutonomousEmployeeAnalysis } from '../agents/employee-tools';
 import { peekVideoFromView } from '../agents/employee-peek-video';
 import {
@@ -39,7 +39,7 @@ import {
 import { saveArticleFromBackground } from '../backpack/article.service';
 import { publishAiNotification } from '../multica/ai-notifications';
 import { bilibiliService } from '../services/bilibili.service';
-import { loadConfig, loadJevConfig, streamOpenAiCompatible } from '../services/byok.service';
+import { loadConfig, streamOpenAiCompatible } from '../services/byok.service';
 import { pingNativeHost, runLocalAgent } from '../services/native-bridge.service';
 
 declare const chrome: any;
@@ -61,7 +61,11 @@ async function readEmployees(): Promise<DigitalEmployee[]> {
     DIGITAL_EMPLOYEE_SITE_FINDER_SEEDED_KEY,
   ]);
   if (stored[DIGITAL_EMPLOYEES_KEY] === undefined) {
-    const initial = [createDefaultBiliEmployee(), createDefaultOrganizerEmployee(), createDefaultSiteFinderEmployee()];
+    const initial = [
+      createDefaultBiliEmployee(),
+      createDefaultOrganizerEmployee(),
+      createDefaultSiteFinderEmployee(),
+    ];
     await chrome.storage.local.set({
       [DIGITAL_EMPLOYEES_KEY]: initial,
       [DIGITAL_EMPLOYEE_ORGANIZER_SEEDED_KEY]: true,
@@ -69,7 +73,20 @@ async function readEmployees(): Promise<DigitalEmployee[]> {
     });
     return initial;
   }
-  const list = safeEmployeesList(stored[DIGITAL_EMPLOYEES_KEY]);
+  const rawList = stored[DIGITAL_EMPLOYEES_KEY];
+  const list = safeEmployeesList(rawList);
+  const needsMigrationWrite = Array.isArray(rawList) && (
+    list.length < rawList.slice(0, 40).length
+    || rawList.some((item: any) =>
+      (Array.isArray(item?.ownerFeedback) && item.ownerFeedback.length > 0)
+      || (typeof item?.lastError === 'string' && /\bjev\b/i.test(item.lastError))
+      || (Array.isArray(item?.skills) && item.skills.includes('jev.triage'))
+    )
+  );
+  if (needsMigrationWrite) {
+    await writeEmployees(list);
+    await chrome.storage.local.remove(['digitalEmployeeVibeTutorSeededV1', 'digital_employee_vibe_tutor_seeded_v1', 'jevApiConfigV1']).catch(() => {});
+  }
   if (!stored[DIGITAL_EMPLOYEE_ORGANIZER_SEEDED_KEY]) {
     if (list.length < 40 && !list.some(e => e.source.kind === 'workspace-organizer')) {
       list.unshift(createDefaultOrganizerEmployee());
@@ -93,7 +110,12 @@ async function writeEmployees(items: DigitalEmployee[]): Promise<void> {
 
 async function readRuns(): Promise<EmployeeRunRecord[]> {
   const stored = await chrome.storage.local.get(EMPLOYEE_RUN_LOG_KEY);
-  return safeRunLogs(stored[EMPLOYEE_RUN_LOG_KEY]);
+  const raw = stored[EMPLOYEE_RUN_LOG_KEY];
+  const list = safeRunLogs(raw);
+  if (Array.isArray(raw) && list.length < raw.slice(0, 120).length) {
+    await writeRuns(list);
+  }
+  return list;
 }
 
 async function writeRuns(runs: EmployeeRunRecord[]): Promise<void> {
@@ -215,11 +237,12 @@ async function executeOrganizerForEmployee(
   const promptText = buildOrganizerPlanPrompt(emp, snapshot);
 
   const config = await loadConfig();
+  const explicitModel = resolveEmployeeModel(emp.runtime);
   if (emp.runtime.analyzer === 'native-pi') {
     try {
       const res = await runLocalAgent({
         agentId: 'pi',
-        model: emp.runtime.piModel || undefined,
+        model: explicitModel || undefined,
         thinking: emp.runtime.piThinking || 'medium',
         toolsEnabled: false,
         timeoutMs: 180_000,
@@ -239,9 +262,9 @@ async function executeOrganizerForEmployee(
         usedEngine = 'deepseek';
       }
     }
-  } else if (config.configured && config.model) {
+  } else if (config.configured && (explicitModel || config.model)) {
     let out = '';
-    await streamOpenAiCompatible(config, config.model, [{ role: 'user', content: promptText }], AbortSignal.timeout(120_000), t => { out += t; });
+    await streamOpenAiCompatible(config, explicitModel || config.model, [{ role: 'user', content: promptText }], AbortSignal.timeout(120_000), t => { out += t; });
     const parsed = parseOrganizerPlanResponse(out, snapshot);
     planSummary = parsed.summary;
     planSteps = parsed.steps;
@@ -252,7 +275,7 @@ async function executeOrganizerForEmployee(
     if (chosen) {
       const res = await runLocalAgent({
         agentId: chosen.id,
-        model: emp.runtime.piModel || undefined,
+        model: undefined,
         thinking: emp.runtime.piThinking || 'medium',
         toolsEnabled: false,
         timeoutMs: 180_000,
@@ -488,55 +511,9 @@ async function executeOneForEmployee(
     }
   }
 
-  let preTriageNote = '';
-  const globalJevEndpoint = emp.skills.includes('jev.triage') && emp.runtime.decisionMode === 'jev-http' && !emp.runtime.jevEndpoint
-    ? (await loadJevConfig().catch(() => ({ endpoint: '' }))).endpoint
-    : '';
-  if (emp.skills.includes('jev.triage') && emp.runtime.decisionMode === 'jev-http' && (emp.runtime.jevEndpoint || globalJevEndpoint)) {
-    const verdict = await evaluateWithDecisionGate(emp, {
-      bvid,
-      title,
-      author,
-      durationSec,
-      subtitleExcerpt: descSnippet,
-    });
-    if (!passesDecisionGate(verdict, emp)) {
-      await emitPeek({
-        active: false,
-        phase: 'skipped',
-        cursorTarget: 'decision-badge',
-        cursorLabel: `Jev 预筛跳过 (${Math.round(verdict.score * 100)}分)`,
-        verdict: { worth: verdict.worth, score: verdict.score, category: verdict.category, reason: verdict.reason },
-      }, true);
-      const record: EmployeeRunRecord = {
-        id: `run-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        employeeId: emp.id,
-        bvid,
-        title,
-        author,
-        url: videoUrl,
-        status: 'skipped-gate',
-        engine: verdict.engine,
-        worth: verdict.worth,
-        score: verdict.score,
-        category: verdict.category,
-        reason: verdict.reason,
-        peekFrames,
-        durationMs: Date.now() - startedAt,
-        createdAt: Date.now(),
-      };
-      return {
-        status: 'processed',
-        record,
-        message: `Jev 预筛跳过：《${title}》（${verdict.category} · ${Math.round(verdict.score * 100)}分）`,
-      };
-    }
-    preTriageNote = `Jev 预判通过（${verdict.category} · ${Math.round(verdict.score * 100)}分：${verdict.reason}）`;
-  }
-
   const outcome = await runAutonomousEmployeeAnalysis(
     emp,
-    { bvid, title, author, durationSec, preTriageNote },
+    { bvid, title, author, durationSec },
     {
       defaultBvid: bvid,
       viewCache,
@@ -546,18 +523,16 @@ async function executeOneForEmployee(
     }
   );
 
-  const passed = !emp.skills.includes('jev.triage')
-    ? outcome.worth
-    : passesDecisionGate(
-        {
-          worth: outcome.worth,
-          score: outcome.score,
-          category: outcome.category,
-          reason: outcome.reason,
-          engine: outcome.engine,
-        },
-        emp
-      );
+  const passed = passesDecisionGate(
+    {
+      worth: outcome.worth,
+      score: outcome.score,
+      category: outcome.category,
+      reason: outcome.reason,
+      engine: outcome.engine,
+    },
+    emp
+  );
 
   if (!passed || !outcome.reportMarkdown.trim()) {
     await emitPeek({
@@ -795,17 +770,6 @@ export async function runPatrolCycle(targetEmployeeId?: string, _organizerConsen
   });
 }
 
-async function recordOrganizerFeedback(run: EmployeeRunRecord, step: OrganizerPlanStep, verdict: 'keep' | 'skip' | null): Promise<void> {
-  const employees = await readEmployees();
-  const emp = employees.find(e => e.id === run.employeeId);
-  if (!emp) return;
-  const id = `org-feedback:${run.id}:${step.id}`;
-  emp.ownerFeedback = emp.ownerFeedback.filter(f => f.id !== id);
-  if (verdict) emp.ownerFeedback.unshift({ id, title: step.title.slice(0, 120), verdict, category: step.type, note: '仅记录本条审批偏好，不代表访问频率或自动学习。', createdAt: Date.now() });
-  emp.ownerFeedback = emp.ownerFeedback.slice(0, 40);
-  await writeEmployees(employees);
-}
-
 async function handleAction(action: string, message: any): Promise<unknown> {
   if (action === 'list') {
     return serial(async () => {
@@ -874,26 +838,6 @@ async function handleAction(action: string, message: any): Promise<unknown> {
     if (typeof message.id !== 'string' || !message.id) throw new Error('缺少员工 ID。');
     return runPatrolCycle(message.id, message.organizerConsent === true);
   }
-  if (action === 'feedback') {
-    return serial(async () => {
-      const employees = await readEmployees();
-      const emp = employees.find(e => e.id === message.employeeId);
-      if (!emp) throw new Error('未找到该数字员工。');
-      const fb: EmployeeFeedbackExample = {
-        id: `fb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        title: String(message.title || '').trim().slice(0, 120),
-        verdict: message.verdict === 'skip' ? 'skip' : 'keep',
-        category: String(message.category || '').trim().slice(0, 32) || emp.decisionGate.categories[0],
-        note: String(message.note || '').trim().slice(0, 200),
-        createdAt: Date.now(),
-      };
-      if (!fb.title) throw new Error('反馈条目缺少视频标题。');
-      emp.ownerFeedback = [fb, ...emp.ownerFeedback.filter(item => item.title !== fb.title)].slice(0, 12);
-      emp.updatedAt = Date.now();
-      await writeEmployees(employees);
-      return emp;
-    });
-  }
   if (action === 'clear-history') {
     return serial(async () => {
       const runs = (await readRuns()).filter(r => r.employeeId !== message.id);
@@ -951,8 +895,7 @@ async function handleAction(action: string, message: any): Promise<unknown> {
           run.peekFrames[run.peekFrames.length - 1].organizerSteps = JSON.parse(JSON.stringify(run.planSteps));
         }
         await writeRuns(runs);
-        const feedbackSaved = await recordOrganizerFeedback(run, step, 'keep').then(() => true, () => false);
-        return { run, step, note: res.note + (feedbackSaved ? '' : '（本条偏好保存失败，实际操作已生效。）') };
+        return { run, step, note: res.note };
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : '执行该步骤失败。';
         step.status = issued ? 'applying' : 'error';
@@ -980,7 +923,6 @@ async function handleAction(action: string, message: any): Promise<unknown> {
         step.status = 'undone';
         step.errorMessage = undefined;
         await writeRuns(runs);
-        await recordOrganizerFeedback(run, step, null).catch(() => {});
         return { run, step, note: '已撤销。' };
       } catch (err) {
         step.status = issued ? 'undoing' : 'applied';
@@ -1004,8 +946,7 @@ async function handleAction(action: string, message: any): Promise<unknown> {
         run.peekFrames[run.peekFrames.length - 1].organizerSteps = JSON.parse(JSON.stringify(run.planSteps));
       }
       await writeRuns(runs);
-      const feedbackSaved = await recordOrganizerFeedback(run, step, step.status === 'skipped' ? 'skip' : null).then(() => true, () => false);
-      return { run, step, note: feedbackSaved ? '步骤状态和本条偏好已保存。' : '步骤状态已保存，但偏好保存失败。' };
+      return { run, step, note: step.status === 'skipped' ? '步骤已跳过。' : '步骤已恢复待审批。' };
     });
   }
   if (action === 'run-site-finder') {
@@ -1026,13 +967,14 @@ async function handleAction(action: string, message: any): Promise<unknown> {
       let engine: EmployeeRunRecord['engine'] = 'heuristic';
 
       const cfg = await loadConfig().catch(() => ({ configured: false, model: '' } as any));
+      const explicitModel = resolveEmployeeModel(emp.runtime);
       const prompt = buildSiteFinderPrompt(emp, query, candidates);
 
       if (emp.runtime.analyzer === 'native-pi') {
         try {
           const res = await runLocalAgent({
             agentId: 'pi',
-            model: emp.runtime.piModel || undefined,
+            model: explicitModel || undefined,
             thinking: emp.runtime.piThinking || 'medium',
             toolsEnabled: false,
             timeoutMs: 120_000,
@@ -1047,12 +989,13 @@ async function handleAction(action: string, message: any): Promise<unknown> {
         }
       }
 
-      if (engine === 'heuristic' && cfg.configured && cfg.model) {
+      const apiModel = emp.runtime.analyzer === 'native-pi' ? cfg.model : (explicitModel || cfg.model);
+      if (engine === 'heuristic' && cfg.configured && apiModel) {
         try {
           let out = '';
           await streamOpenAiCompatible(
             cfg,
-            cfg.model,
+            apiModel,
             [{ role: 'user', content: prompt }],
             AbortSignal.timeout(90_000),
             chunk => { out += chunk; }

@@ -2,7 +2,18 @@
 import { onMounted, reactive, ref } from "vue";
 import BackupEncryptionSettings from "./BackupEncryptionSettings.vue";
 import { compareLocalAndRemote } from "../services/sync-diff";
-import { createSyncBackup, readSyncSettings, restoreSyncBackup } from "../services/sync.service";
+import {
+  BACKUP_MODULES,
+  NON_SENSITIVE_BACKUP_MODULE_IDS,
+  type BackupModuleId
+} from "../services/sync-schema";
+import {
+  createSyncBackup,
+  previewSyncBackup,
+  readSyncSettings,
+  restoreSyncBackup,
+  type SyncBackupPreview
+} from "../services/sync.service";
 import { formatBackpackOverwritePrompt, webDavService } from "../services/webdav.service";
 import { loadWebDavSettings, saveWebDavSettings, toWebDavConfig, type WebDavSettings } from "./settings";
 
@@ -20,7 +31,20 @@ const webdavInitial = ref<WebDavSettings>({ ...webdavDraft });
 const webdavStatusMsg = ref("");
 const webdavBusy = ref(false);
 const localBackupMsg = ref("");
+const localBackupError = ref(false);
 const remoteSyncMeta = ref<any>(null);
+
+const showModularExport = ref(false);
+const selectedExportModules = ref<BackupModuleId[]>([...NON_SENSITIVE_BACKUP_MODULE_IDS]);
+
+interface PendingImportState {
+  fileName: string;
+  rawData: unknown;
+  preview: SyncBackupPreview;
+  selectedModules: BackupModuleId[];
+}
+const pendingImport = ref<PendingImportState | null>(null);
+const importBusy = ref(false);
 
 function formatTimeAgo(dateStr: string): string {
   try {
@@ -201,22 +225,69 @@ async function handlePullWebDav(mergeMode = true) {
   if (shouldRefreshRemote) void handleInspectRemoteSync(true);
 }
 
+function triggerJsonDownload(data: unknown, fileName: string) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 async function handleExportLocalJson() {
-  if (!confirm("本地 JSON 不加密，可能包含 GitHub、Todoist 和 WebDAV 等凭据。请只保存到可信位置，不要分享。确认导出吗？")) return;
+  if (!confirm("完整本地 JSON 不加密，可能包含 GitHub、Todoist 和 WebDAV 等凭据。请只保存到可信位置，不要分享。确认导出吗？")) return;
+  localBackupError.value = false;
   try {
     const rawSettings = await readSyncSettings();
     const backup = await createSyncBackup(rawSettings);
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `logicweaver-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    localBackupMsg.value = "✓ 本地备份已导出！";
+    triggerJsonDownload(backup, `logicweaver-backup-${new Date().toISOString().slice(0, 10)}.json`);
+    localBackupMsg.value = "✓ 完整本地备份已导出！";
     emit("notify", "本地配置快照已成功导出");
   } catch (e: any) {
+    localBackupError.value = true;
     localBackupMsg.value = `导出失败: ${e.message}`;
+  }
+}
+
+function toggleExportModule(id: BackupModuleId) {
+  const idx = selectedExportModules.value.indexOf(id);
+  if (idx >= 0) selectedExportModules.value.splice(idx, 1);
+  else selectedExportModules.value.push(id);
+}
+
+function selectExportPreset(preset: "non-sensitive" | "all" | "none") {
+  if (preset === "non-sensitive") selectedExportModules.value = [...NON_SENSITIVE_BACKUP_MODULE_IDS];
+  else if (preset === "all") selectedExportModules.value = BACKUP_MODULES.map((m) => m.id);
+  else selectedExportModules.value = [];
+}
+
+async function handleExportModularJson() {
+  if (!selectedExportModules.value.length) {
+    localBackupError.value = true;
+    localBackupMsg.value = "请至少选择一个要导出的模块。";
+    return;
+  }
+  const includesCredentials = selectedExportModules.value.includes("credentials");
+  if (includesCredentials && !confirm("已勾选「账号连接与凭据」，导出文件将包含明文 Token，请勿分享给他人。确认导出吗？")) {
+    return;
+  }
+  localBackupError.value = false;
+  try {
+    const rawSettings = await readSyncSettings();
+    const backup = await createSyncBackup(rawSettings, undefined, { modules: selectedExportModules.value });
+    if (!Object.keys(backup.settings).length) {
+      localBackupError.value = true;
+      localBackupMsg.value = "所选模块当前暂无可导出的数据。";
+      return;
+    }
+    const tag = selectedExportModules.value.length === 1 ? selectedExportModules.value[0] : `${selectedExportModules.value.length}modules`;
+    triggerJsonDownload(backup, `tab-project-${tag}-${new Date().toISOString().slice(0, 10)}.json`);
+    localBackupMsg.value = `✓ 已按模块导出（${selectedExportModules.value.length} 个模块，${Object.keys(backup.settings).length} 项配置）！`;
+    emit("notify", "分模块备份已成功导出");
+  } catch (e: any) {
+    localBackupError.value = true;
+    localBackupMsg.value = `分模块导出失败: ${e.message}`;
   }
 }
 
@@ -224,17 +295,66 @@ async function handleImportLocalJson(event: Event) {
   const target = event.target as HTMLInputElement;
   const file = target.files?.[0];
   if (!file) return;
+  localBackupError.value = false;
+  localBackupMsg.value = "";
   try {
     const text = await file.text();
     const data = JSON.parse(text);
-    if (!confirm(`确定导入「${file.name}」恢复配置吗？`)) return;
-    const res = await restoreSyncBackup(data);
-    localBackupMsg.value = `✓ 恢复成功！已成功还原 ${res.restoredCount || 0} 项配置。`;
-    emit("notify", `成功导入 ${res.restoredCount || 0} 项配置！建议刷新页面。`);
+    const preview = await previewSyncBackup(data);
+    if (!preview.modules.length) {
+      throw new Error("备份文件中未检测到可识别的模块数据");
+    }
+    pendingImport.value = {
+      fileName: file.name,
+      rawData: data,
+      preview,
+      selectedModules: preview.modules.filter((m) => !m.sensitive).map((m) => m.id)
+    };
   } catch (e: any) {
-    localBackupMsg.value = `恢复失败: ${e.message || "文件格式不匹配"}`;
+    pendingImport.value = null;
+    localBackupError.value = true;
+    localBackupMsg.value = `预检失败: ${e.message || "文件格式不匹配"}`;
   } finally {
     target.value = "";
+  }
+}
+
+function toggleImportModule(id: BackupModuleId) {
+  if (!pendingImport.value) return;
+  const list = pendingImport.value.selectedModules;
+  const idx = list.indexOf(id);
+  if (idx >= 0) list.splice(idx, 1);
+  else list.push(id);
+}
+
+async function confirmImportBackup(mergeMode: boolean) {
+  const pending = pendingImport.value;
+  if (!pending) return;
+  if (!pending.selectedModules.length) {
+    localBackupError.value = true;
+    localBackupMsg.value = "请至少勾选一个要恢复的模块。";
+    return;
+  }
+  const allowCredentials = pending.selectedModules.includes("credentials");
+  if (!mergeMode && !confirm(`确定用「${pending.fileName}」覆盖所选 ${pending.selectedModules.length} 个模块吗？（未选中的其他模块不受影响）`)) {
+    return;
+  }
+  importBusy.value = true;
+  localBackupError.value = false;
+  try {
+    const res = await restoreSyncBackup(pending.rawData, {
+      merge: mergeMode,
+      allowCredentials,
+      modules: pending.selectedModules
+    });
+    localBackupMsg.value = `✓ ${mergeMode ? "合并导入" : "覆盖恢复"}成功！已处理 ${res.restoredCount || 0} 项配置。`;
+    emit("notify", `成功导入 ${res.restoredCount || 0} 项配置！建议刷新页面。`);
+    pendingImport.value = null;
+  } catch (e: any) {
+    localBackupError.value = true;
+    localBackupMsg.value = `恢复失败: ${e.message || "写入失败"}`;
+  } finally {
+    importBusy.value = false;
   }
 }
 
@@ -303,17 +423,9 @@ onMounted(() => {
         <button type="button" class="btn-save-green" :disabled="webdavBusy" title="将当前本地配置（含添加与删除）上传至云端保存" @click="() => handlePushWebDav(false)">
           ⬆️ 上传到云端
         </button>
-        <details class="webdav-more">
-          <summary>更多操作</summary>
-          <div class="webdav-more-actions">
-            <button type="button" class="btn-secondary" :disabled="webdavBusy" @click="handleTestWebDav">测试连接</button>
-            <button type="button" class="btn-secondary" :disabled="webdavBusy" @click="() => handleInspectRemoteSync(false)">刷新对比</button>
-            <button type="button" class="btn-secondary" :disabled="webdavBusy" title="并集合并，旧设备上的已删除网站可能重新出现" @click="() => handlePullWebDav(true)">合并云端到本地</button>
-            <button type="button" class="btn-secondary" :disabled="webdavBusy" title="将两端网站并集合并后上传" @click="() => handlePushWebDav(true)">双向合并上传</button>
-            <button type="button" class="btn-secondary" :disabled="webdavBusy" title="用云端覆盖普通配置，保留本机已有账号连接" @click="() => handlePullWebDav(false)">用云端覆盖本地</button>
-            <button type="button" class="btn-secondary" :disabled="webdavBusy" title="合并当前配置并替换旧版明文备份" @click="handleMigrateWebDav">迁移旧备份并加密</button>
-          </div>
-        </details>
+        <button type="button" class="btn-secondary" :disabled="webdavBusy" @click="handleTestWebDav">
+          测试连接
+        </button>
       </div>
 
       <!-- 提示反馈 -->
@@ -370,19 +482,111 @@ onMounted(() => {
   <!-- 2. 本地数据快照文件 -->
   <div class="field full-width">
     <label>📦 本地数据快照文件 <em>LOCAL BACKUP & RESTORE</em></label>
-    <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: color-mix(in srgb, var(--panel) 92%, var(--text) 8%); padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border);">
-      <button type="button" class="btn-secondary" @click="handleExportLocalJson">
-        💾 导出配置为本地 JSON
-      </button>
-      <label class="btn-secondary" style="cursor: pointer; margin: 0; display: inline-flex; align-items: center;">
-        📂 导入本地 JSON 恢复
-        <input type="file" accept=".json,application/json" style="display: none;" @change="handleImportLocalJson" />
-      </label>
-      <span v-if="localBackupMsg" style="font-size: 11px; color: #10b981; font-weight: bold;">
-        {{ localBackupMsg }}
-      </span>
-      <small style="flex-basis: 100%; color: var(--muted); font-size: 10.5px; margin-top: 2px;">
-        本地 JSON 导出没有加密，可能包含提示词、文章及 GitHub、Todoist、WebDAV 等凭据；请勿上传或分享。
+    <div style="display: flex; flex-direction: column; gap: 10px; background: color-mix(in srgb, var(--panel) 92%, var(--text) 8%); padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border);">
+      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+        <button type="button" class="btn-secondary" @click="handleExportLocalJson">
+          💾 导出全部配置
+        </button>
+        <button type="button" class="btn-secondary" @click="showModularExport = !showModularExport">
+          🧩 {{ showModularExport ? "收起分模块导出" : "按模块分开导出" }}
+        </button>
+        <label class="btn-secondary" style="cursor: pointer; margin: 0; display: inline-flex; align-items: center;">
+          📂 导入本地 JSON 恢复
+          <input type="file" accept=".json,application/json" style="display: none;" @change="handleImportLocalJson" />
+        </label>
+        <span v-if="localBackupMsg" :style="{ fontSize: '11px', color: localBackupError ? '#ef4444' : '#10b981', fontWeight: 'bold' }">
+          {{ localBackupMsg }}
+        </span>
+      </div>
+
+      <!-- 分模块选择导出面板 -->
+      <div v-if="showModularExport" style="padding: 10px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+          <strong style="font-size: 11.5px; color: var(--heading);">选择要打包导出的模块（凭据默认不勾选，可安全分享）</strong>
+          <div style="display: flex; gap: 6px; font-size: 11px;">
+            <button type="button" class="btn-secondary" style="padding: 2px 8px; font-size: 11px;" @click="selectExportPreset('non-sensitive')">全选非敏感</button>
+            <button type="button" class="btn-secondary" style="padding: 2px 8px; font-size: 11px;" @click="selectExportPreset('all')">全选含凭据</button>
+            <button type="button" class="btn-secondary" style="padding: 2px 8px; font-size: 11px;" @click="selectExportPreset('none')">清空</button>
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px;">
+          <label
+            v-for="mod in BACKUP_MODULES"
+            :key="mod.id"
+            style="display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); cursor: pointer; font-size: 11px;"
+          >
+            <input
+              type="checkbox"
+              :checked="selectedExportModules.includes(mod.id)"
+              style="margin-top: 2px;"
+              @change="toggleExportModule(mod.id)"
+            />
+            <span style="display: flex; flex-direction: column; gap: 2px;">
+              <strong style="color: var(--heading);">
+                {{ mod.label }}
+                <span v-if="mod.sensitive" style="color: #ef4444; font-size: 10px; font-weight: 600;">[明文]</span>
+              </strong>
+              <span style="color: var(--muted); font-size: 10px; line-height: 1.3;">{{ mod.description }}</span>
+            </span>
+          </label>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button type="button" class="btn-primary" @click="handleExportModularJson">
+            导出所选模块（{{ selectedExportModules.length }}）
+          </button>
+        </div>
+      </div>
+
+      <!-- 导入预检面板 -->
+      <div v-if="pendingImport" style="padding: 10px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+          <strong style="font-size: 12px; color: var(--heading);">
+            🔍 导入预检：{{ pendingImport.fileName }}
+          </strong>
+          <span style="font-size: 10.5px; color: var(--muted);">
+            {{ pendingImport.preview.scope === 'modules' ? '分模块备份' : '完整备份' }} ·
+            来源 {{ pendingImport.preview.deviceName || pendingImport.preview.clientDevice }} ·
+            共 {{ pendingImport.preview.totalKeys }} 项（{{ (pendingImport.preview.byteLength / 1024).toFixed(1) }} KB）
+          </span>
+        </div>
+        <div v-if="pendingImport.preview.credentialsIncluded" style="font-size: 11px; color: #f59e0b; padding: 4px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border);">
+          ⚠️ 该文件包含账号连接与凭据（Token），默认未勾选恢复；如需同步请手动勾选。
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <label
+            v-for="mod in pendingImport.preview.modules"
+            :key="mod.id"
+            style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); cursor: pointer; font-size: 11px;"
+          >
+            <span style="display: flex; align-items: center; gap: 6px;">
+              <input
+                type="checkbox"
+                :checked="pendingImport.selectedModules.includes(mod.id)"
+                @change="toggleImportModule(mod.id)"
+              />
+              <strong style="color: var(--heading);">{{ mod.label }}</strong>
+              <span v-if="mod.sensitive" style="color: #ef4444; font-size: 10px;">[敏感凭据]</span>
+            </span>
+            <span style="color: var(--muted); font-size: 10.5px;">
+              包内 {{ mod.itemCount }} 条 / 本机现有 {{ mod.existingItemCount }} 条
+            </span>
+          </label>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+          <button type="button" class="btn-save-green" :disabled="importBusy" @click="confirmImportBackup(true)">
+            智能合并导入所选
+          </button>
+          <button type="button" class="btn-secondary" :disabled="importBusy" @click="confirmImportBackup(false)">
+            覆盖所选模块
+          </button>
+          <button type="button" class="btn-secondary" :disabled="importBusy" @click="pendingImport = null">
+            取消
+          </button>
+        </div>
+      </div>
+
+      <small style="color: var(--muted); font-size: 10.5px;">
+        提示：分模块导出默认不包含 GitHub、Todoist、WebDAV 等凭据，适合跨设备同步特定板块或安全分享；导入时会先预检明细，不会误覆盖未选中的模块。
       </small>
     </div>
   </div>

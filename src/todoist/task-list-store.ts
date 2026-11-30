@@ -1,6 +1,7 @@
 import { reactive } from "vue";
 import { todoistModuleState, withTodoistWrite } from "./module-state";
 import { createTaskStartDateReader, parseDateKeyword } from "./task-date-helper";
+import { todoistCalendarSidebarController } from "./calendar-sidebar-store";
 
 export interface TodoistTaskItem {
   id: string;
@@ -618,7 +619,6 @@ export const todoistTaskListController = {
           found.completed = nextCompleted;
           if (nextCompleted) col.tasks.splice(foundIndex, 1);
           void withTodoistWrite(async () => {
-            const { todoistCalendarSidebarController } = await import("./calendar-sidebar-store");
             todoistCalendarSidebarController.recordTaskCompletion(found, nextCompleted);
             if (todoistService.getToken()) await todoistService.toggleTaskCompletion(taskId, nextCompleted);
           }).catch(async () => {
@@ -626,7 +626,6 @@ export const todoistTaskListController = {
             if (nextCompleted && todoistTaskListState.columns.includes(col) && !col.tasks.some(t => t.id === taskId)) {
               col.tasks.splice(Math.min(foundIndex, col.tasks.length), 0, found);
             }
-            const { todoistCalendarSidebarController } = await import("./calendar-sidebar-store");
             todoistCalendarSidebarController.recordTaskCompletion(found, !nextCompleted);
             todoistTaskListState.emptyText = "任务完成状态保存失败，请重试。";
           });

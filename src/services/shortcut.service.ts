@@ -119,23 +119,19 @@ export class ShortcutService {
         return true;
       }
       case "search": {
+        if (settingsController.state.isOpen) {
+          settingsController.close();
+        }
         if (typeof document !== "undefined") {
           const input = document.getElementById("search-input") as HTMLInputElement | null;
           if (input) {
+            input.scrollIntoView({ block: "center", behavior: "auto" });
             input.focus();
             input.select();
             return true;
           }
         }
         return false;
-      }
-      case "todoist-new-task": {
-        if (typeof window !== "undefined" && typeof (window as any).triggerTodoistQuickAdd === "function") {
-          (window as any).triggerTodoistQuickAdd();
-        } else {
-          windowManagerController.handleToolClick("todoist");
-        }
-        return true;
       }
       default: {
         const tabs = (window as any).LogicWeaverWindowTabs;

@@ -26,7 +26,7 @@
 
 > **Core Concept**: `tab-project` is a desktop Chromium New Tab workspace extension built with **Vue 3, TypeScript, Rust WebAssembly, and Manifest V3** (for Chrome & Edge). It unifies quick-access sites, bookmark kanban boards, aggregated search, Todoist, GitHub, Bilibili tools & audio radio, music playback, and local-first AI workflows into one adaptive interface.
 
-> **Repository Version**: **1.0.28**, featuring the redesigned Bilibili radio cover stage with folder persistence, Bilibili comment emotes and clickable `@` mentions, storage/sync structural optimizations, backpack reader styling fixes, and full removal of the Beaver Chatroom module. Store editions are updated after platform review and may lag behind `main`. See [CHANGELOG.md](CHANGELOG.md).
+> **Repository Version**: **1.0.29**, adding the SidePanel AI Chat & optional CDP browser helper, unified API/Pi model selection for Digital Employees without external Jev or feedback memory complexity, per-step aligned organizer peek inspection, modular WebDAV backups, and schedule card layout refinements. Store editions are updated after platform review and may lag behind `main`. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Feedback & Updates
 
@@ -64,6 +64,9 @@ When filing an issue, include your extension version, browser version, and repro
 
 ## Recent Highlights
 
+- **v1.0.29**:
+  - Added the redesigned `SidePanelAiChat` assistant with multi-engine switching, page context capture, and optional `debugger` CDP automation.
+  - Added unified API/Pi model discovery and selection for Digital Employees, removed Jev and feedback memory clutter, aligned organizer peek per-step preview with cursor/subfolder targeting, and refined schedule card error layout and modular WebDAV backups.
 - **v1.0.28**:
   - Revamped Bilibili radio into a cover stage (`♥` likes and previous/next controls within the active favorites folder), removed local custom playlist/queue UI, persisted the selected favorites folder across pauses, and added Bilibili comment emotes + clickable blue `@` mentions.
   - Uninstalled and removed Beaver Chatroom (`src/chat/`, UI hooks, sync keys, and `lw_private_chat_v1` cleanup), fixed Backpack article reader CSS scoping, modularized storage/sync/settings components, and added Chrome Web Store Service Account CI publishing.

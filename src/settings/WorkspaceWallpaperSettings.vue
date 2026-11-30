@@ -48,7 +48,6 @@ async function toggle(entry: typeof entries[number], event: Event) {
   <div class="workspace-wallpapers">
     <label>工作区背景 <em>WORKSPACE BACKGROUNDS</em></label>
     <p class="field-hint">从壁纸库或已连接的 Steam 工坊中选择，三个工作区各自独立，默认关闭；更换主界面壁纸不会影响这里。</p>
-    <button type="button" class="workspace-wallpaper-refresh" @click="refreshLibrary(true)">刷新壁纸库</button>
     <div v-for="entry in entries" :key="entry.id" class="workspace-wallpaper-row">
       <strong>{{ entry.label }}</strong>
       <select :aria-label="`${entry.label}壁纸`" :value="entry.state.value.value.selection?.sourceId || ''" :disabled="!!busy" @change="choose(entry, $event)">

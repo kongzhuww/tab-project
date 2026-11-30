@@ -174,6 +174,14 @@
                 <input v-model="form.enableQuickSearch" type="checkbox" @change="saveImmediate('enableQuickSearch')" />
                 <i class="switch"></i>
               </label>
+              <label class="toggle-card">
+                <span class="toggle-copy">
+                  <b>AI 跳转网页时自动打开侧边栏</b>
+                  <small>开启后，仅由 AI 点击打开的新页面会自动展开侧边栏继续对话</small>
+                </span>
+                <input v-model="form.autoOpenSideDrawerOnAiNav" type="checkbox" @change="saveImmediate('autoOpenSideDrawerOnAiNav')" />
+                <i class="switch"></i>
+              </label>
             </div>
           </div>
 
@@ -405,17 +413,16 @@
               </div>
             </div>
           </div>
-          <p class="hint">{{ t('settings.shortcuts.disabledHint') }}</p>
 
           <div class="fixed-shortcuts-card" style="margin-top: 18px;">
-            <div class="fixed-shortcuts-head">{{ t('settings.shortcuts.browserHead') }}</div>
-            <div class="fixed-shortcuts-grid">
-              <div class="fixed-row"><span class="fs-desc">{{ t('settings.shortcuts.sidebarDesc') }}</span><button type="button" class="shortcut-key-btn" @click="openBrowserShortcutSettings">{{ browserShortcutLabel('open-side-panel') }}</button></div>
-              <div class="fixed-row"><span class="fs-desc">{{ t('settings.shortcuts.focusNewTab') }}</span><button type="button" class="shortcut-key-btn" @click="openBrowserShortcutSettings">{{ browserShortcutLabel('focus-newtab') }}</button></div>
+            <div class="fixed-shortcuts-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span>{{ t('settings.shortcuts.browserHead') }}</span>
+              <button type="button" class="shortcut-clear-btn" style="width:auto;padding:0 8px;font-size:11px;" @click="() => refreshBrowserShortcuts(true)">↻ {{ t('settings.shortcuts.refreshBrowser') }}</button>
             </div>
-            <p class="hint">{{ t('settings.shortcuts.browserHint') }}</p>
-            <button type="button" class="shortcut-key-btn" @click="refreshBrowserShortcuts">{{ t('settings.shortcuts.refreshBrowser') }}</button>
-            <p class="hint">{{ t('settings.shortcuts.escHint') }}</p>
+            <div class="fixed-shortcuts-grid">
+              <div class="fixed-row"><span class="fs-desc">{{ t('settings.shortcuts.sidebarDesc') }}</span><button type="button" class="shortcut-key-btn" title="点击跳转到浏览器扩展快捷键设置" @click="openBrowserShortcutSettings">{{ browserShortcutLabel('open-side-panel') }}</button></div>
+              <div class="fixed-row"><span class="fs-desc">{{ t('settings.shortcuts.focusNewTab') }}</span><button type="button" class="shortcut-key-btn" title="点击跳转到浏览器扩展快捷键设置" @click="openBrowserShortcutSettings">{{ browserShortcutLabel('focus-newtab') }}</button></div>
+            </div>
           </div>
         </section>
 
@@ -530,19 +537,13 @@
                   style="background: linear-gradient(135deg, #0284c7, #38bdf8); border: none; font-weight: 600;"
                   @click="handleConnectSteamWorkshop"
                 >
-                  ⚡ 关联 Steam 工坊 (431960)
+                  ⚡ 关联 wallpaper 文件夹
                 </button>
                 <button type="button" class="btn-primary" @click="handleImportWallpaperImage">
                   {{ t('settings.wallpaper.importImage') }}
                 </button>
                 <button type="button" class="btn-primary" @click="handleImportWallpaperVideo">
                   {{ t('settings.wallpaper.importVideo') }}
-                </button>
-                <button type="button" class="btn-secondary" @click="handleImportWallpaperFolder">
-                  {{ t('settings.wallpaper.importFolder') }}
-                </button>
-                <button type="button" class="btn-secondary" :disabled="wallpaperLoading" @click="loadWallpaperData">
-                  {{ t('settings.wallpaper.refresh') }}
                 </button>
               </div>
               <div v-if="wallpaperStatusMsg" style="margin-top: 8px; font-size: 11px; padding: 6px 10px; border-radius: 6px; background: var(--panel); border: 1px solid var(--border); color: var(--text);">
@@ -843,9 +844,10 @@ import {
 import { t, currentLanguage, setLanguage, SUPPORTED_LANGUAGES } from "../i18n";
 import { normalizeSystemTheme } from "../theme/system-theme";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
-const WorkspaceWallpaperSettings = defineAsyncComponent(() => import("./WorkspaceWallpaperSettings.vue"));
-const WebDavSyncCard = defineAsyncComponent(() => import("../sync/WebDavSyncCard.vue"));
-const SettingsReleaseSection = defineAsyncComponent(() => import("./SettingsReleaseSection.vue"));
+import { defineResilientAsyncComponent } from "../core/resilient-async-component";
+const WorkspaceWallpaperSettings = defineResilientAsyncComponent(() => import("./WorkspaceWallpaperSettings.vue"));
+const WebDavSyncCard = defineResilientAsyncComponent(() => import("../sync/WebDavSyncCard.vue"));
+const SettingsReleaseSection = defineResilientAsyncComponent(() => import("./SettingsReleaseSection.vue"));
 
 declare const chrome: any;
 const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
@@ -1082,6 +1084,7 @@ const defaultForm: SettingsConfig = {
   searchEngine: "bing",
   singleNewTab: false,
   enableQuickSearch: false,
+  autoOpenSideDrawerOnAiNav: false,
   showHomeMusicVisualizer: true,
   dockPosition: "bottom"
 };
@@ -1156,7 +1159,7 @@ function browserShortcutLabel(id: string) {
   return browserShortcuts.value[id] || browserShortcutDescriptions.value?.[id] || '未分配';
 }
 
-async function refreshBrowserShortcuts() {
+async function refreshBrowserShortcuts(showFeedback = false) {
   if (!props.active || currentTab.value !== 'shortcuts') return;
   const version = ++browserShortcutRead;
   try {
@@ -1179,10 +1182,16 @@ async function refreshBrowserShortcuts() {
     }
     browserShortcuts.value = map;
     browserShortcutDescriptions.value = descMap;
+    if (showFeedback) {
+      notify('已重新读取浏览器快捷键绑定。');
+    }
   } catch {
     if (alive && version === browserShortcutRead) {
       browserShortcuts.value = null;
       browserShortcutDescriptions.value = {};
+      if (showFeedback) {
+        notify('读取浏览器快捷键失败，请直接在扩展快捷键页面查看。', true);
+      }
     }
   }
 }
@@ -1918,14 +1927,18 @@ async function loadAll() {
   }
 }
 
+function handleWindowFocusShortcuts() {
+  void refreshBrowserShortcuts(false);
+}
+
 onMounted(() => {
   if (typeof document !== "undefined") {
     activeThemeId.value = normalizeSystemTheme(document.documentElement.dataset.theme || localStorage.getItem("theme"));
   }
   loadAll();
   window.addEventListener("keydown", handleGlobalKeyDown, true);
-  window.addEventListener('focus', refreshBrowserShortcuts);
-  void refreshBrowserShortcuts();
+  window.addEventListener('focus', handleWindowFocusShortcuts);
+  void refreshBrowserShortcuts(false);
 });
 
 onUnmounted(() => {
@@ -1933,7 +1946,7 @@ onUnmounted(() => {
   stopSettingsDrag();
   alive = false;
   window.removeEventListener("keydown", handleGlobalKeyDown, true);
-  window.removeEventListener('focus', refreshBrowserShortcuts);
+  window.removeEventListener('focus', handleWindowFocusShortcuts);
   if (saveTimer) clearTimeout(saveTimer);
   for (const url of Object.values(wallpaperPreviewMap)) URL.revokeObjectURL(url);
 });

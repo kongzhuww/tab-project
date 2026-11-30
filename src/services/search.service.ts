@@ -14,7 +14,7 @@ import { rankWebCandidates, searchUrlKey, type WebCandidate } from "../search/we
 import { neteaseService } from "./netease.service";
 import { launcherService } from "./launcher.service";
 import { bookmarksService } from "./bookmarks.service";
-import { gitHubService, GH_SEARCH_SYNONYMS } from "./github.service";
+import { GH_SEARCH_SYNONYMS, getGitHubSearchRule } from "../github/search-rule";
 import { readGitHubJson, loadGitHubReadHeaders, GitHubReadError } from "../github/api-client";
 import { formatBiliCompactNumber } from "../bilibili/channel-format";
 import { requestWorkspaceSearch, type WorkspaceSearchTarget } from "../search/workspace-search";
@@ -60,52 +60,13 @@ export interface SearchHistoryItem {
   visitedAt: number;
 }
 
-export interface SearchEngineDef {
-  id: string;
-  name: string;
-  shortName: string;
-  badgeClass: string;
-  buildUrl: (keyword: string) => string;
-}
+import {
+  SUPPORTED_SEARCH_ENGINES,
+  getActiveSearchEngine,
+  type SearchEngineDef
+} from "../search/engines";
 
-export const SUPPORTED_SEARCH_ENGINES: Record<string, SearchEngineDef> = {
-  bing: {
-    id: "bing",
-    name: "Bing 必应",
-    shortName: "Bing",
-    badgeClass: "badge-bing",
-    buildUrl: (kw) => `https://www.bing.com/search?q=${encodeURIComponent(kw)}`
-  },
-  google: {
-    id: "google",
-    name: "Google 谷歌",
-    shortName: "Google",
-    badgeClass: "badge-google",
-    buildUrl: (kw) => `https://www.google.com/search?q=${encodeURIComponent(kw)}`
-  },
-  baidu: {
-    id: "baidu",
-    name: "Baidu 百度",
-    shortName: "百度",
-    badgeClass: "badge-baidu",
-    buildUrl: (kw) => `https://www.baidu.com/s?wd=${encodeURIComponent(kw)}`
-  },
-  duckduckgo: {
-    id: "duckduckgo",
-    name: "DuckDuckGo",
-    shortName: "DDG",
-    badgeClass: "badge-ddg",
-    buildUrl: (kw) => `https://duckduckgo.com/?q=${encodeURIComponent(kw)}`
-  }
-};
-
-export function getActiveSearchEngine(): SearchEngineDef {
-  try {
-    const key = (typeof localStorage !== "undefined" ? localStorage.getItem("searchEngine") : null) || "bing";
-    if (key && SUPPORTED_SEARCH_ENGINES[key]) return SUPPORTED_SEARCH_ENGINES[key];
-  } catch {}
-  return SUPPORTED_SEARCH_ENGINES.bing;
-}
+export { SUPPORTED_SEARCH_ENGINES, getActiveSearchEngine, type SearchEngineDef };
 
 if (typeof window !== "undefined") {
   window.addEventListener("logicweaver:search-engine-updated", (e: any) => {
@@ -488,7 +449,6 @@ export class SearchService {
   }
 
   private async getLocalGithubRepos(): Promise<any[]> {
-    if (gitHubService.repos.length > 0) return gitHubService.repos;
     if (typeof chrome !== "undefined" && chrome.storage?.local) {
       try {
         const stored = await chrome.storage.local.get(["ghStarredCache"]);
@@ -543,7 +503,7 @@ export class SearchService {
       badge: { className: "badge-github", text: "已星标", icon: "★" }
     }));
 
-    const rule = gitHubService.searchRule || "exact";
+    const rule = getGitHubSearchRule();
     const ruleNames: Record<string, string> = { exact: "精确", fuzzy: "模糊", topic: "标签", smart: "智能" };
     const ruleIcons: Record<string, string> = { exact: "🎯", fuzzy: "🌊", topic: "🏷️", smart: "✨" };
     const ruleName = ruleNames[rule] || "精确";
@@ -570,7 +530,7 @@ export class SearchService {
     const epoch = ++this.suggestionEpoch, mode = this.currentMode;
     const current = () => !request.signal.aborted && this.abortController === request && epoch === this.suggestionEpoch && mode === this.currentMode && searchState.query.trim() === q;
 
-    const rule = gitHubService.searchRule || "exact";
+    const rule = getGitHubSearchRule();
     const ruleNames: Record<string, string> = { exact: "精确", fuzzy: "模糊", topic: "标签", smart: "智能" };
     const ruleIcons: Record<string, string> = { exact: "🎯", fuzzy: "🌊", topic: "🏷️", smart: "✨" };
     const ruleName = ruleNames[rule] || "精确";
@@ -963,7 +923,7 @@ export class SearchService {
     this.abortController?.abort();
     searchController.setSuggestionsVisible(false);
     if (isQuickSearchPage()) {
-      try { await handoffQuickSearch({target,keyword,githubRule:target === 'github' ? gitHubService.searchRule : undefined}); }
+      try { await handoffQuickSearch({target,keyword,githubRule:target === 'github' ? getGitHubSearchRule() : undefined}); }
       catch (error) {
         searchController.setSuggestions([{id:'workspace-search-error',title:error instanceof Error ? error.message : '打开插件搜索失败',meta:'请稍后重试',badge:{className:'badge-qcc',text:'提示',icon:'⚠'}}]);
       }

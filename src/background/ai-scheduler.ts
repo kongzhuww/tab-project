@@ -24,6 +24,7 @@ import {
   buildGitHubTrendingFallbackDigest,
   clampTrendingTopN,
   collectGitHubTrendingInspected,
+  normalizeTrendingPeriod,
   type GitHubTrendingInspectedRepo,
 } from '../github/trending-digest';
 declare const chrome:any;
@@ -77,7 +78,7 @@ export async function createAiSchedule(input:any):Promise<AiSchedule> {
   const githubConfig: GitHubTrendingScheduleConfig | undefined = kind==='github-trending'
     ? {
         topN: clampTrendingTopN(input.githubConfig?.topN, 10),
-        since: input.githubConfig?.since==='weekly'||input.githubConfig?.since==='monthly'?input.githubConfig.since:'daily',
+        since: normalizeTrendingPeriod(input.githubConfig?.since, 'dedup'),
         focus: typeof input.githubConfig?.focus==='string'?input.githubConfig.focus.trim().slice(0,1000):'',
         saveToLibrary: input.githubConfig?.saveToLibrary !== false,
       }
@@ -154,7 +155,7 @@ export async function updateAiSchedule(id:string,input:any):Promise<AiSchedule> 
   const githubConfig: GitHubTrendingScheduleConfig | undefined = kind==='github-trending'
     ? {
         topN: clampTrendingTopN(input.githubConfig?.topN, 10),
-        since: input.githubConfig?.since==='weekly'||input.githubConfig?.since==='monthly'?input.githubConfig.since:'daily',
+        since: normalizeTrendingPeriod(input.githubConfig?.since, 'dedup'),
         focus: typeof input.githubConfig?.focus==='string'?input.githubConfig.focus.trim().slice(0,1000):'',
         saveToLibrary: input.githubConfig?.saveToLibrary !== false,
       }
@@ -255,7 +256,7 @@ async function execute(item:AiSchedule):Promise<{
   let inspectedCount=0;
   let sourceLabel='';
   let collectedRepos: GitHubTrendingInspectedRepo[] = [];
-  let trendingSince: 'daily' | 'weekly' | 'monthly' = 'daily';
+  let trendingSince: 'daily' | 'weekly' | 'monthly' | 'dedup' | 'rising' = 'dedup';
   const kind = item.kind === 'github-trending' ? 'github-trending' : 'prompt';
   let engineLabel = item.provider === 'native-pi' ? '本机 Pi' : item.provider === 'auto' ? '智能引擎' : (item.providerLabel || 'DeepSeek');
   const peekFrames: SchedulePeekSnapshot[] = [];
@@ -299,7 +300,7 @@ async function execute(item:AiSchedule):Promise<{
   let latestPeekRepos: SchedulePeekRepoItem[] = [];
   if (kind==='github-trending') {
     const topN=clampTrendingTopN(item.githubConfig?.topN,10);
-    trendingSince=item.githubConfig?.since==='weekly'||item.githubConfig?.since==='monthly'?item.githubConfig.since:'daily';
+    trendingSince=normalizeTrendingPeriod(item.githubConfig?.since,'dedup');
     const signal=AbortSignal.timeout(90_000);
     try {
       const collected=await collectGitHubTrendingInspected({topN,since:trendingSince,signal});
