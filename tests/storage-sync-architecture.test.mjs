@@ -74,6 +74,8 @@ test('storage-repo supports callback and promise chrome.storage.local plus lastE
 test('sync-schema canonicalJson is deterministic and schema excludes retired keys', () => {
   assert.equal(canonicalJson({ b: 2, a: 1, u: undefined }), canonicalJson({ a: 1, b: 2 }));
   assert.equal(SYNC_DIFF_SETTING_LABELS.showYouTube, undefined);
+  assert.equal(SYNC_DIFF_SETTING_LABELS.autoOpenSideDrawerOnAiNav !== undefined, true);
+  assert.equal(SENSITIVE_SYNC_KEYS.has('lw_webdav_config'), false);
   assert.ok(SENSITIVE_SYNC_KEYS.has('ghToken'));
   assert.ok(SYNC_CONNECTION_GROUPS.some(group => group.includes('todoistToken')));
 });
@@ -87,5 +89,7 @@ test('SettingsView delegates WebDAV and Release sections cleanly to dedicated co
   assert.match(settings, /<WebDavSyncCard\s+@notify="notify"\s*\/>/);
   assert.match(settings, /<SettingsReleaseSection\s+:active="props\.active"\s+@notify="notify"\s*\/>/);
   assert.match(webdavCard, /formatBackpackOverwritePrompt/);
+  assert.match(webdavCard, /id="local-export-filename"/);
+  assert.match(webdavCard, /resolveLocalExportFilename/);
   assert.match(releaseSection, /useExtensionUpdates/);
 });

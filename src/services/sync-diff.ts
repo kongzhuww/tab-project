@@ -6,7 +6,7 @@ import { SYNC_DIFF_SETTING_LABELS } from "./sync-schema";
  */
 
 export interface ChangeSummary {
-  category: "sites" | "star-groups" | "my-repos" | "backpack" | "settings" | "other";
+  category: "star-groups" | "my-repos" | "backpack" | "settings" | "other";
   categoryLabel: string;
   action: "added" | "removed" | "modified";
   badge?: {

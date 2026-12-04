@@ -6,6 +6,7 @@ import {
   initHomeMusicService
 } from "./store";
 import { musicModuleState } from "./module-state";
+import { sirenModuleState } from "./siren-module-state";
 import { t } from "../i18n";
 
 onMounted(() => {
@@ -16,7 +17,7 @@ onMounted(() => {
 });
 
 const isPartyOrConsoleActive = computed(() => {
-  return musicModuleState.visible;
+  return musicModuleState.visible || sirenModuleState.visible;
 });
 
 const displayTitle = computed(() => {

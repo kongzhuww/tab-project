@@ -6,28 +6,27 @@
 export const SYNC_CONNECTION_GROUPS: readonly (readonly string[])[] = [
   ["ghUser", "ghToken"],
   ["todoistToken", "todoistActiveProjectIdV1"],
-  ["googleCalendarSessionTokenV1"],
-  ["lw_webdav_config"]
+  ["googleCalendarSessionTokenV1"]
 ];
 
 export const SENSITIVE_SYNC_KEYS = new Set<string>([
   "ghToken",
   "todoistToken",
-  "googleCalendarSessionTokenV1",
-  "lw_webdav_config"
+  "googleCalendarSessionTokenV1"
 ]);
 
 export const BASE_SYNC_KEYS = [
   "displaySize", "city", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
   "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
   "showBookmarkFoldersTop", "showStartupAnimation", "startupAnimationStyle",
-  "singleNewTab", "enableQuickSearch", "showHomeMusicVisualizer",
+  "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer",
   "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency",
   "dockPosition", "theme"
 ] as const;
 
 export type BackupModuleId =
   | "launcher"
+  | "ai"
   | "backpack"
   | "github"
   | "bilibili"
@@ -48,10 +47,18 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
   {
     id: "launcher",
     label: "快捷导航与书签设置",
-    description: "自定义快捷键与书签搜索排除目录",
+    description: "自定义快捷键、书签搜索排除目录与大文件夹布局",
     keys: [
-      "customShortcuts", "searchIgnoredBookmarkFolders",
-      "foGroups", "foTree", "foCollapsedGroupsV1"
+      "customShortcuts", "searchIgnoredBookmarkFolders", "bookmarkFolderSizesV1"
+    ],
+    sensitive: false
+  },
+  {
+    id: "ai",
+    label: "AI 工作区配置",
+    description: "自定义 AI 接口地址、预设与模型偏好（不含 API Key）",
+    keys: [
+      "byokProviderPrefsV1"
     ],
     sensitive: false
   },
@@ -78,9 +85,9 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
   {
     id: "bilibili",
     label: "B 站工作台与电台",
-    description: "关注分组、自定义订阅频道与电台收藏夹系列",
+    description: "收藏夹目录树、关注分组、自定义订阅频道与电台系列",
     keys: [
-      "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1"
+      "foTree", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1"
     ],
     sensitive: false
   },
@@ -108,17 +115,17 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
       ...BASE_SYNC_KEYS,
       "heroBackground", "heroBackgroundHistory",
       "customNewtabAvatar", "customAvatar",
-      "wereadSortIds", "msFavoriteSongs"
+      "msFavoriteSongs"
     ],
     sensitive: false
   },
   {
     id: "credentials",
     label: "账号连接与凭据（敏感）",
-    description: "GitHub、Todoist、Google 日历与 WebDAV 连接配置（含明文 Token）",
+    description: "GitHub、Todoist 与 Google 日历连接配置（含明文 Token）",
     keys: [
       "ghUser", "ghToken", "todoistToken", "todoistActiveProjectIdV1",
-      "googleCalendarSessionTokenV1", "lw_webdav_config"
+      "googleCalendarSessionTokenV1"
     ],
     sensitive: true
   }
@@ -159,6 +166,7 @@ export const SYNC_DIFF_SETTING_LABELS: Record<string, string> = {
   showTodo: "待办卡片",
   showBookmarkPanel: "书签栏",
   singleNewTab: "极速搜索（旧设置）",
+  autoOpenSideDrawerOnAiNav: "AI 跳转自动展开侧栏",
   city: "天气城市"
 };
 

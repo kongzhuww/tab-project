@@ -8,6 +8,7 @@ const {
   readStoredBookmarkFolderSize,
   writeBookmarkFolderSize,
   resolveBookmarkFolderSizes,
+  updateSyncedBookmarkFolderSizes,
 } = await loadTsModule('src/bookmarks/folder-size.ts');
 
 function createMockStorage(initial = {}) {
@@ -66,4 +67,21 @@ test('BookmarkBoard exposes large folder creation and removes temporary migratio
   assert.doesNotMatch(boardSource, /title="刷新书签"/);
   assert.doesNotMatch(homeBookmarksSource, /launcher-export-bookmarks-btn/);
   assert.doesNotMatch(homeBookmarksSource, /quick-links-to-bookmarks/);
+});
+
+test('resolveBookmarkFolderSizes matches synced bookmarkFolderSizesV1 across browser root locales', () => {
+  const folders = new Map([
+    ['f1', { title: 'AI 工具', path: 'Bookmarks Bar / 开发 / AI 工具' }],
+    ['f2', { title: '设计灵感', path: '书签栏 / 设计灵感' }],
+  ]);
+  const storage = createMockStorage({
+    [`${BOOKMARK_FOLDER_SIZE_PREFIX}f2`]: 'small',
+  });
+  const synced = updateSyncedBookmarkFolderSizes(
+    { '收藏夹栏 / 开发 / AI 工具': 'large', '书签栏 / 设计灵感': 'large' },
+    '书签栏 / 设计灵感',
+    'small',
+  );
+  const sizes = resolveBookmarkFolderSizes(folders.entries(), storage, undefined, synced);
+  assert.deepEqual(sizes, { f1: 'large' });
 });

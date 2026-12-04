@@ -74,6 +74,20 @@ export const PLUGIN_CATALOG: readonly PluginMarketItem[] = [
     tags: ["网易云", "在线歌单", "扫码登录"],
     builtIn: true
   },
+  {
+    id: "siren",
+    title: "莱茵唱片",
+    version: "v1.0.0",
+    kind: "module",
+    category: "media",
+    categoryLabel: "独立模块 · 多媒体",
+    icon: "assets/siren.svg",
+    emoji: "💿",
+    desc: "塞壬唱片 MSR 官方原声专辑与曲库独立浏览播放窗口，支持专辑检索、曲目收藏与首页黑胶联动。",
+    author: "Monster Siren / tab-project",
+    tags: ["塞壬唱片", "原声专辑", "独立浮窗"],
+    builtIn: true
+  },
 
   // ==================== 2. 全屏插件区 (Plugins) ====================
   {

@@ -9,10 +9,14 @@ test("mergeSyncSettings strips legacy quickLinks and launcher keys while merging
     launcherFolders: { '本地工具': { name: '本地工具', page: 'win-work' } },
     quickLinkGroupSizes: { '本地工具': 'large' },
     quickLinks: [{ id: '1', url: 'https://robot.example', title: 'Robot', group: '本地工具', page: 'win-work' }],
+    wereadSortIds: ['book-1'],
+    foGroups: ['g-old'],
+    lw_webdav_config: { url: 'https://legacy.example' },
     theme: 'light',
   };
   const remote = {
     quickLinks: [{ id: '2', url: 'https://github.com', title: 'GitHub' }],
+    foCollapsedGroupsV1: ['g-old'],
     theme: 'dark',
   };
   const merged = mergeSyncSettings(local, remote);
@@ -21,6 +25,10 @@ test("mergeSyncSettings strips legacy quickLinks and launcher keys while merging
   assert.equal(merged.launcherFolders, undefined);
   assert.equal(merged.launcherPageLabels, undefined);
   assert.equal(merged.quickLinkGroupSizes, undefined);
+  assert.equal(merged.wereadSortIds, undefined);
+  assert.equal(merged.foGroups, undefined);
+  assert.equal(merged.foCollapsedGroupsV1, undefined);
+  assert.equal(merged.lw_webdav_config, undefined);
   assert.equal(merged.theme, 'dark');
 });
 

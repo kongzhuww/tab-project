@@ -5,6 +5,7 @@ import { bilibiliDockModule } from "../bilibili/module";
 import { aihotDockModule } from "../aihot/module";
 import { stickersDockModule } from "../stickers/module";
 import { musicDockModule } from "../music/module";
+import { sirenDockModule } from "../music/siren-module";
 import { todoistDockModule } from "../todoist/module";
 import { multicaDockModule } from "../ai-workspace/module";
 
@@ -14,6 +15,7 @@ registerDockModule(multicaDockModule);
 registerDockModule(todoistDockModule);
 registerDockModule(stickersDockModule);
 registerDockModule(musicDockModule);
+registerDockModule(sirenDockModule);
 registerDockModule(aihotDockModule);
 registerDockModule(githubDockModule);
 registerDockModule(bilibiliDockModule);

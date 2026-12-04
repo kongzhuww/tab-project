@@ -147,3 +147,36 @@ test('OpenAI-compatible URL normalization, presets, and keyless Ollama support',
     await api.clearConfig();
   }
 });
+
+test('non-sensitive provider preferences sync via byokProviderPrefsV1 without exposing API keys', async () => {
+  await api.saveConfig({
+    presetId: 'custom',
+    label: 'My Proxy',
+    baseUrl: 'https://llm.example.com/v1',
+    key: 'super-secret-token',
+    model: 'gpt-4o-mini',
+    models: ['gpt-4o-mini', 'claude-3.7-sonnet'],
+  });
+  const prefs = data[api.BYOK_PROVIDER_PREFS_KEY];
+  assert.deepEqual(prefs, {
+    presetId: 'custom',
+    label: 'My Proxy',
+    baseUrl: 'https://llm.example.com/v1',
+    model: 'gpt-4o-mini',
+    models: ['gpt-4o-mini', 'claude-3.7-sonnet'],
+  });
+  const payload = extractSyncPayload({ ...data });
+  assert.equal(payload.sanitized.byokProviderPrefsV1.baseUrl, 'https://llm.example.com/v1');
+  assert.doesNotMatch(JSON.stringify(payload), /super-secret-token|byokConfigV1/);
+
+  // Simulate new device where only synced byokProviderPrefsV1 is restored
+  delete data.byokConfigV1;
+  const restored = await api.loadConfig();
+  assert.equal(restored.presetId, 'custom');
+  assert.equal(restored.label, 'My Proxy');
+  assert.equal(restored.baseUrl, 'https://llm.example.com/v1');
+  assert.equal(restored.model, 'gpt-4o-mini');
+  assert.deepEqual(restored.models, ['gpt-4o-mini', 'claude-3.7-sonnet']);
+  assert.equal(restored.key, '');
+  await api.clearConfig();
+});

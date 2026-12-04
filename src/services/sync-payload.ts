@@ -7,12 +7,10 @@ export class SyncBackupError extends Error {}
 const booleanKeys = new Set([
   "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
-  "showStartupAnimation", "singleNewTab", "enableQuickSearch", "showHomeMusicVisualizer"
+  "showStartupAnimation", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer"
 ]);
 const arrayKeys = new Set([
-  "searchIgnoredBookmarkFolders", "wereadSortIds",
-  "foGroups",
-  "foCollapsedGroupsV1", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1",
+  "searchIgnoredBookmarkFolders", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1",
   "gh_my_repo_groups_v2", "heroBackgroundHistory",
   "logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1",
   "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1",
@@ -20,8 +18,9 @@ const arrayKeys = new Set([
 ]);
 const objectKeys = new Set([
   "customShortcuts",
+  "bookmarkFolderSizesV1", "byokProviderPrefsV1",
   "foTree", "ghRepoRemarksV1", "ghLocalStarGroupsV1",
-  "lw_webdav_config", "googleCalendarSessionTokenV1",
+  "googleCalendarSessionTokenV1",
   "gh_my_repo_groups_map_v2", "msFavoriteSongs"
 ]);
 
@@ -67,9 +66,6 @@ function validateSetting(key: string, value: unknown): void {
   const fail = (detail?: string) => { throw new SyncBackupError(`配置项 ${key} 格式无效${detail ? ` (${detail})` : ""}，操作已取消`); };
   if (key === "heroBackground") {
     if (typeof value !== "string" && !isRecord(value)) fail("非字符串或对象");
-  } else if (key === "foGroups") {
-    // Historical versions used both keyed maps and arrays for this collection.
-    if (!Array.isArray(value) && !isRecord(value)) fail("非数组或字典");
   } else if (booleanKeys.has(key)) {
     if (typeof value !== "boolean") fail("非布尔值");
   } else if (arrayKeys.has(key)) {
@@ -83,6 +79,23 @@ function validateSetting(key: string, value: unknown): void {
     && isRecord(value)
     && !Object.values(value).every((item) => typeof item === "string" || typeof item === "number" || typeof item === "boolean")) {
     fail("字典属性值非基本类型");
+  }
+  if (key === "bookmarkFolderSizesV1"
+    && isRecord(value)
+    && !Object.values(value).every((item) => item === "large" || item === "small")) {
+    fail("文件夹尺寸值必须为 large 或 small");
+  }
+  if (key === "byokProviderPrefsV1" && isRecord(value)) {
+    for (const k of Object.keys(value)) {
+      if (isCredentialField(k)) throw new SyncBackupError("AI 模型偏好配置中不允许包含密钥字段，操作已取消");
+    }
+    if (value.presetId !== undefined && typeof value.presetId !== "string") fail("presetId 非字符串");
+    if (value.label !== undefined && typeof value.label !== "string") fail("label 非字符串");
+    if (value.baseUrl !== undefined && typeof value.baseUrl !== "string") fail("baseUrl 非字符串");
+    if (value.model !== undefined && typeof value.model !== "string") fail("model 非字符串");
+    if (value.models !== undefined && (!Array.isArray(value.models) || !value.models.every((m) => typeof m === "string"))) {
+      fail("models 必须为字符串数组");
+    }
   }
   validateJson(value);
 }

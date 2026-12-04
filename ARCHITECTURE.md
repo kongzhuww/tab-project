@@ -87,7 +87,7 @@ tab-project 是基于 **Chromium Manifest V3** 规范构建的现代化浏览器
 | **`src/sdk/ui`** | `AppWindowFrame`<br>`ModuleSettingsPanel`<br>`useWindowDraggable` | 统一的无遮罩非模态窗口骨架、模块就地设置面板容器与多视口避让拖拽钩子。 |
 | **`src/sdk/modules`** | `registerDockModule`<br>`dockModuleRegistry` | 内置模块唯一注册中心，提供轻量元数据与动态挂载契约。 |
 | **`src/sdk/notifications`** | `notifications.fetch`<br>`notifications.show` | 统一非模态通知队列与自动回收句柄，禁止自造遮挡屏幕的 alert/toast。 |
-| **`src/sdk/interactions`** | `useContextMenu`<br>`InlineTitleInput`<br>`useInlineTitleEdit` | 边缘自动避让右键菜单，与接管常用网站标题/URL修改的无感内联编辑（防连击与 IME 冲突，严禁使用 `prompt()`）。 |
+| **`src/sdk/interactions`** | `useContextMenu`<br>`InlineTitleInput`<br>`useInlineTitleEdit` | 边缘自动避让右键菜单，与书签看板标题/URL 修改的无感内联编辑（防连击与 IME 冲突，严禁使用 `prompt()`）。 |
 | **`src/sdk/slots`** | `pluginSlots` | 系统级扩展挂载槽（搜索提供者带 1500ms 超时熔断，立方体自定义面带独立注销句柄隔离）。 |
 
 ---

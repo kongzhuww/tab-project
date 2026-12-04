@@ -9,8 +9,11 @@ import { computeConfigDiff, type ChangeSummary } from "./sync-diff";
 import { mergeSyncSettings } from "./sync-merger";
 import { ARTICLE_REVISION_KEY, PROMPT_REVISION_KEY, parseBackpackRevision } from '../backpack/revision-guard';
 import { employeeBackup, employeesForRestore } from './employee-sync';
+import { sanitizeByokProviderPrefs } from './byok.service';
+import { BOOKMARK_FOLDER_SIZES_SYNC_KEY } from '../bookmarks/folder-size';
 import {
   BACKUP_MODULES,
+  BASE_SYNC_KEYS,
   getKeysForBackupModules,
   SENSITIVE_SYNC_KEYS,
   type BackupModuleId
@@ -23,14 +26,7 @@ export type { BackupModuleId } from "./sync-schema";
 
 declare const chrome: any;
 
-export const BASE_KEYS = [
-  "displaySize", "city", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
-  "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
-  "showBookmarkFoldersTop", "showStartupAnimation", "startupAnimationStyle",
-  "singleNewTab", "enableQuickSearch", "showHomeMusicVisualizer",
-  "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency",
-  "dockPosition", "theme"
-];
+export const BASE_KEYS: readonly string[] = BASE_SYNC_KEYS;
 export const SHORTCUT_KEY = "customShortcuts";
 export const SEARCH_IGNORED_BOOKMARK_FOLDERS_KEY = "searchIgnoredBookmarkFolders";
 export const CUSTOM_AVATAR_KEY = "customNewtabAvatar";
@@ -38,11 +34,11 @@ export const LEGACY_AVATAR_KEY = "customAvatar";
 // Ordinary backups only. Exclude whole connection/account objects, not just obvious token keys.
 // New module settings are NOT backed up unless explicitly classified and reviewed here.
 export const SYNC_WHITELIST_KEYS: readonly string[] = [
-  ...BASE_KEYS, SHORTCUT_KEY, SEARCH_IGNORED_BOOKMARK_FOLDERS_KEY,
-  "wereadSortIds", "foGroups",
-  "foTree", "foCollapsedGroupsV1", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1",
+  ...BASE_SYNC_KEYS, SHORTCUT_KEY, SEARCH_IGNORED_BOOKMARK_FOLDERS_KEY,
+  BOOKMARK_FOLDER_SIZES_SYNC_KEY, "byokProviderPrefsV1",
+  "foTree", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1",
   "ghRepoRemarksV1", "ghLocalStarGroupsV1", "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2",
-  "ghUser", "ghToken", "todoistToken", "todoistActiveProjectIdV1", "googleCalendarSessionTokenV1", "lw_webdav_config",
+  "ghUser", "ghToken", "todoistToken", "todoistActiveProjectIdV1", "googleCalendarSessionTokenV1",
   "heroBackground", "heroBackgroundHistory", "lw-rss-channels-v1", "lw-rss-selected-v1", "msFavoriteSongs", "digitalEmployeesV1",
   "logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1",
   "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1",
@@ -85,9 +81,21 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
       data["ghLocalStarGroupsV1"] = map;
     }
     if (data.digitalEmployeesV1 !== undefined) data.digitalEmployeesV1 = employeeBackup(data.digitalEmployeesV1);
+    if (data.byokProviderPrefsV1 === undefined) {
+      const byokCompat = (all.byokConfigV1 as Record<string, any> | undefined)?.openaiCompat;
+      if (byokCompat) {
+        const sanitizedPrefs = sanitizeByokProviderPrefs(byokCompat);
+        if (sanitizedPrefs) data.byokProviderPrefsV1 = sanitizedPrefs;
+      }
+    }
+    if (data.byokProviderPrefsV1 !== undefined) {
+      const clean = sanitizeByokProviderPrefs(data.byokProviderPrefsV1);
+      if (clean) data.byokProviderPrefsV1 = clean;
+      else delete data.byokProviderPrefsV1;
+    }
     // Include localStorage items if not present in chrome.storage.local
     if (typeof localStorage !== "undefined") {
-      const extraKeys = ["ghUser", "ghToken", "todoistToken", "googleCalendarSessionTokenV1", "lw_webdav_config", "biliRadioSeriesV1", "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2", ...BACKPACK_SYNC_KEYS];
+      const extraKeys = ["ghUser", "ghToken", "todoistToken", "googleCalendarSessionTokenV1", "biliRadioSeriesV1", "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2", ...BACKPACK_SYNC_KEYS];
       for (const k of extraKeys) {
         if (data[k] === undefined) {
           const val = localStorage.getItem(k) ?? (k === "biliRadioSeriesV1" ? localStorage.getItem("lw_backup_bili_radio_series") : null);
@@ -168,6 +176,27 @@ export async function restoreSyncBackup(
         values.digitalEmployeesV1 = employeesForRestore(settings.digitalEmployeesV1, current.digitalEmployeesV1);
         values.digitalEmployeeOrganizerSeededV1 = true;
       }
+      if (Object.hasOwn(settings, 'byokProviderPrefsV1')) {
+        const cleanPrefs = sanitizeByokProviderPrefs(settings.byokProviderPrefsV1);
+        if (cleanPrefs) {
+          values.byokProviderPrefsV1 = cleanPrefs;
+          const existingByok = (await readExtensionStorage('byokConfigV1')).byokConfigV1 as Record<string, any> | undefined;
+          if (existingByok?.openaiCompat && existingByok.openaiCompat.baseUrl === cleanPrefs.baseUrl) {
+            values.byokConfigV1 = {
+              ...existingByok,
+              openaiCompat: {
+                ...existingByok.openaiCompat,
+                presetId: cleanPrefs.presetId,
+                label: cleanPrefs.label,
+                model: cleanPrefs.model,
+                models: cleanPrefs.models,
+              },
+            };
+          }
+        } else {
+          delete values.byokProviderPrefsV1;
+        }
+      }
       if (revisionKeys.length) {
         const current = await readExtensionStorage(revisionKeys);
         for (const key of revisionKeys) {
@@ -247,6 +276,14 @@ export async function restoreSyncBackup(
       const json = JSON.stringify(settings.biliRadioSeriesV1);
       localStorage.setItem("biliRadioSeriesV1", json);
       localStorage.setItem("lw_backup_bili_radio_series", json);
+    } catch {}
+  }
+  if (typeof localStorage !== "undefined" && !options.merge && Object.hasOwn(settings, BOOKMARK_FOLDER_SIZES_SYNC_KEY)) {
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k?.startsWith("bookmarkBoardFolderSize:")) localStorage.removeItem(k);
+      }
     } catch {}
   }
   if (typeof window !== "undefined") {

@@ -33,6 +33,7 @@ const webdavStatusMsg = ref("");
 const webdavBusy = ref(false);
 const localBackupMsg = ref("");
 const localBackupError = ref(false);
+const localExportFilename = ref("");
 const remoteSyncMeta = ref<any>(null);
 
 const showModularExport = ref(false);
@@ -155,7 +156,7 @@ async function handleTestWebDav() {
 
 async function handlePushWebDav(mergeMode = false) {
   if (webdavBusy.value) return;
-  if (mergeMode && !confirm("当前合并按网站并集处理，无法识别旧设备上的删除操作，已删除的网站可能重新出现。请先备份两端数据；确定继续合并上传吗？")) return;
+  if (mergeMode && !confirm("当前合并会对 GitHub 分组等集合做并集融合（不会识别旧设备上的删除操作），背包、RSS、音乐或数字员工存在差异时将提示拦截。请先备份两端数据；确定继续合并上传吗？")) return;
   webdavBusy.value = true;
   webdavStatusMsg.value = mergeMode ? "正在与云端合并并上传…" : "正在上传本地配置到云端…";
   let shouldRefreshRemote = false;
@@ -189,7 +190,7 @@ async function handlePushWebDav(mergeMode = false) {
 
 async function handleMigrateWebDav() {
   if (webdavBusy.value) return;
-  if (!confirm("这会读取并合并旧版明文备份，然后将同名云端文件替换为加密备份。请先在 WebDAV 保存旧文件的副本；服务器历史版本可能仍保留明文。合并无法识别旧的删除操作，已删除的网站可能重新出现。确认迁移吗？")) return;
+  if (!confirm("这会读取并合并旧版明文备份，然后将同名云端文件替换为加密备份。请先在 WebDAV 保存旧文件的副本；服务器历史版本可能仍保留明文。合并不会识别旧设备上的删除操作，确认迁移吗？")) return;
   webdavBusy.value = true;
   webdavStatusMsg.value = "正在合并旧备份并加密…";
   let shouldRefreshRemote = false;
@@ -211,7 +212,7 @@ async function handleMigrateWebDav() {
 async function handlePullWebDav(mergeMode = true) {
   if (webdavBusy.value) return;
   const promptText = mergeMode
-    ? "确定合并云端到本地吗？目前按并集合并，无法识别旧的删除操作，已删除的网站可能重新出现。请先备份两端数据。"
+    ? "确定合并云端到本地吗？GitHub 分组与通用偏好将与云端合并（不会识别旧设备的删除操作），背包、RSS、音乐或数字员工若存在差异会提示保护。请先备份两端数据。"
     : "确定用云端覆盖本地配置吗？云端包含的提示词和文章也会覆盖本地对应数据；本机已有账号连接会保留。请先备份当前数据。";
   if (!confirm(promptText)) return;
   webdavBusy.value = true;
@@ -241,6 +242,15 @@ async function handlePullWebDav(mergeMode = true) {
   if (shouldRefreshRemote) void handleInspectRemoteSync(true);
 }
 
+function resolveLocalExportFilename(defaultName: string): string {
+  const cleaned = localExportFilename.value
+    .trim()
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-")
+    .replace(/^\.+/, "");
+  if (!cleaned) return defaultName;
+  return /\.json$/i.test(cleaned) ? cleaned : `${cleaned}.json`;
+}
+
 function triggerJsonDownload(data: unknown, fileName: string) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -252,13 +262,15 @@ function triggerJsonDownload(data: unknown, fileName: string) {
 }
 
 async function handleExportLocalJson() {
-  if (!confirm("完整本地 JSON 不加密，可能包含 GitHub、Todoist 和 WebDAV 等凭据。请只保存到可信位置，不要分享。确认导出吗？")) return;
+  if (!confirm("完整本地 JSON 不加密，可能包含 GitHub、Todoist 等凭据。请只保存到可信位置，不要分享。确认导出吗？")) return;
   localBackupError.value = false;
   try {
     const rawSettings = await readSyncSettings();
     const backup = await createSyncBackup(rawSettings);
-    triggerJsonDownload(backup, `logicweaver-backup-${new Date().toISOString().slice(0, 10)}.json`);
-    localBackupMsg.value = "✓ 完整本地备份已导出！";
+    const defaultName = `tab-project-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const fileName = resolveLocalExportFilename(defaultName);
+    triggerJsonDownload(backup, fileName);
+    localBackupMsg.value = `✓ 完整本地备份已导出（${fileName}）！`;
     emit("notify", "本地配置快照已成功导出");
   } catch (e: any) {
     localBackupError.value = true;
@@ -298,8 +310,10 @@ async function handleExportModularJson() {
       return;
     }
     const tag = selectedExportModules.value.length === 1 ? selectedExportModules.value[0] : `${selectedExportModules.value.length}modules`;
-    triggerJsonDownload(backup, `tab-project-${tag}-${new Date().toISOString().slice(0, 10)}.json`);
-    localBackupMsg.value = `✓ 已按模块导出（${selectedExportModules.value.length} 个模块，${Object.keys(backup.settings).length} 项配置）！`;
+    const defaultName = `tab-project-${tag}-${new Date().toISOString().slice(0, 10)}.json`;
+    const fileName = resolveLocalExportFilename(defaultName);
+    triggerJsonDownload(backup, fileName);
+    localBackupMsg.value = `✓ 已按模块导出 ${fileName}（${selectedExportModules.value.length} 个模块，${Object.keys(backup.settings).length} 项配置）！`;
     emit("notify", "分模块备份已成功导出");
   } catch (e: any) {
     localBackupError.value = true;
@@ -499,6 +513,16 @@ onMounted(() => {
   <div class="field full-width">
     <label>📦 本地数据快照文件 <em>LOCAL BACKUP & RESTORE</em></label>
     <div style="display: flex; flex-direction: column; gap: 10px; background: color-mix(in srgb, var(--panel) 92%, var(--text) 8%); padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border);">
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <label for="local-export-filename" style="font-size: 11.5px; color: var(--text); white-space: nowrap;">自定义导出文件名</label>
+        <input
+          id="local-export-filename"
+          v-model="localExportFilename"
+          type="text"
+          :placeholder="`留空默认 tab-project-backup-${new Date().toISOString().slice(0, 10)}.json`"
+          style="flex: 1; min-width: 210px; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text); font-size: 12px;"
+        />
+      </div>
       <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
         <button type="button" class="btn-secondary" @click="handleExportLocalJson">
           💾 导出全部配置

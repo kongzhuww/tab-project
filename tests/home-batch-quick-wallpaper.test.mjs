@@ -12,14 +12,14 @@ test('batch transparency defaults to four checked items and saves selected value
 });
 
 test('quick search wallpaper is enabled by default and uses the current wallpaper with mountain fallback', async () => {
-  const [view, launcher, wallpaper, options, sync] = await Promise.all(['src/settings/SettingsView.vue', 'src/search/SearchLauncher.vue', 'src/services/wallpaper.service.ts', 'src/services/options.service.ts', 'src/services/sync.service.ts'].map(read));
+  const [view, launcher, wallpaper, options, syncSchema] = await Promise.all(['src/settings/SettingsView.vue', 'src/search/SearchLauncher.vue', 'src/services/wallpaper.service.ts', 'src/services/options.service.ts', 'src/services/sync-schema.ts'].map(read));
   assert.match(view, /showQuickSearchWallpaper: true/);
   assert.match(launcher, /const showWallpaper = ref\(true\)/);
   assert.match(launcher, /WallpaperService\.initWallpaper\(\{ fallbackWhenNone: true \}\)/);
   assert.match(launcher, /changes\.showQuickSearchWallpaper/);
   assert.match(wallpaper, /DEFAULT_MOUNTAIN_VALUE = "assets\/newtab-mountains\.avif"/);
   assert.match(options, /"showQuickSearchWallpaper"/);
-  assert.match(sync, /"showQuickSearchWallpaper"/);
+  assert.match(syncSchema, /"showQuickSearchWallpaper"/);
 });
 
 test('Bilibili video menu adds the selected video to the default radio series', async () => {

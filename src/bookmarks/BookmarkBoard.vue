@@ -6,7 +6,15 @@ import { useLauncherPointerDrag, type LauncherTileHit } from '../launchers/useLa
 import { moveBoardNode, projectBookmarkBoard, readBookmarkBoardWithProgress, subscribeBookmarkBoard,
   type BookmarkBoardFolder, type BookmarkBoardItem, type BookmarkBoardProjection, type BookmarkLoadProgress } from './board-data';
 import { cleanBookmarkTitle, cleanBookmarkUrl, saveBookmarkText, saveBookmarkIcon, deleteBookmarkItem, createBookmarkFolder } from './board-actions';
-import { BOOKMARK_FOLDER_SIZE_PREFIX, resolveBookmarkFolderSizes, writeBookmarkFolderSize, type BookmarkFolderSize } from './folder-size';
+import {
+  BOOKMARK_FOLDER_SIZE_PREFIX,
+  BOOKMARK_FOLDER_SIZES_SYNC_KEY,
+  normalizeBookmarkFolderSizePath,
+  resolveBookmarkFolderSizes,
+  updateSyncedBookmarkFolderSizes,
+  writeBookmarkFolderSize,
+  type BookmarkFolderSize
+} from './folder-size';
 import { removeBookmarkIcon } from './icon-storage';
 import { notifications } from '../sdk/notifications';
 import CustomSelect, { type CustomSelectOption } from '../core/CustomSelect.vue';
@@ -154,26 +162,56 @@ function blankMenu(parentId: string, event: MouseEvent) {
   openMenu(undefined, parentId, event);
 }
 function tileMenu(item: BookmarkBoardItem, event: MouseEvent) { openMenu(item, item.parentId || '', event); }
+let syncedFolderSizesCache: Record<string, BookmarkFolderSize> = {};
+function writeSyncedFolderSizesMap(nextMap: Record<string, BookmarkFolderSize>) {
+  syncedFolderSizesCache = nextMap;
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(BOOKMARK_FOLDER_SIZES_SYNC_KEY, JSON.stringify(nextMap));
+  } catch {}
+  try {
+    if (typeof chrome !== 'undefined' && chrome.storage?.local?.set) {
+      void chrome.storage.local.set({ [BOOKMARK_FOLDER_SIZES_SYNC_KEY]: nextMap });
+    }
+  } catch {}
+}
+function persistSyncedFolderSize(folderPath: string | undefined, size: BookmarkFolderSize) {
+  if (!folderPath) return;
+  const nextMap = updateSyncedBookmarkFolderSizes(syncedFolderSizesCache, folderPath, size);
+  writeSyncedFolderSizesMap(nextMap);
+}
 function toggleSize(id: string) {
   const nextSize: BookmarkFolderSize = sizes.value[id] === 'large' ? 'small' : 'large';
   try {
     writeBookmarkFolderSize(localStorage, id, nextSize);
     sizes.value = { ...sizes.value, [id]: nextSize };
+    persistSyncedFolderSize(board.value.folders.get(id)?.path, nextSize);
   } catch { message.value = '文件夹大小保存失败。'; }
 }
-async function readQuickLinkGroupSizesFast(): Promise<Record<string, unknown> | undefined> {
+async function readQuickLinkGroupSizesFast(): Promise<{ quickLinkGroupSizes?: Record<string, unknown>; syncedFolderSizes?: Record<string, unknown> }> {
+  let localSynced: Record<string, unknown> | undefined;
   try {
-    if (typeof chrome === 'undefined' || !chrome.storage?.local?.get) return undefined;
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(BOOKMARK_FOLDER_SIZES_SYNC_KEY) : null;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) localSynced = parsed as Record<string, unknown>;
+    }
+  } catch {}
+  try {
+    if (typeof chrome === 'undefined' || !chrome.storage?.local?.get) return { syncedFolderSizes: localSynced };
     const data = await Promise.race([
       new Promise<Record<string, any> | undefined>(resolve => {
-        try { chrome.storage.local.get('quickLinkGroupSizes', (res: Record<string, any>) => resolve(res)); }
+        try { chrome.storage.local.get(['quickLinkGroupSizes', BOOKMARK_FOLDER_SIZES_SYNC_KEY], (res: Record<string, any>) => resolve(res)); }
         catch { resolve(undefined); }
       }),
       new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), 300)),
     ]);
-    return data?.quickLinkGroupSizes as Record<string, unknown> | undefined;
+    const syncedFromExt = data?.[BOOKMARK_FOLDER_SIZES_SYNC_KEY];
+    return {
+      quickLinkGroupSizes: data?.quickLinkGroupSizes as Record<string, unknown> | undefined,
+      syncedFolderSizes: (syncedFromExt && typeof syncedFromExt === 'object' && !Array.isArray(syncedFromExt) ? syncedFromExt : localSynced) as Record<string, unknown> | undefined,
+    };
   } catch {
-    return undefined;
+    return { syncedFolderSizes: localSynced };
   }
 }
 async function refresh() { await refreshBoard(); }
@@ -190,7 +228,7 @@ async function refreshBoard(retainPreview = false) {
   error.value = '';
   loadProgress.value = { phase: 'roots', currentFolder: '根目录', scannedFolders: 0, totalFolders: 0, scannedBookmarks: 0 };
   try {
-    const [tree, quickLinkGroupSizes] = await Promise.all([
+    const [tree, sizeStores] = await Promise.all([
       readBookmarkBoardWithProgress(
         (progress) => { if (mounted && version === generation) loadProgress.value = progress; },
         () => !mounted || version !== generation
@@ -203,11 +241,27 @@ async function refreshBoard(retainPreview = false) {
       if (!sections.value.some(item => item.id === sectionId.value)) { sectionId.value = sections.value[0]?.id || ''; openedFolderId.value = ''; }
       if (!board.value.folders.has(openedFolderId.value)) openedFolderId.value = '';
       const validFolderIds = new Set(board.value.folders.keys());
-      sizes.value = resolveBookmarkFolderSizes(
+      const resolvedSizes = resolveBookmarkFolderSizes(
         board.value.folders.entries(),
         typeof localStorage === 'undefined' ? undefined : localStorage,
-        quickLinkGroupSizes,
+        sizeStores.quickLinkGroupSizes,
+        sizeStores.syncedFolderSizes,
       );
+      sizes.value = resolvedSizes;
+      // Backfill synced path map for pre-existing large folders without discarding already synced entries.
+      const baseSynced = updateSyncedBookmarkFolderSizes(sizeStores.syncedFolderSizes, '', 'small');
+      let syncMapChanged = false;
+      for (const [id, sz] of Object.entries(resolvedSizes)) {
+        if (sz === 'large') {
+          const normPath = normalizeBookmarkFolderSizePath(board.value.folders.get(id)?.path);
+          if (normPath && baseSynced[normPath] !== 'large') {
+            baseSynced[normPath] = 'large';
+            syncMapChanged = true;
+          }
+        }
+      }
+      syncedFolderSizesCache = baseSynced;
+      if (syncMapChanged) writeSyncedFolderSizesMap(baseSynced);
       writeUncertain.value = false;
       // 清理已在外部或被删除文件夹的历史大小残留键，以及无效的自定义头像缓存
       try {
@@ -289,6 +343,9 @@ function createFolder(parentId: string, title: string, size: BookmarkFolderSize 
     const created = await createBookmarkFolder(parentId, title);
     if (size === 'large') {
       try { writeBookmarkFolderSize(localStorage, created.id, 'large'); } catch {}
+      const parentPath = board.value.folders.get(parentId)?.path;
+      const newPath = parentPath ? `${parentPath} / ${created.title || title}` : (created.title || title);
+      persistSyncedFolderSize(newPath, 'large');
     }
     return created.title || title;
   });
@@ -396,11 +453,26 @@ function onLocateBookmarkEvent(e: Event) {
   void locateBookmark(custom.detail?.nodeId, custom.detail?.url);
 }
 
+function onSyncRestoredEvent(e: Event) {
+  const detail = (e as CustomEvent<Record<string, unknown>>).detail;
+  if (detail && Object.hasOwn(detail, BOOKMARK_FOLDER_SIZES_SYNC_KEY) && board.value.folders.size) {
+    const incoming = detail[BOOKMARK_FOLDER_SIZES_SYNC_KEY] as Record<string, unknown> | undefined;
+    syncedFolderSizesCache = updateSyncedBookmarkFolderSizes(incoming, '', 'small');
+    sizes.value = resolveBookmarkFolderSizes(
+      board.value.folders.entries(),
+      typeof localStorage === 'undefined' ? undefined : localStorage,
+      undefined,
+      incoming,
+    );
+  }
+}
+
 onMounted(() => {
   resolveHeaderTarget();
   if (!headerTargetEl.value) void nextTick(resolveHeaderTarget);
   unsubscribe = subscribeBookmarkBoard(scheduleRefresh);
   window.addEventListener('logicweaver:locate-bookmark', onLocateBookmarkEvent);
+  window.addEventListener('logicweaver:sync-restored', onSyncRestoredEvent);
   void refresh().then(() => {
     resolveHeaderTarget();
     if (pendingBookmarkLocate.timestamp && Date.now() - pendingBookmarkLocate.timestamp < 4000) {
@@ -415,6 +487,7 @@ onUnmounted(() => {
   ++generation;
   unsubscribe();
   window.removeEventListener('logicweaver:locate-bookmark', onLocateBookmarkEvent);
+  window.removeEventListener('logicweaver:sync-restored', onSyncRestoredEvent);
   clearTimeout(refreshTimer);
   drag.cancel();
 });

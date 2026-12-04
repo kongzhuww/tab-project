@@ -1,6 +1,6 @@
 import { d as D, o as F, e as M, f as a, g as n, h as o, j as d, A as v, t as h, F as g, i as P, u as w, q as V, G as y, b as p, c as z } from "./chunks/vendor-vue-CDQTI_pw.js";
-import { _ as L, e as $ } from "./chunks/_plugin-vue_export-helper-C2nGjmsA.js";
-import { S as j } from "./chunks/StickerBoard-BgGMlTMr.js";
+import { _ as L, e as $ } from "./chunks/_plugin-vue_export-helper-DUfK8-rK.js";
+import { S as j } from "./chunks/StickerBoard-CnNdwT_N.js";
 import { a as f } from "./chunks/stickers.service-C_zvKQDc.js";
 import { w as q } from "./chunks/InlineEditStatus.vue_vue_type_style_index_0_scoped_c63d0c6d_lang-Db4hlMrS.js";
 import { g as b, i as S, s as G } from "./chunks/quick-links-export.service-47lUQVLn.js";
@@ -19,7 +19,7 @@ const H = { class: "sticker-app" }, Q = {
 }, R = ["title", "onClick"], X = ["src"], Y = ["hidden"], Z = /* @__PURE__ */ D({
   __name: "StickerStandalone",
   setup(et) {
-    const C = y(() => import("./chunks/SettingsDialog-DK0kZ7Fp.js")), I = y(() => import("./chunks/AppPromptModal-BCjp6oNt.js")), m = document.body.dataset.mode === "sidepanel", l = p([]), i = p("等待扫描"), u = p(""), _ = p(!1);
+    const C = y(() => import("./chunks/SettingsDialog-CKa66W5j.js")), I = y(() => import("./chunks/AppPromptModal-DQs39doL.js")), m = document.body.dataset.mode === "sidepanel", l = p([]), i = p("等待扫描"), u = p(""), _ = p(!1);
     let k = 0;
     function r(s, e = !1) {
       u.value = s, _.value = e, clearTimeout(k), k = window.setTimeout(() => {

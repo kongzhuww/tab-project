@@ -11,11 +11,11 @@
 
 | 运行环境 / 入口 | 对应源文件与构建目标 | 核心职责与说明 |
 | :--- | :--- | :--- |
-| **新标签页主页 (SPA)** | `newtab.html` → `generated/vue-ui.js`<br>（由 `src/intro/main.ts` / `src/App.vue` 驱动） | 单根 Vue 3 SPA。集成首屏时钟、标语、天气、搜索、常用网站、底栏 Dock、全屏卡片与弹窗。 |
+| **新标签页主页 (SPA)** | `newtab.html` → `generated/vue-ui.js`<br>（由 `src/intro/main.ts` / `src/App.vue` 驱动） | 单根 Vue 3 SPA。集成首屏时钟、标语、天气、搜索、原生书签看板、底栏 Dock、全屏卡片与弹窗。 |
 | **首绘主题引导** | `newtab.html` (内联) / `src/theme/theme-init.ts` | 极速同步执行，首帧确定主题变量（Light / Lonetrail / Dark），彻底杜绝白屏/黑屏闪烁。 |
 | **后台服务 (Service Worker)** | `manifest.json` → `generated/background.js`<br>（源自 `src/background/index.ts`） | MV3 规范后台。负责扩展快捷键监听、侧边栏呼出、B站媒体跨域与防盗链代理、DNR 规则注入（含网站预览 frame 规则）、受限下载流管理。 |
-| **覆盖式侧边栏 (In-Page Overlay Sidebar)** | 动态注入 / `sidepanel.html` → `generated/sidepanel-ui.js`<br>（源自 `src/sidepanel/SidePanelApp.vue` / `src/sidepanel/in-page-drawer.ts`） | 覆盖式浮层侧边栏（不挤压网页宽度，不使用原生 `sidePanel` API），支持快捷键呼出（建议绑定 Alt+W），提供独立书签、小窗及便签导航。 |
-| **极速搜索独立页** | `newtab-search.html` → `generated/search-ui.js`<br>（源自 `src/search/SearchLauncher.vue`） | 轻量零干扰搜索页，支持多引擎秒切与本地优先联想。 |
+| **覆盖式侧边栏 (In-Page Overlay Sidebar)** | 动态注入 / `sidepanel.html` → `generated/sidepanel-ui.js`<br>（源自 `src/sidepanel/SidePanelApp.vue` / `src/sidepanel/in-page-drawer.ts`） | 覆盖式浮层侧边栏（不挤压网页宽度，不使用原生 `sidePanel` API），支持快捷键呼出（建议绑定 Alt+W），提供独立书签、小窗及 AI 网页助手。 |
+| **极速搜索独立页** | `newtab-search.html` → `generated/search-ui.js`<br>（源自 `src/search/SearchLauncher.vue`） | 轻量零干扰搜索页，通用网页检索走 Chrome Search API（浏览器默认搜索引擎），支持本地历史与书签秒查。 |
 | **全屏卡片独立标签页** | `bilibili.html`、`github.html`、`aihot.html` | 均为产品的正式既有入口，由 Vue 构建 bundle 独立装配运行，不强行与主页合并。 |
 | **独立设置页** | `options.html` → `src/settings/SettingsView.vue` | 独立全功能选项页，复用主页设置、WebDAV 同步卡片 (`WebDavSyncCard.vue`) 与版本更新区块 (`SettingsReleaseSection.vue`)。 |
 | **壁纸沙箱** | `wallpaper-sandbox.html` → `src/wallpaper/sandbox.ts` | 隔离沙盒页面。运行纯前端 Wallpaper Engine 运行时（OPFS 私有缓存、Steam 创意工坊加载、128 位对数音频频谱律动与 5 项硬件降温守护）。 |
@@ -30,18 +30,18 @@
 | **标语** | `src/clock/HeroMotto.vue` | 时钟上方的个性标语，支持滚轮滚动切换与右键配置。 |
 | **天气** | `src/weather/WeatherWidget.vue` | 首屏气温与城市天气预报卡片。 |
 | **播放器** | `src/music/HomeMusicCard.vue` | 首屏 3D 旋转唱片与歌词卡片，随音乐/电台播放联动。 |
-| **搜索栏** | `src/search/SearchBox.vue`<br>`src/services/search.service.ts` | 聚合搜索：普通关键词统一匹配历史、常用网站与书签（按精准度去重排序）；支持 `/bm` 与 `/sites` 范围限定；支持 GitHub、B站、网易云、企查查多模式。 |
-| **常用网站** | `src/launchers/FavoriteSites.vue`<br>`src/launcher/LauncherMenus.vue`<br>`src/launcher/WebSitePreviewModal.vue` | 常用网站磁贴、大文件夹（2x2）与分组管理，支持内联非模态标题与 URL 实时修改，及右键可拖拽/缩放网站实时预览小窗。 |
+| **搜索栏** | `src/search/SearchBox.vue`<br>`src/search/browser-search.ts`<br>`src/services/search.service.ts` | 聚合搜索：普通关键词匹配历史与书签（按精准度去重排序）；支持 `/bm` 书签限定，网页检索统一调用 `chrome.search.query()`（遵循浏览器默认搜索引擎），支持 GitHub、B站、网易云、企查查直达。 |
+| **原生书签看板** | `src/bookmarks/HomeBookmarksSection.vue`<br>`src/bookmarks/BookmarkBoard.vue`<br>`src/bookmarks/BookmarkBoardMenu.vue`<br>`src/bookmarks/BookmarkFolderDialog.vue`<br>`src/launcher/WebSitePreviewModal.vue` | 直接基于浏览器书签树的看板：来源切换、顶部分区、大文件夹（`2×2`、`folder-size.ts`）、拖拽排序、内联标题/URL 编辑、居中扫描进度条与网站实时预览小窗。（原「常用网站 / `FavoriteSites`」已于 v1.0.30 下线移除） |
 
 ---
 
 ## 4. 全屏插件卡片 (Dock 栏中段 · 展开占满全屏)
 
-注册事实以 `src/modules/builtins.ts` 中的 `builtinCards` 为准：
+注册事实以 `src/modules/builtins.ts` 及 `src/layout/AppWorkspaces.vue` 中的 card 注册模块为准：
 
 | 插件口令 | 对应源码文件 | 核心功能与当前状态 |
 | :--- | :--- | :--- |
-| **todoist** | `src/todoist/TodoistWorkspace.vue` | 待办任务看板：0ms 本地离线直出；按 GitHub 关联仓库自动分层排版；支持任务日历与任务详情抽屉；跨页面缓存失效实时同步。 |
+| **AI 工作区** | `src/ai-workspace/AiWorkspaceDialog.vue` | OpenAI 兼容多模型接入与本机 CLI Agent（Pi / Claude Code / Codex / OpenCode / ACP）工作区卡片（模组 ID 保持 `multica` 兼容已有存储）。 |
 | **b站插件** | `src/bilibili/BilibiliWorkspace.vue` | B站双栏收藏夹整理、AI 字幕提取、刹那观察室订阅视频、小窗播放与电台系列管理。电台优先抓取 DASH 纯音频流（M4A，~3MB），防盗链与 8 秒卡顿自动切备用 CDN 源。 |
 | **github插件** | `src/github/GitHubWorkspaceCard.vue`<br>`src/github/GitHubMyRepos.vue` | GitHub 工作区：Star 仓库深度检索、资源专区、开阔式 Markdown README 阅读与一键创建关联待办；**「我的仓库」** Todoist 风格看板（默认板块与 Topic 多列聚合、就地拖拽归类、重命名与远端 GitHub Topics 实时同步）。 |
 | **ai hot插件** | `src/aihot/AihotFeed.vue`<br>`src/viewers/AihotViewer.vue` | 每日精选 AI 资讯热榜与沉浸式阅读器。 |
@@ -50,12 +50,13 @@
 
 ## 5. 独立模块与弹窗 (Dock 栏右侧 · 独立非模态弹窗)
 
-注册事实以 `src/modules/builtins.ts` 为准：当前已注册模块为 `multica`、`todoist`、`stickers`、`music`、`daily-aihot`、`card-github`、`daily-bilibili`（其中全屏卡片类见第 4 节）。
+注册事实以 `src/modules/builtins.ts` 为准：当前已注册模块为 `multica`、`todoist`、`stickers`、`music`、`siren`、`daily-aihot`、`card-github`、`daily-bilibili`（其中 `presentation: "card"` 的 4 项在第 4 节，`todoist` / `music` / `siren` / `stickers` 由 `DockModuleHost.vue` 承载）。
 
 | 模块口令 | 对应源码文件 | 模组 ID | 状态与说明 |
 | :--- | :--- | :--- | :--- |
-| **todoist** | `src/todoist/TodoistWorkspace.vue` | `todoist` | 待办任务看板（已注册于 `builtins.ts`）；同时支持全屏与独立窗口交互。 |
-| **网易云 / 塞壬唱片** | `src/music/MusicWorkspaceDialog.vue` | `music` | 音乐工作区弹窗（已注册于 `builtins.ts`），同时承载网易云官网会话播放与塞壬唱片专辑库浏览。 |
+| **todoist** | `src/todoist/TodoistWorkspace.vue` | `todoist` | 待办任务看板（已注册于 `builtins.ts` 窗口宿主）：0ms 本地离线直出、日历侧栏、任务详情抽屉与 GitHub 仓库关联任务。 |
+| **网易云模块** | `src/music/MusicWorkspaceDialog.vue` | `music` | 纯粹的网易云音乐工作区弹窗（已注册于 `builtins.ts`），承载网易云官网会话、个人歌单与曲库搜索播放。 |
+| **莱茵唱片** | `src/music/RhineMusicDialog.vue` | `siren` | 塞壬唱片官方原声独立模块（已注册于 `builtins.ts` 并在商店按需启用），提供专辑分组浏览、搜索、顶栏精简分页与曲目收藏。 |
 | **我的表情包 / 表情库** | `src/stickers/StickersDialog.vue`<br>`src/stickers/StickerBoard.vue` | `stickers` | 已注册于 `builtins.ts`（`showInDock: false`，仅作辅助窗口，不在 Dock 和商店展示）；支持本地磁盘目录挂载与内置表情库管理。 |
 | **模块商店** | `src/modules/PluginMarketDialog.vue` | `market` | 商店主弹窗 UI（由 Dock 商店入口直接打开），管理内置模块启用与停用。 |
 
@@ -81,6 +82,7 @@
 * **`src/core/runtime-protocol.ts`**：强类型后台消息协议、`sendRuntimeMessage` 与表驱动 `createRuntimeMessageRouter` 分发器。
 * **`src/backpack/BackpackDialog.vue` / `BackpackArticleReaderDrawer.vue` / `backpack-helpers.ts` / `backpack-dialog.css`**：提示词与文章资料库，已拆分异步 Markdown 阅读抽屉与纯辅助函数。
 * **`src/assets/styles.css`**：通过 `@layer base, themes, components, layout, utilities;` 管理全站 CSS 层叠顺序。
-* **`launcher.service.ts`**：常用网站与大文件夹本地持久化存储（带内存镜像与快速检索）。
+* **`src/core/origin-permissions.ts`**：运行时自定义域名权限按需申请与校验（`optional_host_permissions`）。
+* **`src/bookmarks/board-data.ts` / `folder-size.ts`**：渐进式书签目录扫描、书签视图投影与大文件夹显示尺寸管理。
 * **`bookmarks.service.ts`**：Chrome 原生书签树遍历与 Web Worker 拼音/模糊全文分流搜索。
 * **`wallpaper.service.ts`**：壁纸运行时驱动服务、OPFS 活跃包持久化、多设备 WebDAV 同步，以及双向握手与硬件休眠控制。

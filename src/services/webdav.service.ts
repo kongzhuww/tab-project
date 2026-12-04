@@ -316,8 +316,8 @@ export class WebDavService {
   }
 
   /**
-   * 一键将本机全部配置与常用网站清洗打包并推送到 WebDAV
-   * 支持 mergeRemote: true 先拉取云端无损并集合并，再上传推送（双向安全合并上传）
+   * 一键将本机配置与白名单数据清洗打包并推送到 WebDAV
+   * 支持 mergeRemote: true 先拉取云端并集合并可合并项（冲突项自动拦截），再上传推送
    */
   public async pushCurrentConfig(config: WebDavConfig, options: { mergeRemote?: boolean; migrateLegacy?: boolean; allowBackpackOverwrite?: boolean; expectedRemoteEtag?: string; expectedRemoteUrl?: string; expectedLocalHash?: string; beforeAutoWrite?: () => Promise<void> } = {}): Promise<WebDavOperationResult> {
     try {

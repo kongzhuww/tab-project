@@ -24,9 +24,9 @@
   <a href="#development">Development</a>
 </p>
 
-> **Core Concept**: `tab-project` is a desktop Chromium New Tab workspace extension built with **Vue 3, TypeScript, Rust WebAssembly, and Manifest V3** (for Chrome & Edge). It unifies quick-access sites, bookmark kanban boards, aggregated search, Todoist, GitHub, Bilibili tools & audio radio, music playback, and local-first AI workflows into one adaptive interface.
+> **Core Concept**: `tab-project` is a desktop Chromium New Tab workspace extension built with **Vue 3, TypeScript, Rust WebAssembly, and Manifest V3** (for Chrome & Edge). It unifies your native bookmark kanban board, aggregated search, Todoist, GitHub, Bilibili tools & audio radio, music playback, and local-first AI workflows into one adaptive interface.
 
-> **Repository Version**: **1.0.30**, switching new-tab general web search to the Chrome Search API to respect the user's browser default search engine, and moving `nativeMessaging` to `optional_permissions` for on-demand local AI CLI bridging. Store editions are updated after platform review and may lag behind `main`. See [CHANGELOG.md](CHANGELOG.md).
+> **Repository Version**: **1.0.31**, adding a **Dawn Launcher-style Bookmark Organizer** (left category sidebar, vertical sub-category sections, quick website add/edit with open-tab picker and custom icons), extracting **Rhine Music (Monster Siren)** from the Netease module into its own optional standalone Dock module with compact header pagination, and syncing native bookmark large-folder sizes and BYOK provider preferences across devices. Store editions are updated after platform review and may lag behind `main`. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Feedback & Updates
 
@@ -41,8 +41,8 @@ When filing an issue, include your extension version, browser version, and repro
 | Module | Highlights | Requirements & Notes |
 | :--- | :--- | :--- |
 | **Live Wallpapers & Workshop** | Pure-browser Wallpaper Engine runtime (OPFS instant boot, Steam Workshop `431960` scanning, 4K Video / Web / Scene playback, 128-band logarithmic audio visualizer), 5 high-refresh/Retina cooling safeguards, and **per-workspace custom wallpapers** | Available by default; links directly to local Steam Workshop or custom folders |
-| **Quick Sites & Bookmark Board** | Multi-group site shelves, `2×2` large folders, drag-and-drop reordering, organizer assistant, flat/nested bookmark view, and Rust/Worker fuzzy pinyin search | Available by default; requires `bookmarks` permission and only edits items upon user action |
-| **Quick Search & Home** | Unified search across history, bookmarks, and saved sites (`/bm`, `/sites` filters + GitHub, Bilibili, NetEase, Qichacha); 3D clock, color presets, motto wheel switcher, and Open-Meteo weather | Available by default; weather uses read-only requests to Open-Meteo |
+| **Native Bookmark Board** | Works directly on your browser's native bookmark tree (source switcher, section tabs, `2×2` large folders, drag-and-drop reordering, inline title/URL editing, organizer suggestions, centered live loading progress bar) plus Rust/Worker offline pinyin fuzzy search | Available by default; requires `bookmarks` permission and only edits items upon user action |
+| **Quick Search & Home** | Unified search across history and bookmarks (`/bm` filter + GitHub, Bilibili, NetEase, Qichacha modes; web search uses your browser's default search engine); 3D clock, color presets, motto wheel switcher, and Open-Meteo weather | Available by default; weather uses read-only requests to Open-Meteo |
 | **Bilibili Workspace & Radio** | Favorites organizer with top global search bar, personalized feed, following groups; **radio cover stage** (large cover, `♥` likes, previous/next switching directly within the active Bilibili favorites folder, Offscreen playback & refresh restore prompt); floating player (danmaku, playback speed, comments/sub-replies with **image emotes & clickable `@` mentions**, subtitle modal) and local video cache | Public browsing needs no login; personal favorites/following require signing into Bilibili in the same browser; preserves active sub-view on refresh |
 | **GitHub Workspace** | Starred repository Lists, Topic kanban drag-and-drop sync, cached PRs & recent repos, Markdown README reader, and linked repository Todoist tasks | Public browsing works unauthenticated; private data & actions require a personal GitHub Token |
 | **Todoist Kanban** | Local-first caching, ordered Today queue, calendar sidebar, attachment image viewer, and GitHub-linked tasks | Requires a Todoist API Token in settings |
@@ -55,7 +55,7 @@ When filing an issue, include your extension version, browser version, and repro
 
 | Service | Summary | Requirements |
 | :--- | :--- | :--- |
-| **WebDAV Cloud Sync** | Client-side encrypted backup and smart diff/merge for quick sites, settings, and AI library | Bring your own HTTPS WebDAV endpoint, credentials, and backup passphrase |
+| **WebDAV Cloud Sync** | Client-side end-to-end encrypted backup (`AES-256-GCM` + `PBKDF2-SHA-256`) for settings, GitHub groups, Bilibili/RSS subscriptions, employees, and AI library with diff preview and conflict protection | Bring your own HTTPS WebDAV endpoint, credentials, and backup passphrase |
 | **Sticker Directory** | Sticker library management & local folder mounting via File System Access API | Opt-in local directory access from the AI library |
 
 > **Themes & Layout**: Unified `light`, `dark`, and warm-paper (`lonetrail`) themes plus independent startup animations (`endfield` / `rhinelab`). Trigger the non-intrusive overlay sidebar anytime with `Alt+W`.
@@ -64,6 +64,9 @@ When filing an issue, include your extension version, browser version, and repro
 
 ## Recent Highlights
 
+- **v1.0.30**:
+  - Switched new-tab web search to Chrome Search API (`chrome.search.query()`), removed unused Google `identity` permission, and moved `nativeMessaging` plus wildcard hosts (`https://*/*`, `http://*/*`) into runtime optional permissions.
+  - Retired the legacy Quick Sites shelf in favor of the native Bookmark Board with `2×2` large folders and a centered scan progress card, and fixed a workspace card / `<Teleport>` startup mount freeze.
 - **v1.0.29**:
   - Added the redesigned `SidePanelAiChat` assistant with multi-engine switching, page context capture, and optional `debugger` CDP automation.
   - Added unified API/Pi model discovery and selection for Digital Employees, removed Jev and feedback memory clutter, aligned organizer peek per-step preview with cursor/subfolder targeting, and refined schedule card error layout and modular WebDAV backups.
@@ -114,7 +117,7 @@ Load the repository root in Developer mode, or run `npm run release:build` to ou
 
 | Permission | Purpose |
 | :--- | :--- |
-| `storage` / `unlimitedStorage` | Store local settings, sites, library items, radio series, and caches. |
+| `storage` / `unlimitedStorage` | Store local settings, library items, radio series, and caches. |
 | `bookmarks` / `favicon` | Render and organize bookmarks with site icons in the local Worker search index. |
 | `tabs` / `activeTab` | Support the top tab manager tree and focus existing workspace tabs. |
 | `cookies` | Read Bilibili's `bili_jct` CSRF cookie when performing user-initiated Bilibili actions. |

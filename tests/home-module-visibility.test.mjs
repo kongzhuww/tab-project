@@ -7,14 +7,14 @@ import { fileURLToPath } from 'node:url';
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('homepage switches save independently and retain fixed layout slots', async () => {
-  const [settings, launcher, sites, css, options, sync] = await Promise.all([
+  const [settings, launcher, sites, css, options, syncSchema] = await Promise.all([
     'src/settings/SettingsView.vue', 'src/layout/AppLauncher.vue', 'src/bookmarks/HomeBookmarksSection.vue',
-    'src/styles/newtab.css', 'src/services/options.service.ts', 'src/services/sync.service.ts'
+    'src/styles/newtab.css', 'src/services/options.service.ts', 'src/services/sync-schema.ts'
   ].map(read));
   for (const key of ['showWeather', 'showSites', 'showHomeNews', 'showHomePlayer']) {
     assert.match(settings, new RegExp(`key: '${key}'`));
     assert.match(options, new RegExp(`"${key}"`));
-    assert.match(sync, new RegExp(`"${key}"`));
+    assert.match(syncSchema, new RegExp(`"${key}"`));
   }
   assert.match(launcher, /launcher-groups has-sites has-media/);
   assert.match(launcher, /home-module-hidden[^\n]*showWeather/);

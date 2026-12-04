@@ -2,6 +2,12 @@
 
 仓库原名 `my-newtab`，部分历史版本使用 LogicWeaver 名称。以下明确区分已发布内容和本地开发中的改动。
 
+## v1.0.31
+
+- **Dawn 风格书签分类启动台**：在主页书签看板 `?` 按钮左侧新增四宫格入口按钮，点击打开基于 `AppWindowFrame` 的无遮罩「Dawn Launcher」窗口（[BookmarkLauncherDialog.vue](src/bookmarks/BookmarkLauncherDialog.vue)）与「添加/编辑项目」弹窗（[DawnItemDialog.vue](src/bookmarks/DawnItemDialog.vue)）；支持左侧一级分类栏、右侧子分类纵向分段无边框图标网格、新建/重命名/删除分类、拖拽跨分类移动、输入域名自动补全 `https://`、从已打开标签页选填或抓取网页标题、以及本地/网络自定义图标管理，数据直连浏览器原生书签树。
+- **「莱茵唱片」独立模块化拆分**：将塞壬唱片官方原声曲库从网易云模块中剥离，作为独立模块 `siren`（[RhineMusicDialog.vue](src/music/RhineMusicDialog.vue)、[siren-module.ts](src/music/siren-module.ts)）上架到「商店 → 独立模块」供按需开启；保留原专辑网格、详情页、曲目收藏与底部播放控制条，并将精简分页控件移入顶部标题栏中间；网易云模块（[MusicWorkspaceDialog.vue](src/music/MusicWorkspaceDialog.vue)）回归纯粹的网易云歌单与搜索体验。
+- **跨端同步增强（大文件夹尺寸与模型预设偏好）**：为原生书签大文件夹尺寸引入按路径匹配的跨端同步键 `bookmarkFolderSizesV1`（[folder-size.ts](src/bookmarks/folder-size.ts)），并为多模型接入（[byok.service.ts](src/services/byok.service.ts)）补充 `byokProviderPrefsV1` 偏好同步与 `WebDavSyncCard` 相关同步合并校验。
+
 ## v1.0.30
 
 - **Chrome 商店合规改造（Chrome Search API）**：新标签页通用网页搜索全面接入官方 `chrome.search.query()`（`src/search/browser-search.ts`），移除扩展内自建的默认搜索引擎选项与硬编码搜索引擎列表（`src/search/engines.ts` 及设置页 `searchEngine` 配置），严格遵循用户浏览器默认搜索引擎设置。

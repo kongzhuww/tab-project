@@ -34,7 +34,8 @@ export function mergeSyncSettings(
     "youtubeFavoritesV1", "youtubeFavGroupsV1", "showYouTube",
     "quickLinks", "launcherPages", "launcherFolders", "launcherPageLabels",
     "quickLinkGroupSizes", "launcherFolderPositionV1", "launcherActivePage",
-    "quickLinksReady", "launcherGroups", "defaultSitesView"
+    "quickLinksReady", "launcherGroups", "defaultSitesView",
+    "wereadSortIds", "foGroups", "foCollapsedGroupsV1", "lw_webdav_config"
   ]) {
     delete merged[removedKey];
   }
@@ -111,6 +112,19 @@ export function mergeSyncSettings(
       mergedRepoMap[repo] = Array.from(new Set([...lList, ...rGroupsArr]));
     }
     merged.gh_my_repo_groups_map_v2 = mergedRepoMap;
+  }
+
+  // 5. 书签大文件夹配置 (bookmarkFolderSizesV1) 并集合并
+  if (loc.bookmarkFolderSizesV1 || rem.bookmarkFolderSizesV1) {
+    const lSizes = typeof loc.bookmarkFolderSizesV1 === "object" && loc.bookmarkFolderSizesV1 && !Array.isArray(loc.bookmarkFolderSizesV1) ? loc.bookmarkFolderSizesV1 : {};
+    const rSizes = typeof rem.bookmarkFolderSizesV1 === "object" && rem.bookmarkFolderSizesV1 && !Array.isArray(rem.bookmarkFolderSizesV1) ? rem.bookmarkFolderSizesV1 : {};
+    const mergedSizes: Record<string, "large" | "small"> = {};
+    for (const src of [lSizes, rSizes]) {
+      for (const [pathKey, val] of Object.entries(src)) {
+        if (pathKey && (val === "large" || val === "small")) mergedSizes[pathKey] = val;
+      }
+    }
+    merged.bookmarkFolderSizesV1 = mergedSizes;
   }
 
   return merged;

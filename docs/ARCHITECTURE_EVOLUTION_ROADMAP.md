@@ -1,6 +1,9 @@
 # tab-project 架构演进与长期治理路线图
 
-> 本文档基于 2026-11-03 v1.0.9 状态编写，系统性回应项目复杂度控制、权限最小化、业务测试扩展与构建一致性四大核心挑战，指导后续工程收口。
+> 本文档最初基于 2026-11-03 v1.0.9 状态编写；截至 **v1.0.30**，文中多项阶段目标已完成落地：
+> - **权限最小化**：已移除 Google `identity` 与 `topSites`；`https://*/*`、`http://*/*` 已迁至 `optional_host_permissions`（[origin-permissions.ts](../src/core/origin-permissions.ts)）；`nativeMessaging` 与 `debugger` 均已迁入 `optional_permissions`。
+> - **模块减负**：`src/chat/` 聊天室、YouTube、`quickLinks`（常用网站）均已移除，不再维护旧 `launcherService` 轮询或网站并集。
+> - **测试与构建基线**：回归与策略测试已从早期 62 项扩充至 440+ 项，并在 CI 校验 `background.js`、`bookmarks-worker.js` 与 `tests/generated/` 一致性。
 
 ---
 

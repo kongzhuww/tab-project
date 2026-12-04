@@ -6180,16 +6180,36 @@ function baseUrlRequiresKey(presetId, baseUrl) {
   return !isLocalBaseUrl(baseUrl);
 }
 var CONFIG = "byokConfigV1";
+var BYOK_PROVIDER_PREFS_KEY = "byokProviderPrefsV1";
 var BYOK_HISTORY_KEY = "byokConversationsV1";
 var HISTORY = BYOK_HISTORY_KEY;
 var area = () => chrome.storage.local;
+function sanitizeByokProviderPrefs(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const item = raw;
+  const rawBaseUrl = typeof item.baseUrl === "string" ? item.baseUrl : "";
+  if (!rawBaseUrl) return null;
+  const preset = findOpenAiCompatPreset(typeof item.presetId === "string" ? item.presetId : void 0);
+  const presetId = preset.id === item.presetId ? preset.id : "custom";
+  let baseUrl;
+  try {
+    baseUrl = normalizeBaseUrl(rawBaseUrl);
+  } catch {
+    return null;
+  }
+  const models = sanitizeModels(item.models);
+  const rawModel = isValidModelId(item.model) ? item.model.trim() : models[0] || preset.defaultModel || "deepseek-chat";
+  const label = typeof item.label === "string" && item.label.trim() ? item.label.trim().slice(0, 40) : preset.name;
+  return { presetId, label, baseUrl, model: rawModel, models };
+}
 function sanitizeModels(models) {
   return Array.isArray(models) ? models.map((m) => typeof m === "string" ? m.trim() : "").filter(isValidModelId).slice(0, 200) : [];
 }
 async function loadConfig() {
-  const root = (await area().get(CONFIG))[CONFIG];
+  const root = (await area().get(CONFIG))?.[CONFIG];
   const compat = root?.openaiCompat;
   const legacyDeepSeek = root?.deepseek;
+  const syncedPrefs = !compat && !legacyDeepSeek ? sanitizeByokProviderPrefs((await area().get(BYOK_PROVIDER_PREFS_KEY))?.[BYOK_PROVIDER_PREFS_KEY]) : null;
   if (compat && typeof compat === "object" && typeof compat.baseUrl === "string" && compat.baseUrl) {
     const preset = findOpenAiCompatPreset(compat.presetId);
     const presetId = preset.id === compat.presetId ? preset.id : "custom";
@@ -6198,27 +6218,52 @@ async function loadConfig() {
       safeBaseUrl = normalizeBaseUrl(compat.baseUrl);
     } catch {
     }
-    const key3 = typeof compat.key === "string" ? compat.key : "";
-    const models2 = sanitizeModels(compat.models);
-    const model2 = isValidModelId(compat.model) ? compat.model.trim() : preset.defaultModel || "deepseek-flash";
+    const key2 = typeof compat.key === "string" ? compat.key : "";
+    const models = sanitizeModels(compat.models);
+    const model = isValidModelId(compat.model) ? compat.model.trim() : preset.defaultModel || "deepseek-flash";
     const label = typeof compat.label === "string" && compat.label.trim() ? compat.label.trim().slice(0, 40) : preset.name;
     const requiresKey = baseUrlRequiresKey(presetId, safeBaseUrl);
-    const configured2 = Boolean(safeBaseUrl && model2 && (!requiresKey || key3));
-    return { presetId, label, baseUrl: safeBaseUrl, key: key3, model: model2, models: models2, requiresKey, configured: configured2 };
+    const configured = Boolean(safeBaseUrl && model && (!requiresKey || key2));
+    return { presetId, label, baseUrl: safeBaseUrl, key: key2, model, models, requiresKey, configured };
   }
-  const key2 = typeof legacyDeepSeek?.key === "string" ? legacyDeepSeek.key : "";
-  const models = sanitizeModels(legacyDeepSeek?.models);
-  const model = isValidModelId(legacyDeepSeek?.model) ? legacyDeepSeek.model.trim() : "deepseek-flash";
-  const configured = Boolean(key2);
+  if (legacyDeepSeek && typeof legacyDeepSeek === "object" && (legacyDeepSeek.key || legacyDeepSeek.model)) {
+    const key2 = typeof legacyDeepSeek.key === "string" ? legacyDeepSeek.key : "";
+    const models = sanitizeModels(legacyDeepSeek.models);
+    const model = isValidModelId(legacyDeepSeek.model) ? legacyDeepSeek.model.trim() : "deepseek-flash";
+    const configured = Boolean(key2);
+    return {
+      presetId: "deepseek",
+      label: "DeepSeek",
+      baseUrl: "https://api.deepseek.com",
+      key: key2,
+      model,
+      models,
+      requiresKey: true,
+      configured
+    };
+  }
+  if (syncedPrefs) {
+    const requiresKey = baseUrlRequiresKey(syncedPrefs.presetId, syncedPrefs.baseUrl);
+    return {
+      presetId: syncedPrefs.presetId,
+      label: syncedPrefs.label,
+      baseUrl: syncedPrefs.baseUrl,
+      key: "",
+      model: syncedPrefs.model,
+      models: syncedPrefs.models,
+      requiresKey,
+      configured: Boolean(syncedPrefs.baseUrl && syncedPrefs.model && !requiresKey)
+    };
+  }
   return {
     presetId: "deepseek",
     label: "DeepSeek",
     baseUrl: "https://api.deepseek.com",
-    key: key2,
-    model,
-    models,
+    key: "",
+    model: "deepseek-flash",
+    models: [],
     requiresKey: true,
-    configured
+    configured: false
   };
 }
 async function loadConversations() {

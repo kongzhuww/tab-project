@@ -244,9 +244,39 @@ export function baseUrlRequiresKey(presetId: string, baseUrl: string): boolean {
 }
 
 const CONFIG = 'byokConfigV1';
+export const BYOK_PROVIDER_PREFS_KEY = 'byokProviderPrefsV1';
 export const BYOK_HISTORY_KEY = 'byokConversationsV1';
 const HISTORY = BYOK_HISTORY_KEY;
 const area = () => chrome.storage.local;
+
+export interface ByokProviderPrefs {
+  presetId: OpenAiCompatPresetId;
+  label: string;
+  baseUrl: string;
+  model: string;
+  models: string[];
+}
+
+export function sanitizeByokProviderPrefs(raw: unknown): ByokProviderPrefs | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const item = raw as Record<string, unknown>;
+  const rawBaseUrl = typeof item.baseUrl === 'string' ? item.baseUrl : '';
+  if (!rawBaseUrl) return null;
+  const preset = findOpenAiCompatPreset(typeof item.presetId === 'string' ? item.presetId : undefined);
+  const presetId: OpenAiCompatPresetId = preset.id === item.presetId ? preset.id : 'custom';
+  let baseUrl: string;
+  try {
+    baseUrl = normalizeBaseUrl(rawBaseUrl);
+  } catch {
+    return null;
+  }
+  const models = sanitizeModels(item.models);
+  const rawModel = isValidModelId(item.model) ? item.model.trim() : (models[0] || preset.defaultModel || 'deepseek-chat');
+  const label = typeof item.label === 'string' && item.label.trim()
+    ? item.label.trim().slice(0, 40)
+    : preset.name;
+  return { presetId, label, baseUrl, model: rawModel, models };
+}
 
 export interface ByokConfig {
   presetId: OpenAiCompatPresetId;
@@ -282,9 +312,12 @@ function sanitizeModels(models: unknown): string[] {
 }
 
 export async function loadConfig(): Promise<ByokConfig> {
-  const root = (await area().get(CONFIG))[CONFIG];
+  const root = (await area().get(CONFIG))?.[CONFIG];
   const compat = root?.openaiCompat;
   const legacyDeepSeek = root?.deepseek;
+  const syncedPrefs = (!compat && !legacyDeepSeek)
+    ? sanitizeByokProviderPrefs((await area().get(BYOK_PROVIDER_PREFS_KEY))?.[BYOK_PROVIDER_PREFS_KEY])
+    : null;
 
   if (compat && typeof compat === 'object' && typeof compat.baseUrl === 'string' && compat.baseUrl) {
     const preset = findOpenAiCompatPreset(compat.presetId);
@@ -302,19 +335,46 @@ export async function loadConfig(): Promise<ByokConfig> {
     return { presetId, label, baseUrl: safeBaseUrl, key, model, models, requiresKey, configured };
   }
 
-  const key = typeof legacyDeepSeek?.key === 'string' ? legacyDeepSeek.key : '';
-  const models = sanitizeModels(legacyDeepSeek?.models);
-  const model = isValidModelId(legacyDeepSeek?.model) ? legacyDeepSeek.model.trim() : 'deepseek-flash';
-  const configured = Boolean(key);
+  if (legacyDeepSeek && typeof legacyDeepSeek === 'object' && (legacyDeepSeek.key || legacyDeepSeek.model)) {
+    const key = typeof legacyDeepSeek.key === 'string' ? legacyDeepSeek.key : '';
+    const models = sanitizeModels(legacyDeepSeek.models);
+    const model = isValidModelId(legacyDeepSeek.model) ? legacyDeepSeek.model.trim() : 'deepseek-flash';
+    const configured = Boolean(key);
+    return {
+      presetId: 'deepseek',
+      label: 'DeepSeek',
+      baseUrl: 'https://api.deepseek.com',
+      key,
+      model,
+      models,
+      requiresKey: true,
+      configured,
+    };
+  }
+
+  if (syncedPrefs) {
+    const requiresKey = baseUrlRequiresKey(syncedPrefs.presetId, syncedPrefs.baseUrl);
+    return {
+      presetId: syncedPrefs.presetId,
+      label: syncedPrefs.label,
+      baseUrl: syncedPrefs.baseUrl,
+      key: '',
+      model: syncedPrefs.model,
+      models: syncedPrefs.models,
+      requiresKey,
+      configured: Boolean(syncedPrefs.baseUrl && syncedPrefs.model && !requiresKey),
+    };
+  }
+
   return {
     presetId: 'deepseek',
     label: 'DeepSeek',
     baseUrl: 'https://api.deepseek.com',
-    key,
-    model,
-    models,
+    key: '',
+    model: 'deepseek-flash',
+    models: [],
     requiresKey: true,
-    configured,
+    configured: false,
   };
 }
 
@@ -372,7 +432,8 @@ export async function saveConfig(
     delete nextRoot.deepseek;
   }
 
-  await area().set({ [CONFIG]: nextRoot });
+  const providerPrefs: ByokProviderPrefs = { presetId, label, baseUrl, model: chosenModel, models: safeModels };
+  await area().set({ [CONFIG]: nextRoot, [BYOK_PROVIDER_PREFS_KEY]: providerPrefs });
 }
 
 export async function fetchOpenAiCompatibleModels(endpoint: OpenAiCompatEndpoint): Promise<string[]> {
@@ -454,7 +515,7 @@ export async function clearConfig(): Promise<void> {
   const next = { ...(existing && typeof existing === 'object' ? existing : {}) };
   delete next.deepseek;
   delete next.openaiCompat;
-  await area().set({ [CONFIG]: next });
+  await area().set({ [CONFIG]: next, [BYOK_PROVIDER_PREFS_KEY]: null });
 }
 
 export async function loadConversations(): Promise<LocalConversation[]> {
