@@ -1,4 +1,4 @@
-# tab-project-next 系统架构设计说明
+# tab-project 系统架构设计说明
 
 > **三层文档指引**：
 > - **使用者与首次访问**：请参阅根目录 [README.md](README.md)。
@@ -10,7 +10,7 @@
 
 ## 1. 核心架构与运行模型
 
-tab-project-next 是基于 **Chromium Manifest V3** 规范构建的现代化浏览器新标签页工作台，采用纯前端静态单页应用（SPA）架构：
+tab-project 是基于 **Chromium Manifest V3** 规范构建的现代化浏览器新标签页工作台：
 
 ```
 +--------------------------------------------------------------------------+
@@ -18,27 +18,27 @@ tab-project-next 是基于 **Chromium Manifest V3** 规范构建的现代化浏�
 +------------------------------------+-------------------------------------+
 |         UI 层 (Vue 3 SPA)          |        后台层 (Service Worker)       |
 |                                    |                                     |
-|  newtab.html (主标签页入口)         |  generated/background.js            |
-|  ├── 首屏展台 (时钟/搜索/常用网站)  |  ├── 扩展全局快捷键分发             |
-|  ├── 顶栏 (书签/立方体/通知中心)   |  ├── 原生侧边栏呼出控制             |
-|  ├── Dock 栏与全屏插件卡片         |  ├── 跨域图片安全代理与格式转换     |
-|  └── 独立非模态功能弹窗            |  └── 媒体防盗链 DNR 规则管理        |
-|                                    |                                     |
-|  独立标签页 (bilibili/github等)    |  Web Worker                         |
-|  ├── 独立工作区视图                |  └── bookmarks.worker.js (书签检索) |
-|  └── 侧边栏 (sidepanel.html)       |                                     |
+|  newtab-bootstrap.html             |  generated/background.js            |
+|  ├── newtab.html (主工作台)         |  ├── 扩展全局快捷键与新标签页路由   |
+|  └── newtab-search.html (极速搜索)  |  ├── 覆盖式侧栏按需注入控制         |
+|  ├── 顶栏 (书签/立方体/通知中心)   |  ├── 跨域图片安全代理与格式转换     |
+|  ├── Dock 栏与全屏插件卡片         |  ├── DNR 防盗链与预览头规则管理     |
+|  └── 独立非模态功能弹窗            |  ├── Todoist / AI 定时与员工调度    |
+|                                    |  └── 本机 AI CLI Native Messaging   |
+|  独立页与侧栏                       |  Web Worker / Offscreen             |
+|  ├── 独立工作区 / 选项 / 表情包页   |  ├── bookmarks-worker.js (书签检索) |
+|  └── 覆盖式侧边栏 (sidepanel.html) |  └── offscreen-audio.html (音频)    |
 +------------------------------------+-------------------------------------+
 ```
 
 ### 运行前提与物理边界
-1. **纯浏览器原生扩展**：
-   - 彻底移除 Native Host 外部辅助程序及 `manifest.json` 中的 `nativeMessaging` 权限；
-   - 绝不依赖外部 EXE、PowerShell 脚本或系统注册表，所有音视频缓存、表情库管理均由浏览器标准 File System Access API 驱动。
-2. **调试桥接已彻底退役**：
-   - 移除了内建 CLI / Broker、页面与后台长轮询、任意 JavaScript 执行入口及 Jev 页面协作桥接。
-3. **单根 Vue 3 SPA + Vite 多入口打包**：
-   - 主页由 `newtab.html` → `generated/vue-ui.js` 驱动，组件均采用 Vue 3 `<script setup lang="ts">`；
-   - 关键独立入口（搜索独立页、侧边栏、壁纸沙箱、汉化浮层）按需输出独立 bundle，保证首屏冷启动开销最小。
+1. **浏览器原生扩展与可选本机 AI 桥接**：
+   - 主体功能与本地文件/壁纸/表情库管理完全基于浏览器标准能力（`chrome.storage`、IndexedDB、OPFS、File System Access API）运行；
+   - 早期伴侣进程存根与内建调试桥接已彻底移除；现行 `nativeMessaging` 权限与 `native-host/tab-project-native-host.mjs` 仅在用户主动启用本机 AI CLI 桥接（Pi / Claude Code / Codex / OpenCode / ACP）时使用；
+   - `debugger` 作为 `optional_permissions` 仅在用户主动使用覆盖式侧栏 AI 网页操控时按需申请。
+2. **多入口构建**：
+   - 主页由 `newtab-bootstrap.html` 路由至 `newtab.html` 或 `newtab-search.html`；
+   - 独立功能页（搜索独立页、覆盖式侧栏、壁纸沙箱、Todoist 嵌入页等）按需输出独立 bundle，降低首屏冷启动开销。
 
 ---
 

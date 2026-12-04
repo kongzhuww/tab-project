@@ -255,7 +255,7 @@
             </p>
           </div>
 
-          <!-- 个人备注（常用网站可直接编辑保存） -->
+          <!-- 个人备注（可直接编辑保存） -->
           <div class="wp-side-section">
             <div class="wp-side-label-row">
               <span>网站备注</span>
@@ -310,7 +310,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useWindowDraggable } from "../core/useWindowDraggable";
 import { isImeComposing, onImeEnter } from "../core/ime-keyboard";
-import { launcherService } from "../services/launcher.service";
 import { webSiteTaskController } from "./web-task-store";
 import {
   normalizePreviewUrl,
@@ -345,7 +344,7 @@ const iconFailed = ref(false);
 const coverFailed = ref(false);
 const copyTip = ref("");
 
-const canEditNote = computed(() => Boolean(target.value?.source === "launcher" && target.value?.id));
+const canEditNote = computed(() => Boolean(target.value?.url));
 const editingNote = ref(false);
 const noteDraft = ref("");
 const noteSaving = ref(false);
@@ -475,12 +474,21 @@ function startEditNote() {
 }
 
 async function saveNote() {
-  if (!target.value?.id || noteSaving.value) return;
+  const url = target.value?.url;
+  if (!url || noteSaving.value) return;
   noteSaving.value = true;
   noteError.value = "";
   try {
-    const saved = await launcherService.editLinkNote(target.value.id, target.value.note || "", noteDraft.value);
-    controller.updateNote(saved);
+    const trimmed = noteDraft.value.trim();
+    const chromeApi = (globalThis as any).chrome;
+    if (chromeApi?.storage?.local) {
+      const stored = await chromeApi.storage.local.get("bookmarkRemarks");
+      const remarks = { ...(stored?.bookmarkRemarks || {}) };
+      if (trimmed) remarks[url] = trimmed;
+      else delete remarks[url];
+      await chromeApi.storage.local.set({ bookmarkRemarks: remarks });
+    }
+    controller.updateNote(trimmed);
     editingNote.value = false;
   } catch (err: any) {
     noteError.value = err?.message || "备注保存失败";

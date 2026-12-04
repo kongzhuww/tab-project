@@ -25,7 +25,7 @@
 
 ## 隔离构建输入与私有文件边界
 
-`scripts/build-release.mjs`从当前Git候选源码与固定运行资产白名单创建新的隔离目录，不复用已有generated块。前端依赖的公开`server/private-chat/protocol.json`只作为构建输入显式拷贝；不拷贝整个server、数据库或私有部署配置，也不把server源码目录装进扩展包。`.local.*`与`.env*`不进入构建输入，Git同时全局忽略.env/.env.*并保留公开.env.example。
+`scripts/build-release.mjs` 从当前 Git 候选源码与固定运行资产白名单创建新的隔离目录，不复用已有 `generated/` 块，也不把 `server/` 等非扩展源码目录装进扩展包（除 Vite 配置与 `native-host/tab-project-native-host.mjs` 等显式构建输入外）。`.local.*` 与 `.env*` 不进入构建输入，Git 同时全局忽略 `.env`/`.env.*` 并保留公开 `.env.example`。
 
 工作区移除后已本地成功执行干净构建，并核对新包无退役工作区/短信读取标记、无私有配置/密钥容器文件名。此检查不代表完整内容秘密扫描、Git历史审计或真实浏览器验收；不要直接压缩整个开发目录。首次失败的隔离副本会保留排查，只有日志报告Clean extension的成功目录才可进入后续人工验收。单独获用户批准的本机宿主停止/替换不属于CI或release:build自动动作。
 

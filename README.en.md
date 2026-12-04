@@ -26,7 +26,7 @@
 
 > **Core Concept**: `tab-project` is a desktop Chromium New Tab workspace extension built with **Vue 3, TypeScript, Rust WebAssembly, and Manifest V3** (for Chrome & Edge). It unifies quick-access sites, bookmark kanban boards, aggregated search, Todoist, GitHub, Bilibili tools & audio radio, music playback, and local-first AI workflows into one adaptive interface.
 
-> **Repository Version**: **1.0.29**, adding the SidePanel AI Chat & optional CDP browser helper, unified API/Pi model selection for Digital Employees without external Jev or feedback memory complexity, per-step aligned organizer peek inspection, modular WebDAV backups, and schedule card layout refinements. Store editions are updated after platform review and may lag behind `main`. See [CHANGELOG.md](CHANGELOG.md).
+> **Repository Version**: **1.0.30**, switching new-tab general web search to the Chrome Search API to respect the user's browser default search engine, and moving `nativeMessaging` to `optional_permissions` for on-demand local AI CLI bridging. Store editions are updated after platform review and may lag behind `main`. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Feedback & Updates
 
@@ -119,11 +119,12 @@ Load the repository root in Developer mode, or run `npm run release:build` to ou
 | `tabs` / `activeTab` | Support the top tab manager tree and focus existing workspace tabs. |
 | `cookies` | Read Bilibili's `bili_jct` CSRF cookie when performing user-initiated Bilibili actions. |
 | `declarativeNetRequest` | Attach required media/image headers for extension-initiated Bilibili requests. |
-| `scripting` | Inject the overlay sidebar (`Alt+W`) or page translator only when explicitly triggered. |
+| `scripting` | Inject the overlay sidebar (`Alt+W`) or page image collector only when explicitly triggered. |
 | `alarms` / `notifications` | Run user-scheduled AI tasks and deliver local completion notifications. |
 | `downloads` | Export backups, save wallpapers, and download user-requested cached media. |
-| `identity` | Optional Google Calendar OAuth2 sign-in. |
-| `nativeMessaging` | Communicate with user-configured local AI CLI agent hosts (e.g., Pi / Claude Code / Codex / OpenCode / ACP) when enabled. |
+| `nativeMessaging` (optional) | Requested on demand only when enabling the local AI CLI agent bridge (Pi / Claude Code / Codex / OpenCode / ACP) in AI settings. |
+| `optional_host_permissions` | Default `host_permissions` only cover built-in service origins; custom AI endpoints, WebDAV hosts, RSS feeds, and arbitrary page previews request site access on demand. |
+| `search` | Execute general web queries on the new tab page via Chrome Search API using the user's browser default search engine. |
 | `offscreen` | Host continuous background audio playback via MV3 Offscreen Documents. |
 | `contextMenus` / `clipboardWrite` | Context actions and one-click copy of links, articles, and transcripts. |
 
@@ -145,7 +146,7 @@ Key directories:
 ```text
 src/                 Frontend modules, SDK, workspaces, and background worker
 crates/fast-search/  Rust / WebAssembly local search engine
-server/private-chat/ Optional self-hosted private chatroom server
+native-host/         Optional local AI CLI Native Messaging host script
 tests/               Unit & policy regression tests
 docs/                Architecture docs, module index, and historical archives
 generated/           Built runtime artifacts

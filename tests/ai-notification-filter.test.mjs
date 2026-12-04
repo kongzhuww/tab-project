@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadTsModule } from './helpers/load-ts.mjs';
-const {unreadAiCount,newAiNotifications}=await loadTsModule('src/multica/notification-filter.ts');
+const {unreadAiCount,newAiNotifications}=await loadTsModule('src/ai-workspace/notification-filter.ts');
 const now=Date.now();
 const make=(id,appType='ai-workspace',read=false)=>({id,appType,appName:'AI',title:'Task',subtitle:'',message:'',level:'success',createdAt:now,read});
 

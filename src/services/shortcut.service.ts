@@ -1,6 +1,6 @@
 /**
  * ShortcutService — 全局快捷键调度与管理纯数据服务
- * 统一管理 LogicWeaver 全局快捷键、输入框拦截保护、与 windowManagerController 及各大工作区的直接联动
+ * 统一管理 tab-project 全局快捷键、输入框拦截保护、与 windowManagerController 及各大工作区的直接联动
  */
 
 import { windowManagerController } from "../core/window-manager.store";

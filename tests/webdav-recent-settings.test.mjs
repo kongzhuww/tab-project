@@ -11,7 +11,7 @@ const { readSyncSettings, restoreSyncBackup } = await loadTsModule('src/services
 test('recent home settings, RSS and Rhine favorites survive payload validation', () => {
   const data = {
     sitesTransparency: 20, weatherTransparency: 5, newsTransparency: 10, playerTransparency: 15,
-    defaultSitesView: 'bookmarks', searchEngine: 'google', dockPosition: 'left', theme: 'light',
+    dockPosition: 'left', theme: 'light',
     'lw-rss-channels-v1': [{ name: 'News', url: 'https://example.com/feed' }],
     'lw-rss-selected-v1': 'https://example.com/feed', msFavoriteSongs: { 1: { cid: '1', name: 'song' } },
   };

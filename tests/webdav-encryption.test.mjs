@@ -249,13 +249,13 @@ test('upload does not replace cloud backpack with an empty local list unless exp
   assert.deepEqual(updated.settings.logicweaver_saved_articles_v1,[]);
 });
 
-test('explicitly empty quick links are not resurrected from a stale local mirror', async () => {
-  reset(); local.quickLinks = [];
+test('legacy quickLinks data and local mirrors are omitted from new backups', async () => {
+  reset(); local.quickLinks = [{id:'legacy',url:'https://legacy.example',title:'Legacy'}];
   localStorage.setItem('logicweaver:quickLinks', JSON.stringify([{id:'old',url:'https://old.example',title:'Old'}]));
   await webdavVault.remember('independent-password', true);
   const result = await webDavService.pushCurrentConfig(config); assert.equal(result.ok,true,result.error);
   const cloud = await decryptBackup(JSON.parse([...files.values()][0].body),'independent-password');
-  assert.deepEqual(cloud.settings.quickLinks, []);
+  assert.equal(cloud.settings.quickLinks, undefined);
 });
 
 test('automatic sync requires an initial baseline and never overwrites without one', async () => withBrowserLocks(async () => {
@@ -288,9 +288,9 @@ test('automatic sync restores cloud-only changes when the baseline is unchanged 
 }));
 
 test('automatic upload asks before deleting previously synced content', async () => withBrowserLocks(async () => {
-  reset(); enableAuto(); local.quickLinks = [{url:'https://example.com',title:'Saved'}]; await webdavVault.remember('independent-password',true);
+  reset(); enableAuto(); local.gh_my_repo_groups_v2 = ['SavedGroup']; await webdavVault.remember('independent-password',true);
   assert.equal((await webDavService.pushCurrentConfig(config)).baselineRecorded,true);
-  local.quickLinks = []; const before = requests.filter(r=>r.method==='PUT').length;
+  local.gh_my_repo_groups_v2 = []; const before = requests.filter(r=>r.method==='PUT').length;
   const result = await runWebDavAutoSync(); assert.equal(result.status,'conflict'); assert.match(result.message,/缺少部分云端内容/);
   assert.equal(requests.filter(r=>r.method==='PUT').length,before);
 }));
@@ -347,10 +347,10 @@ test('restore keeps existing local accounts and Multica connection', async () =>
 
 test('multi-megabyte encrypted backup roundtrips without RegExp stack overflow', async () => {
   reset(); await webdavVault.remember('independent-password',true);
-  local.quickLinks = Array.from({length: 25000}, (_, i) => ({id:`site-${i}`,url:`https://example.com/${i}`,title:`Site ${i}`}));
+  local.searchIgnoredBookmarkFolders = Array.from({length: 25000}, (_, i) => ({id:`folder-${i}`,title:`Folder ${i}`,path:`书签栏/Folder ${i}`}));
   const pushed = await webDavService.pushCurrentConfig(config);
   assert.equal(pushed.ok,true,pushed.error);
   const pulled = await webDavService.download(config);
   assert.equal(pulled.ok,true,pulled.error);
-  assert.equal(pulled.data.settings.quickLinks.length,25000);
+  assert.equal(pulled.data.settings.searchIgnoredBookmarkFolders.length,25000);
 });

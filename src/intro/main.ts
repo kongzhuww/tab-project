@@ -17,7 +17,6 @@ const featureRegistry = createFeatureRegistry(commandRegistry);
 installGlobalControllers(commandRegistry, featureRegistry);
 registerUiCommands(commandRegistry);
 registerUiFeatures(featureRegistry);
-void bookmarksService.loadBookmarks();
 
 void (async () => {
   // Standalone Bilibili actions must be bound before its Vue controls become interactive.
@@ -27,5 +26,6 @@ void (async () => {
   await prepareStartupIntro();
   await featureRegistry.startEager();
   introController.notifyBootReady();
+  setTimeout(() => { void bookmarksService.loadBookmarks(); }, 60);
 })().catch((error) => console.error("[LogicWeaver] 页面启动失败", error));
 window.addEventListener("pagehide", () => { void featureRegistry.stopAll(); }, { once: true });

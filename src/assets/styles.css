@@ -13,4 +13,3 @@
 @import "../styles/newtab-workspaces.css" layer(components);
 @import "../styles/newtab-integrations.css" layer(components);
 @import "../styles/newtab-layout.css" layer(layout);
-@import "../styles/newtab-ai.css" layer(layout);

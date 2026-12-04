@@ -8,7 +8,7 @@ const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('homepage switches save independently and retain fixed layout slots', async () => {
   const [settings, launcher, sites, css, options, sync] = await Promise.all([
-    'src/settings/SettingsView.vue', 'src/layout/AppLauncher.vue', 'src/launchers/FavoriteSites.vue',
+    'src/settings/SettingsView.vue', 'src/layout/AppLauncher.vue', 'src/bookmarks/HomeBookmarksSection.vue',
     'src/styles/newtab.css', 'src/services/options.service.ts', 'src/services/sync.service.ts'
   ].map(read));
   for (const key of ['showWeather', 'showSites', 'showHomeNews', 'showHomePlayer']) {
@@ -32,8 +32,8 @@ test('saved home visibility and subsequent changes do not affect other switches'
   t.after(() => { globalThis.chrome = old.chrome; globalThis.document = old.document; });
   globalThis.chrome = { storage: { local: { get: async () => saved }, onChanged: { addListener(fn) { listener = fn; }, removeListener() {} } } };
   const bundle = await build({ entryPoints: [fileURLToPath(new URL('../src/launcher/home-prefs.store.ts', import.meta.url))], bundle: true, format: 'esm', write: false, platform: 'node', plugins: [{ name: 'mock-controllers', setup(build) {
-    build.onResolve({ filter: /\.\.\/(launchers\/store|bookmarks\/panel-store)$/ }, args => ({ path: args.path, namespace: 'test' }));
-    build.onLoad({ filter: /.*/, namespace: 'test' }, args => ({ contents: args.path.includes('launchers') ? 'export const launcherGroupsController = { setPrefs() {} };' : 'export const bookmarkPanelController = { close() {} };', loader: 'js' }));
+    build.onResolve({ filter: /\.\.\/bookmarks\/panel-store$/ }, args => ({ path: args.path, namespace: 'test' }));
+    build.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export const bookmarkPanelController = { close() {} };', loader: 'js' }));
   }}] });
   const { homePrefsRuntime, homePrefsState } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
   globalThis.document = { body: { classList: { toggle() {} } } };

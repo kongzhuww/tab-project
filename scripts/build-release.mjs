@@ -24,9 +24,8 @@ const safe = [...new Set(candidates)].filter(file => !deleted.has(file) &&
 const runtimeFiles = safe.filter(file => /^(?:assets|third_party|_locales)\//.test(file) ||
   /^[^/]+\.html$/.test(file) || ["manifest.json", "favicon.ico", "popup.css", "legal.css", "legal.js", "LICENSE", "ATTRIBUTION.md", "THIRD-PARTY-LICENSES.md", "THIRD-PARTY-SERVICES.md", "PRIVACY.md"].includes(file));
 const sourceFiles = safe.filter(file => file.startsWith("src/") ||
-  // Public compile-time contract only: never copy the whole server/config tree.
+  // Only include explicit non-src build inputs needed by Vite or native host bundling.
   ["package.json", "scripts/validate-locales.mjs", "tsconfig.ui.json", "vite.ui.config.ts", "vite.sandbox.config.ts",
-    "server/private-chat/protocol.json", "server/private-chat/README.md",
     "native-host/tab-project-native-host.mjs"].includes(file));
 
 const distExtDir = path.join(root, "dist-extension");
@@ -48,17 +47,13 @@ async function copyFiles(files, destination) {
   }
 }
 
-// All three Vite configs derive their root from their own location. Building the
+// Both Vite configs derive their root from their own location. Building the
 // copied configs isolates *all* output, including the legacy duplicate workers.
 await copyFiles([...sourceFiles, ...runtimeFiles], work);
 try {
   execFileSync(process.execPath, [npmCli, "run", "check"], { cwd: work, stdio: "inherit" });
   await copyFiles(runtimeFiles, output);
   await cp(path.join(work, "generated"), path.join(output, "generated"), { recursive: true });
-  // Preserve legacy worker filenames; retiring debug RPC does not change runtime entry paths.
-  for (const file of ["background.js", "bookmarks-worker.js"]) {
-    await cp(path.join(work, file), path.join(output, file));
-  }
   execFileSync(process.execPath, ["--check", path.join(output, "generated/background.js")], { stdio: "inherit" });
   const chunkCount = (await readdir(path.join(output, "generated/chunks"))).length;
   await writeFile(path.join(buildRoot, "build-info.json"), JSON.stringify({

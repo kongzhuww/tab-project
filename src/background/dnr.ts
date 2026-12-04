@@ -1,5 +1,5 @@
 /**
- * LogicWeaver 新标签页 - Bilibili DeclarativeNetRequest 防盗链动态网络规则 (TypeScript 模块)
+ * tab-project 新标签页 - DeclarativeNetRequest 动态网络规则（B站防盗链、AI HOT 图片代理与网页预览响应头处理）
  */
 
 declare const chrome: any;

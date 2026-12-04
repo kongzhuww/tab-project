@@ -2,6 +2,14 @@
 
 仓库原名 `my-newtab`，部分历史版本使用 LogicWeaver 名称。以下明确区分已发布内容和本地开发中的改动。
 
+## v1.0.30
+
+- **Chrome 商店合规改造（Chrome Search API）**：新标签页通用网页搜索全面接入官方 `chrome.search.query()`（`src/search/browser-search.ts`），移除扩展内自建的默认搜索引擎选项与硬编码搜索引擎列表（`src/search/engines.ts` 及设置页 `searchEngine` 配置），严格遵循用户浏览器默认搜索引擎设置。
+- **权限最小化与运行时按需申请**：移除未使用的 Google `identity` 权限；将 `nativeMessaging` 迁移至 `optional_permissions`；收敛 `host_permissions` 为内置服务白名单，并将全网通配域名（`https://*/*`、`http://*/*`）移至 `optional_host_permissions` 按需申请（`src/core/origin-permissions.ts`）。
+- **全面转向浏览器原生书签看板**：下线首页「常用网站」分组与遗留迁移入口，彻底精简相关状态与同步键；书签看板新增大文件夹（`创建大文件夹`）及原 `quickLinkGroupSizes` 大文件夹继承兼容，并在 `BookmarkBoard` 读取阶段提供居中实时进度条（百分比、当前扫描文件夹路径与文件夹/书签计数）。
+- **渲染阻塞与并发竞争修复**：修复 `AppWorkspaces.vue` 残留 Todoist 卡片宿主抛错与 `BookmarkBoard.vue` `<Teleport>` 初始目标为 `null` 导致的 `insertBefore` 更新中断；优化启动期 `Intl.Collator` 缓存、延后服务预热及 `scheduleRefresh` 并发合并，避免卡在“正在读取书签…”。
+- **结构清理与命名规范化**：将 `src/multica/` 与 `MulticaDialog.vue` 重命名为 `src/ai-workspace/` 与 `AiWorkspaceDialog.vue`（保留运行时模块 ID `"multica"` 兼容已有存储），`NeteaseWorkspaceDialog.vue` 重命名为 `MusicWorkspaceDialog.vue`，`src/core/native-messaging.ts` 重命名为 `src/core/legacy-companion-stub.ts`；清理重复的 `README_en.md`、废图标、已废弃的 `server/private-chat/` 及过时文档并归档至 `docs/history/`。
+
 ## v1.0.29
 
 - **浏览器侧边栏 AI 对话与网页操控**：重构覆盖式侧边栏为 `SidePanelAiChat` 多引擎对话与网页助手，接入按需 CDP 驱动（`debugger` 可选权限）与页面正文上下文提取，支持直接在当前网页读取与协同操作。

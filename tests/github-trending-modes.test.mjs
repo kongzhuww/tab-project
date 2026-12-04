@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadTsModule } from './helpers/load-ts.mjs';
 
 const { fetchGitHubTrendingTopRepos, collectGitHubTrendingInspected } = await loadTsModule('src/github/trending-digest.ts');
-const { validateScheduleInput, createDefaultGitHubTrendingSchedule } = await loadTsModule('src/multica/schedule-contract.ts');
+const { validateScheduleInput, createDefaultGitHubTrendingSchedule } = await loadTsModule('src/ai-workspace/schedule-contract.ts');
 
 function mockChromeStorage(initial = {}) {
   const data = { ...initial };

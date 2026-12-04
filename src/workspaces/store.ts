@@ -63,7 +63,7 @@ export const workspaceLaunchersController: WorkspaceLaunchersController = {
       return;
     }
     if (id === "ai") {
-      win.LogicWeaverAiDialog?.open();
+      win.enterFullscreenCard?.("multica");
       return;
     }
     const tabs = win.LogicWeaverWindowTabs;

@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
 const mocks = {
-  '../services/wallpaper.service': `export const DEFAULT_MOUNTAIN_VALUE = 'assets/newtab-mountains.png'; export async function backgroundDbGet(key) { return globalThis.__workspaceLibrary.files[key] || null; } export const WallpaperService = { loadHistory: async () => ({ history:globalThis.__workspaceLibrary.history }) };`,
+  '../services/wallpaper.service': `export const DEFAULT_MOUNTAIN_VALUE = 'assets/newtab-mountains.avif'; export async function backgroundDbGet(key) { return globalThis.__workspaceLibrary.files[key] || null; } export const WallpaperService = { loadHistory: async () => ({ history:globalThis.__workspaceLibrary.history }) };`,
   './workshop-scanner': `export async function loadCachedWorkshopItems() { return globalThis.__workspaceLibrary.workshop; } export async function getSavedWorkshopDirectoryHandle() { return null; } export async function scanWorkshopDirectory() { return []; } export async function verifyDirectoryPermission() { return false; }`,
   './workshop-applier': `export async function loadWorkshopWallpaperPack(item) { return globalThis.__workspaceLibrary.packs[item.id]; }`,
 };
@@ -22,7 +22,7 @@ test('workspaces choose existing builtins, library files and linked workshop vid
   const options = await loadWorkspaceWallpaperOptions();
   const get = id => options.find(option => option.id === id);
   assert.deepEqual(options.filter(option => option.builtin).map(option => option.id), ['builtin-mountain']);
-  assert.equal((await resolveWorkspaceWallpaper(get('builtin-mountain'))).src, 'assets/newtab-mountains.png');
+  assert.equal((await resolveWorkspaceWallpaper(get('builtin-mountain'))).src, 'assets/newtab-mountains.avif');
   assert.equal((await resolveWorkspaceWallpaper(get('history:local'))).blob, image);
   const selectedVideo = await resolveWorkspaceWallpaper(get('workshop:1'));
   assert.equal(selectedVideo.kind, 'video'); assert.equal(selectedVideo.blob, video);

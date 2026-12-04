@@ -9,7 +9,7 @@ import { cleanHttpUrl, organizerModelUrl } from './workspace-organizer';
 
 export interface SiteFinderCandidate {
   id: string;
-  source: 'launcher' | 'bookmark';
+  source: 'bookmark';
   title: string;
   url: string;
   modelUrl: string;
@@ -56,29 +56,7 @@ export function rankSiteCandidates(
   limit = 45
 ): SiteFinderCandidate[] {
   const terms = extractSearchTerms(query);
-  const partitionMap = new Map(snapshot.partitions.map((p) => [p.id, p.label]));
   const all: SiteFinderCandidate[] = [];
-
-  for (const link of snapshot.links) {
-    const partLabel = partitionMap.get(link.page) || link.page || '默认';
-    const location = link.group && link.group !== '常用网站' ? `桌面「${partLabel} / ${link.group}」` : `桌面「${partLabel}」`;
-    const haystack = `${link.title} ${link.url} ${partLabel} ${link.group}`.toLowerCase();
-    let score = 0;
-    for (const term of terms) {
-      if (link.title.toLowerCase().includes(term)) score += 6;
-      else if (link.url.toLowerCase().includes(term)) score += 4;
-      else if (haystack.includes(term)) score += 2;
-    }
-    all.push({
-      id: `l:${link.id}`,
-      source: 'launcher',
-      title: link.title,
-      url: link.url,
-      modelUrl: organizerModelUrl(link.url),
-      location,
-      score,
-    });
-  }
 
   for (const bm of snapshot.bookmarks) {
     const location = bm.folderPath ? `书签「${bm.folderPath}」` : '书签栏';
@@ -158,14 +136,8 @@ export function parseSiteFinderResponse(
     throw new Error('模型未返回有效 JSON 找站结果。');
   }
   const parsed = JSON.parse(jsonMatch[0]);
-  const byId = new Map<string, { source: 'launcher' | 'bookmark'; title: string; url: string; location: string }>();
-  const partitionMap = new Map(snapshot.partitions.map((p) => [p.id, p.label]));
+  const byId = new Map<string, { source: 'bookmark'; title: string; url: string; location: string }>();
 
-  for (const l of snapshot.links) {
-    const partLabel = partitionMap.get(l.page) || l.page || '默认';
-    const location = l.group && l.group !== '常用网站' ? `桌面「${partLabel} / ${l.group}」` : `桌面「${partLabel}」`;
-    byId.set(`l:${l.id}`, { source: 'launcher', title: l.title, url: l.url, location });
-  }
   for (const b of snapshot.bookmarks) {
     byId.set(`b:${b.id}`, {
       source: 'bookmark',
@@ -215,7 +187,7 @@ export function parseSiteFinderResponse(
     query,
     summary: String(parsed.summary || (matches.length ? `在收藏中为你找回 ${matches.length} 个可能匹配的网站。` : '未在现有收藏中找到确切匹配，已为你补充推荐入口。')).slice(0, 200),
     foundInLibrary,
-    searchedCount: snapshot.links.length + snapshot.bookmarks.length,
+    searchedCount: snapshot.bookmarks.length,
     shortlistCount,
     matches,
     recommendations,
@@ -302,10 +274,10 @@ export function buildHeuristicSiteFinderFallback(
   return {
     query,
     summary: matches.length
-      ? `免模型本地召回：从 ${snapshot.links.length + snapshot.bookmarks.length} 个收藏中找到 ${matches.length} 个近似站点。`
+      ? `免模型本地召回：从 ${snapshot.bookmarks.length} 个书签中找到 ${matches.length} 个近似站点。`
       : '未配置大模型 Key，且本地关键词未直接命中；已为你生成推荐入口（配置模型后可启用语义推理找站）。',
     foundInLibrary: matches.length > 0,
-    searchedCount: snapshot.links.length + snapshot.bookmarks.length,
+    searchedCount: snapshot.bookmarks.length,
     shortlistCount: candidates.length,
     matches,
     recommendations,

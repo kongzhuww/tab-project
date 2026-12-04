@@ -12,13 +12,13 @@ import {
 import { pluginSlots } from "../sdk/slots";
 import { rankWebCandidates, searchUrlKey, type WebCandidate } from "../search/web-ranking";
 import { neteaseService } from "./netease.service";
-import { launcherService } from "./launcher.service";
 import { bookmarksService } from "./bookmarks.service";
 import { GH_SEARCH_SYNONYMS, getGitHubSearchRule } from "../github/search-rule";
 import { readGitHubJson, loadGitHubReadHeaders, GitHubReadError } from "../github/api-client";
 import { formatBiliCompactNumber } from "../bilibili/channel-format";
 import { requestWorkspaceSearch, type WorkspaceSearchTarget } from "../search/workspace-search";
 import { handoffQuickSearch, isQuickSearchPage } from '../search/quick-search-bridge';
+import { runBrowserSearch } from "../search/browser-search";
 import {
   searchSlots,
   enabledSearchSlots,
@@ -28,7 +28,7 @@ import {
 
 declare const chrome: any;
 
-export type WebSearchScope = "all" | "bookmarks" | "launcher";
+export type WebSearchScope = "all" | "bookmarks";
 
 export const SEARCH_MODE_KEY = "logicweaverLauncherSearchMode";
 export const SEARCH_MODES: SearchMode[] = ["web", "bilibili", "github", "netease", "qcc"];
@@ -41,14 +41,6 @@ export const SLASH_COMMANDS: SearchSuggestionItem[] = [
     type: "slash-command",
     rawCommand: "/bm ",
     badge: { className: "badge-bookmark", text: "书签限定", icon: "🔖" }
-  },
-  {
-    id: "slash_sites",
-    title: "/sites [关键词]",
-    meta: "限定范围：仅在首页常用网站与分类中快速查找",
-    type: "slash-command",
-    rawCommand: "/sites ",
-    badge: { className: "badge-launcher", text: "常用网站", icon: "⭐" }
   }
 ];
 
@@ -56,24 +48,8 @@ export interface SearchHistoryItem {
   url: string;
   title: string;
   iconSrc?: string;
-  sourceType: "launcher" | "bookmark" | "web" | "history";
+  sourceType: "bookmark" | "web" | "history";
   visitedAt: number;
-}
-
-import {
-  SUPPORTED_SEARCH_ENGINES,
-  getActiveSearchEngine,
-  type SearchEngineDef
-} from "../search/engines";
-
-export { SUPPORTED_SEARCH_ENGINES, getActiveSearchEngine, type SearchEngineDef };
-
-if (typeof window !== "undefined") {
-  window.addEventListener("logicweaver:search-engine-updated", (e: any) => {
-    if (e?.detail && typeof localStorage !== "undefined") {
-      try { localStorage.setItem("searchEngine", e.detail); } catch {}
-    }
-  });
 }
 
 const SEARCH_HISTORY_STORAGE_KEY = "logicweaver_search_click_history";
@@ -83,7 +59,7 @@ export class SearchService {
   private currentMode: SearchMode = "web";
   public get webScope(): WebSearchScope {
     const query = searchState.query.trim();
-    return /^\/bm[\s:]/i.test(query) ? "bookmarks" : /^\/sites[\s:]/i.test(query) ? "launcher" : "all";
+    return /^\/bm[\s:]/i.test(query) ? "bookmarks" : "all";
   }
   private suggestionEpoch = 0;
   private suggestTimer: number = 0;
@@ -162,8 +138,7 @@ export class SearchService {
 
     let sourceType: SearchHistoryItem["sourceType"] = "web";
     const text = item.badge?.text || "";
-    if (text.includes("常用网站")) sourceType = "launcher";
-    else if (text.includes("书签")) sourceType = "bookmark";
+    if (text.includes("书签")) sourceType = "bookmark";
     else if (text.includes("提炼")) sourceType = "history";
 
     this.clickHistory.unshift({
@@ -291,8 +266,8 @@ export class SearchService {
       return [{
         id: `hist_${encodeURIComponent(key)}`, title: h.title, meta: h.url, url: h.url,
         iconSrc: typeof h.iconSrc === "string" ? h.iconSrc : undefined,
-        badge: { className: h.sourceType === "bookmark" ? "badge-bookmark" : h.sourceType === "launcher" ? "badge-launcher" : "badge-bing",
-          text: h.sourceType === "bookmark" ? "历史书签" : h.sourceType === "launcher" ? "历史网站" : "历史访问", icon: "🕒" }
+        badge: { className: h.sourceType === "bookmark" ? "badge-bookmark" : "badge-bing",
+          text: h.sourceType === "bookmark" ? "历史书签" : "历史访问", icon: "🕒" }
       }];
     }).slice(0, 10);
     searchController.setSuggestions(suggestions);
@@ -354,9 +329,6 @@ export class SearchService {
       if (trimmed.startsWith("/bm ") || trimmed.startsWith("/bm:")) {
         const kw = trimmed.replace(/^\/bm[\s:]*/i, "");
         await this.fetchWebSuggestions(kw, signal, "bookmarks");
-      } else if (trimmed.startsWith("/sites ") || trimmed.startsWith("/sites:")) {
-        const kw = trimmed.replace(/^\/sites[\s:]*/i, "");
-        await this.fetchWebSuggestions(kw, signal, "launcher");
       } else if (this.currentMode === "bilibili") {
         await this.fetchBilibiliSuggestions(query, signal);
       } else if (this.currentMode === "github") {
@@ -658,11 +630,13 @@ export class SearchService {
       if (signal.aborted) return;
       const suggestions = rankWebCandidates(keyword, candidates);
       if (scope === "all") {
-        const engine = getActiveSearchEngine();
         suggestions.push({
-          id: `${engine.id}-${keyword}`, title: `${engine.shortName} 搜索 “${keyword}”`,
-          meta: `按 Enter 默认使用 ${engine.name} 检索`, url: engine.buildUrl(keyword),
-          badge: { className: engine.badgeClass, text: engine.shortName, icon: "⌕" }
+          id: `browser-search-${keyword}`,
+          title: `网页搜索 “${keyword}”`,
+          meta: "按 Enter 使用浏览器默认搜索引擎检索",
+          type: "browser-search",
+          rawQuery: keyword,
+          badge: { className: "badge-bing", text: "网页搜索", icon: "⌕" }
         });
       }
       searchController.setSuggestions(suggestions);
@@ -676,18 +650,7 @@ export class SearchService {
           badge: { className: "badge-bing", text: "历史", icon: "🕒" } }
       });
     }
-    if (scope === "all" || scope === "launcher") {
-      for (const link of launcherService.getState().links || []) {
-        if (!link.url) continue;
-        candidates.push({ source: "launcher", item: {
-          id: `launcher_${link.id}`, title: link.title || link.url, meta: link.url, url: link.url,
-          launcherLinkId: String(link.id),
-          iconSrc: launcherService.getCachedIcon(link.url) || link.customIcon || link.icon || iconFor(link.url),
-          badge: { className: "badge-launcher", text: "常用网站", icon: "⭐" }
-        } });
-      }
-    }
-    publish(); // History and saved sites are usable while the bookmark worker runs.
+    publish(); // History suggestions are usable while the bookmark worker runs.
     if ((scope === "all" || scope === "bookmarks") && typeof chrome !== "undefined" && chrome.bookmarks?.search) {
       try {
         let bookmarks = await bookmarksService.searchBookmarksViaWorker(keyword, 100, signal);
@@ -870,13 +833,12 @@ export class SearchService {
         this.openUrl(searchState.suggestions[0].url);
         return;
       }
-      // 网址直接打开，否则使用默认搜索引擎搜索
+      // 网址直接打开，否则通过 Chrome Search API 使用浏览器默认搜索引擎
       if (/^(https?:\/\/|[a-z0-9-]+\.[a-z]{2,})/i.test(q)) {
         const url = /^https?:\/\//i.test(q) ? q : `https://${q}`;
         this.openUrl(url);
       } else {
-        const engine = getActiveSearchEngine();
-        this.openUrl(engine.buildUrl(q));
+        runBrowserSearch(q);
       }
     }
   }
@@ -886,6 +848,10 @@ export class SearchService {
       searchController.setQuery(item.rawCommand);
       searchController.focus();
       void this.fetchSuggestions(item.rawCommand);
+      return;
+    }
+    if (item.type === "browser-search" && item.rawQuery) {
+      runBrowserSearch(item.rawQuery);
       return;
     }
     if (item.type === "open-settings") {

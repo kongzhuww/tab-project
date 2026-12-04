@@ -5,7 +5,7 @@ import HeroMotto from "../clock/HeroMotto.vue";
 import HeroClock from "../clock/HeroClock.vue";
 import SearchBox from "../search/SearchBox.vue";
 import HomeMusicCard from "../music/HomeMusicCard.vue";
-import FavoriteSites from "../launchers/FavoriteSites.vue";
+import HomeBookmarksSection from "../bookmarks/HomeBookmarksSection.vue";
 import { homePrefsState } from "../launcher/home-prefs.store";
 import { WallpaperService } from "../services/wallpaper.service";
 import { t } from "../i18n";
@@ -76,7 +76,7 @@ onUnmounted(() => {
       </div>
 
       <div id="launcher-groups" class="launcher-groups has-sites has-media">
-        <FavoriteSites />
+        <HomeBookmarksSection />
       </div>
     </div>
 

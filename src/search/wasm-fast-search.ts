@@ -27,12 +27,13 @@ export async function initFastSearch(): Promise<boolean> {
       // 动态载入 wasm-pack 生成的胶水层
       const wasmModule = await import('../wasm/fast-search/fast_search');
       
-      // 定位 wasm 文件二进制路径
+      // 定位 wasm 文件二进制路径（使用 generated/fast_search_bg.wasm 避免 Vite 将 WASM 内联为 Base64 JS）
       let wasmPath: string | URL = '';
       if (typeof chrome !== 'undefined' && chrome.runtime?.getURL) {
-        wasmPath = chrome.runtime.getURL('assets/fast_search_bg.wasm');
+        wasmPath = chrome.runtime.getURL('generated/fast_search_bg.wasm');
       } else {
-        wasmPath = new URL('../wasm/fast-search/fast_search_bg.wasm', import.meta.url).href;
+        const relWasmPath = ['..', 'wasm', 'fast-search', 'fast_search_bg.wasm'].join('/');
+        wasmPath = new URL(relWasmPath, import.meta.url).href;
       }
 
       await wasmModule.default(wasmPath);
@@ -124,7 +125,6 @@ export function fastRankCandidates(query: string, candidates: WebCandidate[], li
       return {
         ...orig.item,
         sources: [orig.source],
-        launcherLinkId: orig.item.launcherLinkId,
         bookmarkId: orig.item.bookmarkId
       };
     }).filter(Boolean);

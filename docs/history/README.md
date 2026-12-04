@@ -24,5 +24,8 @@
 | [SDK_ROUNDS_1_3_ACCEPTANCE.md](SDK_ROUNDS_1_3_ACCEPTANCE.md) | SDK 早期第 1~3 轮实施与验收操作备忘。 |
 | [FINAL_ACCEPTANCE.md](FINAL_ACCEPTANCE.md) | 历史版本阶段验收台账与遗留项清单。 |
 | [DOCK_MODULES.md](DOCK_MODULES.md) | 历史 Dock 模组大重构期间的过渡状态记录（60KB+）。 |
-| [CHAT_P2P.md](CHAT_P2P.md) / [CHAT_P2P_REPAIR.md](CHAT_P2P_REPAIR.md) | 已退役的 P2P 聊天尝试与信令修复记录（当前系统已采用 HTTPS 增量同步）。 |
+| [CHAT_P2P.md](CHAT_P2P.md) / [CHAT_P2P_REPAIR.md](CHAT_P2P_REPAIR.md) | 已退役的 P2P 聊天尝试与信令修复记录。 |
+| [CHAT_SECURITY.md](CHAT_SECURITY.md) / [CHAT_SESSION.md](CHAT_SESSION.md) / [CHAT_HISTORY.md](CHAT_HISTORY.md) | 已移除的海狸聊天室（v1.0.28 下线）安全、会话与历史存储设计归档。 |
+| [CHAT_CAPABILITIES.md](CHAT_CAPABILITIES.md) / [CHAT_CLIENT_LAYERS.md](CHAT_CLIENT_LAYERS.md) / [CHAT_SYNC_PAGES.md](CHAT_SYNC_PAGES.md) / [CHAT_TRANSPORT_BOUNDARIES.md](CHAT_TRANSPORT_BOUNDARIES.md) / [CHAT_ARCHITECTURE_CLOSEOUT.md](CHAT_ARCHITECTURE_CLOSEOUT.md) | 已移除的海狸聊天室能力契约、分层、同步页、传输与收尾审查归档。 |
+| [YOUTUBE_CARD_LIFECYCLE.md](YOUTUBE_CARD_LIFECYCLE.md) | 已移除的 YouTube 卡片生命周期归档。 |
 | [CLI_CONTROL.md](CLI_CONTROL.md) / [BILIBILI_CLI_ACCEPTANCE.md](BILIBILI_CLI_ACCEPTANCE.md) | 已彻底退役的本机 CLI / Broker 调试桥接说明与历史验证记录。 |

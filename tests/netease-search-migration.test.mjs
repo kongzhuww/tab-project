@@ -23,7 +23,7 @@ test('home search passes the query to the lazily mounted music workspace',async(
  assert.equal(ctx.queue.consumeWorkspaceSearch('netease').keyword,'歌手');
  assert.equal(ctx.queue.consumeWorkspaceSearch('netease'),null);
  const service=await readFile(new URL('../src/services/search.service.ts',import.meta.url),'utf8');
- const workspace=await readFile(new URL('../src/music/NeteaseWorkspaceDialog.vue',import.meta.url),'utf8');
+ const workspace=await readFile(new URL('../src/music/MusicWorkspaceDialog.vue',import.meta.url),'utf8');
  assert.match(service,/this\.currentMode === "netease"\) \{\s*void this\.openWorkspaceSearch\(this\.currentMode, q\)/);
  assert.match(service,/item\.type === "netease-search-trigger"/);
  assert.match(service,/windowManagerController\.open\('music'\)/);
@@ -32,7 +32,7 @@ test('home search passes the query to the lazily mounted music workspace',async(
 });
 
 test('initial playlist refresh does not cancel an already-started home search',async()=>{
- const component=await readFile(new URL('../src/music/NeteaseWorkspaceDialog.vue',import.meta.url),'utf8');
+ const component=await readFile(new URL('../src/music/MusicWorkspaceDialog.vue',import.meta.url),'utf8');
  const fn=component.match(/function initialRead\(\) \{[\s\S]*?\n\}/)?.[0];assert.ok(fn);
  const ctx=vm.createContext({active:{value:true},searchQuery:{value:'你好'},workspace:{refresh(){throw Error('search should not be canceled');}}});
  vm.runInContext('let initialRequested=false;'+fn+';initialRead()',ctx);

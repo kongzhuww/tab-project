@@ -1,21 +1,15 @@
 /**
- * LogicWeaver 新标签页 - 后台微服务中枢 (TypeScript 现代架构版)
+ * tab-project 新标签页 - 后台 Service Worker
  *
  * 统一调度：
- * - Bilibili DeclarativeNetRequest 防盗链动态网络规则
- * - 图片搜索与跨域防盗链提取代理
- * - 标签页智能生命周期、单例去重与浏览器默认空白页（edge://newtab）自动接管
- *
- * 架构声明：
- * - 本扩展为纯前端 Chromium Manifest V3 架构，已彻底移除 Native Messaging、Native Host 及伴侣进程。
+ * - DeclarativeNetRequest 动态网络规则（B站防盗链、AI HOT 图片代理与网页预览头处理）
+ * - 图片搜索、媒体抓取与跨域防盗链代理
+ * - 新标签页路由、浏览器默认空白页接管与覆盖式侧栏按需注入
+ * - Todoist 后台同步、AI 定时任务与数字员工调度
+ * - 本机 AI CLI 桥接代理（`native-bridge:send` -> `native-host/tab-project-native-host.mjs`）
  */
 
 import { initBilibiliNetRules, removeLegacyGlobalNetRule } from "./dnr";
-import { removeRetiredYouTubeStorage } from "../core/removed-youtube";
-import { removeRetiredChatStorage } from "../core/removed-chat";
-
-void removeRetiredYouTubeStorage().catch(error => console.warn("旧 YouTube 数据清理失败", error));
-void removeRetiredChatStorage().catch(error => console.warn("旧聊天室数据清理失败", error));
 import {
   initNotificationListeners,
   flashBadge
@@ -403,7 +397,7 @@ chrome.runtime.onMessage.addListener(
       }
     },
 
-    // A. 新标签页智能单例去重
+    // A. 新标签页路由（主界面 / 极速搜索）
     routeNewTab: (_message, sender, sendResponse) => {
       routeNewTab(sendResponse, sender.tab?.id);
       return true;
@@ -440,7 +434,7 @@ chrome.runtime.onMessage.addListener(
     bookmarkCurrentPage: async (message) => {
       try {
         let targetTab = message?.tab;
-        const targetPage = message?.targetPage || "常用网站";
+        const targetPage = message?.targetPage || "";
         if (!targetTab || !targetTab.url) {
           try {
             const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });

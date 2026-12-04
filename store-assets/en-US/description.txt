@@ -12,8 +12,8 @@ FEATURES
 - Organize Bilibili favorites and explore supported video and subtitle tools.
 - Read daily curated AI news headlines and tech updates.
 - Access supported NetEase Cloud Music and Monster Siren music features.
-- Use side-panel tools to save the current page and collect selected page images.
-- Optionally enable the experimental chat component and connect your own compatible chat server. Chat is disabled by default.
+- Use side-panel tools to save the current page, collect selected page images, and chat with AI assistants.
+- Open the AI workspace for OpenAI-compatible models, scheduled digests, prompts/articles backpack, and optional local AI CLI bridge.
 
 ACCOUNTS AND OPTIONAL SERVICES
 Some tools need an existing third-party account, an access token, an API key or a compatible service configured by the user. Network access, service availability, subscriptions and API charges are governed by the relevant provider. Optional tools may be enabled or disabled in the extension.
@@ -25,4 +25,4 @@ Review the privacy policy for details about data processing, third-party service
 https://logicweaver.me/privacy
 
 Support: support@logicweaver.me
-Source project: https://github.com/kongzhuww/tab-project-next
+Source project: https://github.com/kongzhuww/tab-project

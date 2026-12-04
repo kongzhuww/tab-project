@@ -27,7 +27,7 @@ import {
   readTextBackupFile,
   resolveCategoryName,
 } from "./backpack-helpers";
-const MessageMarkdown = defineAsyncComponent(() => import("../multica/MessageMarkdown.vue"));
+const MessageMarkdown = defineAsyncComponent(() => import("../ai-workspace/MessageMarkdown.vue"));
 const BackpackArticleReaderDrawer = defineAsyncComponent(() => import("./BackpackArticleReaderDrawer.vue"));
 
 interface BackpackChannel {

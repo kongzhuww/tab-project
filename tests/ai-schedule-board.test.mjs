@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadTsModule } from './helpers/load-ts.mjs';
-const {groupScheduleJobs,scheduleStatusLabel}=await loadTsModule('src/multica/schedule-board.ts');
-const {callScheduleBackend,ScheduleBackendUnavailable}=await loadTsModule('src/multica/schedule-client.ts');
+const {groupScheduleJobs,scheduleStatusLabel}=await loadTsModule('src/ai-workspace/schedule-board.ts');
+const {callScheduleBackend,ScheduleBackendUnavailable}=await loadTsModule('src/ai-workspace/schedule-client.ts');
 const item=(id,state,runAt=100,provider='deepseek')=>({id,state,runAt,provider,prompt:id,repeat:'once',createdAt:1,localHour:1,localMinute:0});
 
 test('board groups every real state without changing tasks and orders pending by time',()=>{

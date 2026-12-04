@@ -2,7 +2,7 @@ import { reactive, watch, type WatchStopHandle } from "vue";
 import { t, currentLanguage } from "../i18n";
 import { navWheelController, navWheelState, type NavWheelSector } from "./store";
 import { fullscreenCardsController } from "../core/fullscreen-cards.store";
-import { launcherService } from "../services/launcher.service";
+import { getCachedSiteIcon } from "../launchers/icon-source-cache";
 import { PLUGIN_CATALOG } from "../modules/market-store";
 import { isEnabledDockEntry, shortcutCaptureState } from "../services/shortcut-catalog";
 import { notifications } from "../sdk/notifications";
@@ -12,7 +12,7 @@ type WheelItem = { id: string; title: string; desc: string; icon: string; url?: 
 const MAIN: WheelItem[] = [
   { id: "daily-bilibili", title: "b站插件", desc: "B站收藏夹与追番视频", icon: "assets/bilibili.svg" },
   { id: "daily-aihot", title: "ai hot插件", desc: "全网 AI 与前沿科技资讯", icon: "assets/nav-aihot.svg" },
-  { id: "folder", title: "常用网站", desc: "点击展开快捷网站子轮盘", icon: "assets/nav-folder.svg", mode: "shortcuts" },
+  { id: "folder", title: "快捷书签", desc: "点击展开快捷书签子轮盘", icon: "assets/nav-folder.svg", mode: "shortcuts" },
   { id: "card-github", title: "github插件", desc: "GitHub 趋势与星标项目", icon: "assets/nav-github.svg" },
   { id: "launcher", title: "首页", desc: "返回主屏常用应用台", icon: "assets/nav-home.svg" }
 ];
@@ -271,7 +271,7 @@ function resolveShortcutIcon(link: any): string {
     return custom;
   }
   if (link.url) {
-    const cached = launcherService.getCachedIcon(link.url);
+    const cached = getCachedSiteIcon(link.url);
     if (cached) return cached;
 
     const chromeFavicon = getChromeFaviconUrl(link.url);

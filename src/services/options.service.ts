@@ -5,13 +5,12 @@
  * 2. 自定义工具全局快捷键管理；
  * 3. 搜索排除书签文件夹管理与收集；
  * 5. Limbus 沉浸歌词样式参数模型与预设；
- * 6. 历史 Native Messaging 存根（已停用，Native Host 权限已自 Manifest 移除）；
+ * 6. 早期旧版伴侣进程（Git 检查旧接口）存根（现行本机 AI CLI 桥接位于 native-bridge.service.ts）；
  * 7. 多端私有云配置安全同步与白名单校验。
  */
 
 import { sameSettingValue, cloneSettingValue, SettingsSaveUnconfirmedError } from "../settings/draft-values";
 import { mergeShortcutDraft, mergeIgnoredFolderDraft } from "../settings/entry-preferences";
-import { sendNativeRequest } from "../core/native-messaging";
 import { type NativeRequest } from "../core/native-protocol";
 import { parseGitCheckReply, type GitCheckReply } from "../settings/git-native-reply";
 import { extractSyncPayload, type SyncPayloadResult } from "./sync.service";
@@ -27,7 +26,6 @@ export interface GlobalSettingsConfig {
   showHomeNews: boolean;
   showHomePlayer: boolean;
   showQuickSearchWallpaper: boolean;
-  defaultSitesView?: "sites" | "bookmarks";
   sitesTransparency: number;
   weatherTransparency: number;
   newsTransparency: number;
@@ -40,7 +38,6 @@ export interface GlobalSettingsConfig {
   showBookmarkFoldersTop: boolean;
   showStartupAnimation: boolean;
   startupAnimationStyle: string;
-  searchEngine?: string;
   singleNewTab: boolean;
   enableQuickSearch: boolean;
   autoOpenSideDrawerOnAiNav?: boolean;
@@ -59,9 +56,9 @@ export interface IgnoredBookmarkFolder {
 
 // Explicit allowlist: global UI must never read or overwrite module credentials.
 export const GLOBAL_SETTINGS_KEYS: (keyof GlobalSettingsConfig)[] = [
-  "displaySize", "city", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "defaultSitesView", "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency", "showBili", "showTodo",
+  "displaySize", "city", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
-  "showStartupAnimation", "startupAnimationStyle", "searchEngine", "singleNewTab", "enableQuickSearch",
+  "showStartupAnimation", "startupAnimationStyle", "singleNewTab", "enableQuickSearch",
   "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockPosition"
 ];
 
@@ -172,10 +169,6 @@ export class OptionsService {
           if (Object.prototype.hasOwnProperty.call(submitted, "startupAnimationStyle")) {
             localStorage.setItem("startupAnimationStyle", submitted.startupAnimationStyle || "endfield");
           }
-          if (Object.prototype.hasOwnProperty.call(submitted, "searchEngine")) {
-            localStorage.setItem("searchEngine", submitted.searchEngine || "bing");
-            window.dispatchEvent(new CustomEvent("logicweaver:search-engine-updated", { detail: submitted.searchEngine }));
-          }
         } catch {
           throw new SettingsSaveUnconfirmedError("设置已保存，但开屏缓存未确认；请重读核对，未自动重试");
         }
@@ -219,14 +212,14 @@ export class OptionsService {
   }
 
   /**
-   * 历史兼容存根：Native Host 已在 v1.0.2 彻底移除。
-   * 此方法仅保留为类型安全存根，不再发起任何底层原生进程连接。
+   * 早期旧版伴侣进程接口存根（Git 检查旧通道已停用，不再发起原生连接）。
+   * 现行本机 AI CLI Native Host 请使用 `src/services/native-bridge.service.ts`。
    */
   public async callNativeHost(payload: NativeRequest): Promise<GitCheckReply> {
     if (payload.command !== "git-check-update" && payload.command !== "git-apply-update") {
       return { ok: false, error: "设置服务不允许此原生命令；未发送请求" };
     }
-    const reply = await sendNativeRequest(payload);
+    const reply = { ok: false, error: "旧版伴侣进程更新通道已停用；扩展已升级为纯前端模式" };
     return payload.command === "git-check-update" ? parseGitCheckReply(reply) : reply;
   }
 

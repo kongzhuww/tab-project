@@ -21,14 +21,14 @@ import {
 } from "../services/native-bridge.service";
 import { saveArticleFromBackground } from "../backpack/article-background";
 import { defineResilientAsyncComponent } from "../core/resilient-async-component";
-import MessageMarkdown from "../multica/MessageMarkdown.vue";
+import MessageMarkdown from "../ai-workspace/MessageMarkdown.vue";
 import {
   buildSessionTelemetry,
   parseContextWindowSize,
   type HudTurnInput,
   type MessageUsageMetrics
-} from "../multica/token-hud";
-const TokenHudPopover = defineResilientAsyncComponent(() => import("../multica/TokenHudPopover.vue"));
+} from "../ai-workspace/token-hud";
+const TokenHudPopover = defineResilientAsyncComponent(() => import("../ai-workspace/TokenHudPopover.vue"));
 import {
   buildPiCrossPageHandoff,
   buildSidepanelAiPrompt,

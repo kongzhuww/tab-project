@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import MessageMarkdown from "../multica/MessageMarkdown.vue";
+import MessageMarkdown from "../ai-workspace/MessageMarkdown.vue";
 import type { SavedArticleItem } from "./types";
 import { formatBackpackShortDate } from "./backpack-helpers";
 

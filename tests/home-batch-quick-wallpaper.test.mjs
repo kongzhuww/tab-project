@@ -17,7 +17,7 @@ test('quick search wallpaper is enabled by default and uses the current wallpape
   assert.match(launcher, /const showWallpaper = ref\(true\)/);
   assert.match(launcher, /WallpaperService\.initWallpaper\(\{ fallbackWhenNone: true \}\)/);
   assert.match(launcher, /changes\.showQuickSearchWallpaper/);
-  assert.match(wallpaper, /DEFAULT_MOUNTAIN_VALUE = "assets\/newtab-mountains\.png"/);
+  assert.match(wallpaper, /DEFAULT_MOUNTAIN_VALUE = "assets\/newtab-mountains\.avif"/);
   assert.match(options, /"showQuickSearchWallpaper"/);
   assert.match(sync, /"showQuickSearchWallpaper"/);
 });

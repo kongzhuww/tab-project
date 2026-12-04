@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { t } from '../i18n';
 import { parseRss, rssUrl, type RssArticle } from './rss';
+import { ensureOriginPermission } from '../core/origin-permissions';
 
 const props = defineProps<{ active: boolean }>();
 const emit = defineEmits<{ (event: 'custom-selected', selected: boolean): void }>();
@@ -30,10 +31,12 @@ function select(url: string) {
   selected.value = url;
   try { localStorage.setItem(SELECTED_KEY, url); } catch { /* selection is still usable for this session */ }
 }
-function addChannel() {
+async function addChannel() {
   const url = rssUrl(address.value.trim());
   if (!url) { error.value = t('rss.invalidUrl'); return; }
   if (channels.value.some(channel => channel.url === url)) { error.value = t('rss.duplicate'); return; }
+  const granted = await ensureOriginPermission(url, { request: true, label: 'RSS 订阅地址' });
+  if (!granted) { error.value = '未授予该 RSS 站点访问权限，已取消添加'; return; }
   const channel = { name: name.value.trim() || new URL(url).hostname, url };
   const next = [...channels.value, channel];
   try { localStorage.setItem(CHANNELS_KEY, JSON.stringify(next)); }
@@ -50,16 +53,22 @@ function removeChannel() {
   channels.value = next;
   select('');
 }
-async function refresh() {
+async function refresh(requestPermission = false) {
   request?.abort();
   if (!props.active || !current.value) return;
+  const targetUrl = current.value.url;
+  const granted = await ensureOriginPermission(targetUrl, { request: requestPermission, label: 'RSS 订阅地址' });
+  if (!granted) {
+    error.value = '缺少该 RSS 站点访问权限，请点击“刷新”并允许访问该站点';
+    return;
+  }
   const controller = new AbortController();
   request = controller;
   loading.value = true; error.value = ''; articles.value = [];
   try {
-    const response = await fetch(current.value.url, { signal: controller.signal, credentials: 'omit' });
+    const response = await fetch(targetUrl, { signal: controller.signal, credentials: 'omit' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const parsed = parseRss(await response.text(), response.url || current.value.url);
+    const parsed = parseRss(await response.text(), response.url || targetUrl);
     if (!controller.signal.aborted) articles.value = parsed;
   } catch (err) {
     if (!controller.signal.aborted) error.value = `${t('rss.loadError')}: ${err instanceof Error ? err.message : ''}`;
@@ -103,7 +112,7 @@ onBeforeUnmount(() => {
       </select>
       <button type="button" @click="adding = !adding">{{ t('rss.add') }}</button>
       <button v-if="current" type="button" @click="removeChannel">{{ t('rss.remove') }}</button>
-      <button v-if="current" type="button" :disabled="loading || !active" @click="refresh">{{ t('rss.refresh') }}</button>
+      <button v-if="current" type="button" :disabled="loading || !active" @click="() => void refresh(true)">{{ t('rss.refresh') }}</button>
     </div>
     <form v-if="adding" class="rss-form" @submit.prevent="addChannel">
       <input v-model="name" :placeholder="t('rss.name')" :aria-label="t('rss.name')">

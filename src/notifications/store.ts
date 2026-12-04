@@ -1,7 +1,7 @@
 import { reactive, readonly } from "vue";
 import { safeTarget, biliVideoTargetFromText, type NotificationLevel, type NotificationTarget } from "./history-contract";
 
-export type NotificationAppType = "bili" | "phone" | "fetch" | string;
+export type NotificationAppType = "bili" | "fetch" | string;
 
 export interface NotificationOptions {
   id?: string;
@@ -65,8 +65,7 @@ function shouldArchive(options: NotificationOptions, text: string): boolean {
 
 const APP_DEFAULTS: Record<string, { name: string; icon: string; action: string }> = {
   bili: { name: "哔哩哔哩", icon: "assets/bilibili.svg", action: "查看消息" },
-  phone: { name: "手机文件", icon: "assets/nav-traffic.svg", action: "复制文件" },
-  fetch: { name: "LogicWeaver", icon: "assets/icon-48.png", action: "" }
+  fetch: { name: "tab-project", icon: "assets/icon-48.png", action: "" }
 };
 
 function close(id: string): void {

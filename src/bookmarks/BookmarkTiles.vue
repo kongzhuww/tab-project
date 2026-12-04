@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { TransitionGroup } from "vue";
 import LauncherTileContent from "../launchers/LauncherTileContent.vue";
+import { navWheelRuntime } from "../nav-wheel/runtime";
 import type { BookmarkBoardItem } from "./board-data";
 withDefaults(defineProps<{ items: BookmarkBoardItem[]; folderId: string; busy: boolean; draggedId: string; overFolder: string; sizes: Record<string, 'small' | 'large'>; ghost?: boolean }>(), { ghost: false });
 const emit = defineEmits<{
@@ -19,7 +20,11 @@ function safeUrl(url: string): string | undefined {
   <TransitionGroup :key="folderId" tag="div" class="launcher-items launcher-site-items bookmark-tiles" :data-bookmark-grid="folderId"
     :name="draggedId ? 'launcher-grid' : ''" :css="Boolean(draggedId)">
     <template v-for="item in items" :key="item.id">
-      <a v-if="item.kind === 'link'" class="launcher-link" :class="{ 'is-dragging': !ghost && draggedId === item.id }"
+      <a v-if="item.kind === 'link'" class="launcher-link"
+        :class="{
+          'is-dragging': !ghost && draggedId === item.id,
+          'is-wheel-picked': !ghost && navWheelRuntime.isEditingShortcuts && navWheelRuntime.isLinkInWheel(item.url)
+        }"
         :href="safeUrl(item.url)" :title="`${item.title}\n${item.url}`" target="_blank" rel="noopener noreferrer" :data-bookmark-node="item.id"
         draggable="false" @dragstart.prevent @pointerdown="emit('pointerDown', item, $event)"
         @click="emit('activate', item, $event)" @contextmenu.prevent.stop="emit('menu', item, $event)">

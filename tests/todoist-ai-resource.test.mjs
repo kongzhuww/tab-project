@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadTsModule } from './helpers/load-ts.mjs';
 const { makeTodoistResource, parseTodoistResource, TODOIST_RESOURCE_MIME } = await loadTsModule('src/todoist/task-resource.ts');
-const { messageWithResources } = await loadTsModule('src/multica/resource-content.ts');
+const { messageWithResources } = await loadTsModule('src/ai-workspace/resource-content.ts');
 
 test('task drag creates a bounded snapshot without unrelated private task data', () => {
   const task={id:'Ab12-xyz',content:'测试任务',description:'😀'.repeat(2005),dueDate:'2027-01-02',completed:false,_taskRaw:{token:'SECRET'}};

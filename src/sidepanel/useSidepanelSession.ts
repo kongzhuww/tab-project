@@ -1,6 +1,6 @@
 import { ref, type Ref } from "vue";
 import type { ChatMessage } from "../services/byok.service";
-import type { MessageUsageMetrics } from "../multica/token-hud";
+import type { MessageUsageMetrics } from "../ai-workspace/token-hud";
 import type { BrowserAction } from "./browser-agent";
 
 declare const chrome: any;

@@ -35,7 +35,6 @@ import { fullscreenCardState } from "./core/fullscreen-cards.store";
 import { syncFullscreenPresentation } from "./core/fullscreen-presentation";
 import { navWheelRuntime } from "./nav-wheel/runtime";
 import { shortcutService } from "./services/shortcut.service";
-import { launcherRuntime } from "./launcher/runtime";
 import { homePrefsRuntime } from "./launcher/home-prefs.store";
 import { homeMusicState } from "./music/store";
 import { radioTapeState } from "./bilibili/radio-tape-store";
@@ -56,7 +55,7 @@ interface ViewMeta {
 const defaultDocTitle = typeof document === "undefined" ? "" : document.title;
 const VIEW_METAS: Record<string, ViewMeta> = {
   "workbench": {
-    title: "海狸工作台 · 聚焦",
+    title: "工作台 · 聚焦",
     icon: "assets/nav-workbench.svg",
     iconType: "image/svg+xml"
   },
@@ -184,7 +183,6 @@ onMounted(() => {
     shortcutService.bindGlobalListener();
     void navWheelRuntime.start();
     homePrefsRuntime.start();
-    void launcherRuntime.init().catch((error) => console.warn("[Launcher] 初始化失败", error));
     scheduleDockModulesPrefetch();
     // Let the launcher paint first; the encrypted sync service runs only when enabled.
     autoSyncTimer = setTimeout(() => {
@@ -198,7 +196,7 @@ onMounted(() => {
       }).catch(() => {});
     }, 8000);
     setTimeout(() => {
-      // 历史兼容命名 cleanupNativeTabs 指浏览器自带默认空白标签页（edge://newtab / chrome://newtab），不代表 Native Host 功能仍存在
+      // 历史兼容命名 cleanupNativeTabs 指浏览器自带默认空白标签页（edge://newtab / chrome://newtab），与本机 AI Native Host 无关
       void sendRuntimeMessage({ type: "cleanupNativeTabs" });
     }, 400);
   } catch (err) {
@@ -209,7 +207,6 @@ onUnmounted(() => {
   removeQuickSearchReceiver?.();
   if (autoSyncTimer) clearTimeout(autoSyncTimer);
   navWheelRuntime.stop();
-  launcherRuntime.stop();
   homePrefsRuntime.stop();
   document.body.classList.remove("has-card-fullscreen");
   if (typeof document !== "undefined" && defaultDocTitle) {

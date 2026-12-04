@@ -1,13 +1,10 @@
 /**
- * CalendarService — 现代化日历与日程管理服务
- * 封装 Todoist 任务截止日同步、Google Calendar OAuth 与 API 双向联动
- * 并驱动 CalendarView、CalendarWorkspace 及 TodoistCalendarSidebar 响应式岛屿
+ * CalendarService — Todoist 侧边栏日历与日程管理服务
+ * 封装 Todoist 任务截止日同步与月历导航，驱动 TodoistCalendarSidebar 响应式岛屿
  */
 
 declare const chrome: any;
 
-import { calendarViewController, CalendarCellView, CalendarTaskView, CalendarEventView } from "../calendar/store";
-import { calendarWorkspaceController } from "../calendar/workspace-store";
 import { todoistCalendarSidebarController } from "../todoist/calendar-sidebar-store";
 import { withTodoistWrite } from "../todoist/module-state";
 import { openTodoistTask } from "../todoist/task-navigation";
@@ -152,7 +149,7 @@ export class CalendarService {
     todoistCalendarSidebarController.onAction(async (action, payload) => {
       if (action === "init") {
         try { this.syncSidebarToVue(); }
-        catch { calendarWorkspaceController.setStatusText("日历初始化未完成，请稍后重新打开。"); }
+        catch {}
       } else if (action === "toggle-collapsed") {
         const next = todoistCalendarSidebarController.state.collapsed;
         todoistCalendarSidebarController.setCollapsed(next);
@@ -220,17 +217,22 @@ export class CalendarService {
     if (!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/i.test(clientId)) {
       throw new Error("请先在设置中填写 Google OAuth Client ID");
     }
+    const chromeIdentity = chrome.identity;
+    if (!chromeIdentity?.getRedirectURL || !chromeIdentity?.launchWebAuthFlow) {
+      if (!interactive) return "";
+      throw new Error("当前版本已移除 Chrome identity 权限，Google 日历 OAuth 在此构建中不可用（本地日程不受影响）。");
+    }
     const auth = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     const expectedState = crypto.randomUUID();
     auth.searchParams.set("client_id", clientId);
-    auth.searchParams.set("redirect_uri", chrome.identity.getRedirectURL("google"));
+    auth.searchParams.set("redirect_uri", chromeIdentity.getRedirectURL("google"));
     auth.searchParams.set("response_type", "token");
     auth.searchParams.set("scope", GOOGLE_CALENDAR_SCOPE);
     auth.searchParams.set("include_granted_scopes", "true");
     auth.searchParams.set("prompt", interactive ? "consent" : "none");
     auth.searchParams.set("state", expectedState);
 
-    const redirected = await chrome.identity.launchWebAuthFlow({ url: auth.href, interactive });
+    const redirected = await chromeIdentity.launchWebAuthFlow({ url: auth.href, interactive });
     if (!redirected) throw new Error(interactive ? "Google 授权已取消" : "Google 日历尚未连接");
     const params = new URLSearchParams(new URL(redirected).hash.replace(/^#/, ""));
     if (params.get("state") !== expectedState) throw new Error("Google 授权状态校验失败");
@@ -391,7 +393,6 @@ export class CalendarService {
   public loadTodoistCalendar(force = false, signal?: AbortSignal): Promise<boolean> {
     if (signal?.aborted) return Promise.resolve(false);
     if (this.taskWrites.size) {
-      calendarWorkspaceController.setStatusText("截止日期正在提交，未开始刷新。");
       return Promise.resolve(false);
     }
     if (!signal && this.todoistLoad) return this.todoistLoad;
@@ -409,7 +410,6 @@ export class CalendarService {
     const revision = this.taskRevision, sequence = ++this.taskReadSequence;
     const current = () => !signal?.aborted && sequence === this.taskReadSequence && revision === this.taskRevision;
     this.isTodoistLoading = true;
-    calendarWorkspaceController.updateState({ isLoading: true, statusText: "正在读取 Todoist 任务…" });
     try {
       const { todoistService } = await import("./todoist.service");
       if (!current()) return false;
@@ -423,18 +423,14 @@ export class CalendarService {
           [TODOIST_CALENDAR_CACHE_KEY]: { tasks: this.todoistTasks, savedAt: this.todoistSavedAt }
         });
       } catch {
-        if (current()) calendarWorkspaceController.setStatusText("任务已读取，但本地缓存保存失败。");
         return false;
       }
-      if (current()) calendarWorkspaceController.setStatusText("任务已刷新。");
       return current();
     } catch {
-      if (current()) calendarWorkspaceController.setStatusText("任务读取失败，请检查 Todoist 连接；原列表已保留。");
       return false;
     } finally {
       if (sequence === this.taskReadSequence) {
         this.isTodoistLoading = false;
-        calendarWorkspaceController.updateState({ isLoading: false });
       }
       if (current()) this.publishCalendarViews();
     }
@@ -445,11 +441,9 @@ export class CalendarService {
     const parsed = new Date(date + "T00:00:00Z");
     if (!id || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
         !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
-      calendarWorkspaceController.setStatusText("任务或截止日期无效，未提交。");
       return null;
     }
     if (this.taskWrites.has(id)) {
-      calendarWorkspaceController.setStatusText("此任务正在提交，请等待结果；未重复发送。");
       return null;
     }
     this.taskWrites.add(id);
@@ -469,13 +463,9 @@ export class CalendarService {
           await storageSetLocal({
             [TODOIST_CALENDAR_CACHE_KEY]: { tasks: this.todoistTasks, savedAt: this.todoistSavedAt }
           });
-          calendarWorkspaceController.setStatusText("Todoist 截止日期已更新。");
-        } catch {
-          calendarWorkspaceController.setStatusText("Todoist 已更新，但本地缓存保存失败；不要重复提交。");
-        }
+        } catch {}
         return updated;
       } catch {
-        calendarWorkspaceController.setStatusText("截止日期更新未确认；请核对 Todoist，未自动重试。");
         return null;
       } finally {
         ++this.taskRevision;
@@ -514,7 +504,6 @@ export class CalendarService {
 
   public highlightDrop(date: string): void {
     this.dropDate = String(date || "");
-    calendarViewController.setDropDate(this.dropDate);
   }
 
   public openTask(taskId: string, openExternal = false): void {
@@ -528,84 +517,6 @@ export class CalendarService {
   }
 
   public publishCalendarViews(): void {
-    const year = this.currentMonth.getFullYear();
-    const monthIndex = this.currentMonth.getMonth();
-    const first = new Date(year, monthIndex, 1);
-    const mondayOffset = (first.getDay() + 6) % 7;
-    const cursor = new Date(year, monthIndex, 1 - mondayOffset);
-    const today = this.dateKey(new Date());
-
-    // 1. 更新主 CalendarView
-    const cells: CalendarCellView[] = [];
-    for (let i = 0; i < 42; i++) {
-      const d = new Date(cursor);
-      d.setDate(cursor.getDate() + i);
-      const k = this.dateKey(d);
-      const t = this.tasksForDate(k);
-      const gEvents = this.isGoogleConnected ? this.googleEventsForDate(k) : [];
-      const totalEventsCount = gEvents.length;
-      const hasAnyItem = t.length > 0 || totalEventsCount > 0;
-
-      cells.push({
-        date: k,
-        day: d.getDate(),
-        taskCount: t.length,
-        outside: d.getMonth() !== monthIndex,
-        today: k === today,
-        selected: k === this.selectedDate,
-        hasDot: hasAnyItem,
-        title: totalEventsCount || t.length
-          ? `${this.friendlyDate(k)} · ${totalEventsCount} 项日程${t.length ? ` · ${t.length} 个任务` : ""}`
-          : `${this.friendlyDate(k)} · 拖入任务设置截止日期`
-      });
-    }
-
-    const detailTasks = this.selectedDate ? this.tasksForDate(this.selectedDate) : [];
-    const summary = `${this.todoistTasks.filter((t) => t.due?.date && !t.due?.is_recurring).length} 个特定截止日任务 · 拖放可同步 Todoist`;
-
-    // Google events remain ordinary events; no local schedule fallback.
-    const targetDate = this.selectedDate || today;
-    const gEventsForSelected = this.isGoogleConnected ? this.googleEventsForDate(targetDate) : [];
-    const detailEvents: CalendarEventView[] = gEventsForSelected.map(ev => ({
-      id: ev.id || String(Math.random()),
-      time: ev.start?.date ? "全天"
-        : new Date(ev.start?.dateTime || "").toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }),
-      summary: ev.summary || "（无标题）",
-      subtitle: ev.location || ev._calendarName || "Google 日历",
-      htmlLink: ev.htmlLink || "",
-      color: ev._calendarColor || "var(--accent)"
-    }));
-
-    detailEvents.sort((a, b) => {
-      const tA = (a.time || "").replace(/[^\d:]/g, "");
-      const tB = (b.time || "").replace(/[^\d:]/g, "");
-      return tA.localeCompare(tB);
-    });
-
-    calendarViewController.update({
-      monthTitle: this.currentMonth.toLocaleDateString("zh-CN", { year: "numeric", month: "long" }),
-      summary,
-      selectedDate: this.selectedDate,
-      detailDate: this.selectedDate ? this.friendlyDate(this.selectedDate) : "",
-      detailCount: this.selectedDate
-        ? `${detailEvents.length ? `${detailEvents.length} 项日程 · ` : ""}${detailTasks.length} 个任务`
-        : "",
-      dropDate: this.dropDate,
-      cells,
-      detailTasks: detailTasks.map((task) => ({
-        id: String(task.id),
-        content: String(task.content || "未命名任务"),
-        description: String(task.description || ""),
-        labels: Array.isArray(task.labels) ? task.labels.map(String) : [],
-        priority: Number(task.priority || 1),
-        url: String(task.url || `https://app.todoist.com/app/task/${task.id}`)
-      })),
-      detailEvents
-    });
-
-    calendarWorkspaceController.updateState({ summary });
-
-    // 2. 更新 TodoistCalendarSidebar
     this.syncSidebarToVue();
   }
 

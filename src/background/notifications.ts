@@ -1,5 +1,5 @@
 /**
- * LogicWeaver 新标签页 - 系统级通知、徽章反馈与 SidePanel 行为 (TypeScript 模块)
+ * tab-project 新标签页 - 提醒、通知与徽章反馈
  */
 
 import { deliverReminder, restoreReminderAlarms } from "../todoist/local-reminders";

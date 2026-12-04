@@ -21,7 +21,12 @@ export const BACKGROUND_DB_VERSION = 1;
 export const BACKGROUND_CURRENT_KEY = "current-background";
 export const BACKGROUND_HISTORY_KEY = "heroBackgroundHistory";
 export const BACKGROUND_HISTORY_LIMIT = 30;
-export const DEFAULT_MOUNTAIN_VALUE = "assets/newtab-mountains.png";
+const LEGACY_MOUNTAIN_VALUE = "assets/newtab-mountains.png";
+export const DEFAULT_MOUNTAIN_VALUE = "assets/newtab-mountains.avif";
+
+function normalizeBuiltinWallpaperValue<T>(value: T): T | string {
+  return value === LEGACY_MOUNTAIN_VALUE ? DEFAULT_MOUNTAIN_VALUE : value;
+}
 
 const WALLPAPER_MAX_FILES = 450;
 const WALLPAPER_MAX_BYTES = 180 * 1024 * 1024;
@@ -642,6 +647,7 @@ export const WallpaperService = {
     launcher?.style.removeProperty("--launcher-image");
 
     if (!value) return;
+    value = normalizeBuiltinWallpaperValue(value);
     if (typeof value === "string") {
       const chromeApi = typeof chrome !== "undefined" ? chrome : null;
       const resolvedUrl = value.startsWith("chrome-extension://") || value.startsWith("http") || value.startsWith("data:")
@@ -863,6 +869,7 @@ export const WallpaperService = {
       if (!current) {
         current = DEFAULT_MOUNTAIN_VALUE;
       }
+      current = normalizeBuiltinWallpaperValue(current);
 
       // 4. 同步写入 localStorage 便于下次刷新 0ms 呈现
       try {

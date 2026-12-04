@@ -4,6 +4,7 @@ import type { EmployeeRunRecord, SiteFinderResult } from './employee-contract';
 import { callEmployeeBackend } from './employee-client';
 import { onImeEnter } from '../core/ime-keyboard';
 import { useWindowDraggable } from '../sdk/ui';
+import { saveUrlToBookmarks } from '../bookmarks/save-bookmark';
 
 declare const chrome: any;
 
@@ -53,7 +54,7 @@ watch(
 const exampleQueries = [
   '之前存过一个免费生成 SVG 波浪背景的英文网站',
   '书签里有个看开源论文和 AI 模型排行榜的站',
-  '常用网站里有个租算力或者跑机器人仿真的控制台',
+  '书签里有个租算力或者跑机器人仿真的控制台',
 ];
 
 async function runSearch(overrideQuery?: string) {
@@ -80,24 +81,16 @@ async function runSearch(overrideQuery?: string) {
   }
 }
 
-async function saveRecommendationToLauncher(title: string, url: string) {
-  if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+async function saveRecommendationToBookmarks(title: string, url: string) {
   try {
-    const stored = await chrome.storage.local.get('quickLinks');
-    const links = Array.isArray(stored?.quickLinks) ? stored.quickLinks : [];
-    if (!links.some((item: any) => item?.url === url)) {
-      links.push({
-        id: `ql-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        title,
-        url,
-        page: '常用网站',
-        group: '常用网站',
-      });
-      await chrome.storage.local.set({ quickLinks: links });
+    const res = await saveUrlToBookmarks({ url, title });
+    if (!res.ok) {
+      errorText.value = res.error || '保存到书签失败。';
+      return;
     }
     addedUrls.value = { ...addedUrls.value, [url]: true };
   } catch {
-    errorText.value = '保存到常用网站失败。';
+    errorText.value = '保存到书签失败。';
   }
 }
 
@@ -242,9 +235,9 @@ onBeforeUnmount(() => {
                     type="button"
                     class="sf-save-btn"
                     :disabled="Boolean(addedUrls[rec.url])"
-                    @click="saveRecommendationToLauncher(rec.title, rec.url)"
+                    @click="saveRecommendationToBookmarks(rec.title, rec.url)"
                   >
-                    {{ addedUrls[rec.url] ? '✓ 已收桌面' : '+ 收进常用网站' }}
+                    {{ addedUrls[rec.url] ? '✓ 已收书签' : '+ 收进书签' }}
                   </button>
                   <a :href="rec.url" target="_blank" rel="noopener noreferrer" class="sf-open-btn">打开 ↗</a>
                 </div>
@@ -254,7 +247,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-else-if="!searching" class="sf-empty">
-          <p>输入一段零碎印象（例如「记得以前存过一个做在线画图或者图标的网站」），专员会自动帮你翻找桌面网站与全部浏览器书签。</p>
+          <p>输入一段零碎印象（例如「记得以前存过一个做在线画图或者图标的网站」），专员会自动帮你翻找全部浏览器书签。</p>
         </div>
       </div>
     </section>

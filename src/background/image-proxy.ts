@@ -1,6 +1,8 @@
 /**
- * LogicWeaver 新标签页 - 图片搜索代理与提取（突破页面 CSP 与跨域限制）(TypeScript 模块)
+ * tab-project 新标签页 - 图片搜索代理与提取（突破页面 CSP 与跨域限制）
  */
+
+import { hasOriginPermission } from "../core/origin-permissions";
 
 export interface WebImageResult {
   title: string;
@@ -121,7 +123,13 @@ export function handleFetchSiteImages(message: any, sendResponse: (res: any) => 
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 2500);
-  fetch(siteUrl, { signal: controller.signal })
+  void hasOriginPermission(siteUrl)
+    .then((granted) => {
+      if (!granted) {
+        throw new Error("缺少该站点的网络访问授权");
+      }
+      return fetch(siteUrl, { signal: controller.signal });
+    })
     .then((r) => r.text())
     .then((html) => {
       clearTimeout(timer);

@@ -54,15 +54,15 @@ test('createSyncBackup supports modular export without leaking credentials or ot
 
 test('previewSyncBackup inspects modules and counts without mutating local storage', async () => {
   const store = installMockLocalStorage({
-    quickLinks: JSON.stringify([{ title: 'Existing', url: 'https://example.com' }]),
+    searchIgnoredBookmarkFolders: JSON.stringify([{ id: '1', title: 'Old', path: '书签栏/Old' }]),
     theme: 'dark'
   });
 
   const incoming = await createSyncBackup(
     {
-      quickLinks: [
-        { title: 'Existing', url: 'https://example.com' },
-        { title: 'NewSite', url: 'https://new.example.com' }
+      searchIgnoredBookmarkFolders: [
+        { id: '1', title: 'Old', path: '书签栏/Old' },
+        { id: '2', title: 'Private', path: '书签栏/Private' }
       ],
       'lw-rss-channels-v1': [{ name: 'Feed', url: 'https://feed.example.com/rss' }]
     },
@@ -82,29 +82,28 @@ test('previewSyncBackup inspects modules and counts without mutating local stora
   assert.equal(preview.modules[1].existingItemCount, 0);
   // Storage must remain untouched after preview
   assert.equal(store.get('lw-rss-channels-v1'), undefined);
-  assert.equal(JSON.parse(store.get('quickLinks')).length, 1);
+  assert.equal(JSON.parse(store.get('searchIgnoredBookmarkFolders')).length, 1);
 });
 
 test('restoreSyncBackup with merge and modules only updates selected modules', async () => {
   const store = installMockLocalStorage({
-    quickLinks: JSON.stringify([{ title: 'KeepMe', url: 'https://keep.example.com' }]),
+    customShortcuts: JSON.stringify({ bili: 'Alt+B' }),
     'lw-rss-channels-v1': JSON.stringify([{ name: 'LocalRSS', url: 'https://local.example.com/rss' }])
   });
 
   const backup = await createSyncBackup(
     {
-      quickLinks: [{ title: 'RemoteSite', url: 'https://remote.example.com' }],
+      customShortcuts: { github: 'Alt+G' },
       'lw-rss-channels-v1': [{ name: 'RemoteRSS', url: 'https://remote.example.com/rss' }]
     },
     { os: 'macOS', deviceId: 'dev-1', deviceName: 'Mac' },
     { modules: ['launcher', 'rss'] }
   );
 
-  // Restore ONLY launcher with merge: true -> quickLinks merges, rss remains untouched
+  // Restore ONLY launcher with merge: true -> customShortcuts updates, rss remains untouched
   await restoreSyncBackup(backup, { merge: true, modules: ['launcher'] });
-  const quickLinksAfter = JSON.parse(store.get('quickLinks'));
-  assert.equal(quickLinksAfter.length, 2);
-  assert.deepEqual(quickLinksAfter.map((x) => x.title), ['KeepMe', 'RemoteSite']);
+  const shortcutsAfter = JSON.parse(store.get('customShortcuts'));
+  assert.equal(shortcutsAfter.github, 'Alt+G');
 
   const rssAfterMerge = JSON.parse(store.get('lw-rss-channels-v1'));
   assert.equal(rssAfterMerge.length, 1);

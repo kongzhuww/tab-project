@@ -55,11 +55,11 @@ export async function deleteBookmarkItem(item: BookmarkBoardItem): Promise<void>
   if (remaining.some(child => child.id === item.id)) throw new Error('删除结果未确认，请刷新核对，不要重复提交。');
   if (item.kind === 'link') removeBookmarkIcon(item.id);
 }
-export async function createBookmarkFolder(parentId: string, draft: string): Promise<string> {
+export async function createBookmarkFolder(parentId: string, draft: string): Promise<ChromeBookmarkNode> {
   const title = cleanBookmarkTitle(draft);
   const parent = (await apiCall<ChromeBookmarkNode[]>(callback => chrome.bookmarks.get(parentId, callback)))[0];
   if (!parent || parent.url || parentId === '0') throw new Error('无法在该位置创建文件夹，请刷新核对。');
   const result = await apiCall<ChromeBookmarkNode>(callback => chrome.bookmarks.create({ parentId, title }, callback));
   if (!result?.id || result.parentId !== parentId || result.title !== title) throw new Error('创建结果未确认，请刷新核对，不要重复提交。');
-  return title;
+  return result;
 }

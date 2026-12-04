@@ -80,12 +80,6 @@
                 <span class="bookmark-import-title">{{ item.title || item.url || "未命名书签" }}</span>
                 <span class="bookmark-import-host">{{ getHostname(item.url) }}</span>
               </div>
-              <button
-                type="button"
-                class="bookmark-import-add"
-                title="添加到快捷方式"
-                @click.stop="handleAddToLauncher(item)"
-              >＋</button>
             </article>
           </template>
         </div>
@@ -229,9 +223,6 @@ function handleItemClick(item: BookmarkItem) {
 function handleItemContextMenu(event: MouseEvent, item: BookmarkItem) {
   bookmarkPanelController.openContextMenu(item, event.clientX, event.clientY);
   const win = typeof window !== "undefined" ? (window as any) : null;
-  const launcherGroups = Array.isArray(win?.launcherState?.groups)
-    ? win.launcherState.groups.map((g: any) => g.name || g)
-    : ["常用网站"];
   bookmarkMenuController.openMenu(
     {
       id: item.id,
@@ -244,8 +235,7 @@ function handleItemContextMenu(event: MouseEvent, item: BookmarkItem) {
     event.clientY,
     {
       hostOrCount: item.isFolder ? "浏览器文件夹" : (item.url || ""),
-      note: (item.url && win?.bookmarkImportState?.remarks?.[item.url]) || "",
-      launcherGroups
+      note: (item.url && win?.bookmarkImportState?.remarks?.[item.url]) || ""
     }
   );
 }
@@ -272,14 +262,6 @@ function handleFaviconError(event: Event) {
   const target = event.target as HTMLImageElement;
   if (target) {
     target.src = "assets/default-favicon.svg";
-  }
-}
-
-function handleAddToLauncher(item: BookmarkItem) {
-  const win = typeof window !== "undefined" ? (window as any) : null;
-  const targetPage = win?.launcherState?.activePage || "常用网站";
-  if (win?.LogicWeaverBookmarksService?.saveBookmarkToLauncher) {
-    void win.LogicWeaverBookmarksService.saveBookmarkToLauncher(targetPage);
   }
 }
 </script>

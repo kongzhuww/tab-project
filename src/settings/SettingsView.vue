@@ -114,13 +114,6 @@
               <input :id="item.key" v-model.number="form[item.key]" type="range" min="0" max="80" step="1" @change="saveImmediate(item.key)" />
             </div>
             <div class="field full-width">
-              <label>首页默认显示 <em>DEFAULT VIEW</em></label>
-              <select v-model="form.defaultSitesView" @change="saveImmediate('defaultSitesView')">
-                <option value="bookmarks">书签</option>
-                <option value="sites">常用网站</option>
-              </select>
-            </div>
-            <div class="field full-width">
               <label>{{ t('settings.dockPos.label') }} <em>DOCK POSITION</em></label>
               <CustomSelect
                 :model-value="form.dockPosition || 'bottom'"
@@ -130,18 +123,6 @@
                 @change="onDockPositionChange"
               />
               <p class="hint">{{ t('settings.dockPos.hint') }}</p>
-            </div>
-
-            <div class="field full-width" style="margin-top: 8px;">
-              <label>{{ t('settings.searchEngine.label') }} <em>SEARCH ENGINE</em></label>
-              <CustomSelect
-                :model-value="form.searchEngine || 'bing'"
-                :options="searchEngineOptions"
-                size="md"
-                @update:model-value="form.searchEngine = $event as any"
-                @change="saveImmediate('searchEngine')"
-              />
-              <p class="hint">{{ t('settings.searchEngine.hint') }}</p>
             </div>
 
             <div class="field full-width" style="margin-top: 8px;">
@@ -179,7 +160,7 @@
                   <b>AI 跳转网页时自动打开侧边栏</b>
                   <small>开启后，仅由 AI 点击打开的新页面会自动展开侧边栏继续对话</small>
                 </span>
-                <input v-model="form.autoOpenSideDrawerOnAiNav" type="checkbox" @change="saveImmediate('autoOpenSideDrawerOnAiNav')" />
+                <input v-model="form.autoOpenSideDrawerOnAiNav" type="checkbox" @change="onAutoOpenSideDrawerChange" />
                 <i class="switch"></i>
               </label>
             </div>
@@ -843,6 +824,7 @@ import {
 } from "../search/search-slots.store";
 import { t, currentLanguage, setLanguage, SUPPORTED_LANGUAGES } from "../i18n";
 import { normalizeSystemTheme } from "../theme/system-theme";
+import { requestBroadHttpOriginPermissions } from "../core/origin-permissions";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
 import { defineResilientAsyncComponent } from "../core/resilient-async-component";
 const WorkspaceWallpaperSettings = defineResilientAsyncComponent(() => import("./WorkspaceWallpaperSettings.vue"));
@@ -890,13 +872,6 @@ const dockPositionOptions = computed<CustomSelectOption[]>(() => [
   { value: "left", label: t("settings.dockPos.left"), icon: "⬅️" },
   { value: "right", label: t("settings.dockPos.right"), icon: "➡️" },
   { value: "top", label: t("settings.dockPos.top"), icon: "⬆️" }
-]);
-
-const searchEngineOptions = computed<CustomSelectOption[]>(() => [
-  { value: "bing", label: t("settings.searchEngine.bing"), icon: "🔍" },
-  { value: "google", label: t("settings.searchEngine.google"), icon: "🌐" },
-  { value: "baidu", label: t("settings.searchEngine.baidu"), icon: "🐾" },
-  { value: "duckduckgo", label: t("settings.searchEngine.duckduckgo"), icon: "🦆" }
 ]);
 
 const startupStyleOptions = computed<CustomSelectOption[]>(() => [
@@ -1068,7 +1043,6 @@ const defaultForm: SettingsConfig = {
   showHomeNews: true,
   showHomePlayer: true,
   showQuickSearchWallpaper: true,
-  defaultSitesView: "bookmarks",
   sitesTransparency: 6,
   weatherTransparency: 6,
   newsTransparency: 6,
@@ -1081,7 +1055,6 @@ const defaultForm: SettingsConfig = {
   showBookmarkFoldersTop: false,
   showStartupAnimation: false,
   startupAnimationStyle: "endfield",
-  searchEngine: "bing",
   singleNewTab: false,
   enableQuickSearch: false,
   autoOpenSideDrawerOnAiNav: false,
@@ -1091,12 +1064,12 @@ const defaultForm: SettingsConfig = {
 const form = reactive<SettingsConfig>({ ...defaultForm });
 const homeModuleOptions = [
   { key: 'showWeather', label: '天气' },
-  { key: 'showSites', label: '常用网站和书签' },
+  { key: 'showSites', label: '书签看板' },
   { key: 'showHomeNews', label: 'AI HOT 资讯' },
   { key: 'showHomePlayer', label: '音乐播放器' },
 ] as const;
 const homeCardTransparencyOptions = [
-  { key: 'sitesTransparency', label: '常用网站' },
+  { key: 'sitesTransparency', label: '书签看板' },
   { key: 'weatherTransparency', label: '天气' },
   { key: 'newsTransparency', label: '资讯' },
   { key: 'playerTransparency', label: '播放器' },
@@ -1287,7 +1260,7 @@ const BUILTIN_WALLPAPERS: Array<{
     title: "默认山景 (Mountains)",
     kind: "内置",
     value: DEFAULT_MOUNTAIN_VALUE,
-    thumb: "assets/newtab-mountains.png",
+    thumb: "assets/newtab-mountains.avif",
     isBuiltin: true
   }
 ];
@@ -1763,6 +1736,18 @@ function onDockPositionChange() {
     macDockController.setPosition(pos);
   }
   void saveImmediate("dockPosition");
+}
+
+async function onAutoOpenSideDrawerChange() {
+  if (form.autoOpenSideDrawerOnAiNav) {
+    const granted = await requestBroadHttpOriginPermissions();
+    if (!granted) {
+      form.autoOpenSideDrawerOnAiNav = false;
+      notify("未授予网页自动展开权限，未开启该选项（手动按 Alt+W 仍可使用侧边栏）", true);
+      return;
+    }
+  }
+  await saveImmediate("autoOpenSideDrawerOnAiNav");
 }
 
 async function saveImmediate(key: keyof SettingsConfig) {

@@ -16,7 +16,6 @@
 | `sdk/notifications` | `notifications.show` / `fetch`，返回可关闭通知的句柄 | 原通知队列；没有重复队列或计时器 |
 | `sdk/interactions` | `useContextMenu`、`InlineTitleInput`、`useInlineTitleEdit`、`InlineEditStatus` | Dock菜单几何/监听与常用网站三个标题编辑入口已接入；不接管业务写入 |
 | `sdk/slots` | `pluginSlots`（搜索建议槽位、右键动作槽位、立方体滚动槽位） | 统一供插件注入系统级交互挂载点，解耦核心模块 |
-| `sdk/plugin-context` | `definePlugin` / `PluginContext` (带前缀存储、通知、挂载槽、查看器) | 仅可信随工程编译代码的上下文；不是权限沙箱，也没有外部插件加载器 |
 
 ```ts
 import { images } from "../sdk/images";

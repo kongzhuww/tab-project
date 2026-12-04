@@ -4,6 +4,7 @@ import {
   parseWebsiteMetaHtml,
   type WebSitePreviewMeta
 } from "./web-preview-meta";
+import { ensureOriginPermission } from "../core/origin-permissions";
 
 export { normalizePreviewUrl, parseWebsiteMetaHtml, type WebSitePreviewMeta };
 
@@ -35,7 +36,7 @@ const metaCache = new Map<string, WebSitePreviewMeta>();
 let activeAbort: AbortController | undefined;
 let requestSeq = 0;
 
-async function fetchWebsiteMeta(url: string, force = false): Promise<void> {
+async function fetchWebsiteMeta(url: string, force = false, requestPermission = true): Promise<void> {
   if (!url) return;
   if (!force && metaCache.has(url)) {
     webSitePreviewState.meta = metaCache.get(url)!;
@@ -49,6 +50,22 @@ async function fetchWebsiteMeta(url: string, force = false): Promise<void> {
   const seq = ++requestSeq;
   webSitePreviewState.metaLoading = true;
   webSitePreviewState.meta = null;
+
+  const granted = await ensureOriginPermission(url, { request: requestPermission, label: "站点预览" });
+  if (seq !== requestSeq || controller.signal.aborted) {
+    if (activeAbort === controller) activeAbort = undefined;
+    if (seq === requestSeq) webSitePreviewState.metaLoading = false;
+    return;
+  }
+  if (!granted) {
+    activeAbort = undefined;
+    webSitePreviewState.metaLoading = false;
+    webSitePreviewState.meta = {
+      fetchedAt: Date.now(),
+      error: "未授予该站点预览/元信息读取权限；可切换“站点名片”或点击刷新重试授权。"
+    };
+    return;
+  }
 
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
@@ -109,7 +126,7 @@ export const webSitePreviewController = {
 
   refreshMeta() {
     const url = normalizePreviewUrl(webSitePreviewState.target?.url || "");
-    if (url) void fetchWebsiteMeta(url, true);
+    if (url) void fetchWebsiteMeta(url, true, true);
   },
 
   updateNote(note: string) {

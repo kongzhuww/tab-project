@@ -37,7 +37,7 @@ import {
   rankSiteCandidates,
 } from '../agents/site-finder';
 import { saveArticleFromBackground } from '../backpack/article.service';
-import { publishAiNotification } from '../multica/ai-notifications';
+import { publishAiNotification } from '../ai-workspace/ai-notifications';
 import { bilibiliService } from '../services/bilibili.service';
 import { loadConfig, streamOpenAiCompatible } from '../services/byok.service';
 import { pingNativeHost, runLocalAgent } from '../services/native-bridge.service';
@@ -169,7 +169,7 @@ function organizerDwell(ms: number): Promise<void> {
 async function executeOrganizerForEmployee(
   emp: DigitalEmployee
 ): Promise<{ status: 'processed' | 'idle' | 'limit' | 'error'; record?: EmployeeRunRecord; message: string }> {
-  if (!(['launcher.read', 'bookmarks.read', 'organizer.plan'] as const).every(skill => emp.skills.includes(skill))) throw new Error('整理专员需要启用桌面读取、书签读取和整理提案三项能力；未读取或发送工作区数据。');
+  if (!(['bookmarks.read', 'organizer.plan'] as const).every(skill => emp.skills.includes(skill))) throw new Error('整理专员需要启用书签读取和整理提案两项能力；未读取或发送工作区数据。');
   const now = Date.now();
   const startedAt = now;
   const peekFrames: EmployeePeekSnapshot[] = [];
@@ -180,13 +180,13 @@ async function executeOrganizerForEmployee(
     bvid: `org-${now}`,
     active: true,
     phase: 'source',
-    cursorTarget: 'org-partitions',
-    cursorLabel: '只读盘点桌面分区、大/紧凑文件夹与常用网站…',
+    cursorTarget: 'org-bookmarks',
+    cursorLabel: '只读盘点浏览器书签目录与网址…',
     sourceKind: 'workspace-organizer',
-    sourceTitle: '桌面分区 + 浏览器书签',
+    sourceTitle: '浏览器书签',
     sourceVideos: [],
     toolHistory: [],
-    timelineSteps: ['只读盘点桌面分区、大/紧凑文件夹与常用网站…'],
+    timelineSteps: ['只读盘点浏览器书签目录与网址…'],
     updatedAt: Date.now(),
   };
 
@@ -217,10 +217,9 @@ async function executeOrganizerForEmployee(
   await emitPeek({
     phase: 'info',
     cursorTarget: 'org-bookmarks',
-    cursorLabel: `已盘点 ${snapshot.partitions.length} 个分区、${snapshot.folders.length} 个文件夹、${snapshot.links.length} 个网站与 ${snapshot.bookmarks.length} 条书签`,
+    cursorLabel: `已盘点 ${snapshot.bookmarkFolders.length} 个书签目录与 ${snapshot.bookmarks.length} 条书签`,
     organizerSnapshot: snapshot,
     toolHistory: [
-      { tool: 'launcher_read_tree', summary: `读取 ${snapshot.partitions.length} 分区 · ${snapshot.links.length} 网站`, ok: true },
       { tool: 'bookmarks_read_tree', summary: `读取 ${snapshot.bookmarkFolders.length} 目录 · ${snapshot.bookmarks.length} 书签`, ok: true },
     ],
   }, true, 260);
@@ -301,7 +300,7 @@ async function executeOrganizerForEmployee(
     cursorTarget: 'org-approval',
     cursorLabel: planSteps.length
       ? `提案已生成（共 ${planSteps.length} 条待审批，点击右侧任务逐条生效）`
-      : '盘点完成：当前桌面与书签结构无需改动',
+      : '盘点完成：当前书签目录结构无需改动',
     organizerSnapshot: snapshot,
     organizerSteps: planSteps,
   }, true);
@@ -462,7 +461,7 @@ async function executeOneForEmployee(
   }, true);
   await new Promise(resolve => setTimeout(resolve, 420));
 
-  // Cache view details for both optional System 1 Jev gate and autonomous tool reuse.
+  // Cache view details for subtitle checks and autonomous tool reuse.
   const viewCache = new Map<string, any>();
   let descSnippet = '';
   try {
@@ -862,14 +861,8 @@ async function handleAction(action: string, message: any): Promise<unknown> {
       // Bindings use step IDs, not edited display names.
       if (message.patch && typeof message.patch === 'object') {
         const p = message.patch as Record<string, any>;
-        if (typeof p.partitionName === 'string' && p.partitionName.trim()) {
-          step.params.partitionName = p.partitionName.trim();
-        }
         if (typeof p.folderName === 'string' && p.folderName.trim()) {
           step.params.folderName = p.folderName.trim();
-        }
-        if (['small', 'medium', 'large'].includes(p.folderSize)) {
-          step.params.folderSize = p.folderSize === 'large' ? 'large' : 'small';
         }
       }
 

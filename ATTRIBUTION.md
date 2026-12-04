@@ -11,12 +11,12 @@
 完整开源组件清单与许可文本见 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)；第三方服务和资讯来源见 [THIRD-PARTY-SERVICES.md](THIRD-PARTY-SERVICES.md)，数据处理见 [PRIVACY.md](PRIVACY.md)。
 
 - **Vue 3 / @vue**：MIT。来源：<https://github.com/vuejs/core>。运行时版权和完整许可保留于 `third_party/vue/LICENSE`。
-- **AGY Claude Style（`0DNANCY/agy-claude-style`）**：MIT（`Copyright (c) 2026 0DNANCY`）。来源：<https://github.com/0DNANCY/agy-claude-style>。本仓库 AI 工作区中的「上下文窗口与 Token 监控」浮窗结构、剩余容量圆环、遥测拆分卡片设计、首页编码矩阵波纹背景与用量热力图面板（`src/multica/ripple-core.ts`、`src/multica/CipherRippleCanvas.vue`、`src/multica/usage-analytics.ts`、`src/multica/HomeUsageCard.vue`），以及衍生自 MIT 许可 `dsh-claude-style` 的像素蟹宠状态机与精灵图（`src/multica/mascot-core.ts`、`src/multica/crab-assets.ts`、`src/multica/ClawdMascot.vue`）均致谢并遵循该 MIT 许可，未引入其 CDP 注入脚本。
+- **AGY Claude Style（`0DNANCY/agy-claude-style`）**：MIT（`Copyright (c) 2026 0DNANCY`）。来源：<https://github.com/0DNANCY/agy-claude-style>。本仓库 AI 工作区中的「上下文窗口与 Token 监控」浮窗结构、剩余容量圆环、遥测拆分卡片设计、首页编码矩阵波纹背景与用量热力图面板（`src/ai-workspace/ripple-core.ts`、`src/ai-workspace/CipherRippleCanvas.vue`、`src/ai-workspace/usage-analytics.ts`、`src/ai-workspace/HomeUsageCard.vue`），以及衍生自 MIT 许可 `dsh-claude-style` 的像素蟹宠状态机与精灵图（`src/ai-workspace/mascot-core.ts`、`src/ai-workspace/crab-assets.ts`、`src/ai-workspace/ClawdMascot.vue`）均致谢并遵循该 MIT 许可，未引入其 CDP 注入脚本。
 - Rust / WASM 依赖和其上游许可证见 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)。其余 npm 依赖与开发工具版本见 `package-lock.json`。本仓库不分发 `node_modules`；其许可证不能被本项目的 MIT 替代。
 
 ## 维护者原创素材声明
 
-2026-10-24 验收时，维护者确认 `assets/newtab-mountains.png` 与 `assets/icon-16.png`、`icon-32.png`、`icon-48.png`、`icon-128.png` 为本人原创，拥有相应权利并允许随本项目开源分发。根目录与 assets 中的 `favicon.ico` 与 `icon-32.png` 文件内容相同，属于同一图标副本；补齐的 `assets/logo.png` 与 `icon-48.png` 内容相同。`default-avatar.svg`、`default-favicon.svg` 与 `error.svg` 是本次为缺失资源绘制的简单几何占位图，按项目 MIT 许可提供。
+2026-10-24 验收时，维护者确认 `assets/newtab-mountains.avif`（原 PNG 经无损/高保真压缩转换而来）与 `assets/icon-16.png`、`icon-32.png`、`icon-48.png`、`icon-128.png` 为本人原创，拥有相应权利并允许随本项目开源分发。根目录与 assets 中的 `favicon.ico` 与 `icon-32.png` 文件内容相同，属于同一图标副本；补齐的 `assets/logo.png` 与 `icon-48.png` 内容相同。`default-avatar.svg`、`default-favicon.svg` 与 `error.svg` 是本次为缺失资源绘制的简单几何占位图，按项目 MIT 许可提供。
 
 此处记录维护者提供的来源与权利声明，不代表独立的著作权登记或法律鉴定，也不把第三方平台标识、用户导入资源或在线媒体一并认定为原创。
 

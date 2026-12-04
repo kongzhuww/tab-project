@@ -133,7 +133,7 @@ const BUILTIN_ITEMS: any[] = [
     title: "默认山景 (Mountains)",
     kind: "内置",
     value: DEFAULT_MOUNTAIN_VALUE,
-    thumb: "assets/newtab-mountains.png",
+    thumb: "assets/newtab-mountains.avif",
     isBuiltin: true
   }
 ];

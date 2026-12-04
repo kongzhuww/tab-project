@@ -1,4 +1,3 @@
-import { calendarWorkspaceController } from "../calendar/workspace-store";
 import { introController } from "../intro/controller";
 import { notificationController } from "../notifications/store";
 import { commandPaletteController } from "../commands/command-palette-store";
@@ -78,30 +77,6 @@ export function registerUiCommands(commands: CommandRegistry): void {
     keywords: ["网易云", "音乐", "netease"], concurrency: "drop",
     enabled: () => typeof window.LogicWeaverHomeMusic?.openPanel === "function",
     run: () => window.LogicWeaverHomeMusic?.openPanel()
-  });
-  commands.register({
-    id: "launcher.next-page", title: "切换到下一网站分区", category: "常用网站", description: "向后切换常用网站分区标签",
-    keywords: ["常用网站", "下一页", "分区", "launcher page"], concurrency: "drop",
-    enabled: () => typeof window.LogicWeaverLauncherGroups?.nextPage === "function",
-    run: () => window.LogicWeaverLauncherGroups?.nextPage()
-  });
-  commands.register({
-    id: "launcher.prev-page", title: "切换到上一网站分区", category: "常用网站", description: "向前切换常用网站分区标签",
-    keywords: ["常用网站", "上一页", "分区", "launcher page"], concurrency: "drop",
-    enabled: () => typeof window.LogicWeaverLauncherGroups?.prevPage === "function",
-    run: () => window.LogicWeaverLauncherGroups?.prevPage()
-  });
-  commands.register({
-    id: "calendar.open", title: "打开日历", category: "日历", keywords: ["Todoist", "Google Calendar", "月历"], concurrency: "drop",
-    enabled: () => typeof window.LogicWeaverCalendar?.open === "function", run: () => window.LogicWeaverCalendar?.open()
-  });
-  commands.register({
-    id: "calendar.refresh", title: "刷新日历", category: "日历", keywords: ["Todoist", "Google Calendar", "同步"], concurrency: "drop",
-    enabled: () => calendarWorkspaceController.ready, run: () => calendarWorkspaceController.refresh()
-  });
-  commands.register({
-    id: "calendar.today", title: "日历跳转到今天", category: "日历", keywords: ["今日", "today", "日期"], concurrency: "drop",
-    enabled: () => calendarWorkspaceController.ready, run: () => calendarWorkspaceController.goToday()
   });
   commands.register({
     id: "github.refresh", title: "刷新 GitHub Star", category: "GitHub", keywords: ["仓库", "收藏", "repository", "star"], concurrency: "drop",
@@ -196,12 +171,6 @@ export function registerUiCommands(commands: CommandRegistry): void {
     run: () => window.LogicWeaverBookmarkMenu?.closeMenu()
   });
   commands.register({
-    id: "launcher.open-edit-dialog", title: "打开添加网站弹窗", category: "启动器", description: "打开添加或编辑常用网站对话框",
-    keywords: ["添加网站", "编辑网站", "add launcher"], concurrency: "drop",
-    enabled: () => typeof window.LogicWeaverLauncherDialogs?.openEditDialog === "function",
-    run: () => window.LogicWeaverLauncherDialogs?.openEditDialog({})
-  });
-  commands.register({
     id: "settings.open", title: "打开设置中心", category: "设置", description: "打开全局新标签页偏好设置对话框",
     keywords: ["偏好设置", "options", "settings"], concurrency: "drop",
     enabled: () => typeof window.LogicWeaverSettings?.open === "function",
@@ -236,18 +205,6 @@ export function registerUiCommands(commands: CommandRegistry): void {
     keywords: ["关闭B站", "close bilibili theater"], concurrency: "drop",
     enabled: () => typeof window.LogicWeaverBiliTheater?.close === "function",
     run: () => window.LogicWeaverBiliTheater?.close()
-  });
-  commands.register({
-    id: "ai.open-dialog", title: "打开AI助手", category: "AI", description: "呼出基于大模型的 AI 对话与知识提炼窗口",
-    keywords: ["AI 对话", "ChatGPT", "Gemini", "ai assistant"], concurrency: "drop",
-    enabled: () => typeof window.LogicWeaverAiDialog?.open === "function",
-    run: () => window.LogicWeaverAiDialog?.open()
-  });
-  commands.register({
-    id: "ai.close-dialog", title: "关闭AI助手", category: "AI", description: "关闭并断开当前 AI 会话窗口",
-    keywords: ["关闭AI", "close ai"], concurrency: "drop",
-    enabled: () => typeof window.LogicWeaverAiDialog?.close === "function",
-    run: () => window.LogicWeaverAiDialog?.close()
   });
 
 }

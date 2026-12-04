@@ -22,10 +22,10 @@
 | --- | --- |
 | 新标签页 | manifest 的 `newtab-bootstrap.html` → `newtab.html` → `generated/vue-ui.js` → `src/intro/main.ts` / `src/App.vue`；首页首帧主题由外部 `generated/theme-init.js` 初始化；`generated/newtab-init.js` 设置开屏首帧状态，避免 MV3 CSP 拦截内联 JavaScript |
 | 侧边栏 | 新标签页使用 `InPageSideDrawer.vue`；普通 HTTP(S) 网页由 `src/background/web-side-drawer.ts` 按需注入隔离容器，内嵌 `sidepanel.html` → `src/sidepanel/index.ts` / `SidePanelApp.vue`。manifest 不再声明原生 `side_panel` 或 `sidePanel` 权限；无 `default_popup`。见 [SIDE_DRAWER.md](SIDE_DRAWER.md) |
-| 独立工作区 | `bilibili.html`、`github.html`、`aihot.html`、`youtube.html`；保留独立页，不为统一 SPA 而关闭或合并用户标签 |
-| 独立工具 | `options.html`、`newtab-search.html`、`stickers.html`、`sticker-sidepanel.html`、`sync-bridge.html`；按 HTML 与 Vite 输入核对实际 bundle |
+| 独立工作区 | `bilibili.html`、`github.html`、`aihot.html`；保留独立页，不为统一 SPA 而关闭或合并用户标签（`youtube.html` 已移除） |
+| 独立工具 | `options.html`、`newtab-search.html`、`stickers.html`、`sticker-sidepanel.html`、`sync-bridge.html`、`todoist-embedded.html`、`legal.html`、`offscreen-audio.html`；按 HTML 与 Vite 输入核对实际 bundle |
 | 后台 | manifest 加载 `generated/background.js`，源文件 `src/background/index.ts`；根 `background.js` 同时作为构建输出保留，不应误当 manifest 当前目标 |
-| 构建 | `package.json`、`vite.ui.config.ts`、`vite.sandbox.config.ts`、`vite.localizer.config.ts`；不要从历史测试文件推导允许执行的验证方式 |
+| 构建 | `package.json`、`vite.ui.config.ts`、`vite.sandbox.config.ts`；不要从历史测试文件推导允许执行的验证方式 |
 
 `src/theme/theme-init.ts` 是首页及部分独立入口使用的首绘脚本源码，输出至 `generated/theme-init.js`，不是根目录脚本。首页开屏默认关闭；开启后先核对 chrome.storage.local 的已保存偏好，组件挂载后才开始演播，刷新恢复卡片不跳过动画。CSP 与启动时序已做源码修正及构建检查，实际扩展刷新效果仍待浏览器验收。
 - **界面主题**：由 CSS 变量 `data-theme` 驱动，支持白天模式 (`light`，默认)、夜晚模式 (`dark`) 和暖纸色 (`lonetrail`)；旧版终末地界面主题回退至夜晚模式；
@@ -43,13 +43,12 @@
 
 - `shortcut-catalog.ts` 统一设置列表、默认键与派发可用性；设置按导航/组件分组，停用或未注册功能不出现、不触发，旧绑定不删除。× 保存空绑定以禁用，↺ 才恢复默认；录制统一Meta与物理键，Esc取消，固定键/重键提示，录制期间不触发原窗口/导航/命令面板快捷操作。
 - Alt+E 主轮盘按组件启用状态过滤；Alt+Q 从商店中已注册且已启用的独立模块生成，不再列出任务架子、预约、云盘、监控等退役/未注册项。启用状态变化重绘，点击前再检查。
-- 海狸聊天室已移出CORE，标为实验性、默认关闭；全部启用不自动开启实验组件，商店允许明确逐项开启。停用隐藏Dock/分享入口、停止后续同步和发送，保留配置/历史/凭据；已有显式启用偏好不强制清除，已提交POST不假称撤回。
+- 海狸聊天室及其遗留清理存根均已彻底物理移除（`src/chat/` 客户端源码、商店/Dock 入口与同步白名单均已清除）。
 - 工作台默认演示BV与视频焦点已移除：原占位BV与梯度下降标题不符，且隐藏的v-show组件仍创建iframe，导致首次进入出声。现在只有可见且本页主动点击的当前焦点视频才挂载iframe；切走或改变焦点取消播放意图。已有工作台条目和焦点记录保留，刷新不自动播放。
 
-## YouTube卡片交互与视觉优化（源码已改，待人工验收）
+## YouTube 模块（已移除）
 
-- 移除顶栏下方冗余的“已重新读取收藏，请核对后再操作。[ 重读收藏 ]”横条提示，保持首屏视野干净清爽。
-- 导航卡片风格精细化重构：左侧“个性推荐”选项卡重构成浅紫渐变卡片（`border-radius: 12px`），副标题更新为“猜你喜欢 · 每次刷新”；右侧“FOR YOU”徽标改为单行圆角胶囊药丸（`border-radius: 9999px`，浅紫渐变阴影），彻底消除折行和突兀大红块问题，在明亮/暗黑主题下视觉对比和谐。
+- YouTube 工作台、后台鉴权诊断及其遗留清理存根均已彻底物理移除；不得据此恢复旧页面或入口。
 
 ## B站电台系列保存与WebDAV云备份（源码已改，待人工验收）
 
@@ -70,10 +69,10 @@
 
 ## 主界面搜索（源码已改，待人工验收）
 
-- 网页模式的右侧“历史记录”改为非交互提示：空框聚焦直接展示最近10条真实搜索点击历史，无历史时不拿网站/最近添加书签冒充历史；输入后显示“全部结果”，合并最多30条已保存历史、全部常用网站候选和书签Worker候选，规范化URL去重，最多展示40条匹配项，网页搜索直达项单独保留在末尾。
+- 网页模式的右侧“历史记录”改为非交互提示：空框聚焦直接展示最近10条真实搜索点击历史，无历史时不拿网站/最近添加书签冒充历史；输入后显示“全部结果”，合并最多30条已保存历史、全部常用网站候选和书签Worker候选，规范化URL去重，最多展示40条匹配项，末尾追加“使用浏览器默认搜索引擎检索”直达项。
 - `src/search/web-ranking.ts`统一按标题/域名精确、前缀、包含、多词匹配排序，同分参考最近访问，保留书签Worker拼音/模糊候选。多来源同网址合并来源标签，当前收藏标题优先于历史标题；不去掉query/hash以免合并不同内容。
 - `/bm`与`/sites`显式指令只限定当前输入，不再修改残留全局scope；普通关键词始终全部搜索。输入清空回到历史，输入去抖期间不保留旧历史供误点；重新聚焦已有关键词重新读取。保留已有历史数据、书签排除设置及其它搜索模式；未读取浏览器浏览历史、未增加history权限。
-- 书签候选最多100条再合并排序；先展示历史/网站，再补书签与已有插件提供者。不是对全浏览器网页进行联网全文搜索，也不是AI语义排序。构建不等于真实搜索体验验收。
+- 通用网页搜索（`web` 模式非网址输入）通过 `src/search/browser-search.ts` 调用官方 `chrome.search.query()`，遵循用户浏览器的默认搜索引擎设置；不再在扩展内内置或切换通用网页搜索引擎。书签候选最多100条再合并排序；先展示历史/网站，再补书签与已有插件提供者。不是对全浏览器网页进行联网全文搜索，也不是AI语义排序。构建不等于真实搜索体验验收。
 
 ## 状态同步与请求边界（源码已改，待人工验收）
 
@@ -90,47 +89,17 @@
 
 `src/modules/builtins.ts` 登记卡片和浮窗定义，不能直接把注册数量当作 Dock 入口数量：
 
-- 卡片：工作台、模型插件、YouTube、AI HOT、GitHub、B站。
-- 浮窗：todoist、海狸聊天室、塞壬唱片、网易云，以及不在 Dock 展示的表情库辅助管理窗口。
-- Multica 和笔记本已移除。表情包已从 Dock 和商店独立模块列表隐藏，但不删除源码和图库；聊天室“我的表情包”面板及其中“表情库”管理按钮保留。
+- 全屏卡片：AI 工作区（`multica`）、AI HOT（`daily-aihot`）、GitHub（`card-github`）、B站（`daily-bilibili`）。
+- 独立窗口 / 辅助入口：todoist（`todoist`）、网易云（`music`），以及 `showInDock: false` 的表情包辅助管理窗口（`stickers`）。
+- Multica 远端会话轮询、笔记本、YouTube、海狸聊天室（`src/chat/`）、汉化浮层（`src/localizer/`）均已移除，不得据此恢复。
 
-实际显示还受商店、偏好与导航状态影响；登记不等于面向用户默认启用。YouTube 的封藏/开放仍遵守用户要求，不能凭注册存在就主动扩展。
+实际显示还受商店、偏好与导航状态影响；登记不等于面向用户默认启用。
 
-QQ 与独立频道模块已经移除，不恢复 `src/qq/` 或 `src/channels/`。监控/工作流旧目录已不存在。同步、壁纸、ArkPets、日历仍可能有源码或其他入口，但**当前没有在 builtins 登记**；不能沿用旧文档的“17 个注册模块”“11 个 Dock 图标”等数字，也不要擅自重新注册。
+QQ 与独立频道模块已经移除，不恢复 `src/qq/` 或 `src/channels/`。监控/工作流旧目录已不存在。同步、壁纸、日历仍保留源码或独立设置入口，但**当前没有在 builtins 登记**；不能沿用旧文档的“17 个注册模块”“11 个 Dock 图标”等数字，也不要擅自重新注册。
 
-## 4. 聊天室当前链路
+## 4. 海狸聊天室（已移除）
 
-### 自建指南与权限修复（本地合成接口已检查，未部署）
-
-2026-10-24 已经用户明确授权，在 Windows Python 3.13 本机临时回环服务使用合成身份观察接口：普通成员管理请求403；两条长轮询等待期间目录读取约0.019秒、发送约0.037秒；等待中撤销/重发凭据返回401，归档房间/空间返回404；消息隔离和受限PNG保存/同步符合观察预期。临时进程已停止，未用真实凭据，未跑断言或无头E2E。浏览器由用户在独立配置中人工验收，真实双端、Linux部署、负载和防DoS检查未完成。
-
-
-- `server/private-chat/server.py` 对成员、空间和房间的管理写请求统一校验服主权限；客户端同步收紧管理入口，但前端不替代服务端鉴权。
-- 同步等待使用绑定全局数据库 RLock 的 Condition，等待期间释放该锁，醒后复核凭据和房间状态；成员凭据变更和目录变更会唤醒等待。
-- 初始化与客户端仅允许 HTTPS 公网服务；HTTP 仅接受 localhost、127.0.0.1、[::1]。不自动改写旧配置、搬运凭据或修改线上端口。
-- 默认端口统一为8788；已有依赖19828默认值的实例需在授权维护时显式设置CHAT_PORT或同步调整代理。
-- `ChatPrivateSetup.vue` 提供与当前构建绑定的离线Markdown指南下载；来自服务端README的raw导入已加入隔离构建输入白名单。仓库源码链接仍需要访问权限。
-- 部署、备份、恢复、权限及真实限制见 `server/private-chat/README.md`；不把标准库、健康检查或构建成功称为一键开服或完整安全验收。
-
-
-- 入口：`src/chat/ChatDialog.vue`、`ChatPrivateSetup.vue`；传输：`private-chat-client.ts`；连接配置：`private-chat-config.ts`；服务：`server/private-chat/server.py`。
-- 自托管 HTTP(S) 增量同步，公网部署应使用 HTTPS；不是默认 P2P、Cloudflare 信令或 WebSocket 中继。`privateEndpoint()` 返回的 `/ws?...` 字符串用于会话/历史分域，不代表建立 WebSocket。
-- 非敏感 origin/父聊天室/UID 配置在 `lw_private_chat_v1`；邀请 Token 位于独立 IndexedDB 凭证库。`BEAVER-PRIVATE1:` 是编码后的凭据，不是“加密邀请”；聊天 ID 不是授权 Token，换 UID 后需要服主为新 ID 生成邀请。
-- 服务器 SQLite 保存文字、分享卡片及新增的受限图片消息（Base64随鉴权消息，原字节最多1MiB，需升级服务端 server.py/image_policy.py 并返回 imageMessages=1 能力）；不提供公共图床、音视频文件上传或端到端加密。服务端落盘确认不等于对方已读。
-- 聊天同步/待发协调已拆到 `private-chat-sync.ts` / `private-chat-outbox.ts`，类型/错误为叶模块，原client保留兼容、父认证、动作与边界装配。同步单轮复用读取会话且保持历史追赶语义，写入批次独立、不随切房撤回，批次中途失败仍等待已启动任务settle；无数据库或服务端变更。职责、保留范围和未验收项见 [CHAT_CLIENT_LAYERS.md](CHAT_CLIENT_LAYERS.md)。
-- 同步页已由 `private-chat-sync-reader.ts` 先生成完整纯草稿，再持久消息/游标/回执，由 `private-chat-sync-projection.ts` current提交状态与通知；结构坏页不先推进游标，安全失效清发送能力，保留历史追赶来源与旧服务缺省规则。不是Vue多对象事务或副作用回滚；新边界、元数据预算和未验收项见 [CHAT_SYNC_PAGES.md](CHAT_SYNC_PAGES.md)。
-- 凭据仓储/单次HTTP已拆到 `private-chat-credentials.ts` / `private-chat-http.ts`，无IO身份与等待为叶模块；原库版本/键/邀请与公开入口保留。请求限定目标origin，凭据/网络等待有预算，过期不迟到发请求，不自动重试或宣称写入撤回；详见 [CHAT_TRANSPORT_BOUNDARIES.md](CHAT_TRANSPORT_BOUNDARIES.md)。未使用真实凭据、联网、浏览器或部署验收。
-- 聊天消息能力已集中到 `server/private-chat/protocol.json`，TS类型/校验和Python限制共用；鉴权同步协商后启用发送，旧服务显式兼容，非法新版声明禁止降级，待发不支持项保留暂停，文字/图片草稿不提前清空。只改源码，未部署/重启；后续配套文件及真实验收边界见 [CHAT_CAPABILITIES.md](CHAT_CAPABILITIES.md)。
-- 聊天室图片预览统一接入全局浮层查看器（`src/sdk/images`）：聊天气泡中的图片与输入框待发送缩略图，点击均调用 `images.open` 唤起带平移/缩放的单例浮层，替代旧版 `window.open` 弹出浏览器原生空白标签页的行为，并以发送者昵称规范标题。
-- **动态分享确实已接入源码**：`chat-activity.ts` 检测扩展内播放/工作区，客户端在 `shareActivity` 允许时随同步上传，服务器返回成员动态；当前缺省偏好为开启。不要再写“没有动态分享”或“默认关闭”。这不是读取所有浏览器标签或操作系统应用的全局监控，也未据此证明实时性/关闭效果已双端验收。
-- 同一父聊天室范围的好友请求/回应与关系返回已接入 `/api/v1/friends/*`；这不等于跨服务器联邦好友、可信身份互认或全网联系人服务。
-- `chat-history.ts` 保存消息与同步游标；`chat-delivery.ts` 保存待发状态；`ChatHistoryTools.vue` 提供分页、导出与保存失败重试。旧缓存恢复/导出专用入口已经移除，不凭旧文档重加。
-
-一起听由 `together-listen-model.ts` 的纯状态投影与 `together-listen.store.ts` 的实时副作用协调分层。历史读取结束后静默恢复；首次网络分页追赶带 history 来源，去掉旧 600ms 重放与跨刷新自动加入。作用域/消息 ID/服务器顺序回执为本页有界保护，不承诺跨设备恰好一次；真实双端与音源行为仍需人工验收。
-
-当前安全、会话及历史说明见 [CHAT_SECURITY.md](CHAT_SECURITY.md)、[CHAT_SESSION.md](CHAT_SESSION.md)、[CHAT_HISTORY.md](CHAT_HISTORY.md)。`CHAT_P2P*.md` 及旧 server 目录只作历史方案参考。
-
-聊天链路已完成一轮源码收尾审查，未继续拆模块；仅补邀请过期激活、目录半提交及归档后过期导航三个入口边界。静态核对不等于真实验收；历史/回执等待、非当前私聊补发覆盖与特殊UID私聊编码仍有明确限制，见 [CHAT_ARCHITECTURE_CLOSEOUT.md](CHAT_ARCHITECTURE_CLOSEOUT.md)。建议暂停扩大重构，先正常使用或另行授权验收。
+- 客户端（`src/chat/`）、`lw_private_chat_v1` 同步及 `server/` 服务端历史目录均已彻底物理移除，扩展内不再包含或连接聊天室功能。历史设计文档已归档至 `docs/history/CHAT_*.md`。
 
 ## 5. 表情包、账号与交互
 
@@ -149,11 +118,7 @@ QQ 与独立频道模块已经移除，不恢复 `src/qq/` 或 `src/channels/`�
 - 开源合规与搜索/配置脱敏（最新）：
   - 主搜索框按用户要求移除“网页提炼”（`/extract` 与右键切换）和“AI 语义搜索”（`/ai`），仅保留 `/bm`（书签限定）与 `/sites`（常用网站限定），右侧按钮纯化为常用历史加载；
   - `manifest.json` 移除旧个人专属域名（含 CSP）、移除 n8n 5678 端口自动注入的内容脚本、移除 `externally_connectable` 中写死的私有扩展 ID；
-  - `server/cloudflare-worker/wrangler.toml` 中的真实 D1 数据库 UUID 替换为通用占位符 `your-d1-database-id`；
-  - `native-host/com.logicweaver.arkpets.json` 移除开发者的 D 盘绝对路径与本地测试扩展 ID，恢复为通用示例；
-  - `src/multica/store.ts` 演示数据中的开发者 Windows 用户名及本地绝对路径完成脱敏替换；
-  - **彻底移除 Native Host 与 Native Messaging**：删除整个 `native-host/` 源码及脚本目录，`manifest.json` 中移除 `nativeMessaging` 高危权限；移除后台及前端中所有关于纯净 Edge 启动、手机端文件监听传输、任务栏歌词、旧版 Codex/AI 桥接与原生 RPC 路由；扩展彻底升级为 100% 纯前端/纯浏览器插件架构，用户免编译、免注册表、解压即用。
-  - **精简私有后端与废弃服务端资产**：物理删除 `n8n-workflows/`、`backend/`（原私有 VPS 后端）、`server/cloudflare-signaling/` 与 `server/chat/`，清理根目录下课表与 Gmail 遗留 `.local.json` 文件；`manifest.json` 的 `host_permissions` 剔除无用的 QQ 域名，服务端仅保留纯粹活跃的 `server/private-chat/` 与 `server/cloudflare-worker/`。
+  - **彻底清理私有后端与废弃服务端资产**：物理删除 `n8n-workflows/`、`backend/`（原私有 VPS 后端）、`server/cloudflare-signaling/`、`server/chat/`、`server/private-chat/` 及 `server/cloudflare-worker/`（整个 `server/` 目录已清零），清理根目录下课表与 Gmail 遗留 `.local.json` 文件与无用 QQ 域名。
 
 
 

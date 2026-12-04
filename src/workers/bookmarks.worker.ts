@@ -1,5 +1,5 @@
 /**
- * LogicWeaver · Bookmarks & Launcher Fuzzy/Pinyin Search Multi-Core Web Worker (TypeScript 重构版)
+ * tab-project · 书签与常用网站模糊/拼音检索 Web Worker
  *
  * 核心算法：
  * - 汉语拼音首字母边界分词匹配

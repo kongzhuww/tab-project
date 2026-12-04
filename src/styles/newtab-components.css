@@ -2303,8 +2303,7 @@ a.fo-upper-link:hover { color:#c4b5fd;text-decoration:underline; }
   display: none !important;
 }
 
-#daily-aihot.card-fullscreen .card-head,
-#daily-youtube.card-fullscreen .card-head {
+#daily-aihot.card-fullscreen .card-head {
   display: flex !important;
   align-items: center !important;
   gap: 12px !important;
@@ -2317,10 +2316,7 @@ a.fo-upper-link:hover { color:#c4b5fd;text-decoration:underline; }
 #daily-aihot.card-fullscreen .bar,
 #daily-aihot.card-fullscreen #aihot-title,
 #daily-aihot.card-fullscreen .aihot-tabs,
-#daily-aihot.card-fullscreen #aihot-refresh,
-#daily-youtube.card-fullscreen .bar,
-#daily-youtube.card-fullscreen h2,
-#daily-youtube.card-fullscreen .youtube-view-tabs {
+#daily-aihot.card-fullscreen #aihot-refresh {
   flex-shrink: 0 !important;
 }
 
@@ -2331,8 +2327,7 @@ a.fo-upper-link:hover { color:#c4b5fd;text-decoration:underline; }
 }
 
 #card-github.card-fullscreen .card-fullscreen-gh-search,
-#daily-bilibili.card-fullscreen .bili-header-right,
-#daily-youtube.card-fullscreen #youtube-refresh {
+#daily-bilibili.card-fullscreen .bili-header-right {
   margin-left: auto !important;
 }
 #daily-bilibili.card-fullscreen .card-head > .fm-tabs { display:none; }
@@ -2682,13 +2677,8 @@ html[data-theme="light"] .card-fullscreen-gh-search .gh-search-box {
 body.has-card-fullscreen .todoist-workspace,
 body.has-card-fullscreen .task-shelf-workspace,
 body.has-card-fullscreen #calendar-modal,
-body.has-card-fullscreen .books-workspace,
-body.has-card-fullscreen .translator-workspace,
-body.has-card-fullscreen .monitor-workspace,
 body.has-card-fullscreen .wallpaper-library-modal,
-body.has-card-fullscreen .xhh-workspace,
 body.has-card-fullscreen .bili-theater-dialog,
-body.has-card-fullscreen .lw-ai-dialog,
 body.has-card-fullscreen .ms-panel,
 body.has-card-fullscreen .ms-tv {
   z-index: 1050 !important;

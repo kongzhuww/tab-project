@@ -1,3 +1,5 @@
+import { hasOriginPermission } from "../core/origin-permissions";
+
 declare const chrome: any;
 
 const EMBED_KEY = "webSideDrawer:";
@@ -104,6 +106,11 @@ export function initWebSideDrawer(): void {
           respond({ ok: true });
           return;
         }
+        const tab = await chrome.tabs?.get?.(message.tabId).catch(() => null);
+        if (tab?.url && !(await hasOriginPermission(tab.url))) {
+          respond({ ok: false });
+          return;
+        }
         await toggleWebSideDrawer(message.tabId, true);
         respond({ ok: true });
       }).catch(() => respond({ ok: false }));
@@ -134,8 +141,10 @@ export function initWebSideDrawer(): void {
     if (info?.status === "complete" && pendingAiRelayTabs.has(tabId)) {
       pendingAiRelayTabs.delete(tabId);
       if (tab?.url && /^https?:\/\//i.test(tab.url)) {
-        void isAutoOpenOnAiNavEnabled().then((enabled) => {
-          if (enabled) return toggleWebSideDrawer(tabId, true);
+        void isAutoOpenOnAiNavEnabled().then(async (enabled) => {
+          if (!enabled) return;
+          if (!(await hasOriginPermission(tab.url))) return;
+          return toggleWebSideDrawer(tabId, true);
         }).catch(() => {});
       }
     }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { loadTsModule } from './helpers/load-ts.mjs';
-const {nextDaily,validateScheduleInput,safeScheduleList,keyFingerprint,configCredentialFingerprint,AI_SCHEDULE_LIVE_PEEK_KEY,AI_SCHEDULE_SEEDED_KEY}=await loadTsModule('src/multica/schedule-contract.ts');
+const {nextDaily,validateScheduleInput,safeScheduleList,keyFingerprint,configCredentialFingerprint,AI_SCHEDULE_LIVE_PEEK_KEY,AI_SCHEDULE_SEEDED_KEY}=await loadTsModule('src/ai-workspace/schedule-contract.ts');
 const {ARTICLES_STORAGE_KEY}=await loadTsModule('src/backpack/constants.ts');
 const trendingDigest = await loadTsModule('src/github/trending-digest.ts');
 
@@ -164,7 +164,7 @@ test('GitHub trending digest parses topN HTML, inspects READMEs, and runs inside
 });
 
 test('SchedulePeekModal exposes simulated GitHub & report peek targets', async () => {
-  const modal = await readFile(new URL('../src/multica/SchedulePeekModal.vue', import.meta.url), 'utf8');
+  const modal = await readFile(new URL('../src/ai-workspace/SchedulePeekModal.vue', import.meta.url), 'utf8');
   for (const target of ['source', 'repo-card', 'readme-panel', 'ai-panel', 'library-save', 'report-done']) {
     assert.ok(modal.includes(`data-peek-target="${target}"`) || modal.includes(`'${target}'`), `Missing schedule peek target ${target}`);
   }

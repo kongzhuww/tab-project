@@ -126,10 +126,6 @@ export type PeekCursorTarget =
 export type PeekPhase = 'source' | 'info' | 'comments' | 'subtitle' | 'analyzing' | 'done' | 'skipped' | 'error';
 
 export type OrganizerActionType =
-  | 'create_partition'
-  | 'create_launcher_folder'
-  | 'move_quick_link'
-  | 'promote_bookmark_to_launcher'
   | 'create_bookmark_folder'
   | 'move_bookmark'
   | 'rename_folder'
@@ -141,7 +137,7 @@ export type OrganizerFolderSize = 'small' | 'medium' | 'large';
 export type OrganizerStepStatus = 'pending' | 'applying' | 'applied' | 'skipped' | 'error' | 'undoing' | 'undone';
 
 export interface OrganizerUndoReceipt {
-  kind: 'launcher' | 'launcher-link' | 'bookmark-move' | 'bookmark-folder' | 'bookmark-rename';
+  kind: 'bookmark-move' | 'bookmark-folder' | 'bookmark-rename';
   before?: Record<string, unknown>;
   after?: Record<string, unknown>;
   bookmarkId?: string;
@@ -161,38 +157,28 @@ export interface OrganizerPlanStep {
   appliedAt?: number;
   errorMessage?: string;
   dependsOn?: string[];
-  refs?: Partial<Record<'partition' | 'folder' | 'parentFolder' | 'bookmarkParent' | 'bookmarkTarget', string>>;
+  refs?: Partial<Record<'bookmarkParent' | 'bookmarkTarget', string>>;
   result?: { bookmarkFolderId?: string };
   undo?: OrganizerUndoReceipt;
-  expected?: { url: string; title: string; page?: string; group?: string; parentId?: string };
+  expected?: { url: string; title: string; parentId?: string };
   params: {
-    scope?: 'desktop' | 'bookmarks';
+    scope?: 'bookmarks';
     sourceFolder?: string;
     sourceLabel?: string;
     newName?: string;
-    partitionName?: string;
     folderName?: string;
-    parentFolderName?: string;
     parentBookmarkId?: string;
     parentBookmarkPath?: string;
     targetBookmarkPath?: string;
-    folderSize?: OrganizerFolderSize;
-    linkId?: string;
-    linkTitle?: string;
-    linkUrl?: string;
     bookmarkId?: string;
     bookmarkTitle?: string;
     bookmarkUrl?: string;
-    targetPartition?: string;
     targetFolder?: string;
   };
 }
 
 export interface OrganizerWorkspaceSnapshot {
   capturedAt: number;
-  partitions: Array<{ id: string; label: string; linkCount: number; folderCount: number }>;
-  folders: Array<{ name: string; page: string; parent?: string; size: OrganizerFolderSize; linkCount: number }>;
-  links: Array<{ id: string; title: string; url: string; page: string; group: string }>;
   bookmarkFolders: Array<{ id: string; title: string; parentId?: string; path: string; childCount: number }>;
   bookmarks: Array<{ id: string; title: string; url: string; parentId?: string; folderPath: string }>;
 }
@@ -365,7 +351,7 @@ export function createDefaultOrganizerEmployee(now = Date.now()): DigitalEmploye
     source: {
       kind: 'workspace-organizer',
       folderId: '',
-      folderTitle: '本地桌面网站 + 浏览器书签',
+      folderTitle: '浏览器书签',
     },
     runtime: {
       analyzer: 'deepseek',
@@ -375,22 +361,19 @@ export function createDefaultOrganizerEmployee(now = Date.now()): DigitalEmploye
     },
     prompt: {
       systemPrompt: [
-        '你是主人的「桌面网站与浏览器书签整理专员」。必须先分清三类核心对象：',
-        '1. 桌面分区（Partition / launcherPages）：新标签页顶部的场景分页（最多 12 个字，如「默认」「AI 工具」「开发工作」）。',
-        '2. 桌面文件夹（Folder）：建在指定分区下，也可嵌套在已有文件夹（parentFolderName）里。只有两档尺寸：',
-        '   - large（大文件夹）：2x2 展示区（可直览最多 9 个网站小图标），放高频常用组；',
-        '   - small（小文件夹）：1x1 紧凑图标（内含 2x2 缩略图标），可放在分区根层或嵌套在父文件夹内部。',
-        '3. 浏览器原生书签（Chrome Bookmarks）：适合长尾资料、参考文章与归档链接；仅把每天高频直达的优质书签推荐提升到桌面分区（promote_bookmark_to_launcher），其余散落书签在书签栏文件夹里归类（create_bookmark_folder / move_bookmark）。',
-        '所有操作先提交提案。优先利用已有文件夹；允许改名、移除目录层和合并目录，保留其中的网站、书签和子文件夹。',
+        '你是主人的「浏览器书签整理专员」，负责整理浏览器原生书签（Chrome Bookmarks）：',
+        '1. 一级目录（书签栏直接子目录）相当于首页的板块分区，子文件夹用于细化主题分类（在首页可展开或调整为大文件夹）。',
+        '2. 优先利用已有书签目录；只有缺少合适目录时才建议通过 create_bookmark_folder 新建目录，并通过 move_bookmark 将散落书签归类。',
+        '3. 允许对已有非系统根目录的书签目录改名（rename_folder）、移除冗余层级（remove_folder）、合并目录（merge_folders）以及规范书签名称（rename_link），同时保留所有书签与子目录。',
       ].join('\n'),
       reportTemplate: '先说明整体规划思路，再输出有序 JSON 步骤供主人在右侧待办清单逐一点击确认。',
     },
-    skills: ['bookmarks.read', 'launcher.read', 'organizer.plan'],
+    skills: ['bookmarks.read', 'organizer.plan'],
     customSkillInstructions: '',
     decisionGate: {
-      worthQuestion: '哪些散落网站和书签需要归类到清晰的新分区、大文件夹或小文件夹？',
+      worthQuestion: '哪些散落书签和冗余目录需要归类、重命名或合并到清晰的书签目录结构？',
       minScore: 0.5,
-      categories: ['桌面分区', '桌面文件夹与层级', '常用网站归类', '书签归档'],
+      categories: ['书签目录', '书签归档', '目录合并'],
       skipCategories: [],
       skipWithoutSubtitle: false,
       retryOnSkip: false,
@@ -411,13 +394,13 @@ export function createDefaultSiteFinderEmployee(now = Date.now()): DigitalEmploy
     id: 'emp-site-finder-default',
     name: '记忆找站专员',
     role: '模糊描述找站 · 未果智能推荐',
-    description: '根据你的零碎记忆描述，先用本地多路召回漏斗从常用网站与书签中快速筛出候选，再由大模型精准推理匹配；若未找到，主动推荐可靠的外部网站入口。',
+    description: '根据你的零碎记忆描述，先用本地多路召回漏斗从浏览器书签中快速筛出候选，再由大模型精准推理匹配；若未找到，主动推荐可靠的外部网站入口。',
     accentColor: '#8b5cf6',
     enabled: false,
     source: {
       kind: 'site-finder',
       folderId: '',
-      folderTitle: '本地桌面网站 + 浏览器书签',
+      folderTitle: '浏览器书签',
     },
     runtime: {
       analyzer: 'deepseek',
@@ -427,7 +410,7 @@ export function createDefaultSiteFinderEmployee(now = Date.now()): DigitalEmploy
     },
     prompt: {
       systemPrompt: [
-        '你是主人的「记忆找站专员」。主人经常只记得一个网站的大致用途、外观特征、领域或零碎英文关键词，需要你帮他从已收藏的常用网站和浏览器书签里找回来。',
+        '你是主人的「记忆找站专员」。主人经常只记得一个网站的大致用途、外观特征、领域或零碎英文关键词，需要你帮他从已收藏的浏览器书签里找回来。',
         '工作方式：',
         '1. 系统会先通过本地关键词多路召回漏斗初筛出最相关的候选清单；请你结合语义、域名联想和所在文件夹分类，找出 1~5 个最可能的站内命中（matches），说明匹配依据。',
         '2. 绝对不要编造站内原本不存在的 id 或链接。',
@@ -435,10 +418,10 @@ export function createDefaultSiteFinderEmployee(now = Date.now()): DigitalEmploy
       ].join('\n'),
       reportTemplate: '输出严格 JSON，包含 summary、foundInLibrary、matches 与 recommendations。',
     },
-    skills: ['bookmarks.read', 'launcher.read', 'site.recall'],
+    skills: ['bookmarks.read', 'site.recall'],
     customSkillInstructions: '',
     decisionGate: {
-      worthQuestion: '哪些本地网站或书签最符合主人的模糊记忆描述？若没有，推荐哪些外部入口？',
+      worthQuestion: '哪些书签最符合主人的模糊记忆描述？若没有，推荐哪些外部入口？',
       minScore: 0.45,
       categories: ['站内精准找回', '站内近似候选', '外部推荐入口'],
       skipCategories: [],

@@ -6,17 +6,14 @@ import { pluginMarketController } from "../modules/market-store";
 import NotificationHost from "../notifications/NotificationHost.vue";
 import DockModuleHost from "../modules/DockModuleHost.vue";
 import { useRetainedMount } from "../core/useRetainedMount";
-import { folderState } from "../launcher/folder-store";
 import { tabManagerState } from "../profile/tab-manager-store";
 import { clockSettingsController } from "../clock/settings-store";
 import { aihotViewerState } from "../viewers/store";
 import { biliTheaterController } from "../bilibili/theater-store";
 import { biliMiniPlayerState } from "../bilibili/mini-player-store";
 import { biliMessagePanelState } from "../bilibili/message-panel-store";
-import { aiDialogController } from "../ai/store";
 import { commandPaletteState } from "../commands/command-palette-store";
 import { bookmarkMenuController } from "../bookmarks/menu-store";
-import { launcherDialogsState } from "../launcher/dialogs-store";
 import { githubRepoDetailState } from "../github/repo-detail-store";
 import { webSitePreviewState } from "../launcher/web-preview-store";
 import { sideDrawerState, bindSideDrawerMessages } from "../sidepanel/drawer-store";
@@ -30,7 +27,6 @@ const mountAihotViewer = useRetainedMount(() => aihotViewerState.open);
 const mountBiliTheater = useRetainedMount(() => biliTheaterController.state.isOpen);
 const mountBiliMiniPlayer = useRetainedMount(() => biliMiniPlayerState.isOpen);
 const mountBiliMessagePanel = useRetainedMount(() => biliMessagePanelState.isOpen);
-const mountAiDialog = useRetainedMount(() => aiDialogController.state.isOpen);
 const mountGithubDetail = useRetainedMount(() => githubRepoDetailState.isOpen);
 const mountCommandPalette = useRetainedMount(() => commandPaletteState.isOpen);
 const mountSideDrawer = useRetainedMount(() => sideDrawerState.isOpen);
@@ -38,15 +34,7 @@ let unbindSideDrawer: (() => void) | undefined;
 onMounted(() => { unbindSideDrawer = bindSideDrawerMessages(); });
 onUnmounted(() => { unbindSideDrawer?.(); });
 const mountBookmarkNoteMenu = useRetainedMount(() => bookmarkMenuController.state.isOpen);
-const mountLauncherFolder = useRetainedMount(() => folderState.isOpen);
 const mountWebSitePreview = useRetainedMount(() => webSitePreviewState.isOpen);
-const mountLauncherDialogs = useRetainedMount(() => (
-  launcherDialogsState.editDialog.isOpen ||
-  launcherDialogsState.linkMove.isOpen ||
-  launcherDialogsState.folderMove.isOpen ||
-  launcherDialogsState.groupMerge.isOpen ||
-  launcherDialogsState.folderDelete.isOpen
-));
 
 const ProfileMenu = defineAsyncComponent(() => import("../profile/ProfileMenu.vue"));
 const BookmarkNoteMenu = defineAsyncComponent(() => import("../bookmarks/BookmarkNoteMenu.vue"));
@@ -54,14 +42,10 @@ const BookmarkPanel = defineResilientAsyncComponent(() => import("../bookmarks/B
 const ClockSettingsMenu = defineAsyncComponent(() => import("../clock/ClockSettingsMenu.vue"));
 
 const TabManagerPanel = defineResilientAsyncComponent(() => import("../profile/TabManagerPanel.vue"));
-const LauncherDialogs = defineAsyncComponent(() => import("../launcher/LauncherDialogs.vue"));
-const LauncherFolderDialog = defineAsyncComponent(() => import("../launcher/LauncherFolderDialog.vue"));
-const LauncherMenus = defineAsyncComponent(() => import("../launcher/LauncherMenus.vue"));
 const SettingsDialog = defineResilientAsyncComponent(() => import("../settings/SettingsDialog.vue"));
 const BiliMiniPlayer = defineAsyncComponent(() => import("../bilibili/BiliMiniPlayer.vue"));
 const BiliTheaterDialog = defineResilientAsyncComponent(() => import("../bilibili/BiliTheaterDialog.vue"));
 const BiliMessagePanel = defineAsyncComponent(() => import("../bilibili/BiliMessagePanel.vue"));
-const AiDialog = defineResilientAsyncComponent(() => import("../ai/AiDialog.vue"));
 const AihotViewer = defineResilientAsyncComponent(() => import("../viewers/AihotViewer.vue"));
 const NavWheelOverlay = defineAsyncComponent(() => import("../nav-wheel/NavWheelOverlay.vue"));
 const GitHubRepoDetailDrawer = defineResilientAsyncComponent(() => import("../github/GitHubRepoDetailDrawer.vue"));
@@ -71,7 +55,6 @@ const BiliVideoTaskModal = defineAsyncComponent(() => import("../bilibili/BiliVi
 const GitHubTaskModal = defineAsyncComponent(() => import("../github/GitHubTaskModal.vue"));
 const WebSiteTaskModal = defineAsyncComponent(() => import("../launcher/WebSiteTaskModal.vue"));
 const WebSitePreviewModal = defineAsyncComponent(() => import("../launcher/WebSitePreviewModal.vue"));
-const FirecrawlModal = defineResilientAsyncComponent(() => import("../firecrawl/FirecrawlModal.vue"));
 const FloatingImageViewer = defineAsyncComponent(() => import("../viewers/FloatingImageViewer.vue"));
 const CommandPalette = defineResilientAsyncComponent(() => import("../commands/CommandPalette.vue"));
 const AppPromptModal = defineAsyncComponent(() => import("../core/AppPromptModal.vue"));
@@ -117,21 +100,6 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
       <BookmarkPanel />
     </div>
 
-    <!-- 快捷启动器管理弹窗族 -->
-    <div id="vue-launcher-dialogs-root">
-      <LauncherDialogs v-if="mountLauncherDialogs" />
-    </div>
-
-    <!-- 大文件夹展开视窗 -->
-    <div id="vue-launcher-folder-root">
-      <LauncherFolderDialog v-if="mountLauncherFolder" />
-    </div>
-
-    <!-- 启动器快捷上下文菜单族 -->
-    <div id="vue-launcher-menus-root">
-      <LauncherMenus />
-    </div>
-
     <!-- 全局设置中心视窗 -->
     <div id="vue-settings-dialog-root">
       <SettingsDialog />
@@ -151,12 +119,6 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
     <div id="vue-bili-mini-player-root">
       <BiliMiniPlayer v-if="mountBiliMiniPlayer" />
     </div>
-
-    <!-- AI 助手对话框与知识点抽屉 -->
-    <div id="vue-ai-dialog-root">
-      <AiDialog v-if="mountAiDialog" />
-    </div>
-
 
     <!-- AI HOT 资讯文章阅读器 -->
     <div id="vue-aihot-viewer-root">
@@ -202,11 +164,6 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
     <!-- 🌐 网站与书签内嵌预览独立无模态浮动视窗 -->
     <div id="vue-web-preview-modal-root">
       <WebSitePreviewModal v-if="mountWebSitePreview" />
-    </div>
-
-    <!-- ⚡ Firecrawl 网页纯净提炼便签视窗 -->
-    <div id="vue-firecrawl-modal-root">
-      <FirecrawlModal />
     </div>
 
     <!-- 🖼️ 非模态浮动图片轻量小窗 (0 模糊遮罩，支持自由拖拽与滚轮缩放) -->

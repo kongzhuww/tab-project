@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="README_en.md">English</a> · <strong>简体中文</strong>
+  <a href="README.en.md">English</a> · <strong>简体中文</strong>
 </p>
 
 <p align="center">
@@ -26,7 +26,7 @@
 
 > **核心定位**：`tab-project` 是一个基于 **Vue 3、TypeScript、Rust WebAssembly 与 Chromium Manifest V3** 的桌面浏览器新标签页工作台（面向 Chrome / Edge）。它把常用网站、书签看板、极速搜索、Todoist、GitHub、B 站电台与小窗、音乐播放以及 AI 工作区聚合在同一个自适应主题界面中。
 
-> **仓库版本**：**1.0.29**。本版带来浏览器侧边栏 AI 对话与 CDP 网页助手、数字员工统一模型选择与去 Jev 化精简、整理专员「跟随单步」窥屏对齐、WebDAV 模块化备份以及自动化任务卡片布局与稳定性优化。商店版本由平台审核自动更新，可能与 GitHub 主分支源码存在发布时间差。详见 [更新日志](CHANGELOG.md)。
+> **仓库版本**：**1.0.30**。本版将新标签页通用网页搜索全面接入官方 Chrome Search API（遵循用户浏览器默认搜索引擎设置），并将本机 AI CLI 桥接权限 `nativeMessaging` 迁移为按需授权的可选权限。商店版本由平台审核自动更新，可能与 GitHub 主分支源码存在发布时间差。详见 [更新日志](CHANGELOG.md)。
 
 ## 反馈与更新
 
@@ -119,11 +119,12 @@ npm run check
 | `tabs` / `activeTab` | 顶栏标签页管理器切换与定位已有工作区标签页。 |
 | `cookies` | 在用户使用 B 站工作台交互时读取 `bili_jct` CSRF 校验字段；不使用隐藏账号凭证。 |
 | `declarativeNetRequest` | 为扩展内部发起的 B 站音视频与图片请求补充合规的来源/Referer 头。 |
-| `scripting` | 仅在用户主动触发（如 `Alt+W` 或右键菜单）时向普通网页注入覆盖式侧栏或网页汉化浮层。 |
+| `scripting` | 仅在用户主动触发（如 `Alt+W`、右键菜单或表情包网页采图）时向普通网页注入覆盖式侧栏或图片收集脚本。 |
 | `alarms` / `notifications` | 支持用户主动创建的 AI 定时任务调度与任务完成本地桌面提醒。 |
 | `downloads` | 用于导出配置文件备份、本地保存壁纸与用户主动触发的离线媒体下载。 |
-| `identity` | 用于可选的 Google Calendar OAuth2 授权登录。 |
-| `nativeMessaging` | 仅当用户在 AI 工作区主动启用本机终端代理桥接（Pi / Claude Code / Codex / OpenCode / ACP）时，与本机已授权宿主通信。 |
+| `nativeMessaging`（可选） | 仅当用户在 AI 工作区主动启用本机终端代理桥接（Pi / Claude Code / Codex / OpenCode / ACP）时按需申请，与本机已授权宿主通信。 |
+| `optional_host_permissions` | 仅声明 Built-in 常用服务精确域名作为默认 `host_permissions`；自定义 AI 节点、WebDAV、RSS 订阅或网页预览等第三方域名按需向用户动态申请。 |
+| `search` | 在新标签页执行通用网页搜索时调用 Chrome Search API，严格遵循用户在浏览器中设置的默认搜索引擎。 |
 | `offscreen` | 通过 MV3 Offscreen Document 在后台稳定宿主电台等连续音频播放。 |
 | `contextMenus` / `clipboardWrite` | 提供快捷右键操作与一键复制链接/文章/字幕内容到剪贴板。 |
 
@@ -145,7 +146,7 @@ npm run release:build # 生成纯净的隔离发布产物目录与压缩包
 ```text
 src/                 前端组件、SDK、工作区与后台服务源码
 crates/fast-search/  Rust / WebAssembly 本地快速检索模块
-server/private-chat/ 私有聊天室可选服务端
+native-host/         可选本机 AI CLI Native Messaging 宿主脚本
 tests/               自动化单元测试与策略回归集
 docs/                架构设计、模块索引与历史归档
 generated/           构建输出的静态产物

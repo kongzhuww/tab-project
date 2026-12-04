@@ -1,5 +1,5 @@
 /**
- * LogicWeaver · Theme Instant Init (TypeScript 重构版)
+ * tab-project · Theme Instant Init
  * 在 <head> 中最先同步执行，确保主题变量首帧即刻生效，消灭白屏/闪黑
  */
 import { normalizeSystemTheme } from './system-theme';

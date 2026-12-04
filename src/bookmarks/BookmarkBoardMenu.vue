@@ -3,7 +3,6 @@ import { computed, ref, shallowRef } from 'vue';
 import LauncherMenuTitle from '../launcher/LauncherMenuTitle.vue';
 import LauncherMenuUrl from '../launcher/LauncherMenuUrl.vue';
 import LauncherMoveMenu from '../launcher/LauncherMoveMenu.vue';
-import { launcherService } from '../services/launcher.service';
 import { pluginSlots, type MenuSlotAction } from '../sdk/slots';
 import { InlineTitleInput, InlineEditStatus, useInlineTitleEdit, useContextMenu } from '../sdk/interactions';
 import { notifications } from '../sdk/notifications';
@@ -15,17 +14,18 @@ const props = defineProps<{
   busy: boolean; blocked: boolean; size: 'small' | 'large'; outerParentId?: string;
   destinations: { id: string; title: string; disabled: boolean }[];
   saveText: (item: BookmarkBoardItem, field: 'title' | 'url', value: string) => Promise<string>;
-  createFolder: (parentId: string, title: string) => Promise<string>;
+  createFolder: (parentId: string, title: string, size?: 'small' | 'large') => Promise<string>;
   remove: (item: BookmarkBoardItem) => Promise<void>;
   move: (item: BookmarkBoardItem, parentId: string) => Promise<void>;
 }>();
 const emit = defineEmits<{ close: []; toggleSize: [id: string]; refresh: [] }>();
-const confirming = ref(false), flyout = ref(false), favoriteFlyout = ref(false), actionError = ref('');
+const confirming = ref(false), flyout = ref(false), actionError = ref('');
+const creationSize = ref<'small' | 'large'>('small');
 const detachedError = (message: string) => notifications.show({ appName: '书签', title: '保存未完成', message });
 const liveItem = shallowRef(props.target.item);
 const titleEdit = useInlineTitleEdit<BookmarkBoardItem>({ save: (item, draft) => props.saveText(item, 'title', draft), apply: (item, saved) => { displayTitle.value = saved; liveItem.value = { ...item, title: saved }; }, detachedError });
 const urlEdit = useInlineTitleEdit<BookmarkBoardItem>({ save: (item, draft) => props.saveText(item, 'url', draft), apply: (item, saved) => { displayUrl.value = saved; if (item.kind === 'link') liveItem.value = { ...item, url: saved }; }, detachedError });
-const creation = useInlineTitleEdit<string>({ save: (parentId, draft) => props.createFolder(parentId, draft), apply: () => emit('close'), detachedError });
+const creation = useInlineTitleEdit<string>({ save: (parentId, draft) => props.createFolder(parentId, draft, creationSize.value), apply: () => emit('close'), detachedError });
 const displayTitle = ref(props.target.item?.title || '书签'), displayUrl = ref(props.target.item?.kind === 'link' ? props.target.item.url : '');
 const locked = computed(() => props.busy || titleEdit.busy.value || urlEdit.busy.value || creation.busy.value);
 const editing = computed(() => titleEdit.editing.value || urlEdit.editing.value || creation.editing.value);
@@ -39,40 +39,10 @@ function dismiss() {
 const { menuRef, style } = useContextMenu({ visible: () => true, anchor: () => props.target, dismiss });
 // Like the original folder-menu: allow its side flyout outside the parent box.
 const menuStyle = computed(() => ({ ...style.value,
-  overflowX: (flyout.value || favoriteFlyout.value) ? 'visible' as const : 'hidden' as const,
-  overflowY: (flyout.value || favoriteFlyout.value) ? 'visible' as const : 'auto' as const
+  overflowX: flyout.value ? 'visible' as const : 'hidden' as const,
+  overflowY: flyout.value ? 'visible' as const : 'auto' as const
 }));
 const moveItems = computed(() => props.destinations.map(item => ({ id: item.id, name: item.title, disabled: item.disabled })));
-const launcherPageItems = computed(() => {
-  return launcherService.getPageNames().map(page => ({
-    id: page,
-    name: launcherService.getPageLabel(page)
-  }));
-});
-async function collectToLauncher(pageId: string) {
-  if (!liveItem.value || liveItem.value.kind !== 'link' || actionsBlocked.value) return;
-  try {
-    const url = new URL(launcherService.normalizeUrl(liveItem.value.url));
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      throw new Error('仅支持 HTTP/HTTPS 网站');
-    }
-    await launcherService.ready;
-    await launcherService.addLink({
-      title: liveItem.value.title || launcherService.hostOf(url.href),
-      url: url.href,
-      group: '常用网站',
-      page: pageId
-    });
-    notifications.show({
-      appName: '常用网站',
-      title: '收藏成功',
-      message: `已将「${liveItem.value.title || liveItem.value.url}」收藏到【${launcherService.getPageLabel(pageId)}】分区`
-    });
-    emit('close');
-  } catch (err: any) {
-    actionError.value = err?.message || '收藏失败，请重试';
-  }
-}
 function handleCreateTask() {
   if (!liveItem.value || liveItem.value.kind !== 'link' || actionsBlocked.value) return;
   const chromeApi = (globalThis as any).chrome;
@@ -116,8 +86,9 @@ function startUrl() {
   titleEdit.reset(); confirming.value = false;
   urlEdit.start({ ...liveItem.value, url: displayUrl.value }, displayUrl.value);
 }
-function create() {
+function create(size: 'small' | 'large' = 'small') {
   if (actionsBlocked.value) return;
+  creationSize.value = size;
   creation.start(props.target.item?.kind === 'folder' ? props.target.item.id : props.target.parentId, '');
 }
 async function moveTo(parentId: string) {
@@ -203,11 +174,8 @@ async function runPluginAction(action: MenuSlotAction, target: { id: string; tit
         </button>
       </template>
 
-      <!-- 单个网站右键菜单：严格对齐常用网站 link-menu 5项 -->
+      <!-- 单个网站右键菜单 -->
       <template v-else-if="target.item?.kind === 'link'">
-        <LauncherMoveMenu v-model:open="favoriteFlyout" :visible="true" :disabled="actionsBlocked || !launcherPageItems.length" label="收藏到常用网站"
-          :items="launcherPageItems" :x="Number.parseFloat(String(style.left || 0))" :y="Number.parseFloat(String(style.top || 0))"
-          :vertical-budget="280" empty-text="暂无常用网站分区" @select="collectToLauncher" />
         <LauncherMoveMenu v-model:open="flyout" :visible="true" :disabled="actionsBlocked || !moveItems.length" label="移动到分区"
           :items="moveItems" :x="Number.parseFloat(String(style.left || 0))" :y="Number.parseFloat(String(style.top || 0))"
           :vertical-budget="280" empty-text="暂无其他可移动分区" @select="moveTo" />
@@ -225,11 +193,12 @@ async function runPluginAction(action: MenuSlotAction, target: { id: string; tit
         </button>
       </template>
 
-      <!-- 空白处右键：保留创建中文件夹 -->
+      <!-- 空白处右键：创建大/中文件夹 -->
       <template v-else>
-        <button type="button" :disabled="actionsBlocked" @click="create">创建中文件夹</button>
+        <button id="blank-menu-create-folder" type="button" :disabled="actionsBlocked" @click="create('large')">创建大文件夹</button>
+        <button id="blank-menu-create-medium-folder" type="button" :disabled="actionsBlocked" @click="create('small')">创建中文件夹</button>
         <div v-if="creation.editing.value" class="link-menu-header">
-          <InlineTitleInput v-model="creation.draft.value" :busy="creation.busy.value" :revision="creation.revision.value" :aria-invalid="creation.failed.value || undefined" class="link-menu-title-input" maxlength="100" placeholder="输入文件夹名称" @commit="creation.commit" @cancel="creation.cancel" />
+          <InlineTitleInput v-model="creation.draft.value" :busy="creation.busy.value" :revision="creation.revision.value" :aria-invalid="creation.failed.value || undefined" class="link-menu-title-input" maxlength="100" :placeholder="creationSize === 'large' ? '输入大文件夹名称' : '输入中文件夹名称'" @commit="creation.commit" @cancel="creation.cancel" />
           <InlineEditStatus :message="creation.message.value" :failed="creation.failed.value" />
         </div>
       </template>

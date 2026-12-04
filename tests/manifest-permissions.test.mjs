@@ -10,9 +10,12 @@ test('current manifest satisfies the reviewed permission ceiling', () => {
   assert.deepEqual(auditManifestPermissions(manifest), []);
 });
 
-test('current manifest keeps only HTTP(S) host scope and no generic all_urls', () => {
+test('current manifest keeps explicit HTTP(S) hosts and optional broad host permissions without all_urls', () => {
   assert.ok(!manifest.host_permissions.includes('<all_urls>'));
+  assert.ok(!manifest.host_permissions.includes('https://*/*'));
+  assert.ok(!manifest.host_permissions.includes('http://*/*'));
   assert.ok(manifest.host_permissions.every(value => /^https?:\/\//.test(value)));
+  assert.deepEqual(manifest.optional_host_permissions, ['https://*/*', 'http://*/*']);
   for (const group of manifest.web_accessible_resources) {
     assert.ok(!group.matches.includes('<all_urls>'));
   }
@@ -25,10 +28,11 @@ test('every reviewed API permission still has a source usage', async () => {
     storage: 'chrome.storage', unlimitedStorage: 'indexedDB',
     bookmarks: 'chrome.bookmarks', favicon: '_favicon', alarms: 'chrome.alarms',
     activeTab: 'chrome.tabs.query', tabs: 'chrome.tabs', cookies: 'cookies',
-    declarativeNetRequest: 'declarativeNetRequest', identity: 'chrome.identity',
+    declarativeNetRequest: 'declarativeNetRequest',
     scripting: 'chrome.scripting', notifications: 'chrome.notifications',
     downloads: 'downloads.download', contextMenus: 'chrome.contextMenus', clipboardWrite: 'clipboard.write',
     nativeMessaging: 'sendNativeMessage', offscreen: 'chrome.offscreen', debugger: 'chrome.debugger',
+    search: 'chrome.search',
   };
   for (const permission of [...manifest.permissions, ...(manifest.optional_permissions ?? [])]) {
     assert.ok(evidence[permission], 'Missing evidence mapping for ' + permission);
@@ -45,6 +49,8 @@ for (const [name, change, message] of [
   ['file host access', m => m.host_permissions.push('file:///*'), 'Only HTTP(S)'],
   ['retired Multica host', m => m.host_permissions.push('https://api.multica.ai/*'), 'Retired host'],
   ['retired WeRead host', m => m.host_permissions.push('https://*.weread.qq.com/*'), 'Retired host'],
+  ['broad wildcard host permission', m => m.host_permissions.push('https://*/*'), 'Broad wildcard host_permissions'],
+  ['broad http wildcard host permission', m => m.host_permissions.push('http://*/*'), 'Broad wildcard host_permissions'],
   ['optional broad permission', m => { m.optional_permissions = ['history']; }, 'Unreviewed API permission'],
   ['native side panel', m => { m.side_panel = { default_path: 'sidepanel.html' }; }, 'side_panel'],
   ['automatic content script', m => { m.content_scripts = [{ matches: ['https://*/*'], js: ['x.js'] }]; }, 'content scripts'],

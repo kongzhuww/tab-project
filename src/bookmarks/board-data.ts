@@ -1,10 +1,10 @@
 import type { ChromeBookmarkNode } from "../services/bookmarks.service";
-import type { LauncherLink } from "../launchers/store";
+import type { LauncherLink } from "../launchers/icon-source-cache";
 import { readBookmarkIcon } from "./icon-storage";
 
 declare const chrome: any;
 
-export interface BookmarkBoardLink extends LauncherLink { kind: "link"; parentId: string; }
+export interface BookmarkBoardLink extends LauncherLink { id: string; kind: "link"; parentId: string; }
 export interface BookmarkBoardFolder {
   kind: "folder";
   id: string;
@@ -18,6 +18,26 @@ export interface BookmarkBoardFolder {
 export type BookmarkBoardItem = BookmarkBoardFolder | BookmarkBoardLink;
 export interface BookmarkBoardSource { id: string; title: string; sections: BookmarkBoardFolder[]; }
 export interface BookmarkBoardProjection { sources: BookmarkBoardSource[]; folders: Map<string, BookmarkBoardFolder>; }
+export interface BookmarkLoadProgress {
+  phase: "roots" | "folders" | "projecting";
+  currentFolder: string;
+  scannedFolders: number;
+  totalFolders: number;
+  scannedBookmarks: number;
+}
+
+function isWorkspacePlaceholderRoot(node: ChromeBookmarkNode): boolean {
+  const rootTitle = (node.title || "").replace(/[\s_-]/g, "").toLowerCase();
+  return /^(?:工作区|工作區|工作空间|工作空間|(?:microsoft)?edge工作区|(?:microsoft)?edgeworkspaces?|workspaces?)$/.test(rootTitle);
+}
+
+function defaultRootTitle(node: ChromeBookmarkNode): string {
+  if (node.title) return node.title;
+  if (node.id === "1") return "书签栏";
+  if (node.id === "2") return "其他书签";
+  if (node.id === "3") return "移动设备书签";
+  return "未命名文件夹";
+}
 
 // Browser containers are sources, their direct folders are sections, deeper folders stay tiles.
 // IDs/order remain browser-owned; no data is copied into quickLinks.
@@ -50,8 +70,7 @@ export function projectBookmarkBoard(tree: ChromeBookmarkNode[]): BookmarkBoardP
     if (node.url) continue;
     // Exclude browser workspace placeholder roots; do not register or mutate them.
     // User-created folders with these names inside ordinary bookmarks remain untouched.
-    const rootTitle = (node.title || '').replace(/[\s_-]/g, '').toLowerCase();
-    if (/^(?:工作区|工作區|工作空间|工作空間|(?:microsoft)?edge工作区|(?:microsoft)?edgeworkspaces?|workspaces?)$/.test(rootTitle)) continue;
+    if (isWorkspacePlaceholderRoot(node)) continue;
     const container = visit(node, []);
     if (!container.items.length) continue;
     const sections = container.items.filter((item): item is BookmarkBoardFolder => item.kind === "folder");
@@ -89,6 +108,145 @@ export function readBookmarkBoard(): Promise<ChromeBookmarkNode[]> {
     return Promise.reject(new Error("当前页面无法读取浏览器书签，请在扩展新标签页打开。"));
   }
   return apiCall<ChromeBookmarkNode[]>(callback => chrome.bookmarks.getTree(callback));
+}
+
+function nextUiTick(): Promise<void> {
+  return new Promise(resolve => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const timer = setTimeout(done, 32);
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        clearTimeout(timer);
+        done();
+      });
+    }
+  });
+}
+
+export async function readBookmarkBoardWithProgress(
+  onProgress?: (progress: BookmarkLoadProgress) => void,
+  shouldAbort?: () => boolean
+): Promise<ChromeBookmarkNode[]> {
+  if (typeof chrome === "undefined" || (!chrome.bookmarks?.getChildren && !chrome.bookmarks?.getTree)) {
+    return Promise.reject(new Error("当前页面无法读取浏览器书签，请在扩展新标签页打开。"));
+  }
+
+  onProgress?.({ phase: "roots", currentFolder: "根目录", scannedFolders: 0, totalFolders: 0, scannedBookmarks: 0 });
+
+  if (typeof chrome.bookmarks?.getChildren !== "function") {
+    const tree = await readBookmarkBoard();
+    let totalFolders = 0;
+    let totalBookmarks = 0;
+    const count = (nodes: ChromeBookmarkNode[]) => {
+      for (const n of nodes) {
+        if (n.url) totalBookmarks++;
+        else {
+          if (n.id !== "0") totalFolders++;
+          if (n.children) count(n.children);
+        }
+      }
+    };
+    count(tree);
+    onProgress?.({
+      phase: "projecting",
+      currentFolder: defaultRootTitle(tree[0]?.children?.[0] || { id: "1" }),
+      scannedFolders: totalFolders,
+      totalFolders,
+      scannedBookmarks: totalBookmarks
+    });
+    return tree;
+  }
+
+  const rootNodes = (await apiCall<ChromeBookmarkNode[]>(cb => chrome.bookmarks.getChildren("0", cb))) || [];
+  if (shouldAbort?.()) return [];
+
+  const rootChildren: ChromeBookmarkNode[] = [];
+  const queue: Array<{ node: ChromeBookmarkNode; path: string }> = [];
+  for (const node of rootNodes) {
+    if (shouldAbort?.()) return [];
+    if (node.url) {
+      rootChildren.push(node);
+      continue;
+    }
+    const copy: ChromeBookmarkNode = { ...node, children: [] };
+    rootChildren.push(copy);
+    if (!isWorkspacePlaceholderRoot(copy)) {
+      queue.push({ node: copy, path: defaultRootTitle(copy) });
+    }
+  }
+
+  let scannedFolders = 0;
+  let totalFolders = queue.length;
+  let scannedBookmarks = 0;
+  let lastPaint = Date.now();
+  const emitProgress = async (currentFolder: string, phase: BookmarkLoadProgress["phase"] = "folders", force = false) => {
+    onProgress?.({
+      phase,
+      currentFolder,
+      scannedFolders,
+      totalFolders: Math.max(totalFolders, scannedFolders),
+      scannedBookmarks
+    });
+    if (force || Date.now() - lastPaint >= 16) {
+      lastPaint = Date.now();
+      await nextUiTick();
+    }
+  };
+
+  await emitProgress(queue[0]?.path || "书签根目录", "folders", true);
+
+  let level = queue;
+  while (level.length > 0) {
+    if (shouldAbort?.()) return [];
+    const nextLevel: Array<{ node: ChromeBookmarkNode; path: string }> = [];
+    let levelCursor = 0;
+    const workerCount = Math.min(6, level.length);
+
+    async function scanWorker() {
+      while (levelCursor < level.length) {
+        if (shouldAbort?.()) return;
+        const entry = level[levelCursor++];
+        let children: ChromeBookmarkNode[] = [];
+        try {
+          children = (await apiCall<ChromeBookmarkNode[]>(cb => chrome.bookmarks.getChildren(entry.node.id, cb))) || [];
+        } catch (err) {
+          // Ignore folders deleted concurrently while still surfacing fatal API/timeout errors.
+          const msg = err instanceof Error ? err.message : "";
+          if (!/未确认|不可用/.test(msg)) children = [];
+          else throw err;
+        }
+        if (shouldAbort?.()) return;
+
+        const wrapped: ChromeBookmarkNode[] = [];
+        for (const child of children) {
+          if (child.url) {
+            scannedBookmarks++;
+            wrapped.push(child);
+          } else {
+            const sub: ChromeBookmarkNode = { ...child, children: [] };
+            wrapped.push(sub);
+            nextLevel.push({ node: sub, path: `${entry.path} / ${defaultRootTitle(sub)}` });
+            totalFolders++;
+          }
+        }
+        entry.node.children = wrapped;
+        scannedFolders++;
+        await emitProgress(entry.path, "folders");
+      }
+    }
+
+    await Promise.all(Array.from({ length: workerCount }, () => scanWorker()));
+    level = nextLevel;
+  }
+  if (shouldAbort?.()) return [];
+
+  await emitProgress("正在整理书签视图…", "projecting", true);
+  return [{ id: "0", title: "", children: rootChildren }];
 }
 
 // Move only the explicitly selected node. Never rewrite the entire tree.

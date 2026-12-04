@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from "vue";
-import type { LauncherLink } from "./store";
-import { launcherService } from "../services/launcher.service";
-
-// 模块级单例内存缓存与持久化已解析有效源：跨组件实例、跨分区切换、跨刷新持久复用
-// 只要加载成功过一次，下次 0ms 直出真正可用的那个最终源，杜绝 404 前置源超时导致的空白等待
-import { memoryResolvedSources, memoryLoadedSources, rememberIconSource } from "./icon-source-cache";
+import {
+  type LauncherLink,
+  getCachedSiteIcon,
+  cacheSiteIcon,
+  evictCachedSiteIcon,
+  memoryResolvedSources,
+  memoryLoadedSources,
+  rememberIconSource
+} from "./icon-source-cache";
 const LOCAL_RESOLVED_KEY_PREFIX = "lw_resolved_icon:";
 
 function getSavedResolvedSource(url: string): string {
@@ -125,8 +128,8 @@ function buildSources() {
   const chromeFavicon = getChromeFaviconUrl(link.url);
   if (chromeFavicon && !list.includes(chromeFavicon)) list.push(chromeFavicon);
 
-  // 3. 本地持久化缓存快速秒显 (优先从 LauncherService 获取)
-  const cachedData = launcherService.getCachedIcon(link.url);
+  // 3. 本地持久化缓存快速秒显
+  const cachedData = getCachedSiteIcon(link.url);
   if (cachedData && !list.includes(cachedData)) list.push(cachedData);
 
   // 4. 站点自身域名协议源 (仅当有明确协议主站且非局域网IP时)
@@ -184,7 +187,7 @@ function onImageLoad(event: Event) {
       // not two independent Canvas conversions and storage writes per load.
       const url = props.link.url;
       setTimeout(() => {
-        void launcherService.cacheIcon(url, src, img?.getAttribute("src") === src ? img : null);
+        void cacheSiteIcon(url, src, img?.getAttribute("src") === src ? img : null);
       }, 0);
     }
   }
@@ -202,8 +205,8 @@ function onImageError() {
       localStorage.removeItem("lw_sync_dataurl:" + props.link.url);
     } catch {}
   }
-  if (failedSrc && launcherService.getCachedIcon(props.link.url) === failedSrc) {
-    launcherService.evictCachedIcon(props.link.url);
+  if (failedSrc && getCachedSiteIcon(props.link.url) === failedSrc) {
+    evictCachedSiteIcon(props.link.url);
   }
 
   if (sourceIndex.value + 1 < sources.value.length) {

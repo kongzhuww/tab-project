@@ -5,11 +5,11 @@ import { createGitHubReadHeaders, readGitHubJson } from "./api-client";
 import { githubRepoDetailController } from "./repo-detail-store";
 import { loadConfig, loadConversations } from "../services/byok.service";
 import { loadNativeBridgeConfig } from "../services/native-bridge.service";
-import { requestAiConversation, requestAiDraft, type AiDraftTarget } from "../multica/workspace-bridge";
+import { requestAiConversation, requestAiDraft, type AiDraftTarget } from "../ai-workspace/workspace-bridge";
 import { openRegisteredCard } from "../core/fullscreen-card-state";
-import { loadOwnRepositorySnapshot } from "../multica/github-resources";
+import { loadOwnRepositorySnapshot } from "../ai-workspace/github-resources";
 import type { MyRepoItem } from "./my-repos-store";
-import type { ResourceAttachment } from "../multica/resource-content";
+import type { ResourceAttachment } from "../ai-workspace/resource-content";
 
 const props = defineProps<{ active: boolean; accountRevision: number; showResults?: boolean }>();
 const emit = defineEmits<{ channel: [name: "stars" | "repos" | "trending"]; settings: [anchor: HTMLElement]; notifications: [] }>();

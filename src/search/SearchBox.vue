@@ -4,9 +4,6 @@ import { isImeComposing } from "../core/ime-keyboard";
 import { searchState, searchController, type SearchSuggestionItem } from "./store";
 import { searchService } from "../services/search.service";
 import { getGitHubSearchRule, cycleGitHubSearchRule, type GitHubSearchRule } from "../github/search-rule";
-import { launcherRuntime } from "../launcher/runtime";
-import { launcherService } from "../services/launcher.service";
-import { launcherGroupsController } from "../launchers/store";
 import { requestLocateBookmark } from "../bookmarks/bookmark-locate";
 import { useContextMenu } from "../sdk/interactions";
 import { t } from "../i18n";
@@ -23,8 +20,7 @@ const searchPlaceholder = computed(() => {
 
 const currentGhRule = ref<GitHubSearchRule>(getGitHubSearchRule());
 const webStatus = computed(() => !searchState.hasQuery ? t("search.status.history") :
-  /^\/bm[\s:]/i.test(searchState.query.trim()) ? t("search.status.bookmarks") :
-  /^\/sites[\s:]/i.test(searchState.query.trim()) ? t("search.status.sites") : t("search.status.all"));
+  /^\/bm[\s:]/i.test(searchState.query.trim()) ? t("search.status.bookmarks") : t("search.status.all"));
 const GH_SEARCH_RULES = computed(() => [
   { id: "exact", icon: "🎯", name: t("search.rule.exact"), desc: t("search.rule.exactDesc") },
   { id: "fuzzy", icon: "🔍", name: t("search.rule.fuzzy"), desc: t("search.rule.fuzzyDesc") },
@@ -211,14 +207,6 @@ function onSuggestionContextMenu(item: SearchSuggestionItem, e: MouseEvent) {
   contextMenuVisible.value = true;
 }
 
-const canLocateLauncher = computed(() => {
-  if (!contextItem.value) return false;
-  if (contextItem.value.launcherLinkId) return true;
-  if (!contextItem.value.url) return false;
-  const links = launcherService.getState().links || [];
-  return links.some(l => l.url === contextItem.value?.url);
-});
-
 const canLocateBookmark = computed(() => {
   if (!contextItem.value) return false;
   return Boolean(contextItem.value.bookmarkId || contextItem.value.badge?.text?.includes("书签"));
@@ -231,36 +219,12 @@ async function onLocateBookmark(itemToLocate?: SearchSuggestionItem) {
 
   searchController.setSuggestionsVisible(false);
 
-  // 1. 确保切到书签看板
-  launcherGroupsController.setSitesView("bookmarks");
-
-  // 2. 调用全树深度书签精准定位
+  // 调用全树深度书签精准定位
   requestLocateBookmark(item.bookmarkId, item.url);
 }
 
-async function onLocateLauncher(itemToLocate?: SearchSuggestionItem) {
-  const item = (itemToLocate && "id" in itemToLocate) ? itemToLocate : contextItem.value;
-  contextMenuVisible.value = false;
-  if (!item) return;
-
-  let targetId = item.launcherLinkId;
-  if (!targetId && item.url) {
-    const found = launcherService.getState().links.find(l => l.url === item.url);
-    if (found) targetId = String(found.id);
-  }
-  if (!targetId) return;
-
-  // 1. 确保切回到“常用网站”
-  launcherGroupsController.setSitesView("sites");
-
-  searchController.setSuggestionsVisible(false);
-  await launcherRuntime.locateLink(targetId);
-}
-
 function onBadgeClick(item: SearchSuggestionItem) {
-  if (item.launcherLinkId || item.badge?.text?.includes("常用网站")) {
-    void onLocateLauncher(item);
-  } else if (item.bookmarkId || item.badge?.text?.includes("书签")) {
+  if (item.bookmarkId || item.badge?.text?.includes("书签")) {
     void onLocateBookmark(item);
   } else {
     onSuggestionClick(item);
@@ -450,7 +414,7 @@ onUnmounted(() => {
       <span
         v-if="item.badge"
         :class="['search-suggestion-badge', item.badge.className, 'is-clickable']"
-        :title="item.badge.title || (item.launcherLinkId || (item.badge.text && item.badge.text.includes('常用网站')) ? '点击直接定位到常用网站位置' : '点击直接定位到书签位置')"
+        :title="item.badge.title || (item.bookmarkId || item.badge.text?.includes('书签') ? '点击直接定位到书签位置' : '点击打开')"
         @click.stop="onBadgeClick(item)"
       >
         <i v-if="item.badge.icon" class="badge-icon">{{ item.badge.icon }}</i>
@@ -459,7 +423,7 @@ onUnmounted(() => {
     </button>
   </div>
 
-  <!-- 搜索建议右键菜单（支持定位到常用网站位置） -->
+  <!-- 搜索建议右键菜单（支持定位到书签位置） -->
   <Teleport to="body">
     <div
       v-if="contextMenuVisible"
@@ -475,14 +439,6 @@ onUnmounted(() => {
         <small v-if="contextItem?.url">{{ contextItem?.url }}</small>
       </div>
       <button
-        v-if="canLocateLauncher"
-        type="button"
-        class="search-suggestion-menu-btn highlight-locate-btn"
-        @click="onLocateLauncher()"
-      >
-        <span>🎯 定位到常用网站</span>
-      </button>
-      <button
         v-if="canLocateBookmark"
         type="button"
         class="search-suggestion-menu-btn highlight-locate-bookmark-btn"
@@ -495,7 +451,7 @@ onUnmounted(() => {
         class="search-suggestion-menu-btn"
         @click="onSuggestionClick(contextItem)"
       >
-        <span>🔗 打开此网页</span>
+        <span>{{ contextItem?.type === 'browser-search' ? '🔍 使用浏览器默认搜索引擎搜索' : '🔗 打开此网页' }}</span>
       </button>
     </div>
   </Teleport>

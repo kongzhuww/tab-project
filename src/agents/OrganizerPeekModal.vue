@@ -4,12 +4,11 @@ import {
   EMPLOYEE_LIVE_PEEK_KEY,
   type EmployeePeekSnapshot,
   type EmployeeRunRecord,
-  type OrganizerFolderSize,
   type OrganizerPlanStep,
   type OrganizerWorkspaceSnapshot,
 } from './employee-contract';
 import { callEmployeeBackend } from './employee-client';
-import { cleanHttpUrl, computeOrganizerPreview, refreshOrganizerStepTitles, resolveOrganizerParams, type PreviewPartitionView } from './workspace-organizer';
+import { cleanHttpUrl, computeOrganizerPreview, refreshOrganizerStepTitles, resolveOrganizerParams } from './workspace-organizer';
 import { useWindowDraggable } from '../sdk/ui';
 import LauncherTileContent from '../launchers/LauncherTileContent.vue';
 
@@ -69,9 +68,6 @@ const { panelRef, headerRef, initialStyle, onHeaderPointerDown } = useWindowDrag
 
 const stageRef = ref<HTMLElement | null>(null);
 const gridWrapRef = ref<HTMLElement | null>(null);
-const viewTab = ref<'desktop' | 'bookmarks'>('desktop');
-const selectedPartitionId = ref('');
-const openedFolderName = ref('');
 const selectedBookmarkRootId = ref('');
 const openedBookmarkFolderId = ref('');
 const hoveredStepId = ref<string | undefined>(undefined);
@@ -81,7 +77,6 @@ const stepNotice = ref('');
 const stepError = ref('');
 const editingStepId = ref('');
 const editFolderName = ref('');
-const editFolderSize = ref<OrganizerFolderSize>('small');
 
 const cursorPos = ref<{ x: number; y: number; visible: boolean }>({ x: 110, y: 90, visible: false });
 const pulseKey = ref(0);
@@ -107,9 +102,7 @@ const previewSteps = computed(() => {
   const copy: OrganizerPlanStep[] = JSON.parse(JSON.stringify(steps.value));
   const edited = copy.find(s => s.id === editingStepId.value);
   if (edited) {
-    if (edited.type === 'create_partition') edited.params.partitionName = editFolderName.value;
-    else edited.params.folderName = editFolderName.value;
-    if (edited.type === 'create_launcher_folder') edited.params.folderSize = editFolderSize.value;
+    edited.params.folderName = editFolderName.value;
   }
   refreshOrganizerStepTitles(copy);
   return copy;
@@ -149,7 +142,7 @@ const stageStepsForPreview = computed(() => {
 });
 
 const preview = computed(() => {
-  if (!activeWorkspaceSnapshot.value) return { partitions: [], bookmarkFolders: [], warnings: [] };
+  if (!activeWorkspaceSnapshot.value) return { bookmarkFolders: [], warnings: [] };
   return computeOrganizerPreview(
     activeWorkspaceSnapshot.value,
     stageStepsForPreview.value,
@@ -159,159 +152,22 @@ const preview = computed(() => {
 });
 
 const actualPreview = computed(() => {
-  if (!activeWorkspaceSnapshot.value) return { partitions: [], bookmarkFolders: [], warnings: [] };
+  if (!activeWorkspaceSnapshot.value) return { bookmarkFolders: [], warnings: [] };
   return computeOrganizerPreview(activeWorkspaceSnapshot.value, previewSteps.value, undefined, 'actual');
 });
 
 const uncertain = computed(() => steps.value.some(s => s.status === 'applying' || s.status === 'undoing'));
 
-watch(
-  () => preview.value.partitions,
-  parts => {
-    if (!parts.length) return;
-    if (!selectedPartitionId.value || !parts.some(p => p.id === selectedPartitionId.value)) {
-      selectedPartitionId.value = parts[0].id;
-    }
-  },
-  { immediate: true }
-);
-
-const currentPartition = computed(() =>
-  preview.value.partitions.find(p => p.id === selectedPartitionId.value) || preview.value.partitions[0] || null
-);
-
-watch(
-  [() => selectedPartitionId.value, () => viewTab.value, () => previewMode.value],
-  () => {
-    if (openedFolderName.value && !currentPartition.value?.folders.some(f => f.name === openedFolderName.value)) {
-      openedFolderName.value = '';
-    }
-  }
-);
-
-const rootFolders = computed(() =>
-  (currentPartition.value?.folders || []).filter(f => !f.parent)
-);
-
-const openedFolder = computed(() =>
-  openedFolderName.value
-    ? currentPartition.value?.folders.find(f => f.name === openedFolderName.value) || null
-    : null
-);
-
-const openedChildFolders = computed(() =>
-  openedFolder.value
-    ? (currentPartition.value?.folders || []).filter(f => f.parent === openedFolder.value?.name)
-    : []
-);
-
-type PreviewFolder = PreviewPartitionView['folders'][number];
 type PreviewBookmarkFolder = (typeof preview.value.bookmarkFolders)[number];
 
 interface GridDisplayLink {
   id: string;
   title: string;
   url: string;
-  badge?: 'moved' | 'promoted' | 'applied';
+  badge?: 'moved' | 'applied';
   pendingTargetFolder?: string;
-  pendingRootFolder?: string;
   pendingRootFolderId?: string;
   stepId?: string;
-}
-
-function findRootDesktopFolderName(folderName: string): string {
-  const folders = currentPartition.value?.folders || [];
-  let cur = folders.find(f => f.name === folderName);
-  const seen = new Set<string>();
-  while (cur?.parent && !seen.has(cur.name)) {
-    seen.add(cur.name);
-    const parent = folders.find(f => f.name === cur!.parent);
-    if (!parent) break;
-    cur = parent;
-  }
-  return cur?.name || folderName;
-}
-
-const desktopRootLinks = computed<GridDisplayLink[]>(() => {
-  const part = currentPartition.value;
-  if (!part) return [];
-  const actualPart = actualPreview.value.partitions.find(p => p.id === part.id);
-  const folderNames = new Set(part.folders.map(f => f.name));
-  const pendingByLinkId = new Map<string, { targetFolder: string; rootFolder: string; stepId: string }>();
-  const activePending = visiblePendingStepIds.value;
-
-  for (const step of previewSteps.value) {
-    if (!activePending.has(step.id)) continue;
-    let p = step.params;
-    try { p = resolveOrganizerParams(step, previewSteps.value); } catch { continue; }
-    if ((step.type === 'move_quick_link' || step.type === 'promote_bookmark_to_launcher') &&
-        p.targetFolder && folderNames.has(p.targetFolder)) {
-      const linkId = step.type === 'move_quick_link' ? p.linkId : `preview:${step.id}`;
-      if (linkId) {
-        pendingByLinkId.set(linkId, {
-          targetFolder: p.targetFolder,
-          rootFolder: findRootDesktopFolderName(p.targetFolder),
-          stepId: step.id,
-        });
-      }
-    }
-  }
-
-  const out: GridDisplayLink[] = [];
-  const seen = new Set<string>();
-
-  for (const link of actualPart?.looseLinks || []) {
-    const pending = pendingByLinkId.get(link.id);
-    if (pending) {
-      out.push({
-        ...link,
-        badge: 'moved',
-        pendingTargetFolder: pending.targetFolder,
-        pendingRootFolder: pending.rootFolder,
-        stepId: pending.stepId,
-      });
-      seen.add(link.id);
-    } else {
-      const inProposal = part.looseLinks.find(l => l.id === link.id);
-      if (inProposal) {
-        out.push({ ...inProposal });
-        seen.add(link.id);
-      }
-    }
-  }
-
-  for (const link of part.looseLinks) {
-    if (seen.has(link.id)) continue;
-    out.push({ ...link });
-    seen.add(link.id);
-  }
-
-  return out;
-});
-
-function buildFolderTileData(folder: PreviewFolder) {
-  const childFolders = (currentPartition.value?.folders || []).filter(f => f.parent === folder.name);
-  const previewLinks = [...folder.links];
-  for (const child of childFolders) {
-    for (const l of child.links) {
-      if (previewLinks.length >= 9) break;
-      previewLinks.push(l);
-    }
-  }
-  return {
-    title: folder.name,
-    preview: previewLinks.slice(0, 9),
-    count: folder.links.length + childFolders.length,
-  };
-}
-
-function selectPartition(partitionId: string) {
-  selectedPartitionId.value = partitionId;
-  openedFolderName.value = '';
-}
-
-function toggleDesktopFolder(folderName: string) {
-  openedFolderName.value = openedFolderName.value === folderName ? '' : folderName;
 }
 
 const bookmarkRoots = computed(() => {
@@ -337,7 +193,7 @@ const currentBookmarkRoot = computed(() =>
 );
 
 watch(
-  [() => selectedBookmarkRootId.value, () => viewTab.value],
+  [() => selectedBookmarkRootId.value, () => previewMode.value],
   () => {
     if (openedBookmarkFolderId.value && !preview.value.bookmarkFolders.some(f => f.id === openedBookmarkFolderId.value)) {
       openedBookmarkFolderId.value = '';
@@ -565,63 +421,33 @@ function updateConnectorLines() {
   const lines: FlowConnectorLine[] = [];
   const activePending = visiblePendingStepIds.value;
 
-  if (viewTab.value === 'desktop') {
-    for (const link of desktopRootLinks.value) {
-      if (!link.pendingRootFolder) continue;
-      const fromEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-link]'))
-        .find(el => el.dataset.peekLink === link.id);
-      const toEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-folder]'))
-        .find(el => el.dataset.peekFolder === link.pendingRootFolder);
-      if (!fromEl || !toEl) continue;
-      const focused = Boolean(activeFocusStepId.value && activeFocusStepId.value === link.stepId)
-        || isLinkFocused(link.id, link.url)
-        || isFolderFocused(link.pendingTargetFolder || link.pendingRootFolder);
-      const line = buildConnectorGeometry(`desk:${link.id}->${link.pendingRootFolder}`, fromEl, toEl, wrapRect, focused);
-      if (line) lines.push(line);
-    }
-    for (const step of previewSteps.value) {
-      if (step.type !== 'merge_folders' || !activePending.has(step.id)) continue;
-      let p = step.params;
-      try { p = resolveOrganizerParams(step, previewSteps.value); } catch { continue; }
-      if (p.scope !== 'desktop' || !p.sourceFolder || !p.targetFolder) continue;
-      const fromEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-folder]'))
-        .find(el => el.dataset.peekFolder === p.sourceFolder);
-      const toEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-folder]'))
-        .find(el => el.dataset.peekFolder === findRootDesktopFolderName(p.targetFolder!));
-      if (!fromEl || !toEl || fromEl === toEl) continue;
-      const focused = activeFocusStepId.value === step.id;
-      const line = buildConnectorGeometry(`desk-merge:${p.sourceFolder}->${p.targetFolder}`, fromEl, toEl, wrapRect, focused);
-      if (line) lines.push(line);
-    }
-  } else {
-    for (const bm of bookmarkRootLinks.value) {
-      if (!bm.pendingRootFolderId) continue;
-      const fromEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-item]'))
-        .find(el => el.dataset.peekBmItem === bm.id);
-      const toEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
-        .find(el => el.dataset.peekBmId === bm.pendingRootFolderId);
-      if (!fromEl || !toEl) continue;
-      const focused = Boolean(activeFocusStepId.value && activeFocusStepId.value === bm.stepId)
-        || hoveredResolvedParams.value?.bookmarkId === bm.id;
-      const line = buildConnectorGeometry(`bm:${bm.id}->${bm.pendingRootFolderId}`, fromEl, toEl, wrapRect, focused);
-      if (line) lines.push(line);
-    }
-    const rootId = currentBookmarkRoot.value?.id;
-    for (const step of previewSteps.value) {
-      if (step.type !== 'merge_folders' || !activePending.has(step.id) || !rootId) continue;
-      let p = step.params;
-      try { p = resolveOrganizerParams(step, previewSteps.value); } catch { continue; }
-      if (p.scope !== 'bookmarks' || !p.sourceFolder || !p.targetFolder) continue;
-      const targetRootChild = findBookmarkRootChildId(p.targetFolder, rootId) || p.targetFolder;
-      const fromEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
-        .find(el => el.dataset.peekBmId === p.sourceFolder);
-      const toEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
-        .find(el => el.dataset.peekBmId === targetRootChild);
-      if (!fromEl || !toEl || fromEl === toEl) continue;
-      const focused = activeFocusStepId.value === step.id;
-      const line = buildConnectorGeometry(`bm-merge:${p.sourceFolder}->${p.targetFolder}`, fromEl, toEl, wrapRect, focused);
-      if (line) lines.push(line);
-    }
+  for (const bm of bookmarkRootLinks.value) {
+    if (!bm.pendingRootFolderId) continue;
+    const fromEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-item]'))
+      .find(el => el.dataset.peekBmItem === bm.id);
+    const toEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
+      .find(el => el.dataset.peekBmId === bm.pendingRootFolderId);
+    if (!fromEl || !toEl) continue;
+    const focused = Boolean(activeFocusStepId.value && activeFocusStepId.value === bm.stepId)
+      || hoveredResolvedParams.value?.bookmarkId === bm.id;
+    const line = buildConnectorGeometry(`bm:${bm.id}->${bm.pendingRootFolderId}`, fromEl, toEl, wrapRect, focused);
+    if (line) lines.push(line);
+  }
+  const rootId = currentBookmarkRoot.value?.id;
+  for (const step of previewSteps.value) {
+    if (step.type !== 'merge_folders' || !activePending.has(step.id) || !rootId) continue;
+    let p = step.params;
+    try { p = resolveOrganizerParams(step, previewSteps.value); } catch { continue; }
+    if (!p.sourceFolder || !p.targetFolder) continue;
+    const targetRootChild = findBookmarkRootChildId(p.targetFolder, rootId) || p.targetFolder;
+    const fromEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
+      .find(el => el.dataset.peekBmId === p.sourceFolder);
+    const toEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
+      .find(el => el.dataset.peekBmId === targetRootChild);
+    if (!fromEl || !toEl || fromEl === toEl) continue;
+    const focused = activeFocusStepId.value === step.id;
+    const line = buildConnectorGeometry(`bm-merge:${p.sourceFolder}->${p.targetFolder}`, fromEl, toEl, wrapRect, focused);
+    if (line) lines.push(line);
   }
   connectorLines.value = lines;
 }
@@ -650,14 +476,6 @@ const cursorTooltip = computed(() => {
 
 function actionTypeLabel(step: OrganizerPlanStep): string {
   switch (step.type) {
-    case 'create_partition':
-      return '新建分区';
-    case 'create_launcher_folder':
-      return step.params.folderSize === 'large' ? '大文件夹' : '小文件夹';
-    case 'move_quick_link':
-      return '网站归类';
-    case 'promote_bookmark_to_launcher':
-      return '书签上桌面';
     case 'create_bookmark_folder':
       return '书签目录';
     case 'move_bookmark':
@@ -673,8 +491,6 @@ function actionTypeLabel(step: OrganizerPlanStep): string {
 }
 
 const pendingAnnotations = computed(() => {
-  const desktop = new Map<string, { text: string; kind: 'rename' | 'remove' | 'merge' }>();
-  const desktopLinks = new Map<string, string>();
   const bookmarkFolders = new Map<string, { text: string; kind: 'rename' | 'remove' | 'merge' }>();
   const bookmarkLinks = new Map<string, string>();
   const activePending = visiblePendingStepIds.value;
@@ -683,36 +499,22 @@ const pendingAnnotations = computed(() => {
     if (!activePending.has(step.id)) continue;
     let p = step.params;
     try { p = resolveOrganizerParams(step, previewSteps.value); } catch { continue; }
-    if (step.type === 'rename_folder') {
+    if (step.type === 'rename_folder' && p.sourceFolder) {
       const targetName = p.newName || '';
-      if (!targetName) continue;
-      if (p.scope === 'desktop' && p.sourceFolder) {
-        const key = previewMode.value === 'actual' ? p.sourceFolder : targetName;
-        desktop.set(key, { text: `${p.sourceFolder} → ${targetName}`, kind: 'rename' });
-      } else if (p.scope === 'bookmarks' && p.sourceFolder) {
-        bookmarkFolders.set(p.sourceFolder, { text: `→ ${targetName}`, kind: 'rename' });
-      }
+      if (targetName) bookmarkFolders.set(p.sourceFolder, { text: `→ ${targetName}`, kind: 'rename' });
     } else if (step.type === 'remove_folder' && p.sourceFolder) {
-      if (p.scope === 'desktop') desktop.set(p.sourceFolder, { text: '× 待移除', kind: 'remove' });
-      else if (p.scope === 'bookmarks') bookmarkFolders.set(p.sourceFolder, { text: '× 待移除', kind: 'remove' });
+      bookmarkFolders.set(p.sourceFolder, { text: '× 待移除', kind: 'remove' });
     } else if (step.type === 'merge_folders' && p.sourceFolder) {
-      if (p.scope === 'desktop') {
-        desktop.set(p.sourceFolder, { text: `→ 并入「${p.targetFolder || ''}」`, kind: 'merge' });
-      } else if (p.scope === 'bookmarks') {
-        const target = preview.value.bookmarkFolders.find(f => f.id === p.targetFolder || f.title === p.targetFolder);
-        bookmarkFolders.set(p.sourceFolder, { text: `→ 并入「${target?.title || p.targetBookmarkPath || ''}」`, kind: 'merge' });
-      }
-    } else if (step.type === 'rename_link' && p.newName) {
-      if (p.scope === 'desktop' && p.linkId) desktopLinks.set(p.linkId, `✎ ${p.newName}`);
-      else if (p.scope === 'bookmarks' && p.bookmarkId) bookmarkLinks.set(p.bookmarkId, `✎ ${p.newName}`);
-    } else if (step.type === 'move_quick_link' && p.linkId && p.targetFolder) {
-      desktopLinks.set(p.linkId, `→ ${p.targetFolder}`);
+      const target = preview.value.bookmarkFolders.find(f => f.id === p.targetFolder || f.title === p.targetFolder);
+      bookmarkFolders.set(p.sourceFolder, { text: `→ 并入「${target?.title || p.targetBookmarkPath || ''}」`, kind: 'merge' });
+    } else if (step.type === 'rename_link' && p.newName && p.bookmarkId) {
+      bookmarkLinks.set(p.bookmarkId, `✎ ${p.newName}`);
     } else if (step.type === 'move_bookmark' && p.bookmarkId && p.targetFolder) {
       const tf = preview.value.bookmarkFolders.find(f => f.id === p.targetFolder || f.title === p.targetFolder);
       if (tf) bookmarkLinks.set(p.bookmarkId, `→ ${tf.title}`);
     }
   }
-  return { desktop, desktopLinks, bookmarkFolders, bookmarkLinks };
+  return { bookmarkFolders, bookmarkLinks };
 });
 
 const hoveredResolvedParams = computed<Record<string, string> | null>(() => {
@@ -723,28 +525,6 @@ const hoveredResolvedParams = computed<Record<string, string> | null>(() => {
     return hoveredStep.value.params;
   }
 });
-
-function isFolderFocused(folderName: string): boolean {
-  const p = hoveredResolvedParams.value;
-  if (!p) return false;
-  return (
-    p.folderName === folderName
-    || p.targetFolder === folderName
-    || p.parentFolderName === folderName
-    || p.sourceFolder === folderName
-    || p.newName === folderName
-  );
-}
-
-function isLinkFocused(linkId: string, linkUrl?: string): boolean {
-  const p = hoveredResolvedParams.value;
-  if (!p) return false;
-  return (
-    (Boolean(p.linkId) && p.linkId === linkId)
-    || (Boolean(p.bookmarkUrl) && p.bookmarkUrl === linkUrl)
-    || (hoveredStep.value?.type === 'promote_bookmark_to_launcher' && linkId === `preview:${hoveredStep.value.id}`)
-  );
-}
 
 function isBookmarkFolderFocused(folderId: string, folderTitle: string): boolean {
   const p = hoveredResolvedParams.value;
@@ -773,82 +553,35 @@ function resolveStageTargetElement(): HTMLElement | null {
     const step = hoveredStep.value;
     const params = hoveredResolvedParams.value || step.params;
 
-    if (step.type === 'create_bookmark_folder' || step.type === 'move_bookmark' || params.scope === 'bookmarks') {
-      if (step.type === 'rename_link' && params.bookmarkId) {
-        const bmItemMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-item]'))
-          .find(el => el.dataset.peekBmItem === params.bookmarkId);
-        if (bmItemMatch) return bmItemMatch;
-      }
-      if (step.type === 'move_bookmark' && params.bookmarkId) {
-        const bmItemMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-item]'))
-          .find(el => el.dataset.peekBmItem === params.bookmarkId);
-        if (bmItemMatch) return bmItemMatch;
-      }
-      const folderRef = step.type === 'create_bookmark_folder'
-        ? (`new:${step.id}`)
-        : (params.sourceFolder || params.targetFolder || params.folderName);
-      if (folderRef) {
-        const bmMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
-          .find(el => el.dataset.peekBmId === folderRef || el.dataset.peekBmFolder === folderRef);
-        if (bmMatch) return bmMatch;
-      }
-      if (params.folderName) {
-        const bmByTitle = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-folder]'))
-          .find(el => el.dataset.peekBmFolder === params.folderName);
-        if (bmByTitle) return bmByTitle;
-      }
-      if (params.parentBookmarkId) {
-        const parentMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
-          .find(el => el.dataset.peekBmId === params.parentBookmarkId);
-        if (parentMatch) return parentMatch;
-      }
-      return stage.querySelector<HTMLElement>('[data-peek-target="org-bookmarks"]');
+    if (step.type === 'rename_link' && params.bookmarkId) {
+      const bmItemMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-item]'))
+        .find(el => el.dataset.peekBmItem === params.bookmarkId);
+      if (bmItemMatch) return bmItemMatch;
     }
-
-    if (step.type === 'create_partition') {
-      const pName = params.partitionName;
-      if (pName) {
-        const partMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-part]'))
-          .find(el => el.dataset.peekPart === pName || el.dataset.peekPartLabel === pName);
-        if (partMatch) return partMatch;
-      }
-      return stage.querySelector<HTMLElement>('[data-peek-target="org-partitions"]');
+    if (step.type === 'move_bookmark' && params.bookmarkId) {
+      const bmItemMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-item]'))
+        .find(el => el.dataset.peekBmItem === params.bookmarkId);
+      if (bmItemMatch) return bmItemMatch;
     }
-
-    if (step.type === 'rename_link' || step.type === 'promote_bookmark_to_launcher') {
-      const linkRef = params.linkId || (step.type === 'promote_bookmark_to_launcher' ? `preview:${step.id}` : '') || params.bookmarkUrl;
-      if (linkRef) {
-        const linkEl = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-link]'))
-          .find(el => el.dataset.peekLink === linkRef);
-        if (linkEl) return linkEl;
-      }
+    const folderRef = step.type === 'create_bookmark_folder'
+      ? (`new:${step.id}`)
+      : (params.sourceFolder || params.targetFolder || params.folderName);
+    if (folderRef) {
+      const bmMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
+        .find(el => el.dataset.peekBmId === folderRef || el.dataset.peekBmFolder === folderRef);
+      if (bmMatch) return bmMatch;
     }
-
-    const folderCandidates = step.type === 'rename_folder'
-      ? [previewMode.value === 'actual' ? params.sourceFolder : params.newName, params.sourceFolder, params.newName]
-      : [params.sourceFolder, params.targetFolder, params.folderName];
-    for (const folderName of folderCandidates) {
-      if (!folderName) continue;
-      const folderEl = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-folder]'))
-        .find(el => el.dataset.peekFolder === folderName);
-      if (folderEl) return folderEl;
-      const parentName = params.parentFolderName
-        || currentPartition.value?.folders.find(f => f.name === folderName)?.parent;
-      if (parentName) {
-        const parentEl = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-folder]'))
-          .find(el => el.dataset.peekFolder === parentName);
-        if (parentEl) return parentEl;
-      }
+    if (params.folderName) {
+      const bmByTitle = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-folder]'))
+        .find(el => el.dataset.peekBmFolder === params.folderName);
+      if (bmByTitle) return bmByTitle;
     }
-
-    const linkRef = params.linkId || params.bookmarkUrl;
-    if (linkRef) {
-      const linkEl = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-link]'))
-        .find(el => el.dataset.peekLink === linkRef);
-      if (linkEl) return linkEl;
+    if (params.parentBookmarkId) {
+      const parentMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
+        .find(el => el.dataset.peekBmId === params.parentBookmarkId);
+      if (parentMatch) return parentMatch;
     }
-
-    return stage.querySelector<HTMLElement>('[data-peek-target="org-folders"]');
+    return stage.querySelector<HTMLElement>('[data-peek-target="org-bookmarks"]');
   }
 
   const targetKey = liveSnapshot.value?.cursorTarget;
@@ -897,11 +630,8 @@ async function updateCursorPosition() {
 
 watch(
   [
-    currentPartition,
     currentBookmarkRoot,
-    openedFolderName,
     openedBookmarkFolderId,
-    viewTab,
     previewMode,
     activeFocusStepId,
     previewSteps,
@@ -922,76 +652,31 @@ function focusStepPreview(step: OrganizerPlanStep) {
     params = resolveOrganizerParams(step, previewSteps.value);
   } catch { /* Blocked dependencies remain visible in the checklist. */ }
 
-  if (step.type === 'create_bookmark_folder' || step.type === 'move_bookmark' || params.scope === 'bookmarks') {
-    viewTab.value = 'bookmarks';
-    const bm = activeWorkspaceSnapshot.value?.bookmarks.find(b => b.id === params.bookmarkId);
-    const folderRef = params.sourceFolder || params.targetFolder || params.folderName || params.parentBookmarkId || bm?.parentId;
-    const rootId = folderRef ? findOwningBookmarkRootId(folderRef) : (bm?.parentId ? findOwningBookmarkRootId(bm.parentId) : '');
-    if (rootId && selectedBookmarkRootId.value !== rootId) {
-      selectBookmarkRoot(rootId);
-    }
+  const bm = activeWorkspaceSnapshot.value?.bookmarks.find(b => b.id === params.bookmarkId);
+  const folderRef = params.sourceFolder || params.targetFolder || params.folderName || params.parentBookmarkId || bm?.parentId;
+  const rootId = folderRef ? findOwningBookmarkRootId(folderRef) : (bm?.parentId ? findOwningBookmarkRootId(bm.parentId) : '');
+  if (rootId && selectedBookmarkRootId.value !== rootId) {
+    selectBookmarkRoot(rootId);
+  }
 
-    const previewFolders = preview.value.bookmarkFolders;
-    if (step.type === 'rename_link' && bm?.parentId && bm.parentId !== rootId && bm.parentId !== '0') {
-      openedBookmarkFolderId.value = bm.parentId;
-    } else if (step.type === 'move_bookmark' && params.targetFolder) {
-      const targetFolder = previewFolders.find(f => f.id === params.targetFolder || f.title === params.targetFolder);
-      const bmParentIsRoot = !bm || !bm.parentId || bm.parentId === rootId || bm.parentId === '0';
-      if (!bmParentIsRoot || (targetFolder && targetFolder.parentId !== rootId)) {
-        openedBookmarkFolderId.value = targetFolder?.id || '';
-      } else {
-        openedBookmarkFolderId.value = '';
-      }
-    } else if (step.type === 'create_bookmark_folder' && params.parentBookmarkId && params.parentBookmarkId !== rootId && params.parentBookmarkId !== '0') {
-      openedBookmarkFolderId.value = params.parentBookmarkId;
-    } else if (params.sourceFolder) {
-      const src = previewFolders.find(f => f.id === params.sourceFolder);
-      openedBookmarkFolderId.value = src && src.parentId && src.parentId !== rootId && src.parentId !== '0' ? src.parentId : '';
+  const previewFolders = preview.value.bookmarkFolders;
+  if (step.type === 'rename_link' && bm?.parentId && bm.parentId !== rootId && bm.parentId !== '0') {
+    openedBookmarkFolderId.value = bm.parentId;
+  } else if (step.type === 'move_bookmark' && params.targetFolder) {
+    const targetFolder = previewFolders.find(f => f.id === params.targetFolder || f.title === params.targetFolder);
+    const bmParentIsRoot = !bm || !bm.parentId || bm.parentId === rootId || bm.parentId === '0';
+    if (!bmParentIsRoot || (targetFolder && targetFolder.parentId !== rootId)) {
+      openedBookmarkFolderId.value = targetFolder?.id || '';
     } else {
       openedBookmarkFolderId.value = '';
     }
-    return;
-  }
-
-  viewTab.value = 'desktop';
-  const targetFolderLookup = step.type === 'rename_folder'
-    ? (params.newName || params.sourceFolder)
-    : (params.targetFolder || params.sourceFolder || params.folderName);
-  const targetPart = params.partitionName
-    || params.targetPartition
-    || activeWorkspaceSnapshot.value?.folders.find(f => f.name === (params.sourceFolder || params.targetFolder))?.page
-    || activeWorkspaceSnapshot.value?.links.find(l => l.id === params.linkId)?.page;
-  if (targetPart) {
-    const matched = preview.value.partitions.find(
-      p => p.id === targetPart || p.label.toLowerCase() === targetPart.toLowerCase()
-    );
-    if (matched && selectedPartitionId.value !== matched.id) selectPartition(matched.id);
-  }
-
-  const folders = currentPartition.value?.folders || [];
-  if (step.type === 'create_launcher_folder' && params.parentFolderName) {
-    openedFolderName.value = params.parentFolderName;
-  } else if (step.type === 'rename_link' && params.linkId) {
-    const linkFolder = folders.find(f => f.links.some(l => l.id === params.linkId));
-    openedFolderName.value = linkFolder?.name || '';
-  } else if (step.type === 'promote_bookmark_to_launcher' && params.targetFolder && params.targetFolder !== '常用网站') {
-    openedFolderName.value = folders.some(f => f.name === params.targetFolder) ? params.targetFolder : '';
-  } else if (step.type === 'move_quick_link' && params.linkId) {
-    const actualLink = activeWorkspaceSnapshot.value?.links.find(l => l.id === params.linkId);
-    const actualParent = actualLink && actualLink.group && actualLink.group !== '常用网站' ? actualLink.group : '';
-    const movedInto = folders.find(f => f.name === params.targetFolder);
-    if (actualParent && actualParent !== params.targetFolder) {
-      openedFolderName.value = movedInto?.name || '';
-    } else if (movedInto?.parent) {
-      openedFolderName.value = movedInto.parent;
-    } else {
-      openedFolderName.value = '';
-    }
-  } else if (targetFolderLookup) {
-    const child = folders.find(f => f.name === targetFolderLookup);
-    openedFolderName.value = child?.parent || '';
+  } else if (step.type === 'create_bookmark_folder' && params.parentBookmarkId && params.parentBookmarkId !== rootId && params.parentBookmarkId !== '0') {
+    openedBookmarkFolderId.value = params.parentBookmarkId;
+  } else if (params.sourceFolder) {
+    const src = previewFolders.find(f => f.id === params.sourceFolder);
+    openedBookmarkFolderId.value = src && src.parentId && src.parentId !== rootId && src.parentId !== '0' ? src.parentId : '';
   } else {
-    openedFolderName.value = '';
+    openedBookmarkFolderId.value = '';
   }
 }
 
@@ -1002,8 +687,7 @@ function startEditStep(step: OrganizerPlanStep) {
     return;
   }
   editingStepId.value = step.id;
-  editFolderName.value = step.params.folderName || step.params.partitionName || '';
-  editFolderSize.value = step.params.folderSize === 'large' ? 'large' : 'small';
+  editFolderName.value = step.params.folderName || '';
 }
 
 async function applyStep(step: OrganizerPlanStep) {
@@ -1013,14 +697,8 @@ async function applyStep(step: OrganizerPlanStep) {
   stepNotice.value = '';
   try {
     const patch =
-      editingStepId.value === step.id
-        ? {
-            ...(step.type === 'create_partition' ? { partitionName: editFolderName.value } : {}),
-            ...(step.type === 'create_launcher_folder' || step.type === 'create_bookmark_folder'
-              ? { folderName: editFolderName.value }
-              : {}),
-            ...(step.type === 'create_launcher_folder' ? { folderSize: editFolderSize.value } : {}),
-          }
+      editingStepId.value === step.id && step.type === 'create_bookmark_folder'
+        ? { folderName: editFolderName.value }
         : undefined;
 
     const res = await callEmployeeBackend<{ note?: string; run: EmployeeRunRecord }>(
@@ -1228,20 +906,9 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 role="tab"
-                data-peek-target="org-partitions"
-                :aria-selected="viewTab === 'desktop'"
-                :class="{ active: viewTab === 'desktop' }"
-                @click="viewTab = 'desktop'"
-              >
-                🖥️ 新标签页桌面
-              </button>
-              <button
-                type="button"
-                role="tab"
                 data-peek-target="org-bookmarks"
-                :aria-selected="viewTab === 'bookmarks'"
-                :class="{ active: viewTab === 'bookmarks' }"
-                @click="viewTab = 'bookmarks'"
+                aria-selected="true"
+                class="active"
               >
                 🔖 浏览器书签树
               </button>
@@ -1293,7 +960,7 @@ onBeforeUnmount(() => {
             <div v-if="!activeWorkspaceSnapshot" class="org-stage-empty">
               <div class="empty-icon">🧭</div>
               <h4>准备就绪 · 点击右上角开始盘点</h4>
-              <p>专员会只读读取你的桌面分区、大/小文件夹、常用网站与浏览器书签树，并在右侧生成类似 Todoist 的待审批列表。</p>
+              <p>专员会只读读取你的浏览器书签树，并在右侧生成类似 Todoist 的待审批列表。</p>
               <button
                 type="button"
                 class="org-btn primary"
@@ -1304,189 +971,7 @@ onBeforeUnmount(() => {
               </button>
             </div>
 
-            <!-- 桌面视图：分区胶囊 + 文件夹/网站桌面图标网格 + 虚线归入动画 + 底部展开文件夹卡片 -->
-            <div v-else-if="viewTab === 'desktop'" class="org-desktop-preview" data-peek-target="org-folders">
-              <div class="part-tabs">
-                <button
-                  v-for="part in preview.partitions"
-                  :key="part.id"
-                  type="button"
-                  class="part-tab"
-                  :data-peek-part="part.id"
-                  :data-peek-part-label="part.label"
-                  :class="{ active: currentPartition?.id === part.id, isNew: part.badge === 'new', isApplied: part.badge === 'applied' }"
-                  @click="selectPartition(part.id)"
-                >
-                  <span>{{ part.label }}</span>
-                  <em v-if="part.badge === 'new'">+待建</em>
-                  <em v-else-if="part.badge === 'applied'">✓已生效</em>
-                </button>
-              </div>
-
-              <div v-if="currentPartition" class="part-canvas" data-peek-target="org-links">
-                <div ref="gridWrapRef" class="grid-stage-wrap">
-                  <div
-                    v-if="rootFolders.length || desktopRootLinks.length"
-                    class="launcher-items launcher-site-items org-preview-grid"
-                  >
-                    <div
-                      v-for="folder in rootFolders"
-                      :key="folder.name"
-                      class="launcher-folder"
-                      :class="[
-                        `size-${folder.size}`,
-                        folder.badge ? `peek-${folder.badge}` : '',
-                        isFolderFocused(folder.name) ? 'peek-focus' : '',
-                        openedFolderName === folder.name ? 'is-open' : '',
-                      ]"
-                      :data-peek-folder="folder.name"
-                      :title="`${folder.name}（${folder.size === 'large' ? '大文件夹' : '小文件夹'}，点击在下方展开）`"
-                      role="button"
-                      tabindex="0"
-                      @click="toggleDesktopFolder(folder.name)"
-                      @keydown.enter.prevent="toggleDesktopFolder(folder.name)"
-                    >
-                      <LauncherTileContent :folder="buildFolderTileData(folder)" :size="folder.size">
-                        <span v-if="pendingAnnotations.desktop.get(folder.name)" class="peek-corner-badge" :class="pendingAnnotations.desktop.get(folder.name)!.kind">
-                          {{ pendingAnnotations.desktop.get(folder.name)!.text }}
-                        </span>
-                        <span v-else-if="folder.badge" class="peek-corner-badge" :class="folder.badge">
-                          {{ folder.badge === 'applied' ? '✓已建' : '+待建' }}
-                        </span>
-                      </LauncherTileContent>
-                    </div>
-
-                    <a
-                      v-for="link in desktopRootLinks"
-                      :href="cleanHttpUrl(link.url) || undefined" target="_blank" rel="noreferrer"
-                      :key="link.id"
-                      class="launcher-link"
-                      :class="[
-                        link.pendingTargetFolder ? 'peek-moving-out' : link.badge ? `peek-${link.badge}` : '',
-                        isLinkFocused(link.id, link.url) ? 'peek-focus' : '',
-                      ]"
-                      :data-peek-link="link.id"
-                      :title="link.pendingTargetFolder ? `${link.title} → 待移入「${link.pendingTargetFolder}」\n${link.url}` : `${link.title}\n${link.url}`"
-                    >
-                      <LauncherTileContent :link="link">
-                        <span v-if="pendingAnnotations.desktopLinks.get(link.id)" class="peek-corner-badge moved">
-                          {{ pendingAnnotations.desktopLinks.get(link.id) }}
-                        </span>
-                        <span v-else-if="link.pendingTargetFolder" class="peek-corner-badge moved">
-                          → {{ link.pendingTargetFolder }}
-                        </span>
-                        <span v-else-if="link.badge" class="peek-corner-badge" :class="link.badge">
-                          {{ linkBadgeText(link.badge) }}
-                        </span>
-                      </LauncherTileContent>
-                    </a>
-                  </div>
-
-                  <p v-else class="mini-empty">
-                    该分区目前为空，可审批新建文件夹或移入网站。
-                  </p>
-
-                  <!-- 网站 -> 目标文件夹 动态虚线流向层 -->
-                  <svg v-if="connectorLines.length" class="org-flow-svg" aria-hidden="true">
-                    <defs>
-                      <marker id="org-flow-arrow" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0284c7" />
-                      </marker>
-                      <marker id="org-flow-arrow-focus" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-                        <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0ea5e9" />
-                      </marker>
-                    </defs>
-                    <g v-for="line in connectorLines" :key="line.id" :class="{ focused: line.focused }">
-                      <path :d="line.path" class="org-flow-halo" />
-                      <path
-                        :d="line.path"
-                        class="org-flow-path"
-                        :marker-end="line.focused ? 'url(#org-flow-arrow-focus)' : 'url(#org-flow-arrow)'"
-                      />
-                      <circle :cx="line.sx" :cy="line.sy" r="2.8" class="org-flow-dot" />
-                    </g>
-                  </svg>
-                </div>
-
-                <!-- 底部展开文件夹白卡（不替换上方主网格） -->
-                <section v-if="openedFolder" class="org-folder-drawer" aria-label="文件夹展开预览">
-                  <header class="org-folder-drawer-head">
-                    <div class="org-folder-drawer-title">
-                      <button
-                        v-if="openedFolder.parent"
-                        type="button"
-                        class="org-folder-icon-btn back"
-                        :title="`返回上一级：${openedFolder.parent}`"
-                        @click="openedFolderName = openedFolder.parent"
-                      >
-                        ‹
-                      </button>
-                      <h3>{{ openedFolder.name }}</h3>
-                      <span v-if="openedFolder.badge === 'new'" class="drawer-state-pill new">+待建</span>
-                      <span v-else-if="openedFolder.badge === 'applied'" class="drawer-state-pill applied">✓已建</span>
-                    </div>
-                    <div class="org-folder-drawer-actions">
-                      <span class="org-folder-icon-btn plus" aria-hidden="true">+</span>
-                      <button
-                        type="button"
-                        class="org-folder-icon-btn close"
-                        title="关闭文件夹"
-                        aria-label="关闭文件夹"
-                        @click="openedFolderName = ''"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  </header>
-                  <div class="org-folder-drawer-body">
-                    <div
-                      v-if="openedChildFolders.length || openedFolder.links.length"
-                      class="launcher-items launcher-site-items org-preview-grid"
-                    >
-                      <div
-                        v-for="child in openedChildFolders"
-                        :key="child.name"
-                        class="launcher-folder"
-                        :class="[`size-${child.size}`, child.badge ? `peek-${child.badge}` : '', isFolderFocused(child.name) ? 'peek-focus' : '']"
-                        :data-peek-folder="child.name"
-                        role="button"
-                        tabindex="0"
-                        @click="openedFolderName = child.name"
-                        @keydown.enter.prevent="openedFolderName = child.name"
-                      >
-                        <LauncherTileContent :folder="buildFolderTileData(child)" :size="child.size">
-                          <span v-if="child.badge" class="peek-corner-badge" :class="child.badge">
-                            {{ child.badge === 'applied' ? '✓已建' : '+待建' }}
-                          </span>
-                        </LauncherTileContent>
-                      </div>
-
-                      <a
-                        v-for="link in openedFolder.links"
-                        :href="cleanHttpUrl(link.url) || undefined" target="_blank" rel="noreferrer"
-                        :key="link.id"
-                        class="launcher-link"
-                        :class="[link.badge ? `peek-${link.badge}` : '', isLinkFocused(link.id, link.url) ? 'peek-focus' : '']"
-                        :data-peek-link="link.id"
-                        :title="`${link.title}\n${link.url}`"
-                      >
-                        <LauncherTileContent :link="link">
-                          <span v-if="pendingAnnotations.desktopLinks.get(link.id)" class="peek-corner-badge moved">
-                            {{ pendingAnnotations.desktopLinks.get(link.id) }}
-                          </span>
-                          <span v-else-if="link.badge" class="peek-corner-badge" :class="link.badge">
-                            {{ linkBadgeText(link.badge) }}
-                          </span>
-                        </LauncherTileContent>
-                      </a>
-                    </div>
-                    <p v-else class="mini-empty">暂无网站，审批移入后将在此处显示</p>
-                  </div>
-                </section>
-              </div>
-            </div>
-
-            <!-- 书签视图：与常用网站完全一致的分区胶囊 + 桌面式文件夹/书签图标网格 + 虚线归入动画 + 底部展开文件夹卡片 -->
+            <!-- 书签视图：与书签看板一致的分区胶囊 + 文件夹/书签图标网格 + 虚线归入动画 + 底部展开文件夹卡片 -->
             <div v-else class="org-desktop-preview org-bookmarks-preview" data-peek-target="org-folders">
               <div class="part-tabs">
                 <button
@@ -1757,11 +1242,7 @@ onBeforeUnmount(() => {
                 <p v-if="step.errorMessage && !stepError.includes(step.errorMessage)" class="todo-err">{{ step.errorMessage }}</p>
 
                 <div v-if="editingStepId === step.id" class="todo-edit-row">
-                  <input v-model.trim="editFolderName" type="text" :maxlength="step.type === 'create_partition' ? 12 : 20" placeholder="修改名称" />
-                  <select v-if="step.type === 'create_launcher_folder'" v-model="editFolderSize">
-                    <option value="large">大文件夹</option>
-                    <option value="small">小文件夹</option>
-                  </select>
+                  <input v-model.trim="editFolderName" type="text" maxlength="40" placeholder="修改名称" />
                 </div>
 
                 <div class="todo-ops">
@@ -1784,13 +1265,13 @@ onBeforeUnmount(() => {
                       {{ busyStepId === step.id ? '写入中…' : '点击生效' }}
                     </button>
                     <button
-                      v-if="step.status !== 'skipped' && (step.type === 'create_partition' || step.type === 'create_launcher_folder' || step.type === 'create_bookmark_folder')"
+                      v-if="step.status !== 'skipped' && step.type === 'create_bookmark_folder'"
                       type="button"
                       class="op-btn"
                       :disabled="Boolean(busyStepId) || applyingAll || isLiveGenerating"
                       @click="startEditStep(step)"
                     >
-                      {{ editingStepId === step.id ? '完成编辑' : '改名/尺寸' }}
+                      {{ editingStepId === step.id ? '完成编辑' : '改名' }}
                     </button>
                     <button
                       type="button"

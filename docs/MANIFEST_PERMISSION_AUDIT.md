@@ -1,41 +1,45 @@
 # Manifest 权限审计
 
-> 审计日期：2026-11-03，基于仓库 1.0.9 源码静态核对。本文是当前权限事实源；README 只做用户可读摘要。静态审计不等于浏览器实测、商店审核结论或安全保证。
+> 本文根据现行 [manifest.json](../manifest.json) 与 [scripts/manifest-permission-policy.mjs](../scripts/manifest-permission-policy.mjs) 静态核对当前权限清单；README 只做用户可读摘要。静态审计不等于浏览器实测、商店审核结论或安全保证。
 
 ## 本轮已收口
 
 | 变更 | 原因 |
 | --- | --- |
-| `<all_urls>` 改为 `https://*/*`、`http://*/*` | 现行源码未发现 `file:`、`ftp:` 等非 HTTP(S) 访问需求；减少本地文件等协议的授权面。 |
-| `web_accessible_resources` 的图标资源匹配改为 HTTP(S) | 侧栏只注入普通网页，与上项口径保持一致。 |
-| 删除 13 个遗留域名声明 | Multica（模块已移除）、微信读书、翻译/MyMemory、jsDelivr、favicon.im、Artificial Analysis、ModelGrep、LMSpeed、Hugging Face。源码未发现对这些域名的扩展请求（Artificial Analysis 仅为普通外链）。 |
+| 移除 `identity` API 权限 | Google 日历模块当前未在 Dock 注册且不再默认启用 OAuth；在 [calendar.service.ts](../src/services/calendar.service.ts) 保留纯本地日程与空能力防御，消除敏感身份授权项。 |
+| `host_permissions` 收敛为显式内置服务域名 | 将 `https://*/*`、`http://*/*` 迁入 `optional_host_permissions`，默认仅声明 B 站、网易云、塞壬唱片、GitHub、Todoist、AIHOT、Open-Meteo、主流预设 AI、Jina Reader、坚果云及本地 `localhost`/`127.0.0.1`。 |
+| 自定义域名迁入运行时按需申请 | 用户自定义 AI Base URL、WebDAV 服务器、RSS 订阅源、站点预览/元信息抓取、站点图标提取及“AI 跳转自动展开侧栏”统一通过 [origin-permissions.ts](../src/core/origin-permissions.ts) 在用户手势下按需申请或由后台校验。 |
+| `web_accessible_resources` 的图标资源匹配仅限 HTTP(S) | 侧栏只注入普通网页，拒绝 `<all_urls>`。 |
+| 删除 13 个遗留域名声明 | Multica（模块已移除）、微信读书、翻译/MyMemory、jsDelivr、favicon.im、Artificial Analysis、ModelGrep、LMSpeed、Hugging Face。 |
 
-**重要边界**：仍保留全部 HTTP(S) 主机访问，因此删除单个域名主要是清理声明与审计噪音，并不会让扩展失去对这些站点的访问能力。真正的最小权限需要逐模块迁移到 `optional_host_permissions` 与运行时授权，见下文后续计划。
+**重要边界**：自定义第三方域名不再在安装阶段静态授予全网 HTTP(S) 权限，必须通过 `chrome.permissions.request()` 由用户明确授予；后台服务在发请求前通过 `chrome.permissions.contains()` 检查授权并给出明确提示。
 
 ## API 权限用途
 
 | 权限 | 现行源码证据 | 结论 |
 | --- | --- | --- |
 | `storage` | 设置、缓存、会话授权等大量 `chrome.storage` 调用 | 保留 |
-| `unlimitedStorage` | IndexedDB 表情库、聊天历史、离线缓存 | 保留；空间增长需依赖各模块自身上限 |
-| `topSites` | `src/launcher/runtime.ts` 首次初始化常用网站 | 保留；可评估改为可选权限 |
+| `unlimitedStorage` | IndexedDB 表情库、本地资料库与离线缓存 | 保留；空间增长需依赖各模块自身上限 |
 | `bookmarks` | 书签看板读写、搜索与整理 | 保留 |
 | `favicon` | `_favicon/?pageUrl=` 图标 | 保留 |
-| `alarms` | Todoist 同步、本地提醒、退役闹钟清理 | 保留 |
-| `activeTab` / `tabs` | 标签页管理、侧栏、单页主页复用、导出当前标签 | 保留；`tabs` 可读取所有标签的 URL/标题，属高敏感权限 |
-| `cookies` | B站 `bili_jct` CSRF；YouTube 工作台的后台鉴权和 Cookie 诊断已移除 | 为其他模块保留 |
-| `declarativeNetRequest` | B站 Referer/Origin 动态规则；旧全站规则与 YouTube Cookie 规则清理 | 保留 |
-| `identity` | Google 日历 OAuth | 保留；日历模块当前未注册 Dock，需决定是否保留功能 |
+| `alarms` | Todoist 同步、本地提醒、AI 定时调度 | 保留 |
+| `activeTab` / `tabs` | 标签页管理、覆盖式侧栏按需注入、新标签页路由 | 保留；`tabs` 可读取标签 URL/标题，属高敏感权限 |
+| `cookies` | B站 `bili_jct` CSRF（旧 YouTube 数据由独立清理脚本清除） | 为 B站等模块保留 |
+| `declarativeNetRequest` | B站 Referer/Origin、AI HOT 图片代理及预览 iframe 响应头动态规则 | 保留 |
 | `scripting` | 覆盖式侧栏按需注入；表情包独立页的页面图片收集 | 保留；仅用户动作触发 |
 | `notifications` | 待办提醒与后台通知 | 保留 |
-| `downloads` | 配置导出、媒体/壁纸下载、更新包下载 | 保留 |
+| `downloads` | 配置导出、媒体/壁纸下载、本机 AI 桥接安装脚本导出 | 保留 |
 | `contextMenus` | 后台右键菜单 | 保留 |
-| `clipboardWrite` | 复制链接、字幕、邀请、图片等 | 保留 |
+| `clipboardWrite` | 复制链接、字幕、图片、内容等 | 保留 |
+| `offscreen` | 离线音频播放宿主（`offscreen-audio.html`） | 保留 |
+| `search` | 新标签页通用网页搜索统一调用 `chrome.search.query()`，遵循用户默认搜索引擎 | 保留 |
+| `nativeMessaging`（可选权限） | `optional_permissions`；本机 AI CLI 桥接（`src/services/native-bridge.service.ts`、`native-host/tab-project-native-host.mjs`） | 保留按需授权 |
+| `debugger`（可选权限） | `optional_permissions`；侧栏 AI 助手按需 CDP 网页操控 | 保留按需授权 |
 
 ## 主机访问说明
 
-- 剩余具体域名对应 B站、Todoist、Google API、GitHub、OpenRouter/DeepSeek/Gemini、Open-Meteo、AI HOT、塞壬唱片、Jina 正文提取、iTunes/Bing/百度图标搜索、网易云、坚果云 WebDAV 与本机回环。YouTube 专用主机声明已移除；但仍有 HTTP(S) 通配，具体域名并非实际隔离边界。
-- 必须保留的广域场景：用户在任意普通网页打开覆盖侧栏、用户自定义 AI/OpenAI 兼容节点、自托管聊天室、图片/网页提取等。迁移按需授权前不能简单删除通配，否则会破坏这些功能。
+- 现行 `manifest.json` 的 `host_permissions` 仅显式声明各内置模块所需站点及本机回环调试地址（B 站、网易云、塞壬唱片、GitHub、Todoist、AIHOT、Open-Meteo、内置 AI 预设、Jina Reader、坚果云、Bing/百度图片搜索及 `http://localhost/*`、`http://127.0.0.1/*`）。
+- `optional_host_permissions` 声明 `https://*/*` 与 `http://*/*`：用于用户自定义 AI 节点、自定义 WebDAV 服务器、自定义 RSS 订阅、站点实时预览元信息抓取、站点图标提取以及可选开启“AI 跳转网页时自动展开侧栏”时在运行时按需申请。
 - WebDAV 当前使用扩展内的请求与加密实现；需要用户配置服务器和独立备份口令。
 
 ## 自动检查
@@ -43,14 +47,12 @@
 `tests/manifest-permissions.test.mjs` 使用 `scripts/manifest-permission-policy.mjs`：
 
 - API 权限只能是已审计清单中的项目；新增需同步更新策略与本文。
-- 拒绝重复项、`<all_urls>` 与非 HTTP(S) 主机模式、Multica/微信读书遗留域名。
+- 拒绝重复项、`<all_urls>` 与非 HTTP(S) 主机模式、在 `host_permissions` 中声明 `https://*/*` / `http://*/*` 全网通配、以及 Multica/微信读书遗留域名。
 - 拒绝重新声明原生 `side_panel`、自动 `content_scripts`、`externally_connectable` 及范围不受限的可访问资源。
 - 每个 API 权限保留粗粒度源码证据检查；该检查只能发现明显陈旧项，不能证明权限必要或最小。
 
-## 后续计划（未完成）
+## 后续计划
 
-1. 将用户自定义 AI 节点、聊天室服务器、网页提取等改为运行时请求精确 origin 的 `optional_host_permissions`，拒绝后给出明确提示。
-2. 侧栏改为仅依赖 `activeTab` 用户手势注入的可行性验证，再评估移除 HTTP(S) 通配。
-3. 持续检查已移除模块的权限及旧动态规则。
-4. 评估 `identity`、`tabs` 是否可改为可选权限。
-5. 权限变化会影响已安装用户的授权提示，变更需随新版本发布并在商店说明中同步。
+1. 持续收敛内置 `host_permissions` 与旧动态规则（如长期未使用的预设 AI 域名可逐步转入可选按需申请）。
+2. 评估 `tabs` 在标签页管理器之外的调用范围，进一步缩小读取面。
+3. 权限变化会影响已安装用户的授权提示，变更需随新版本发布并在商店说明中同步。

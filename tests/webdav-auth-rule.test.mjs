@@ -51,6 +51,10 @@ test('WebDAV strips only the extension request authentication challenge before f
     assert.equal(calls.length, before);
     rejectUpdate = false;
     await webDavFetch(target + '?retry', {});
+    globalThis.chrome.permissions = { contains: async () => false };
+    const beforeDenied = calls.length;
+    await assert.rejects(webDavFetch('https://custom.dav.test:8443/dav/', {}), /访问授权/);
+    assert.equal(calls.length, beforeDenied);
     delete globalThis.chrome;
     await assert.rejects(webDavFetch(target, {}), /未发送请求/);
     await assert.rejects(webDavFetch('https://user:password@example.test/', {}), /地址无效/);

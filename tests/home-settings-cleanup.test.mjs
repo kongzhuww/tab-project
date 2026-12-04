@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('standalone backpack is removed while the Agent library stays available', async () => {
-  const [builtins, market, agent, frame] = await Promise.all(['src/modules/builtins.ts', 'src/modules/market-store.ts', 'src/multica/MulticaDialog.vue', 'src/backpack/BackpackFrame.vue'].map(read));
+  const [builtins, market, agent, frame] = await Promise.all(['src/modules/builtins.ts', 'src/modules/market-store.ts', 'src/ai-workspace/AiWorkspaceDialog.vue', 'src/backpack/BackpackFrame.vue'].map(read));
   assert.doesNotMatch(builtins, /backpackDockModule/);
   assert.doesNotMatch(market, /id:\s*["']backpack["']/);
   assert.match(agent, /BackpackLibrary/);

@@ -1,29 +1,49 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import BookmarkTiles from './BookmarkTiles.vue';
 import LauncherTileContent from '../launchers/LauncherTileContent.vue';
 import { useLauncherPointerDrag, type LauncherTileHit } from '../launchers/useLauncherPointerDrag';
-import { moveBoardNode, projectBookmarkBoard, readBookmarkBoard, subscribeBookmarkBoard,
-  type BookmarkBoardFolder, type BookmarkBoardItem, type BookmarkBoardProjection } from './board-data';
+import { moveBoardNode, projectBookmarkBoard, readBookmarkBoardWithProgress, subscribeBookmarkBoard,
+  type BookmarkBoardFolder, type BookmarkBoardItem, type BookmarkBoardProjection, type BookmarkLoadProgress } from './board-data';
 import { cleanBookmarkTitle, cleanBookmarkUrl, saveBookmarkText, saveBookmarkIcon, deleteBookmarkItem, createBookmarkFolder } from './board-actions';
+import { BOOKMARK_FOLDER_SIZE_PREFIX, resolveBookmarkFolderSizes, writeBookmarkFolderSize, type BookmarkFolderSize } from './folder-size';
 import { removeBookmarkIcon } from './icon-storage';
-import { launcherDialogsController } from '../launcher/dialogs-store';
 import { notifications } from '../sdk/notifications';
 import CustomSelect, { type CustomSelectOption } from '../core/CustomSelect.vue';
 import { pendingBookmarkLocate } from './bookmark-locate';
+import { navWheelRuntime } from '../nav-wheel/runtime';
 const BookmarkFolderDialog = defineAsyncComponent(() => import('./BookmarkFolderDialog.vue'));
 const BookmarkBoardMenu = defineAsyncComponent(() => import('./BookmarkBoardMenu.vue'));
 const props = defineProps<{ headerTarget: string }>();
 const emit = defineEmits<{ busy: [value: boolean] }>();
+const headerTargetEl = ref<Element | null>(null);
+function resolveHeaderTarget() {
+  if (!mounted || headerTargetEl.value || typeof document === 'undefined') return;
+  const el = props.headerTarget ? document.querySelector(props.headerTarget) : null;
+  if (el) headerTargetEl.value = el;
+}
 const board = shallowRef<BookmarkBoardProjection>({ sources: [], folders: new Map() });
 const sourceId = ref(''), sectionId = ref(''), openedFolderId = ref('');
 const limit = ref(60), folderLimit = ref(60);
 const writeUncertain = ref(false), loading = ref(false), saving = ref(false);
 const error = ref(''), message = ref('');
+const loadProgress = ref<BookmarkLoadProgress>({
+  phase: 'roots',
+  currentFolder: '',
+  scannedFolders: 0,
+  totalFolders: 0,
+  scannedBookmarks: 0,
+});
+const loadPercent = computed(() => {
+  const { phase, scannedFolders, totalFolders } = loadProgress.value;
+  if (phase === 'projecting') return 100;
+  if (totalFolders <= 0) return phase === 'roots' ? 5 : 15;
+  return Math.max(8, Math.min(99, Math.round((scannedFolders / totalFolders) * 100)));
+});
 const sizes = shallowRef<Record<string, 'small' | 'large'>>({});
 const menu = shallowRef<{ item?: BookmarkBoardItem; parentId: string; x: number; y: number; section?: boolean } | null>(null);
 const menuRef = ref<{ canDismiss: boolean } | null>(null);
-let generation = 0, mounted = true;
+let generation = 0, mounted = true, queuedRefresh = false;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 let unsubscribe = () => {};
 const sourceOptions = computed<CustomSelectOption[]>(() => {
@@ -37,7 +57,7 @@ const source = computed(() => board.value.sources.find(item => item.id === sourc
 const sections = computed(() => source.value?.sections || []);
 const section = computed(() => sections.value.find(item => item.id === sectionId.value));
 const dialogFolder = computed(() => board.value.folders.get(openedFolderId.value));
-const status = computed(() => error.value || (loading.value && !board.value.sources.length ? '正在读取书签…' : message.value));
+const status = computed(() => error.value || (loading.value && board.value.sources.length ? '正在同步最新书签…' : message.value));
 const writeBlocked = computed(() => saving.value || loading.value || writeUncertain.value);
 function accepts(item: BookmarkBoardItem, parentId: string): boolean {
   if (!parentId || parentId === '0' || !board.value.folders.has(parentId) || !item.parentId || item.parentId === '0') return false;
@@ -110,6 +130,11 @@ function goUp() {
 function activate(item: BookmarkBoardItem, event: MouseEvent | KeyboardEvent) {
   if (drag.suppressClick() || saving.value) { event.preventDefault(); return; }
   if (item.kind === 'folder') { openFolder(item); return; }
+  if (navWheelRuntime.isEditingShortcuts) {
+    event.preventDefault();
+    void navWheelRuntime.handleLinkSelection({ id: item.id, title: item.title, url: item.url });
+    return;
+  }
   try { if (['http:', 'https:', 'ftp:', 'file:'].includes(new URL(item.url).protocol)) return; }
   catch { /* Refuse malformed URLs without changing the stored bookmark. */ }
   event.preventDefault(); message.value = '该书签网址无效，请右键编辑。';
@@ -130,31 +155,60 @@ function blankMenu(parentId: string, event: MouseEvent) {
 }
 function tileMenu(item: BookmarkBoardItem, event: MouseEvent) { openMenu(item, item.parentId || '', event); }
 function toggleSize(id: string) {
-  const nextSize = sizes.value[id] === 'large' ? 'small' : 'large';
+  const nextSize: BookmarkFolderSize = sizes.value[id] === 'large' ? 'small' : 'large';
   try {
-    if (nextSize === 'large') localStorage.setItem('bookmarkBoardFolderSize:' + id, 'large');
-    else localStorage.removeItem('bookmarkBoardFolderSize:' + id);
+    writeBookmarkFolderSize(localStorage, id, nextSize);
     sizes.value = { ...sizes.value, [id]: nextSize };
   } catch { message.value = '文件夹大小保存失败。'; }
+}
+async function readQuickLinkGroupSizesFast(): Promise<Record<string, unknown> | undefined> {
+  try {
+    if (typeof chrome === 'undefined' || !chrome.storage?.local?.get) return undefined;
+    const data = await Promise.race([
+      new Promise<Record<string, any> | undefined>(resolve => {
+        try { chrome.storage.local.get('quickLinkGroupSizes', (res: Record<string, any>) => resolve(res)); }
+        catch { resolve(undefined); }
+      }),
+      new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), 300)),
+    ]);
+    return data?.quickLinkGroupSizes as Record<string, unknown> | undefined;
+  } catch {
+    return undefined;
+  }
 }
 async function refresh() { await refreshBoard(); }
 async function refreshBoard(retainPreview = false) {
   if (saving.value) return;
+  if (loading.value && board.value.sources.length) {
+    queuedRefresh = true;
+    return;
+  }
   if (!retainPreview) drag.cancel();
-  const version = ++generation; loading.value = true; error.value = '';
+  const version = ++generation;
+  queuedRefresh = false;
+  loading.value = true;
+  error.value = '';
+  loadProgress.value = { phase: 'roots', currentFolder: '根目录', scannedFolders: 0, totalFolders: 0, scannedBookmarks: 0 };
   try {
-    const tree = await readBookmarkBoard();
+    const [tree, quickLinkGroupSizes] = await Promise.all([
+      readBookmarkBoardWithProgress(
+        (progress) => { if (mounted && version === generation) loadProgress.value = progress; },
+        () => !mounted || version !== generation
+      ),
+      readQuickLinkGroupSizesFast(),
+    ]);
     if (mounted && version === generation) {
       board.value = projectBookmarkBoard(tree);
       if (!board.value.sources.some(item => item.id === sourceId.value)) sourceId.value = board.value.sources.find(item => item.id === '1')?.id || board.value.sources[0]?.id || '';
       if (!sections.value.some(item => item.id === sectionId.value)) { sectionId.value = sections.value[0]?.id || ''; openedFolderId.value = ''; }
       if (!board.value.folders.has(openedFolderId.value)) openedFolderId.value = '';
-      const next: Record<string, 'small' | 'large'> = {};
       const validFolderIds = new Set(board.value.folders.keys());
-      for (const id of validFolderIds) {
-        try { if (localStorage.getItem('bookmarkBoardFolderSize:' + id) === 'large') next[id] = 'large'; } catch {}
-      }
-      sizes.value = next; writeUncertain.value = false;
+      sizes.value = resolveBookmarkFolderSizes(
+        board.value.folders.entries(),
+        typeof localStorage === 'undefined' ? undefined : localStorage,
+        quickLinkGroupSizes,
+      );
+      writeUncertain.value = false;
       // 清理已在外部或被删除文件夹的历史大小残留键，以及无效的自定义头像缓存
       try {
         const validNodeIds = new Set<string>(validFolderIds);
@@ -163,8 +217,8 @@ async function refreshBoard(retainPreview = false) {
         }
         for (let i = localStorage.length - 1; i >= 0; i--) {
           const k = localStorage.key(i);
-          if (k?.startsWith('bookmarkBoardFolderSize:')) {
-            const folderId = k.slice('bookmarkBoardFolderSize:'.length);
+          if (k?.startsWith(BOOKMARK_FOLDER_SIZE_PREFIX)) {
+            const folderId = k.slice(BOOKMARK_FOLDER_SIZE_PREFIX.length);
             if (!validFolderIds.has(folderId)) localStorage.removeItem(k);
           } else if (k?.startsWith('bookmarkBoardIcon:')) {
             const linkId = k.slice('bookmarkBoardIcon:'.length);
@@ -179,12 +233,24 @@ async function refreshBoard(retainPreview = false) {
       if (retainPreview) writeUncertain.value = true;
     }
   }
-  finally { if (mounted && version === generation) loading.value = false; }
+  finally {
+    if (mounted && version === generation) {
+      loading.value = false;
+      if (queuedRefresh && !saving.value && !writeUncertain.value) {
+        queuedRefresh = false;
+        scheduleRefresh();
+      }
+    }
+  }
 }
 function scheduleRefresh() {
   if (saving.value || writeUncertain.value) return;
+  if (loading.value) {
+    queuedRefresh = true;
+    return;
+  }
   clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => { if (draggedId.value) scheduleRefresh(); else void refresh(); }, 180);
+  refreshTimer = setTimeout(() => { if (draggedId.value || loading.value) scheduleRefresh(); else void refresh(); }, 180);
 }
 async function mutate<T>(action: () => Promise<T>, retainPreview = false): Promise<T> {
   if (writeBlocked.value) throw new Error('正在操作或结果未确认，请刷新核对后再操作。');
@@ -217,9 +283,15 @@ function deleteFolderRecursiveIcons(folder: BookmarkBoardFolder) {
     else deleteFolderRecursiveIcons(child);
   }
 }
-function createFolder(parentId: string, title: string): Promise<string> {
+function createFolder(parentId: string, title: string, size: BookmarkFolderSize = 'small'): Promise<string> {
   try { title = cleanBookmarkTitle(title); } catch (err) { return Promise.reject(err); }
-  return mutate(() => createBookmarkFolder(parentId, title));
+  return mutate(async () => {
+    const created = await createBookmarkFolder(parentId, title);
+    if (size === 'large') {
+      try { writeBookmarkFolderSize(localStorage, created.id, 'large'); } catch {}
+    }
+    return created.title || title;
+  });
 }
 function remove(item: BookmarkBoardItem): Promise<void> {
   return mutate(async () => {
@@ -325,9 +397,12 @@ function onLocateBookmarkEvent(e: Event) {
 }
 
 onMounted(() => {
+  resolveHeaderTarget();
+  if (!headerTargetEl.value) void nextTick(resolveHeaderTarget);
   unsubscribe = subscribeBookmarkBoard(scheduleRefresh);
   window.addEventListener('logicweaver:locate-bookmark', onLocateBookmarkEvent);
   void refresh().then(() => {
+    resolveHeaderTarget();
     if (pendingBookmarkLocate.timestamp && Date.now() - pendingBookmarkLocate.timestamp < 4000) {
       const { nodeId, url } = pendingBookmarkLocate;
       pendingBookmarkLocate.timestamp = 0;
@@ -347,7 +422,7 @@ onUnmounted(() => {
 
 <template>
   <div class="bookmark-board" @pointerdown.stop @contextmenu.stop @wheel.stop>
-    <Teleport :to="props.headerTarget">
+    <Teleport v-if="headerTargetEl" :to="headerTargetEl">
       <div class="bookmark-board-head" @pointerdown.stop @contextmenu.stop>
         <nav class="launcher-page-tabs bookmark-section-tabs" aria-label="书签板块" role="tablist">
           <button v-for="item in sections" :key="item.id" :data-bookmark-section="item.id" type="button" role="tab" class="launcher-page-tab"
@@ -355,9 +430,8 @@ onUnmounted(() => {
             :class="{ active: sectionId === item.id, 'drop-target': overFolder === item.id }"
             @click="selectSection(item.id)" @contextmenu.prevent="openMenu(item, item.parentId || '', $event, true)">{{ item.title }}</button>
         </nav>
-        <div class="bookmark-board-tools">
+        <div v-if="board.sources.length > 1" class="bookmark-board-tools">
           <CustomSelect
-            v-if="board.sources.length > 1"
             v-model="sourceId"
             :options="sourceOptions"
             :disabled="saving || !!menu"
@@ -365,17 +439,42 @@ onUnmounted(() => {
             style="width: 110px;"
             @change="selectSource"
           />
-          <button type="button" :disabled="loading || saving" title="刷新书签" aria-label="刷新书签" @click="refresh">↻</button>
         </div>
       </div>
     </Teleport>
     <span v-if="status" class="bookmark-board-status" role="status">{{ status }}</span>
     <div id="bookmark-section-panel" class="launcher-page-panel bookmark-board-content" role="tabpanel" :data-bookmark-drop="section?.id" :aria-busy="loading || saving"
       @contextmenu="section && blankMenu(section.id, $event)">
-      <BookmarkTiles :items="displayedItems.slice(0, limit)" :folder-id="section?.id || ''" :busy="saving" :dragged-id="draggedId" :over-folder="overFolder" :sizes="sizes"
-        @pointer-down="drag.start" @activate="activate" @menu="tileMenu" />
-      <button v-if="displayedItems.length > limit" class="bookmark-board-more" type="button" @click="limit += 60">显示更多（剩余 {{ displayedItems.length - limit }}）</button>
-      <p v-if="!loading && !displayedItems.length" class="bookmark-board-empty">{{ error ? '书签读取失败，请刷新核对' : '暂无书签，右键创建文件夹或拖入网站' }}</p>
+      <div v-if="loading && !board.sources.length" class="bookmark-board-progress-center" role="status" aria-live="polite">
+        <div class="bookmark-progress-card">
+          <div class="bookmark-progress-head">
+            <span class="bookmark-progress-title">正在读取书签…</span>
+            <span class="bookmark-progress-pct">{{ loadPercent }}%</span>
+          </div>
+          <div
+            class="bookmark-progress-track"
+            role="progressbar"
+            :aria-valuenow="loadPercent"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            :aria-label="`正在读取书签：${loadProgress.currentFolder || '根目录'}`"
+          >
+            <div class="bookmark-progress-fill" :style="{ width: `${loadPercent}%` }"></div>
+          </div>
+          <p class="bookmark-progress-folder" :title="loadProgress.currentFolder">
+            正在扫描：<span>{{ loadProgress.currentFolder || '书签根目录' }}</span>
+          </p>
+          <p class="bookmark-progress-counts">
+            已读取 {{ loadProgress.scannedFolders }}<template v-if="loadProgress.totalFolders"> / {{ loadProgress.totalFolders }}</template> 个文件夹 · {{ loadProgress.scannedBookmarks }} 个书签
+          </p>
+        </div>
+      </div>
+      <template v-else>
+        <BookmarkTiles :items="displayedItems.slice(0, limit)" :folder-id="section?.id || ''" :busy="saving" :dragged-id="draggedId" :over-folder="overFolder" :sizes="sizes"
+          @pointer-down="drag.start" @activate="activate" @menu="tileMenu" />
+        <button v-if="displayedItems.length > limit" class="bookmark-board-more" type="button" @click="limit += 60">显示更多（剩余 {{ displayedItems.length - limit }}）</button>
+        <p v-if="!loading && !displayedItems.length" class="bookmark-board-empty">{{ error ? '书签读取失败，请刷新核对' : '暂无书签，右键创建文件夹或拖入网站' }}</p>
+      </template>
     </div>
     <BookmarkFolderDialog v-if="dialogFolder" :folder="dialogFolder" :busy="saving || !!menu" :status="status" @close="closeFolder" @up="goUp">
       <div class="bookmark-folder-drop-area" :data-bookmark-drop="dialogFolder.id" @contextmenu="blankMenu(dialogFolder.id, $event)">
@@ -406,7 +505,16 @@ onUnmounted(() => {
 .bookmark-board-tools select { max-width: 95px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); font-size: 10px; }
 .bookmark-board-tools button, .bookmark-board-more { border: 1px solid var(--border); border-radius: 8px; padding: 5px 9px; background: var(--surface); color: var(--text); cursor: pointer; }
 .bookmark-board-status { font-size: 11px; color: var(--muted); }
-.bookmark-board-content { display: block; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.bookmark-board-content { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
+.bookmark-board-progress-center { flex: 1; min-height: 220px; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+.bookmark-progress-card { width: min(360px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06); }
+.bookmark-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 600; color: var(--heading); }
+.bookmark-progress-pct { font-variant-numeric: tabular-nums; color: var(--accent, #3b82f6); }
+.bookmark-progress-track { width: 100%; height: 7px; border-radius: 999px; background: var(--panel); border: 1px solid var(--border); overflow: hidden; }
+.bookmark-progress-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent, #38bdf8), #6366f1); transition: width 0.16s ease-out; }
+.bookmark-progress-folder { margin: 0; font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bookmark-progress-folder span { color: var(--muted); font-weight: 500; }
+.bookmark-progress-counts { margin: 0; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .bookmark-folder-drop-area { min-height: 100px; }
 .bookmark-board-more { margin-top: 10px; }
 .bookmark-board-empty { color: var(--muted); font-size: 12px; }

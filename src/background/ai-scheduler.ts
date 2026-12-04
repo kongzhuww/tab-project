@@ -13,10 +13,10 @@ import {
   type GitHubTrendingScheduleConfig,
   type SchedulePeekRepoItem,
   type SchedulePeekSnapshot,
-} from '../multica/schedule-contract';
-import { publishAiNotification } from '../multica/ai-notifications';
+} from '../ai-workspace/schedule-contract';
+import { publishAiNotification } from '../ai-workspace/ai-notifications';
 import { loadConfig, saveConversation, streamOpenAiCompatible, type LocalConversation } from '../services/byok.service';
-import { sessionTitle } from '../multica/session-content';
+import { sessionTitle } from '../ai-workspace/session-content';
 import { pingNativeHost, runLocalAgent } from '../services/native-bridge.service';
 import { saveArticleFromBackground } from '../backpack/article-background';
 import {

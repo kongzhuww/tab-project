@@ -207,7 +207,7 @@ async function sendNative<T>(payload: Record<string, unknown>): Promise<T> {
   }
   const granted = await hasNativeMessagingPermission();
   if (!granted) {
-    throw new Error('尚未授予 nativeMessaging 权限，请先在扩展管理页重新加载本扩展并授权。');
+    throw new Error('尚未授予 nativeMessaging 权限，请先在 AI 设置中启用并授权本机终端桥接。');
   }
   const envelope = {
     id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),

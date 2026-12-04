@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadTsModule } from './helpers/load-ts.mjs';
-import { GLYPHS, createWaveField, glyphIndex, parseCssColorToRgb } from '../src/multica/ripple-core.ts';
+import { GLYPHS, createWaveField, glyphIndex, parseCssColorToRgb } from '../src/ai-workspace/ripple-core.ts';
 
-const analytics = await loadTsModule('src/multica/usage-analytics.ts');
+const analytics = await loadTsModule('src/ai-workspace/usage-analytics.ts');
 
 test('ripple-core wave field activates on disturb and computes glyph/palette cleanly', () => {
   const waves = createWaveField(12, 8, () => 0.5);

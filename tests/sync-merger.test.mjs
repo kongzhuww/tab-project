@@ -2,55 +2,26 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mergeSyncSettings } from "../src/services/sync-merger.ts";
 
-test("launcher merge retains both devices' folders, pages and same-URL placements", () => {
+test("mergeSyncSettings strips legacy quickLinks and launcher keys while merging surviving prefs", () => {
   const local = {
     launcherPages: ['常用网站', 'win-work'],
     launcherPageLabels: { 'win-work': '工作' },
     launcherFolders: { '本地工具': { name: '本地工具', page: 'win-work' } },
     quickLinkGroupSizes: { '本地工具': 'large' },
-    quickLinks: [{ id: '1', url: 'https://robot.example', title: 'Robot', group: '本地工具', page: 'win-work' }]
+    quickLinks: [{ id: '1', url: 'https://robot.example', title: 'Robot', group: '本地工具', page: 'win-work' }],
+    theme: 'light',
   };
   const remote = {
-    launcherPages: ['常用网站', 'mac-study'],
-    launcherPageLabels: { 'mac-study': '学习' },
-    launcherFolders: { '机械臂': { name: '机械臂', page: 'mac-study' } },
-    quickLinkGroupSizes: { '机械臂': 'large' },
-    quickLinks: [{ id: '1', url: 'https://robot.example', title: 'Robot Mac', group: '机械臂', page: 'mac-study' }]
+    quickLinks: [{ id: '2', url: 'https://github.com', title: 'GitHub' }],
+    theme: 'dark',
   };
-  const original = JSON.stringify([local, remote]);
   const merged = mergeSyncSettings(local, remote);
-  assert.equal(merged.quickLinks.length, 2);
-  assert.ok(merged.quickLinks.some(link => link.group === '机械臂' && link.page === 'mac-study'));
-  assert.ok(merged.launcherFolders['本地工具']);
-  assert.ok(merged.launcherFolders['机械臂']);
-  assert.ok(merged.launcherPages.includes('win-work'));
-  assert.equal(merged.launcherPageLabels['win-work'], '工作');
-  assert.equal(merged.quickLinkGroupSizes['本地工具'], 'large');
-  assert.equal(new Set(merged.quickLinks.map(link => link.id)).size, 2);
-  assert.deepEqual(mergeSyncSettings(merged, remote), merged);
-  assert.equal(JSON.stringify([local, remote]), original);
-});
-
-test("mergeSyncSettings merges quickLinks by URL without duplicating", () => {
-  const local = {
-    quickLinks: [
-      { url: "https://bilibili.com", title: "Bilibili (Local)" },
-      { url: "https://v2ex.com", title: "V2EX" }
-    ]
-  };
-  const remote = {
-    quickLinks: [
-      { url: "https://bilibili.com", title: "B站" },
-      { url: "https://github.com", title: "GitHub" }
-    ]
-  };
-
-  const merged = mergeSyncSettings(local, remote);
-  assert.equal(merged.quickLinks.length, 3);
-  const urls = merged.quickLinks.map(l => l.url);
-  assert.ok(urls.includes("https://bilibili.com"));
-  assert.ok(urls.includes("https://v2ex.com"));
-  assert.ok(urls.includes("https://github.com"));
+  assert.equal(merged.quickLinks, undefined);
+  assert.equal(merged.launcherPages, undefined);
+  assert.equal(merged.launcherFolders, undefined);
+  assert.equal(merged.launcherPageLabels, undefined);
+  assert.equal(merged.quickLinkGroupSizes, undefined);
+  assert.equal(merged.theme, 'dark');
 });
 
 test("mergeSyncSettings merges ghLocalStarGroupsV1 groups and memberships union", () => {
@@ -136,7 +107,7 @@ test("mergeSyncSettings handles non-array and corrupted values gracefully withou
   };
 
   const merged = mergeSyncSettings(local, remote);
-  assert.equal(merged.quickLinks.length, 1);
+  assert.equal(merged.quickLinks, undefined);
   const acc = merged.ghLocalStarGroupsV1["ghLocalStarGroupsV1:user1"];
   assert.ok(acc);
   assert.deepEqual(acc.memberships["repo/a"], ["g1"]);

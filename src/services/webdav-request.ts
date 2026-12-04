@@ -48,6 +48,23 @@ export function ensureWebDavAuthRule(target: string): Promise<void> {
 }
 
 export async function webDavFetch(target: string, init: RequestInit): Promise<Response> {
+  let url: URL;
+  try {
+    url = new URL(target);
+  } catch {
+    throw new Error("WebDAV 地址无效");
+  }
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
+    throw new Error("WebDAV 地址无效");
+  }
+  if (typeof chrome !== "undefined" && chrome.permissions?.contains) {
+    const granted = await chrome.permissions
+      .contains({ origins: [`${url.protocol}//${url.hostname}/*`] })
+      .catch(() => false);
+    if (!granted) {
+      throw new Error(`缺少 WebDAV 站点（${url.origin}）访问授权，请在“同步设置”中点击测试连接或保存以授权`);
+    }
+  }
   await ensureWebDavAuthRule(target);
   // Redirects must not escape the protected URL or forward credentials elsewhere.
   return fetch(target, { ...init, credentials: "omit", redirect: "error" });

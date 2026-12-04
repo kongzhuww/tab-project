@@ -2,7 +2,6 @@ import { reactive, nextTick } from "vue";
 import "../modules/builtins";
 import { getDockModule, getDockModuleTransition } from "../modules/registry";
 import { notificationController } from "../notifications/store";
-import { toolModalsController, isToolModalId, toolModalsState, type ToolModalId } from "../core/tool-modals.store";
 import { windowManagerController, windowManagerState, isWindowVisible } from "../core/window-manager.store";
 import { macDockController } from "./store";
 
@@ -41,9 +40,6 @@ export const dockLifecycleController = {
   isVisible(id: string): boolean {
     const module = getDockModule(id);
     if (module) return module.lifecycle.isVisible();
-    if (isToolModalId(id)) {
-      return Boolean(toolModalsState[id as ToolModalId]);
-    }
 
     return isWindowVisible(id);
   },
@@ -70,10 +66,6 @@ export const dockLifecycleController = {
       return;
     }
     this.markRunning(id);
-    if (isToolModalId(id)) {
-      toolModalsController.open(id as ToolModalId);
-      return;
-    }
 
     windowManagerController.open(id);
   },
@@ -83,10 +75,6 @@ export const dockLifecycleController = {
     runningAppsState.delete(id);
     if (getDockModule(id)) {
       void windowManagerController.close(id);
-      return;
-    }
-    if (isToolModalId(id)) {
-      toolModalsController.close(id as ToolModalId);
       return;
     }
     windowManagerController.close(id);

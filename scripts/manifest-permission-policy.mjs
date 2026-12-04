@@ -2,11 +2,11 @@
 // Removing a permission is allowed; additions require reviewing this policy and the audit.
 export const reviewedApiPermissions = Object.freeze([
   'storage', 'unlimitedStorage', 'bookmarks', 'favicon', 'alarms',
-  'activeTab', 'tabs', 'cookies', 'declarativeNetRequest', 'identity', 'scripting',
-  'notifications', 'downloads', 'contextMenus', 'clipboardWrite', 'nativeMessaging', 'offscreen',
+  'activeTab', 'tabs', 'cookies', 'declarativeNetRequest', 'scripting',
+  'notifications', 'downloads', 'contextMenus', 'clipboardWrite', 'offscreen', 'search',
 ]);
 
-export const reviewedOptionalApiPermissions = Object.freeze(['debugger']);
+export const reviewedOptionalApiPermissions = Object.freeze(['debugger', 'nativeMessaging']);
 
 const retiredHosts = ['multica.ai', 'weread.qq.com'];
 
@@ -23,12 +23,16 @@ export function auditManifestPermissions(manifest) {
     if (new Set(values).size !== values.length) errors.push(key + ' contains duplicates');
     if (key.endsWith('host_permissions')) {
       for (const value of values) {
-        // HTTP(S) broad access is deliberately retained and recorded as unresolved risk.
         if (!/^https?:\/\/[^/]+\/\S*$/.test(value)) {
           errors.push('Only HTTP(S) host patterns are reviewed: ' + value);
           continue;
         }
-        const host = value.split('/')[2].replace(/^\*\./, '').toLowerCase();
+        const rawHost = value.split('/')[2].toLowerCase();
+        if (key === 'host_permissions' && (rawHost === '*' || (rawHost.startsWith('*.') && !rawHost.slice(2).includes('.')))) {
+          errors.push('Broad wildcard host_permissions are disallowed; move to optional_host_permissions: ' + value);
+          continue;
+        }
+        const host = rawHost.replace(/^\*\./, '');
         if (retiredHosts.some(retired => host === retired || host.endsWith('.' + retired))) {
           errors.push('Retired host declaration: ' + value);
         }

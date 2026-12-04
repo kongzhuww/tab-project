@@ -41,50 +41,7 @@ export function computeConfigDiff(
   if (!current) return changes;
   const prev = previous || {};
 
-  // 1. 常用网站 (quickLinks)
-  const prevLinks: Array<{ title?: string; url?: string }> = Array.isArray(prev.quickLinks) ? prev.quickLinks : [];
-  const currLinks: Array<{ title?: string; url?: string }> = Array.isArray(current.quickLinks) ? current.quickLinks : [];
-  const prevUrlMap = new Map(prevLinks.map(l => [l.url || "", l.title || l.url || ""]));
-  const currUrlMap = new Map(currLinks.map(l => [l.url || "", l.title || l.url || ""]));
-
-  const addedLinks: string[] = [];
-  const removedLinks: string[] = [];
-
-  for (const [url, title] of currUrlMap) {
-    if (url && !prevUrlMap.has(url)) {
-      addedLinks.push(title);
-    }
-  }
-  for (const [url, title] of prevUrlMap) {
-    if (url && !currUrlMap.has(url)) {
-      removedLinks.push(title);
-    }
-  }
-
-  if (addedLinks.length > 0) {
-    const preview = addedLinks.slice(0, 3).join("、");
-    const countText = addedLinks.length > 3 ? ` 等共 ${addedLinks.length} 个` : "";
-    changes.push({
-      category: "sites",
-      categoryLabel: "常用网站",
-      action: "added",
-      badge: { text: `+${addedLinks.length}`, type: "plus" },
-      text: `新增了常用网站: ${preview}${countText}`
-    });
-  }
-  if (removedLinks.length > 0) {
-    const preview = removedLinks.slice(0, 3).join("、");
-    const countText = removedLinks.length > 3 ? ` 等共 ${removedLinks.length} 个` : "";
-    changes.push({
-      category: "sites",
-      categoryLabel: "常用网站",
-      action: "removed",
-      badge: { text: `-${removedLinks.length}`, type: "minus" },
-      text: `移除了常用网站: ${preview}${countText}`
-    });
-  }
-
-  // 2. Star 本地分组 (ghLocalStarGroupsV1)
+  // 1. Star 本地分组 (ghLocalStarGroupsV1)
   const prevStarGroups = new Set(extractStarGroupNames(prev.ghLocalStarGroupsV1));
   const currStarGroups = new Set(extractStarGroupNames(current.ghLocalStarGroupsV1));
 
@@ -162,9 +119,6 @@ export function computeConfigDiff(
   // 5. 兜底统计概览
   if (changes.length === 0) {
     const details: string[] = [];
-    if (currLinks.length > 0 || prevLinks.length > 0) {
-      details.push(`常用网站 ${currLinks.length} 个（原 ${prevLinks.length} 个）`);
-    }
     const currStarCount = currStarGroups.size;
     const prevStarCount = prevStarGroups.size;
     if (currStarCount > 0 || prevStarCount > 0) {
@@ -200,50 +154,7 @@ export function compareLocalAndRemote(
   const loc = local || {};
   const rem = remote || {};
 
-  // 1. 常用网站差异
-  const localLinks: Array<{ title?: string; url?: string }> = Array.isArray(loc.quickLinks) ? loc.quickLinks : [];
-  const remoteLinks: Array<{ title?: string; url?: string }> = Array.isArray(rem.quickLinks) ? rem.quickLinks : [];
-  const localUrlMap = new Map(localLinks.map(l => [l.url || "", l.title || l.url || ""]));
-  const remoteUrlMap = new Map(remoteLinks.map(l => [l.url || "", l.title || l.url || ""]));
-
-  const onlyInRemote: string[] = [];
-  const onlyInLocal: string[] = [];
-
-  for (const [url, title] of remoteUrlMap) {
-    if (url && !localUrlMap.has(url)) {
-      onlyInRemote.push(title);
-    }
-  }
-  for (const [url, title] of localUrlMap) {
-    if (url && !remoteUrlMap.has(url)) {
-      onlyInLocal.push(title);
-    }
-  }
-
-  if (onlyInRemote.length > 0) {
-    const preview = onlyInRemote.slice(0, 3).join("、");
-    const countText = onlyInRemote.length > 3 ? ` 等共 ${onlyInRemote.length} 个` : "";
-    summaries.push({
-      category: "sites",
-      categoryLabel: "常用网站",
-      action: "added",
-      badge: { text: `+${onlyInRemote.length} (云端可拉取)`, type: "plus" },
-      text: `云端有新网站: ${preview}${countText}`
-    });
-  }
-  if (onlyInLocal.length > 0) {
-    const preview = onlyInLocal.slice(0, 3).join("、");
-    const countText = onlyInLocal.length > 3 ? ` 等共 ${onlyInLocal.length} 个` : "";
-    summaries.push({
-      category: "sites",
-      categoryLabel: "常用网站",
-      action: "modified",
-      badge: { text: `待上传 ${onlyInLocal.length} 项`, type: "minus" },
-      text: `本地新加网站 (尚未同步云端): ${preview}${countText}`
-    });
-  }
-
-  // 2. Star 分组差异
+  // 1. Star 分组差异
   const localStarGroups = new Set(extractStarGroupNames(loc.ghLocalStarGroupsV1));
   const remoteStarGroups = new Set(extractStarGroupNames(rem.ghLocalStarGroupsV1));
 
@@ -348,13 +259,12 @@ export function compareLocalAndRemote(
 
   // 5. 兜底概览
   if (summaries.length === 0) {
-    const totalSites = remoteLinks.length;
     const totalStars = remoteStarGroups.size;
     summaries.push({
       category: "other",
       categoryLabel: "对比结果",
       action: "modified",
-      text: `本地与云端数据完全一致（常用网站 ${totalSites} 个，Star 分组 ${totalStars} 个）`
+      text: `本地与云端数据完全一致（Star 分组 ${totalStars} 个）`
     });
   }
 

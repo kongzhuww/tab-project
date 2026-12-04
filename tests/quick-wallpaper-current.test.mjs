@@ -18,7 +18,7 @@ test('quick search renders the saved wallpaper without a launcher element and ig
   const previous = { chrome: globalThis.chrome, document: globalThis.document, localStorage: globalThis.localStorage };
   t.after(() => { for (const [key, value] of Object.entries(previous)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true }); });
   let stored = { heroBackground: 'https://example.com/custom.jpg' };
-  const cache = new Map([['lw-current-wallpaper', JSON.stringify('assets/newtab-mountains.png')]]);
+  const cache = new Map([['lw-current-wallpaper', JSON.stringify('assets/newtab-mountains.avif')]]);
   const host = { children: [], replaceChildren() { this.children = []; }, appendChild(item) { this.children.push(item); } };
   globalThis.document = { getElementById: id => id === 'hero-background-media' ? host : null, createElement: tag => ({ tag }) };
   globalThis.chrome = { runtime: { getURL: path => `chrome-extension://test/${path}` }, storage: { local: { get(_keys, cb) { cb(stored); } } } };
@@ -29,10 +29,13 @@ test('quick search renders the saved wallpaper without a launcher element and ig
   stored = {};
   cache.clear();
   await WallpaperService.initWallpaper();
-  assert.equal(host.children[0].src, 'chrome-extension://test/assets/newtab-mountains.png');
+  assert.equal(host.children[0].src, 'chrome-extension://test/assets/newtab-mountains.avif');
+  stored = { heroBackground: 'assets/newtab-mountains.png' };
+  await WallpaperService.initWallpaper();
+  assert.equal(host.children[0].src, 'chrome-extension://test/assets/newtab-mountains.avif');
   stored = { heroBackground: { type: 'none' } };
   await WallpaperService.initWallpaper({ fallbackWhenNone: true });
-  assert.equal(host.children[0].src, 'chrome-extension://test/assets/newtab-mountains.png');
+  assert.equal(host.children[0].src, 'chrome-extension://test/assets/newtab-mountains.avif');
 });
 
 test('quick wallpaper follows repeated live changes between custom and image styles', async t => {

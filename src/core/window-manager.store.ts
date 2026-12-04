@@ -1,5 +1,4 @@
 import { reactive, readonly, type DeepReadonly } from "vue";
-import { toolModalsState, toolModalsController, isToolModalId, type ToolModalId } from "./tool-modals.store";
 import { getDockModule, listDockModules, touchDockModuleTransition } from "../modules/registry";
 import { shortcutCaptureState } from "../services/shortcut-catalog";
 
@@ -116,9 +115,6 @@ export function isWindowVisible(id: string): boolean {
   if (typeof window === "undefined" || typeof document === "undefined") return false;
   const module = getDockModule(id);
   if (module) return module.lifecycle.isVisible();
-  if (isToolModalId(id)) {
-    return Boolean(toolModalsState[id as ToolModalId]);
-  }
   if (windowCustomActions[id]?.isOpen) {
     return Boolean(windowCustomActions[id].isOpen!());
   }
@@ -384,15 +380,6 @@ export const windowManagerController = {
       this.render();
       return;
     }
-    if (isToolModalId(id)) {
-      toolModalsController.open(id as ToolModalId);
-      if (!state.openOrder.includes(id)) state.openOrder.push(id);
-      if (!state.activeTools.includes(id)) state.activeTools.push(id);
-      state.activeId = id;
-      this.bringToFront(id);
-      this.render();
-      return;
-    }
     this.handleToolClick(id);
   },
 
@@ -407,14 +394,6 @@ export const windowManagerController = {
 
     // 1. 若当前已打开且在最顶层，再次点击收起/最小化
     if (isCurrentlyFocused) {
-      if (isToolModalId(id)) {
-        toolModalsController.close(id as ToolModalId);
-        state.activeId = "";
-        const idx = state.activeTools.indexOf(id);
-        if (idx >= 0) state.activeTools.splice(idx, 1);
-        this.render();
-        return;
-      }
       if (windowCustomActions[id]?.close) {
         windowCustomActions[id].close!();
         const el = document.getElementById(`${id}-workspace`) || document.getElementById(id);
@@ -467,10 +446,6 @@ export const windowManagerController = {
     }
 
     // 4. 尚未打开，执行注册项激活
-    if (isToolModalId(id)) {
-      this.open(id);
-      return;
-    }
     if (registry.has(id) && typeof registry.get(id)?.onActivate === "function") {
       this.activate(id);
       return;
@@ -510,9 +485,6 @@ export const windowManagerController = {
       const el = document.getElementById(`${id}-workspace`) || document.getElementById(id);
       if (el) el.style.display = "none";
     }
-    if (isToolModalId(id)) {
-      toolModalsController.close(id as ToolModalId);
-    }
     const entry = registry.get(id);
     if (!module) entry?.onMinimize?.();
     const win = getEntryElement(entry, id);
@@ -548,9 +520,6 @@ export const windowManagerController = {
       windowCustomActions[id].close!();
       const el = document.getElementById(`${id}-workspace`) || document.getElementById(id);
       if (el) el.style.display = "none";
-    }
-    if (isToolModalId(id)) {
-      toolModalsController.close(id as ToolModalId);
     }
     const index = state.openOrder.indexOf(id);
     const entry = registry.get(id);

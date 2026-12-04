@@ -22,7 +22,6 @@ export interface SearchSuggestionItem {
   rawCommand?: string;
   rawSong?: any;
   sources?: string[];
-  launcherLinkId?: string;
   bookmarkId?: string;
 }
 

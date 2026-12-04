@@ -88,11 +88,6 @@ html[data-theme="lonetrail"] #daily-toggle {
   color: #f5efe2;
   box-shadow: 0 6px 18px rgba(163, 78, 60, 0.26);
 }
-html[data-theme="lonetrail"] .ai-chat-new {
-  border-radius: 4px; border: 1px solid rgba(38, 34, 26, 0.28);
-  background: rgba(241, 237, 226, 0.85); color: #38332a; font-weight: 600;
-}
-html[data-theme="lonetrail"] .ai-chat-new:hover { border-color: #a3772c; color: #7a5a1e; background: rgba(201, 153, 63, 0.1); }
 html[data-theme="lonetrail"] a { color: #9c4a38; }
 html[data-theme="lonetrail"] a:hover { color: #7e3a2c; }
 
@@ -262,7 +257,6 @@ html[data-theme="lonetrail"] .launcher-dialog {
   border-radius: 8px;
   box-shadow: 0 30px 70px -24px rgba(38, 34, 26, 0.38);
 }
-html[data-theme="lonetrail"] .xhh-viewer-head { border-bottom: 1px solid rgba(38, 34, 26, 0.16); }
 /* 红棕警示 */
 
 /* --- 12 动效 --- */

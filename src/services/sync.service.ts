@@ -3,7 +3,6 @@ import {
   selectSyncSettings, type SyncPayloadResult
 } from "./sync-payload";
 
-import { sendNativeRequest } from "../core/native-messaging";
 import { nativeRecord, type NativeReply, type NativeRequest } from "../core/native-protocol";
 import { getLocalDeviceInfo, type DeviceInfo } from "./device-identity";
 import { computeConfigDiff, type ChangeSummary } from "./sync-diff";
@@ -29,8 +28,8 @@ export const BASE_KEYS = [
   "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
   "showBookmarkFoldersTop", "showStartupAnimation", "startupAnimationStyle",
   "singleNewTab", "enableQuickSearch", "showHomeMusicVisualizer",
-  "defaultSitesView", "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency",
-  "searchEngine", "dockPosition", "theme"
+  "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency",
+  "dockPosition", "theme"
 ];
 export const SHORTCUT_KEY = "customShortcuts";
 export const SEARCH_IGNORED_BOOKMARK_FOLDERS_KEY = "searchIgnoredBookmarkFolders";
@@ -44,8 +43,6 @@ export const SYNC_WHITELIST_KEYS: readonly string[] = [
   "foTree", "foCollapsedGroupsV1", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1",
   "ghRepoRemarksV1", "ghLocalStarGroupsV1", "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2",
   "ghUser", "ghToken", "todoistToken", "todoistActiveProjectIdV1", "googleCalendarSessionTokenV1", "lw_webdav_config",
-  "launcherGroups", "launcherFolders", "quickLinks", "quickLinkGroupSizes",
-  "launcherPages", "launcherPageLabels", "launcherActivePage", "launcherFolderPositionV1",
   "heroBackground", "heroBackgroundHistory", "lw-rss-channels-v1", "lw-rss-selected-v1", "msFavoriteSongs", "digitalEmployeesV1",
   "logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1",
   "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1",
@@ -71,11 +68,6 @@ export const BACKPACK_SYNC_KEYS = [
   'logicweaver_prompt_backpack_v1', 'logicweaver_prompt_backpack_categories_v1',
   'logicweaver_saved_articles_v1', 'logicweaver_saved_article_categories_v1'
 ] as const;
-
-const launcherMirrorKeys = new Set([
-  "quickLinks", "quickLinkGroupSizes", "launcherFolders", "launcherPages",
-  "launcherPageLabels", "launcherActivePage", "quickLinksReady"
-]);
 
 /** Read only backup keys, not unrelated caches or other local credentials. */
 export async function readSyncSettings(): Promise<Record<string, unknown>> {
@@ -125,31 +117,13 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
         if (key === 'lw-rss-selected-v1') data[key] = raw;
         else { try { data[key] = JSON.parse(raw); } catch { throw new SyncBackupError('RSS 订阅数据格式无效，未生成备份'); } }
       }
-      for (const key of launcherMirrorKeys) {
-        if (!SYNC_WHITELIST_KEYS.includes(key)) continue;
-        const current = data[key];
-        // An explicitly empty array is authoritative (for example, the user
-        // deleted every website). Only consult legacy mirrors when absent.
-        if (current === undefined) {
-          const raw = localStorage.getItem(`logicweaver:${key}`) ?? localStorage.getItem(key);
-          if (raw) {
-            try {
-              const parsed = JSON.parse(raw);
-              if (parsed !== undefined && (!Array.isArray(parsed) || parsed.length > 0)) {
-                data[key] = parsed;
-              }
-            } catch {}
-          }
-        }
-      }
     }
     return data;
   }
   if (typeof localStorage === "undefined") throw new Error("本地存储不可用");
   const result: Record<string, unknown> = {};
   for (const key of SYNC_WHITELIST_KEYS) {
-    const raw = (launcherMirrorKeys.has(key) ? localStorage.getItem(`logicweaver:${key}`) : null)
-      ?? localStorage.getItem(key);
+    const raw = localStorage.getItem(key);
     if (raw === null) continue;
     try { result[key] = JSON.parse(raw); } catch { result[key] = raw; }
   }
@@ -185,7 +159,6 @@ export async function restoreSyncBackup(
   const articleChanged = BACKPACK_SYNC_KEYS.slice(2).some(key => Object.hasOwn(settings, key));
   const revisionKeys = [promptChanged && PROMPT_REVISION_KEY, articleChanged && ARTICLE_REVISION_KEY].filter((key): key is string => Boolean(key));
   const lockNames = revisionKeys.map(key => `tab-project:backpack:${key}`);
-  if (Object.hasOwn(settings, "quickLinks")) settings.quickLinksReady = true;
   if (hasExtensionLocalStorage()) {
     const commit = async () => {
       if (options.beforeCommit) await options.beforeCommit();
@@ -241,9 +214,6 @@ export async function restoreSyncBackup(
       for (const [key, value] of Object.entries(settings)) {
         try {
           const json = JSON.stringify(value);
-          if (launcherMirrorKeys.has(key)) {
-            localStorage.setItem(`logicweaver:${key}`, json);
-          }
           localStorage.setItem(key, (key === 'theme' || key === 'lw-rss-selected-v1') && typeof value === 'string' ? value : json);
         } catch {}
       }
@@ -252,11 +222,10 @@ export async function restoreSyncBackup(
     if (lockNames.length) throw new SyncBackupError('当前环境无法安全恢复背包，未修改数据');
     if (options.beforeCommit) await options.beforeCommit();
     if (typeof localStorage === "undefined") throw new Error("本地存储不可用");
-    const writes = Object.entries(settings).flatMap(([key, value]) => {
-      const json = (key === 'theme' || key === 'lw-rss-selected-v1') && typeof value === 'string' ? value : JSON.stringify(value);
-      return launcherMirrorKeys.has(key)
-        ? [[key, json], [`logicweaver:${key}`, json]] : [[key, json]];
-    });
+    const writes: [string, string][] = Object.entries(settings).map(([key, value]) => [
+      key,
+      (key === 'theme' || key === 'lw-rss-selected-v1') && typeof value === 'string' ? value : JSON.stringify(value)
+    ]);
     const previous = new Map(writes.map(([key]) => [key, localStorage.getItem(key)]));
     try {
       for (const [key, value] of writes) localStorage.setItem(key, value);
@@ -446,12 +415,12 @@ export class SyncService {
     return SyncService.instance;
   }
 
-  /** 历史兼容存根：Native Host 已在 v1.0.2 彻底移除，调用立即以错误拒绝 */
+  /** 早期旧版伴侣进程同步通道存根（已停用，调用立即以错误拒绝） */
   public async callNativeHost(message: NativeRequest): Promise<NativeReply> {
     if (message.command !== "logicweaver-sync-get" && message.command !== "logicweaver-sync-put") {
       return { ok: false, error: "同步服务不允许此原生命令；未发送请求" };
     }
-    return sendNativeRequest(message);
+    return { ok: false, error: "旧版伴侣进程同步通道已停用；扩展已升级为纯前端模式" };
   }
 
   /** Compatibility entry point; now intentionally reads only whitelisted settings. */

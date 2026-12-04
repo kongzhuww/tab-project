@@ -1,4 +1,4 @@
-import type { ResourceAttachment } from '../multica/resource-content';
+import type { ResourceAttachment } from '../ai-workspace/resource-content';
 import type { TodoistTaskItem } from './task-list-store';
 
 export const TODOIST_RESOURCE_MIME = 'application/x-tab-project-todoist-resource';

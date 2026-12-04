@@ -48,16 +48,6 @@
 
       <button
         v-if="!state.isFolder"
-        id="bookmark-context-launcher"
-        type="button"
-        role="menuitem"
-        @click="handleSwitchMode('launcher')"
-      >
-        <b>添加到常用网站</b>
-      </button>
-
-      <button
-        v-if="!state.isFolder"
         id="bookmark-context-create-task"
         type="button"
         role="menuitem"
@@ -98,26 +88,7 @@
       </button>
     </div>
 
-    <!-- 2. 添加到常用网站编辑器 -->
-    <section
-      id="bookmark-launcher-editor"
-      class="bookmark-context-editor"
-      :hidden="state.mode !== 'launcher'"
-    >
-      <label for="bookmark-launcher-group-select">选择常用网站分区</label>
-      <CustomSelect
-        id="bookmark-launcher-group-select"
-        v-model="state.selectedLauncherGroup"
-        :options="state.launcherGroups"
-        size="sm"
-      />
-      <div>
-        <button id="bookmark-launcher-cancel" type="button" @click="handleSwitchMode('actions')">返回</button>
-        <button id="bookmark-launcher-save" class="primary" type="button" @click="handleSaveLauncher">确认收藏</button>
-      </div>
-    </section>
-
-    <!-- 3. 重命名编辑器 -->
+    <!-- 2. 重命名编辑器 -->
     <section
       id="bookmark-rename-editor"
       class="bookmark-context-editor"
@@ -192,7 +163,6 @@
 import { onMounted, onUnmounted } from "vue";
 import { onImeEnter } from "../core/ime-keyboard";
 import { bookmarkMenuController, type BookmarkMenuMode } from "./menu-store";
-import CustomSelect from "../core/CustomSelect.vue";
 import { webSiteTaskController } from "../launcher/web-task-store";
 
 const state = bookmarkMenuController.state;
@@ -246,10 +216,6 @@ function handleNewSubFolder() {
 
 function handleSwitchMode(mode: BookmarkMenuMode) {
   bookmarkMenuController.setMode(mode);
-}
-
-function handleSaveLauncher() {
-  bookmarkMenuController.saveToLauncher();
 }
 
 function handleSaveRename() {

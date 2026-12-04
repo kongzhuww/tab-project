@@ -1,5 +1,5 @@
 /**
- * LogicWeaver 资料库（Prompts / Articles）纯逻辑辅助函数：
+ * tab-project 资料库（Prompts / Articles）纯逻辑辅助函数：
  * 统一日期格式化、标签解析、文章摘要截断与本地 JSON 备份读取。
  */
 import type { PromptCategory } from "./types";

@@ -1,7 +1,6 @@
 import { watch, type WatchStopHandle } from "vue";
 import { homePrefsState } from "./home-prefs-state";
 export { homePrefsState } from "./home-prefs-state";
-import { launcherGroupsController } from "../launchers/store";
 import { bookmarkPanelController } from "../bookmarks/panel-store";
 
 type Key = keyof typeof homePrefsState;
@@ -18,7 +17,6 @@ function applyPrefs(values: Record<string, unknown>): void {
 }
 function syncView(): void {
   const prefs = homePrefsState;
-  launcherGroupsController.setPrefs(prefs.showSites, prefs.showTodo, !prefs.showTodo && prefs.showBili);
   document.body.classList.toggle("hide-weather", !prefs.showWeather);
   document.body.classList.toggle("hide-sites", !prefs.showSites);
   document.body.classList.toggle("hide-bili", !prefs.showBili);

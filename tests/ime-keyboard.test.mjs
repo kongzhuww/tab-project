@@ -9,7 +9,7 @@ const {
   shouldSubmitOnEnter,
   onImeEnter
 } = await loadTsModule('src/core/ime-keyboard.ts');
-const { shouldSendComposer } = await loadTsModule('src/multica/composer-keyboard.ts');
+const { shouldSendComposer } = await loadTsModule('src/ai-workspace/composer-keyboard.ts');
 
 test('createImeGuard blocks Enter during composition and post-composition English commit cooldown', () => {
   let now = 1000;

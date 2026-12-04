@@ -1,4 +1,5 @@
 import { sendRuntimeMessage } from "../core/runtime-protocol";
+import { listBookmarkBarSections, saveUrlToBookmarks } from "../bookmarks/save-bookmark";
 
 declare const chrome: any;
 
@@ -32,51 +33,27 @@ export async function getActiveWebTab(): Promise<PopupTab | null> {
 }
 
 type SaveResult = { ok: boolean; existed?: boolean; error?: string };
-function normalizeUrl(value: string): string {
-  try { return new URL(value).href; } catch { return value; }
-}
 
 export async function loadLauncherPages(): Promise<{ pages: string[]; labels: Record<string, string> }> {
   try {
-    const stored = await chrome.storage.local.get(["launcherPages", "pages", "launcherPageLabels", "quickLinks"]);
-    const rawList = Array.isArray(stored.launcherPages) && stored.launcherPages.length ? stored.launcherPages
-      : Array.isArray(stored.pages) && stored.pages.length ? stored.pages : [];
-    const labels: Record<string, string> = stored.launcherPageLabels && typeof stored.launcherPageLabels === "object"
-      ? { ...stored.launcherPageLabels } : {};
-    const linkPages = Array.isArray(stored.quickLinks)
-      ? stored.quickLinks.map((l: any) => typeof l?.page === "string" ? l.page.trim() : "").filter(Boolean)
-      : [];
-    const set = new Set<string>(["常用网站", ...rawList, ...linkPages]);
-    const pages = Array.from(set).map(p => String(p).trim()).filter(Boolean);
-    return { pages: pages.length ? pages : ["常用网站"], labels };
+    const { rootId, rootTitle, sections } = await listBookmarkBarSections();
+    const pages: string[] = [];
+    const labels: Record<string, string> = {};
+    for (const section of sections) {
+      pages.push(section.id);
+      labels[section.id] = section.title;
+    }
+    pages.push(rootId);
+    labels[rootId] = rootTitle;
+    return { pages, labels };
   } catch {}
-  return { pages: ["常用网站"], labels: {} };
+  return { pages: ["1"], labels: { "1": "书签栏" } };
 }
 
-async function directSaveBookmark(tab: PopupTab, targetPage: string = "常用网站"): Promise<SaveResult> {
-  const url = normalizeUrl(tab.url || "");
-  if (!/^https?:\/\//i.test(url)) return { ok: false, error: "仅支持 http/https 网址" };
-  const stored = await chrome.storage.local.get(["quickLinks", "quickLinkGroupSizes", "quickLinksReady"]);
-  const links = Array.isArray(stored.quickLinks) ? [...stored.quickLinks] : [];
-  const existing = links.find((link: any) => normalizeUrl(link?.url || "") === url);
-  const pageName = targetPage || "常用网站";
-  if (existing) {
-    existing.group = "常用网站";
-    existing.page = pageName;
-    if (!existing.title && tab.title) existing.title = tab.title;
-    if (!existing.customIcon && tab.favIconUrl) existing.customIcon = tab.favIconUrl;
-  } else {
-    links.push({ id: crypto.randomUUID(), title: tab.title || tabHost(tab) || url, url,
-      group: "常用网站", page: pageName, customIcon: tab.favIconUrl || "" });
-  }
-  await chrome.storage.local.set({ quickLinks: links, quickLinkGroupSizes: stored.quickLinkGroupSizes || {}, quickLinksReady: true });
-  return { ok: true, existed: !!existing };
-}
-
-export async function saveQuickLink(tab: PopupTab, targetPage: string = "常用网站"): Promise<SaveResult> {
+export async function saveQuickLink(tab: PopupTab, targetSection = ""): Promise<SaveResult> {
   try {
-    const result = await sendRuntimeMessage({ type: "bookmarkCurrentPage", tab: tab as Record<string, unknown>, targetPage });
+    const result = await sendRuntimeMessage({ type: "bookmarkCurrentPage", tab: tab as Record<string, unknown>, targetPage: targetSection });
     if (result?.ok) return { ok: true, existed: result.existed, error: result.error };
-  } catch { /* Service worker may be unavailable; fallback to direct save. */ }
-  return directSaveBookmark(tab, targetPage);
+  } catch { /* Service worker may be unavailable; fallback to direct bookmark save. */ }
+  return saveUrlToBookmarks({ url: tab.url || "", title: tab.title, targetSection });
 }

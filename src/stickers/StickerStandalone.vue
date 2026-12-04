@@ -29,7 +29,7 @@ async function bookmarkPage(): Promise<void> {
     const tab = await getActiveWebTab();
     if (!isWebTab(tab)) throw new Error("当前标签页不是普通网页");
     const result = await saveQuickLink(tab!);
-    showNotice(result.ok ? "已保存到常用网站" : result.error || "保存失败", !result.ok);
+    showNotice(result.ok ? "已保存到书签栏" : result.error || "保存失败", !result.ok);
   } catch (error: any) { showNotice(error?.message || "保存失败", true); }
 }
 async function scanPage(): Promise<void> {

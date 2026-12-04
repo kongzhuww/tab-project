@@ -16,6 +16,7 @@ import {
 } from "../services/sync.service";
 import { formatBackpackOverwritePrompt, webDavService } from "../services/webdav.service";
 import { loadWebDavSettings, saveWebDavSettings, toWebDavConfig, type WebDavSettings } from "./settings";
+import { ensureOriginPermission } from "../core/origin-permissions";
 
 const emit = defineEmits<{
   notify: [message: string, isError?: boolean];
@@ -58,6 +59,15 @@ function formatTimeAgo(dateStr: string): string {
   }
 }
 
+async function ensureWebDavOrigin(request = true): Promise<boolean> {
+  const targetUrl = toWebDavConfig(webdavDraft).url;
+  const granted = await ensureOriginPermission(targetUrl, { request, label: "WebDAV 服务器地址" });
+  if (!granted && request) {
+    webdavStatusMsg.value = "✕ 未授予该 WebDAV 域名的网络访问权限，未发起请求";
+  }
+  return granted;
+}
+
 async function handleInspectRemoteSync(silent = false) {
   if (webdavBusy.value) return;
   if (!silent) {
@@ -65,6 +75,7 @@ async function handleInspectRemoteSync(silent = false) {
     webdavStatusMsg.value = "正在读取云端最新修改动态…";
   }
   try {
+    if (!(await ensureWebDavOrigin(!silent))) return;
     const config = toWebDavConfig(webdavDraft);
     const res = await webDavService.download(config);
     if (res.ok && res.data) {
@@ -109,6 +120,7 @@ async function handleSaveWebDav() {
   webdavBusy.value = true;
   webdavStatusMsg.value = "";
   try {
+    if (!(await ensureWebDavOrigin(true))) return;
     await saveWebDavSettings(webdavDraft, webdavInitial.value);
     webdavInitial.value = { ...webdavDraft };
     webdavStatusMsg.value = "✓ WebDAV 连接设置已保存";
@@ -125,6 +137,7 @@ async function handleTestWebDav() {
   webdavBusy.value = true;
   webdavStatusMsg.value = "正在连接 WebDAV 服务器…";
   try {
+    if (!(await ensureWebDavOrigin(true))) return;
     const config = toWebDavConfig(webdavDraft);
     const res = await webDavService.testConnection(config);
     if (res.ok) {
@@ -147,6 +160,7 @@ async function handlePushWebDav(mergeMode = false) {
   webdavStatusMsg.value = mergeMode ? "正在与云端合并并上传…" : "正在上传本地配置到云端…";
   let shouldRefreshRemote = false;
   try {
+    if (!(await ensureWebDavOrigin(true))) return;
     const config = toWebDavConfig(webdavDraft);
     let res = await webDavService.pushCurrentConfig(config, { mergeRemote: mergeMode });
     if (!mergeMode && !res.ok && res.missingCloudBackpack) {
@@ -180,6 +194,7 @@ async function handleMigrateWebDav() {
   webdavStatusMsg.value = "正在合并旧备份并加密…";
   let shouldRefreshRemote = false;
   try {
+    if (!(await ensureWebDavOrigin(true))) return;
     const result = await webDavService.pushCurrentConfig(toWebDavConfig(webdavDraft), { mergeRemote: true, migrateLegacy: true });
     webdavStatusMsg.value = result.ok
       ? `✓ 已迁移并加密；请检查云端历史版本是否仍含明文。${result.baselineRecorded ? "" : " 两端未完全一致，自动同步基准未建立，请手动核对。"}`
@@ -203,6 +218,7 @@ async function handlePullWebDav(mergeMode = true) {
   webdavStatusMsg.value = mergeMode ? "正在合并云端到本地…" : "正在用云端全量覆盖本地…";
   let shouldRefreshRemote = false;
   try {
+    if (!(await ensureWebDavOrigin(true))) return;
     const config = toWebDavConfig(webdavDraft);
     const res = await webDavService.pullCurrentConfig(config, { merge: mergeMode });
     if (res.ok) {

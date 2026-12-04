@@ -4,7 +4,6 @@ import { readFile } from 'node:fs/promises';
 import { loadTsModule } from './helpers/load-ts.mjs';
 
 const { sendRuntimeMessage, createRuntimeMessageRouter } = await loadTsModule('src/core/runtime-protocol.ts');
-const { toSyncRecordsWithTombstones, mergeIdentifiableWithTombstones } = await loadTsModule('src/services/sync-record-merge.ts');
 const { fetchAiHotQuickSelectedItems } = await loadTsModule('src/services/aihot-quick.ts');
 const { probeNeteaseEndpoint } = await loadTsModule('src/music/settings.ts');
 const {
@@ -73,32 +72,6 @@ test('runtime-protocol supports callback and promise transports, consumes lastEr
     { ok: true, action: 'open-home' },
     { ok: false, error: 'handler failed' },
   ]);
-});
-
-test('tombstone merge preserves deletions across devices and expires old tombstones when configured', () => {
-  const base = toSyncRecordsWithTombstones([
-    { id: 'p1', title: 'Prompt 1', updatedAt: 100 },
-    { id: 'p2', title: 'Prompt 2', updatedAt: 100 },
-  ]);
-  const local = toSyncRecordsWithTombstones(
-    [{ id: 'p2', title: 'Prompt 2', updatedAt: 100 }],
-    [{ id: 'p1', deletedAt: 200, updatedAt: 200 }]
-  );
-  const remote = toSyncRecordsWithTombstones([
-    { id: 'p1', title: 'Prompt 1', updatedAt: 100 },
-    { id: 'p2', title: 'Prompt 2', updatedAt: 100 },
-    { id: 'p3', title: 'Prompt 3', updatedAt: 300 },
-  ]);
-
-  const merged = mergeIdentifiableWithTombstones(base, local, remote);
-  assert.equal(merged.ok, true);
-  assert.deepEqual(merged.items.map(item => item.id).sort(), ['p2', 'p3']);
-  assert.equal(merged.tombstones.length, 1);
-  assert.equal(merged.tombstones[0].id, 'p1');
-
-  const pruned = mergeIdentifiableWithTombstones(base, local, remote, { purgeDeletedBefore: 250 });
-  assert.equal(pruned.ok, true);
-  assert.equal(pruned.tombstones.length, 0);
 });
 
 test('service fetch adapters normalize AiHot quick items and probe Netease endpoints', async (t) => {

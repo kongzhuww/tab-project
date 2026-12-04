@@ -22,8 +22,8 @@ export const BASE_SYNC_KEYS = [
   "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
   "showBookmarkFoldersTop", "showStartupAnimation", "startupAnimationStyle",
   "singleNewTab", "enableQuickSearch", "showHomeMusicVisualizer",
-  "defaultSitesView", "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency",
-  "searchEngine", "dockPosition", "theme"
+  "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency",
+  "dockPosition", "theme"
 ] as const;
 
 export type BackupModuleId =
@@ -47,11 +47,9 @@ export interface BackupModuleDefinition {
 export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
   {
     id: "launcher",
-    label: "常用网站与书签",
-    description: "常用网站、分组、2×2 文件夹、分页与书签忽略目录",
+    label: "快捷导航与书签设置",
+    description: "自定义快捷键与书签搜索排除目录",
     keys: [
-      "quickLinks", "launcherGroups", "launcherFolders", "quickLinkGroupSizes",
-      "launcherPages", "launcherPageLabels", "launcherActivePage", "launcherFolderPositionV1",
       "customShortcuts", "searchIgnoredBookmarkFolders",
       "foGroups", "foTree", "foCollapsedGroupsV1"
     ],
@@ -154,7 +152,7 @@ export const SYNC_DIFF_SETTING_LABELS: Record<string, string> = {
   enableQuickSearch: "极速搜索",
   theme: "界面主题",
   showWeather: "天气挂件",
-  showSites: "常用网站和书签",
+  showSites: "书签看板",
   showHomeNews: "AI HOT 资讯",
   showHomePlayer: "音乐播放器",
   showBili: "B站卡片",

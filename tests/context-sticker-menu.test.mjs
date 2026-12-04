@@ -41,7 +41,7 @@ test('context image saves to Agent built-in library or configured directory', as
 });
 
 test('browser menu adds sticker action without replacing the existing download action', async () => {
-  const [background, todoist, music] = await Promise.all(['src/background/index.ts','src/todoist/TodoistWorkspace.vue','src/music/NeteaseWorkspaceDialog.vue'].map(path => readFile(new URL(`../${path}`, import.meta.url),'utf8')));
+  const [background, todoist, music] = await Promise.all(['src/background/index.ts','src/todoist/TodoistWorkspace.vue','src/music/MusicWorkspaceDialog.vue'].map(path => readFile(new URL(`../${path}`, import.meta.url),'utf8')));
   assert.match(background, /lw-save-image-to-fav/);
   assert.match(background, /lw-save-image-to-stickers/);
   assert.match(background, /saveContextSticker\(blob/);

@@ -5,30 +5,24 @@ import { loadTsModule } from "./helpers/load-ts.mjs";
 const { computeConfigDiff, compareLocalAndRemote } = await loadTsModule("src/services/sync-diff.ts");
 const { getLocalDeviceInfo, saveLocalDeviceInfo } = await loadTsModule("src/services/device-identity.ts");
 
-test("computeConfigDiff accurately catches quickLinks added and removed", () => {
+test("computeConfigDiff tracks my-repo groups added and removed cleanly", () => {
   const prev = {
-    quickLinks: [
-      { url: "https://bilibili.com", title: "Bilibili" },
-      { url: "https://github.com", title: "GitHub" }
-    ]
+    gh_my_repo_groups_v2: ["前端", "工具"]
   };
   const curr = {
-    quickLinks: [
-      { url: "https://bilibili.com", title: "Bilibili" },
-      { url: "https://v2ex.com", title: "V2EX 社区" }
-    ]
+    gh_my_repo_groups_v2: ["前端", "机器人"]
   };
 
   const diff = computeConfigDiff(prev, curr);
   assert.equal(diff.length, 2);
 
-  const added = diff.find(d => d.action === "added" && d.category === "sites");
+  const added = diff.find(d => d.action === "added" && d.category === "my-repos");
   assert.ok(added);
-  assert.match(added.text, /V2EX 社区/);
+  assert.match(added.text, /机器人/);
 
-  const removed = diff.find(d => d.action === "removed" && d.category === "sites");
+  const removed = diff.find(d => d.action === "removed" && d.category === "my-repos");
   assert.ok(removed);
-  assert.match(removed.text, /GitHub/);
+  assert.match(removed.text, /工具/);
 });
 
 test("computeConfigDiff extracts star groups and settings modifications", () => {

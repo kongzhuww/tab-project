@@ -1,6 +1,6 @@
 import { reactive } from "vue";
 
-export type BookmarkMenuMode = "actions" | "launcher" | "rename" | "note" | "delete";
+export type BookmarkMenuMode = "actions" | "rename" | "note" | "delete";
 
 export interface BookmarkMenuItem {
   id: string;
@@ -23,8 +23,6 @@ export interface BookmarkNoteMenuState {
   mode: BookmarkMenuMode;
   renameValue: string;
   noteValue: string;
-  launcherGroups: string[];
-  selectedLauncherGroup: string;
   statusText: string;
   statusVisible: boolean;
 }
@@ -42,8 +40,6 @@ const state = reactive<BookmarkNoteMenuState>({
   mode: "actions",
   renameValue: "",
   noteValue: "",
-  launcherGroups: ["常用网站"],
-  selectedLauncherGroup: "常用网站",
   statusText: "",
   statusVisible: false
 });
@@ -77,7 +73,6 @@ export const bookmarkMenuController = {
       hostOrCount?: string;
       iconUrl?: string;
       note?: string;
-      launcherGroups?: string[];
     }
   ) {
     state.item = item;
@@ -88,10 +83,6 @@ export const bookmarkMenuController = {
     state.mode = "actions";
     state.renameValue = item.title || "";
     state.noteValue = opts?.note || "";
-    if (opts?.launcherGroups?.length) {
-      state.launcherGroups = [...opts.launcherGroups];
-      state.selectedLauncherGroup = opts.launcherGroups[0];
-    }
     state.statusVisible = false;
     state.statusText = "";
 
@@ -129,13 +120,6 @@ export const bookmarkMenuController = {
 
   newSubFolder() {
     this.dispatch("new-folder", state.item);
-  },
-
-  saveToLauncher() {
-    this.dispatch("save-launcher", {
-      item: state.item,
-      group: state.selectedLauncherGroup
-    });
   },
 
   saveRename() {

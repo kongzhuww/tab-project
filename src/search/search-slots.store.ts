@@ -1,5 +1,4 @@
 import { ref, computed } from "vue";
-import { getActiveSearchEngine } from "./engines";
 
 export interface SearchSlotDef {
   id: string;
@@ -73,7 +72,7 @@ export const DEFAULT_BUILTIN_SLOTS: SearchSlotDef[] = [
     iconType: "text",
     iconValue: "⌕",
     themeColor: "#38bdf8",
-    searchUrl: "https://www.bing.com/search?q={query}",
+    searchUrl: "",
     enabled: true,
     isBuiltin: true
   },
@@ -293,11 +292,11 @@ export function resetSearchSlotsToDefault(): void {
 
 export function buildSlotSearchUrl(slot: SearchSlotDef, query: string): string {
   if (slot.id === "web") {
-    // 网页模式动态采用当前选中的默认搜索引擎（Bing/Google/Baidu/DDG）
-    const engine = getActiveSearchEngine();
-    return engine.buildUrl(query);
+    // 网页模式统一使用 Chrome Search API，由浏览器决定默认搜索引擎
+    return "";
   }
-  const template = slot.searchUrl || "https://www.bing.com/search?q={query}";
+  const template = slot.searchUrl;
+  if (!template) return "";
   const encoded = encodeURIComponent(query.trim());
   if (template.includes("{query}")) {
     return template.replace(/\{query\}/g, encoded);

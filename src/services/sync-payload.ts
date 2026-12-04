@@ -11,7 +11,7 @@ const booleanKeys = new Set([
 ]);
 const arrayKeys = new Set([
   "searchIgnoredBookmarkFolders", "wereadSortIds",
-  "foGroups", "launcherGroups", "quickLinks", "launcherPages",
+  "foGroups",
   "foCollapsedGroupsV1", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1",
   "gh_my_repo_groups_v2", "heroBackgroundHistory",
   "logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1",
@@ -19,8 +19,7 @@ const arrayKeys = new Set([
   "lw-rss-channels-v1", "digitalEmployeesV1"
 ]);
 const objectKeys = new Set([
-  "customShortcuts", "launcherFolders", "quickLinkGroupSizes",
-  "launcherPageLabels", "launcherFolderPositionV1",
+  "customShortcuts",
   "foTree", "ghRepoRemarksV1", "ghLocalStarGroupsV1",
   "lw_webdav_config", "googleCalendarSessionTokenV1",
   "gh_my_repo_groups_map_v2", "msFavoriteSongs"
@@ -68,8 +67,8 @@ function validateSetting(key: string, value: unknown): void {
   const fail = (detail?: string) => { throw new SyncBackupError(`配置项 ${key} 格式无效${detail ? ` (${detail})` : ""}，操作已取消`); };
   if (key === "heroBackground") {
     if (typeof value !== "string" && !isRecord(value)) fail("非字符串或对象");
-  } else if (["foGroups", "launcherGroups"].includes(key)) {
-    // Historical versions used both keyed maps and arrays for these collections.
+  } else if (key === "foGroups") {
+    // Historical versions used both keyed maps and arrays for this collection.
     if (!Array.isArray(value) && !isRecord(value)) fail("非数组或字典");
   } else if (booleanKeys.has(key)) {
     if (typeof value !== "boolean") fail("非布尔值");
@@ -80,17 +79,7 @@ function validateSetting(key: string, value: unknown): void {
   } else if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
     fail("非基本类型");
   }
-  if (key === "quickLinks" && Array.isArray(value)) {
-    for (const link of value) {
-      if (!isRecord(link) || typeof link.url !== "string" || !link.url.trim()) fail("网站链接为空");
-      if (typeof link.title !== "string") {
-        (link as Record<string, unknown>).title = link.url;
-      }
-    }
-  }
-  if (key === "launcherPages" && Array.isArray(value)
-    && !value.every((page) => typeof page === "string")) fail("launcherPages元素非字符串");
-  if (["customShortcuts", "launcherPageLabels", "quickLinkGroupSizes"].includes(key)
+  if (key === "customShortcuts"
     && isRecord(value)
     && !Object.values(value).every((item) => typeof item === "string" || typeof item === "number" || typeof item === "boolean")) {
     fail("字典属性值非基本类型");

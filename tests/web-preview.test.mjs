@@ -36,15 +36,13 @@ test('parseWebsiteMetaHtml extracts OG metadata, resolves relative image URLs, a
   assert.equal(unsafeMeta.imageUrl, undefined);
 });
 
-test('context menus remove move-out button and expose website preview action', async () => {
-  const [launcherMenus, bookmarkMenus, dnr, manifest] = await Promise.all([
-    readFile(new URL('../src/launcher/LauncherMenus.vue', import.meta.url), 'utf8'),
+test('bookmark context menu removes legacy move-out action and exposes website preview action', async () => {
+  const [bookmarkMenus, dnr, manifest] = await Promise.all([
     readFile(new URL('../src/bookmarks/BookmarkBoardMenu.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/background/dnr.ts', import.meta.url), 'utf8'),
     readFile(new URL('../manifest.json', import.meta.url), 'utf8')
   ]);
-  assert.doesNotMatch(launcherMenus, /移出文件夹，放到外面/);
-  assert.match(launcherMenus, /id="link-menu-preview"[^>]*>[\s\S]*预览/);
+  assert.doesNotMatch(bookmarkMenus, /收藏到常用网站/);
   assert.match(bookmarkMenus, /id="link-menu-preview"[^>]*>[\s\S]*预览/);
   assert.match(dnr, /RULE_ID_PREVIEW_FRAME\s*=\s*2006/);
   assert.match(dnr, /resourceTypes:\s*\["sub_frame"\]/);

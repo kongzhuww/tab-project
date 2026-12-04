@@ -10,7 +10,7 @@ import {
   takeMoment,
   frameOffset,
   cellSize,
-} from '../src/multica/mascot-core.ts';
+} from '../src/ai-workspace/mascot-core.ts';
 
 test('mascot level prioritizes error > thinking > typing > idle', () => {
   assert.equal(levelFromActiveInfo({ hasError: true, isThinking: true, isRunning: true }).state, 'error');

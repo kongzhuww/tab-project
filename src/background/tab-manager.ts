@@ -1,12 +1,12 @@
 /**
- * LogicWeaver 新标签页 - 标签页智能生命周期与快捷收藏 (TypeScript 模块)
+ * tab-project 新标签页 - 标签页生命周期与快捷收藏
  */
 
 import { flashBadge } from "./notifications";
 
-declare const chrome: any;
+import { saveUrlToBookmarks } from "../bookmarks/save-bookmark";
 
-const GROUP_COMMON = "常用网站";
+declare const chrome: any;
 
 export function isLogicWeaverHomeUrl(value?: string): boolean {
   if (typeof value !== "string") return false;
@@ -111,7 +111,7 @@ function hostOf(value: string): string {
 
 export async function bookmarkCurrentTab(
   tab: any,
-  targetPage: string = "常用网站"
+  targetSection = ""
 ): Promise<{ ok: boolean; existed?: boolean; error?: string }> {
   try {
     const url = normalizeUrl(tab?.url || "");
@@ -120,43 +120,18 @@ export async function bookmarkCurrentTab(
       return { ok: false, error: "当前页面不是普通网页（仅支持 http/https 网址）" };
     }
 
-    const stored = await chrome.storage.local.get(["quickLinks", "quickLinkGroupSizes", "quickLinksReady"]);
-    const links = Array.isArray(stored.quickLinks) ? stored.quickLinks : [];
-
-    const existing = links.find((link: any) => {
-      try {
-        return normalizeUrl(link.url) === url;
-      } catch {
-        return false;
-      }
+    const res = await saveUrlToBookmarks({
+      url,
+      title: tab?.title || hostOf(url),
+      targetSection,
     });
-
-    const pageName = targetPage || "常用网站";
-
-    if (existing) {
-      existing.group = "常用网站";
-      existing.page = pageName;
-      if (!existing.title && tab?.title) existing.title = tab.title;
-      if (!existing.customIcon && tab?.favIconUrl) existing.customIcon = tab.favIconUrl;
-    } else {
-      links.push({
-        id: crypto.randomUUID(),
-        title: tab?.title || hostOf(url),
-        url,
-        group: "常用网站",
-        page: pageName,
-        customIcon: tab?.favIconUrl || ""
-      });
+    if (!res.ok) {
+      await flashBadge("!", "#f87171");
+      return { ok: false, error: res.error || "收藏失败" };
     }
 
-    await chrome.storage.local.set({
-      quickLinks: links,
-      quickLinkGroupSizes: stored.quickLinkGroupSizes || {},
-      quickLinksReady: true
-    });
-
     await flashBadge("✓", "#34d399");
-    return { ok: true, existed: !!existing };
+    return { ok: true, existed: res.existed };
   } catch (error: any) {
     await flashBadge("!", "#f87171");
     return { ok: false, error: error?.message || "收藏失败" };
@@ -165,8 +140,7 @@ export async function bookmarkCurrentTab(
 
 /**
  * 检查目标标签页是否为浏览器系统自带的默认空白页（如 edge://newtab, chrome://newtab, about:blank）
- * 架构说明：此处的“Native”历史上指代浏览器厂商自带的原厂新标签页，现已规范命名为 BrowserDefault。
- * 本逻辑不依赖也不代表 Native Host / Native Messaging 功能仍存在。
+ * 命名说明：此处的“Native”仅指浏览器厂商自带的默认新标签页，与本机 AI Native Host 无关。
  */
 export function isBrowserDefaultNewTab(tab: any): boolean {
   if (!tab) return false;
@@ -202,7 +176,7 @@ export function isBrowserDefaultNewTab(tab: any): boolean {
   return false;
 }
 
-/** 历史兼容别名（不代表 Native Host 功能仍存在） */
+/** 历史兼容别名（指浏览器自带默认新标签页，与本机 AI Native Host 无关） */
 export const isNativeNewTab = isBrowserDefaultNewTab;
 
 /**
@@ -231,7 +205,7 @@ export async function cleanupOrReplaceBrowserDefaultNewTabs(): Promise<void> {
   } catch {}
 }
 
-/** 历史兼容别名（不代表 Native Host 功能仍存在） */
+/** 历史兼容别名（指浏览器自带默认新标签页，与本机 AI Native Host 无关） */
 export const cleanupOrReplaceNativeNewTabs = cleanupOrReplaceBrowserDefaultNewTabs;
 
 export function initTabWatcher(): void {

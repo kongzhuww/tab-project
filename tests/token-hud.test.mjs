@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadTsModule } from './helpers/load-ts.mjs';
 
-const hud = await loadTsModule('src/multica/token-hud.ts');
+const hud = await loadTsModule('src/ai-workspace/token-hud.ts');
 
 test('parseContextWindowSize and formatCompactK handle K and M suffixes accurately', () => {
   assert.equal(hud.parseContextWindowSize('1M'), 1_000_000);
@@ -62,12 +62,12 @@ test('buildSessionTelemetry aggregates turns, cache hit rate, speed, and tool le
 test('extractChangedFiles summarizes edited and written files with line counts', () => {
   const summary = hud.extractChangedFiles([
     { name: 'read', args: { path: 'src/a.ts' } },
-    { name: 'edit', args: { path: 'src/MulticaDialog.vue', oldText: 'a\nb', newText: 'a\nb\nc\nd' } },
-    { name: 'Edit', args: { file_path: 'src/MulticaDialog.vue', old_string: 'x', new_string: 'y\nz' } },
+    { name: 'edit', args: { path: 'src/ai-workspace/AiWorkspaceDialog.vue', oldText: 'a\nb', newText: 'a\nb\nc\nd' } },
+    { name: 'Edit', args: { file_path: 'src/ai-workspace/AiWorkspaceDialog.vue', old_string: 'x', new_string: 'y\nz' } },
     { name: 'write', args: { path: 'src/NewHelper.ts', content: 'line1\nline2\nline3' } },
   ]);
   assert.equal(summary.files.length, 2);
-  assert.deepEqual(summary.files[0], { path: 'src/MulticaDialog.vue', name: 'MulticaDialog.vue', added: 6, removed: 3 });
+  assert.deepEqual(summary.files[0], { path: 'src/ai-workspace/AiWorkspaceDialog.vue', name: 'AiWorkspaceDialog.vue', added: 6, removed: 3 });
   assert.deepEqual(summary.files[1], { path: 'src/NewHelper.ts', name: 'NewHelper.ts', added: 3, removed: 0 });
   assert.equal(summary.totalAdded, 9);
   assert.equal(summary.totalRemoved, 3);

@@ -1,4 +1,4 @@
-# tab-project-next 现行模块与组件索引
+# tab-project 现行模块与组件索引
 
 > **文档定位**：本文件是系统的**现行模块索引表**，仅保留当前源码中实际生效的组件、状态仓储、服务和运行时入口。
 > - **使用者初访**：请阅读根目录 [README.md](../README.md)。
@@ -19,7 +19,6 @@
 | **全屏卡片独立标签页** | `bilibili.html`、`github.html`、`aihot.html` | 均为产品的正式既有入口，由 Vue 构建 bundle 独立装配运行，不强行与主页合并。 |
 | **独立设置页** | `options.html` → `src/settings/SettingsView.vue` | 独立全功能选项页，复用主页设置、WebDAV 同步卡片 (`WebDavSyncCard.vue`) 与版本更新区块 (`SettingsReleaseSection.vue`)。 |
 | **壁纸沙箱** | `wallpaper-sandbox.html` → `src/wallpaper/sandbox.ts` | 隔离沙盒页面。运行纯前端 Wallpaper Engine 运行时（OPFS 私有缓存、Steam 创意工坊加载、128 位对数音频频谱律动与 5 项硬件降温守护）。 |
-| **汉化浮层 (Content Script)** | `src/localizer/main.ts` → `generated/page-localizer-ui.js` | 注入外部网页的 Shadow DOM 单词翻译与编辑浮层。 |
 
 ---
 
@@ -51,18 +50,16 @@
 
 ## 5. 独立模块与弹窗 (Dock 栏右侧 · 独立非模态弹窗)
 
-注册事实以 `src/modules/builtins.ts` 中的 `builtinDialogs` 为准：
+注册事实以 `src/modules/builtins.ts` 为准：当前已注册模块为 `multica`、`todoist`、`stickers`、`music`、`daily-aihot`、`card-github`、`daily-bilibili`（其中全屏卡片类见第 4 节）。
 
 | 模块口令 | 对应源码文件 | 模组 ID | 状态与说明 |
 | :--- | :--- | :--- | :--- |
-| **模块商店** | `src/modules/PluginMarketDialog.vue` | `market` | 内置模块启用与停用管理，支持标题栏拖拽与主题自适应。 |
-| **塞壬唱片** | `src/music/SirenWorkspaceDialog.vue` | `siren` | 塞壬唱片专辑音乐库浏览与播放。 |
-| **网易云模块** | `src/music/NeteaseWorkspaceDialog.vue` | `music` | 网易云官网会话直连登录、歌单浏览与播放。 |
-| **我的表情包 / 表情库** | `src/stickers/StickersDialog.vue`<br>`src/stickers/StickerBoard.vue` | `stickers` | 已从 Dock 和商店隐藏为辅助窗口；支持本地磁盘目录挂载与内置表情库管理。 |
-| **同步模块** | `src/sync/SyncWorkspaceDialog.vue` | `sync` | WebDAV 云端备份与多端漫游窗口，支持配置与电台系列完整备份/恢复。 |
-| **日历模块** | `src/calendar/CalendarWorkspace.vue` | `calendar` | 独立日历视图，showInDock: false，辅助窗口形式注册。 |
+| **todoist** | `src/todoist/TodoistWorkspace.vue` | `todoist` | 待办任务看板（已注册于 `builtins.ts`）；同时支持全屏与独立窗口交互。 |
+| **网易云 / 塞壬唱片** | `src/music/MusicWorkspaceDialog.vue` | `music` | 音乐工作区弹窗（已注册于 `builtins.ts`），同时承载网易云官网会话播放与塞壬唱片专辑库浏览。 |
+| **我的表情包 / 表情库** | `src/stickers/StickersDialog.vue`<br>`src/stickers/StickerBoard.vue` | `stickers` | 已注册于 `builtins.ts`（`showInDock: false`，仅作辅助窗口，不在 Dock 和商店展示）；支持本地磁盘目录挂载与内置表情库管理。 |
+| **模块商店** | `src/modules/PluginMarketDialog.vue` | `market` | 商店主弹窗 UI（由 Dock 商店入口直接打开），管理内置模块启用与停用。 |
 
-*(注：原 ArkPets 桌宠、监控模块、N8N 模块、Obsidian 笔记本、旧 QQ 模块、海狸聊天室均已彻底物理移除，严禁恢复)*
+*(注：原 ArkPets 桌宠、监控模块、N8N 模块、Obsidian 笔记本、旧 QQ 模块、海狸聊天室、独立日历/同步弹窗与 Firecrawl 提取弹窗均已彻底物理移除，严禁恢复；云同步位于设置页 `src/sync/WebDavSyncCard.vue` 与 `sync-bridge.html`，Todoist 日历侧栏位于 `src/todoist/TodoistCalendarSidebar.vue`)*
 
 ---
 
@@ -79,7 +76,7 @@
 * **`bilibili.service.ts` / `bilibili-channel.service.ts`**：B站 API 门面、WBI 鉴权、DASH 纯音频获取与视频流分发。
 * **`todoist.service.ts`**：Todoist REST API 封装、结构化错误与限流冷却重试控制。
 * **`github.service.ts` / `my-repos-store.ts`**：GitHub Star 仓库同步、分类缓存、个人仓库读取与 GitHub Topics 远端实时同步更新。
-* **`src/services/webdav.service.ts` / `sync.service.ts` / `sync-schema.ts` / `sync-record-merge.ts`**：WebDAV 协议客户端、统一同步 Schema / 连接组事实源、本地数据快照序列化与带墓碑三向合并适配器。
+* **`src/services/webdav.service.ts` / `sync.service.ts` / `sync-schema.ts`**：WebDAV 协议客户端、统一同步 Schema / 连接组事实源与本地数据快照序列化。
 * **`src/core/storage-repo.ts`**：Promise 化扩展存储适配器（封装 `chrome.storage.local` 权威读写与 `localStorage` 回退）。
 * **`src/core/runtime-protocol.ts`**：强类型后台消息协议、`sendRuntimeMessage` 与表驱动 `createRuntimeMessageRouter` 分发器。
 * **`src/backpack/BackpackDialog.vue` / `BackpackArticleReaderDrawer.vue` / `backpack-helpers.ts` / `backpack-dialog.css`**：提示词与文章资料库，已拆分异步 Markdown 阅读抽屉与纯辅助函数。

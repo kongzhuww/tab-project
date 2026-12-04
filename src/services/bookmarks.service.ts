@@ -3,7 +3,6 @@ declare const chrome: any;
 import { bookmarkFolderStripController } from "../bookmarks/folder-strip-store";
 import { bookmarkPanelController, type BookmarkItem } from "../bookmarks/panel-store";
 import { bookmarkMenuController } from "../bookmarks/menu-store";
-import { launcherService } from "./launcher.service";
 
 export interface ChromeBookmarkNode {
   id: string;
@@ -40,6 +39,11 @@ export interface BookmarkImportState {
 export const BOOKMARK_PANEL_POSITION_KEY = "bookmarkPanelPositionV1";
 export const BOOKMARK_PANEL_PINNED_KEY = "bookmarkPanelPinnedV1";
 export const BOOKMARK_NODE_DRAG_TYPE = "application/x-newtab-browser-bookmark-node";
+const zhCollator = typeof Intl !== "undefined" ? new Intl.Collator("zh") : null;
+
+function compareZh(a: string, b: string): number {
+  return zhCollator ? zhCollator.compare(a, b) : a.localeCompare(b);
+}
 
 function hostOf(url?: string): string {
   if (!url) return "";
@@ -427,7 +431,7 @@ export class BookmarksService {
         this.importState.tree = tree?.[0] || null;
         if (this.importState.tree) {
           this.importState.items = this.collectBookmarks(this.importState.tree, [], []).sort((a, b) =>
-            a.folder.localeCompare(b.folder, "zh") || a.title.localeCompare(b.title, "zh")
+            compareZh(a.folder, b.folder) || compareZh(a.title, b.title)
           );
         } else {
           this.importState.items = [];
@@ -452,7 +456,7 @@ export class BookmarksService {
     this.importState.tree = tree?.[0] || null;
     if (this.importState.tree) {
       this.importState.items = this.collectBookmarks(this.importState.tree, [], []).sort((a, b) =>
-        a.folder.localeCompare(b.folder, "zh") || a.title.localeCompare(b.title, "zh")
+        compareZh(a.folder, b.folder) || compareZh(a.title, b.title)
       );
     } else {
       this.importState.items = [];
@@ -672,11 +676,6 @@ export class BookmarksService {
     this.editingItem = { ...item, isFolder };
     bookmarkMenuController.setMode("actions");
 
-    const launcherPageNames = launcherService.getPageNames().map(p => ({
-      id: p,
-      name: launcherService.getPageLabel(p)
-    }));
-
     const hostOrCount = isFolder
       ? `${this.countBookmarkLinks(this.bookmarkNodeById(this.importState.tree, item.id))} 个书签 · 浏览器文件夹`
       : hostOf(item.url);
@@ -686,8 +685,7 @@ export class BookmarksService {
     bookmarkMenuController.openMenu(item, clientX, clientY, {
       hostOrCount,
       iconUrl,
-      note,
-      launcherGroups: launcherPageNames.map(p => p.name)
+      note
     });
   }
 
@@ -741,22 +739,6 @@ export class BookmarksService {
       bookmarkPanelController.showFeedback(`已删除${item.isFolder ? "文件夹" : "书签"}「${item.title || hostOf(item.url)}」`);
     } catch (error: any) {
       bookmarkMenuController.setStatus(error.message || `删除${item.isFolder ? "文件夹" : "书签"}失败`);
-    }
-  }
-
-  public async saveBookmarkToLauncher(requestedTargetPage?: string): Promise<void> {
-    const item = this.editingItem;
-    if (!item || !item.url) return;
-    const targetPage = requestedTargetPage || "常用网站";
-    try {
-      await launcherService.ready;
-      const url = new URL(launcherService.normalizeUrl(item.url));
-      if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("仅支持 HTTP/HTTPS 网站");
-      await launcherService.addLink({ title: item.title, url: url.href, group: "常用网站", page: targetPage });
-      bookmarkMenuController.closeMenu();
-      bookmarkPanelController.showFeedback(`已将「${item.title || item.url}」添加到常用网站`);
-    } catch (error: any) {
-      bookmarkPanelController.showFeedback(error.message || "添加到常用网站失败", true);
     }
   }
 
@@ -923,8 +905,6 @@ export class BookmarksService {
           }
         }
         bookmarkMenuController.closeMenu();
-      } else if (action === "save-launcher") {
-        await this.saveBookmarkToLauncher(payload?.group);
       } else if (action === "save-rename") {
         await this.saveBookmarkRename(payload?.newTitle);
       } else if (action === "save-note") {

@@ -2,10 +2,9 @@
  * 跨设备配置合并器 (Cross-Device Config Merger)
  * 纯函数：将远程备份配置（Remote）与本地当前配置（Local）进行语义化无损并集合并
  * 核心原则：
- * 1. 常用网站：按 URL、页面与文件夹归属去重；同时合并页面与文件夹元数据；
- * 2. Star 本地分组（ghLocalStarGroupsV1）：按账号字典合并，合并各端分组列表与仓库归属映射并集；
- * 3. 个人仓库分组（gh_my_repo_groups_v2）：数组去重并集；
- * 4. 普通单值设置：以远程或本地非空值为基准合并。
+ * 1. Star 本地分组（ghLocalStarGroupsV1）：按账号字典合并，合并各端分组列表与仓库归属映射并集；
+ * 2. 个人仓库分组（gh_my_repo_groups_v2）：数组去重并集；
+ * 3. 普通单值设置：以远程或本地非空值为基准合并。
  */
 
 export function mergeSyncSettings(
@@ -30,53 +29,14 @@ export function mergeSyncSettings(
     }
   }
 
-  // Discard data from the removed module even when merging legacy backups.
-  delete merged.youtubeFavoritesV1;
-  delete merged.youtubeFavGroupsV1;
-  delete merged.showYouTube;
-
-  // 1. 常用网站 (quickLinks) 智能合并
-  type Link = { url: string; title: string; id?: string; icon?: string; page?: string; group?: string };
-  const localLinks: Link[] = Array.isArray(loc.quickLinks) ? loc.quickLinks : [];
-  const remoteLinks: Link[] = Array.isArray(rem.quickLinks) ? rem.quickLinks : [];
-
-  // A URL can intentionally appear in multiple folders/pages. Do not collapse
-  // those placements or overwrite the local folder/page dictionaries wholesale.
-  for (const key of ["launcherFolders", "launcherPageLabels", "quickLinkGroupSizes", "launcherFolderPositionV1"]) {
-    const record = (value: any) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
-    if (loc[key] !== undefined || rem[key] !== undefined) {
-      merged[key] = { ...record(loc[key]), ...record(rem[key]) };
-    }
-  }
-  const placementKey = (item: any) => {
-    const page = item.page || "常用网站";
-    const label = merged.launcherPageLabels?.[page] || page;
-    return JSON.stringify([item.url, label === "默认" ? "常用网站" : label, item.group || "常用网站"]);
-  };
-  const linkMap = new Map<string, any>();
-  for (const item of [...localLinks, ...remoteLinks]) {
-    if (!item?.url || typeof item.url !== "string") continue;
-    const key = placementKey(item);
-    const existing = linkMap.get(key);
-    linkMap.set(key, existing
-      ? { ...existing, ...item, id: existing.id || item.id }
-      : { ...item });
-  }
-  const usedIds = new Set<string>();
-  merged.quickLinks = Array.from(linkMap.values()).map(item => {
-    const base = String(item.id || "sync-link");
-    let id = base;
-    for (let suffix = 2; usedIds.has(id); suffix++) id = `${base}-sync-${suffix}`;
-    usedIds.add(id);
-    return { ...item, id };
-  });
-  if (loc.launcherPages !== undefined || rem.launcherPages !== undefined || merged.quickLinks.length) {
-    merged.launcherPages = Array.from(new Set([
-      ...(Array.isArray(loc.launcherPages) ? loc.launcherPages : []),
-      ...(Array.isArray(rem.launcherPages) ? rem.launcherPages : []),
-      ...merged.quickLinks.map((item: any) => item.page || "常用网站"),
-      ...Object.values(merged.launcherFolders || {}).map((folder: any) => folder?.page || "常用网站")
-    ]));
+  // Discard data from removed modules even when merging legacy backups.
+  for (const removedKey of [
+    "youtubeFavoritesV1", "youtubeFavGroupsV1", "showYouTube",
+    "quickLinks", "launcherPages", "launcherFolders", "launcherPageLabels",
+    "quickLinkGroupSizes", "launcherFolderPositionV1", "launcherActivePage",
+    "quickLinksReady", "launcherGroups", "defaultSitesView"
+  ]) {
+    delete merged[removedKey];
   }
 
   // 2. Star 本地分组 (ghLocalStarGroupsV1) 智能合并

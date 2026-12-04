@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import LauncherFavicon from "./LauncherFavicon.vue";
-import type { LauncherLink } from "./store";
+import type { LauncherLink } from "./icon-source-cache";
 const props = withDefaults(defineProps<{ link?: LauncherLink; folder?: { title: string; preview: LauncherLink[]; count: number }; size?: 'small' | 'large' }>(), { size: 'small' });
 const capacity = computed(() => props.size === 'large' ? 9 : 4);
 const preview = computed(() => props.folder?.preview.slice(0, (props.folder.count > capacity.value ? capacity.value - 1 : capacity.value)) || []);
