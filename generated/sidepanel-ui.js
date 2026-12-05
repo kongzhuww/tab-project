@@ -1,6 +1,6 @@
 import { c as i } from "./chunks/vendor-vue-F3c1IavX.js";
 import { e as s } from "./chunks/_plugin-vue_export-helper-BHnenOGm.js";
-import { S as a } from "./chunks/SidePanelApp-CvAOnXQX.js";
+import { S as a } from "./chunks/SidePanelApp-BaktTdIO.js";
 /* empty css                       */
 s();
 async function c() {

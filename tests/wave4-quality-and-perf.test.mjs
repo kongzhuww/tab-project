@@ -11,7 +11,7 @@ test('WeatherWidget binds click handler and AiWorkspaceDialog wires BYOK Token H
     readFile(new URL('../src/services/byok.service.ts', import.meta.url), 'utf8'),
   ]);
 
-  assert.match(weatherVue, /class="weather-widget-container"[^>]*@click="onWidgetClick"/);
+  assert.match(weatherVue, /class="weather-widget-container(?:\s+[^"]*)?"[^>]*@click="onWidgetClick"/);
   assert.match(byokTs, /usage\?:\s*ChatMessageUsage\s*\|\s*null/);
   assert.match(useByokTs, /streamOpenAiCompatible\([\s\S]*liveUsage\s*=\s*usage/);
   assert.match(useByokTs, /assistant\.usage\s*=\s*liveUsage\s*\|\|\s*\{/);

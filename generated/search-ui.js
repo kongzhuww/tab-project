@@ -1,5 +1,5 @@
 import { d as V, w as $, o as x, i as w, h as M, b as p, e as g, m as k, f as o, t as c, s as I, p as N, k as T, u as S, y as Q, F, E as P, x as y, g as l, c as q } from "./chunks/vendor-vue-F3c1IavX.js";
-import { i as A, k as H, s as K, t as j, S as O, j as R, q as U } from "./chunks/drawer-store-Jz2HES9y.js";
+import { i as A, k as H, s as K, t as j, S as O, j as R, q as U } from "./chunks/drawer-store-6dYO6tLY.js";
 import { e as Y } from "./chunks/_plugin-vue_export-helper-BHnenOGm.js";
 const z = {
   key: 0,
@@ -15,7 +15,7 @@ const z = {
 }, te = /* @__PURE__ */ V({
   __name: "SearchLauncher",
   setup(oe) {
-    const D = P(() => import("./chunks/InPageSideDrawer-BFIGsToa.js")), b = A(() => R.isOpen);
+    const D = P(() => import("./chunks/InPageSideDrawer-C6psqbAo.js")), b = A(() => R.isOpen);
     let h;
     const a = y(/* @__PURE__ */ new Date());
     let m = 0;
@@ -25,7 +25,7 @@ const z = {
       const n = ++d;
       if (!e) return;
       await w();
-      const { WallpaperService: i } = await import("./chunks/wallpaper.service-BD7QvO-L.js").then((E) => E.w);
+      const { WallpaperService: i } = await import("./chunks/wallpaper.service-BYFkizvN.js").then((E) => E.w);
       r && t.value && n === d && await i.initWallpaper({ fallbackWhenNone: !0 });
     }
     function v(e, n) {
