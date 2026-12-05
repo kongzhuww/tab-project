@@ -1,6 +1,6 @@
 import type { GitHubRawRepo } from "../services/github.service";
 import type { GitHubUserList } from "./lists-client";
-import type { LauncherLink } from "../launchers/icon-source-cache";
+import type { LauncherLink } from "../launcher/icon-source-cache";
 
 export type GitHubSidebarTile =
   | { key: string; kind: "folder"; title: string; list: GitHubUserList; repos: GitHubRawRepo[] }

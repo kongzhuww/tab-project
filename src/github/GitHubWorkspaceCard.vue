@@ -7,8 +7,6 @@ import AccountSetupGuide from "../core/AccountSetupGuide.vue";
 import { githubStatusState } from "./store";
 import GitHubFolders from "./GitHubFolders.vue";
 import GitHubHero from "./GitHubHero.vue";
-import GitHubRepositories from "./GitHubRepositories.vue";
-import GitHubBatchBar from "./GitHubBatchBar.vue";
 import GitHubTrending from "./GitHubTrending.vue";
 import GitHubAwesome from "./GitHubAwesome.vue";
 import GitHubMyRepos from "./GitHubMyRepos.vue";
@@ -24,7 +22,7 @@ import {
   gitHubNotificationsController
 } from "./github-notifications-store";
 const GitHubSettingsModal = defineAsyncComponent(() => import("./GitHubSettingsModal.vue"));
-const GitHubBookGuide = defineAsyncComponent(() => import("../launchers/LauncherBookGuideDialog.vue"));
+const GitHubBookGuide = defineAsyncComponent(() => import("../launcher/LauncherBookGuideDialog.vue"));
 import { githubGuideSpreads } from "./guide-content";
 import { gitHubService, type GitHubSearchRule } from "../services/github.service";
 import { starBoardData } from "./stars-board-data";

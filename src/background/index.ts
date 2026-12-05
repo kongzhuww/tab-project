@@ -9,7 +9,7 @@
  * - 本机 AI CLI 桥接代理（`native-bridge:send` -> `native-host/tab-project-native-host.mjs`）
  */
 
-import { initBilibiliNetRules, removeLegacyGlobalNetRule } from "./dnr";
+import { initBilibiliNetRules } from "./dnr";
 import {
   initNotificationListeners,
   flashBadge
@@ -21,14 +21,22 @@ import {
   initTabWatcher,
   openOrFocusNewTab
 } from "./tab-manager";
-import { handleSearchWebImages, handleFetchSiteImages } from "./image-proxy";
-import { acquireImageSlot, fetchImageBytes, mediaUrl, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, validateImagePixels } from "./media-fetch";
+import { acquireImageSlot, fetchImageBytes, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, validateImagePixels } from "./media-fetch";
 import { initTodoistBackgroundSync, syncTodoistInBackground } from "./todoist-sync";
 import { initWebSideDrawer, toggleWebSideDrawer } from "./web-side-drawer";
 import { initAiScheduler } from "./ai-scheduler";
 import { initEmployeeWorker } from "./employee-worker";
 import { saveContextSticker } from "./context-sticker";
 import { createRuntimeMessageRouter } from "../core/runtime-protocol";
+import { NATIVE_HOST_NAME } from "../native-bridge/installer";
+
+export function isTrustedExtensionSender(sender: any): boolean {
+  if (!sender || typeof chrome === "undefined" || !chrome.runtime?.id) return false;
+  if (sender.id !== chrome.runtime.id) return false;
+  const extPrefix = chrome.runtime.getURL?.("") || "";
+  if (!extPrefix) return false;
+  return typeof sender.url === "string" && sender.url.startsWith(extPrefix);
+}
 
 declare const chrome: any;
 
@@ -406,30 +414,6 @@ chrome.runtime.onMessage.addListener(
     // C. 保存图片直入「新标签页/收藏夹」
     saveToFavorites: (message) => saveImageToFavoritesFolder(message),
 
-    // D. 下载 B 站视频直落「新标签页/缓存视频」
-    downloadBiliVideo: async (message) => {
-      try {
-        const { url, fileName } = message;
-        if (!url || !fileName) throw new Error("缺少下载参数");
-        // Never modify browser-wide UA/Referer for a download. Existing extension-scoped
-        // Bilibili rules cover the fetch fallback; abort if legacy rule cleanup fails.
-        await removeLegacyGlobalNetRule();
-        const downloadUrl = mediaUrl(url);
-        const downloadId = await chrome.downloads.download({
-          url: downloadUrl,
-          filename: fileName,
-          saveAs: false,
-          conflictAction: "uniquify",
-        });
-        // Accepted by the download manager, not completion. Never buffer videos in this worker.
-        flashBadge("DL", "#10b981");
-        return { ok: true, downloadId };
-      } catch (err: any) {
-        flashBadge("ERR", "#ef4444");
-        return { ok: false, error: err?.message || "视频下载失败" };
-      }
-    },
-
     // E. 快捷将当前页面收藏为书签
     bookmarkCurrentPage: async (message) => {
       try {
@@ -453,46 +437,19 @@ chrome.runtime.onMessage.addListener(
       }
     },
 
-    // I. 网络图片跨域搜索代理与图标提取
-    searchWebImages: (message, _sender, sendResponse) => handleSearchWebImages(message, sendResponse),
-    fetchSiteImages: (message, _sender, sendResponse) => handleFetchSiteImages(message, sendResponse),
-
     // J. 清理重启扩展时残留的浏览器默认空白标签页（历史兼容命名 cleanupNativeTabs）
     cleanupNativeTabs: handleCleanupDefaultTabs,
     cleanupBrowserDefaultTabs: handleCleanupDefaultTabs,
 
-    // K. 图片复制跨域代理
-    fetchImageForClipboard: (message, _sender, sendResponse) => {
-      const rawUrl = String(message?.url || "").trim();
-      if (!rawUrl) {
-        sendResponse({ ok: false, error: "图片链接为空" });
-        return false;
-      }
-      return (async () => {
-        let release: (() => void) | undefined;
-        try {
-          release = acquireImageSlot();
-          const buffer = await fetchImageBytes(cleanBiliImageUrl(rawUrl));
-          const magic = detectImageFormatByMagic(new Uint8Array(buffer));
-          const mime = magic.ext === "jpg" ? "image/jpeg" : "image/" + magic.ext;
-          await validateImagePixels(buffer, mime);
-          const dataUrl = magic.isAvif
-            ? await convertAvifToPngDataUrl(buffer)
-            : `data:${mime};base64,${bufferToBase64(buffer)}`;
-          return { ok: true, dataUrl, isPng: magic.isAvif || magic.ext === "png" };
-        } catch (error) {
-          return { ok: false, error: error instanceof Error ? error.message : "图片读取失败" };
-        } finally {
-          release?.();
-        }
-      })();
-    },
-
     // L. 本机 Native Messaging 代理
     "native-bridge:send": (message, _sender, sendResponse) => {
-      const hostName = typeof message?.hostName === "string" ? message.hostName : "";
+      const hostName = typeof message?.hostName === "string" ? message.hostName.trim() : "";
       const payload = message?.payload;
-      if (!hostName || !payload || typeof payload !== "object") {
+      if (!hostName || hostName !== NATIVE_HOST_NAME) {
+        sendResponse({ ok: false, error: "不允许的 Native Messaging Host" });
+        return false;
+      }
+      if (!payload || typeof payload !== "object") {
         sendResponse({ ok: false, error: "无效的 Native Messaging 请求" });
         return false;
       }
@@ -508,7 +465,9 @@ chrome.runtime.onMessage.addListener(
           error: error instanceof Error ? error.message : String(error || "Native Messaging 调用失败"),
         }));
     },
-  })
+  },
+  { validateSender: isTrustedExtensionSender }
+  )
 );
 
 // 3. 安装与启动生命周期初始化

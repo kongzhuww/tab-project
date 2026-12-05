@@ -36,7 +36,7 @@ import {
   parseSiteFinderResponse,
   rankSiteCandidates,
 } from '../agents/site-finder';
-import { saveArticleFromBackground } from '../backpack/article.service';
+import { saveArticleFromBackground } from '../backpack/article-background';
 import { publishAiNotification } from '../ai-workspace/ai-notifications';
 import { bilibiliService } from '../services/bilibili.service';
 import { loadConfig, streamOpenAiCompatible } from '../services/byok.service';
@@ -47,10 +47,17 @@ declare const chrome: any;
 const ALARM = 'digital-employee-patrol-v1';
 const ERROR_BACKOFF_MS = 30 * 60 * 1000;
 let queue: Promise<unknown> = Promise.resolve();
+let patrolQueue: Promise<unknown> = Promise.resolve();
 
 function serial<T>(fn: () => Promise<T>): Promise<T> {
   const result = queue.then(fn);
   queue = result.catch(() => {});
+  return result;
+}
+
+function patrolSerial<T>(fn: () => Promise<T>): Promise<T> {
+  const result = patrolQueue.then(fn);
+  patrolQueue = result.catch(() => {});
   return result;
 }
 
@@ -637,42 +644,52 @@ async function executeOneForEmployee(
 }
 
 export async function runPatrolCycle(targetEmployeeId?: string, _organizerConsent = true): Promise<{ message: string; record?: EmployeeRunRecord }> {
-  return serial(async () => {
-    const employees = await readEmployees();
-    const runs = await readRuns();
-    const now = Date.now();
+  return patrolSerial(async () => {
+    const initial = await serial(async () => {
+      const [employees, runs] = await Promise.all([readEmployees(), readRuns()]);
+      const now = Date.now();
+      const targets = targetEmployeeId
+        ? employees.filter(e => e.id === targetEmployeeId)
+        : employees.filter(
+            e =>
+              e.enabled
+              && e.source.kind !== 'site-finder'
+              && (!e.nextEligibleAt || e.nextEligibleAt <= now)
+          );
+      if (!targets.length) {
+        await armPatrolAlarm(employees);
+      }
+      return { employees, runs, targets };
+    });
 
-    const targets = targetEmployeeId
-      ? employees.filter(e => e.id === targetEmployeeId)
-      : employees.filter(
-          e =>
-            e.enabled
-            && e.source.kind !== 'site-finder'
-            && (!e.nextEligibleAt || e.nextEligibleAt <= now)
-        );
-
-    if (!targets.length) {
-      await armPatrolAlarm(employees);
+    if (!initial.targets.length) {
       return { message: '当前没有到点需要巡检的数字员工。' };
     }
 
     const manual = Boolean(targetEmployeeId);
+    const workingRuns = [...initial.runs];
+    const newRecords: EmployeeRunRecord[] = [];
+    const employeePatches = new Map<string, Pick<DigitalEmployee, 'lastRunAt' | 'lastError' | 'nextEligibleAt'>>();
     let lastMessage = '暂无需要处理的新视频。';
     let lastRecord: EmployeeRunRecord | undefined;
+    let manualError: string | null = null;
 
     const MAX_SKIP_RETRIES = 5;
-    for (const emp of targets) {
+    for (const emp of initial.targets) {
       let empProcessed = false;
       try {
         let skippedInRound = 0;
         for (let attempt = 0; attempt < MAX_SKIP_RETRIES; attempt++) {
-          const outcome = await executeOneForEmployee(emp, runs, { manual });
-          emp.lastRunAt = Date.now();
-          emp.lastError = undefined;
-          emp.nextEligibleAt = Date.now() + Math.max(5, emp.schedulePolicy.intervalMinutes) * 60_000;
+          const outcome = await executeOneForEmployee(emp, workingRuns, { manual });
+          employeePatches.set(emp.id, {
+            lastRunAt: Date.now(),
+            lastError: undefined,
+            nextEligibleAt: Date.now() + Math.max(5, emp.schedulePolicy.intervalMinutes) * 60_000,
+          });
           lastMessage = outcome.message;
           if (outcome.record) {
-            runs.unshift(outcome.record);
+            workingRuns.unshift(outcome.record);
+            newRecords.unshift(outcome.record);
             lastRecord = outcome.record;
             empProcessed = true;
           }
@@ -716,9 +733,11 @@ export async function runPatrolCycle(targetEmployeeId?: string, _organizerConsen
         if (empProcessed && !manual) break;
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : '执行失败';
-        emp.lastRunAt = Date.now();
-        emp.lastError = errMsg;
-        emp.nextEligibleAt = Date.now() + ERROR_BACKOFF_MS;
+        employeePatches.set(emp.id, {
+          lastRunAt: Date.now(),
+          lastError: errMsg,
+          nextEligibleAt: Date.now() + ERROR_BACKOFF_MS,
+        });
         try {
           const prev = await chrome.storage.local.get(EMPLOYEE_LIVE_PEEK_KEY);
           const cur = prev?.[EMPLOYEE_LIVE_PEEK_KEY];
@@ -750,21 +769,30 @@ export async function runPatrolCycle(targetEmployeeId?: string, _organizerConsen
           durationMs: 0,
           createdAt: Date.now(),
         };
-        runs.unshift(errRecord);
+        workingRuns.unshift(errRecord);
+        newRecords.unshift(errRecord);
         lastRecord = errRecord;
         lastMessage = errMsg;
         if (manual) {
-          await writeEmployees(employees);
-          await writeRuns(runs);
-          await armPatrolAlarm(employees);
-          throw new Error(errMsg);
+          manualError = errMsg;
+          break;
         }
       }
     }
 
-    await writeEmployees(employees);
-    await writeRuns(runs);
-    await armPatrolAlarm(employees);
+    await serial(async () => {
+      const [latestEmployees, latestRuns] = await Promise.all([readEmployees(), readRuns()]);
+      for (const emp of latestEmployees) {
+        const patch = employeePatches.get(emp.id);
+        if (patch) Object.assign(emp, patch);
+      }
+      const mergedRuns = [...newRecords, ...latestRuns];
+      await writeEmployees(latestEmployees);
+      await writeRuns(mergedRuns);
+      await armPatrolAlarm(latestEmployees);
+    });
+
+    if (manualError) throw new Error(manualError);
     return { message: lastMessage, record: lastRecord };
   });
 }
@@ -945,89 +973,95 @@ async function handleAction(action: string, message: any): Promise<unknown> {
   if (action === 'run-site-finder') {
     const query = String(message?.query || '').trim().slice(0, 500);
     if (!query) throw new Error('请输入记忆描述或关键词。');
-    return serial(async () => {
-      const startedAt = Date.now();
+    const startedAt = Date.now();
+    const emp = await serial(async () => {
       const employees = await readEmployees();
-      const runs = await readRuns();
-      const emp = employees.find(e => e.id === String(message?.employeeId || ''))
+      const found = employees.find(e => e.id === String(message?.employeeId || ''))
         || employees.find(e => e.source.kind === 'site-finder');
-      if (!emp) throw new Error('未找到记忆找站专员。');
-
-      const snapshot = await readOrganizerWorkspaceSnapshot();
-      const candidates = rankSiteCandidates(query, snapshot, emp.schedulePolicy.maxFetchItems || 45);
-
-      let result = buildHeuristicSiteFinderFallback(query, snapshot, candidates);
-      let engine: EmployeeRunRecord['engine'] = 'heuristic';
-
-      const cfg = await loadConfig().catch(() => ({ configured: false, model: '' } as any));
-      const explicitModel = resolveEmployeeModel(emp.runtime);
-      const prompt = buildSiteFinderPrompt(emp, query, candidates);
-
-      if (emp.runtime.analyzer === 'native-pi') {
-        try {
-          const res = await runLocalAgent({
-            agentId: 'pi',
-            model: explicitModel || undefined,
-            thinking: emp.runtime.piThinking || 'medium',
-            toolsEnabled: false,
-            timeoutMs: 120_000,
-            prompt,
-          });
-          if (res.text) {
-            result = parseSiteFinderResponse(res.text, snapshot, query, candidates.length);
-            engine = 'pi';
-          }
-        } catch (err) {
-          console.warn('[SiteFinder] Pi 推理失败，尝试云端模型或回退本地召回', err);
-        }
-      }
-
-      const apiModel = emp.runtime.analyzer === 'native-pi' ? cfg.model : (explicitModel || cfg.model);
-      if (engine === 'heuristic' && cfg.configured && apiModel) {
-        try {
-          let out = '';
-          await streamOpenAiCompatible(
-            cfg,
-            apiModel,
-            [{ role: 'user', content: prompt }],
-            AbortSignal.timeout(90_000),
-            chunk => { out += chunk; }
-          );
-          if (out) {
-            result = parseSiteFinderResponse(out, snapshot, query, candidates.length);
-            engine = 'deepseek';
-          }
-        } catch (err) {
-          console.warn('[SiteFinder] LLM 推理失败，回退本地召回', err);
-        }
-      }
-
-      const record: EmployeeRunRecord = {
-        id: `run-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        employeeId: emp.id,
-        kind: 'site-finder',
-        bvid: `sf-${Date.now()}`,
-        title: `找站：${query.slice(0, 36)}`,
-        author: emp.name,
-        url: result.matches[0]?.url || result.recommendations[0]?.url || '',
-        status: 'analyzed',
-        engine,
-        worth: true,
-        score: result.foundInLibrary ? 0.92 : 0.65,
-        category: result.foundInLibrary ? '站内找回' : '外部推荐',
-        reason: result.summary,
-        siteFinderQuery: query,
-        siteFinderResult: result,
-        durationMs: Date.now() - startedAt,
-        createdAt: Date.now(),
-      };
-      emp.lastRunAt = Date.now();
-      emp.lastError = undefined;
-      runs.unshift(record);
-      await writeEmployees(employees);
-      await writeRuns(runs);
-      return { message: result.summary, record };
+      if (!found) throw new Error('未找到记忆找站专员。');
+      return found;
     });
+
+    const snapshot = await readOrganizerWorkspaceSnapshot();
+    const candidates = rankSiteCandidates(query, snapshot, emp.schedulePolicy.maxFetchItems || 45);
+
+    let result = buildHeuristicSiteFinderFallback(query, snapshot, candidates);
+    let engine: EmployeeRunRecord['engine'] = 'heuristic';
+
+    const cfg = await loadConfig().catch(() => ({ configured: false, model: '' } as any));
+    const explicitModel = resolveEmployeeModel(emp.runtime);
+    const prompt = buildSiteFinderPrompt(emp, query, candidates);
+
+    if (emp.runtime.analyzer === 'native-pi') {
+      try {
+        const res = await runLocalAgent({
+          agentId: 'pi',
+          model: explicitModel || undefined,
+          thinking: emp.runtime.piThinking || 'medium',
+          toolsEnabled: false,
+          timeoutMs: 120_000,
+          prompt,
+        });
+        if (res.text) {
+          result = parseSiteFinderResponse(res.text, snapshot, query, candidates.length);
+          engine = 'pi';
+        }
+      } catch (err) {
+        console.warn('[SiteFinder] Pi 推理失败，尝试云端模型或回退本地召回', err);
+      }
+    }
+
+    const apiModel = emp.runtime.analyzer === 'native-pi' ? cfg.model : (explicitModel || cfg.model);
+    if (engine === 'heuristic' && cfg.configured && apiModel) {
+      try {
+        let out = '';
+        await streamOpenAiCompatible(
+          cfg,
+          apiModel,
+          [{ role: 'user', content: prompt }],
+          AbortSignal.timeout(90_000),
+          chunk => { out += chunk; }
+        );
+        if (out) {
+          result = parseSiteFinderResponse(out, snapshot, query, candidates.length);
+          engine = 'deepseek';
+        }
+      } catch (err) {
+        console.warn('[SiteFinder] LLM 推理失败，回退本地召回', err);
+      }
+    }
+
+    const record: EmployeeRunRecord = {
+      id: `run-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      employeeId: emp.id,
+      kind: 'site-finder',
+      bvid: `sf-${Date.now()}`,
+      title: `找站：${query.slice(0, 36)}`,
+      author: emp.name,
+      url: result.matches[0]?.url || result.recommendations[0]?.url || '',
+      status: 'analyzed',
+      engine,
+      worth: true,
+      score: result.foundInLibrary ? 0.92 : 0.65,
+      category: result.foundInLibrary ? '站内找回' : '外部推荐',
+      reason: result.summary,
+      siteFinderQuery: query,
+      siteFinderResult: result,
+      durationMs: Date.now() - startedAt,
+      createdAt: Date.now(),
+    };
+    await serial(async () => {
+      const [latestEmployees, latestRuns] = await Promise.all([readEmployees(), readRuns()]);
+      const target = latestEmployees.find(e => e.id === emp.id);
+      if (target) {
+        target.lastRunAt = Date.now();
+        target.lastError = undefined;
+        await writeEmployees(latestEmployees);
+      }
+      latestRuns.unshift(record);
+      await writeRuns(latestRuns);
+    });
+    return { message: result.summary, record };
   }
 
   throw new Error('未知数字员工操作');

@@ -19,6 +19,12 @@ import {
   type PiToolStep,
 } from '../services/native-bridge.service';
 import { sessionTitle } from './session-content';
+import {
+  applyConversationAnnotations,
+  clearUnprotectedConversations,
+  upsertConversationWithLifecycle,
+  type ConversationAnnotations,
+} from './conversation-lifecycle';
 
 declare const chrome: any;
 
@@ -38,7 +44,7 @@ export interface NativeAgentMessage {
   incomplete?: boolean;
 }
 
-export interface NativeConversation {
+export interface NativeConversation extends ConversationAnnotations {
   id: string;
   agentId?: string;
   externalSessionId?: string;
@@ -88,11 +94,36 @@ async function saveNativeConversation(conversation: NativeConversation): Promise
   if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
   const run = async () => {
     const list = await loadNativeConversations();
-    const snapshot: NativeConversation = JSON.parse(JSON.stringify(conversation));
-    if (list.length >= 50 && !list.some(c => c.id === snapshot.id)) {
-      throw new Error('本机终端会话已达 50 条上限，请先删除旧会话。');
-    }
-    await chrome.storage.local.set({ [NATIVE_HISTORY_KEY]: [snapshot, ...list.filter(c => c.id !== snapshot.id)] });
+    await chrome.storage.local.set({ [NATIVE_HISTORY_KEY]: upsertConversationWithLifecycle(list, conversation) });
+  };
+  if (typeof navigator !== 'undefined' && navigator.locks) {
+    await navigator.locks.request('tab-project:native-history', run);
+  } else {
+    await run();
+  }
+}
+
+async function updateNativeAnnotations(id: string, patch: Partial<ConversationAnnotations>): Promise<void> {
+  if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+  const run = async () => {
+    const list = await loadNativeConversations();
+    await chrome.storage.local.set({ [NATIVE_HISTORY_KEY]: applyConversationAnnotations(list, id, patch) });
+  };
+  if (typeof navigator !== 'undefined' && navigator.locks) {
+    await navigator.locks.request('tab-project:native-history', run);
+  } else {
+    await run();
+  }
+}
+
+async function clearUnprotectedNativeConversations(
+  mode: 'archive' | 'delete' = 'delete',
+  scope: 'active' | 'archived' | 'all' = 'active'
+): Promise<void> {
+  if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+  const run = async () => {
+    const list = await loadNativeConversations();
+    await chrome.storage.local.set({ [NATIVE_HISTORY_KEY]: clearUnprotectedConversations(list, mode, scope) });
   };
   if (typeof navigator !== 'undefined' && navigator.locks) {
     await navigator.locks.request('tab-project:native-history', run);
@@ -246,6 +277,43 @@ export function useNativeAgent() {
     }
   }
 
+  async function updateAnnotations(id: string, patch: Partial<ConversationAnnotations>) {
+    if (sending.value) return;
+    try {
+      await updateNativeAnnotations(id, patch);
+      await refreshHistory();
+      if (patch.archived && currentId.value === id) currentId.value = '';
+    } catch {
+      error.value = '更新本机终端会话标记失败，请重试。';
+    }
+  }
+
+  async function toggleStar(id: string) {
+    const item = conversations.value.find(c => c.id === id);
+    if (!item) return;
+    const next = !Boolean(item.starred || item.pinned);
+    await updateAnnotations(id, { starred: next, pinned: next });
+  }
+
+  async function toggleArchive(id: string) {
+    const item = conversations.value.find(c => c.id === id);
+    if (!item) return;
+    await updateAnnotations(id, { archived: !item.archived });
+  }
+
+  async function clearRegular(mode: 'archive' | 'delete' = 'delete', scope: 'active' | 'archived' | 'all' = 'active') {
+    if (sending.value) return;
+    try {
+      await clearUnprotectedNativeConversations(mode, scope);
+      await refreshHistory();
+      if (currentId.value && !conversations.value.some(c => c.id === currentId.value && !c.archived)) {
+        currentId.value = '';
+      }
+    } catch {
+      error.value = '清理常规终端会话失败，请重试。';
+    }
+  }
+
   async function chooseAgentAndModel(agentId: string, modelId = '') {
     if (sending.value) return;
     selectedAgentId.value = agentId || 'pi';
@@ -255,7 +323,11 @@ export function useNativeAgent() {
       ...(agentId === 'pi' ? { piModel: modelId } : {}),
     });
     if (current.value) {
+      const prevAgentId = current.value.agentId || 'pi';
       current.value.agentId = selectedAgentId.value;
+      if (prevAgentId !== selectedAgentId.value) {
+        current.value.externalSessionId = undefined;
+      }
       if (agentId === 'pi') current.value.model = modelId;
       await saveNativeConversation(current.value);
     }
@@ -420,6 +492,10 @@ export function useNativeAgent() {
     newChat,
     selectChat,
     removeChat,
+    updateAnnotations,
+    toggleStar,
+    toggleArchive,
+    clearRegular,
     chooseAgentAndModel,
     chooseModel,
     chooseThinking,

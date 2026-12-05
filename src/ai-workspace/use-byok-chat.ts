@@ -1,15 +1,18 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import {
   BYOK_HISTORY_KEY,
+  clearUnprotectedByokConversations,
   deleteConversation,
   loadConfig,
   loadConversations,
   saveConversation,
   streamOpenAiCompatible,
+  updateConversationAnnotations,
   type ChatMessage,
   type LocalConversation,
   type ReasoningEffort,
 } from '../services/byok.service';
+import type { ConversationAnnotations } from './conversation-lifecycle';
 import { sessionTitle } from './session-content';
 import { publishAiNotification } from './ai-notifications';
 
@@ -38,6 +41,39 @@ export function useByokChat() {
     if (sending.value) return;
     try { await deleteConversation(id); await refreshHistory(); if (currentId.value === id) currentId.value = ''; }
     catch { error.value = '删除本地会话失败，请重试。'; }
+  }
+  async function updateAnnotations(id: string, patch: Partial<ConversationAnnotations>) {
+    if (sending.value) return;
+    try {
+      await updateConversationAnnotations(id, patch);
+      await refreshHistory();
+      if (patch.archived && currentId.value === id) currentId.value = '';
+    } catch {
+      error.value = '更新会话标记失败，请重试。';
+    }
+  }
+  async function toggleStar(id: string) {
+    const item = conversations.value.find(c => c.id === id);
+    if (!item) return;
+    const next = !Boolean(item.starred || item.pinned);
+    await updateAnnotations(id, { starred: next, pinned: next });
+  }
+  async function toggleArchive(id: string) {
+    const item = conversations.value.find(c => c.id === id);
+    if (!item) return;
+    await updateAnnotations(id, { archived: !item.archived });
+  }
+  async function clearRegular(mode: 'archive' | 'delete' = 'delete', scope: 'active' | 'archived' | 'all' = 'active') {
+    if (sending.value) return;
+    try {
+      await clearUnprotectedByokConversations(mode, scope);
+      await refreshHistory();
+      if (currentId.value && !conversations.value.some(c => c.id === currentId.value && !c.archived)) {
+        currentId.value = '';
+      }
+    } catch {
+      error.value = '清理常规会话失败，请重试。';
+    }
   }
   async function chooseModel(chosen: string) {
     if (sending.value) return;
@@ -74,6 +110,7 @@ export function useByokChat() {
       if (controller.signal.aborted || closed) { chat.messages.splice(-2); if (chat.messages.length) await saveConversation(chat); else await deleteConversation(chat.id); throw new DOMException('已停止生成。', 'AbortError'); }
       if (!current.value) { conversations.value.unshift(chat); currentId.value = chat.id; }
       accepted(); sent = true;
+      let liveUsage: ChatMessage['usage'] = null;
       await streamOpenAiCompatible(
         config,
         chat.model,
@@ -81,9 +118,16 @@ export function useByokChat() {
         controller.signal,
         chunk => { if (assistant) assistant.content += chunk; },
         chat.reasoningEffort || 'high',
-        chunk => { if (assistant) assistant.reasoning = (assistant.reasoning || '') + chunk; }
+        chunk => { if (assistant) assistant.reasoning = (assistant.reasoning || '') + chunk; },
+        usage => { liveUsage = usage; }
       );
       if (!assistant.content.trim()) throw new Error('没有返回可显示的正文。');
+      const inputChars = history.reduce((acc, m) => acc + m.content.length, 0);
+      assistant.usage = liveUsage || {
+        input: Math.ceil(inputChars / 3),
+        output: Math.ceil(assistant.content.length / 3),
+        ...(assistant.reasoning ? { reasoning: Math.ceil(assistant.reasoning.length / 3) } : {}),
+      };
       user.incomplete = false; assistant.incomplete = false; assistant.durationMs = Date.now() - startedAt; assistant.createdAt = Date.now();
       outcome = 'success';
     } catch (e) {
@@ -103,5 +147,5 @@ export function useByokChat() {
       controller = null; sending.value = false;
     }
   }
-  return { conversations, currentId, current, error, configured, model, providerLabel, effort, loading, sending, refreshConfig, refreshHistory, newChat, selectChat, removeChat, chooseModel, chooseEffort, stop, send };
+  return { conversations, currentId, current, error, configured, model, providerLabel, effort, loading, sending, refreshConfig, refreshHistory, newChat, selectChat, removeChat, updateAnnotations, toggleStar, toggleArchive, clearRegular, chooseModel, chooseEffort, stop, send };
 }

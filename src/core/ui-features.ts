@@ -11,8 +11,6 @@ import { homeMusicController } from "../music/store";
 import HomeBookmarksSection from "../bookmarks/HomeBookmarksSection.vue";
 import ProfileMenu from "../profile/ProfileMenu.vue";
 import { profileMenuController } from "../profile/store";
-import WorkspaceLaunchers from "../workspaces/WorkspaceLaunchers.vue";
-import { workspaceLaunchersController } from "../workspaces/store";
 import MacDock from "../dock/MacDock.vue";
 import { macDockController } from "../dock/store";
 const GitHubWorkspaceCard = defineAsyncComponent(() => import("../github/GitHubWorkspaceCard.vue"));
@@ -32,7 +30,6 @@ const BookmarkNoteMenu = defineAsyncComponent(() => import("../bookmarks/Bookmar
 import { bookmarkMenuController } from "../bookmarks/menu-store";
 const BookmarkPanel = defineAsyncComponent(() => import("../bookmarks/BookmarkPanel.vue"));
 import { bookmarkPanelController } from "../bookmarks/panel-store";
-import { bookmarkFolderStripController } from "../bookmarks/folder-strip-store";
 const SettingsDialog = defineAsyncComponent(() => import("../settings/SettingsDialog.vue"));
 const SettingsView = defineAsyncComponent(() => import("../settings/SettingsView.vue"));
 import { settingsController } from "../settings/store";
@@ -156,7 +153,6 @@ export function registerUiFeatures(features: FeatureRegistry): void {
   }
   registerIsland(features, { id: "notifications", title: "通知中心", order: 20, root: "vue-notification-root", capabilities: ["ui:toast", "notification:dedupe"] }, NotificationHost);
   registerIsland(features, { id: "profile-menu", title: "头像右键菜单", order: 21, root: "bili-profile-menu", capabilities: ["ui:profile-menu", "profile:actions"] }, ProfileMenu, profileMenuController);
-  registerIsland(features, { id: "workspace-launchers", title: "常用工作区启动项", order: 22, root: "workspace-launchers", capabilities: ["ui:workspace-launchers", "workspace:launch"] }, WorkspaceLaunchers, workspaceLaunchersController);
   registerIsland(features, { id: "mac-dock", title: "底部快捷应用 Dock 栏", order: 23, root: "mac-dock", capabilities: ["ui:mac-dock", "dock:navigate"] }, MacDock, macDockController);
   registerIsland(features, { id: "hero-clock", title: "首屏中央时钟", order: 26, root: "hero-clock", capabilities: ["ui:hero-clock", "clock:read"] }, HeroClock);
   registerIsland(features, { id: "search-box", title: "首屏搜索框", order: 27, root: "search", capabilities: ["ui:search-box", "search:actions"] }, SearchBox);
@@ -172,7 +168,6 @@ export function registerUiFeatures(features: FeatureRegistry): void {
   registerIsland(features, { id: "tab-manager", spaOwned: true, title: "独立标签页管理", order: 71, root: "vue-tab-manager-root", capabilities: ["ui:tab-manager", "tabs:explicit"] }, TabManagerPanel, tabManagerController as any);
   registerIsland(features, { id: "bookmark-menu", title: "书签上下文操作与备注菜单", order: 72, root: "vue-bookmark-menu-root", capabilities: ["ui:bookmark-menu", "bookmark:edit"] }, BookmarkNoteMenu, bookmarkMenuController as any);
   registerIsland(features, { id: "bookmark-panel", title: "浏览器书签侧边滑动视窗", order: 77, root: "vue-bookmark-panel-root", capabilities: ["ui:bookmark-panel", "bookmarks:panel"] }, BookmarkPanel, bookmarkPanelController as any);
-  registerIsland(features, { id: "bookmark-folder-strip", spaOwned: true, title: "顶栏书签快捷文件夹横条", order: 78, root: "vue-bookmark-folder-strip-root", capabilities: ["ui:bookmark-folder-strip", "bookmarks:strip"] }, null as any, bookmarkFolderStripController as any);
   registerIsland(features, { id: "settings-page", title: "独立设置页 Vue 工作台", order: 79, root: "vue-options-root", capabilities: ["ui:settings-page"] }, SettingsView);
   registerIsland(features, { id: "settings-dialog", title: "全局设置中心视窗", order: 80, root: "vue-settings-dialog-root", capabilities: ["ui:settings-dialog", "settings:manage"] }, SettingsDialog, settingsController as any);
   registerIsland(features, { id: "clock-settings-menu", spaOwned: true, title: "中央时钟偏好配置菜单", order: 82, root: "vue-clock-settings-root", capabilities: ["ui:clock-settings", "clock:preference-edit"] }, ClockSettingsMenu, clockSettingsController as any);

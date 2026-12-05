@@ -26,7 +26,6 @@ let targetWindow: Window | null = null;
 let isStreaming = false;
 let lastTickTime = 0;
 let silentFrameCount = 0;
-let listenersBound = false;
 
 // 预分配复用数组，杜绝 GC 抖动
 const rawLeftFreq = new Uint8Array(BIN_COUNT);
@@ -241,18 +240,17 @@ function onAudioPlayEvent(): void {
   }
 }
 
+const boundAudioElements = new WeakSet<HTMLAudioElement>();
+
 function bindAudioLifecycleListeners(): void {
-  if (listenersBound) return;
-  listenersBound = true;
   const musicAudio = musicService.getAudioElement();
   const radioAudio = biliRadioPlayer.getAudioElement();
-  if (musicAudio) {
-    musicAudio.addEventListener("play", onAudioPlayEvent);
-    musicAudio.addEventListener("playing", onAudioPlayEvent);
-  }
-  if (radioAudio) {
-    radioAudio.addEventListener("play", onAudioPlayEvent);
-    radioAudio.addEventListener("playing", onAudioPlayEvent);
+  for (const el of [musicAudio, radioAudio]) {
+    if (el && !boundAudioElements.has(el)) {
+      boundAudioElements.add(el);
+      el.addEventListener("play", onAudioPlayEvent);
+      el.addEventListener("playing", onAudioPlayEvent);
+    }
   }
 }
 
@@ -293,7 +291,6 @@ export function stopAudioSpectrumStream(): void {
     if (typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(animFrameId);
     }
-    clearTimeout(animFrameId);
     animFrameId = null;
   }
 

@@ -10,7 +10,7 @@ import {
 import { callEmployeeBackend } from './employee-client';
 import { cleanHttpUrl, computeOrganizerPreview, refreshOrganizerStepTitles, resolveOrganizerParams } from './workspace-organizer';
 import { useWindowDraggable } from '../sdk/ui';
-import LauncherTileContent from '../launchers/LauncherTileContent.vue';
+import LauncherTileContent from '../launcher/LauncherTileContent.vue';
 
 declare const chrome: any;
 
@@ -787,7 +787,7 @@ async function applyAllRemaining() {
 
 async function refreshAfterFailure() {
   try {
-    const list = await callEmployeeBackend<{ runs: EmployeeRunRecord[] }>(chrome.runtime, 'list', {});
+    const list = await callEmployeeBackend<{ runs: EmployeeRunRecord[] }>(typeof chrome === 'undefined' ? null : chrome.runtime, 'list', {});
     const run = list.runs.find(r => r.id === activeRun.value?.id);
     if (run) localRun.value = run;
   } catch { /* Original failure remains visible. */ }
@@ -800,7 +800,7 @@ async function undoStep(step: OrganizerPlanStep) {
   stepError.value = '';
   try {
     const res = await callEmployeeBackend<{ run: EmployeeRunRecord; note: string }>(
-      chrome.runtime,
+      typeof chrome === 'undefined' ? null : chrome.runtime,
       'undo-plan-step',
       { runId: activeRun.value.id, stepId: step.id }
     );

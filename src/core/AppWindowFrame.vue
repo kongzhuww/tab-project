@@ -209,8 +209,12 @@ function onHeaderDblClick(e: MouseEvent) {
   }
 }
 
-function handleMinimize() {
+function applyLocalMinimize() {
   emit("minimize");
+}
+
+function handleMinimize() {
+  applyLocalMinimize();
   windowManagerController.minimize(props.windowId);
 }
 
@@ -232,15 +236,19 @@ function resetError() {
   renderErrorMessage.value = "";
 }
 
-function handleClose() {
+function applyLocalClose() {
   // 1. 0ms 乐观瞬间消失：视窗在鼠标松开瞬间立即不可见！
   isLocallyClosed.value = true;
   if (panelRef.value) {
     panelRef.value.style.display = "none";
   }
 
-  // 2. 后台异步执行清理与事件派发，绝不阻塞用户感知！
+  // 2. 派发关闭事件给宿主组件，由调用方决定是否继续通知 windowManagerController
   emit("close");
+}
+
+function handleClose() {
+  applyLocalClose();
   void windowManagerController.close(props.windowId);
 }
 
@@ -270,10 +278,10 @@ onMounted(() => {
       bringToFront();
     },
     onMinimize: () => {
-      handleMinimize();
+      applyLocalMinimize();
     },
     onClose: () => {
-      handleClose();
+      applyLocalClose();
       return true;
     }
   });

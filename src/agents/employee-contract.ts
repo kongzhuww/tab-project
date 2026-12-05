@@ -37,9 +37,9 @@ export const AVAILABLE_EMPLOYEE_SKILLS: readonly EmployeeSkillDescriptor[] = [
   { id: 'library.save', name: '沉淀至资料库', description: '将通过阈值的高价值拆解按分类写入「资料库 → 文章」' },
   { id: 'notify.high_value', name: '高价值静默通知', description: '生成深度笔记后向工作区通知中心追加提醒' },
   { id: 'bookmarks.read', name: '浏览器书签树读取', description: '只读读取 Chrome 书签栏与其他书签目录树用于分类盘点' },
-  { id: 'launcher.read', name: '桌面分区与网站读取', description: '只读读取新标签页分区、大/小文件夹、嵌套层级与网站卡片' },
+  { id: 'launcher.read', name: '桌面分类与书签读取', description: '只读读取新标签页分区、大/小文件夹、嵌套层级与书签卡片' },
   { id: 'organizer.plan', name: '整理提案（审批后生效）', description: '输出分步桌面/书签整理提案，每一步需用户点击审核后才写入' },
-  { id: 'site.recall', name: '记忆找站与推荐', description: '根据模糊记忆描述在书签与桌面网站中召回匹配项，未找到时推荐外部入口' },
+  { id: 'site.recall', name: '记忆找站与推荐', description: '根据模糊记忆描述在书签与桌面分类中召回匹配项，未找到时推荐外部入口' },
 ];
 
 export interface EmployeeFeedbackExample {
@@ -345,7 +345,7 @@ export function createDefaultOrganizerEmployee(now = Date.now()): DigitalEmploye
     id: 'emp-workspace-organizer-default',
     name: '桌面与书签整理专员',
     role: '盘点书签与本地网站 · 提案逐条审批',
-    description: '只读盘点桌面分区、大文件夹/小文件夹、嵌套层级、常用网站与浏览器书签；每一步在右侧点击确认后才生效，不自动修改。',
+    description: '只读盘点桌面分类、大文件夹/小文件夹、嵌套层级与浏览器书签；每一步在右侧点击确认后才生效，不自动修改。',
     accentColor: '#0ea5e9',
     enabled: false,
     source: {
@@ -555,8 +555,10 @@ export function normalizeEmployee(input: unknown, now = Date.now()): DigitalEmpl
         : sourceKind === 'bili-history'
           ? '播放历史'
           : sourceKind === 'workspace-organizer'
-            ? '本地桌面网站 + 浏览器书签'
-            : '稍后再看',
+            ? '本地书签分类 + 浏览器书签'
+            : sourceKind === 'site-finder'
+              ? '记忆找站'
+              : '稍后再看',
     },
     runtime: {
       analyzer,
@@ -614,13 +616,17 @@ export function exportEmployeeBlueprint(
           ? 'workspace-organizer'
           : employee.source.kind === 'bili-history'
             ? 'bili-history'
-            : 'bili-toview',
+            : employee.source.kind === 'site-finder'
+              ? 'site-finder'
+              : 'bili-toview',
         folderId: '',
         folderTitle: employee.source.kind === 'workspace-organizer'
-          ? '本地桌面网站 + 浏览器书签'
+          ? '本地书签分类 + 浏览器书签'
           : employee.source.kind === 'bili-history'
             ? '播放历史'
-            : '稍后再看',
+            : employee.source.kind === 'site-finder'
+              ? '记忆找站'
+              : '稍后再看',
       },
       runtime: {
         analyzer: employee.runtime.analyzer,

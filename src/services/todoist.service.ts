@@ -1276,11 +1276,22 @@ export class TodoistService {
     await this.api(`/sections/${encodeURIComponent(cleanId)}`, { method: "DELETE" });
 
     // 2. 清理工作区各视图的本地持久化缓存，确保下次强制拉取最新云端数据
+    const snapshotKeys = [
+      this.getWorkspaceCacheKey("inbox"),
+      this.getWorkspaceCacheKey("today"),
+      this.getWorkspaceCacheKey("projects", this.activeProjectId),
+      "v3:projects:default",
+    ];
     try {
-      await storageCache.remove(this.getWorkspaceCacheKey("inbox"));
-      await storageCache.remove(this.getWorkspaceCacheKey("today"));
-      await storageCache.remove(this.getWorkspaceCacheKey("projects", this.activeProjectId));
-      await storageCache.remove("v3:projects:default");
+      await Promise.all(snapshotKeys.map(k => storageCache.remove(k)));
+      if (typeof localStorage !== "undefined") {
+        for (const k of snapshotKeys) {
+          try { localStorage.removeItem(`todoist_fast_snapshot:${k}`); } catch {}
+        }
+      }
+      if (typeof chrome !== "undefined" && chrome.storage?.local?.remove) {
+        await chrome.storage.local.remove(snapshotKeys.map(k => `todoistSnapshot:${k}`));
+      }
     } catch (_) {}
   }
 

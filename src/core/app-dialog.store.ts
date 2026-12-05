@@ -40,6 +40,7 @@ export const appDialog = {
     confirmText?: string;
     cancelText?: string;
   }): Promise<string | null> {
+    if (appDialogState.isOpen && appDialogState.resolve) this.handleCancel();
     return new Promise((resolve) => {
       appDialogState.isOpen = true;
       appDialogState.type = "prompt";
@@ -62,6 +63,7 @@ export const appDialog = {
     cancelText?: string;
     danger?: boolean;
   }): Promise<boolean> {
+    if (appDialogState.isOpen && appDialogState.resolve) this.handleCancel();
     return new Promise((resolve) => {
       appDialogState.isOpen = true;
       appDialogState.type = "confirm";
@@ -80,6 +82,7 @@ export const appDialog = {
     message: string;
     confirmText?: string;
   }): Promise<void> {
+    if (appDialogState.isOpen && appDialogState.resolve) this.handleCancel();
     return new Promise((resolve) => {
       appDialogState.isOpen = true;
       appDialogState.type = "alert";

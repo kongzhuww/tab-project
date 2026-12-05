@@ -13,10 +13,6 @@ function bindDetachListener() {
   });
 }
 
-export function isCdpAvailable(): boolean {
-  return typeof chrome !== "undefined" && Boolean(chrome.debugger?.attach || chrome.permissions?.request);
-}
-
 async function ensureDebuggerPermission(): Promise<boolean> {
   if (typeof chrome === "undefined") return false;
   if (chrome.debugger?.attach) {

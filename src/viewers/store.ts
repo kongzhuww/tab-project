@@ -1,5 +1,8 @@
 import { reactive, readonly, type DeepReadonly } from "vue";
 
+let aihotOpenEpoch = 0;
+let aihotTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
+
 export interface AihotArticleItem {
   id?: string | number;
   title?: string;
@@ -124,17 +127,18 @@ export const aihotViewerController: AihotViewerController = {
       platformBadge
     });
 
+    const epoch = ++aihotOpenEpoch;
     if (!hasInitialContent) {
       const targetId = item.id;
       void import("../services/aihot.service")
         .then(({ aiHotService }) => aiHotService.fetchArticleContent({ id: targetId, url, summary: sum, title }))
         .then((articleHtml) => {
-          if (aihotViewerState.open && aihotViewerState.item?.id === targetId) {
+          if (epoch === aihotOpenEpoch && aihotViewerState.open && aihotViewerState.item?.id === targetId) {
             aihotViewerController.setContent(articleHtml);
           }
         })
         .catch(() => {
-          if (aihotViewerState.open && aihotViewerState.item?.id === targetId) {
+          if (epoch === aihotOpenEpoch && aihotViewerState.open && aihotViewerState.item?.id === targetId) {
             aihotViewerController.setContent(
               `<div class="aihot-article-fallback"><p class="muted">正文加载超时，请查阅上方 AI 导读或点击右上角「原文 ↗」访问源网页。</p></div>`
             );
@@ -142,8 +146,9 @@ export const aihotViewerController: AihotViewerController = {
         });
 
       // 4.5 秒兜底超时计时器，杜绝无限加载
-      setTimeout(() => {
-        if (aihotViewerState.loading && aihotViewerState.item?.id === targetId) {
+      if (aihotTimeoutTimer) clearTimeout(aihotTimeoutTimer);
+      aihotTimeoutTimer = setTimeout(() => {
+        if (epoch === aihotOpenEpoch && aihotViewerState.loading && aihotViewerState.item?.id === targetId) {
           aihotViewerController.setContent(
             `<div class="aihot-article-fallback"><p class="muted">正文加载超时，您可以点击右上角「原文 ↗」直接访问原文站点。</p></div>`
           );
@@ -152,6 +157,11 @@ export const aihotViewerController: AihotViewerController = {
     }
   },
   close() {
+    aihotOpenEpoch++;
+    if (aihotTimeoutTimer) {
+      clearTimeout(aihotTimeoutTimer);
+      aihotTimeoutTimer = null;
+    }
     aihotViewerState.open = false;
     if (aihotBoundActions.onClose) {
       aihotBoundActions.onClose();

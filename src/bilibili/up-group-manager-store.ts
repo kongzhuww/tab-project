@@ -41,6 +41,8 @@ export type BiliUpGroupManagerAction =
   | "delete-group"
   | "move-group"
   | "toggle-member"
+  | "move-member"
+  | "batch-members"
   | "preview-up";
 
 export const biliUpGroupManagerState = reactive<BiliUpGroupManagerState>({

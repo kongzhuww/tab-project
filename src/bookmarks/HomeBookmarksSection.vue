@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { defineAsyncComponent, ref } from "vue";
 import BookmarkBoard from "./BookmarkBoard.vue";
-import LauncherAiHotCard from "../launchers/LauncherAiHotCard.vue";
-import LauncherBookGuideDialog from "../launchers/LauncherBookGuideDialog.vue";
+import LauncherAiHotCard from "../launcher/LauncherAiHotCard.vue";
+import LauncherBookGuideDialog from "../launcher/LauncherBookGuideDialog.vue";
 import { homePrefsState } from "../launcher/home-prefs-state";
 
 const BookmarkLauncherDialog = defineAsyncComponent(() => import("./BookmarkLauncherDialog.vue"));

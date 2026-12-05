@@ -27,7 +27,6 @@ const DEFAULT_WORKSPACES: WorkspaceItem[] = [
   { id: "ai", title: "AI 助手" },
   { id: "todoist", title: "Todoist" },
   { id: "stickers", title: "表情包" },
-  { id: "calcom", title: "预约" },
   { id: "wallpaper", title: "壁纸库" }
 ];
 

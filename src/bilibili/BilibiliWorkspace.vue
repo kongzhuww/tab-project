@@ -616,6 +616,7 @@ watch(() => [organizer.value.videos, organizer.value.mode], () => {
 }, { flush: "post" });
 
 onBeforeUnmount(() => {
+  clearTimeout(searchDebounceTimer);
   bilibiliChannelService.setRecommendationsActive(false);
   bilibiliChannelService.setFollowingActive(false);
   bilibiliChannelService.setSubscriptionActive(false);

@@ -71,6 +71,10 @@ function onGlobalKeyDown(e: KeyboardEvent): void {
   }
 }
 
+watch(currentLanguage, () => {
+  weatherService.reformatCurrentWeather();
+});
+
 onMounted(() => {
   controller.setRefreshAction(() => {
     void weatherService.loadWeather();
@@ -79,10 +83,6 @@ onMounted(() => {
     openContextMenu(e);
   });
   void weatherService.loadWeather();
-
-  watch(currentLanguage, () => {
-    weatherService.reformatCurrentWeather();
-  });
 
   window.addEventListener("pointerdown", onGlobalPointerDown, true);
   window.addEventListener("keydown", onGlobalKeyDown, true);
@@ -116,7 +116,7 @@ function handleDialogClick(e: MouseEvent): void {
 </script>
 
 <template>
-  <div class="weather-widget-container" @contextmenu="onContextMenu">
+  <div class="weather-widget-container" @click="onWidgetClick" @contextmenu="onContextMenu">
     <template v-if="weatherState.state === 'unconfigured'">
       <p class="notice">
         {{ t('weather.noCitySet') }}
@@ -359,19 +359,19 @@ function handleDialogClick(e: MouseEvent): void {
 .weather-forecast-shell {
   width: 100%;
   max-width: 580px;
-  background: var(--card-bg, #1e293b);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--panel);
+  border: 1px solid var(--border);
   border-radius: 12px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
   padding: 20px;
-  color: #f1f5f9;
+  color: var(--text);
 }
 
 .weather-forecast-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--border);
   padding-bottom: 14px;
   margin-bottom: 16px;
 }
@@ -389,7 +389,7 @@ function handleDialogClick(e: MouseEvent): void {
 .weather-forecast-city-info h3 {
   margin: 0;
   font-size: 18px;
-  color: #f8fafc;
+  color: var(--heading);
 }
 
 .weather-forecast-actions {
@@ -399,9 +399,9 @@ function handleDialogClick(e: MouseEvent): void {
 }
 
 .weather-forecast-btn {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #cbd5e1;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
   padding: 5px 12px;
   border-radius: 6px;
   font-size: 12px;
@@ -410,14 +410,14 @@ function handleDialogClick(e: MouseEvent): void {
 }
 
 .weather-forecast-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
-  color: #fff;
+  background: var(--surface-hover);
+  color: var(--heading);
 }
 
 .weather-forecast-close {
   background: transparent;
   border: none;
-  color: #94a3b8;
+  color: var(--muted);
   font-size: 16px;
   padding: 4px 8px;
   border-radius: 4px;
@@ -437,8 +437,8 @@ function handleDialogClick(e: MouseEvent): void {
 }
 
 .weather-metric-item {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 10px;
   display: flex;
@@ -448,13 +448,13 @@ function handleDialogClick(e: MouseEvent): void {
 
 .metric-label {
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--muted);
 }
 
 .metric-val {
   font-size: 13px;
   font-weight: 600;
-  color: #38bdf8;
+  color: color-mix(in srgb, #0284c7 65%, var(--heading));
 }
 
 .weather-forecast-list {
@@ -468,7 +468,8 @@ function handleDialogClick(e: MouseEvent): void {
   grid-template-columns: 80px 90px 90px 1fr;
   align-items: center;
   padding: 8px 12px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 6px;
   font-size: 13px;
 }
@@ -480,7 +481,7 @@ function handleDialogClick(e: MouseEvent): void {
 
 .day-name {
   font-weight: 500;
-  color: #f1f5f9;
+  color: var(--heading);
 }
 
 .day-weather-col {
@@ -495,14 +496,14 @@ function handleDialogClick(e: MouseEvent): void {
 
 .rain-tag {
   font-size: 11px;
-  color: #60a5fa;
-  background: rgba(96, 165, 250, 0.12);
+  color: color-mix(in srgb, #2563eb 70%, var(--heading));
+  background: rgba(59, 130, 246, 0.12);
   padding: 2px 6px;
   border-radius: 4px;
 }
 
 .rain-tag.empty {
-  color: #64748b;
+  color: var(--dim);
   background: transparent;
 }
 
@@ -516,18 +517,18 @@ function handleDialogClick(e: MouseEvent): void {
   font-size: 12px;
   width: 24px;
   text-align: center;
-  color: #94a3b8;
+  color: var(--muted);
 }
 
 .high-temp {
-  color: #f8fafc;
+  color: var(--heading);
   font-weight: 600;
 }
 
 .temp-track {
   flex: 1;
   height: 6px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-hover);
   border-radius: 3px;
   position: relative;
   overflow: hidden;

@@ -8,7 +8,7 @@ export const reviewedApiPermissions = Object.freeze([
 
 export const reviewedOptionalApiPermissions = Object.freeze(['debugger', 'nativeMessaging']);
 
-const retiredHosts = ['multica.ai', 'weread.qq.com'];
+const retiredHosts = ['multica.ai', 'weread.qq.com', 'r.jina.ai'];
 
 export function auditManifestPermissions(manifest) {
   const errors = [];

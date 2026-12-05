@@ -265,25 +265,10 @@ export class NeteaseService {
     return this.likedSongIds.has(Number(songId));
   }
 
-  public async toggleLikeSong(songId: number | string, shouldLike?: boolean): Promise<boolean> {
-    const id = Number(songId);
-    if (!id) return false;
-    const targetLike = shouldLike !== undefined ? shouldLike : !this.likedSongIds.has(id);
-    try {
-      await this.request("/like", { id, like: targetLike });
-      if (targetLike) {
-        this.likedSongIds.add(id);
-      } else {
-        this.likedSongIds.delete(id);
-      }
-      if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        await chrome.storage.local.set({ [NETEASE_LIKES_KEY]: Array.from(this.likedSongIds) });
-      }
-      return true;
-    } catch (e) {
-      console.warn("[NeteaseService] toggleLikeSong failed:", e);
-      return false;
-    }
+  public async toggleLikeSong(songId: number | string, _shouldLike?: boolean): Promise<boolean> {
+    if (!Number(songId)) return false;
+    // 官网会话仅接入只读接口，未接入点赞写入（见 docs/NETEASE_WEBSITE_SESSION.md）
+    return false;
   }
 
   // ==========================================================================
@@ -302,13 +287,13 @@ export class NeteaseService {
   }
 
   public async getToplists(): Promise<NeteasePlaylist[]> {
-    try {
-      const res = await this.request<any>("/toplist");
-      return res?.list || [];
-    } catch (e) {
-      console.warn("[NeteaseService] getToplists failed:", e);
-      return [];
-    }
+    // /toplist 尚未接入官网会话只读接口，直接返回内置经典官方榜单（含真实可用歌单 ID）。
+    return [
+      { id: 3778678, name: "云音乐热歌榜", trackCount: 200, coverImgUrl: "https://p1.music.126.net/Gh3G65F3eJ9vP_aQc6t2YQ==/109951165682855118.jpg" },
+      { id: 3779629, name: "云音乐新歌榜", trackCount: 100, coverImgUrl: "https://p1.music.126.net/N2HO5xfYEqyvgnqfMrrKPA==/109951165682845667.jpg" },
+      { id: 19723756, name: "云音乐飙升榜", trackCount: 100, coverImgUrl: "https://p1.music.126.net/sBzD11nforcuh1urispgOQ==/109951165682860472.jpg" },
+      { id: 2884035, name: "网易原创歌曲榜", trackCount: 100, coverImgUrl: "https://p1.music.126.net/H4a8b79k8O9Zl_Kx_Yn16Q==/109951165682859758.jpg" }
+    ];
   }
 
   /**
@@ -319,16 +304,7 @@ export class NeteaseService {
       const userLists = await this.getUserPlaylists();
       if (userLists && userLists.length) return userLists;
     }
-    const topLists = await this.getToplists();
-    if (topLists && topLists.length) return topLists;
-
-    // 内置经典热门官方榜单兜底 (离线保障)
-    return [
-      { id: 3778678, name: "云音乐热歌榜", trackCount: 200, coverImgUrl: "https://p1.music.126.net/Gh3G65F3eJ9vP_aQc6t2YQ==/109951165682855118.jpg" },
-      { id: 3779629, name: "云音乐新歌榜", trackCount: 100, coverImgUrl: "https://p1.music.126.net/N2HO5xfYEqyvgnqfMrrKPA==/109951165682845667.jpg" },
-      { id: 19723756, name: "云音乐飙升榜", trackCount: 100, coverImgUrl: "https://p1.music.126.net/sBzD11nforcuh1urispgOQ==/109951165682860472.jpg" },
-      { id: 2884035, name: "网易原创歌曲榜", trackCount: 100, coverImgUrl: "https://p1.music.126.net/H4a8b79k8O9Zl_Kx_Yn16Q==/109951165682859758.jpg" }
-    ];
+    return this.getToplists();
   }
 
   public addRecentSong(song: NeteaseSong): void {
@@ -497,75 +473,10 @@ export class NeteaseService {
   }
 
   /**
-   * 从网易云官方账户拉取真实的云端最近播放 / 听歌历史记录
+   * 获取最近播放列表（官网云端历史接口尚未接入，直接返回扩展本地最近播放记录）
    */
   public async fetchAccountRecentSongs(limit = 60): Promise<NeteaseSong[]> {
-    try {
-      // 1. 尝试从 /record/recent/song 拉取（网易云官方最近播放列表）
-      let rawList: any[] = [];
-      try {
-        const res = await this.request<any>("/record/recent/song", { limit });
-        if (Array.isArray(res?.data?.list) && res.data.list.length > 0) {
-          rawList = res.data.list;
-        }
-      } catch {}
-
-      // 2. 若最近播放为空，且存在用户 UID，尝试从 /user/record (用户听歌排行周榜) 补充
-      if (!rawList.length && this.user?.uid) {
-        try {
-          const recordRes = await this.request<any>("/user/record", { uid: this.user.uid, type: 1 });
-          if (Array.isArray(recordRes?.weekData) && recordRes.weekData.length > 0) {
-            rawList = recordRes.weekData;
-          } else if (Array.isArray(recordRes?.allData) && recordRes.allData.length > 0) {
-            rawList = recordRes.allData;
-          }
-        } catch {}
-      }
-
-      if (rawList.length > 0) {
-        const cloudSongs: NeteaseSong[] = rawList
-          .map((item: any) => {
-            const s = item.data || item.song || item;
-            if (!s || !s.id) return null;
-            return {
-              id: s.id,
-              name: s.name || s.title || "未知曲目",
-              artists: s.ar || s.artists || [],
-              ar: s.ar || s.artists || [],
-              album: s.al || s.album || {},
-              al: s.al || s.album || {},
-              dt: s.dt || s.duration || 0,
-              duration: s.dt || s.duration || 0,
-              picUrl: s.al?.picUrl || s.album?.picUrl || s.picUrl || "",
-              coverUrl: s.al?.picUrl || s.album?.picUrl || s.picUrl || "",
-              playTime: item.playTime || 0
-            };
-          })
-          .filter(Boolean) as NeteaseSong[];
-
-        if (cloudSongs.length > 0) {
-          // 合并云端与本地记录，去重后取前 60 首
-          const cloudIds = new Set(cloudSongs.map((s) => String(s.id)));
-          const extraLocal = this.recentSongs.filter((s) => !cloudIds.has(String(s.id)));
-          this.recentSongs = [...cloudSongs, ...extraLocal].slice(0, 60);
-
-          if (typeof chrome !== "undefined" && chrome.storage?.local) {
-            await chrome.storage.local.set({ [NETEASE_RECENT_KEY]: this.recentSongs });
-          }
-          if (typeof localStorage !== "undefined") {
-            try {
-              localStorage.setItem(NETEASE_RECENT_KEY, JSON.stringify(this.recentSongs));
-            } catch {}
-          }
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(new CustomEvent("netease:recent-updated", { detail: this.recentSongs }));
-          }
-        }
-      }
-    } catch (err) {
-      console.warn("[NeteaseService] fetchAccountRecentSongs failed:", err);
-    }
-    return this.recentSongs;
+    return this.recentSongs.slice(0, Math.max(1, limit));
   }
 }
 

@@ -50,44 +50,6 @@ html[data-theme="lonetrail"] ::-webkit-scrollbar-thumb:hover {
   background: rgba(163, 78, 60, 0.42); border: 2px solid transparent; background-clip: padding-box;
 }
 
-/* --- 05 指令栏：米纸磨砂 + 双发丝线 + 方形链路灯 --- */
-html[data-theme="lonetrail"] .topbar {
-  background: rgba(241, 237, 226, 0.9);
-
-  border-bottom: 1px solid rgba(38, 34, 26, 0.26);
-}
-html[data-theme="lonetrail"] .topbar::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 3px; height: 1px;
-  background: rgba(38, 34, 26, 0.1);
-}
-html[data-theme="lonetrail"] .tb-brand { position: relative; }
-html[data-theme="lonetrail"] .tb-brand::after {
-  content: ""; align-self: center; margin-left: 10px; flex: none;
-  width: 7px; height: 7px; /* 方形指示灯：几何/工业 */
-  background: #a34e3c; box-shadow: 0 0 0 3px rgba(163, 78, 60, 0.16);
-  animation: lt-pulse 2.8s ease-in-out infinite;
-}
-
-/* --- 06 控制件：油墨描边键帽，赭黄激励，红棕警示 --- */
-html[data-theme="lonetrail"] .tb-pill,
-html[data-theme="lonetrail"] .tb-btn {
-  border-radius: 4px;
-  border: 1px solid rgba(38, 34, 26, 0.3);
-  background: rgba(241, 237, 226, 0.8);
-  color: #38332a; font-weight: 600;
-  font-family: Bahnschrift, "Segoe UI", sans-serif;
-  transition: border-color 0.15s, color 0.15s, background 0.15s, box-shadow 0.15s;
-}
-html[data-theme="lonetrail"] .tb-pill:hover,
-html[data-theme="lonetrail"] .tb-btn:hover {
-  border-color: #a3772c; color: #7a5a1e; background: rgba(201, 153, 63, 0.12);
-}
-html[data-theme="lonetrail"] #daily-toggle {
-  border-color: rgba(163, 78, 60, 0.7);
-  background: linear-gradient(135deg, #3a332a, #a34e3c);
-  color: #f5efe2;
-  box-shadow: 0 6px 18px rgba(163, 78, 60, 0.26);
-}
 html[data-theme="lonetrail"] a { color: #9c4a38; }
 html[data-theme="lonetrail"] a:hover { color: #7e3a2c; }
 

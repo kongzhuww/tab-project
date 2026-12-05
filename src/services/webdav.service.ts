@@ -100,17 +100,21 @@ export class WebDavService {
   public getCandidateUrls(config: WebDavConfig): { dirUrl: string; fileUrl: string }[] {
     let base = (config.url || "https://dav.jianguoyun.com/dav/").trim();
     if (!base.endsWith("/")) base += "/";
-    const filename = (config.filename || "logicweaver-settings.json").trim().replace(/^\//, "");
+    const filename = (config.filename || "tab-project-settings.json").trim().replace(/^\//, "");
 
     const isJianguo = base.includes("dav.jianguoyun.com");
     if (isJianguo) {
       try {
         const u = new URL(base);
         const path = decodeURIComponent(u.pathname.replace(/\/+$/, ""));
-        // 如果用户只填写了 https://dav.jianguoyun.com/dav/ 或根目录，自动生成子目录候选
+        // 如果用户只填写了 https://dav.jianguoyun.com/dav/ 或根目录，自动生成子目录候选（保留旧目录候选兼容历史备份）
         if (path === "/dav" || path === "") {
           const origin = u.origin;
           return [
+            {
+              dirUrl: `${origin}/dav/tab-project/`,
+              fileUrl: `${origin}/dav/tab-project/${filename}`
+            },
             {
               dirUrl: `${origin}/dav/%E6%88%91%E7%9A%84%E5%9D%9A%E6%9E%9C%E4%BA%91/`,
               fileUrl: `${origin}/dav/%E6%88%91%E7%9A%84%E5%9D%9A%E6%9E%9C%E4%BA%91/${filename}`

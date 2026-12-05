@@ -1,5 +1,5 @@
 import type { ChromeBookmarkNode } from "../services/bookmarks.service";
-import type { LauncherLink } from "../launchers/icon-source-cache";
+import type { LauncherLink } from "../launcher/icon-source-cache";
 import { readBookmarkIcon } from "./icon-storage";
 
 declare const chrome: any;

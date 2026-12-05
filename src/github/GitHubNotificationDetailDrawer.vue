@@ -394,9 +394,18 @@ function handleClose() {
   controller.close();
 }
 
+function isSafeExternalHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 function openInWeb() {
   const url = state.data?.htmlUrl || state.notificationItem?.htmlUrl;
-  if (url && typeof window !== "undefined") {
+  if (url && isSafeExternalHttpUrl(url) && typeof window !== "undefined") {
     window.open(url, "_blank", "noopener,noreferrer");
   }
 }
@@ -405,7 +414,7 @@ function openInWeb() {
 function onContentClick(e: MouseEvent) {
   const target = e.target as HTMLElement | null;
   const link = target?.closest("a") as HTMLAnchorElement | null;
-  if (link && link.href) {
+  if (link && link.href && isSafeExternalHttpUrl(link.href)) {
     e.preventDefault();
     e.stopPropagation();
     window.open(link.href, "_blank", "noopener,noreferrer");

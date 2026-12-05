@@ -91,7 +91,14 @@ export function initWebSideDrawer(): void {
 
   chrome.runtime.onMessage.addListener((message: any, sender: any, respond: (reply: any) => void) => {
     if (message?.type === "OPEN_AI_RELAY_DRAWER") {
-      if (sender.id !== chrome.runtime.id || !Number.isInteger(message.tabId)) {
+      const extPrefix = chrome.runtime?.getURL?.("") || "";
+      if (
+        sender.id !== chrome.runtime.id ||
+        !extPrefix ||
+        typeof sender.url !== "string" ||
+        !sender.url.startsWith(extPrefix) ||
+        !Number.isInteger(message.tabId)
+      ) {
         respond({ ok: false });
         return;
       }

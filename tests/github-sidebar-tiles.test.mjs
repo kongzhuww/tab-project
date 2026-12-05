@@ -62,7 +62,7 @@ async function sidebar() {
     document: { hidden: false, elementFromPoint: () => hit, addEventListener() {}, removeEventListener() {} },
     setInterval: () => { timerActive = true; return 1; }, clearInterval: () => { timerActive = false; }
   });
-  const geometry = transform(await read('src/launchers/tile-drag-geometry.ts'));
+  const geometry = transform(await read('src/launcher/tile-drag-geometry.ts'));
   const helpers = transform(await read('src/github/sidebar-tiles.ts'));
   const drag = transform(await read('src/github/repository-drag.ts'));
   const sfc = await read('src/github/GitHubFolders.vue');

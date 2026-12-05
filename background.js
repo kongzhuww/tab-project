@@ -583,22 +583,22 @@ async function restoreReminderAlarms() {
 
 // src/background/notifications.ts
 function flashBadge(text, color) {
-  return new Promise((resolve) => {
-    chrome.action.setBadgeText({ text });
-    chrome.action.setBadgeBackgroundColor({ color });
+  return Promise.resolve().then(() => {
+    Promise.resolve(chrome.action?.setBadgeText?.({ text })).catch(() => {
+    });
+    Promise.resolve(chrome.action?.setBadgeBackgroundColor?.({ color })).catch(() => {
+    });
     setTimeout(() => {
-      chrome.action.setBadgeText({ text: "" });
+      Promise.resolve(chrome.action?.setBadgeText?.({ text: "" })).catch(() => {
+      });
     }, 2e3);
-    resolve();
   });
 }
 function initNotificationListeners() {
   if (typeof chrome === "undefined") return;
   void restoreReminderAlarms().catch(() => console.warn("[Todoist Alarm] Restore failed."));
   chrome.alarms?.onAlarm?.addListener?.(async (alarm) => {
-    if (alarm.name === "clear-badge") {
-      chrome.action.setBadgeText({ text: "" });
-    } else if (alarm.name?.startsWith("todoist_remind_")) {
+    if (alarm.name?.startsWith("todoist_remind_")) {
       try {
         await deliverReminder(alarm.name.slice("todoist_remind_".length));
       } catch {
@@ -804,180 +804,24 @@ async function cleanupOrReplaceBrowserDefaultNewTabs() {
   } catch {
   }
 }
+var cleanupDebounceTimer = null;
+function scheduleDefaultNewTabCleanup(delayMs = 300) {
+  if (cleanupDebounceTimer !== null) clearTimeout(cleanupDebounceTimer);
+  cleanupDebounceTimer = setTimeout(() => {
+    cleanupDebounceTimer = null;
+    void cleanupOrReplaceBrowserDefaultNewTabs();
+  }, delayMs);
+}
 function initTabWatcher() {
   if (typeof chrome === "undefined" || !chrome.tabs?.onCreated) return;
   chrome.tabs.onCreated.addListener(() => {
-    setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 300);
+    scheduleDefaultNewTabCleanup(300);
   });
   chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
-    if (changeInfo.status === "complete" || changeInfo.title) {
-      setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 300);
+    if (changeInfo.status === "complete" || typeof changeInfo.url === "string") {
+      scheduleDefaultNewTabCleanup(300);
     }
   });
-}
-
-// src/core/origin-permissions.ts
-function originPatternForUrl(rawUrl) {
-  try {
-    const parsed = new URL(String(rawUrl || "").trim());
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-    if (!parsed.hostname) return null;
-    return `${parsed.protocol}//${parsed.hostname}/*`;
-  } catch {
-    return null;
-  }
-}
-async function hasOriginPermission(rawUrl) {
-  const pattern = originPatternForUrl(rawUrl);
-  if (!pattern) return false;
-  if (typeof chrome === "undefined" || !chrome?.permissions?.contains) return true;
-  try {
-    return Boolean(await chrome.permissions.contains({ origins: [pattern] }));
-  } catch {
-    return false;
-  }
-}
-
-// src/background/image-proxy.ts
-function handleSearchWebImages(message, sendResponse) {
-  const query = String(message?.query || "").trim();
-  if (!query) {
-    sendResponse({ ok: true, items: [] });
-    return false;
-  }
-  const bingPromise = (async () => {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3500);
-      const bingUrl = `https://cn.bing.com/images/async?q=${encodeURIComponent(query + " \u56FE\u6807")}&first=1&count=20&mmasync=1`;
-      const res = await fetch(bingUrl, {
-        signal: controller.signal,
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0"
-        }
-      });
-      clearTimeout(timer);
-      const html = await res.text();
-      const cards = [...html.matchAll(/class=["']iusc["'][^>]*m=["']([^"']+)["']/g)].map((m) => {
-        try {
-          return JSON.parse(m[1].replace(/&quot;/g, '"'));
-        } catch {
-          return null;
-        }
-      }).filter(Boolean);
-      const list = [];
-      cards.slice(0, 16).forEach((card) => {
-        const rawTitle = (card.t || card.desc || `${query} \u56FE\u6807`).replace(/[\uE000-\uE001]|<[^>]+>/g, "").slice(0, 20);
-        const cdnThumb = card.turl ? card.turl.replace(/&amp;/g, "&") : "";
-        const original = card.murl;
-        const primaryUrl = cdnThumb || original;
-        if (primaryUrl) {
-          list.push({
-            title: rawTitle,
-            url: primaryUrl,
-            fallbackUrl: original !== primaryUrl ? original : "",
-            source: "webimg",
-            sourceLabel: "\u9AD8\u6E05\u56FE\u6807"
-          });
-        }
-      });
-      return list;
-    } catch {
-      return [];
-    }
-  })();
-  const baiduPromise = (async () => {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3e3);
-      const url = `https://image.baidu.com/search/acjson?tn=resultjson_com&logid=1&ipn=rj&ct=201326592&is=&fp=result&fr=&word=${encodeURIComponent(
-        query + " \u56FE\u6807"
-      )}&queryWord=${encodeURIComponent(
-        query + " \u56FE\u6807"
-      )}&cl=2&lm=-1&ie=utf-8&oe=utf-8&adpicid=&st=-1&z=&ic=0&hd=&latest=&copyright=&s=&se=&tab=&width=&height=&face=0&istype=2&qc=&nc=1&expermode=&nojc=&isAsync=&pn=0&rn=12`;
-      const r = await fetch(url, { signal: controller.signal });
-      clearTimeout(timer);
-      const data = await r.json();
-      return (data?.data || []).filter((x) => x?.thumbURL).slice(0, 12).map((x) => ({
-        title: (x.fromPageTitleEnc || query).replace(/<[^>]+>/g, "").slice(0, 20),
-        url: x.thumbURL,
-        source: "webimg",
-        sourceLabel: "\u7CBE\u9009\u56FE\u6807"
-      }));
-    } catch {
-      return [];
-    }
-  })();
-  Promise.allSettled([bingPromise, baiduPromise]).then((resultsArray) => {
-    const merged = [];
-    const seen = /* @__PURE__ */ new Set();
-    resultsArray.forEach((res) => {
-      if (res.status === "fulfilled" && Array.isArray(res.value)) {
-        res.value.forEach((item) => {
-          if (!seen.has(item.url)) {
-            seen.add(item.url);
-            merged.push(item);
-          }
-        });
-      }
-    });
-    sendResponse({ ok: true, items: merged.slice(0, 24) });
-  }).catch((err) => {
-    sendResponse({ ok: false, error: err?.message, items: [] });
-  });
-  return true;
-}
-function handleFetchSiteImages(message, sendResponse) {
-  const siteUrl = String(message?.url || "").trim();
-  if (!siteUrl) {
-    sendResponse({ ok: true, items: [] });
-    return false;
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2500);
-  void hasOriginPermission(siteUrl).then((granted) => {
-    if (!granted) {
-      throw new Error("\u7F3A\u5C11\u8BE5\u7AD9\u70B9\u7684\u7F51\u7EDC\u8BBF\u95EE\u6388\u6743");
-    }
-    return fetch(siteUrl, { signal: controller.signal });
-  }).then((r) => r.text()).then((html) => {
-    clearTimeout(timer);
-    const origin = new URL(siteUrl).origin;
-    const items = [];
-    const seen = /* @__PURE__ */ new Set();
-    const matches = [...html.matchAll(/(?:src|href)=["']([^"']+\.(?:png|jpg|jpeg|svg|ico|webp)(?:\?[^"']*)?)["']/gi)];
-    matches.forEach((m) => {
-      try {
-        const raw = m[1];
-        const fullUrl = new URL(raw, origin).href;
-        const lower = fullUrl.toLowerCase();
-        if (seen.has(fullUrl)) return;
-        if (/logo|icon|favicon|touch|brand|avatar|mark/i.test(lower)) {
-          seen.add(fullUrl);
-          items.unshift({
-            title: "\u7F51\u7AD9\u56FE\u6807",
-            url: fullUrl,
-            source: "siteextract",
-            sourceLabel: "\u7AD9\u70B9\u539F\u751F"
-          });
-        } else if (items.length < 8) {
-          seen.add(fullUrl);
-          items.push({
-            title: "\u7F51\u9875\u56FE\u7247",
-            url: fullUrl,
-            source: "siteextract",
-            sourceLabel: "\u7F51\u9875\u56FE\u7247"
-          });
-        }
-      } catch {
-      }
-    });
-    sendResponse({ ok: true, items: items.slice(0, 10) });
-  }).catch((err) => {
-    clearTimeout(timer);
-    sendResponse({ ok: false, error: err?.message, items: [] });
-  });
-  return true;
 }
 
 // src/background/media-fetch.ts
@@ -1340,30 +1184,30 @@ function isDirty(sub) {
   }
   return false;
 }
-function refreshComputed(computed3) {
-  if (computed3.flags & 4 && !(computed3.flags & 16)) {
+function refreshComputed(computed2) {
+  if (computed2.flags & 4 && !(computed2.flags & 16)) {
     return;
   }
-  computed3.flags &= -17;
-  if (computed3.globalVersion === globalVersion) {
+  computed2.flags &= -17;
+  if (computed2.globalVersion === globalVersion) {
     return;
   }
-  computed3.globalVersion = globalVersion;
-  if (!computed3.isSSR && computed3.flags & 128 && (!computed3.deps && !computed3._dirty || !isDirty(computed3))) {
+  computed2.globalVersion = globalVersion;
+  if (!computed2.isSSR && computed2.flags & 128 && (!computed2.deps && !computed2._dirty || !isDirty(computed2))) {
     return;
   }
-  computed3.flags |= 2;
-  const dep = computed3.dep;
+  computed2.flags |= 2;
+  const dep = computed2.dep;
   const prevSub = activeSub;
   const prevShouldTrack = shouldTrack;
-  activeSub = computed3;
+  activeSub = computed2;
   shouldTrack = true;
   try {
-    prepareDeps(computed3);
-    const value = computed3.fn(computed3._value);
-    if (dep.version === 0 || hasChanged(value, computed3._value)) {
-      computed3.flags |= 128;
-      computed3._value = value;
+    prepareDeps(computed2);
+    const value = computed2.fn(computed2._value);
+    if (dep.version === 0 || hasChanged(value, computed2._value)) {
+      computed2.flags |= 128;
+      computed2._value = value;
       dep.version++;
     }
   } catch (err) {
@@ -1372,8 +1216,8 @@ function refreshComputed(computed3) {
   } finally {
     activeSub = prevSub;
     shouldTrack = prevShouldTrack;
-    cleanupDeps(computed3);
-    computed3.flags &= -3;
+    cleanupDeps(computed2);
+    computed2.flags &= -3;
   }
 }
 function removeSub(link, soft = false) {
@@ -1447,8 +1291,8 @@ var Link = class {
 };
 var Dep = class {
   // TODO isolatedDeclarations "__v_skip"
-  constructor(computed3) {
-    this.computed = computed3;
+  constructor(computed2) {
+    this.computed = computed2;
     this.version = 0;
     this.activeLink = void 0;
     this.subs = void 0;
@@ -1540,10 +1384,10 @@ var Dep = class {
 function addSub(link) {
   link.dep.sc++;
   if (link.sub.flags & 4) {
-    const computed3 = link.dep.computed;
-    if (computed3 && !link.dep.subs) {
-      computed3.flags |= 4 | 16;
-      for (let l = computed3.deps; l; l = l.nextDep) {
+    const computed2 = link.dep.computed;
+    if (computed2 && !link.dep.subs) {
+      computed2.flags |= 4 | 16;
+      for (let l = computed2.deps; l; l = l.nextDep) {
         addSub(l);
       }
     }
@@ -2389,70 +2233,6 @@ var shallowUnwrapHandlers = {
 };
 function proxyRefs(objectWithRefs) {
   return /* @__PURE__ */ isReactive(objectWithRefs) ? objectWithRefs : new Proxy(objectWithRefs, shallowUnwrapHandlers);
-}
-var ComputedRefImpl = class {
-  constructor(fn, setter, isSSR) {
-    this.fn = fn;
-    this.setter = setter;
-    this._value = void 0;
-    this.dep = new Dep(this);
-    this.__v_isRef = true;
-    this.deps = void 0;
-    this.depsTail = void 0;
-    this.flags = 16;
-    this.globalVersion = globalVersion - 1;
-    this.next = void 0;
-    this.effect = this;
-    this["__v_isReadonly"] = !setter;
-    this.isSSR = isSSR;
-  }
-  /**
-   * @internal
-   */
-  notify() {
-    this.flags |= 16;
-    if (!(this.flags & 8) && // avoid infinite self recursion
-    activeSub !== this) {
-      batch(this, true);
-      return true;
-    } else if (true) ;
-  }
-  get value() {
-    const link = true ? this.dep.track({
-      target: this,
-      type: "get",
-      key: "value"
-    }) : this.dep.track();
-    refreshComputed(this);
-    if (link) {
-      link.version = this.dep.version;
-    }
-    return this._value;
-  }
-  set value(newValue) {
-    if (this.setter) {
-      this.setter(newValue);
-    } else if (true) {
-      warn("Write operation failed: computed value is readonly");
-    }
-  }
-};
-// @__NO_SIDE_EFFECTS__
-function computed(getterOrOptions, debugOptions, isSSR = false) {
-  let getter;
-  let setter;
-  if (isFunction(getterOrOptions)) {
-    getter = getterOrOptions;
-  } else {
-    getter = getterOrOptions.get;
-    setter = getterOrOptions.set;
-  }
-  const cRef = new ComputedRefImpl(getter, setter, isSSR);
-  if (debugOptions && !isSSR) {
-    cRef.onTrack = debugOptions.onTrack;
-    cRef.onTrigger = debugOptions.onTrigger;
-  }
-  return cRef;
 }
 var INITIAL_WATCHER_VALUE = {};
 var cleanupMap = /* @__PURE__ */ new WeakMap();
@@ -3809,16 +3589,6 @@ function formatComponentName(instance, Component, isRoot = false) {
 function isClassComponent(value) {
   return isFunction(value) && "__vccOpts" in value;
 }
-var computed2 = (getterOrOptions, debugOptions) => {
-  const c = computed(getterOrOptions, debugOptions, isInSSRComponentSetup);
-  if (true) {
-    const i = getCurrentInstance();
-    if (i && i.appContext.config.warnRecursiveComputed) {
-      c._warnRecursive = true;
-    }
-  }
-  return c;
-};
 function initCustomFormatter() {
   if (typeof window === "undefined") {
     return;
@@ -3892,9 +3662,9 @@ function initCustomFormatter() {
     if (instance.data !== EMPTY_OBJ) {
       blocks.push(createInstanceBlock("data", toRaw(instance.data)));
     }
-    const computed3 = extractKeys(instance, "computed");
-    if (computed3) {
-      blocks.push(createInstanceBlock("computed", computed3));
+    const computed2 = extractKeys(instance, "computed");
+    if (computed2) {
+      blocks.push(createInstanceBlock("computed", computed2));
     }
     const injected = extractKeys(instance, "inject");
     if (injected) {
@@ -5477,11 +5247,25 @@ var TodoistService = class _TodoistService {
     if (!cleanId) return;
     this.invalidateWorkspaceSnapshots();
     await this.api(`/sections/${encodeURIComponent(cleanId)}`, { method: "DELETE" });
+    const snapshotKeys = [
+      this.getWorkspaceCacheKey("inbox"),
+      this.getWorkspaceCacheKey("today"),
+      this.getWorkspaceCacheKey("projects", this.activeProjectId),
+      "v3:projects:default"
+    ];
     try {
-      await storageCache.remove(this.getWorkspaceCacheKey("inbox"));
-      await storageCache.remove(this.getWorkspaceCacheKey("today"));
-      await storageCache.remove(this.getWorkspaceCacheKey("projects", this.activeProjectId));
-      await storageCache.remove("v3:projects:default");
+      await Promise.all(snapshotKeys.map((k) => storageCache.remove(k)));
+      if (typeof localStorage !== "undefined") {
+        for (const k of snapshotKeys) {
+          try {
+            localStorage.removeItem(`todoist_fast_snapshot:${k}`);
+          } catch {
+          }
+        }
+      }
+      if (typeof chrome !== "undefined" && chrome.storage?.local?.remove) {
+        await chrome.storage.local.remove(snapshotKeys.map((k) => `todoistSnapshot:${k}`));
+      }
     } catch (_) {
     }
   }
@@ -5617,6 +5401,28 @@ function initTodoistBackgroundSync() {
   });
 }
 
+// src/core/origin-permissions.ts
+function originPatternForUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || "").trim());
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    if (!parsed.hostname) return null;
+    return `${parsed.protocol}//${parsed.hostname}/*`;
+  } catch {
+    return null;
+  }
+}
+async function hasOriginPermission(rawUrl) {
+  const pattern = originPatternForUrl(rawUrl);
+  if (!pattern) return false;
+  if (typeof chrome === "undefined" || !chrome?.permissions?.contains) return true;
+  try {
+    return Boolean(await chrome.permissions.contains({ origins: [pattern] }));
+  } catch {
+    return false;
+  }
+}
+
 // src/background/web-side-drawer.ts
 var EMBED_KEY = "webSideDrawer:";
 function toggleWebDrawer(frameUrl, token, openOnly = false) {
@@ -5708,7 +5514,8 @@ function initWebSideDrawer() {
   const pendingAiRelayTabs = /* @__PURE__ */ new Set();
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message?.type === "OPEN_AI_RELAY_DRAWER") {
-      if (sender.id !== chrome.runtime.id || !Number.isInteger(message.tabId)) {
+      const extPrefix = chrome.runtime?.getURL?.("") || "";
+      if (sender.id !== chrome.runtime.id || !extPrefix || typeof sender.url !== "string" || !sender.url.startsWith(extPrefix) || !Number.isInteger(message.tabId)) {
         respond({ ok: false });
         return;
       }
@@ -5973,6 +5780,38 @@ async function publishAiNotification(id, provider, title, outcome) {
     read: false,
     target: { type: "module", moduleId: "multica" }
   });
+}
+
+// src/ai-workspace/conversation-lifecycle.ts
+var ACTIVE_CONVERSATION_LIMIT = 50;
+var ARCHIVED_CONVERSATION_LIMIT = 200;
+function isConversationProtected(conv) {
+  return Boolean(conv?.starred || conv?.pinned);
+}
+function upsertConversationWithLifecycle(list, incoming, options = {}) {
+  const activeLimit = Math.max(1, options.activeLimit ?? ACTIVE_CONVERSATION_LIMIT);
+  const archivedLimit = Math.max(activeLimit, options.archivedLimit ?? ARCHIVED_CONVERSATION_LIMIT);
+  const snapshot = JSON.parse(JSON.stringify(incoming));
+  const next = [snapshot, ...list.filter((item) => item.id !== snapshot.id)];
+  const regularActive = next.filter((item) => !item.archived && !isConversationProtected(item));
+  if (regularActive.length > activeLimit) {
+    const overflowCount = regularActive.length - activeLimit;
+    const candidates = regularActive.filter((item) => item.id !== snapshot.id).sort((a, b) => (Number(a.updatedAt) || 0) - (Number(b.updatedAt) || 0));
+    const toArchive = new Set(candidates.slice(0, overflowCount).map((item) => item.id));
+    for (let i = 0; i < next.length; i++) {
+      if (toArchive.has(next[i].id)) {
+        next[i] = { ...next[i], archived: true };
+      }
+    }
+  }
+  const unprotectedArchived = next.filter((item) => Boolean(item.archived) && !isConversationProtected(item));
+  if (unprotectedArchived.length > archivedLimit) {
+    const trimCount = unprotectedArchived.length - archivedLimit;
+    const oldestArchived = unprotectedArchived.filter((item) => item.id !== snapshot.id).sort((a, b) => (Number(a.updatedAt) || 0) - (Number(b.updatedAt) || 0));
+    const toDrop = new Set(oldestArchived.slice(0, trimCount).map((item) => item.id));
+    return next.filter((item) => !toDrop.has(item.id));
+  }
+  return next;
 }
 
 // src/services/byok.service.ts
@@ -6276,9 +6115,7 @@ async function historyLock(action) {
 async function saveConversation(conversation) {
   await historyLock(async () => {
     const list = await loadConversations();
-    const snapshot = JSON.parse(JSON.stringify(conversation));
-    if (list.length >= 50 && !list.some((c) => c.id === snapshot.id)) throw new Error("\u672C\u673A\u4F1A\u8BDD\u5DF2\u8FBE 50 \u6761\uFF0C\u8BF7\u5148\u5220\u9664\u4E0D\u9700\u8981\u7684\u4F1A\u8BDD\u3002");
-    await area().set({ [HISTORY]: [snapshot, ...list.filter((c) => c.id !== snapshot.id)] });
+    await area().set({ [HISTORY]: upsertConversationWithLifecycle(list, conversation) });
   });
 }
 function throwEndpointHttpError(label, baseUrl, status) {
@@ -6493,11 +6330,15 @@ function sendRuntimeMessage(request2, options) {
     }
   });
 }
-function createRuntimeMessageRouter(handlers) {
+function createRuntimeMessageRouter(handlers, options) {
   return (message, sender, sendResponse) => {
     const type = typeof message?.type === "string" ? message.type : "";
     const handler = type ? handlers[type] : void 0;
     if (!handler) return false;
+    if (options?.validateSender && !options.validateSender(sender)) {
+      sendResponse({ ok: false, error: "\u65E0\u6743\u8C03\u7528\u540E\u53F0\u63A5\u53E3" });
+      return false;
+    }
     try {
       const outcome = handler(message, sender, sendResponse);
       if (outcome && typeof outcome.then === "function") {
@@ -8040,7 +7881,7 @@ function createDefaultOrganizerEmployee(now = Date.now()) {
     id: "emp-workspace-organizer-default",
     name: "\u684C\u9762\u4E0E\u4E66\u7B7E\u6574\u7406\u4E13\u5458",
     role: "\u76D8\u70B9\u4E66\u7B7E\u4E0E\u672C\u5730\u7F51\u7AD9 \xB7 \u63D0\u6848\u9010\u6761\u5BA1\u6279",
-    description: "\u53EA\u8BFB\u76D8\u70B9\u684C\u9762\u5206\u533A\u3001\u5927\u6587\u4EF6\u5939/\u5C0F\u6587\u4EF6\u5939\u3001\u5D4C\u5957\u5C42\u7EA7\u3001\u5E38\u7528\u7F51\u7AD9\u4E0E\u6D4F\u89C8\u5668\u4E66\u7B7E\uFF1B\u6BCF\u4E00\u6B65\u5728\u53F3\u4FA7\u70B9\u51FB\u786E\u8BA4\u540E\u624D\u751F\u6548\uFF0C\u4E0D\u81EA\u52A8\u4FEE\u6539\u3002",
+    description: "\u53EA\u8BFB\u76D8\u70B9\u684C\u9762\u5206\u7C7B\u3001\u5927\u6587\u4EF6\u5939/\u5C0F\u6587\u4EF6\u5939\u3001\u5D4C\u5957\u5C42\u7EA7\u4E0E\u6D4F\u89C8\u5668\u4E66\u7B7E\uFF1B\u6BCF\u4E00\u6B65\u5728\u53F3\u4FA7\u70B9\u51FB\u786E\u8BA4\u540E\u624D\u751F\u6548\uFF0C\u4E0D\u81EA\u52A8\u4FEE\u6539\u3002",
     accentColor: "#0ea5e9",
     enabled: false,
     source: {
@@ -8203,7 +8044,7 @@ function normalizeEmployee(input, now = Date.now()) {
     source: {
       kind: sourceKind,
       folderId: sourceKind === "bili-fav" ? cleanString(sourceRaw.folderId, 64) : "",
-      folderTitle: sourceKind === "bili-fav" ? cleanString(sourceRaw.folderTitle, 64) : sourceKind === "bili-history" ? "\u64AD\u653E\u5386\u53F2" : sourceKind === "workspace-organizer" ? "\u672C\u5730\u684C\u9762\u7F51\u7AD9 + \u6D4F\u89C8\u5668\u4E66\u7B7E" : "\u7A0D\u540E\u518D\u770B"
+      folderTitle: sourceKind === "bili-fav" ? cleanString(sourceRaw.folderTitle, 64) : sourceKind === "bili-history" ? "\u64AD\u653E\u5386\u53F2" : sourceKind === "workspace-organizer" ? "\u672C\u5730\u4E66\u7B7E\u5206\u7C7B + \u6D4F\u89C8\u5668\u4E66\u7B7E" : sourceKind === "site-finder" ? "\u8BB0\u5FC6\u627E\u7AD9" : "\u7A0D\u540E\u518D\u770B"
     },
     runtime: {
       analyzer,
@@ -8287,6 +8128,183 @@ function playbackDeadline(parent, ms) {
     parent?.removeEventListener("abort", abort);
     controller.abort();
   } };
+}
+
+// src/bilibili/bili-api-guards.ts
+var DEFAULT_FOLDER_READ_COOLDOWN_MS = 3e3;
+function resolveFavWriteResourceType(rawType) {
+  const num = Number(rawType);
+  if (num === 24 || num === 42) return 42;
+  if (Number.isFinite(num) && num > 0) return Math.floor(num);
+  return 2;
+}
+function formatFavMoveResource(input) {
+  if (typeof input === "string" && input.includes(":")) {
+    const [rawRid, rawType] = input.split(":");
+    return `${rawRid.trim()}:${resolveFavWriteResourceType(rawType)}`;
+  }
+  if (input && typeof input === "object") {
+    const rid = String(input.aid || input.id || "").trim();
+    const type = resolveFavWriteResourceType(input.resourceType ?? input.type);
+    return `${rid}:${type}`;
+  }
+  return `${String(input ?? "").trim()}:2`;
+}
+function parseFavDealResource(input) {
+  if (typeof input === "string" && input.includes(":")) {
+    const [rawRid, rawType] = input.split(":");
+    return {
+      rid: rawRid.trim(),
+      type: String(resolveFavWriteResourceType(rawType))
+    };
+  }
+  if (input && typeof input === "object") {
+    return {
+      rid: String(input.aid || input.id || "").trim(),
+      type: String(resolveFavWriteResourceType(input.resourceType ?? input.type))
+    };
+  }
+  return {
+    rid: String(input ?? "").trim(),
+    type: "2"
+  };
+}
+function normalizeHttpsUrl(raw) {
+  const s = typeof raw === "string" ? raw.trim() : "";
+  if (!s) return "";
+  return s.replace(/^http:/i, "https:");
+}
+function extractBangumiEpId(link) {
+  if (!link) return void 0;
+  const match = link.match(/\/ep(\d+)/i);
+  return match?.[1];
+}
+function normalizeFavResourceItem(item) {
+  const rawType = Number(item?.type) || 2;
+  const isBangumi = rawType === 24;
+  const writeType = resolveFavWriteResourceType(rawType);
+  const realAid = isBangumi ? item?.ogv?.aid || item?.ugc?.aid || item?.aid || item?.id : item?.aid || item?.id;
+  const epId = isBangumi ? item?.id : void 0;
+  const rawLink = typeof item?.link === "string" ? item.link.trim() : "";
+  const link = isBangumi ? rawLink.startsWith("http") ? normalizeHttpsUrl(rawLink) : epId ? `https://www.bilibili.com/bangumi/play/ep${epId}` : rawLink || void 0 : rawLink ? normalizeHttpsUrl(rawLink) : void 0;
+  return {
+    ...item,
+    id: item?.id ?? realAid,
+    aid: realAid,
+    type: rawType,
+    resourceType: writeType,
+    epId,
+    seasonId: item?.ogv?.season_id ?? item?.season_id,
+    isBangumi,
+    title: item?.title || "",
+    cover: normalizeHttpsUrl(item?.cover || item?.pic || ""),
+    duration: Number(item?.duration || 0),
+    bvid: item?.bvid || item?.bv_id || "",
+    ...link ? { link } : {}
+  };
+}
+function normalizeToViewItem(item) {
+  const redirectUrl = typeof item?.redirect_url === "string" ? item.redirect_url.trim() : "";
+  const uri = typeof item?.uri === "string" ? item.uri.trim() : "";
+  const isBangumi = Boolean(
+    item?.pgc_label || redirectUrl.includes("/bangumi/") || Number(item?.type) === 24
+  );
+  const rawType = isBangumi ? 24 : Number(item?.type) || 2;
+  const epId = isBangumi ? item?.ep_id || extractBangumiEpId(redirectUrl) || extractBangumiEpId(uri) : void 0;
+  const aid = item?.aid || item?.id;
+  const link = redirectUrl || uri || (isBangumi && epId ? `https://www.bilibili.com/bangumi/play/ep${epId}` : void 0);
+  return {
+    id: aid,
+    aid,
+    type: rawType,
+    resourceType: resolveFavWriteResourceType(rawType),
+    epId,
+    seasonId: item?.season_id,
+    isBangumi,
+    title: item?.title || "",
+    cover: normalizeHttpsUrl(item?.pic || item?.cover || ""),
+    duration: Number(item?.duration || 0),
+    upper: item?.owner ? { mid: item.owner.mid, name: item.owner.name, face: item.owner.face } : void 0,
+    cnt_info: {
+      play: item?.stat?.view || 0,
+      danmaku: item?.stat?.danmaku || 0,
+      collect: item?.stat?.favorite || 0
+    },
+    bvid: item?.bvid || "",
+    fav_time: item?.add_at || item?.progress,
+    ...link ? { link: normalizeHttpsUrl(link) } : {}
+  };
+}
+var FolderCooldownTracker = class {
+  mutatedAt = /* @__PURE__ */ new Map();
+  markMutated(folderIds, now = Date.now()) {
+    for (const raw of folderIds) {
+      const key2 = String(raw ?? "").trim();
+      if (!key2 || key2 === "undefined" || key2 === "null") continue;
+      this.mutatedAt.set(key2, now);
+    }
+  }
+  getRemainingMs(folderId, cooldownMs = DEFAULT_FOLDER_READ_COOLDOWN_MS, now = Date.now()) {
+    const key2 = String(folderId ?? "").trim();
+    if (!key2) return 0;
+    const ts = this.mutatedAt.get(key2);
+    if (!ts) return 0;
+    const remaining = cooldownMs - (now - ts);
+    if (remaining <= 0) {
+      this.mutatedAt.delete(key2);
+      return 0;
+    }
+    return remaining;
+  }
+  async waitIfNeeded(folderId, cooldownMs = DEFAULT_FOLDER_READ_COOLDOWN_MS) {
+    const remaining = this.getRemainingMs(folderId, cooldownMs);
+    if (remaining > 0) {
+      await new Promise((resolve) => setTimeout(resolve, remaining));
+    }
+    return remaining;
+  }
+  reset() {
+    this.mutatedAt.clear();
+  }
+};
+function validateSubtitleCuesTimeline(cues, expectedDurationSec) {
+  if (!cues.length) return { valid: true };
+  let minFrom = Infinity;
+  let maxTo = -Infinity;
+  let validCount = 0;
+  for (const cue of cues) {
+    const from = Number(cue.from);
+    const to = Number(cue.to);
+    if (!Number.isFinite(from) || !Number.isFinite(to)) continue;
+    validCount++;
+    if (from < minFrom) minFrom = from;
+    const end = Math.max(from, to);
+    if (end > maxTo) maxTo = end;
+  }
+  if (!validCount) {
+    return { valid: false, reason: "\u5B57\u5E55\u65F6\u95F4\u6233\u683C\u5F0F\u5F02\u5E38\uFF0C\u5DF2\u62E6\u622A" };
+  }
+  if (minFrom < -5) {
+    return { valid: false, reason: "\u5B57\u5E55\u65F6\u95F4\u8F74\u5305\u542B\u5F02\u5E38\u8D1F\u65F6\u95F4\u6233\uFF0C\u5DF2\u62E6\u622A" };
+  }
+  if (Number.isFinite(expectedDurationSec) && expectedDurationSec > 0) {
+    if (minFrom > expectedDurationSec + 5) {
+      return { valid: false, reason: "\u5B57\u5E55\u8D77\u59CB\u65F6\u95F4\u8D85\u51FA\u89C6\u9891\u603B\u65F6\u957F\uFF0C\u7591\u4F3C\u9519\u914D\u5176\u4ED6\u89C6\u9891\u5B57\u5E55\uFF0C\u5DF2\u62E6\u622A" };
+    }
+    const softTolerance = Math.max(15, expectedDurationSec * 0.15);
+    const hardTolerance = Math.max(30, expectedDurationSec * 0.25);
+    let overflowCount = 0;
+    for (const cue of cues) {
+      const end = Math.max(Number(cue.from), Number(cue.to));
+      if (Number.isFinite(end) && end > expectedDurationSec + softTolerance) {
+        overflowCount++;
+      }
+    }
+    if (maxTo > expectedDurationSec + softTolerance && (overflowCount / validCount > 0.05 || maxTo > expectedDurationSec + hardTolerance)) {
+      return { valid: false, reason: "\u5B57\u5E55\u65F6\u95F4\u8DE8\u5EA6\u8D85\u51FA\u89C6\u9891\u5B9E\u9645\u65F6\u957F\uFF0C\u7591\u4F3C\u9519\u914D\u5176\u4ED6\u89C6\u9891\u5B57\u5E55\uFF0C\u5DF2\u62E6\u622A" };
+    }
+  }
+  return { valid: true };
 }
 
 // src/services/bilibili.service.ts
@@ -8731,6 +8749,7 @@ var BilibiliService = class _BilibiliService {
   writeQueue = Promise.resolve();
   lastWriteTime = 0;
   wbiKeysCache = null;
+  folderCooldown = new FolderCooldownTracker();
   treeManager = BilibiliFavoritesTreeManager.getInstance();
   constructor() {
   }
@@ -8802,6 +8821,15 @@ var BilibiliService = class _BilibiliService {
     this.writeQueue = resPromise.catch(() => {
     });
     return resPromise;
+  }
+  getFolderReadCooldownRemaining(folderId, cooldownMs = DEFAULT_FOLDER_READ_COOLDOWN_MS) {
+    return this.folderCooldown.getRemainingMs(folderId, cooldownMs);
+  }
+  async waitForFolderReadCooldown(folderId, cooldownMs = DEFAULT_FOLDER_READ_COOLDOWN_MS) {
+    return this.folderCooldown.waitIfNeeded(folderId, cooldownMs);
+  }
+  resetFolderReadCooldowns() {
+    this.folderCooldown.reset();
   }
   formatBiliApiError(code, message) {
     if (code === 11007 || code === -412) return "\u64CD\u4F5C\u8FC7\u4E8E\u9891\u7E41\uFF0C\u8BF7\u7A0D\u5019\u518D\u8BD5";
@@ -8934,21 +8962,7 @@ var BilibiliService = class _BilibiliService {
   async getToViewVideos() {
     const data = await this.api("https://api.bilibili.com/x/v2/history/toview");
     const rawList = data?.list || [];
-    const medias = rawList.map((item) => ({
-      id: item.aid || item.id,
-      type: 2,
-      title: item.title,
-      cover: (item.pic || "").replace(/^http:/, "https:"),
-      duration: item.duration || 0,
-      upper: item.owner ? { mid: item.owner.mid, name: item.owner.name, face: item.owner.face } : void 0,
-      cnt_info: {
-        play: item.stat?.view || 0,
-        danmaku: item.stat?.danmaku || 0,
-        collect: item.stat?.favorite || 0
-      },
-      bvid: item.bvid,
-      fav_time: item.add_at || item.progress
-    }));
+    const medias = rawList.map((item) => normalizeToViewItem(item));
     return { medias, total: Number(data?.count || medias.length) };
   }
   /**
@@ -9052,7 +9066,8 @@ var BilibiliService = class _BilibiliService {
       url += `&keyword=${encodeURIComponent(keyword.trim())}`;
     }
     const data = await this.api(url);
-    const medias = data?.medias || [];
+    const rawMedias = Array.isArray(data?.medias) ? data.medias : [];
+    const medias = rawMedias.map((item) => normalizeFavResourceItem(item));
     const hasMore = Boolean(data?.has_more);
     const total = Number(data?.info?.media_count || medias.length);
     return {
@@ -9093,7 +9108,7 @@ var BilibiliService = class _BilibiliService {
       const csrf = await this.getBiliJct();
       if (!csrf) return { ok: false, reason: "\u53D6\u4E0D\u5230 csrf\uFF08bili_jct\uFF09" };
       try {
-        const resStr = Array.isArray(aid) ? aid.map((id) => String(id).includes(":") ? String(id) : `${id}:2`).join(",") : String(aid).includes(":") ? String(aid) : `${aid}:2`;
+        const resStr = Array.isArray(aid) ? aid.map((item) => formatFavMoveResource(item)).join(",") : formatFavMoveResource(aid);
         const body = new URLSearchParams({
           src_media_id: String(srcId),
           tar_media_id: String(tarId),
@@ -9112,7 +9127,10 @@ var BilibiliService = class _BilibiliService {
           body: body.toString()
         });
         const j = await r.json();
-        if (j.code === 0) return { ok: true };
+        if (j.code === 0) {
+          this.folderCooldown.markMutated([srcId, tarId]);
+          return { ok: true };
+        }
         return { ok: false, code: j.code, reason: this.formatBiliApiError(j.code, j.message) };
       } catch (e) {
         return { ok: false, reason: e.message || "\u79FB\u52A8\u89C6\u9891\u5931\u8D25" };
@@ -9123,6 +9141,7 @@ var BilibiliService = class _BilibiliService {
    * 从收藏夹删除视频 (取消收藏)
    */
   async deleteVideo(fid, aid, maxRetries = 2) {
+    const resource = parseFavDealResource(aid);
     return this.enqueueWrite(async () => {
       let attempt = 0;
       while (true) {
@@ -9132,8 +9151,8 @@ var BilibiliService = class _BilibiliService {
         try {
           const body = new URLSearchParams({
             csrf,
-            rid: String(aid),
-            type: "2",
+            rid: resource.rid,
+            type: resource.type,
             add_media_ids: "",
             del_media_ids: String(fid),
             platform: "web"
@@ -9148,7 +9167,10 @@ var BilibiliService = class _BilibiliService {
             body: body.toString()
           });
           const j = await r.json();
-          if (j.code === 0) return { ok: true };
+          if (j.code === 0) {
+            this.folderCooldown.markMutated([fid]);
+            return { ok: true };
+          }
           const isFreq = j.code === 11007 || j.code === -412 || /频繁|稍后|频率/.test(j.message || "");
           if (isFreq && attempt <= maxRetries) {
             await new Promise((resolve) => setTimeout(resolve, 850 * attempt));
@@ -9169,13 +9191,14 @@ var BilibiliService = class _BilibiliService {
    * 添加视频到收藏夹
    */
   async addVideoToFavorite(tarId, aid) {
+    const resource = parseFavDealResource(aid);
     return this.enqueueWrite(async () => {
       const csrf = await this.getBiliJct();
       if (!csrf) return { ok: false, reason: "\u53D6\u4E0D\u5230 csrf\uFF08bili_jct\uFF09" };
       try {
         const body = new URLSearchParams({
-          rid: String(aid),
-          type: "2",
+          rid: resource.rid,
+          type: resource.type,
           add_media_ids: String(tarId),
           del_media_ids: "",
           platform: "web",
@@ -9191,7 +9214,10 @@ var BilibiliService = class _BilibiliService {
           body: body.toString()
         });
         const j = await r.json();
-        if (j.code === 0) return { ok: true };
+        if (j.code === 0) {
+          this.folderCooldown.markMutated([tarId]);
+          return { ok: true };
+        }
         return { ok: false, code: j.code, reason: this.formatBiliApiError(j.code, j.message) };
       } catch (e) {
         return { ok: false, reason: e.message };
@@ -9566,9 +9592,10 @@ var BilibiliService = class _BilibiliService {
     if (signal && !view?.cid) throw new Error("\u65E0\u6CD5\u8BFB\u53D6\u89C6\u9891\u8BE6\u60C5\uFF0C\u8BF7\u91CD\u8BD5");
     if (!view?.cid) return { ok: false, reason: "\u89C6\u9891\u4E0D\u5B58\u5728\u6216\u672A\u767B\u5F55", cues: [] };
     const rawPages = Array.isArray(view?.pages) ? view.pages : [];
-    const activePageObj = targetCid ? rawPages.find((p) => p.cid === targetCid) : null;
     const cid = targetCid || view.cid;
-    const partTitle = activePageObj?.part ? ` \xB7 P${activePageObj.page} ${activePageObj.part}` : "";
+    const activePageObj = rawPages.find((p) => String(p.cid) === String(cid)) || rawPages[0] || null;
+    const partTitle = targetCid && activePageObj?.part ? ` \xB7 P${activePageObj.page} ${activePageObj.part}` : "";
+    const expectedDurationSec = Number(activePageObj?.duration || view?.duration || 0);
     const { ik, sk } = await this.getWbiKeys(signal);
     signal?.throwIfAborted();
     const { signedQuery } = calculateWbiSign({ bvid, cid }, ik, sk);
@@ -9604,6 +9631,10 @@ var BilibiliService = class _BilibiliService {
       to: Number(item.to || item.from || 0),
       content: String(item.content || "").trim()
     })).filter((c) => c.content);
+    const timelineCheck = validateSubtitleCuesTimeline(cues, expectedDurationSec);
+    if (!timelineCheck.valid) {
+      return { ok: false, reason: timelineCheck.reason || "\u5B57\u5E55\u65F6\u95F4\u8F74\u5F02\u5E38\uFF0C\u5DF2\u62E6\u622A", cues: [] };
+    }
     const fullTitle = (view.title || bvid) + partTitle;
     const meta = [];
     meta.push("\u6807\u9898\uFF1A" + fullTitle);
@@ -10535,60 +10566,20 @@ function buildHeuristicSiteFinderFallback(query, snapshot, candidates) {
   };
 }
 
-// src/backpack/article.service.ts
-var articleState = reactive({
-  articles: [],
-  categories: [...DEFAULT_ARTICLE_CATEGORIES],
-  activeCategoryId: "all",
-  selectedTag: null,
-  selectedArticleId: null,
-  isEditing: false,
-  editingArticle: null,
-  isReading: false,
-  readingArticle: null,
-  isLoading: false,
-  copySuccessId: null,
-  statusMessage: ""
-});
-var writeQueue = Promise.resolve();
-var filteredArticles = computed2(() => {
-  const categoryId = articleState.activeCategoryId;
-  const tag = articleState.selectedTag;
-  return articleState.articles.filter((item) => {
-    if (categoryId === "starred") {
-      if (!item.pinned) return false;
-    } else if (categoryId !== "all") {
-      if (item.category !== categoryId) return false;
-    }
-    if (tag && !item.tags.includes(tag)) {
-      return false;
-    }
-    return true;
-  }).sort((a, b) => {
-    if (a.pinned && !b.pinned) return -1;
-    if (!a.pinned && b.pinned) return 1;
-    return b.updatedAt - a.updatedAt;
-  });
-});
-var allArticleTags = computed2(() => {
-  const tags = /* @__PURE__ */ new Set();
-  for (const a of articleState.articles) {
-    if (Array.isArray(a.tags)) {
-      for (const t of a.tags) {
-        if (t.trim()) tags.add(t.trim());
-      }
-    }
-  }
-  return Array.from(tags);
-});
-
 // src/background/employee-worker.ts
 var ALARM2 = "digital-employee-patrol-v1";
 var ERROR_BACKOFF_MS = 30 * 60 * 1e3;
 var queue4 = Promise.resolve();
+var patrolQueue = Promise.resolve();
 function serial2(fn) {
   const result = queue4.then(fn);
   queue4 = result.catch(() => {
+  });
+  return result;
+}
+function patrolSerial(fn) {
+  const result = patrolQueue.then(fn);
+  patrolQueue = result.catch(() => {
   });
   return result;
 }
@@ -11104,33 +11095,44 @@ async function executeOneForEmployee(emp, runs, options = {}) {
   };
 }
 async function runPatrolCycle(targetEmployeeId, _organizerConsent = true) {
-  return serial2(async () => {
-    const employees = await readEmployees();
-    const runs = await readRuns();
-    const now = Date.now();
-    const targets = targetEmployeeId ? employees.filter((e) => e.id === targetEmployeeId) : employees.filter(
-      (e) => e.enabled && e.source.kind !== "site-finder" && (!e.nextEligibleAt || e.nextEligibleAt <= now)
-    );
-    if (!targets.length) {
-      await armPatrolAlarm(employees);
+  return patrolSerial(async () => {
+    const initial = await serial2(async () => {
+      const [employees, runs] = await Promise.all([readEmployees(), readRuns()]);
+      const now = Date.now();
+      const targets = targetEmployeeId ? employees.filter((e) => e.id === targetEmployeeId) : employees.filter(
+        (e) => e.enabled && e.source.kind !== "site-finder" && (!e.nextEligibleAt || e.nextEligibleAt <= now)
+      );
+      if (!targets.length) {
+        await armPatrolAlarm(employees);
+      }
+      return { employees, runs, targets };
+    });
+    if (!initial.targets.length) {
       return { message: "\u5F53\u524D\u6CA1\u6709\u5230\u70B9\u9700\u8981\u5DE1\u68C0\u7684\u6570\u5B57\u5458\u5DE5\u3002" };
     }
     const manual = Boolean(targetEmployeeId);
+    const workingRuns = [...initial.runs];
+    const newRecords = [];
+    const employeePatches = /* @__PURE__ */ new Map();
     let lastMessage = "\u6682\u65E0\u9700\u8981\u5904\u7406\u7684\u65B0\u89C6\u9891\u3002";
     let lastRecord;
+    let manualError = null;
     const MAX_SKIP_RETRIES = 5;
-    for (const emp of targets) {
+    for (const emp of initial.targets) {
       let empProcessed = false;
       try {
         let skippedInRound = 0;
         for (let attempt = 0; attempt < MAX_SKIP_RETRIES; attempt++) {
-          const outcome = await executeOneForEmployee(emp, runs, { manual });
-          emp.lastRunAt = Date.now();
-          emp.lastError = void 0;
-          emp.nextEligibleAt = Date.now() + Math.max(5, emp.schedulePolicy.intervalMinutes) * 6e4;
+          const outcome = await executeOneForEmployee(emp, workingRuns, { manual });
+          employeePatches.set(emp.id, {
+            lastRunAt: Date.now(),
+            lastError: void 0,
+            nextEligibleAt: Date.now() + Math.max(5, emp.schedulePolicy.intervalMinutes) * 6e4
+          });
           lastMessage = outcome.message;
           if (outcome.record) {
-            runs.unshift(outcome.record);
+            workingRuns.unshift(outcome.record);
+            newRecords.unshift(outcome.record);
             lastRecord = outcome.record;
             empProcessed = true;
           }
@@ -11175,9 +11177,11 @@ async function runPatrolCycle(targetEmployeeId, _organizerConsent = true) {
         if (empProcessed && !manual) break;
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : "\u6267\u884C\u5931\u8D25";
-        emp.lastRunAt = Date.now();
-        emp.lastError = errMsg;
-        emp.nextEligibleAt = Date.now() + ERROR_BACKOFF_MS;
+        employeePatches.set(emp.id, {
+          lastRunAt: Date.now(),
+          lastError: errMsg,
+          nextEligibleAt: Date.now() + ERROR_BACKOFF_MS
+        });
         try {
           const prev = await chrome.storage.local.get(EMPLOYEE_LIVE_PEEK_KEY);
           const cur = prev?.[EMPLOYEE_LIVE_PEEK_KEY];
@@ -11210,20 +11214,28 @@ async function runPatrolCycle(targetEmployeeId, _organizerConsent = true) {
           durationMs: 0,
           createdAt: Date.now()
         };
-        runs.unshift(errRecord);
+        workingRuns.unshift(errRecord);
+        newRecords.unshift(errRecord);
         lastRecord = errRecord;
         lastMessage = errMsg;
         if (manual) {
-          await writeEmployees(employees);
-          await writeRuns(runs);
-          await armPatrolAlarm(employees);
-          throw new Error(errMsg);
+          manualError = errMsg;
+          break;
         }
       }
     }
-    await writeEmployees(employees);
-    await writeRuns(runs);
-    await armPatrolAlarm(employees);
+    await serial2(async () => {
+      const [latestEmployees, latestRuns] = await Promise.all([readEmployees(), readRuns()]);
+      for (const emp of latestEmployees) {
+        const patch = employeePatches.get(emp.id);
+        if (patch) Object.assign(emp, patch);
+      }
+      const mergedRuns = [...newRecords, ...latestRuns];
+      await writeEmployees(latestEmployees);
+      await writeRuns(mergedRuns);
+      await armPatrolAlarm(latestEmployees);
+    });
+    if (manualError) throw new Error(manualError);
     return { message: lastMessage, record: lastRecord };
   });
 }
@@ -11399,84 +11411,90 @@ async function handleAction(action, message) {
   if (action === "run-site-finder") {
     const query = String(message?.query || "").trim().slice(0, 500);
     if (!query) throw new Error("\u8BF7\u8F93\u5165\u8BB0\u5FC6\u63CF\u8FF0\u6216\u5173\u952E\u8BCD\u3002");
-    return serial2(async () => {
-      const startedAt = Date.now();
+    const startedAt = Date.now();
+    const emp = await serial2(async () => {
       const employees = await readEmployees();
-      const runs = await readRuns();
-      const emp = employees.find((e) => e.id === String(message?.employeeId || "")) || employees.find((e) => e.source.kind === "site-finder");
-      if (!emp) throw new Error("\u672A\u627E\u5230\u8BB0\u5FC6\u627E\u7AD9\u4E13\u5458\u3002");
-      const snapshot = await readOrganizerWorkspaceSnapshot();
-      const candidates = rankSiteCandidates(query, snapshot, emp.schedulePolicy.maxFetchItems || 45);
-      let result = buildHeuristicSiteFinderFallback(query, snapshot, candidates);
-      let engine = "heuristic";
-      const cfg = await loadConfig().catch(() => ({ configured: false, model: "" }));
-      const explicitModel = resolveEmployeeModel(emp.runtime);
-      const prompt = buildSiteFinderPrompt(emp, query, candidates);
-      if (emp.runtime.analyzer === "native-pi") {
-        try {
-          const res = await runLocalAgent({
-            agentId: "pi",
-            model: explicitModel || void 0,
-            thinking: emp.runtime.piThinking || "medium",
-            toolsEnabled: false,
-            timeoutMs: 12e4,
-            prompt
-          });
-          if (res.text) {
-            result = parseSiteFinderResponse(res.text, snapshot, query, candidates.length);
-            engine = "pi";
-          }
-        } catch (err) {
-          console.warn("[SiteFinder] Pi \u63A8\u7406\u5931\u8D25\uFF0C\u5C1D\u8BD5\u4E91\u7AEF\u6A21\u578B\u6216\u56DE\u9000\u672C\u5730\u53EC\u56DE", err);
-        }
-      }
-      const apiModel = emp.runtime.analyzer === "native-pi" ? cfg.model : explicitModel || cfg.model;
-      if (engine === "heuristic" && cfg.configured && apiModel) {
-        try {
-          let out = "";
-          await streamOpenAiCompatible(
-            cfg,
-            apiModel,
-            [{ role: "user", content: prompt }],
-            AbortSignal.timeout(9e4),
-            (chunk) => {
-              out += chunk;
-            }
-          );
-          if (out) {
-            result = parseSiteFinderResponse(out, snapshot, query, candidates.length);
-            engine = "deepseek";
-          }
-        } catch (err) {
-          console.warn("[SiteFinder] LLM \u63A8\u7406\u5931\u8D25\uFF0C\u56DE\u9000\u672C\u5730\u53EC\u56DE", err);
-        }
-      }
-      const record = {
-        id: `run-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        employeeId: emp.id,
-        kind: "site-finder",
-        bvid: `sf-${Date.now()}`,
-        title: `\u627E\u7AD9\uFF1A${query.slice(0, 36)}`,
-        author: emp.name,
-        url: result.matches[0]?.url || result.recommendations[0]?.url || "",
-        status: "analyzed",
-        engine,
-        worth: true,
-        score: result.foundInLibrary ? 0.92 : 0.65,
-        category: result.foundInLibrary ? "\u7AD9\u5185\u627E\u56DE" : "\u5916\u90E8\u63A8\u8350",
-        reason: result.summary,
-        siteFinderQuery: query,
-        siteFinderResult: result,
-        durationMs: Date.now() - startedAt,
-        createdAt: Date.now()
-      };
-      emp.lastRunAt = Date.now();
-      emp.lastError = void 0;
-      runs.unshift(record);
-      await writeEmployees(employees);
-      await writeRuns(runs);
-      return { message: result.summary, record };
+      const found = employees.find((e) => e.id === String(message?.employeeId || "")) || employees.find((e) => e.source.kind === "site-finder");
+      if (!found) throw new Error("\u672A\u627E\u5230\u8BB0\u5FC6\u627E\u7AD9\u4E13\u5458\u3002");
+      return found;
     });
+    const snapshot = await readOrganizerWorkspaceSnapshot();
+    const candidates = rankSiteCandidates(query, snapshot, emp.schedulePolicy.maxFetchItems || 45);
+    let result = buildHeuristicSiteFinderFallback(query, snapshot, candidates);
+    let engine = "heuristic";
+    const cfg = await loadConfig().catch(() => ({ configured: false, model: "" }));
+    const explicitModel = resolveEmployeeModel(emp.runtime);
+    const prompt = buildSiteFinderPrompt(emp, query, candidates);
+    if (emp.runtime.analyzer === "native-pi") {
+      try {
+        const res = await runLocalAgent({
+          agentId: "pi",
+          model: explicitModel || void 0,
+          thinking: emp.runtime.piThinking || "medium",
+          toolsEnabled: false,
+          timeoutMs: 12e4,
+          prompt
+        });
+        if (res.text) {
+          result = parseSiteFinderResponse(res.text, snapshot, query, candidates.length);
+          engine = "pi";
+        }
+      } catch (err) {
+        console.warn("[SiteFinder] Pi \u63A8\u7406\u5931\u8D25\uFF0C\u5C1D\u8BD5\u4E91\u7AEF\u6A21\u578B\u6216\u56DE\u9000\u672C\u5730\u53EC\u56DE", err);
+      }
+    }
+    const apiModel = emp.runtime.analyzer === "native-pi" ? cfg.model : explicitModel || cfg.model;
+    if (engine === "heuristic" && cfg.configured && apiModel) {
+      try {
+        let out = "";
+        await streamOpenAiCompatible(
+          cfg,
+          apiModel,
+          [{ role: "user", content: prompt }],
+          AbortSignal.timeout(9e4),
+          (chunk) => {
+            out += chunk;
+          }
+        );
+        if (out) {
+          result = parseSiteFinderResponse(out, snapshot, query, candidates.length);
+          engine = "deepseek";
+        }
+      } catch (err) {
+        console.warn("[SiteFinder] LLM \u63A8\u7406\u5931\u8D25\uFF0C\u56DE\u9000\u672C\u5730\u53EC\u56DE", err);
+      }
+    }
+    const record = {
+      id: `run-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      employeeId: emp.id,
+      kind: "site-finder",
+      bvid: `sf-${Date.now()}`,
+      title: `\u627E\u7AD9\uFF1A${query.slice(0, 36)}`,
+      author: emp.name,
+      url: result.matches[0]?.url || result.recommendations[0]?.url || "",
+      status: "analyzed",
+      engine,
+      worth: true,
+      score: result.foundInLibrary ? 0.92 : 0.65,
+      category: result.foundInLibrary ? "\u7AD9\u5185\u627E\u56DE" : "\u5916\u90E8\u63A8\u8350",
+      reason: result.summary,
+      siteFinderQuery: query,
+      siteFinderResult: result,
+      durationMs: Date.now() - startedAt,
+      createdAt: Date.now()
+    };
+    await serial2(async () => {
+      const [latestEmployees, latestRuns] = await Promise.all([readEmployees(), readRuns()]);
+      const target = latestEmployees.find((e) => e.id === emp.id);
+      if (target) {
+        target.lastRunAt = Date.now();
+        target.lastError = void 0;
+        await writeEmployees(latestEmployees);
+      }
+      latestRuns.unshift(record);
+      await writeRuns(latestRuns);
+    });
+    return { message: result.summary, record };
   }
   throw new Error("\u672A\u77E5\u6570\u5B57\u5458\u5DE5\u64CD\u4F5C");
 }
@@ -11723,13 +11741,16 @@ var StickerLibraryRepository = class {
     this.owner = owner;
   }
   owner;
+  dbPromise = null;
   open() {
-    return new Promise((resolve, reject) => {
+    if (this.dbPromise) return this.dbPromise;
+    const pending = new Promise((resolve, reject) => {
       let finished = false;
       const fail = () => {
         if (finished) return;
         finished = true;
         clearTimeout(timer);
+        if (this.dbPromise === pending) this.dbPromise = null;
         reject(new Error("\u56FE\u5E93\u53E5\u67C4\u6570\u636E\u5E93\u6682\u4E0D\u53EF\u7528\uFF0C\u8BF7\u5173\u95ED\u5360\u7528\u9875\u9762\u540E\u91CD\u8BFB\uFF1B\u672A\u91CD\u7F6E\u6570\u636E"));
       };
       const request2 = indexedDB.open(STICKER_DB_NAME, 1);
@@ -11743,87 +11764,73 @@ var StickerLibraryRepository = class {
         if (!request2.result.objectStoreNames.contains("handles")) request2.result.createObjectStore("handles");
       };
       request2.onsuccess = () => {
+        const db = request2.result;
         if (finished) {
-          request2.result.close();
+          db.close();
           return;
         }
         finished = true;
         clearTimeout(timer);
-        request2.result.onversionchange = () => request2.result.close();
-        resolve(request2.result);
+        const release = () => {
+          if (this.dbPromise === pending) this.dbPromise = null;
+        };
+        db.onversionchange = () => {
+          release();
+          db.close();
+        };
+        db.onclose = release;
+        resolve(db);
       };
     });
+    this.dbPromise = pending;
+    return pending;
   }
   async readRoot() {
     const db = await this.open();
-    try {
-      return await new Promise((resolve, reject) => {
-        const tx = db.transaction("handles", "readonly"), request2 = tx.objectStore("handles").get("root");
-        tx.oncomplete = () => resolve(request2.result || null);
-        tx.onerror = tx.onabort = () => reject(new Error("\u56FE\u5E93\u6839\u53E5\u67C4\u8BFB\u53D6\u5931\u8D25\uFF0C\u672A\u6539\u7528\u5176\u4ED6\u56FE\u5E93"));
-      });
-    } finally {
-      db.close();
-    }
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("handles", "readonly"), request2 = tx.objectStore("handles").get("root");
+      tx.oncomplete = () => resolve(request2.result || null);
+      tx.onerror = tx.onabort = () => reject(new Error("\u56FE\u5E93\u6839\u53E5\u67C4\u8BFB\u53D6\u5931\u8D25\uFF0C\u672A\u6539\u7528\u5176\u4ED6\u56FE\u5E93"));
+    });
   }
   async saveRoot(handle) {
     const db = await this.open();
-    try {
-      await new Promise((resolve, reject) => {
-        const tx = db.transaction("handles", "readwrite");
-        tx.objectStore("handles").put(handle, "root");
-        tx.oncomplete = () => resolve();
-        tx.onerror = tx.onabort = () => reject(new Error("\u76EE\u5F55\u53E5\u67C4\u4FDD\u5B58\u672A\u786E\u8BA4"));
-      });
-      if (typeof chrome !== "undefined" && chrome.storage?.local) await chrome.storage.local.set({ [STICKER_ROOT_REVISION_KEY]: crypto.randomUUID() });
-    } finally {
-      db.close();
-    }
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("handles", "readwrite");
+      tx.objectStore("handles").put(handle, "root");
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => reject(new Error("\u76EE\u5F55\u53E5\u67C4\u4FDD\u5B58\u672A\u786E\u8BA4"));
+    });
+    if (typeof chrome !== "undefined" && chrome.storage?.local) await chrome.storage.local.set({ [STICKER_ROOT_REVISION_KEY]: crypto.randomUUID() });
   }
   async load(root, source, signal) {
     signal.throwIfAborted();
     const db = await this.open();
-    try {
-      signal.throwIfAborted();
-      const layout = await readFolderLayout(db, root);
-      signal.throwIfAborted();
-      let index = await loadLibraryIndex(db, root, projectFolderTree(source, layout), this.owner);
-      signal.throwIfAborted();
-      index = await reconcileLibraryIndex(db, index, source, this.owner, signal);
-      signal.throwIfAborted();
-      return index;
-    } finally {
-      db.close();
-    }
+    signal.throwIfAborted();
+    const layout = await readFolderLayout(db, root);
+    signal.throwIfAborted();
+    let index = await loadLibraryIndex(db, root, projectFolderTree(source, layout), this.owner);
+    signal.throwIfAborted();
+    index = await reconcileLibraryIndex(db, index, source, this.owner, signal);
+    signal.throwIfAborted();
+    return index;
   }
   async find(root) {
     const db = await this.open();
-    try {
-      return await findLibraryIndex(db, root);
-    } finally {
-      db.close();
-    }
+    return findLibraryIndex(db, root);
   }
   async save(next) {
     const db = await this.open();
-    try {
-      return await saveLibraryIndex(db, next, this.owner);
-    } finally {
-      db.close();
-    }
+    return saveLibraryIndex(db, next, this.owner);
   }
   /** Only after the caller has confirmed successful physical removal. No delete retry. */
   async forgetDeletedImage(root, expectedIndexId, imageId) {
     const db = await this.open();
-    try {
-      const latest = await findLibraryIndex(db, root);
-      if (!latest || latest.id !== expectedIndexId) throw new Error("\u56FE\u5E93\u7D22\u5F15\u5DF2\u53D8\u5316");
-      const next = cloneLibraryIndex(latest);
-      next.images = next.images.filter((image) => image.id !== imageId);
-      await saveLibraryIndex(db, next, this.owner);
-    } finally {
-      db.close();
-    }
+    const latest = await findLibraryIndex(db, root);
+    if (!latest || latest.id !== expectedIndexId) throw new Error("\u56FE\u5E93\u7D22\u5F15\u5DF2\u53D8\u5316");
+    const next = cloneLibraryIndex(latest);
+    next.images = next.images.filter((image) => image.id !== imageId);
+    await saveLibraryIndex(db, next, this.owner);
   }
 };
 
@@ -11964,6 +11971,13 @@ async function saveContextSticker(blob, extension) {
 }
 
 // src/background/index.ts
+function isTrustedExtensionSender(sender) {
+  if (!sender || typeof chrome === "undefined" || !chrome.runtime?.id) return false;
+  if (sender.id !== chrome.runtime.id) return false;
+  const extPrefix = chrome.runtime.getURL?.("") || "";
+  if (!extPrefix) return false;
+  return typeof sender.url === "string" && sender.url.startsWith(extPrefix);
+}
 initBilibiliNetRules();
 initNotificationListeners();
 initTodoistBackgroundSync();
@@ -12254,149 +12268,109 @@ var handleCleanupDefaultTabs = async () => {
   return { ok: true };
 };
 chrome.runtime.onMessage.addListener(
-  createRuntimeMessageRouter({
-    // 0. Offscreen 后台音频桥接（跨刷新不断声）
-    "audio-bg:get-state": async () => {
-      try {
-        if (!await hasOffscreenAudioDocument()) {
-          return { ok: true, music: null, bili: null };
-        }
-        return await new Promise((resolve) => {
-          chrome.runtime.sendMessage({ type: "offscreen-audio:get-state" }, (reply) => {
-            if (chrome.runtime?.lastError || !reply?.ok) {
-              resolve({ ok: true, music: null, bili: null });
-              return;
-            }
-            resolve(reply);
-          });
-        });
-      } catch {
-        return { ok: true, music: null, bili: null };
-      }
-    },
-    "audio-bg:command": async (message) => {
-      try {
-        await ensureOffscreenAudioDocument();
-        return await new Promise((resolve) => {
-          chrome.runtime.sendMessage(
-            {
-              type: "offscreen-audio:command",
-              target: message.target,
-              action: message.action,
-              payload: message.payload
-            },
-            (reply) => {
-              if (chrome.runtime?.lastError) {
-                resolve({ ok: false });
+  createRuntimeMessageRouter(
+    {
+      // 0. Offscreen 后台音频桥接（跨刷新不断声）
+      "audio-bg:get-state": async () => {
+        try {
+          if (!await hasOffscreenAudioDocument()) {
+            return { ok: true, music: null, bili: null };
+          }
+          return await new Promise((resolve) => {
+            chrome.runtime.sendMessage({ type: "offscreen-audio:get-state" }, (reply) => {
+              if (chrome.runtime?.lastError || !reply?.ok) {
+                resolve({ ok: true, music: null, bili: null });
                 return;
               }
-              resolve(reply || { ok: true });
-            }
-          );
-        });
-      } catch {
-        return { ok: false };
-      }
-    },
-    // A. 新标签页路由（主界面 / 极速搜索）
-    routeNewTab: (_message, sender, sendResponse) => {
-      routeNewTab(sendResponse, sender.tab?.id);
-      return true;
-    },
-    // C. 保存图片直入「新标签页/收藏夹」
-    saveToFavorites: (message) => saveImageToFavoritesFolder(message),
-    // D. 下载 B 站视频直落「新标签页/缓存视频」
-    downloadBiliVideo: async (message) => {
-      try {
-        const { url, fileName } = message;
-        if (!url || !fileName) throw new Error("\u7F3A\u5C11\u4E0B\u8F7D\u53C2\u6570");
-        await removeLegacyGlobalNetRule();
-        const downloadUrl = mediaUrl(url);
-        const downloadId = await chrome.downloads.download({
-          url: downloadUrl,
-          filename: fileName,
-          saveAs: false,
-          conflictAction: "uniquify"
-        });
-        flashBadge("DL", "#10b981");
-        return { ok: true, downloadId };
-      } catch (err) {
-        flashBadge("ERR", "#ef4444");
-        return { ok: false, error: err?.message || "\u89C6\u9891\u4E0B\u8F7D\u5931\u8D25" };
-      }
-    },
-    // E. 快捷将当前页面收藏为书签
-    bookmarkCurrentPage: async (message) => {
-      try {
-        let targetTab = message?.tab;
-        const targetPage = message?.targetPage || "";
-        if (!targetTab || !targetTab.url) {
-          try {
-            const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-            if (tabs && tabs.length && tabs[0]?.url) targetTab = tabs[0];
-          } catch {
-          }
+              resolve(reply);
+            });
+          });
+        } catch {
+          return { ok: true, music: null, bili: null };
         }
-        if (!targetTab || !targetTab.url) {
-          try {
-            const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-            if (tabs && tabs.length && tabs[0]?.url) targetTab = tabs[0];
-          } catch {
-          }
-        }
-        return await bookmarkCurrentTab(targetTab, targetPage);
-      } catch (err) {
-        return { ok: false, error: err?.message || "\u4FDD\u5B58\u5931\u8D25" };
-      }
-    },
-    // I. 网络图片跨域搜索代理与图标提取
-    searchWebImages: (message, _sender, sendResponse) => handleSearchWebImages(message, sendResponse),
-    fetchSiteImages: (message, _sender, sendResponse) => handleFetchSiteImages(message, sendResponse),
-    // J. 清理重启扩展时残留的浏览器默认空白标签页（历史兼容命名 cleanupNativeTabs）
-    cleanupNativeTabs: handleCleanupDefaultTabs,
-    cleanupBrowserDefaultTabs: handleCleanupDefaultTabs,
-    // K. 图片复制跨域代理
-    fetchImageForClipboard: (message, _sender, sendResponse) => {
-      const rawUrl = String(message?.url || "").trim();
-      if (!rawUrl) {
-        sendResponse({ ok: false, error: "\u56FE\u7247\u94FE\u63A5\u4E3A\u7A7A" });
-        return false;
-      }
-      return (async () => {
-        let release;
+      },
+      "audio-bg:command": async (message) => {
         try {
-          release = acquireImageSlot();
-          const buffer = await fetchImageBytes(cleanBiliImageUrl(rawUrl));
-          const magic = detectImageFormatByMagic(new Uint8Array(buffer));
-          const mime = magic.ext === "jpg" ? "image/jpeg" : "image/" + magic.ext;
-          await validateImagePixels(buffer, mime);
-          const dataUrl = magic.isAvif ? await convertAvifToPngDataUrl(buffer) : `data:${mime};base64,${bufferToBase64(buffer)}`;
-          return { ok: true, dataUrl, isPng: magic.isAvif || magic.ext === "png" };
-        } catch (error) {
-          return { ok: false, error: error instanceof Error ? error.message : "\u56FE\u7247\u8BFB\u53D6\u5931\u8D25" };
-        } finally {
-          release?.();
+          await ensureOffscreenAudioDocument();
+          return await new Promise((resolve) => {
+            chrome.runtime.sendMessage(
+              {
+                type: "offscreen-audio:command",
+                target: message.target,
+                action: message.action,
+                payload: message.payload
+              },
+              (reply) => {
+                if (chrome.runtime?.lastError) {
+                  resolve({ ok: false });
+                  return;
+                }
+                resolve(reply || { ok: true });
+              }
+            );
+          });
+        } catch {
+          return { ok: false };
         }
-      })();
+      },
+      // A. 新标签页路由（主界面 / 极速搜索）
+      routeNewTab: (_message, sender, sendResponse) => {
+        routeNewTab(sendResponse, sender.tab?.id);
+        return true;
+      },
+      // C. 保存图片直入「新标签页/收藏夹」
+      saveToFavorites: (message) => saveImageToFavoritesFolder(message),
+      // E. 快捷将当前页面收藏为书签
+      bookmarkCurrentPage: async (message) => {
+        try {
+          let targetTab = message?.tab;
+          const targetPage = message?.targetPage || "";
+          if (!targetTab || !targetTab.url) {
+            try {
+              const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+              if (tabs && tabs.length && tabs[0]?.url) targetTab = tabs[0];
+            } catch {
+            }
+          }
+          if (!targetTab || !targetTab.url) {
+            try {
+              const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+              if (tabs && tabs.length && tabs[0]?.url) targetTab = tabs[0];
+            } catch {
+            }
+          }
+          return await bookmarkCurrentTab(targetTab, targetPage);
+        } catch (err) {
+          return { ok: false, error: err?.message || "\u4FDD\u5B58\u5931\u8D25" };
+        }
+      },
+      // J. 清理重启扩展时残留的浏览器默认空白标签页（历史兼容命名 cleanupNativeTabs）
+      cleanupNativeTabs: handleCleanupDefaultTabs,
+      cleanupBrowserDefaultTabs: handleCleanupDefaultTabs,
+      // L. 本机 Native Messaging 代理
+      "native-bridge:send": (message, _sender, sendResponse) => {
+        const hostName = typeof message?.hostName === "string" ? message.hostName.trim() : "";
+        const payload = message?.payload;
+        if (!hostName || hostName !== NATIVE_HOST_NAME) {
+          sendResponse({ ok: false, error: "\u4E0D\u5141\u8BB8\u7684 Native Messaging Host" });
+          return false;
+        }
+        if (!payload || typeof payload !== "object") {
+          sendResponse({ ok: false, error: "\u65E0\u6548\u7684 Native Messaging \u8BF7\u6C42" });
+          return false;
+        }
+        if (typeof chrome.runtime?.sendNativeMessage !== "function") {
+          sendResponse({ ok: false, error: "UNSUPPORTED_CONTEXT" });
+          return false;
+        }
+        return chrome.runtime.sendNativeMessage(hostName, payload).then((response) => ({ ok: true, response })).catch((error) => ({
+          ok: false,
+          error: error instanceof Error ? error.message : String(error || "Native Messaging \u8C03\u7528\u5931\u8D25")
+        }));
+      }
     },
-    // L. 本机 Native Messaging 代理
-    "native-bridge:send": (message, _sender, sendResponse) => {
-      const hostName = typeof message?.hostName === "string" ? message.hostName : "";
-      const payload = message?.payload;
-      if (!hostName || !payload || typeof payload !== "object") {
-        sendResponse({ ok: false, error: "\u65E0\u6548\u7684 Native Messaging \u8BF7\u6C42" });
-        return false;
-      }
-      if (typeof chrome.runtime?.sendNativeMessage !== "function") {
-        sendResponse({ ok: false, error: "UNSUPPORTED_CONTEXT" });
-        return false;
-      }
-      return chrome.runtime.sendNativeMessage(hostName, payload).then((response) => ({ ok: true, response })).catch((error) => ({
-        ok: false,
-        error: error instanceof Error ? error.message : String(error || "Native Messaging \u8C03\u7528\u5931\u8D25")
-      }));
-    }
-  })
+    { validateSender: isTrustedExtensionSender }
+  )
 );
 chrome.runtime.onInstalled?.addListener?.(() => {
   initBilibiliNetRules();
@@ -12410,6 +12384,9 @@ chrome.runtime.onStartup?.addListener?.(() => {
   setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 1e3);
   setTimeout(() => void syncTodoistInBackground(), 3e3);
 });
+export {
+  isTrustedExtensionSender
+};
 /*! Bundled license information:
 
 @vue/shared/dist/shared.esm-bundler.js:

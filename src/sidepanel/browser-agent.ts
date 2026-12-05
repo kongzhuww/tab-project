@@ -43,16 +43,6 @@ export function isElementLabelMatch(expectedText?: string, actualLabel?: string)
   return normCur.includes(normExp) || normExp.includes(normCur);
 }
 
-export async function captureVisibleViewportScreenshot(windowId?: number): Promise<string | null> {
-  if (typeof chrome === "undefined" || !chrome.tabs?.captureVisibleTab) return null;
-  try {
-    const dataUrl = await chrome.tabs.captureVisibleTab(windowId ?? null, { format: "jpeg", quality: 75 });
-    return typeof dataUrl === "string" && dataUrl.startsWith("data:image/") ? dataUrl : null;
-  } catch {
-    return null;
-  }
-}
-
 export function isSafeHttpUrl(raw: string): string | null {
   const trimmed = String(raw || "").trim();
   if (!/^https?:\/\//i.test(trimmed)) return null;

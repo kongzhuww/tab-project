@@ -28,28 +28,26 @@ test('employee export strips private folder IDs, owner feedback, and enables saf
   assert.equal(imported.name, emp.name);
 });
 
-test('decision JSON parser and gate filter worth, threshold, and skip categories', () => {
+test('decision gate filters worth, threshold, and skip categories', () => {
   const emp = contract.createDefaultBiliEmployee(1000);
   emp.decisionGate.minScore = 0.7;
 
-  const parsed = decision.extractJsonDecision(
-    '```json\n{"worth": true, "score": 0.85, "category": "AI 与 Agent", "reason": "干货密集"}\n```',
-    emp.decisionGate.categories
+  assert.equal(
+    decision.passesDecisionGate({ worth: true, score: 0.85, category: 'AI 与 Agent', reason: '干货密集', engine: 'deepseek' }, emp),
+    true
   );
-  assert.ok(parsed);
-  assert.equal(decision.passesDecisionGate({ ...parsed, engine: 'deepseek' }, emp), true);
-
-  const lowScore = decision.extractJsonDecision(
-    '{"worth": true, "score": 0.45, "category": "AI 与 Agent", "reason": "略浅"}',
-    emp.decisionGate.categories
+  assert.equal(
+    decision.passesDecisionGate({ worth: true, score: 0.45, category: 'AI 与 Agent', reason: '略浅', engine: 'deepseek' }, emp),
+    false
   );
-  assert.equal(decision.passesDecisionGate({ ...lowScore, engine: 'deepseek' }, emp), false);
-
-  const skippedCat = decision.extractJsonDecision(
-    '{"worth": true, "score": 0.9, "category": "娱乐/低信息跳过", "reason": "水视频"}',
-    emp.decisionGate.categories
+  assert.equal(
+    decision.passesDecisionGate({ worth: true, score: 0.9, category: '娱乐/低信息跳过', reason: '水视频', engine: 'deepseek' }, emp),
+    false
   );
-  assert.equal(decision.passesDecisionGate({ ...skippedCat, engine: 'deepseek' }, emp), false);
+  assert.equal(
+    decision.passesDecisionGate({ worth: false, score: 0.95, category: 'AI 与 Agent', reason: '跳过', engine: 'heuristic' }, emp),
+    false
+  );
 });
 
 test('employee backend client surfaces unavailable runtime clearly', async () => {
@@ -309,16 +307,6 @@ test('legacy jev config is stripped and employees run without external Jev setti
   assert.deepEqual(emp.skills, ['bili.source', 'bili.subtitle']);
   assert.equal(emp.runtime.decisionMode, 'llm-fast');
   assert.equal(emp.runtime.jevEndpoint, '');
-
-  const verdict = await decision.evaluateWithDecisionGate(emp, {
-    bvid: 'BV1xx',
-    title: 'Test video',
-    author: 'tester',
-    durationSec: 60,
-    subtitleExcerpt: 'hello',
-  });
-  assert.equal(verdict.worth, true);
-  assert.equal(verdict.engine, 'heuristic');
 
   const panelUi = await readFile(new URL('../src/agents/EmployeesPanel.vue', import.meta.url), 'utf8');
   const settingsUi = await readFile(new URL('../src/ai-workspace/AiSettings.vue', import.meta.url), 'utf8');

@@ -288,12 +288,21 @@ export async function scanWorkshopDirectory(
     }
   }
 
-  // 限制或并发解析前 150 款本地壁纸
-  const parsePromises = subDirs.slice(0, 150).map(async (dir) => {
-    return parseSingleWorkshopFolder(dir.handle, dir.name);
-  });
-
-  const parsedList = await Promise.all(parsePromises);
+  // 限制扫描上限为 150 款，并采用固定并发池（6 路）避免同时打开过多文件句柄
+  const capped = subDirs.slice(0, 150);
+  const parsedList: Array<WorkshopItemInfo | null> = new Array(capped.length);
+  const concurrency = Math.min(6, capped.length || 1);
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      while (true) {
+        const index = cursor++;
+        if (index >= capped.length) return;
+        const dir = capped[index];
+        parsedList[index] = await parseSingleWorkshopFolder(dir.handle, dir.name);
+      }
+    })
+  );
   for (const item of parsedList) {
     if (item) {
       results.push(item);

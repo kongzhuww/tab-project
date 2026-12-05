@@ -86,6 +86,13 @@ function chooseNative(agentId = 'pi', modelId = '') {
   void nativeAgent.refreshStatus();
 }
 function newConversation() { if (anySending.value) return; workspaceSection.value = 'chat'; if (service.value === 'deepseek') byok.newChat(); else nativeAgent.newChat(); }
+async function clearRegularWorkspaceConversations(scope: 'active' | 'archived') {
+  if (anySending.value) return;
+  await Promise.all([
+    byok.clearRegular('delete', scope),
+    nativeAgent.clearRegular('delete', scope),
+  ]);
+}
 const notice = ref("");
 const settingsOpen = ref(false), settingsBusy = ref(false);
 const settingsTab = ref<'deepseek' | 'native'>('native');
@@ -351,7 +358,7 @@ const activeMaxContextForHud = computed(() => {
     const parsed = parseContextWindowSize(matched?.context);
     if (parsed > 0) return parsed;
   }
-  return service.value === 'deepseek' ? 128_000 : 200_000;
+  return 200_000;
 });
 const sessionTelemetry = computed(() => {
   const turns: HudTurnInput[] = [];
@@ -387,6 +394,7 @@ const sessionTelemetry = computed(() => {
           durationMs: msg.durationMs,
           toolCalls: 0,
           toolNames: [],
+          usage: msg.usage || null,
         });
       }
     }
@@ -459,7 +467,7 @@ async function send() {
 <template>
   <section v-show="workspaceVisible" id="multica" class="card wide agent-workspace" :class="{ 'card-fullscreen': workspaceVisible, 'workspace-hidden': !workspaceVisible }">
     <div class="workspace-body">
-      <ConversationSidebar :section="workspaceSection" :service="service" :selected-id="service === 'native' ? nativeCurrentId : byokCurrentId" :conversations="localConversations" :native-conversations="nativeConversations" :disabled="anySending" @new="newConversation" @navigate="navigateWorkspace" @select-conversation="openLocalConversation" @delete-conversation="byok.removeChat" @select-native-conversation="openNativeConversation" @delete-native-conversation="nativeAgent.removeChat" @open-settings="openSettings()" />
+      <ConversationSidebar :section="workspaceSection" :service="service" :selected-id="service === 'native' ? nativeCurrentId : byokCurrentId" :conversations="localConversations" :native-conversations="nativeConversations" :disabled="anySending" @new="newConversation" @navigate="navigateWorkspace" @select-conversation="openLocalConversation" @delete-conversation="byok.removeChat" @toggle-star-conversation="byok.toggleStar" @toggle-archive-conversation="byok.toggleArchive" @select-native-conversation="openNativeConversation" @delete-native-conversation="nativeAgent.removeChat" @toggle-star-native-conversation="nativeAgent.toggleStar" @toggle-archive-native-conversation="nativeAgent.toggleArchive" @clear-regular-conversations="clearRegularWorkspaceConversations" @open-settings="openSettings()" />
       <main class="workspace-main" :class="{'new-view':workspaceSection === 'chat' && !currentConversation, 'embedded-view':workspaceSection !== 'chat', 'browsing-resources':resourceBrowserOpen}">
         <nav v-if="workspaceSection === 'chat' && railAnchors.length > 1" class="turn-rail" aria-label="对话轮次导航">
           <button v-for="anchor in railAnchors" :key="anchor.idx" type="button" class="rail-dot" :class="{ active: activeRailIndex === anchor.idx }" :title="anchor.label" :aria-label="`跳转到：${anchor.label}`" @click="scrollToTurn(anchor.idx)" />

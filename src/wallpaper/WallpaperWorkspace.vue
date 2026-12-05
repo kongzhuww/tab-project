@@ -628,10 +628,10 @@ function handleDrop(event: DragEvent) {
   z-index: 1050;
   display: flex;
   flex-direction: column;
-  background: var(--panel, #0f172a);
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
+  background: var(--panel);
+  border: 1px solid var(--border);
   border-radius: 14px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.25);
   overflow: hidden;
   contain: layout paint;
   user-select: none !important;
@@ -645,8 +645,8 @@ function handleDrop(event: DragEvent) {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 16px;
-  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-  background: var(--surface, #1e293b);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
   cursor: move;
   flex-shrink: 0;
 }
@@ -666,7 +666,7 @@ function handleDrop(event: DragEvent) {
   margin: 0;
   font-size: 13.5px;
   font-weight: 750;
-  color: var(--heading, #ffffff);
+  color: var(--heading);
 }
 
 .wallpaper-ws-actions {
@@ -681,9 +681,9 @@ function handleDrop(event: DragEvent) {
   gap: 4px;
   padding: 5px 10px;
   border-radius: 6px;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  background: var(--surface, rgba(255, 255, 255, 0.06));
-  color: var(--text, #f1f5f9);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
   font-size: 11px;
   cursor: pointer;
   transition: background 0.12s ease;
@@ -692,12 +692,12 @@ function handleDrop(event: DragEvent) {
 .wallpaper-ws-btn.import-btn {
   border-color: rgba(56, 189, 248, 0.4);
   background: rgba(56, 189, 248, 0.12);
-  color: #38bdf8;
+  color: color-mix(in srgb, #0284c7 68%, var(--heading));
   font-weight: 600;
 }
 
 .wallpaper-ws-btn:hover {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.15));
+  background: var(--surface-hover);
 }
 
 .wallpaper-ws-close {
@@ -706,9 +706,9 @@ function handleDrop(event: DragEvent) {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border: 1px solid var(--border);
   background: transparent;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   cursor: pointer;
   font-size: 11px;
   transition: background 0.12s ease;
@@ -740,7 +740,7 @@ function handleDrop(event: DragEvent) {
   flex-direction: column;
   border-radius: 8px;
   border: 2px solid transparent;
-  background: var(--surface, rgba(255, 255, 255, 0.04));
+  background: var(--surface);
   overflow: hidden;
   cursor: pointer;
   transition: border-color 0.12s ease;
@@ -877,7 +877,7 @@ function handleDrop(event: DragEvent) {
 .wallpaper-title-row strong {
   display: block;
   font-size: 11.5px;
-  color: var(--heading, #ffffff);
+  color: var(--heading);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -909,8 +909,8 @@ function handleDrop(event: DragEvent) {
   padding: 0 6px;
   border-radius: 4px;
   border: 1px solid #38bdf8;
-  background: var(--surface, #1e293b);
-  color: var(--heading, #fff);
+  background: var(--surface);
+  color: var(--heading);
   font-size: 11px;
   outline: none;
 }
@@ -932,12 +932,12 @@ function handleDrop(event: DragEvent) {
 }
 
 .wallpaper-rename-action.cancel {
-  background: rgba(255, 255, 255, 0.15);
-  color: var(--muted, #cbd5e1);
+  background: var(--surface-hover);
+  color: var(--muted);
 }
 
 .wallpaper-meta small {
-  color: var(--dim, #94a3b8);
+  color: var(--dim);
   font-size: 10px;
 }
 
@@ -947,8 +947,8 @@ function handleDrop(event: DragEvent) {
   align-items: center;
   justify-content: space-between;
   padding: 8px 16px;
-  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-  background: var(--surface, #1e293b);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
   flex-shrink: 0;
 }
 
@@ -961,9 +961,9 @@ function handleDrop(event: DragEvent) {
 .wallpaper-pager-btn {
   padding: 4px 10px;
   border-radius: 5px;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  background: var(--surface, rgba(255, 255, 255, 0.05));
-  color: var(--text, #cbd5e1);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
   font-size: 11px;
   cursor: pointer;
 }
@@ -975,12 +975,12 @@ function handleDrop(event: DragEvent) {
 
 .wallpaper-pager-text {
   font-size: 11px;
-  color: var(--dim, #94a3b8);
+  color: var(--dim);
 }
 
 .wallpaper-ws-total {
   font-size: 10.5px;
-  color: var(--dim, #94a3b8);
+  color: var(--dim);
 }
 
 /* 拖拽上传覆盖层 */
@@ -989,7 +989,7 @@ function handleDrop(event: DragEvent) {
   inset: 10px;
   border-radius: 10px;
   border: 2px dashed #38bdf8;
-  background: rgba(15, 23, 42, 0.95);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
   display: grid;
   place-items: center;
   z-index: 10;
@@ -1005,33 +1005,13 @@ function handleDrop(event: DragEvent) {
 
 .wallpaper-dragover-box h3 {
   margin: 6px 0 2px;
-  color: #38bdf8;
+  color: color-mix(in srgb, #0284c7 65%, var(--heading));
   font-size: 14px;
 }
 
 .wallpaper-dragover-box p {
-  color: #94a3b8;
+  color: var(--muted);
   font-size: 11px;
-}
-
-/* 亮色模式适配 */
-html[data-theme="light"] .wallpaper-workspace,
-:root:not([data-theme="dark"]) .wallpaper-workspace {
-  background: #ffffff;
-}
-
-html[data-theme="light"] .wallpaper-ws-head,
-html[data-theme="light"] .wallpaper-ws-footer,
-:root:not([data-theme="dark"]) .wallpaper-ws-head,
-:root:not([data-theme="dark"]) .wallpaper-ws-footer {
-  background: #f8fafc;
-}
-
-html[data-theme="light"] .wallpaper-ws-title h3,
-:root:not([data-theme="dark"]) .wallpaper-ws-title h3,
-html[data-theme="light"] .wallpaper-meta strong,
-:root:not([data-theme="dark"]) .wallpaper-meta strong {
-  color: #0f172a;
 }
 
 /* Tab 切换栏 */
@@ -1040,8 +1020,8 @@ html[data-theme="light"] .wallpaper-meta strong,
   align-items: center;
   gap: 8px;
   padding: 8px 16px;
-  background: var(--surface-subtle, rgba(255, 255, 255, 0.03));
-  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
 }
 
 .wallpaper-tab-btn {
@@ -1051,7 +1031,7 @@ html[data-theme="light"] .wallpaper-meta strong,
   padding: 5px 12px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   background: transparent;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -1060,14 +1040,14 @@ html[data-theme="light"] .wallpaper-meta strong,
 }
 
 .wallpaper-tab-btn:hover {
-  color: var(--fg, #f1f5f9);
-  background: rgba(255, 255, 255, 0.06);
+  color: var(--heading);
+  background: var(--surface-hover);
 }
 
 .wallpaper-tab-btn.active {
-  color: #38bdf8;
+  color: color-mix(in srgb, #0284c7 65%, var(--heading));
   background: rgba(56, 189, 248, 0.12);
-  border-color: rgba(56, 189, 248, 0.3);
+  border-color: rgba(56, 189, 248, 0.35);
 }
 
 .tab-badge {
@@ -1088,7 +1068,7 @@ html[data-theme="light"] .wallpaper-meta strong,
 
 .wallpaper-refresh-btn {
   font-size: 11px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   background: transparent;
   border: none;
   cursor: pointer;
@@ -1097,7 +1077,7 @@ html[data-theme="light"] .wallpaper-meta strong,
 }
 
 .wallpaper-refresh-btn:hover {
-  color: #38bdf8;
+  color: color-mix(in srgb, #0284c7 65%, var(--heading));
   background: rgba(56, 189, 248, 0.1);
 }
 
@@ -1127,7 +1107,7 @@ html[data-theme="light"] .wallpaper-meta strong,
   margin: 0 0 8px;
   font-size: 16px;
   font-weight: 700;
-  color: var(--fg, #f1f5f9);
+  color: var(--heading);
 }
 
 .workshop-empty-panel p {
@@ -1135,14 +1115,14 @@ html[data-theme="light"] .wallpaper-meta strong,
   margin: 0 0 20px;
   font-size: 12.5px;
   line-height: 1.6;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
 }
 
 .workshop-empty-panel code {
-  background: rgba(0, 0, 0, 0.3);
+  background: var(--surface-hover);
   padding: 2px 6px;
   border-radius: 4px;
-  color: #38bdf8;
+  color: color-mix(in srgb, #0284c7 65%, var(--heading));
   font-size: 11.5px;
 }
 
@@ -1176,17 +1156,17 @@ html[data-theme="light"] .wallpaper-meta strong,
 
 .workshop-discover-link {
   font-size: 12.5px;
-  color: #94a3b8;
+  color: var(--muted);
   text-decoration: none;
   padding: 7px 12px;
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--border);
   transition: all 0.15s;
 }
 
 .workshop-discover-link:hover {
-  color: #38bdf8;
-  border-color: rgba(56, 189, 248, 0.4);
+  color: color-mix(in srgb, #0284c7 65%, var(--heading));
+  border-color: rgba(56, 189, 248, 0.45);
 }
 
 /* 工坊工具栏 */
@@ -1196,8 +1176,8 @@ html[data-theme="light"] .wallpaper-meta strong,
   justify-content: space-between;
   gap: 12px;
   padding: 8px 16px;
-  background: var(--surface-subtle, rgba(255, 255, 255, 0.02));
-  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.06));
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
 }
 
 .workshop-info-badge {
@@ -1209,15 +1189,15 @@ html[data-theme="light"] .wallpaper-meta strong,
 
 .workshop-info-badge .folder-name {
   font-weight: 600;
-  color: var(--fg, #f1f5f9);
+  color: var(--heading);
 }
 
 .workshop-info-badge .count-pill {
   font-size: 10.5px;
   padding: 1px 7px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--muted, #94a3b8);
+  background: var(--surface-hover);
+  color: var(--muted);
 }
 
 .workshop-actions {
@@ -1231,9 +1211,9 @@ html[data-theme="light"] .wallpaper-meta strong,
   padding: 4px 10px;
   font-size: 11.5px;
   border-radius: 6px;
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--fg, #f1f5f9);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
   outline: none;
   transition: border-color 0.15s;
 }
@@ -1245,23 +1225,23 @@ html[data-theme="light"] .wallpaper-meta strong,
 .workshop-rescan-btn {
   padding: 4px 10px;
   font-size: 11.5px;
-  color: var(--muted, #94a3b8);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s;
 }
 
 .workshop-rescan-btn:hover:not(:disabled) {
-  color: #38bdf8;
-  border-color: rgba(56, 189, 248, 0.35);
+  color: color-mix(in srgb, #0284c7 65%, var(--heading));
+  border-color: rgba(56, 189, 248, 0.4);
 }
 
 .workshop-card .wallpaper-desc {
   margin: 2px 0 0;
   font-size: 11px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

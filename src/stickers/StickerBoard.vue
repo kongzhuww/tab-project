@@ -606,121 +606,6 @@ function handleMenuDelete(event: MouseEvent) {
   opacity: 0.6;
 }
 
-.tree-branch-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  font-size: 13px;
-  color: var(--dim, #94a3b8);
-  margin-right: 4px;
-  flex-shrink: 0;
-  user-select: none;
-  font-weight: 700;
-  line-height: 1;
-  opacity: 0.85;
-}
-
-:deep(.sticker-tree-row.on .tree-branch-icon) {
-  color: #38bdf8;
-  opacity: 1;
-}
-
-/* 资源管理器风格地址与导航栏 */
-.sticker-explorer-nav {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  background: var(--surface, rgba(255, 255, 255, 0.05));
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-  border-radius: 8px;
-  margin-bottom: 12px;
-  box-sizing: border-box;
-}
-
-.explorer-back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text, #dbe4ee);
-  background: var(--surface-hover, rgba(255, 255, 255, 0.08));
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  border-radius: 6px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.15s ease;
-}
-
-.explorer-back-btn:hover {
-  background: var(--surface-active, rgba(56, 189, 248, 0.18));
-  border-color: #38bdf8;
-  color: #38bdf8;
-}
-
-.explorer-breadcrumb-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  min-width: 0;
-  font-size: 12.5px;
-}
-
-.crumb-arrow {
-  color: var(--dim, #64748b);
-  font-size: 13px;
-  user-select: none;
-}
-
-.crumb-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  background: none;
-  border: none;
-  padding: 3px 6px;
-  border-radius: 4px;
-  font-size: 12.5px;
-  color: var(--muted, #94a3b8);
-  cursor: pointer;
-  transition: all 0.12s ease;
-}
-
-.crumb-link:hover {
-  color: #38bdf8;
-  background: var(--surface-hover, rgba(255, 255, 255, 0.08));
-}
-
-.crumb-link.is-active {
-  color: var(--text, #f8fafc);
-  font-weight: 700;
-  cursor: default;
-}
-
-/* 子文件夹卡片区 */
-.sticker-subfolders-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-
-.subfolders-section-header {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--muted, #94a3b8);
-}
-
-.subfolders-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 8px;
-}
-
 .subfolder-card {
   display: flex;
   align-items: center;
@@ -733,45 +618,6 @@ function handleMenuDelete(event: MouseEvent) {
   transition: all 0.12s ease;
   user-select: none;
   flex-shrink: 0 !important;
-}
-
-.subfolder-card:hover {
-  background: var(--surface-hover, rgba(56, 189, 248, 0.1));
-  border-color: rgba(56, 189, 248, 0.35);
-  transform: translateX(1px);
-}
-
-.sidebar-folder-card.active {
-  background: color-mix(in srgb, #38bdf8 15%, var(--surface)) !important;
-  border-color: #38bdf8 !important;
-  box-shadow: 0 1px 6px rgba(56, 189, 248, 0.2) !important;
-}
-
-.subfolder-card-icon {
-  font-size: 16px;
-  flex-shrink: 0;
-}
-
-.subfolder-card-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.subfolder-card-name {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text, #f1f5f9);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.subfolder-card-count {
-  font-size: 10px;
-  color: var(--muted, #64748b);
 }
 
 .sticker-library-header {
@@ -831,35 +677,6 @@ function handleMenuDelete(event: MouseEvent) {
   transform: translateX(2px);
 }
 
-.sidebar-back-card {
-  border-style: dashed !important;
-  background: var(--surface-hover, rgba(56, 189, 248, 0.08)) !important;
-  color: #38bdf8 !important;
-}
-
-.sidebar-back-card:hover {
-  border-style: solid !important;
-  border-color: #38bdf8 !important;
-  transform: translateX(-2px) !important;
-}
-
-.sidebar-leaf-tag {
-  font-size: 10px;
-  color: #38bdf8;
-  background: rgba(56, 189, 248, 0.15);
-  padding: 1px 6px;
-  border-radius: 4px;
-  font-weight: 600;
-  margin-left: auto;
-  white-space: nowrap;
-}
-
-.sub-folder-indent-symbol {
-  color: var(--muted);
-  font-weight: normal;
-  font-size: 11px;
-}
-
 .subfolder-card-icon {
   font-size: 20px;
   flex-shrink: 0;
@@ -889,14 +706,6 @@ function handleMenuDelete(event: MouseEvent) {
 .subfolder-card-arrow {
   color: var(--dim, #64748b);
   font-size: 14px;
-}
-
-.tree-toggle-spacer {
-  width: 16px;
-  height: 16px;
-  display: inline-block;
-  flex-shrink: 0;
-  margin-right: 2px;
 }
 
 /* 卡片点击复制反馈动画 */
@@ -1280,38 +1089,7 @@ html[data-theme="light"] .sticker-num-btn.active {
 
 
 
-/* 窄屏响应式折叠 */
-@media (max-width: 600px) {
-  .sticker-page-left,
-  .sticker-page-right {
-    display: none;
-  }
-}
-
 /* 暖纸色主题 */
-html[data-theme="lonetrail"] .sticker-explorer-nav {
-  background: rgba(238, 233, 222, 0.7);
-  border-color: rgba(138, 126, 114, 0.2);
-}
-
-html[data-theme="lonetrail"] .explorer-back-btn {
-  background: #ffffff;
-  color: #3b332b;
-  border-color: rgba(138, 126, 114, 0.3);
-}
-
-html[data-theme="lonetrail"] .crumb-link {
-  color: #786d63;
-}
-
-html[data-theme="lonetrail"] .crumb-link.is-active {
-  color: #2b241e;
-}
-
-html[data-theme="lonetrail"] .subfolders-section-header {
-  color: #8c7e72;
-}
-
 html[data-theme="lonetrail"] .subfolder-card {
   background: #ffffff;
   border-color: rgba(138, 126, 114, 0.2);

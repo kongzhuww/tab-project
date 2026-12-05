@@ -871,8 +871,8 @@ export class SearchService {
     if (item.type === "netease-play" && item.rawSong) {
       if (isQuickSearchPage()) { void this.openWorkspaceSearch('netease', item.title); return; }
       const win = typeof window !== "undefined" ? (window as any) : null;
-      if (win?.LogicWeaverHomeMusic?.playNetease) {
-        win.LogicWeaverHomeMusic.playNetease(item.rawSong);
+      if (typeof win?.LogicWeaverHomeMusic?.playNeteaseTrack === "function") {
+        win.LogicWeaverHomeMusic.playNeteaseTrack(item.rawSong);
         return;
       }
     }

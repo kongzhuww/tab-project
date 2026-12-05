@@ -69,6 +69,7 @@ export function buildWeShimScript(
     var _lastFrameTime = 0;
     var _rafIdCounter = 1;
     var _activeRafMap = new Map();
+    var _activeTimeoutMap = new Map();
 
     if (typeof _origRaf === 'function') {
       window.requestAnimationFrame = function(callback) {
@@ -85,9 +86,11 @@ export function buildWeShimScript(
           }
           var elapsed = timestamp - _lastFrameTime;
           if (elapsed < 23) {
-            setTimeout(function() {
+            var tid = setTimeout(function() {
+              _activeTimeoutMap.delete(id);
               if (!_wePaused) callback(performance.now());
             }, 24 - elapsed);
+            _activeTimeoutMap.set(id, tid);
             return;
           }
           _lastFrameTime = timestamp;
@@ -103,6 +106,11 @@ export function buildWeShimScript(
           if (nativeId !== undefined) {
             _activeRafMap.delete(id);
             _origCancelRaf.call(window, nativeId);
+          }
+          var timerId = _activeTimeoutMap.get(id);
+          if (timerId !== undefined) {
+            _activeTimeoutMap.delete(id);
+            clearTimeout(timerId);
           }
           _wePendingRafs = _wePendingRafs.filter(function(item) { return item.id !== id; });
         };

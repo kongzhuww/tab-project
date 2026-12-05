@@ -12,6 +12,183 @@ function playbackDeadline(parent, ms) {
   } };
 }
 
+// src/bilibili/bili-api-guards.ts
+var DEFAULT_FOLDER_READ_COOLDOWN_MS = 3e3;
+function resolveFavWriteResourceType(rawType) {
+  const num = Number(rawType);
+  if (num === 24 || num === 42) return 42;
+  if (Number.isFinite(num) && num > 0) return Math.floor(num);
+  return 2;
+}
+function formatFavMoveResource(input) {
+  if (typeof input === "string" && input.includes(":")) {
+    const [rawRid, rawType] = input.split(":");
+    return `${rawRid.trim()}:${resolveFavWriteResourceType(rawType)}`;
+  }
+  if (input && typeof input === "object") {
+    const rid = String(input.aid || input.id || "").trim();
+    const type = resolveFavWriteResourceType(input.resourceType ?? input.type);
+    return `${rid}:${type}`;
+  }
+  return `${String(input ?? "").trim()}:2`;
+}
+function parseFavDealResource(input) {
+  if (typeof input === "string" && input.includes(":")) {
+    const [rawRid, rawType] = input.split(":");
+    return {
+      rid: rawRid.trim(),
+      type: String(resolveFavWriteResourceType(rawType))
+    };
+  }
+  if (input && typeof input === "object") {
+    return {
+      rid: String(input.aid || input.id || "").trim(),
+      type: String(resolveFavWriteResourceType(input.resourceType ?? input.type))
+    };
+  }
+  return {
+    rid: String(input ?? "").trim(),
+    type: "2"
+  };
+}
+function normalizeHttpsUrl(raw) {
+  const s = typeof raw === "string" ? raw.trim() : "";
+  if (!s) return "";
+  return s.replace(/^http:/i, "https:");
+}
+function extractBangumiEpId(link) {
+  if (!link) return void 0;
+  const match = link.match(/\/ep(\d+)/i);
+  return match?.[1];
+}
+function normalizeFavResourceItem(item) {
+  const rawType = Number(item?.type) || 2;
+  const isBangumi = rawType === 24;
+  const writeType = resolveFavWriteResourceType(rawType);
+  const realAid = isBangumi ? item?.ogv?.aid || item?.ugc?.aid || item?.aid || item?.id : item?.aid || item?.id;
+  const epId = isBangumi ? item?.id : void 0;
+  const rawLink = typeof item?.link === "string" ? item.link.trim() : "";
+  const link = isBangumi ? rawLink.startsWith("http") ? normalizeHttpsUrl(rawLink) : epId ? `https://www.bilibili.com/bangumi/play/ep${epId}` : rawLink || void 0 : rawLink ? normalizeHttpsUrl(rawLink) : void 0;
+  return {
+    ...item,
+    id: item?.id ?? realAid,
+    aid: realAid,
+    type: rawType,
+    resourceType: writeType,
+    epId,
+    seasonId: item?.ogv?.season_id ?? item?.season_id,
+    isBangumi,
+    title: item?.title || "",
+    cover: normalizeHttpsUrl(item?.cover || item?.pic || ""),
+    duration: Number(item?.duration || 0),
+    bvid: item?.bvid || item?.bv_id || "",
+    ...link ? { link } : {}
+  };
+}
+function normalizeToViewItem(item) {
+  const redirectUrl = typeof item?.redirect_url === "string" ? item.redirect_url.trim() : "";
+  const uri = typeof item?.uri === "string" ? item.uri.trim() : "";
+  const isBangumi = Boolean(
+    item?.pgc_label || redirectUrl.includes("/bangumi/") || Number(item?.type) === 24
+  );
+  const rawType = isBangumi ? 24 : Number(item?.type) || 2;
+  const epId = isBangumi ? item?.ep_id || extractBangumiEpId(redirectUrl) || extractBangumiEpId(uri) : void 0;
+  const aid = item?.aid || item?.id;
+  const link = redirectUrl || uri || (isBangumi && epId ? `https://www.bilibili.com/bangumi/play/ep${epId}` : void 0);
+  return {
+    id: aid,
+    aid,
+    type: rawType,
+    resourceType: resolveFavWriteResourceType(rawType),
+    epId,
+    seasonId: item?.season_id,
+    isBangumi,
+    title: item?.title || "",
+    cover: normalizeHttpsUrl(item?.pic || item?.cover || ""),
+    duration: Number(item?.duration || 0),
+    upper: item?.owner ? { mid: item.owner.mid, name: item.owner.name, face: item.owner.face } : void 0,
+    cnt_info: {
+      play: item?.stat?.view || 0,
+      danmaku: item?.stat?.danmaku || 0,
+      collect: item?.stat?.favorite || 0
+    },
+    bvid: item?.bvid || "",
+    fav_time: item?.add_at || item?.progress,
+    ...link ? { link: normalizeHttpsUrl(link) } : {}
+  };
+}
+var FolderCooldownTracker = class {
+  mutatedAt = /* @__PURE__ */ new Map();
+  markMutated(folderIds, now = Date.now()) {
+    for (const raw of folderIds) {
+      const key = String(raw ?? "").trim();
+      if (!key || key === "undefined" || key === "null") continue;
+      this.mutatedAt.set(key, now);
+    }
+  }
+  getRemainingMs(folderId, cooldownMs = DEFAULT_FOLDER_READ_COOLDOWN_MS, now = Date.now()) {
+    const key = String(folderId ?? "").trim();
+    if (!key) return 0;
+    const ts = this.mutatedAt.get(key);
+    if (!ts) return 0;
+    const remaining = cooldownMs - (now - ts);
+    if (remaining <= 0) {
+      this.mutatedAt.delete(key);
+      return 0;
+    }
+    return remaining;
+  }
+  async waitIfNeeded(folderId, cooldownMs = DEFAULT_FOLDER_READ_COOLDOWN_MS) {
+    const remaining = this.getRemainingMs(folderId, cooldownMs);
+    if (remaining > 0) {
+      await new Promise((resolve) => setTimeout(resolve, remaining));
+    }
+    return remaining;
+  }
+  reset() {
+    this.mutatedAt.clear();
+  }
+};
+function validateSubtitleCuesTimeline(cues, expectedDurationSec) {
+  if (!cues.length) return { valid: true };
+  let minFrom = Infinity;
+  let maxTo = -Infinity;
+  let validCount = 0;
+  for (const cue of cues) {
+    const from = Number(cue.from);
+    const to = Number(cue.to);
+    if (!Number.isFinite(from) || !Number.isFinite(to)) continue;
+    validCount++;
+    if (from < minFrom) minFrom = from;
+    const end = Math.max(from, to);
+    if (end > maxTo) maxTo = end;
+  }
+  if (!validCount) {
+    return { valid: false, reason: "\u5B57\u5E55\u65F6\u95F4\u6233\u683C\u5F0F\u5F02\u5E38\uFF0C\u5DF2\u62E6\u622A" };
+  }
+  if (minFrom < -5) {
+    return { valid: false, reason: "\u5B57\u5E55\u65F6\u95F4\u8F74\u5305\u542B\u5F02\u5E38\u8D1F\u65F6\u95F4\u6233\uFF0C\u5DF2\u62E6\u622A" };
+  }
+  if (Number.isFinite(expectedDurationSec) && expectedDurationSec > 0) {
+    if (minFrom > expectedDurationSec + 5) {
+      return { valid: false, reason: "\u5B57\u5E55\u8D77\u59CB\u65F6\u95F4\u8D85\u51FA\u89C6\u9891\u603B\u65F6\u957F\uFF0C\u7591\u4F3C\u9519\u914D\u5176\u4ED6\u89C6\u9891\u5B57\u5E55\uFF0C\u5DF2\u62E6\u622A" };
+    }
+    const softTolerance = Math.max(15, expectedDurationSec * 0.15);
+    const hardTolerance = Math.max(30, expectedDurationSec * 0.25);
+    let overflowCount = 0;
+    for (const cue of cues) {
+      const end = Math.max(Number(cue.from), Number(cue.to));
+      if (Number.isFinite(end) && end > expectedDurationSec + softTolerance) {
+        overflowCount++;
+      }
+    }
+    if (maxTo > expectedDurationSec + softTolerance && (overflowCount / validCount > 0.05 || maxTo > expectedDurationSec + hardTolerance)) {
+      return { valid: false, reason: "\u5B57\u5E55\u65F6\u95F4\u8DE8\u5EA6\u8D85\u51FA\u89C6\u9891\u5B9E\u9645\u65F6\u957F\uFF0C\u7591\u4F3C\u9519\u914D\u5176\u4ED6\u89C6\u9891\u5B57\u5E55\uFF0C\u5DF2\u62E6\u622A" };
+    }
+  }
+  return { valid: true };
+}
+
 // src/services/bilibili.service.ts
 function extractReplyEmotes(content) {
   const emotes = {};
@@ -454,6 +631,7 @@ var BilibiliService = class _BilibiliService {
   writeQueue = Promise.resolve();
   lastWriteTime = 0;
   wbiKeysCache = null;
+  folderCooldown = new FolderCooldownTracker();
   treeManager = BilibiliFavoritesTreeManager.getInstance();
   constructor() {
   }
@@ -525,6 +703,15 @@ var BilibiliService = class _BilibiliService {
     this.writeQueue = resPromise.catch(() => {
     });
     return resPromise;
+  }
+  getFolderReadCooldownRemaining(folderId, cooldownMs = DEFAULT_FOLDER_READ_COOLDOWN_MS) {
+    return this.folderCooldown.getRemainingMs(folderId, cooldownMs);
+  }
+  async waitForFolderReadCooldown(folderId, cooldownMs = DEFAULT_FOLDER_READ_COOLDOWN_MS) {
+    return this.folderCooldown.waitIfNeeded(folderId, cooldownMs);
+  }
+  resetFolderReadCooldowns() {
+    this.folderCooldown.reset();
   }
   formatBiliApiError(code, message) {
     if (code === 11007 || code === -412) return "\u64CD\u4F5C\u8FC7\u4E8E\u9891\u7E41\uFF0C\u8BF7\u7A0D\u5019\u518D\u8BD5";
@@ -657,21 +844,7 @@ var BilibiliService = class _BilibiliService {
   async getToViewVideos() {
     const data = await this.api("https://api.bilibili.com/x/v2/history/toview");
     const rawList = data?.list || [];
-    const medias = rawList.map((item) => ({
-      id: item.aid || item.id,
-      type: 2,
-      title: item.title,
-      cover: (item.pic || "").replace(/^http:/, "https:"),
-      duration: item.duration || 0,
-      upper: item.owner ? { mid: item.owner.mid, name: item.owner.name, face: item.owner.face } : void 0,
-      cnt_info: {
-        play: item.stat?.view || 0,
-        danmaku: item.stat?.danmaku || 0,
-        collect: item.stat?.favorite || 0
-      },
-      bvid: item.bvid,
-      fav_time: item.add_at || item.progress
-    }));
+    const medias = rawList.map((item) => normalizeToViewItem(item));
     return { medias, total: Number(data?.count || medias.length) };
   }
   /**
@@ -775,7 +948,8 @@ var BilibiliService = class _BilibiliService {
       url += `&keyword=${encodeURIComponent(keyword.trim())}`;
     }
     const data = await this.api(url);
-    const medias = data?.medias || [];
+    const rawMedias = Array.isArray(data?.medias) ? data.medias : [];
+    const medias = rawMedias.map((item) => normalizeFavResourceItem(item));
     const hasMore = Boolean(data?.has_more);
     const total = Number(data?.info?.media_count || medias.length);
     return {
@@ -816,7 +990,7 @@ var BilibiliService = class _BilibiliService {
       const csrf = await this.getBiliJct();
       if (!csrf) return { ok: false, reason: "\u53D6\u4E0D\u5230 csrf\uFF08bili_jct\uFF09" };
       try {
-        const resStr = Array.isArray(aid) ? aid.map((id) => String(id).includes(":") ? String(id) : `${id}:2`).join(",") : String(aid).includes(":") ? String(aid) : `${aid}:2`;
+        const resStr = Array.isArray(aid) ? aid.map((item) => formatFavMoveResource(item)).join(",") : formatFavMoveResource(aid);
         const body = new URLSearchParams({
           src_media_id: String(srcId),
           tar_media_id: String(tarId),
@@ -835,7 +1009,10 @@ var BilibiliService = class _BilibiliService {
           body: body.toString()
         });
         const j = await r.json();
-        if (j.code === 0) return { ok: true };
+        if (j.code === 0) {
+          this.folderCooldown.markMutated([srcId, tarId]);
+          return { ok: true };
+        }
         return { ok: false, code: j.code, reason: this.formatBiliApiError(j.code, j.message) };
       } catch (e) {
         return { ok: false, reason: e.message || "\u79FB\u52A8\u89C6\u9891\u5931\u8D25" };
@@ -846,6 +1023,7 @@ var BilibiliService = class _BilibiliService {
    * 从收藏夹删除视频 (取消收藏)
    */
   async deleteVideo(fid, aid, maxRetries = 2) {
+    const resource = parseFavDealResource(aid);
     return this.enqueueWrite(async () => {
       let attempt = 0;
       while (true) {
@@ -855,8 +1033,8 @@ var BilibiliService = class _BilibiliService {
         try {
           const body = new URLSearchParams({
             csrf,
-            rid: String(aid),
-            type: "2",
+            rid: resource.rid,
+            type: resource.type,
             add_media_ids: "",
             del_media_ids: String(fid),
             platform: "web"
@@ -871,7 +1049,10 @@ var BilibiliService = class _BilibiliService {
             body: body.toString()
           });
           const j = await r.json();
-          if (j.code === 0) return { ok: true };
+          if (j.code === 0) {
+            this.folderCooldown.markMutated([fid]);
+            return { ok: true };
+          }
           const isFreq = j.code === 11007 || j.code === -412 || /频繁|稍后|频率/.test(j.message || "");
           if (isFreq && attempt <= maxRetries) {
             await new Promise((resolve) => setTimeout(resolve, 850 * attempt));
@@ -892,13 +1073,14 @@ var BilibiliService = class _BilibiliService {
    * 添加视频到收藏夹
    */
   async addVideoToFavorite(tarId, aid) {
+    const resource = parseFavDealResource(aid);
     return this.enqueueWrite(async () => {
       const csrf = await this.getBiliJct();
       if (!csrf) return { ok: false, reason: "\u53D6\u4E0D\u5230 csrf\uFF08bili_jct\uFF09" };
       try {
         const body = new URLSearchParams({
-          rid: String(aid),
-          type: "2",
+          rid: resource.rid,
+          type: resource.type,
           add_media_ids: String(tarId),
           del_media_ids: "",
           platform: "web",
@@ -914,7 +1096,10 @@ var BilibiliService = class _BilibiliService {
           body: body.toString()
         });
         const j = await r.json();
-        if (j.code === 0) return { ok: true };
+        if (j.code === 0) {
+          this.folderCooldown.markMutated([tarId]);
+          return { ok: true };
+        }
         return { ok: false, code: j.code, reason: this.formatBiliApiError(j.code, j.message) };
       } catch (e) {
         return { ok: false, reason: e.message };
@@ -1289,9 +1474,10 @@ var BilibiliService = class _BilibiliService {
     if (signal && !view?.cid) throw new Error("\u65E0\u6CD5\u8BFB\u53D6\u89C6\u9891\u8BE6\u60C5\uFF0C\u8BF7\u91CD\u8BD5");
     if (!view?.cid) return { ok: false, reason: "\u89C6\u9891\u4E0D\u5B58\u5728\u6216\u672A\u767B\u5F55", cues: [] };
     const rawPages = Array.isArray(view?.pages) ? view.pages : [];
-    const activePageObj = targetCid ? rawPages.find((p) => p.cid === targetCid) : null;
     const cid = targetCid || view.cid;
-    const partTitle = activePageObj?.part ? ` \xB7 P${activePageObj.page} ${activePageObj.part}` : "";
+    const activePageObj = rawPages.find((p) => String(p.cid) === String(cid)) || rawPages[0] || null;
+    const partTitle = targetCid && activePageObj?.part ? ` \xB7 P${activePageObj.page} ${activePageObj.part}` : "";
+    const expectedDurationSec = Number(activePageObj?.duration || view?.duration || 0);
     const { ik, sk } = await this.getWbiKeys(signal);
     signal?.throwIfAborted();
     const { signedQuery } = calculateWbiSign({ bvid, cid }, ik, sk);
@@ -1327,6 +1513,10 @@ var BilibiliService = class _BilibiliService {
       to: Number(item.to || item.from || 0),
       content: String(item.content || "").trim()
     })).filter((c) => c.content);
+    const timelineCheck = validateSubtitleCuesTimeline(cues, expectedDurationSec);
+    if (!timelineCheck.valid) {
+      return { ok: false, reason: timelineCheck.reason || "\u5B57\u5E55\u65F6\u95F4\u8F74\u5F02\u5E38\uFF0C\u5DF2\u62E6\u622A", cues: [] };
+    }
     const fullTitle = (view.title || bvid) + partTitle;
     const meta = [];
     meta.push("\u6807\u9898\uFF1A" + fullTitle);
@@ -1819,25 +2009,9 @@ var NeteaseService = class _NeteaseService {
   isLiked(songId) {
     return this.likedSongIds.has(Number(songId));
   }
-  async toggleLikeSong(songId, shouldLike) {
-    const id = Number(songId);
-    if (!id) return false;
-    const targetLike = shouldLike !== void 0 ? shouldLike : !this.likedSongIds.has(id);
-    try {
-      await this.request("/like", { id, like: targetLike });
-      if (targetLike) {
-        this.likedSongIds.add(id);
-      } else {
-        this.likedSongIds.delete(id);
-      }
-      if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        await chrome.storage.local.set({ [NETEASE_LIKES_KEY]: Array.from(this.likedSongIds) });
-      }
-      return true;
-    } catch (e) {
-      console.warn("[NeteaseService] toggleLikeSong failed:", e);
-      return false;
-    }
+  async toggleLikeSong(songId, _shouldLike) {
+    if (!Number(songId)) return false;
+    return false;
   }
   // ==========================================================================
   // 歌单与歌曲检索
@@ -1854,13 +2028,12 @@ var NeteaseService = class _NeteaseService {
     }
   }
   async getToplists() {
-    try {
-      const res = await this.request("/toplist");
-      return res?.list || [];
-    } catch (e) {
-      console.warn("[NeteaseService] getToplists failed:", e);
-      return [];
-    }
+    return [
+      { id: 3778678, name: "\u4E91\u97F3\u4E50\u70ED\u6B4C\u699C", trackCount: 200, coverImgUrl: "https://p1.music.126.net/Gh3G65F3eJ9vP_aQc6t2YQ==/109951165682855118.jpg" },
+      { id: 3779629, name: "\u4E91\u97F3\u4E50\u65B0\u6B4C\u699C", trackCount: 100, coverImgUrl: "https://p1.music.126.net/N2HO5xfYEqyvgnqfMrrKPA==/109951165682845667.jpg" },
+      { id: 19723756, name: "\u4E91\u97F3\u4E50\u98D9\u5347\u699C", trackCount: 100, coverImgUrl: "https://p1.music.126.net/sBzD11nforcuh1urispgOQ==/109951165682860472.jpg" },
+      { id: 2884035, name: "\u7F51\u6613\u539F\u521B\u6B4C\u66F2\u699C", trackCount: 100, coverImgUrl: "https://p1.music.126.net/H4a8b79k8O9Zl_Kx_Yn16Q==/109951165682859758.jpg" }
+    ];
   }
   /**
    * 综合歌单获取（自动识别用户状态，登录时返回用户歌单，未登录或为空时返回官方热门榜单）
@@ -1870,14 +2043,7 @@ var NeteaseService = class _NeteaseService {
       const userLists = await this.getUserPlaylists();
       if (userLists && userLists.length) return userLists;
     }
-    const topLists = await this.getToplists();
-    if (topLists && topLists.length) return topLists;
-    return [
-      { id: 3778678, name: "\u4E91\u97F3\u4E50\u70ED\u6B4C\u699C", trackCount: 200, coverImgUrl: "https://p1.music.126.net/Gh3G65F3eJ9vP_aQc6t2YQ==/109951165682855118.jpg" },
-      { id: 3779629, name: "\u4E91\u97F3\u4E50\u65B0\u6B4C\u699C", trackCount: 100, coverImgUrl: "https://p1.music.126.net/N2HO5xfYEqyvgnqfMrrKPA==/109951165682845667.jpg" },
-      { id: 19723756, name: "\u4E91\u97F3\u4E50\u98D9\u5347\u699C", trackCount: 100, coverImgUrl: "https://p1.music.126.net/sBzD11nforcuh1urispgOQ==/109951165682860472.jpg" },
-      { id: 2884035, name: "\u7F51\u6613\u539F\u521B\u6B4C\u66F2\u699C", trackCount: 100, coverImgUrl: "https://p1.music.126.net/H4a8b79k8O9Zl_Kx_Yn16Q==/109951165682859758.jpg" }
-    ];
+    return this.getToplists();
   }
   addRecentSong(song) {
     this.recordRecentSong(song);
@@ -2025,69 +2191,10 @@ var NeteaseService = class _NeteaseService {
     return [...this.recentSongs];
   }
   /**
-   * 从网易云官方账户拉取真实的云端最近播放 / 听歌历史记录
+   * 获取最近播放列表（官网云端历史接口尚未接入，直接返回扩展本地最近播放记录）
    */
   async fetchAccountRecentSongs(limit = 60) {
-    try {
-      let rawList = [];
-      try {
-        const res = await this.request("/record/recent/song", { limit });
-        if (Array.isArray(res?.data?.list) && res.data.list.length > 0) {
-          rawList = res.data.list;
-        }
-      } catch {
-      }
-      if (!rawList.length && this.user?.uid) {
-        try {
-          const recordRes = await this.request("/user/record", { uid: this.user.uid, type: 1 });
-          if (Array.isArray(recordRes?.weekData) && recordRes.weekData.length > 0) {
-            rawList = recordRes.weekData;
-          } else if (Array.isArray(recordRes?.allData) && recordRes.allData.length > 0) {
-            rawList = recordRes.allData;
-          }
-        } catch {
-        }
-      }
-      if (rawList.length > 0) {
-        const cloudSongs = rawList.map((item) => {
-          const s = item.data || item.song || item;
-          if (!s || !s.id) return null;
-          return {
-            id: s.id,
-            name: s.name || s.title || "\u672A\u77E5\u66F2\u76EE",
-            artists: s.ar || s.artists || [],
-            ar: s.ar || s.artists || [],
-            album: s.al || s.album || {},
-            al: s.al || s.album || {},
-            dt: s.dt || s.duration || 0,
-            duration: s.dt || s.duration || 0,
-            picUrl: s.al?.picUrl || s.album?.picUrl || s.picUrl || "",
-            coverUrl: s.al?.picUrl || s.album?.picUrl || s.picUrl || "",
-            playTime: item.playTime || 0
-          };
-        }).filter(Boolean);
-        if (cloudSongs.length > 0) {
-          const cloudIds = new Set(cloudSongs.map((s) => String(s.id)));
-          const extraLocal = this.recentSongs.filter((s) => !cloudIds.has(String(s.id)));
-          this.recentSongs = [...cloudSongs, ...extraLocal].slice(0, 60);
-          if (typeof chrome !== "undefined" && chrome.storage?.local) {
-            await chrome.storage.local.set({ [NETEASE_RECENT_KEY]: this.recentSongs });
-          }
-          if (typeof localStorage !== "undefined") {
-            try {
-              localStorage.setItem(NETEASE_RECENT_KEY, JSON.stringify(this.recentSongs));
-            } catch {
-            }
-          }
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(new CustomEvent("netease:recent-updated", { detail: this.recentSongs }));
-          }
-        }
-      }
-    } catch (err) {
-      console.warn("[NeteaseService] fetchAccountRecentSongs failed:", err);
-    }
-    return this.recentSongs;
+    return this.recentSongs.slice(0, Math.max(1, limit));
   }
 };
 var neteaseService = NeteaseService.getInstance();

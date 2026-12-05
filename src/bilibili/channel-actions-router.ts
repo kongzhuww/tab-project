@@ -47,10 +47,6 @@ export interface ChannelActionsTarget {
 export function bindChannelFavoritesActions(target: ChannelActionsTarget): void {
       biliFavoritesController.onAction((action: string, payload?: any) => {
       switch (action) {
-        case "open-up-manager":
-        case "manage-up-groups":
-          void target.openBiliUpGroupManagerDialog();
-          break;
         case "open-sub-video":
           void target.openSubVideoView();
           break;

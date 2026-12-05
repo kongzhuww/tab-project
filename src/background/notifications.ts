@@ -6,13 +6,12 @@ import { deliverReminder, restoreReminderAlarms } from "../todoist/local-reminde
 declare const chrome: any;
 
 export function flashBadge(text: string, color: string): Promise<void> {
-  return new Promise((resolve) => {
-    chrome.action.setBadgeText({ text });
-    chrome.action.setBadgeBackgroundColor({ color });
+  return Promise.resolve().then(() => {
+    Promise.resolve(chrome.action?.setBadgeText?.({ text })).catch(() => {});
+    Promise.resolve(chrome.action?.setBadgeBackgroundColor?.({ color })).catch(() => {});
     setTimeout(() => {
-      chrome.action.setBadgeText({ text: "" });
+      Promise.resolve(chrome.action?.setBadgeText?.({ text: "" })).catch(() => {});
     }, 2000);
-    resolve();
   });
 }
 
@@ -21,13 +20,9 @@ export function initNotificationListeners(): void {
   void restoreReminderAlarms().catch(() => console.warn("[Todoist Alarm] Restore failed."));
 
   chrome.alarms?.onAlarm?.addListener?.(async (alarm: any) => {
-    if (alarm.name === "clear-badge") {
-      chrome.action.setBadgeText({ text: "" });
-    } else if (alarm.name?.startsWith("todoist_remind_")) {
+    if (alarm.name?.startsWith("todoist_remind_")) {
       try { await deliverReminder(alarm.name.slice("todoist_remind_".length)); }
       catch { console.warn("[Todoist Alarm] Notification not confirmed; reminder retained."); }
     }
   });
-
-
 }

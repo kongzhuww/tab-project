@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import BookmarkTiles from './BookmarkTiles.vue';
-import LauncherTileContent from '../launchers/LauncherTileContent.vue';
-import { useLauncherPointerDrag, type LauncherTileHit } from '../launchers/useLauncherPointerDrag';
+import LauncherTileContent from '../launcher/LauncherTileContent.vue';
+import { useLauncherPointerDrag, type LauncherTileHit } from '../launcher/useLauncherPointerDrag';
 import { moveBoardNode, projectBookmarkBoard, readBookmarkBoardWithProgress, subscribeBookmarkBoard,
   type BookmarkBoardFolder, type BookmarkBoardItem, type BookmarkBoardProjection, type BookmarkLoadProgress } from './board-data';
 import { cleanBookmarkTitle, cleanBookmarkUrl, saveBookmarkText, saveBookmarkIcon, deleteBookmarkItem, createBookmarkFolder } from './board-actions';
@@ -429,10 +429,18 @@ async function locateBookmark(targetNodeId?: string, targetUrl?: string): Promis
   setTimeout(() => {
     let el: HTMLElement | null = null;
     if (foundItem?.id) {
-      el = document.querySelector(`[data-bookmark-node="${foundItem.id}"]`) as HTMLElement | null;
+      const safeId = typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(String(foundItem.id)) : String(foundItem.id);
+      el = document.querySelector(`[data-bookmark-node="${safeId}"]`) as HTMLElement | null;
     }
     if (!el && targetUrl) {
-      el = document.querySelector(`.bookmark-board [href="${targetUrl}"]`) as HTMLElement | null;
+      const links = document.querySelectorAll(".bookmark-board a[href]");
+      for (const link of Array.from(links)) {
+        const href = link.getAttribute("href");
+        if (href === targetUrl || (link as HTMLAnchorElement).href === targetUrl) {
+          el = link as HTMLElement;
+          break;
+        }
+      }
     }
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });

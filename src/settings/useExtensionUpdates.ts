@@ -14,7 +14,7 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : "
 
 export function useExtensionUpdates(notify: (message: string, error?: boolean) => void, isActive: () => boolean = () => true) {
   const needsReloadToApply = ref(false);
-  const currentVersionText = ref(`LogicWeaver 当前版本: v${browser?.runtime?.getManifest().version || "未知"}`);
+  const currentVersionText = ref(`tab-project 当前版本: v${browser?.runtime?.getManifest().version || "未知"}`);
   const currentCommitText = ref("本地构建版本");
   const runningBuild = embeddedBuildInfo();
   const currentBuildText = ref(runningBuild ? `当前构建 ${runningBuild.id.slice(0, 8)} · ${runningBuild.builtAt}` : '当前构建标识不可用');
@@ -69,8 +69,8 @@ export function useExtensionUpdates(notify: (message: string, error?: boolean) =
         ? `当前构建 ${runningBuild.id.slice(0, 8)} · ${runningBuild.builtAt}${buildRequiresReload(runningBuild, diskBuild) ? `；磁盘构建 ${diskBuild!.id.slice(0, 8)}（需重载）` : diskBuild ? '' : '；无法核对磁盘构建'}`
         : '当前构建标识不可用；旧版本可重载扩展后重试';
       currentVersionText.value = needsReloadToApply.value
-        ? `LogicWeaver 当前版本: v${running} (磁盘最新: v${diskVersion})`
-        : `LogicWeaver 当前版本: ${effective ? 'v' + effective : '未知'}`;
+        ? `tab-project 当前版本: v${running} (磁盘最新: v${diskVersion})`
+        : `tab-project 当前版本: ${effective ? 'v' + effective : '未知'}`;
       currentCommitText.value = needsReloadToApply.value
         ? "本地文件已更新，点击右侧「立即重新载入」生效" : "本地构建版本";
     }

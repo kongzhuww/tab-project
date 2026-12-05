@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { AppWindowFrame } from "../sdk/ui";
-import LauncherFavicon from "../launchers/LauncherFavicon.vue";
+import LauncherFavicon from "../launcher/LauncherFavicon.vue";
 import { cleanBookmarkIcon } from "./icon-storage";
 import { cleanBookmarkTitle, cleanBookmarkUrl } from "./board-actions";
 import {

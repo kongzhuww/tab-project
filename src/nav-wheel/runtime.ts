@@ -2,7 +2,7 @@ import { reactive, watch, type WatchStopHandle } from "vue";
 import { t, currentLanguage } from "../i18n";
 import { navWheelController, navWheelState, type NavWheelSector } from "./store";
 import { fullscreenCardsController } from "../core/fullscreen-cards.store";
-import { getCachedSiteIcon } from "../launchers/icon-source-cache";
+import { getCachedSiteIcon } from "../launcher/icon-source-cache";
 import { PLUGIN_CATALOG } from "../modules/market-store";
 import { isEnabledDockEntry, shortcutCaptureState } from "../services/shortcut-catalog";
 import { notifications } from "../sdk/notifications";

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { TransitionGroup } from "vue";
-import LauncherTileContent from "../launchers/LauncherTileContent.vue";
+import LauncherTileContent from "../launcher/LauncherTileContent.vue";
 import { navWheelRuntime } from "../nav-wheel/runtime";
 import type { BookmarkBoardItem } from "./board-data";
 withDefaults(defineProps<{ items: BookmarkBoardItem[]; folderId: string; busy: boolean; draggedId: string; overFolder: string; sizes: Record<string, 'small' | 'large'>; ghost?: boolean }>(), { ghost: false });

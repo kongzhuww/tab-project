@@ -2,8 +2,8 @@
 import { ref, computed, reactive, watch, onMounted, onBeforeUnmount } from "vue";
 import { AppWindowFrame } from "../sdk/ui";
 import { useContextMenu } from "../sdk/interactions";
-import LauncherTileContent from "../launchers/LauncherTileContent.vue";
-import { TILE_DRAG_THRESHOLD, TILE_SWAP_COOLDOWN, inFolderDropCore, inTileSwapCore } from "../launchers/tile-drag-geometry";
+import LauncherTileContent from "../launcher/LauncherTileContent.vue";
+import { TILE_DRAG_THRESHOLD, TILE_SWAP_COOLDOWN, inFolderDropCore, inTileSwapCore } from "../launcher/tile-drag-geometry";
 import { REPOSITORY_DRAG_TYPE, readRepositoryDrag } from "./repository-drag";
 import { categoryFeedback } from "./category-storage";
 import { githubFolderController as controller, githubFolderState as state } from "./folders";

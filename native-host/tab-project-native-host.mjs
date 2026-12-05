@@ -126,18 +126,19 @@ export function findPiBinary() {
   return findBinary('pi', 'TAB_PROJECT_PI_BIN');
 }
 
+export const AGENT_BIN_ENV_KEYS = {
+  pi: 'TAB_PROJECT_PI_BIN',
+  claude: 'TAB_PROJECT_CLAUDE_BIN',
+  codex: 'TAB_PROJECT_CODEX_BIN',
+  gemini: 'TAB_PROJECT_GEMINI_BIN',
+  opencode: 'TAB_PROJECT_OPENCODE_BIN',
+  'claude-agent-acp': 'TAB_PROJECT_CLAUDE_ACP_BIN',
+  'codex-acp': 'TAB_PROJECT_CODEX_ACP_BIN',
+};
+
 export function discoverBuiltinAgents() {
-  const envKeys = {
-    pi: 'TAB_PROJECT_PI_BIN',
-    claude: 'TAB_PROJECT_CLAUDE_BIN',
-    codex: 'TAB_PROJECT_CODEX_BIN',
-    gemini: 'TAB_PROJECT_GEMINI_BIN',
-    opencode: 'TAB_PROJECT_OPENCODE_BIN',
-    'claude-agent-acp': 'TAB_PROJECT_CLAUDE_ACP_BIN',
-    'codex-acp': 'TAB_PROJECT_CODEX_ACP_BIN',
-  };
   return BUILTIN_AGENTS.map(agent => {
-    const resolved = findBinary(agent.bin, envKeys[agent.id]);
+    const resolved = findBinary(agent.bin, AGENT_BIN_ENV_KEYS[agent.id]);
     return {
       id: agent.id,
       name: agent.name,
@@ -1090,7 +1091,7 @@ export async function handleNativeRequest(request) {
       res = await runOpencodeAgent(request, cwd);
     } else if (agentId === 'gemini' || agentId === 'claude-agent-acp' || agentId === 'codex-acp') {
       const def = BUILTIN_AGENTS.find(a => a.id === agentId);
-      const binPath = def ? findBinary(def.bin) : null;
+      const binPath = def ? findBinary(def.bin, AGENT_BIN_ENV_KEYS[def.id]) : null;
       if (!binPath) {
         return { ok: false, id, action, error: `未在本机检测到 ${def?.name || agentId} (${def?.bin})。` };
       }

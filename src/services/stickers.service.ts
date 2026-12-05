@@ -815,15 +815,17 @@ export class StickersService {
     let finalDataUrl = param.dataUrl;
 
     if (!finalDataUrl && param.file) {
-      finalDataUrl = await new Promise<string>((resolve) => {
+      finalDataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(reader.error || new Error("读取图片文件失败"));
         reader.readAsDataURL(param.file!);
       });
     } else if (!finalDataUrl && param.blob) {
-      finalDataUrl = await new Promise<string>((resolve) => {
+      finalDataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(reader.error || new Error("读取图片数据失败"));
         reader.readAsDataURL(param.blob!);
       });
     }

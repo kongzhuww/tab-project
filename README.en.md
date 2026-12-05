@@ -26,7 +26,7 @@
 
 > **Core Concept**: `tab-project` is a desktop Chromium New Tab workspace extension built with **Vue 3, TypeScript, Rust WebAssembly, and Manifest V3** (for Chrome & Edge). It unifies your native bookmark kanban board, aggregated search, Todoist, GitHub, Bilibili tools & audio radio, music playback, and local-first AI workflows into one adaptive interface.
 
-> **Repository Version**: **1.0.31**, adding a **Dawn Launcher-style Bookmark Organizer** (left category sidebar, vertical sub-category sections, quick website add/edit with open-tab picker and custom icons), extracting **Rhine Music (Monster Siren)** from the Netease module into its own optional standalone Dock module with compact header pagination, and syncing native bookmark large-folder sizes and BYOK provider preferences across devices. Store editions are updated after platform review and may lag behind `main`. See [CHANGELOG.md](CHANGELOG.md).
+> **Repository Version**: **1.0.32**, adding **pinned AI conversations (exempt from auto-cleanup and the 50-item non-pinned quota)** and `AiWorkspaceDialog` Token HUD reporting, replacing the remaining `r.jina.ai` bookmark note fetch with local extraction, hardening Bilibili APIs (Bangumi `type 24`, post-delete cooldown, subtitle duration guard) and background/Native Host security boundaries, fixing Light/Dark/Lonetrail contrast and `WeatherWidget` forecast clicks, removing dead entrypoints/CSS/globals, and optimizing tab listeners, polling, and IDB/scanner concurrency. Store editions are updated after platform review and may lag behind `main`. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Feedback & Updates
 
