@@ -90,10 +90,7 @@ export function createMusicWorkspaceData(canRead: () => boolean) {
         }
       }
       if (!lists.length) {
-        try {
-          const res = await neteaseService.request("/toplist", {}, signal);
-          lists = res.list || [];
-        } catch {}
+        lists = await neteaseService.getToplists();
       }
       if (!current()) return;
       if (lists.length) {

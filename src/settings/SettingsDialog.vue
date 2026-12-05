@@ -33,7 +33,7 @@ const wasOpened = ref(false);
 
 watch(() => state.isOpen, (open) => {
   if (open) wasOpened.value = true;
-});
+}, { immediate: true });
 
 onMounted(() => {
   settingsController.setMounted(true);

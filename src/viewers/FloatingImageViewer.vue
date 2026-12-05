@@ -71,7 +71,8 @@ watch(
         adaptWindowToImage(state.naturalWidth, state.naturalHeight);
       }
     }
-  }
+  },
+  { immediate: true }
 );
 
 // 顶栏拖拽：移动整个窗口位置

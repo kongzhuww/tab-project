@@ -519,7 +519,7 @@ export const todoistTaskListController = {
         if (!projectId) projectId = todoistTaskListState.activeProjectId || undefined;
       } else if (currentView === "today" && !dueDate && !dueString) {
         dueString = "today";
-        dueDate = new Date().toISOString().slice(0, 10);
+        dueDate = new Date().toLocaleDateString("en-CA");
         dueText = "今天";
       }
 

@@ -4,6 +4,16 @@
  */
 
 import { playbackDeadline } from "../bilibili/playback-request";
+import {
+  DEFAULT_FOLDER_READ_COOLDOWN_MS,
+  FolderCooldownTracker,
+  formatFavMoveResource,
+  normalizeFavResourceItem,
+  normalizeToViewItem,
+  parseFavDealResource,
+  validateSubtitleCuesTimeline,
+  type BiliFavResourceInput
+} from "../bilibili/bili-api-guards";
 
 declare const chrome: any;
 
@@ -37,7 +47,12 @@ export interface BiliFolderData {
 
 export interface BiliVideoData {
   id: number | string;
+  aid?: number | string;
+  epId?: number | string;
+  seasonId?: number | string;
   type: number;
+  resourceType?: number;
+  isBangumi?: boolean;
   title: string;
   cover: string;
   intro?: string;
@@ -647,6 +662,7 @@ export class BilibiliService {
   private writeQueue: Promise<any> = Promise.resolve();
   private lastWriteTime = 0;
   private wbiKeysCache: { ik: string; sk: string; expire: number } | null = null;
+  private readonly folderCooldown = new FolderCooldownTracker();
   public readonly treeManager = BilibiliFavoritesTreeManager.getInstance();
 
   private constructor() {}
@@ -723,6 +739,24 @@ export class BilibiliService {
     const resPromise = this.writeQueue.then(next, next);
     this.writeQueue = resPromise.catch(() => {});
     return resPromise;
+  }
+
+  public getFolderReadCooldownRemaining(
+    folderId: string | number,
+    cooldownMs = DEFAULT_FOLDER_READ_COOLDOWN_MS
+  ): number {
+    return this.folderCooldown.getRemainingMs(folderId, cooldownMs);
+  }
+
+  public async waitForFolderReadCooldown(
+    folderId: string | number,
+    cooldownMs = DEFAULT_FOLDER_READ_COOLDOWN_MS
+  ): Promise<number> {
+    return this.folderCooldown.waitIfNeeded(folderId, cooldownMs);
+  }
+
+  public resetFolderReadCooldowns(): void {
+    this.folderCooldown.reset();
   }
 
   public formatBiliApiError(code: number, message?: string): string {
@@ -864,21 +898,7 @@ export class BilibiliService {
   public async getToViewVideos(): Promise<{ medias: BiliVideoData[]; total: number }> {
     const data = await this.api<any>("https://api.bilibili.com/x/v2/history/toview");
     const rawList = data?.list || [];
-    const medias: BiliVideoData[] = rawList.map((item: any) => ({
-      id: item.aid || item.id,
-      type: 2,
-      title: item.title,
-      cover: (item.pic || "").replace(/^http:/, "https:"),
-      duration: item.duration || 0,
-      upper: item.owner ? { mid: item.owner.mid, name: item.owner.name, face: item.owner.face } : undefined,
-      cnt_info: {
-        play: item.stat?.view || 0,
-        danmaku: item.stat?.danmaku || 0,
-        collect: item.stat?.favorite || 0
-      },
-      bvid: item.bvid,
-      fav_time: item.add_at || item.progress
-    }));
+    const medias: BiliVideoData[] = rawList.map((item: any) => normalizeToViewItem(item));
     return { medias, total: Number(data?.count || medias.length) };
   }
 
@@ -997,7 +1017,8 @@ export class BilibiliService {
       url += `&keyword=${encodeURIComponent(keyword.trim())}`;
     }
     const data = await this.api<any>(url);
-    const medias: BiliVideoData[] = data?.medias || [];
+    const rawMedias: any[] = Array.isArray(data?.medias) ? data.medias : [];
+    const medias: BiliVideoData[] = rawMedias.map((item: any) => normalizeFavResourceItem(item));
     const hasMore = Boolean(data?.has_more);
     const total = Number(data?.info?.media_count || medias.length);
 
@@ -1040,7 +1061,7 @@ export class BilibiliService {
   public async moveVideo(
     srcId: string | number,
     tarId: string | number,
-    aid: string | number | (string | number)[],
+    aid: BiliFavResourceInput | BiliFavResourceInput[],
     mid?: number
   ): Promise<{ ok: boolean; code?: number; reason?: string }> {
     return this.enqueueWrite(async () => {
@@ -1048,8 +1069,8 @@ export class BilibiliService {
       if (!csrf) return { ok: false, reason: "取不到 csrf（bili_jct）" };
       try {
         const resStr = Array.isArray(aid)
-          ? aid.map((id) => (String(id).includes(":") ? String(id) : `${id}:2`)).join(",")
-          : (String(aid).includes(":") ? String(aid) : `${aid}:2`);
+          ? aid.map((item) => formatFavMoveResource(item)).join(",")
+          : formatFavMoveResource(aid);
         const body = new URLSearchParams({
           src_media_id: String(srcId),
           tar_media_id: String(tarId),
@@ -1068,7 +1089,10 @@ export class BilibiliService {
           body: body.toString()
         });
         const j = await r.json();
-        if (j.code === 0) return { ok: true };
+        if (j.code === 0) {
+          this.folderCooldown.markMutated([srcId, tarId]);
+          return { ok: true };
+        }
         return { ok: false, code: j.code, reason: this.formatBiliApiError(j.code, j.message) };
       } catch (e: any) {
         return { ok: false, reason: e.message || "移动视频失败" };
@@ -1081,9 +1105,10 @@ export class BilibiliService {
    */
   public async deleteVideo(
     fid: string | number,
-    aid: string | number,
+    aid: BiliFavResourceInput,
     maxRetries = 2
   ): Promise<{ ok: boolean; code?: number; reason?: string }> {
+    const resource = parseFavDealResource(aid);
     return this.enqueueWrite(async () => {
       let attempt = 0;
       while (true) {
@@ -1093,8 +1118,8 @@ export class BilibiliService {
         try {
           const body = new URLSearchParams({
             csrf,
-            rid: String(aid),
-            type: "2",
+            rid: resource.rid,
+            type: resource.type,
             add_media_ids: "",
             del_media_ids: String(fid),
             platform: "web"
@@ -1109,7 +1134,10 @@ export class BilibiliService {
             body: body.toString()
           });
           const j = await r.json();
-          if (j.code === 0) return { ok: true };
+          if (j.code === 0) {
+            this.folderCooldown.markMutated([fid]);
+            return { ok: true };
+          }
           const isFreq = j.code === 11007 || j.code === -412 || /频繁|稍后|频率/.test(j.message || "");
           if (isFreq && attempt <= maxRetries) {
             await new Promise((resolve) => setTimeout(resolve, 850 * attempt));
@@ -1132,15 +1160,16 @@ export class BilibiliService {
    */
   public async addVideoToFavorite(
     tarId: string | number,
-    aid: string | number
+    aid: BiliFavResourceInput
   ): Promise<{ ok: boolean; code?: number; reason?: string }> {
+    const resource = parseFavDealResource(aid);
     return this.enqueueWrite(async () => {
       const csrf = await this.getBiliJct();
       if (!csrf) return { ok: false, reason: "取不到 csrf（bili_jct）" };
       try {
         const body = new URLSearchParams({
-          rid: String(aid),
-          type: "2",
+          rid: resource.rid,
+          type: resource.type,
           add_media_ids: String(tarId),
           del_media_ids: "",
           platform: "web",
@@ -1156,7 +1185,10 @@ export class BilibiliService {
           body: body.toString()
         });
         const j = await r.json();
-        if (j.code === 0) return { ok: true };
+        if (j.code === 0) {
+          this.folderCooldown.markMutated([tarId]);
+          return { ok: true };
+        }
         return { ok: false, code: j.code, reason: this.formatBiliApiError(j.code, j.message) };
       } catch (e: any) {
         return { ok: false, reason: e.message };
@@ -1579,9 +1611,10 @@ export class BilibiliService {
     if (signal && !view?.cid) throw new Error("无法读取视频详情，请重试");
     if (!view?.cid) return { ok: false, reason: "视频不存在或未登录", cues: [] };
     const rawPages = Array.isArray(view?.pages) ? view.pages : [];
-    const activePageObj = targetCid ? rawPages.find((p: any) => p.cid === targetCid) : null;
     const cid = targetCid || view.cid;
-    const partTitle = activePageObj?.part ? ` · P${activePageObj.page} ${activePageObj.part}` : "";
+    const activePageObj = rawPages.find((p: any) => String(p.cid) === String(cid)) || rawPages[0] || null;
+    const partTitle = targetCid && activePageObj?.part ? ` · P${activePageObj.page} ${activePageObj.part}` : "";
+    const expectedDurationSec = Number(activePageObj?.duration || view?.duration || 0);
 
     const { ik, sk } = await this.getWbiKeys(signal);
     signal?.throwIfAborted();
@@ -1621,6 +1654,11 @@ export class BilibiliService {
       to: Number(item.to || item.from || 0),
       content: String(item.content || "").trim()
     })).filter((c) => c.content);
+
+    const timelineCheck = validateSubtitleCuesTimeline(cues, expectedDurationSec);
+    if (!timelineCheck.valid) {
+      return { ok: false, reason: timelineCheck.reason || "字幕时间轴异常，已拦截", cues: [] };
+    }
 
     const fullTitle = (view.title || bvid) + partTitle;
     const meta: string[] = [];

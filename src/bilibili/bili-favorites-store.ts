@@ -10,6 +10,7 @@ import {
   type BiliFavTreeNode,
   type BiliOrganizerFolderView
 } from "../services/bilibili.service";
+import type { BiliFavResourceRef } from "./bili-api-guards";
 import { appDialog } from "../core/app-dialog.store";
 import { t } from "../i18n";
 
@@ -45,6 +46,9 @@ export { type BiliOrganizerFolderView };
 export interface BiliOrganizerVideoView {
   id: string;
   aid: string;
+  epId?: string;
+  resourceType?: number;
+  isBangumi?: boolean;
   bvid: string;
   title: string;
   cover: string;
@@ -417,13 +421,18 @@ function mapBiliVideoToView(item: BiliVideoData): BiliOrganizerVideoView {
       : String(item.cnt_info.play)
     : "0";
 
-  const videoUrl = item.bvid
-    ? `https://www.bilibili.com/video/${item.bvid}`
-    : (item.id ? `https://www.bilibili.com/video/av${item.id}` : (item.link || "#"));
+  const videoUrl = item.isBangumi && item.link
+    ? item.link
+    : (item.bvid
+      ? `https://www.bilibili.com/video/${item.bvid}`
+      : (item.aid || item.id ? `https://www.bilibili.com/video/av${item.aid || item.id}` : (item.link || "#")));
 
   return {
     id: String(item.id || item.bvid),
-    aid: String(item.id || ""),
+    aid: String(item.aid || item.id || ""),
+    epId: item.epId ? String(item.epId) : undefined,
+    resourceType: item.resourceType ?? (item.type === 24 || item.type === 42 ? 42 : 2),
+    isBangumi: Boolean(item.isBangumi || item.type === 24),
     bvid: item.bvid,
     title: item.title,
     cover: item.cover,
@@ -452,6 +461,32 @@ function organizerLoadError(error: { status?: number; code?: number; message?: s
   return error?.message || fallback;
 }
 
+function toFavResourceRef(video: Pick<BiliOrganizerVideoView, "id" | "aid" | "resourceType" | "isBangumi">): BiliFavResourceRef {
+  return {
+    aid: video.aid || video.id,
+    id: video.id,
+    type: video.isBangumi ? 24 : 2,
+    resourceType: video.resourceType
+  };
+}
+
+function optimisticRemoveVideos(folderId: string | number, removedIds: readonly string[]): void {
+  const org = biliFavoritesState.organizer;
+  if (!removedIds.length || String(biliFavoritesState.activeFolderId) !== String(folderId) || org.loadedFolderId !== String(folderId)) {
+    return;
+  }
+  const removed = new Set(removedIds.map(String));
+  const before = org.videos.length;
+  org.videos = org.videos.filter((v) => !removed.has(String(v.id)) && !removed.has(String(v.aid)));
+  const delta = before - org.videos.length;
+  if (delta > 0) {
+    org.totalItems = Math.max(0, org.totalItems - delta);
+    org.totalPages = Math.max(1, Math.ceil(org.totalItems / Math.max(1, org.pageSize)));
+    org.folderSubtitle = `共 ${org.totalItems} 个内容`;
+    org.selectedCount = org.videos.filter((v) => v.selected).length;
+  }
+}
+
 export async function loadFolderVideos(
   folderId: string | number,
   page = 1,
@@ -472,6 +507,8 @@ export async function loadFolderVideos(
   const size = organizerPageSize;
 
   try {
+    await bilibiliService.waitForFolderReadCooldown(folderId);
+    if (request !== folderRequest) return;
     const res = await bilibiliService.getFolderVideos(folderId, page, size, order, query);
     if (request !== folderRequest) return;
     org.videos = res.medias.map(mapBiliVideoToView);
@@ -617,10 +654,13 @@ export const biliFavoritesController = {
 
       if (movingId) {
         // 单个移动
+        const movingVideo = org.videos.find((v) => v.id === movingId || v.aid === movingId);
+        const moveRef = movingVideo ? toFavResourceRef(movingVideo) : movingId;
         notifyToast(`正在移动视频至「${targetFolder.title}」…`);
-        const res = await bilibiliService.moveVideo(biliFavoritesState.activeFolderId, idStr, movingId);
+        const res = await bilibiliService.moveVideo(biliFavoritesState.activeFolderId, idStr, moveRef);
         if (res.ok) {
           notifyToast(`已移动至「${targetFolder.title}」`);
+          if (movingVideo) optimisticRemoveVideos(biliFavoritesState.activeFolderId, [movingVideo.id]);
           await loadFolderVideos(biliFavoritesState.activeFolderId, org.page, org.sort, org.query);
         } else {
           notifyToast(`移动失败：${res.reason || "未知错误"}`, { isError: true });
@@ -629,13 +669,14 @@ export const biliFavoritesController = {
         // 批量移动
         const selected = org.videos.filter((v) => v.selected);
         if (!selected.length) return;
-        const aids = selected.map((v) => v.aid || v.id);
-        notifyToast(`正在批量移动 ${aids.length} 个视频至「${targetFolder.title}」…`);
-        const res = await bilibiliService.moveVideo(biliFavoritesState.activeFolderId, idStr, aids);
+        const moveRefs = selected.map((v) => toFavResourceRef(v));
+        notifyToast(`正在批量移动 ${moveRefs.length} 个视频至「${targetFolder.title}」…`);
+        const res = await bilibiliService.moveVideo(biliFavoritesState.activeFolderId, idStr, moveRefs);
         if (res.ok) {
-          notifyToast(`已将 ${aids.length} 个视频移动至「${targetFolder.title}」`);
+          notifyToast(`已将 ${moveRefs.length} 个视频移动至「${targetFolder.title}」`);
           org.videos.forEach((v) => (v.selected = false));
           org.selectedCount = 0;
+          optimisticRemoveVideos(biliFavoritesState.activeFolderId, selected.map((v) => v.id));
           await loadFolderVideos(biliFavoritesState.activeFolderId, 1, org.sort, org.query);
         } else {
           notifyToast(`批量移动失败：${res.reason || "未知错误"}`, { isError: true });
@@ -812,29 +853,30 @@ export const biliFavoritesController = {
         notifyToast("复制链接失败", { isError: true });
       }
     } else if (action === "move") {
-      if (org.isTargetPickMode && org.movingVideoId === video.aid) {
+      if (org.isTargetPickMode && (org.movingVideoId === video.id || org.movingVideoId === video.aid)) {
         org.isTargetPickMode = false;
         org.movingVideoId = "";
         notifyToast("已取消选择目标收藏夹");
       } else {
         org.isTargetPickMode = true;
-        org.movingVideoId = video.aid;
+        org.movingVideoId = video.id;
         notifyToast(`请点击左侧收藏夹，将《${video.title}》移动过去（按 Esc 取消）`, {
           title: "选择目标收藏夹",
           subtitle: `点击左侧目标以移动《${video.title}》`
         });
       }
     } else if (action === "delete") {
-      const aid = video.aid || video.id;
+      const resourceRef = toFavResourceRef(video);
       const fid = biliFavoritesState.activeFolderId;
-      const res = await bilibiliService.deleteVideo(fid, aid);
+      const res = await bilibiliService.deleteVideo(fid, resourceRef);
       if (res.ok) {
+        optimisticRemoveVideos(fid, [video.id]);
         notifyToast(`已取消收藏《${video.title}》`, {
           title: "已取消收藏",
           actionLabel: "撤销还原",
           onClick: async () => {
             notifyToast(`正在还原《${video.title}》…`);
-            const restore = await bilibiliService.addVideoToFavorite(fid, aid);
+            const restore = await bilibiliService.addVideoToFavorite(fid, resourceRef);
             if (restore.ok) {
               notifyToast(`已还原《${video.title}》`);
               await loadFolderVideos(fid, org.page, org.sort, org.query);
@@ -882,9 +924,9 @@ export const biliFavoritesController = {
         notifyToast("未找到可用的收藏夹/收集箱", { isError: true });
         return;
       }
-      const targetAid = video.aid || video.id;
+      const targetRef = toFavResourceRef(video);
       notifyToast(`正在将《${video.title}》添加到「${inboxFolder.title}」…`);
-      const res = await bilibiliService.addVideoToFavorite(inboxFolder.id, targetAid);
+      const res = await bilibiliService.addVideoToFavorite(inboxFolder.id, targetRef);
       if (res.ok) {
         notifyToast(`✓ 已成功添加到「${inboxFolder.title}」`);
       } else {
@@ -1050,16 +1092,20 @@ export const biliFavoritesController = {
           });
           if (ok) {
             const fid = biliFavoritesState.activeFolderId;
-            const aids = selected.map((v) => v.aid || v.id);
-            notifyToast(`正在批量移除 ${aids.length} 个视频…`);
+            notifyToast(`正在批量移除 ${selected.length} 个视频…`);
             let success = 0;
-            for (const aid of aids) {
-              const r = await bilibiliService.deleteVideo(fid, aid);
-              if (r.ok) success++;
+            const deletedIds: string[] = [];
+            for (const video of selected) {
+              const r = await bilibiliService.deleteVideo(fid, toFavResourceRef(video));
+              if (r.ok) {
+                success++;
+                deletedIds.push(video.id);
+              }
             }
-            notifyToast(`已移除 ${success}/${aids.length} 个视频`);
+            notifyToast(`已移除 ${success}/${selected.length} 个视频`);
             org.batchMode = false;
             org.selectedCount = 0;
+            optimisticRemoveVideos(fid, deletedIds);
             await loadFolderVideos(fid, org.page, org.sort, org.query);
           }
         })();

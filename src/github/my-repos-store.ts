@@ -356,6 +356,7 @@ export class MyReposController {
 
     await this.persistGroups();
     await this.persistGroupsMap();
+    await storageCache.set(CACHE_KEY, myReposState.repos, { ttlMs: 30 * 86400 * 1000 });
     return true;
   }
 
@@ -380,6 +381,7 @@ export class MyReposController {
 
     await this.persistGroups();
     await this.persistGroupsMap();
+    await storageCache.set(CACHE_KEY, myReposState.repos, { ttlMs: 30 * 86400 * 1000 });
     return true;
   }
 

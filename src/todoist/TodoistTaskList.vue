@@ -1202,8 +1202,6 @@ async function submitComposer(col: TodoistColumnItem) {
         try {
           const uploaded = await todoistService.uploadFile(image.file, image.name);
           image.uploadedUrl = uploaded.file_url;
-        } catch {
-          image.uploadedUrl = image.previewUrl;
         } finally {
           image.uploading = false;
         }
@@ -1581,6 +1579,7 @@ function computeModalPosition(
   };
 }
 
+let activeModalDragCleanup: (() => void) | null = null;
 function startDragDialog(modalType: "prompt" | "confirm", e: PointerEvent) {
   if (e.button !== 0 || (e.target as HTMLElement)?.closest("button, input, textarea")) return;
   e.preventDefault();
@@ -1601,7 +1600,10 @@ function startDragDialog(modalType: "prompt" | "confirm", e: PointerEvent) {
   const onPointerUp = () => {
     window.removeEventListener("pointermove", onPointerMove);
     window.removeEventListener("pointerup", onPointerUp);
+    activeModalDragCleanup = null;
   };
+  activeModalDragCleanup?.();
+  activeModalDragCleanup = onPointerUp;
 
   window.addEventListener("pointermove", onPointerMove);
   window.addEventListener("pointerup", onPointerUp);
@@ -1776,6 +1778,8 @@ watch(() => todoistModuleState.active, active => {
 }, { immediate: true, flush: "sync" });
 
 onUnmounted(() => {
+  activeModalDragCleanup?.();
+  activeModalDragCleanup = null;
   document.removeEventListener("keydown", handleGlobalKeydown);
   window.removeEventListener("pointerdown", handleGlobalPointerDown);
   clearComposerDraft();

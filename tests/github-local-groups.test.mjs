@@ -179,7 +179,7 @@ test('active classification paths contain no GitHub Lists mutation/query calls',
   assert.match(hero, /gh-github-help-btn/);
   const workspace = await read('src/github/GitHubWorkspaceCard.vue');
   assert.match(workspace, /:spreads="githubGuideSpreads"/);
-  const book = await read('src/launchers/LauncherBookGuideDialog.vue');
+  const book = await read('src/launcher/LauncherBookGuideDialog.vue');
   assert.match(book, /props.spreads/); assert.match(book, /bookCaseRef.value/);
   assert.match(book, /props.helpSelector/);
 });

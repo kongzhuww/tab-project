@@ -32,7 +32,6 @@ function switchViewTab(tab: "tabs" | "todoist" | "ai") {
     }).catch(() => {});
   }
 }
-const tabCenterOpen = ref(true);
 const tabLoading = ref(false);
 const flatTabs = ref<any[]>([]);
 const collapsedDomains = ref<Set<string>>(new Set());
@@ -167,18 +166,20 @@ async function loadOpenTabs() {
 
 function handleSwitchTab(tab: any) {
   if (typeof chrome !== "undefined" && chrome.tabs?.update && tab?.id) {
-    chrome.tabs.update(tab.id, { active: true });
+    Promise.resolve(chrome.tabs.update(tab.id, { active: true })).catch(() => {});
     if (tab.windowId && chrome.windows?.update) {
-      chrome.windows.update(tab.windowId, { focused: true });
+      Promise.resolve(chrome.windows.update(tab.windowId, { focused: true })).catch(() => {});
     }
   }
 }
 
 function handleCloseTab(tabId: number) {
   if (typeof chrome !== "undefined" && chrome.tabs?.remove && tabId) {
-    chrome.tabs.remove(tabId).then(() => {
-      flatTabs.value = flatTabs.value.filter((t) => t.id !== tabId);
-    });
+    Promise.resolve(chrome.tabs.remove(tabId))
+      .then(() => {
+        flatTabs.value = flatTabs.value.filter((t) => t.id !== tabId);
+      })
+      .catch(() => {});
   } else {
     flatTabs.value = flatTabs.value.filter((t) => t.id !== tabId);
   }
@@ -198,7 +199,6 @@ interface SectionOption {
 }
 
 const todoistMountOpen = ref(true);
-const todoistColumns = ref<TodoistColumnItem[]>([]);
 const availableSections = ref<SectionOption[]>([]);
 const currentMountKey = ref<string>("inbox:"); // 默认板块
 const currentMountedColumn = ref<TodoistColumnItem | null>(null);
@@ -481,9 +481,11 @@ function syncTheme(): void {
     const t = normalizeSystemTheme(localStorage.getItem("theme"));
     document.documentElement.dataset.theme = t;
     if (typeof chrome !== "undefined" && chrome?.storage?.local) {
-      void chrome.storage.local.get("theme").then((data: any) => {
-        if (data?.theme) document.documentElement.dataset.theme = normalizeSystemTheme(data.theme);
-      });
+      Promise.resolve(chrome.storage.local.get("theme"))
+        .then((data: any) => {
+          if (data?.theme) document.documentElement.dataset.theme = normalizeSystemTheme(data.theme);
+        })
+        .catch(() => {});
     }
   } catch {}
 }

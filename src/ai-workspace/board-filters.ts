@@ -1,9 +1,5 @@
-import type { TodoistRawTask } from '../services/todoist.service';
 import type { MyRepoItem } from '../github/my-repos-store';
 
-export function tasksInBoard(tasks: TodoistRawTask[], sectionId: string | null): TodoistRawTask[] {
-  return tasks.filter(task => !(typeof task.checked === 'boolean' ? task.checked : task.is_completed === true) && (sectionId === null || String(task.section_id || '') === sectionId));
-}
 export function repositoryGroups(repo: MyRepoItem, mapping: Record<string, string[]>): string[] {
   const groups = mapping[repo.fullName] || mapping[repo.fullName.toLowerCase()] || mapping[repo.name] || mapping[repo.name.toLowerCase()] || repo.localGroups || [];
   return Array.isArray(groups) ? groups : [];

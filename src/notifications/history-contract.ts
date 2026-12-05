@@ -1,6 +1,5 @@
 // Serializable, bounded notification data. No callbacks, credentials or arbitrary URLs.
 export const NOTIFICATION_HISTORY_KEY = 'notificationHistoryV1';
-export const HISTORY_MESSAGE = 'logicweaver:notification-history';
 export const HISTORY_LIMIT = 200;
 export const HISTORY_AGE_MS = 30 * 86400000;
 export type NotificationLevel = 'info' | 'success' | 'warning' | 'error';

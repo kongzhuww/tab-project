@@ -814,8 +814,8 @@ function handleCloseModal(): void {
 }
 
 .weather-metric-item {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 10px;
   display: flex;
@@ -825,13 +825,13 @@ function handleCloseModal(): void {
 
 .metric-label {
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--muted);
 }
 
 .metric-val {
   font-size: 13px;
   font-weight: 600;
-  color: #38bdf8;
+  color: color-mix(in srgb, #0284c7 65%, var(--heading));
 }
 
 .weather-forecast-list {
@@ -894,14 +894,14 @@ function handleCloseModal(): void {
 
 .rain-tag {
   font-size: 11px;
-  color: #60a5fa;
-  background: rgba(96, 165, 250, 0.12);
+  color: color-mix(in srgb, #2563eb 70%, var(--heading));
+  background: rgba(59, 130, 246, 0.12);
   padding: 2px 6px;
   border-radius: 4px;
 }
 
 .rain-tag.empty {
-  color: #64748b;
+  color: var(--dim);
   background: transparent;
 }
 
@@ -915,7 +915,7 @@ function handleCloseModal(): void {
   font-size: 12px;
   width: 24px;
   text-align: center;
-  color: #94a3b8;
+  color: var(--muted);
 }
 
 .high-temp {
@@ -926,7 +926,7 @@ function handleCloseModal(): void {
 .temp-track {
   flex: 1;
   height: 6px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-hover);
   border-radius: 3px;
   position: relative;
   overflow: hidden;

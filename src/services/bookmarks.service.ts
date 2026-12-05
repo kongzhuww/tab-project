@@ -1,8 +1,8 @@
 declare const chrome: any;
 
-import { bookmarkFolderStripController } from "../bookmarks/folder-strip-store";
 import { bookmarkPanelController, type BookmarkItem } from "../bookmarks/panel-store";
 import { bookmarkMenuController } from "../bookmarks/menu-store";
+import { extractBookmarkPageSnippet } from "../utils/local-page-extract";
 
 export interface ChromeBookmarkNode {
   id: string;
@@ -118,8 +118,6 @@ export class BookmarksService {
   private workerReady: Promise<unknown> | null = null;
   private workerPending = new Map<number, { resolve: (val: any) => void; reject: (err: any) => void }>();
   private dataPromise: Promise<void> | null = null;
-  private topBookmarkFoldersEnabled = false;
-  private topBookmarkEventsBound = false;
   private editingItem: any = null;
   private initialized: boolean = false;
 
@@ -134,27 +132,12 @@ export class BookmarksService {
     this.initialized = true;
 
     try {
-      const stored: any = await storageGetLocal(["showBookmarkFoldersTop", "showBookmarkPanel", "bookmarkRemarks"]).catch(() => ({}));
+      const stored: any = await storageGetLocal(["bookmarkRemarks"]).catch(() => ({}));
       this.importState.remarks = stored?.bookmarkRemarks || {};
-      const showFoldersTop = stored?.showBookmarkFoldersTop === true;
-      const showPanel = stored?.showBookmarkPanel !== false;
 
       await this.ensureBookmarkData();
-      await this.renderTopBookmarkFolderStrip(showFoldersTop && showPanel);
     } catch (err) {
       console.warn("[BookmarksService] Failed to initialize bookmarks", err);
-    }
-
-    if (typeof chrome !== "undefined" && chrome?.storage?.onChanged) {
-      chrome.storage.onChanged.addListener((changes: any, area: string) => {
-        if (area === "local" && (changes.showBookmarkFoldersTop || changes.showBookmarkPanel)) {
-          storageGetLocal(["showBookmarkFoldersTop", "showBookmarkPanel"]).then((res: any) => {
-            const showFoldersTop = res?.showBookmarkFoldersTop === true;
-            const showPanel = res?.showBookmarkPanel !== false;
-            void this.renderTopBookmarkFolderStrip(showFoldersTop && showPanel);
-          });
-        }
-      });
     }
   }
 
@@ -172,6 +155,9 @@ export class BookmarksService {
       };
       this.worker.onerror = () => {
         for (const entry of [...this.workerPending.values()]) entry.reject(new Error("Bookmarks Worker failed"));
+        this.workerPending.clear();
+        this.worker?.terminate?.();
+        this.worker = null;
       };
       if (this.importState.loaded) {
         this.workerReady = this.callWorker("INDEX_BOOKMARKS", { tree: this.importState.tree ? [this.importState.tree] : [] });
@@ -468,56 +454,6 @@ export class BookmarksService {
       void this.workerReady.catch(() => {});
     }
     void this.renderBookmarkImports();
-    if (this.topBookmarkFoldersEnabled) {
-      await this.renderTopBookmarkFolderStrip(true);
-    }
-  }
-
-  public async renderTopBookmarkFolderStrip(enabled: boolean = this.topBookmarkFoldersEnabled): Promise<void> {
-    this.topBookmarkFoldersEnabled = !!enabled;
-    bookmarkFolderStripController.setEnabled(this.topBookmarkFoldersEnabled);
-
-    const strip = document.getElementById("bookmark-folder-strip");
-    const handle = document.getElementById("bookmark-handle");
-    const topbar = document.querySelector(".topbar");
-    if (handle) handle.hidden = this.topBookmarkFoldersEnabled;
-    if (strip) strip.hidden = !this.topBookmarkFoldersEnabled;
-    topbar?.classList.toggle("bookmark-folders-mode", this.topBookmarkFoldersEnabled);
-
-    if (!this.topBookmarkFoldersEnabled) {
-      bookmarkFolderStripController.setFolders([]);
-      return;
-    }
-
-    let tree: ChromeBookmarkNode[] = [];
-    if (typeof chrome !== "undefined" && chrome?.bookmarks?.getTree) {
-      tree = await new Promise((resolve) => chrome.bookmarks.getTree(resolve));
-    }
-    const bar = this.bookmarkBarRoot(tree?.[0] || null);
-    const ignored = await this.getIgnoredFolders();
-    const folderMap = this.getBookmarkFolderMap();
-
-    const folders = (bar?.children || []).filter((node) => {
-      if (node.url) return false;
-      if (this.isBookmarkIgnored(node, ignored, folderMap)) return false;
-      return true;
-    });
-
-    bookmarkFolderStripController.setFolders(
-      folders.map((f) => ({ id: String(f.id), title: f.title || "未命名", parentId: f.parentId }))
-    );
-
-    if (!this.topBookmarkEventsBound && typeof chrome !== "undefined" && chrome?.bookmarks) {
-      this.topBookmarkEventsBound = true;
-      const refresh = () => {
-        this.importState.loaded = false;
-        if (this.topBookmarkFoldersEnabled) this.renderTopBookmarkFolderStrip(true);
-      };
-      chrome.bookmarks.onCreated?.addListener(refresh);
-      chrome.bookmarks.onRemoved?.addListener(refresh);
-      chrome.bookmarks.onMoved?.addListener(refresh);
-      chrome.bookmarks.onChildrenReordered?.addListener(refresh);
-    }
   }
 
   public toggleFolderExpand(folderId: string): void {
@@ -842,34 +778,15 @@ export class BookmarksService {
   }
 
   public async analyzeBookmarkRemark(item: any): Promise<string> {
-    const url = `https://r.jina.ai/${item.url}`;
     try {
-      const r = await fetchWithTimeout(url, { headers: { Accept: "text/plain" } }, 15000);
-      const text = r.ok ? await r.text() : "";
-      return await this.callAiForBookmarkRemark(item, text.slice(0, 2500));
+      const text = await extractBookmarkPageSnippet(String(item?.url || ""), { maxChars: 2500, timeoutMs: 10000 });
+      return await this.callAiForBookmarkRemark(item, text);
     } catch {
       return await this.callAiForBookmarkRemark(item, "");
     }
   }
 
   private wireListeners(): void {
-    bookmarkFolderStripController.onAction((action, payload) => {
-      if (action === "open-folder" && payload?.id) {
-        this.openBookmarkFolderWindow(payload.id);
-      } else if (action === "context-menu" && payload?.folder) {
-        this.openBookmarkNoteMenu(
-          {
-            id: payload.folder.id,
-            parentId: payload.folder.parentId,
-            title: payload.folder.title || "未命名",
-            isFolder: true
-          },
-          payload.clientX,
-          payload.clientY
-        );
-      }
-    });
-
     bookmarkPanelController.onAction((action, payload) => {
       if (action === "toggle-pin") {
         this.setBookmarkPanelPinned(payload);

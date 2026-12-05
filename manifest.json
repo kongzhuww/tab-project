@@ -3,7 +3,7 @@
   "minimum_chrome_version": "120",
   "default_locale": "zh_CN",
   "name": "__MSG_extName__",
-  "version": "1.0.31",
+  "version": "1.0.32",
   "description": "__MSG_extDescription__",
   "chrome_url_overrides": {
     "newtab": "newtab-bootstrap.html"
@@ -63,7 +63,6 @@
     "https://open.bigmodel.cn/*",
     "https://dashscope.aliyuncs.com/*",
     "https://generativelanguage.googleapis.com/*",
-    "https://r.jina.ai/*",
     "https://dav.jianguoyun.com/*",
     "https://cn.bing.com/*",
     "https://image.baidu.com/*",

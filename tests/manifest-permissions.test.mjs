@@ -49,6 +49,7 @@ for (const [name, change, message] of [
   ['file host access', m => m.host_permissions.push('file:///*'), 'Only HTTP(S)'],
   ['retired Multica host', m => m.host_permissions.push('https://api.multica.ai/*'), 'Retired host'],
   ['retired WeRead host', m => m.host_permissions.push('https://*.weread.qq.com/*'), 'Retired host'],
+  ['retired Jina reader host', m => m.host_permissions.push('https://r.jina.ai/*'), 'Retired host'],
   ['broad wildcard host permission', m => m.host_permissions.push('https://*/*'), 'Broad wildcard host_permissions'],
   ['broad http wildcard host permission', m => m.host_permissions.push('http://*/*'), 'Broad wildcard host_permissions'],
   ['optional broad permission', m => { m.optional_permissions = ['history']; }, 'Unreviewed API permission'],

@@ -93,10 +93,34 @@ test('API error text does not expose response bodies or secrets', async () => {
   finally { globalThis.fetch = originalFetch; }
 });
 
-test('history limit never silently discards an existing conversation', async () => {
-  data.byokConversationsV1 = Array.from({length:50}, (_,i) => ({id:String(i),provider:'deepseek',model:'deepseek-flash',title:'x',updatedAt:i,messages:[]}));
-  await assert.rejects(api.saveConversation({id:'new',provider:'deepseek',model:'deepseek-flash',title:'new',updatedAt:1,messages:[]}), /50 条/);
-  assert.equal((await api.loadConversations()).length,50);
+test('history limit auto-archives oldest unprotected conversation without blocking or losing history', async () => {
+  data.byokConversationsV1 = [
+    { id: 'star-old', provider: 'deepseek', model: 'deepseek-flash', title: 'starred', updatedAt: 0, starred: true, pinned: true, messages: [] },
+    ...Array.from({ length: 50 }, (_, i) => ({
+      id: String(i),
+      provider: 'deepseek',
+      model: 'deepseek-flash',
+      title: `chat-${i}`,
+      updatedAt: i + 1,
+      messages: [{ role: 'user', content: `msg-${i}` }],
+    })),
+  ];
+  await api.saveConversation({ id: 'new', provider: 'deepseek', model: 'deepseek-flash', title: 'new', updatedAt: 999, messages: [] });
+  const loaded = await api.loadConversations();
+  assert.equal(loaded.length, 52);
+  const oldest = loaded.find(c => c.id === '0');
+  const starred = loaded.find(c => c.id === 'star-old');
+  const newest = loaded.find(c => c.id === 'new');
+  assert.equal(oldest.archived, true);
+  assert.equal(oldest.messages[0].content, 'msg-0');
+  assert.equal(Boolean(starred.archived), false);
+  assert.equal(Boolean(newest.archived), false);
+
+  await api.clearUnprotectedByokConversations('delete', 'active');
+  const afterClear = await api.loadConversations();
+  assert.equal(afterClear.some(c => c.id === 'star-old'), true);
+  assert.equal(afterClear.some(c => c.id === '0'), true);
+  assert.equal(afterClear.some(c => c.id === 'new'), false);
   delete data.byokConversationsV1;
 });
 

@@ -165,7 +165,9 @@ $ManifestFile = Join-Path $InstallDir "$HostName.json"
 $RegPaths = @(
   "HKCU:\\Software\\Google\\Chrome\\NativeMessagingHosts\\$HostName",
   "HKCU:\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\$HostName",
-  "HKCU:\\Software\\Chromium\\NativeMessagingHosts\\$HostName"
+  "HKCU:\\Software\\Chromium\\NativeMessagingHosts\\$HostName",
+  "HKCU:\\Software\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts\\$HostName",
+  "HKCU:\\Software\\Citro Labs\\ego lite\\NativeMessagingHosts\\$HostName"
 )
 
 if ($Uninstall) {
@@ -191,10 +193,12 @@ if ($NodeMajor -lt 20) {
 
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
 $HostCode = @'
 ${hostSource.trimEnd()}
 '@
-Set-Content -Path $HostScript -Value $HostCode -Encoding UTF8
+[System.IO.File]::WriteAllText($HostScript, $HostCode, $Utf8NoBom)
 
 $CmdContent = "@echo off\`r\`n\`"$NodeBin\`" \`"%~dp0tab-project-native-host.mjs\`" %*\`r\`n"
 Set-Content -Path $RunnerCmd -Value $CmdContent -Encoding ASCII
@@ -204,7 +208,7 @@ ${manifestTemplate}
 '@
 $EscapedRunner = $RunnerCmd.Replace('\\', '\\\\')
 $ManifestJson = $ManifestJson.Replace('__HOST_RUNNER_PATH__', $EscapedRunner)
-Set-Content -Path $ManifestFile -Value $ManifestJson -Encoding UTF8
+[System.IO.File]::WriteAllText($ManifestFile, $ManifestJson, $Utf8NoBom)
 
 foreach ($reg in $RegPaths) {
   $parent = Split-Path $reg -Parent

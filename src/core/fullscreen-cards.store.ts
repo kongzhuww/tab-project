@@ -44,7 +44,6 @@ export const fullscreenCardsController = {
     const win = window as any;
     if (id === "daily-bilibili") {
       win.LogicWeaverBiliFavorites?.loadOrganizer?.();
-      requestAnimationFrame(() => win.ensureDailyDataLoaded?.());
     }
     // Pricing, AI HOT and GitHub own first activation; the host selects their cards.
   },

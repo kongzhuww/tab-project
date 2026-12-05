@@ -78,7 +78,7 @@ watch(() => state.isOpen, (open) => {
       timeTrackerTimer = null;
     }
   }
-});
+}, { immediate: true });
 
 watch(() => state.loading, (loading) => {
   if (!loading && state.cues.length) {

@@ -348,7 +348,7 @@ export class MusicService {
       if (!current()) return false;
       if (playUrl) {
         if (useOffscreen) {
-          await sendAudioCommand("music", "play-url", {
+          const dispatched = await sendAudioCommand("music", "play-url", {
             song,
             url: playUrl,
             lyrics: this.lyrics,
@@ -358,6 +358,11 @@ export class MusicService {
             autoplay: options.autoplay !== false,
           });
           if (!current()) return false;
+          if (!dispatched) {
+            this.state.playing = false;
+            this.notify();
+            return false;
+          }
           this.state.playing = options.autoplay !== false;
           this.notify();
           return true;

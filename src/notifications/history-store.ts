@@ -168,12 +168,3 @@ export const notificationHistoryController = {
     }
   }
 };
-
-export function archiveToast(item: ArchivedNotification): void {
-  notificationHistoryController.start();
-  void notificationHistoryOperation('append', item)
-    .then(snapshot => apply(snapshot))
-    .catch(() => {
-      notificationHistoryState.error = '有一条通知未获持久保存确认。';
-    });
-}

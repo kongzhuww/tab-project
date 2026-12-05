@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } fr
 import { AppWindowFrame } from "../sdk/ui";
 import { useContextMenu } from "../sdk/interactions";
 import { notifications } from "../sdk/notifications";
-import LauncherFavicon from "../launchers/LauncherFavicon.vue";
+import LauncherFavicon from "../launcher/LauncherFavicon.vue";
 import DawnItemDialog, { type DawnItemSavePayload } from "./DawnItemDialog.vue";
 import {
   moveBoardNode,

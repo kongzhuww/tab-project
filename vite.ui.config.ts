@@ -36,9 +36,7 @@ export default defineConfig({
       entry: {
         "vue-ui": resolve(projectRoot, "src/intro/main.ts"),
         "search-ui": resolve(projectRoot, "src/search/main.ts"),
-        "sticker-ui": resolve(projectRoot, "src/stickers/main.ts"),
         "sidepanel-ui": resolve(projectRoot, "src/sidepanel/index.ts"),
-        "sync-bridge-ui": resolve(projectRoot, "src/sync/main.ts"),
         "bootstrap-ui": resolve(projectRoot, "src/bootstrap/main.ts"),
         "todoist-embedded-ui": resolve(projectRoot, "src/todoist/embedded-main.ts")
       },

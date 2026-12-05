@@ -51,7 +51,13 @@ let animationStartedAt = performance.now();
 let animationDuration = 0;
 let finishHandler: ((forced: boolean) => void) | null = null;
 let sequenceStarted = false;
-let bootReady = false;
+let sequenceTimers: ReturnType<typeof setTimeout>[] = [];
+let playGeneration = 0;
+
+function clearSequenceTimers(): void {
+  for (const timer of sequenceTimers) clearTimeout(timer);
+  sequenceTimers = [];
+}
 
 function paint(now: number): void {
   const elapsed = now - animationStartedAt;
@@ -76,6 +82,7 @@ function update(percent: number, status?: string): void {
 
 function finish(status = "Ready", forced = false): void {
   if (state.finished) return;
+  clearSequenceTimers();
   state.finished = true;
   state.forced = forced;
   state.status = status;
@@ -91,7 +98,6 @@ function skip(status = "KEYBOARD SKIP"): void {
 }
 
 function notifyBootReady(): void {
-  bootReady = true;
   if (!state.enabled) {
     finish("BOOT COMPLETE", true);
   }
@@ -108,23 +114,24 @@ function notifyBootReady(): void {
 export function startIntroSequence(): void {
   if (!state.enabled || state.finished || sequenceStarted) return;
   sequenceStarted = true;
+  clearSequenceTimers();
 
   update(38, "INITIALIZING CORE SHELL...");
 
-  setTimeout(() => {
-    if (state.finished) return;
-    update(76, "SYNTHESIZING RUNTIME...");
-  }, 400);
-
-  setTimeout(() => {
-    if (state.finished) return;
-    update(100, state.style === "rhinelab" ? "ID CONFIRMED : JOYCE MOORE" : "TERRA LINK READY / 终端就绪");
-  }, 900);
-
-  setTimeout(() => {
-    if (state.finished) return;
-    finish("BOOT COMPLETE / 首页就绪", false);
-  }, 1650);
+  sequenceTimers.push(
+    setTimeout(() => {
+      if (state.finished) return;
+      update(76, "SYNTHESIZING RUNTIME...");
+    }, 400),
+    setTimeout(() => {
+      if (state.finished) return;
+      update(100, state.style === "rhinelab" ? "ID CONFIRMED : JOYCE MOORE" : "TERRA LINK READY / 终端就绪");
+    }, 900),
+    setTimeout(() => {
+      if (state.finished) return;
+      finish("BOOT COMPLETE / 首页就绪", false);
+    }, 1650)
+  );
 }
 
 // Read the canonical preference before mounting either the intro or the SPA.
@@ -158,6 +165,8 @@ export const introController: IntroController = Object.freeze({
   skip,
   notifyBootReady,
   async playIntro(options?: { style?: "endfield" | "rhinelab"; force?: boolean }) {
+    const gen = ++playGeneration;
+    clearSequenceTimers();
     if (options?.style) (state as any).style = options.style;
     if (typeof document !== "undefined") {
       document.documentElement.dataset.startupStyle = state.style;
@@ -181,6 +190,10 @@ export const introController: IntroController = Object.freeze({
         document.body.appendChild(mountEl);
 
         const { default: IntroComp } = await import("./IntroAnimation.vue");
+        if (gen !== playGeneration) {
+          mountEl.remove();
+          return;
+        }
         const app = createApp(IntroComp);
         const onComplete = () => {
           window.removeEventListener("logicweaver:intro-complete", onComplete);
@@ -193,6 +206,7 @@ export const introController: IntroController = Object.freeze({
       }
     }
 
+    if (gen !== playGeneration) return;
     startIntroSequence();
   },
   get enabled() { return state.enabled; },

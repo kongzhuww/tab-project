@@ -1,4 +1,11 @@
 // BYOK credentials and conversations are device-local and intentionally absent from sync whitelists.
+import {
+  applyConversationAnnotations,
+  clearUnprotectedConversations,
+  upsertConversationWithLifecycle,
+  type ConversationAnnotations,
+} from '../ai-workspace/conversation-lifecycle';
+
 declare const chrome: any;
 export const BYOK_PROVIDERS = [{ id: 'deepseek', name: 'DeepSeek', defaultModel: 'deepseek-flash' }] as const;
 export type ProviderId = typeof BYOK_PROVIDERS[number]['id'];
@@ -177,8 +184,15 @@ export function findOpenAiCompatPreset(id?: string | null): OpenAiCompatPreset {
 }
 
 export type ReasoningEffort = 'none' | 'low' | 'high' | 'max';
-export interface ChatMessage { role: 'user' | 'assistant'; content: string; reasoning?: string; incomplete?: boolean; createdAt?: number; durationMs?: number }
-export interface LocalConversation { id: string; provider: ProviderId; model: string; title: string; updatedAt: number; messages: ChatMessage[]; reasoningEffort?: ReasoningEffort }
+export interface ChatMessageUsage {
+  input?: number;
+  output?: number;
+  cacheRead?: number;
+  reasoning?: number;
+  totalTokens?: number;
+}
+export interface ChatMessage { role: 'user' | 'assistant'; content: string; reasoning?: string; incomplete?: boolean; createdAt?: number; durationMs?: number; usage?: ChatMessageUsage | null }
+export interface LocalConversation extends ConversationAnnotations { id: string; provider: ProviderId; model: string; title: string; updatedAt: number; messages: ChatMessage[]; reasoningEffort?: ReasoningEffort }
 export function supportsReasoningEffort(model: string): boolean {
   return model === 'deepseek-flash' || model === 'deepseek-v4-pro' || model === 'deepseek-reasoner';
 }
@@ -528,9 +542,22 @@ async function historyLock<T>(action: () => Promise<T>): Promise<T> {
 export async function saveConversation(conversation: LocalConversation): Promise<void> {
   await historyLock(async () => {
     const list = await loadConversations();
-    const snapshot: LocalConversation = JSON.parse(JSON.stringify(conversation));
-    if (list.length >= 50 && !list.some(c => c.id === snapshot.id)) throw new Error('本机会话已达 50 条，请先删除不需要的会话。');
-    await area().set({ [HISTORY]: [snapshot, ...list.filter(c => c.id !== snapshot.id)] });
+    await area().set({ [HISTORY]: upsertConversationWithLifecycle(list, conversation) });
+  });
+}
+export async function updateConversationAnnotations(id: string, patch: Partial<ConversationAnnotations>): Promise<void> {
+  await historyLock(async () => {
+    const list = await loadConversations();
+    await area().set({ [HISTORY]: applyConversationAnnotations(list, id, patch) });
+  });
+}
+export async function clearUnprotectedByokConversations(
+  mode: 'archive' | 'delete' = 'delete',
+  scope: 'active' | 'archived' | 'all' = 'active'
+): Promise<void> {
+  await historyLock(async () => {
+    const list = await loadConversations();
+    await area().set({ [HISTORY]: clearUnprotectedConversations(list, mode, scope) });
   });
 }
 export async function deleteConversation(id: string): Promise<void> {
@@ -749,6 +776,7 @@ export async function streamDeepSeek(
     signal,
     onText,
     effort,
-    onReasoning
+    onReasoning,
+    onUsage
   );
 }

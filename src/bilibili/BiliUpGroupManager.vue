@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { onImeEnter } from "../core/ime-keyboard";
 import { biliUpGroupManagerController as controller, biliUpGroupManagerState as state, type BiliUpGroupView } from "./up-group-manager-store";
 
@@ -44,14 +44,24 @@ function startDialogDrag(event: PointerEvent) {
     dialog.style.top = `${newTop}px`;
   };
 
+  let activeDragCleanup: (() => void) | null = null;
   const onUp = () => {
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
+    activeDragCleanup = null;
   };
+  activeDragCleanup = onUp;
+  cleanupPendingDrag = () => activeDragCleanup?.();
 
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp);
 }
+
+let cleanupPendingDrag: (() => void) | null = null;
+onBeforeUnmount(() => {
+  cleanupPendingDrag?.();
+  cleanupPendingDrag = null;
+});
 
 const activeGroup = computed(() => state.groups.find((group) => group.id === state.activeGroupId) || null);
 const filteredFollowings = computed(() => {
@@ -174,7 +184,7 @@ function dropRoot(event: DragEvent): void {
 // "移动到分组" 模式：点击左侧分组即自动将 UP 主归入该分组（类似 B站收藏夹移动到）
 function assignUpToGroup(mid: string, groupId: string): void {
   if (!groupId || state.busyMid) return;
-  void controller.dispatch("toggle-member", { groupId, mid });
+  void controller.dispatch("move-member", { groupId, mid });
 }
 
 function toggleMember(mid: string): void {
@@ -200,9 +210,7 @@ function batchAddToGroup(): void {
     return up && !up.groupIds.includes(state.activeGroupId);
   });
   if (!notInGroup.length) return;
-  for (const mid of notInGroup) {
-    void controller.dispatch("toggle-member", { groupId: state.activeGroupId, mid });
-  }
+  void controller.dispatch("batch-members", { groupId: state.activeGroupId, mids: notInGroup, mode: "add" });
   batchSelected.value.clear();
 }
 function batchRemoveFromGroup(): void {
@@ -214,9 +222,7 @@ function batchRemoveFromGroup(): void {
     return up && up.groupIds.includes(state.activeGroupId);
   });
   if (!inGroup.length) return;
-  for (const mid of inGroup) {
-    void controller.dispatch("toggle-member", { groupId: state.activeGroupId, mid });
-  }
+  void controller.dispatch("batch-members", { groupId: state.activeGroupId, mids: inGroup, mode: "remove" });
   batchSelected.value.clear();
 }
 function selectAllVisible(): void {

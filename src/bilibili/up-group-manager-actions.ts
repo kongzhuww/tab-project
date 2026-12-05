@@ -205,6 +205,50 @@ export async function openBiliUpGroupManager(
       controller.update({ busyMid: "" });
       return;
     }
+    if (action === "move-member") {
+      const groups = adapter.getGroups();
+      const targetGroup = groups.find((item) => String(item.id) === String(payload?.groupId));
+      const mid = String(payload?.mid || "");
+      if (!targetGroup || !mid) return;
+      controller.update({ busyMid: mid });
+      for (const item of groups) {
+        item.upMids = (item.upMids || []).filter((m: any) => String(m) !== mid);
+      }
+      if (!targetGroup.upMids.some((m: any) => String(m) === mid)) {
+        targetGroup.upMids.push(mid);
+      }
+      await saveAndPublish();
+      controller.update({ busyMid: "" });
+      return;
+    }
+    if (action === "batch-members") {
+      const groups = adapter.getGroups();
+      const targetGroup = groups.find((item) => String(item.id) === String(payload?.groupId));
+      const mids = Array.isArray(payload?.mids) ? payload.mids.map(String).filter(Boolean) : [];
+      const mode = payload?.mode === "remove" ? "remove" : "add";
+      if (!targetGroup || !mids.length) return;
+      const midSet = new Set(mids);
+      controller.update({ busyMid: mids[0] });
+      if (mode === "remove") {
+        targetGroup.upMids = (targetGroup.upMids || []).filter((m: any) => !midSet.has(String(m)));
+      } else {
+        for (const item of groups) {
+          if (String(item.id) !== String(targetGroup.id)) {
+            item.upMids = (item.upMids || []).filter((m: any) => !midSet.has(String(m)));
+          }
+        }
+        const existing = new Set((targetGroup.upMids || []).map(String));
+        for (const mid of mids) {
+          if (!existing.has(mid)) {
+            targetGroup.upMids.push(mid);
+            existing.add(mid);
+          }
+        }
+      }
+      await saveAndPublish();
+      controller.update({ busyMid: "" });
+      return;
+    }
     if (action === "preview-up") {
       const followings = adapter.getFollowings();
       const up = followings.find((item) => String(item.mid) === String(payload?.mid));

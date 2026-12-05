@@ -9,12 +9,8 @@ export type BackgroundRuntimeRequest =
   | { type: "routeNewTab" }
   | { type: "cleanupNativeTabs" }
   | { type: "cleanupBrowserDefaultTabs" }
-  | { type: "fetchImageForClipboard"; url: string }
   | { type: "saveToFavorites"; url?: string; dataUrl?: string }
   | { type: "bookmarkCurrentPage"; tab: Record<string, unknown>; targetPage?: string }
-  | { type: "searchWebImages"; query: string; limit?: number }
-  | { type: "fetchSiteImages"; url: string }
-  | { type: "downloadBiliVideo"; url?: string; bvid?: string; aid?: number; cid?: number; title?: string }
   | { type: "native-bridge:send"; hostName: string; payload: Record<string, unknown> }
   | { type: "audio-bg:get-state" }
   | { type: "audio-bg:command"; target: string; action: string; [key: string]: unknown }
@@ -27,12 +23,8 @@ export interface BackgroundRuntimeResponseMap {
   routeNewTab: { ok?: boolean; action?: string } | undefined;
   cleanupNativeTabs: { ok?: boolean } | undefined;
   cleanupBrowserDefaultTabs: { ok?: boolean } | undefined;
-  fetchImageForClipboard: { ok?: boolean; dataUrl?: string; error?: string } | undefined;
   saveToFavorites: { ok?: boolean; error?: string } | undefined;
   bookmarkCurrentPage: { ok?: boolean; existed?: boolean; error?: string } | undefined;
-  searchWebImages: { ok?: boolean; results?: unknown[]; error?: string } | undefined;
-  fetchSiteImages: { ok?: boolean; images?: unknown[]; error?: string } | undefined;
-  downloadBiliVideo: { ok?: boolean; error?: string } | undefined;
   "native-bridge:send": { ok?: boolean; response?: unknown; error?: string } | undefined;
   "audio-bg:get-state": { ok?: boolean; available?: boolean; state?: unknown; error?: string } | undefined;
   "audio-bg:command": { ok?: boolean; state?: unknown; error?: string } | undefined;
@@ -128,12 +120,17 @@ export type RuntimeMessageHandler<TMessage = any> = (
  * - 若 handler 返回 `true`，保留原有手动异步 `sendResponse` 控制权。
  */
 export function createRuntimeMessageRouter(
-  handlers: Record<string, RuntimeMessageHandler | undefined>
+  handlers: Record<string, RuntimeMessageHandler | undefined>,
+  options?: { validateSender?: (sender: any) => boolean }
 ): (message: any, sender: any, sendResponse: (res: any) => void) => boolean {
   return (message: any, sender: any, sendResponse: (res: any) => void): boolean => {
     const type = typeof message?.type === "string" ? message.type : "";
     const handler = type ? handlers[type] : undefined;
     if (!handler) return false;
+    if (options?.validateSender && !options.validateSender(sender)) {
+      sendResponse({ ok: false, error: "无权调用后台接口" });
+      return false;
+    }
     try {
       const outcome = handler(message, sender, sendResponse);
       if (outcome && typeof (outcome as Promise<unknown>).then === "function") {

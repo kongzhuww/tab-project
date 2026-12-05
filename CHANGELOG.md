@@ -2,6 +2,13 @@
 
 仓库原名 `my-newtab`，部分历史版本使用 LogicWeaver 名称。以下明确区分已发布内容和本地开发中的改动。
 
+## v1.0.32
+
+- **AI 对话归档与 Token HUD 完善**：`LocalConversation` 新增 `pinned?: boolean` 星标置顶，免除自动清理且不占用 50 条非星标会话配额，支持按页面 URL 与视频标识检索；为 `AiWorkspaceDialog` 的 BYOK 对话补齐 `onUsage` 上报接入 `TokenHudPopover`（上下文上限兜底对齐 `200_000`）。
+- **本地网页提取与 B 站/网易云接口加固**：移除书签 AI 备注对第三方 `r.jina.ai` 的依赖，改用纯本地 DOM 正文提取（`src/utils/local-page-extract.ts`）；为 B 站收藏与稍后再看补齐番剧 `type 24` 识别、`deleteVideo` 写后读取冷却及字幕 cues 与视频时长的合理性校验（`src/bilibili/bili-api-guards.ts`）；清理 `netease.service.ts` / `workspace-data.ts` 未接入端点调用及遗留 `NETEASE_ENDPOINT_KEY`。
+- **安全边界与跨端兼容性收口**：在 `background/index.ts` 与 `web-side-drawer.ts` 统一补齐 `sender.id` 及扩展源 `sender.url` 校验，收紧 `native-bridge:send` 目标宿主限制为 `NATIVE_HOST_NAME`；修复 Windows Native Host 安装脚本在 PowerShell 5.1 下的 UTF-8 BOM 写入问题并补充 Brave / ego-lite 注册表写入路径；WebDAV 默认同步目录调整为 `tab-project/`（保留 `LogicWeaver` 旧路径读取兼容）。
+- **主题对比度、交互与性能审计清理**：绑定 `WeatherWidget.vue` 点击打开 7 天预报，修复白天/夜晚/暖纸（`lonetrail`）主题下预报浮层、壁纸工作区与日程/文件夹弹窗对比度；精简退役 HTML 入口（`sync-bridge.html`、`stickers.html`、`sticker-sidepanel.html`）、孤立组件与冗余 CSS，合并 `src/launchers/*` 至 `src/launcher/`，清理过期全局引用并修复 `ui-commands.ts` 命令链接；防抖 `tab-manager.ts` 标签页监听，收敛模态轮询与数字员工后台巡检锁阻塞，补充 `AppOverlays` 保留挂载、图标缓存上限、IndexedDB 连接复用及工坊并发池限流。
+
 ## v1.0.31
 
 - **Dawn 风格书签分类启动台**：在主页书签看板 `?` 按钮左侧新增四宫格入口按钮，点击打开基于 `AppWindowFrame` 的无遮罩「Dawn Launcher」窗口（[BookmarkLauncherDialog.vue](src/bookmarks/BookmarkLauncherDialog.vue)）与「添加/编辑项目」弹窗（[DawnItemDialog.vue](src/bookmarks/DawnItemDialog.vue)）；支持左侧一级分类栏、右侧子分类纵向分段无边框图标网格、新建/重命名/删除分类、拖拽跨分类移动、输入域名自动补全 `https://`、从已打开标签页选填或抓取网页标题、以及本地/网络自定义图标管理，数据直连浏览器原生书签树。

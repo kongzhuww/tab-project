@@ -224,14 +224,17 @@ const inspectorController = {
             if (freshAtts.length > 0 && todoistInspectorState.description) {
               let updatedDesc = todoistInspectorState.description;
               let hasReplaced = false;
-              for (const att of freshAtts) {
-                // 匹配带签名的同名附件或者 cloudfront 链接
-                const reg = new RegExp(`(!\\[.*?\\]\\()https?://[^\\s\\)]*cloudfront\\.net[^\\s\\)]*(\\))`, "g");
-                if (reg.test(updatedDesc)) {
-                  updatedDesc = updatedDesc.replace(reg, `$1${att.url}$2`);
+              let attIdx = 0;
+              updatedDesc = updatedDesc.replace(
+                /(!\[([^\]]*)\]\()https?:\/\/[^\s)]*cloudfront\.net[^\s)]*(\))/g,
+                (full, prefix: string, alt: string, suffix: string) => {
+                  const byName = alt ? freshAtts.find(a => a.name === alt) : undefined;
+                  const att = byName || freshAtts[attIdx++];
+                  if (!att) return full;
                   hasReplaced = true;
+                  return `${prefix}${att.url}${suffix}`;
                 }
-              }
+              );
               if (hasReplaced && !todoistTitleDrafts.has(taskId)) {
                 todoistInspectorState.description = updatedDesc;
                 for (const col of todoistTaskListState.columns) {

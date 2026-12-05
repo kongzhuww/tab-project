@@ -46,13 +46,13 @@ test('runtime-protocol supports callback and promise transports, consumes lastEr
 
   const router = createRuntimeMessageRouter({
     routeNewTab: () => Promise.resolve({ ok: true, action: 'open-home' }),
-    fetchImageForClipboard: () => false,
+    saveToFavorites: () => false,
     boom: () => Promise.reject(new Error('handler failed')),
   });
 
   const replies = [];
   assert.equal(router({ type: 'unknown' }, {}, r => replies.push(r)), false);
-  assert.equal(router({ type: 'fetchImageForClipboard', url: '' }, {}, r => replies.push(r)), false);
+  assert.equal(router({ type: 'saveToFavorites', url: '' }, {}, r => replies.push(r)), false);
 
   await new Promise(resolve => {
     const keepAlive = router({ type: 'routeNewTab' }, {}, r => {

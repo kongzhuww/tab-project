@@ -175,14 +175,17 @@ export class AiHotService {
             const d = new Date(it.publishedAt);
             if (Number.isFinite(d.getTime())) published = `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
           }
+          const itemUrl = it.links?.aihot || it.links?.original || it.url || it.link || "#";
+          const itemTitle = it.title || it.headline || "无标题";
+          const stableFallbackId = `aihot-${encodeURIComponent(String(itemUrl !== "#" ? itemUrl : itemTitle)).slice(0, 64)}`;
           return {
-            id: String(it.id || it.externalId || crypto.randomUUID()),
-            title: it.title || it.headline || "无标题",
+            id: String(it.id || it.externalId || stableFallbackId),
+            title: itemTitle,
             originalTitle: it.originalTitle || undefined,
             summary: it.summary || it.description || "",
             sourceName: it.source?.name || it.sourceName || it.site || "AI 资讯",
             published, category: it.category || "综合",
-            url: it.links?.aihot || it.links?.original || it.url || it.link || "#", raw: it
+            url: itemUrl, raw: it
           };
         });
       },
@@ -319,9 +322,17 @@ export class AiHotService {
       return this.pendingArticleRequests.get(itemId)!;
     }
 
+    const escapeSummary = (raw?: string) =>
+      String(raw || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+
     // 若属于离线静态兜底数据或没有有效远程 ID
     if (!itemId || itemId.startsWith("fb-")) {
-      const summaryText = item.summary ? `<p style="line-height:1.75;font-size:14.5px;color:var(--text);margin-bottom:14px;">${item.summary}</p>` : "";
+      const summaryText = item.summary ? `<p style="line-height:1.75;font-size:14.5px;color:var(--text);margin-bottom:14px;">${escapeSummary(item.summary)}</p>` : "";
       const content = `<div class="aihot-article-fallback">
         ${summaryText}
         <p class="muted small" style="margin-top:12px;padding:12px 14px;background:rgba(56,189,248,0.06);border-left:3px solid #38bdf8;border-radius:6px;line-height:1.6;">
@@ -333,14 +344,13 @@ export class AiHotService {
     }
 
     const task = (async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 6000);
       try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 6000);
         const res = await fetch(`https://aihot.news/items/${itemId}`, {
           headers: { Accept: "text/html,application/xhtml+xml" },
           signal: controller.signal
         });
-        clearTimeout(timeout);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const html = await res.text();
         const parsed = this.extractArticleHtml(html, itemId);
@@ -351,18 +361,18 @@ export class AiHotService {
         }
       } catch (err: any) {
         console.warn("[AiHotService] fetch article error or timeout:", err?.message);
+      } finally {
+        clearTimeout(timeout);
       }
 
-      // 友好降级兜底：结合摘要与原文跳转指引
-      const fallbackSummary = item.summary ? `<p style="line-height:1.75;font-size:14.5px;color:var(--text);margin-bottom:14px;">${item.summary}</p>` : "";
-      const fallbackContent = `<div class="aihot-article-fallback">
+      // 友好降级兜底：结合摘要与原文跳转指引（不永久缓存瞬态失败结果）
+      const fallbackSummary = item.summary ? `<p style="line-height:1.75;font-size:14.5px;color:var(--text);margin-bottom:14px;">${escapeSummary(item.summary)}</p>` : "";
+      return `<div class="aihot-article-fallback">
         ${fallbackSummary}
         <p class="muted small" style="margin-top:12px;padding:12px 14px;background:rgba(56,189,248,0.06);border-left:3px solid #38bdf8;border-radius:6px;line-height:1.6;">
           💡 正文提示：该来源站点未提供公开内联排版或响应超时。核心主旨与要点已由 AI 在上方提炼，点击右上角「原文 ↗」可前往原网站浏览完整细节。
         </p>
       </div>`;
-      this.aihotArticleCache.set(itemId, fallbackContent);
-      return fallbackContent;
     })();
 
     this.pendingArticleRequests.set(itemId, task);

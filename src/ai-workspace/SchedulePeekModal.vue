@@ -141,17 +141,25 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
+function onVisibilityChange() {
+  if (!document.hidden && props.mode === 'live') {
+    void loadInitialLive();
+  }
+}
+
 onMounted(() => {
   document.addEventListener('keydown', onKeydown);
+  document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('resize', updateCursorPosition);
   if (props.mode === 'live') {
     void loadInitialLive();
     if (typeof chrome !== 'undefined' && chrome.storage?.onChanged?.addListener) {
       chrome.storage.onChanged.addListener(onStorageChanged);
+    } else {
+      livePollTimer = setInterval(() => {
+        if (!document.hidden) void loadInitialLive();
+      }, 1500);
     }
-    livePollTimer = setInterval(() => {
-      void loadInitialLive();
-    }, 350);
   } else {
     replayIndex.value = 0;
     playing.value = true;
@@ -167,6 +175,7 @@ onBeforeUnmount(() => {
     livePollTimer = null;
   }
   document.removeEventListener('keydown', onKeydown);
+  document.removeEventListener('visibilitychange', onVisibilityChange);
   window.removeEventListener('resize', updateCursorPosition);
   if (typeof chrome !== 'undefined' && chrome.storage?.onChanged?.removeListener) {
     chrome.storage.onChanged.removeListener(onStorageChanged);

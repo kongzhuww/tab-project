@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onBeforeUnmount } from "vue";
 import { navWheelState, navWheelController, type NavWheelSector } from "./store";
 import { navWheelRuntime } from "./runtime";
 
@@ -95,6 +95,13 @@ function onHubPointerUp(e: PointerEvent) {
   window.removeEventListener("pointerup", onHubPointerUp);
   window.removeEventListener("pointercancel", onHubPointerUp);
 }
+
+onBeforeUnmount(() => {
+  isDraggingHub = false;
+  window.removeEventListener("pointermove", onHubPointerMove);
+  window.removeEventListener("pointerup", onHubPointerUp);
+  window.removeEventListener("pointercancel", onHubPointerUp);
+});
 
 function handleHubClick(e: MouseEvent) {
   e.stopPropagation();

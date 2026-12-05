@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from "vue";
 import BookmarkBoard from "./BookmarkBoard.vue";
-import LauncherAiHotCard from "../launchers/LauncherAiHotCard.vue";
-import LauncherBookGuideDialog from "../launchers/LauncherBookGuideDialog.vue";
+import LauncherAiHotCard from "../launcher/LauncherAiHotCard.vue";
+import LauncherBookGuideDialog from "../launcher/LauncherBookGuideDialog.vue";
 import { homePrefsState, normalizeHomeBottomOrder, type HomeBottomModuleId } from "../launcher/home-prefs-state";
 import { pluginMarketController } from "../modules/market-store";
 import { clockState } from "../clock/store";

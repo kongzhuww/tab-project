@@ -167,29 +167,29 @@ import { webSiteTaskController } from "../launcher/web-task-store";
 
 const state = bookmarkMenuController.state;
 
+const onPointerDown = (event: PointerEvent) => {
+  if (!state.isOpen) return;
+  const target = event.target as HTMLElement | null;
+  const menuEl = document.getElementById("bookmark-note-menu");
+  if (menuEl && !menuEl.contains(target)) {
+    bookmarkMenuController.closeMenu();
+  }
+};
+
+const onKeyDown = (event: KeyboardEvent) => {
+  if (event.key === "Escape" && state.isOpen) {
+    bookmarkMenuController.closeMenu();
+  }
+};
+
 onMounted(() => {
-  const onPointerDown = (event: PointerEvent) => {
-    if (!state.isOpen) return;
-    const target = event.target as HTMLElement | null;
-    const menuEl = document.getElementById("bookmark-note-menu");
-    if (menuEl && !menuEl.contains(target)) {
-      bookmarkMenuController.closeMenu();
-    }
-  };
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && state.isOpen) {
-      bookmarkMenuController.closeMenu();
-    }
-  };
-
   document.addEventListener("pointerdown", onPointerDown, true);
   document.addEventListener("keydown", onKeyDown);
+});
 
-  onUnmounted(() => {
-    document.removeEventListener("pointerdown", onPointerDown, true);
-    document.removeEventListener("keydown", onKeyDown);
-  });
+onUnmounted(() => {
+  document.removeEventListener("pointerdown", onPointerDown, true);
+  document.removeEventListener("keydown", onKeyDown);
 });
 
 function handleOpen() {

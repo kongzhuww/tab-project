@@ -255,19 +255,21 @@ async function loadSectionsForProject(projId: string) {
 
 async function onProjectChange(id: string | number) {
   selectedProjectId.value = String(id);
-  localStorage.setItem("web_task_last_project_id", selectedProjectId.value);
+  try { localStorage.setItem("web_task_last_project_id", selectedProjectId.value); } catch {}
   selectedSectionId.value = "";
-  localStorage.removeItem("web_task_last_section_id");
+  try { localStorage.removeItem("web_task_last_section_id"); } catch {}
   await loadSectionsForProject(selectedProjectId.value);
 }
 
 function onSectionChange(id: string | number) {
   selectedSectionId.value = String(id);
-  if (selectedSectionId.value) {
-    localStorage.setItem("web_task_last_section_id", selectedSectionId.value);
-  } else {
-    localStorage.removeItem("web_task_last_section_id");
-  }
+  try {
+    if (selectedSectionId.value) {
+      localStorage.setItem("web_task_last_section_id", selectedSectionId.value);
+    } else {
+      localStorage.removeItem("web_task_last_section_id");
+    }
+  } catch {}
 }
 
 function handleIconError(event: Event) {
@@ -330,12 +332,12 @@ function handleKeydown(e: KeyboardEvent) {
       dateOpen.value = false;
       return;
     }
-    controller.close();
+    if (!isSubmitting.value) controller.close();
   }
 }
 
 function handleGlobalPointerDown(e: PointerEvent) {
-  if (!state.isOpen || !windowRef.value || dateOpen.value) return;
+  if (!state.isOpen || !windowRef.value || dateOpen.value || isSubmitting.value) return;
   if (!windowRef.value.contains(e.target as Node)) {
     const targetEl = e.target as HTMLElement | null;
     if (targetEl?.closest(".folder-menu, .bookmark-note-menu, .todoist-date-picker-popover")) return;

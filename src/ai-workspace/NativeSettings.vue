@@ -35,6 +35,8 @@ const busy = ref(false);
 const note = ref('');
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let polling = false;
+let pollAttempts = 0;
+const MAX_POLL_ATTEMPTS = 30;
 
 const ACP_PRESETS = [
   { name: 'Claude Code (ACP)', command: 'claude-agent-acp' },
@@ -47,12 +49,19 @@ function stopPolling() {
     clearInterval(pollTimer);
     pollTimer = null;
   }
+  pollAttempts = 0;
 }
 
 function startPolling() {
   stopPolling();
   pollTimer = setInterval(async () => {
-    if (polling || pingResult.value || !permissionGranted.value) return;
+    if (document.hidden || polling || pingResult.value || !permissionGranted.value) return;
+    if (pollAttempts >= MAX_POLL_ATTEMPTS) {
+      stopPolling();
+      note.value = '自动等待超时；完成安装后请点击“重新检测”即可。';
+      return;
+    }
+    pollAttempts++;
     polling = true;
     try {
       const res = await pingNativeHost();

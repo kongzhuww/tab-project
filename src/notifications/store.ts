@@ -55,13 +55,6 @@ export interface NotificationItem {
 
 const items = reactive<NotificationItem[]>([]);
 const recentFingerprints = new Map<string, number>();
-function shouldArchive(options: NotificationOptions, text: string): boolean {
-  if (options.history !== undefined) return options.history;
-  if (options.level === "warning" || options.level === "error" || /失败|错误|异常|未确认|未获确认|未保存|无法|不可用|拒绝|超时|警告|到期|时间已到/.test(text)) return true;
-  if (/复制成功|已复制|保存成功|已保存|设置成功|已更新设置|配置已更新|已设为|已取消|已切换/.test(text)) return false;
-  if (/^(正在|开始读取|加载中|同步中)/.test(text)) return false;
-  return options.appType === "bili" || /提醒|任务已创建|任务完成|已完成任务|任务结果|下载完成|新消息|新私信|新回复|新提及|有可用更新/.test(text);
-}
 
 const APP_DEFAULTS: Record<string, { name: string; icon: string; action: string }> = {
   bili: { name: "哔哩哔哩", icon: "assets/bilibili.svg", action: "查看消息" },

@@ -1,4 +1,4 @@
-import type { GuideSpread } from "../launchers/book-guide-types";
+import type { GuideSpread } from "../launcher/book-guide-types";
 export const githubGuideSpreads: GuideSpread[] = [
   {
     chapterTitle: "基础篇 · 收藏与本地分类",

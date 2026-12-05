@@ -18,12 +18,29 @@ import { bookmarkMenuController } from "../bookmarks/menu-store";
 import { githubRepoDetailState } from "../github/repo-detail-store";
 import { webSitePreviewState } from "../launcher/web-preview-store";
 import { sideDrawerState, bindSideDrawerMessages } from "../sidepanel/drawer-store";
-import BiliUpPreview from "../bilibili/BiliUpPreview.vue";
+import { settingsController } from "../settings/store";
+import { navWheelState } from "../nav-wheel/store";
+import { subtitleModalState } from "../bilibili/subtitle-modal-store";
+import { biliVideoTaskState } from "../bilibili/video-task-store";
+import { githubTaskModalState } from "../github/github-task-modal-store";
+import { webSiteTaskState } from "../launcher/web-task-store";
+import { imageViewerState } from "../viewers/image-viewer-store";
+import { biliUpPreviewState } from "../bilibili/up-preview-store";
+import { appDialogState } from "../core/app-dialog.store";
 
 const mountMarket = useRetainedMount(() => pluginMarketController.state.isOpen);
 const mountTabManager = useRetainedMount(() => tabManagerState.isOpen);
 const mountClockSettings = useRetainedMount(() => !homePrefsState.experimentalHome && clockSettingsController.state.isOpen);
 const mountAihotViewer = useRetainedMount(() => aihotViewerState.open);
+const mountSettings = useRetainedMount(() => settingsController.state.isOpen);
+const mountNavWheel = useRetainedMount(() => navWheelState.isOpen || navWheelState.isExpanded);
+const mountBiliSubtitle = useRetainedMount(() => subtitleModalState.isOpen);
+const mountBiliVideoTask = useRetainedMount(() => biliVideoTaskState.isOpen);
+const mountGithubTask = useRetainedMount(() => githubTaskModalState.isOpen);
+const mountWebSiteTask = useRetainedMount(() => webSiteTaskState.isOpen);
+const mountImageViewer = useRetainedMount(() => imageViewerState.isOpen);
+const mountBiliUpPreview = useRetainedMount(() => biliUpPreviewState.open);
+const mountAppDialog = useRetainedMount(() => appDialogState.isOpen);
 
 const mountBiliTheater = useRetainedMount(() => biliTheaterController.state.isOpen);
 const mountBiliMiniPlayer = useRetainedMount(() => biliMiniPlayerState.isOpen);
@@ -58,6 +75,7 @@ const WebSiteTaskModal = defineAsyncComponent(() => import("../launcher/WebSiteT
 const WebSitePreviewModal = defineAsyncComponent(() => import("../launcher/WebSitePreviewModal.vue"));
 const FloatingImageViewer = defineAsyncComponent(() => import("../viewers/FloatingImageViewer.vue"));
 const CommandPalette = defineResilientAsyncComponent(() => import("../commands/CommandPalette.vue"));
+const BiliUpPreview = defineAsyncComponent(() => import("../bilibili/BiliUpPreview.vue"));
 const AppPromptModal = defineAsyncComponent(() => import("../core/AppPromptModal.vue"));
 // Library mode does not automatically load split CSS. Load shop-only CSS text
 // on first open before rendering, and retain it for subsequent openings.
@@ -103,7 +121,7 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
 
     <!-- 全局设置中心视窗 -->
     <div id="vue-settings-dialog-root">
-      <SettingsDialog />
+      <SettingsDialog v-if="mountSettings" />
     </div>
 
     <!-- 原版经典主页时钟设置菜单 -->
@@ -128,7 +146,7 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
 
     <!-- 辐射状快捷动作轮盘与悬浮球 -->
     <div id="vue-nav-wheel-root">
-      <NavWheelOverlay />
+      <NavWheelOverlay v-if="mountNavWheel" />
     </div>
 
     <!-- 🎵 网易云音乐专属工作区视窗 -->
@@ -144,22 +162,22 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
 
     <!-- 📝 B站纯文本白底黑字字幕独立视窗 -->
     <div id="vue-bili-subtitle-modal-root">
-      <BiliSubtitleModal />
+      <BiliSubtitleModal v-if="mountBiliSubtitle" />
     </div>
 
     <!-- 📋 B站视频创建任务独立无模态浮动视窗 -->
     <div id="vue-bili-video-task-modal-root">
-      <BiliVideoTaskModal />
+      <BiliVideoTaskModal v-if="mountBiliVideoTask" />
     </div>
 
     <!-- 🐙 GitHub 仓库创建任务独立无模态浮动视窗 -->
     <div id="vue-github-task-modal-root">
-      <GitHubTaskModal />
+      <GitHubTaskModal v-if="mountGithubTask" />
     </div>
 
     <!-- 🌐 网站与书签创建任务独立无模态浮动视窗 -->
     <div id="vue-web-task-modal-root">
-      <WebSiteTaskModal />
+      <WebSiteTaskModal v-if="mountWebSiteTask" />
     </div>
 
     <!-- 🌐 网站与书签内嵌预览独立无模态浮动视窗 -->
@@ -169,7 +187,7 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
 
     <!-- 🖼️ 非模态浮动图片轻量小窗 (0 模糊遮罩，支持自由拖拽与滚轮缩放) -->
     <div id="vue-floating-image-viewer-root">
-      <FloatingImageViewer />
+      <FloatingImageViewer v-if="mountImageViewer" />
     </div>
 
     <!-- ⚡ 全局快捷命令中心 (Ctrl+K / Cmd+K) -->
@@ -181,10 +199,10 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
     <InPageSideDrawer v-if="mountSideDrawer" />
 
     <!-- 👤 UP主/作者近期投稿与详情浮层预览 -->
-    <BiliUpPreview />
+    <BiliUpPreview v-if="mountBiliUpPreview" />
 
     <!-- 💬 全局自研交互弹窗 (完全替代原生 window.prompt / confirm / alert) -->
-    <AppPromptModal />
+    <AppPromptModal v-if="mountAppDialog" />
 
     <!-- 🧩 模块商店弹窗 -->
     <PluginMarketDialog v-if="mountMarket" />

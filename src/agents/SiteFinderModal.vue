@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
           </div>
 
           <section v-if="activeResult.matches.length" class="sf-section">
-            <h4>✨ 从你的常用网站与书签中找回</h4>
+            <h4>✨ 从你的书签与桌面分类中找回</h4>
             <div class="sf-grid">
               <article v-for="m in activeResult.matches" :key="m.id" class="sf-card match">
                 <div class="sf-card-top">

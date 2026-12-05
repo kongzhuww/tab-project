@@ -15,7 +15,7 @@ import {
   type SyncBackupPreview
 } from "../services/sync.service";
 import { formatBackpackOverwritePrompt, webDavService } from "../services/webdav.service";
-import { loadWebDavSettings, saveWebDavSettings, toWebDavConfig, type WebDavSettings } from "./settings";
+import { loadWebDavSettings, saveWebDavSettings, toWebDavConfig, WEBDAV_DEFAULTS, type WebDavSettings } from "./settings";
 import { ensureOriginPermission } from "../core/origin-permissions";
 
 const emit = defineEmits<{
@@ -23,10 +23,7 @@ const emit = defineEmits<{
 }>();
 
 const webdavDraft = reactive<WebDavSettings>({
-  webdavUrl: "https://dav.jianguoyun.com/dav/LogicWeaver/",
-  webdavUsername: "",
-  webdavPassword: "",
-  webdavFilename: "logicweaver-settings.json"
+  ...WEBDAV_DEFAULTS
 });
 const webdavInitial = ref<WebDavSettings>({ ...webdavDraft });
 const webdavStatusMsg = ref("");
@@ -407,7 +404,7 @@ onMounted(() => {
         <input
           v-model="webdavDraft.webdavUrl"
           type="url"
-          placeholder="https://dav.jianguoyun.com/dav/LogicWeaver/"
+          :placeholder="WEBDAV_DEFAULTS.webdavUrl"
           style="width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text); font-size: 12px;"
         />
         <small style="font-size: 10px; color: var(--muted); margin-top: 2px; display: block;">坚果云用户推荐在应用管理生成应用密码，地址填写根目录或子文件夹。</small>
@@ -437,7 +434,7 @@ onMounted(() => {
           <input
             v-model="webdavDraft.webdavFilename"
             type="text"
-            placeholder="logicweaver-settings.json"
+            :placeholder="WEBDAV_DEFAULTS.webdavFilename"
             style="width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text); font-size: 12px;"
           />
         </div>

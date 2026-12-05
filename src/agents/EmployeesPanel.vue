@@ -415,7 +415,7 @@ async function runOneNow(emp: DigitalEmployee) {
   errorText.value = '';
   if (isOrg) organizerGenerationError.value = '';
   notice.value = isOrg
-    ? `「${emp.name}」正在盘点桌面网站与书签，生成待审批提案…`
+    ? `「${emp.name}」正在盘点桌面分类与书签，生成待审批提案…`
     : `「${emp.name}」正在抓取并分拣 1 条视频…`;
   if (isOrg) {
     openOrganizerModal(emp);
@@ -511,8 +511,8 @@ async function clearRunLogs(employeeId: string) {
 }
 
 function sourceLabel(emp: DigitalEmployee): string {
-  if (emp.source.kind === 'workspace-organizer') return '桌面网站 + 书签';
-  if (emp.source.kind === 'site-finder') return '记忆找站 · 书签+桌面';
+  if (emp.source.kind === 'workspace-organizer') return '桌面分类 + 书签';
+  if (emp.source.kind === 'site-finder') return '记忆找站 · 书签检索';
   if (emp.source.kind === 'bili-history') return '播放历史';
   if (emp.source.kind === 'bili-fav') return emp.source.folderTitle || '指定收藏夹';
   return '稍后再看';
@@ -683,7 +683,7 @@ onBeforeUnmount(() => {
                     type="button"
                     class="emp-mini-btn"
                     :disabled="Boolean(busyId)"
-                    :title="emp.source.kind === 'workspace-organizer' ? '只读盘点桌面网站与书签并生成提案' : '立即抓取 1 条未处理视频试跑'"
+                    :title="emp.source.kind === 'workspace-organizer' ? '只读盘点桌面分类与书签并生成提案' : '立即抓取 1 条未处理视频试跑'"
                     @click="runOneNow(emp)"
                   >
                     {{ busyId === emp.id ? '运行中…' : (emp.source.kind === 'workspace-organizer' ? '生成提案' : '试跑 1 条') }}
@@ -742,8 +742,8 @@ onBeforeUnmount(() => {
               <div class="emp-field">
                 <label>工作数据源</label>
                 <select v-model="draft.source.kind">
-                  <option value="workspace-organizer">桌面网站 + 浏览器书签（整理审批）</option>
-                  <option value="site-finder">记忆找站（模糊检索书签/桌面 + 推荐入口）</option>
+                  <option value="workspace-organizer">桌面分类 + 浏览器书签（整理审批）</option>
+                  <option value="site-finder">记忆找站（模糊检索书签与分类 + 推荐入口）</option>
                   <option value="bili-toview">稍后再看</option>
                   <option value="bili-fav">指定 B 站收藏夹</option>
                   <option value="bili-history">播放历史</option>

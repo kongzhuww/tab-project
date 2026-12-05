@@ -33,7 +33,7 @@ export function webMatchScore(query: string, title: string, url: string): number
   return 0;
 }
 export function rankWebCandidates(query: string, candidates: WebCandidate[], limit = 40): SearchSuggestionItem[] {
-  const merged = new Map<string, { candidate: WebCandidate; score: number; visitedAt: number; sources: Set<string>; order: number }>();
+  const merged = new Map<string, { candidate: WebCandidate; score: number; visitedAt: number; sources: Set<string>; order: number; bookmarkId?: string }>();
   for (const candidate of candidates) {
     const { item } = candidate;
     const key = item.url ? searchUrlKey(item.url) : candidate.source === 'plugin' ? 'plugin:' + item.id : '';
@@ -42,26 +42,26 @@ export function rankWebCandidates(query: string, candidates: WebCandidate[], lim
     if (!score) continue;
     const previous = merged.get(key);
     if (!previous) {
-      merged.set(key, { candidate, score, visitedAt: candidate.visitedAt || 0, sources: new Set([candidate.source]), order: merged.size });
+      merged.set(key, { candidate, score, visitedAt: candidate.visitedAt || 0, sources: new Set([candidate.source]), order: merged.size, bookmarkId: item.bookmarkId });
     } else {
       previous.sources.add(candidate.source);
       previous.visitedAt = Math.max(previous.visitedAt, candidate.visitedAt || 0);
       previous.score = Math.max(previous.score, score);
       // A live saved title takes precedence over an outdated history snapshot.
       if (previous.candidate.source === 'history' && candidate.source !== 'history') previous.candidate = candidate;
-      if (candidate.item.bookmarkId && !previous.candidate.item.bookmarkId) {
-        previous.candidate.item.bookmarkId = candidate.item.bookmarkId;
+      if (candidate.item.bookmarkId && !previous.bookmarkId) {
+        previous.bookmarkId = candidate.item.bookmarkId;
       }
     }
   }
   return [...merged.values()].sort((a, b) => b.score - a.score || b.visitedAt - a.visitedAt || a.order - b.order)
-    .slice(0, limit).map(({ candidate, sources }) => {
+    .slice(0, limit).map(({ candidate, sources, bookmarkId }) => {
       const labels = [sources.has('bookmark') ? '书签' : '', sources.has('history') ? '历史' : ''].filter(Boolean);
       return {
         ...candidate.item,
         badge: labels.length ? { ...candidate.item.badge, text: labels.join(' · ') } : candidate.item.badge,
         sources: Array.from(sources),
-        bookmarkId: candidate.item.bookmarkId
+        bookmarkId: bookmarkId ?? candidate.item.bookmarkId
       };
     });
 }

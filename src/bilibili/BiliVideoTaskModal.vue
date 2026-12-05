@@ -302,7 +302,7 @@ watch(() => [state.isOpen, state.video], ([open, v]) => {
   if (open && v) {
     error.value = "";
     const targetVideo = v as BiliVideoTaskTarget;
-    content.value = `观看看视频: ${targetVideo.title}`;
+    content.value = `观看视频: ${targetVideo.title}`;
     const authorLine = targetVideo.author ? `UP主: ${targetVideo.author}\n` : "";
     const urlLine = targetVideo.url ? `视频地址: ${targetVideo.url}\n` : "";
     description.value = `${authorLine}${urlLine}`.trim();

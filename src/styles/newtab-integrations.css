@@ -8,9 +8,6 @@
 .obs-table-add-row { position:absolute;right:0;bottom:0;display:grid;place-items:center;width:25px;height:25px;padding:0;border:1px solid rgba(168,85,247,.4);border-radius:7px;background:color-mix(in srgb,var(--panel) 88%,#8b5cf6 12%);color:#c084fc;font-size:17px;line-height:1;cursor:pointer;box-shadow:0 5px 15px -10px #8b5cf6; }
 .obs-table-add-row:hover { border-color:#a855f7;background:rgba(168,85,247,.18);transform:translateY(-1px); }
 
-/* Standalone daily entry, neutral Todoist tool, movable information hub. */
-.daily-top-open { border-color:rgba(56,189,248,.28);background:linear-gradient(135deg,rgba(56,189,248,.11),rgba(168,85,247,.07)); }
-.daily-top-open:hover { border-color:rgba(56,189,248,.48); }
 .bili-message-panel>:first-child { cursor:default;user-select:none; }
 .bili-message-panel {
   width: min(340px, calc(100vw - 24px)) !important;

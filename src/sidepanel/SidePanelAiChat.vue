@@ -232,6 +232,7 @@ function onTargetChange() {
   setNativeSessionId(undefined);
   setLastSentPageKey("");
   setLastPiPageUrl("");
+  persistChatSession();
   try {
     if (selectedTarget.value) localStorage.setItem(TARGET_STORAGE_KEY, selectedTarget.value);
   } catch {}
@@ -327,12 +328,17 @@ async function confirmPendingAction(msg: SidePanelChatMsg) {
   persistChatSession();
   emit("notify", result.summary, !result.ok);
   if (result.ok) {
-    setTimeout(() => void refreshPageContext(true, result.tabId), 450);
-    if (act.continue) {
-      setTimeout(() => {
-        void sendMessage(`上一步操作已确认执行：${result.summary}。请继续下一步。`, true);
-      }, 600);
-    }
+    clearTimeout(actionSettleTimer);
+    actionSettleTimer = setTimeout(() => {
+      if (!chatMounted) return;
+      void (async () => {
+        await refreshPageContext(true, result.tabId);
+        if (!chatMounted) return;
+        if (act.continue) {
+          void sendMessage(`上一步操作已确认执行：${result.summary}。请继续下一步。`, true);
+        }
+      })();
+    }, 450);
   }
 }
 
@@ -374,7 +380,7 @@ async function runSingleModelTurn(promptText: string, assistantMsg: SidePanelCha
     const acpProf = isAcp ? acpProfiles.value.find((p) => p.id === rawAgentId.slice(4)) : undefined;
 
     const res = await runLocalAgent({
-      agentId: isAcp ? "acp" : rawAgentId,
+      agentId: rawAgentId,
       ...(acpProf ? { acpCommand: acpProf.command, agentName: acpProf.name } : {}),
       ...(modelId ? { model: modelId } : {}),
       thinking: nativeConfig.value?.piThinking || "medium",
@@ -630,6 +636,8 @@ watch(() => props.active, (val) => {
 });
 
 let tabRefreshTimer: any = null;
+let actionSettleTimer: any = null;
+let chatMounted = true;
 function scheduleActiveTabRefresh() {
   if (!props.active || streaming.value || messages.value.some((m) => Boolean(m.pendingAction))) return;
   clearTimeout(tabRefreshTimer);
@@ -662,7 +670,9 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  chatMounted = false;
   clearTimeout(tabRefreshTimer);
+  clearTimeout(actionSettleTimer);
   if (typeof chrome !== "undefined") {
     chrome.tabs?.onActivated?.removeListener(onChromeTabActivated);
     chrome.tabs?.onUpdated?.removeListener(onChromeTabUpdated);

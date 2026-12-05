@@ -58,9 +58,7 @@ export interface WindowManagerSnapshot {
   frozenList: string[];
 }
 
-export const DEFAULT_WORKSPACE_TOOLS: WorkspaceToolDef[] = [
-  { id: "calcom", title: "预约", icon: "📆", openId: "calcom-top-open" },
-];
+export const DEFAULT_WORKSPACE_TOOLS: WorkspaceToolDef[] = [];
 
 export const windowManagerState = reactive<WindowManagerSnapshot>({
   activeId: "",
@@ -218,6 +216,9 @@ export const LogicWeaverDomFreezer = {
 
   IDLE_FREEZE_DELAY
 };
+
+const activeMinimizingIds = new Set<string>();
+const activeClosingIds = new Set<string>();
 
 export const windowManagerController = {
   pushModalCloser(closer: () => boolean | void): () => void {
@@ -477,16 +478,19 @@ export const windowManagerController = {
   },
 
   minimize(id: string): void {
-    const module = getDockModule(id);
-    if (module?.presentation === "card") { touchDockModuleTransition(id); module.lifecycle.hide(); return; }
-    if (module) { touchDockModuleTransition(id); module.lifecycle.hide(); }
-    if (windowCustomActions[id]?.minimize) {
-      windowCustomActions[id].minimize!();
-      const el = document.getElementById(`${id}-workspace`) || document.getElementById(id);
-      if (el) el.style.display = "none";
-    }
-    const entry = registry.get(id);
-    if (!module) entry?.onMinimize?.();
+    if (activeMinimizingIds.has(id)) return;
+    activeMinimizingIds.add(id);
+    try {
+      const module = getDockModule(id);
+      if (module?.presentation === "card") { touchDockModuleTransition(id); module.lifecycle.hide(); return; }
+      if (module) { touchDockModuleTransition(id); module.lifecycle.hide(); }
+      if (windowCustomActions[id]?.minimize) {
+        windowCustomActions[id].minimize!();
+        const el = document.getElementById(`${id}-workspace`) || document.getElementById(id);
+        if (el) el.style.display = "none";
+      }
+      const entry = registry.get(id);
+      if (!module) entry?.onMinimize?.();
     const win = getEntryElement(entry, id);
     if (win) {
       win.classList.remove("workspace-focused");
@@ -510,53 +514,62 @@ export const windowManagerController = {
       }
     }
     this.render();
+    } finally {
+      activeMinimizingIds.delete(id);
+    }
   },
 
   async close(id: string): Promise<void> {
-    const module = getDockModule(id);
-    if (module?.presentation === "card") { touchDockModuleTransition(id); module.lifecycle.hide(); return; }
-    if (module) { touchDockModuleTransition(id); module.lifecycle.hide(); }
-    if (windowCustomActions[id]?.close) {
-      windowCustomActions[id].close!();
-      const el = document.getElementById(`${id}-workspace`) || document.getElementById(id);
-      if (el) el.style.display = "none";
-    }
-    const index = state.openOrder.indexOf(id);
-    const entry = registry.get(id);
-    let allowed = true;
+    if (activeClosingIds.has(id)) return;
+    activeClosingIds.add(id);
     try {
-      if (!module && entry?.onClose) {
-        allowed = await entry.onClose();
+      const module = getDockModule(id);
+      if (module?.presentation === "card") { touchDockModuleTransition(id); module.lifecycle.hide(); return; }
+      if (module) { touchDockModuleTransition(id); module.lifecycle.hide(); }
+      if (windowCustomActions[id]?.close) {
+        windowCustomActions[id].close!();
+        const el = document.getElementById(`${id}-workspace`) || document.getElementById(id);
+        if (el) el.style.display = "none";
       }
-    } catch (error) {
-      console.warn(`[WindowManager] Could not close ${id}`, error);
-      allowed = false;
-    }
-    if (allowed === false) return;
+      const index = state.openOrder.indexOf(id);
+      const entry = registry.get(id);
+      let allowed = true;
+      try {
+        if (!module && entry?.onClose) {
+          allowed = await entry.onClose();
+        }
+      } catch (error) {
+        console.warn(`[WindowManager] Could not close ${id}`, error);
+        allowed = false;
+      }
+      if (allowed === false) return;
 
     LogicWeaverDomFreezer.cancelFreeze(id);
     LogicWeaverDomFreezer.thaw(id);
     const wasActive = state.activeId === id;
     const win = getEntryElement(entry, id);
     win?.classList.remove("workspace-focused");
-    if (win) {
-      if (win.tagName === "DIALOG") {
-        if ((win as HTMLDialogElement).open) (win as HTMLDialogElement).close();
-      } else {
-        win.hidden = true;
+      if (win) {
+        if (win.tagName === "DIALOG") {
+          if ((win as HTMLDialogElement).open) (win as HTMLDialogElement).close();
+        } else {
+          win.hidden = true;
+        }
       }
-    }
-    if (index >= 0) state.openOrder.splice(index, 1);
-    if (wasActive) {
-      state.activeId = "";
-      const remaining = state.openOrder.filter((item) => isWindowVisible(item));
-      if (remaining.length) {
-        this.bringToFront(remaining[remaining.length - 1]);
+      if (index >= 0) state.openOrder.splice(index, 1);
+      if (wasActive) {
+        state.activeId = "";
+        const remaining = state.openOrder.filter((item) => isWindowVisible(item));
+        if (remaining.length) {
+          this.bringToFront(remaining[remaining.length - 1]);
+        } else {
+          this.render();
+        }
       } else {
         this.render();
       }
-    } else {
-      this.render();
+    } finally {
+      activeClosingIds.delete(id);
     }
   },
 

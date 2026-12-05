@@ -343,8 +343,55 @@ async function fetchDiscussionDetail(
   }
 }
 
+let detailOpenGeneration = 0;
+
+function isAllowedGitHubApiUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  try {
+    const u = new URL(rawUrl);
+    return u.protocol === "https:" && u.hostname === "api.github.com";
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeNotificationHtml(html: string): string {
+  if (!html) return "";
+  if (typeof DOMParser === "undefined") {
+    return html
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+      .replace(/\b(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
+  }
+  try {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const blocked = doc.querySelectorAll("script, style, iframe, object, embed, form, base, meta, link");
+    blocked.forEach((el) => el.remove());
+    doc.body.querySelectorAll("*").forEach((el) => {
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase();
+        const val = attr.value.trim();
+        if (name.startsWith("on") || name === "srcdoc") {
+          el.removeAttribute(attr.name);
+        } else if ((name === "href" || name === "src" || name === "xlink:href") && /^(?:javascript|vbscript):/i.test(val)) {
+          el.removeAttribute(attr.name);
+        } else if ((name === "href") && /^data:/i.test(val)) {
+          el.removeAttribute(attr.name);
+        } else if ((name === "src") && /^data:/i.test(val) && !/^data:image\/(png|jpeg|gif|webp);/i.test(val)) {
+          el.removeAttribute(attr.name);
+        }
+      }
+    });
+    return doc.body.innerHTML;
+  } catch {
+    return "";
+  }
+}
+
 export const gitHubNotificationDetailController = {
   async open(item: GitHubNotificationItem): Promise<void> {
+    const gen = ++detailOpenGeneration;
+    const isStale = () => gen !== detailOpenGeneration || !gitHubNotificationDetailState.isOpen;
     gitHubNotificationDetailState.isOpen = true;
     gitHubNotificationDetailState.loading = true;
     gitHubNotificationDetailState.error = "";
@@ -371,7 +418,13 @@ export const gitHubNotificationDetailController = {
       // 1. 如果是 Discussion
       if (type === "Discussion" && owner && repoName && targetNumber) {
         const discData = await fetchDiscussionDetail(owner, repoName, targetNumber, token);
+        if (isStale()) return;
         if (discData) {
+          const safeComments = (discData.comments || []).map((c) => ({
+            ...c,
+            bodyHtml: sanitizeNotificationHtml(c.bodyHtml || ""),
+            replies: c.replies?.map((r) => ({ ...r, bodyHtml: sanitizeNotificationHtml(r.bodyHtml || "") })),
+          }));
           gitHubNotificationDetailState.data = {
             notificationId: item.id,
             title: discData.title || item.subject.title,
@@ -382,11 +435,11 @@ export const gitHubNotificationDetailController = {
             createdAt: discData.createdAt || item.updatedAt,
             formattedTime: discData.formattedTime || item.formattedTime,
             body: discData.body || "",
-            bodyHtml: discData.bodyHtml || (discData.body ? markdownAstEngine.renderMarkdown(discData.body) : ""),
+            bodyHtml: sanitizeNotificationHtml(discData.bodyHtml || (discData.body ? markdownAstEngine.renderMarkdown(discData.body) : "")),
             htmlUrl: discData.htmlUrl || item.htmlUrl,
             commentsCount: discData.commentsCount || 0,
             totalRepliesCount: discData.totalRepliesCount || 0,
-            comments: discData.comments || [],
+            comments: safeComments,
             reactions: discData.reactions || [],
             repositoryFullName: repoFullName,
             type: "Discussion",
@@ -396,36 +449,38 @@ export const gitHubNotificationDetailController = {
       }
 
       // 2. 如果有 subjectUrl，通过 REST 请求目标详情 (Issue, PullRequest, Release, etc.)
-      if (subjectUrl) {
-        const res = await fetch(subjectUrl, { headers, cache: "no-store" });
+      if (isAllowedGitHubApiUrl(subjectUrl)) {
+        const res = await fetch(subjectUrl!, { headers, cache: "no-store" });
+        if (isStale()) return;
         if (res.ok) {
           const detail = await res.json();
+          if (isStale()) return;
 
           let comments: GitHubNotificationDetailComment[] = [];
-          if (detail.comments_url && detail.comments > 0) {
+          if (isAllowedGitHubApiUrl(detail.comments_url) && detail.comments > 0) {
             try {
               const cRes = await fetch(`${detail.comments_url}?per_page=50`, { headers, cache: "no-store" });
+              if (isStale()) return;
               if (cRes.ok) {
                 const cList = await cRes.json();
+                if (isStale()) return;
                 if (Array.isArray(cList)) {
-                  comments = await Promise.all(
-                    cList.map(async (c: any) => {
-                      const cHtml = c.body_html || (c.body ? await renderWithOfficialMarkdown(c.body, token) : "");
-                      return {
-                        id: c.id,
-                        author: {
-                          login: c.user?.login || "匿名",
-                          avatarUrl: c.user?.avatar_url || "",
-                          association: translateAssociation(c.author_association),
-                        },
-                        createdAt: c.created_at,
-                        formattedTime: formatRelativeTime(c.created_at),
-                        body: c.body || "",
-                        bodyHtml: cHtml,
-                        reactions: parseRestReactions(c.reactions),
-                      };
-                    })
-                  );
+                  comments = cList.map((c: any) => {
+                    const rawCHtml = c.body_html || (c.body ? markdownAstEngine.renderMarkdown(c.body) : "");
+                    return {
+                      id: c.id,
+                      author: {
+                        login: c.user?.login || "匿名",
+                        avatarUrl: c.user?.avatar_url || "",
+                        association: translateAssociation(c.author_association),
+                      },
+                      createdAt: c.created_at,
+                      formattedTime: formatRelativeTime(c.created_at),
+                      body: c.body || "",
+                      bodyHtml: sanitizeNotificationHtml(rawCHtml),
+                      reactions: parseRestReactions(c.reactions),
+                    };
+                  });
                 }
               }
             } catch (err) {
@@ -433,6 +488,7 @@ export const gitHubNotificationDetailController = {
             }
           }
 
+          if (isStale()) return;
           const rawBody = detail.body || "";
           let bodyHtml = detail.body_html || "";
           if (!bodyHtml && rawBody) {
@@ -441,6 +497,7 @@ export const gitHubNotificationDetailController = {
           if (!bodyHtml && rawBody) {
             bodyHtml = markdownAstEngine.renderMarkdown(rawBody);
           }
+          if (isStale()) return;
 
           gitHubNotificationDetailState.data = {
             notificationId: item.id,
@@ -455,7 +512,7 @@ export const gitHubNotificationDetailController = {
             createdAt: detail.created_at || detail.published_at || item.updatedAt,
             formattedTime: formatRelativeTime(detail.created_at || detail.published_at || item.updatedAt),
             body: rawBody,
-            bodyHtml: bodyHtml || "<p style='color: var(--dim);'>（正文内容为空）</p>",
+            bodyHtml: sanitizeNotificationHtml(bodyHtml) || "<p style='color: var(--dim);'>（正文内容为空）</p>",
             htmlUrl: detail.html_url || item.htmlUrl,
             commentsCount: typeof detail.comments === "number" ? detail.comments : comments.length,
             comments,

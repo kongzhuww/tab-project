@@ -82,7 +82,8 @@ watch(
         inputRef.value?.select();
       });
     }
-  }
+  },
+  { immediate: true }
 );
 </script>
 

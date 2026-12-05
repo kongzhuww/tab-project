@@ -208,14 +208,24 @@ export async function cleanupOrReplaceBrowserDefaultNewTabs(): Promise<void> {
 /** 历史兼容别名（指浏览器自带默认新标签页，与本机 AI Native Host 无关） */
 export const cleanupOrReplaceNativeNewTabs = cleanupOrReplaceBrowserDefaultNewTabs;
 
+let cleanupDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleDefaultNewTabCleanup(delayMs = 300): void {
+  if (cleanupDebounceTimer !== null) clearTimeout(cleanupDebounceTimer);
+  cleanupDebounceTimer = setTimeout(() => {
+    cleanupDebounceTimer = null;
+    void cleanupOrReplaceBrowserDefaultNewTabs();
+  }, delayMs);
+}
+
 export function initTabWatcher(): void {
   if (typeof chrome === "undefined" || !chrome.tabs?.onCreated) return;
   chrome.tabs.onCreated.addListener(() => {
-    setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 300);
+    scheduleDefaultNewTabCleanup(300);
   });
   chrome.tabs.onUpdated.addListener((_tabId: number, changeInfo: any) => {
-    if (changeInfo.status === "complete" || changeInfo.title) {
-      setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 300);
+    if (changeInfo.status === "complete" || typeof changeInfo.url === "string") {
+      scheduleDefaultNewTabCleanup(300);
     }
   });
 }
