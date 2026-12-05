@@ -141,8 +141,8 @@ export const todoistTaskListController = {
       actionHandlers.delete(handler);
     };
   },
-  async loadWorkspace(view?: "inbox" | "today" | "projects", projectId?: string, force = false) {
-    if (!todoistModuleState.active) return;
+  async loadWorkspace(view?: "inbox" | "today" | "projects", projectId?: string, force = false, allowInactive = false) {
+    if (!todoistModuleState.active && !allowInactive) return;
     if (todoistTaskListState.movingTaskId) {
       todoistTaskListState.moveMessage = "位置已在本页移动，正在后台保存；完成后可刷新看板。";
       return;
@@ -150,7 +150,7 @@ export const todoistTaskListController = {
     cancelTodoistWorkspaceReads();
     const request = new AbortController(); workspaceAbort = request;
     const session = todoistModuleState.session, sequence = loadWorkspaceSeq;
-    const current = () => !request.signal.aborted && todoistModuleState.active &&
+    const current = () => !request.signal.aborted && (todoistModuleState.active || allowInactive) &&
       session === todoistModuleState.session && sequence === loadWorkspaceSeq;
     const targetView = view || todoistTaskListState.view || (typeof localStorage !== "undefined" && (localStorage.getItem("todoist_last_active_view") as any)) || "inbox";
     const targetProjectId = projectId || (targetView === "projects"

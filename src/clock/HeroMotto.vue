@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, onUnmounted } from "vue";
+import { ref, computed, nextTick, onMounted } from "vue";
 import { isImeComposing } from "../core/ime-keyboard";
 import { clockState } from "./store";
+import { clockSettingsController } from "./settings-store";
 import { mottoState, mottoController } from "./motto-store";
 import { notificationController } from "../notifications/store";
 import { t } from "../i18n";
@@ -80,25 +81,15 @@ function onMottoWheel(e: WheelEvent) {
 function onMottoContextMenu(e: MouseEvent) {
   e.preventDefault();
   e.stopPropagation();
-  mottoController.openMenu(e.clientX, e.clientY);
-}
-
-function onWindowClick(e: MouseEvent) {
-  if (mottoState.menuOpen) {
-    const target = e.target as HTMLElement;
-    if (!target.closest(".motto-context-menu")) {
-      mottoController.closeMenu();
-    }
+  if (clockSettingsController.state.isOpen) {
+    clockSettingsController.close();
+    return;
   }
+  clockSettingsController.open({ clientX: e.clientX, clientY: e.clientY });
 }
 
 onMounted(() => {
   void mottoController.init();
-  window.addEventListener("click", onWindowClick);
-});
-
-onUnmounted(() => {
-  window.removeEventListener("click", onWindowClick);
 });
 </script>
 
@@ -106,7 +97,6 @@ onUnmounted(() => {
   <!-- 可编辑标语区域 -->
   <div
     class="hero-motto-wrapper"
-    :title="t('motto.hint')"
     @wheel="onMottoWheel"
     @contextmenu="onMottoContextMenu"
   >
@@ -126,8 +116,13 @@ onUnmounted(() => {
       id="greeting"
       class="hero-motto-text"
       :style="{
-        color: clockState.greetColor,
-        textShadow: clockState.greetColor === '#0f172a' ? 'none' : '0 1px 8px rgba(0, 0, 0, 0.35)'
+        fontFamily: clockState.fontFamily,
+        ...(clockState.isCustomColor
+          ? {
+              color: clockState.greetColor,
+              textShadow: clockState.greetColor === '#0f172a' ? 'none' : '0 1px 8px rgba(0, 0, 0, 0.35)'
+            }
+          : {})
       }"
       @click="startEditMotto"
     >
@@ -135,75 +130,6 @@ onUnmounted(() => {
       <span v-if="mottoState.history.length > 1" class="motto-scroll-hint" :title="t('motto.scrollHint')">⇕</span>
     </p>
   </div>
-
-  <!-- 标语专属右键菜单 -->
-  <Teleport to="body">
-    <div
-      v-if="mottoState.menuOpen"
-      class="motto-context-menu"
-      :style="{ left: `${mottoState.menuPos.x}px`, top: `${mottoState.menuPos.y}px` }"
-      @click.stop
-      @contextmenu.prevent
-    >
-      <div class="motto-menu-header">
-        <span>{{ t('motto.customTitle') }}</span>
-        <small class="dim">{{ t('motto.recordsCount', { count: mottoState.history.length }) }}</small>
-      </div>
-
-      <button type="button" class="motto-menu-action" @click="startEditMotto">
-        <i>✎</i>
-        <span>{{ t('motto.editCurrent') }}</span>
-      </button>
-
-      <div class="motto-menu-divider"></div>
-
-      <div class="motto-history-label">{{ t('motto.historyLabel') }}</div>
-      <div class="motto-history-list">
-        <div v-if="!mottoState.history.length" class="motto-history-empty dim">
-          {{ t('motto.historyEmpty') }}
-        </div>
-        <template v-else>
-          <div
-            v-for="item in mottoState.history"
-            :key="item.id"
-            class="motto-history-item"
-            :class="{ active: mottoState.customText === item.text }"
-            @click="mottoController.selectHistory(item)"
-          >
-            <span class="motto-item-date">{{ item.date }}</span>
-            <span class="motto-item-text" :title="formatMottoDisplay(item.text)">{{ formatMottoDisplay(item.text) }}</span>
-            <button
-              type="button"
-              class="motto-item-del"
-              :title="t('motto.deleteEntry')"
-              @click.stop="mottoController.deleteEntry(item.id)"
-            >×</button>
-          </div>
-        </template>
-      </div>
-
-      <div class="motto-menu-divider"></div>
-
-      <button
-        type="button"
-        class="motto-menu-action reset-btn"
-        @click="mottoController.resetToSystem"
-      >
-        <i>↻</i>
-        <span>{{ t('motto.resetGreeting') }}</span>
-      </button>
-
-      <button
-        v-if="mottoState.history.length"
-        type="button"
-        class="motto-menu-action danger-btn"
-        @click="mottoController.clearHistory"
-      >
-        <i>🗑</i>
-        <span>{{ t('motto.clearAll') }}</span>
-      </button>
-    </div>
-  </Teleport>
 </template>
 
 <style scoped>

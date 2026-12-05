@@ -186,11 +186,47 @@ body .home-layout-reset:hover { background: #1f2937; }
   .launcher-overview {
     grid-template-columns: minmax(190px, var(--home-weather-track, 1fr)) minmax(380px, 1.35fr) minmax(190px, var(--home-tasks-track, 1fr));
   }
-  .launcher-groups.has-sites.has-media {
-    grid-template-columns: minmax(240px, var(--home-sites-track, 1fr)) minmax(240px, var(--home-bili-track, 1fr));
+  .launcher-groups.has-sites.has-media:not(.has-todo) {
+    grid-template-columns: minmax(0, var(--home-sites-track, 1fr)) minmax(0, var(--home-bili-track, 1fr));
   }
-  .launcher-groups.has-sites.has-media > .launcher-sites { grid-column: 1; }
-  .launcher-groups.has-sites.has-media > .launcher-media-stack { grid-column: 2; }
+  .launcher-groups.has-sites.has-media:not(.has-todo) > .launcher-sites { grid-column: 1; grid-row: 1; }
+  .launcher-groups.has-sites.has-media:not(.has-todo) > .launcher-media-stack { grid-column: 2; grid-row: 1; }
+  .launcher-groups.has-sites.has-todo:not(.has-media),
+  .launcher-groups.has-media.has-todo:not(.has-sites) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .launcher-groups.has-sites.has-todo:not(.has-media) > .launcher-sites { grid-column: 1; grid-row: 1; }
+  .launcher-groups.has-sites.has-todo:not(.has-media) > .launcher-todoist-home { grid-column: 2; grid-row: 1; }
+  .launcher-groups.has-media.has-todo:not(.has-sites) > .launcher-sites { grid-column: 1; grid-row: 1; }
+  .launcher-groups.has-media.has-todo:not(.has-sites) > .launcher-media-stack { grid-column: 1; grid-row: 1; }
+  .launcher-groups.has-media.has-todo:not(.has-sites) > .launcher-todoist-home { grid-column: 2; grid-row: 1; }
+  .launcher-groups.has-sites.has-media.has-todo {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .launcher-groups.has-sites.has-media.has-todo > .launcher-sites { grid-column: 1; grid-row: 1; }
+  .launcher-groups.has-sites.has-media.has-todo > .launcher-media-stack { grid-column: 2; grid-row: 1; }
+  .launcher-groups.has-sites.has-media.has-todo > .launcher-todoist-home { grid-column: 3; grid-row: 1; }
+  .launcher-groups.has-sites:not(.has-media):not(.has-todo) > .launcher-sites {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: calc(min(760px, 100%) + var(--home-sites-width, 0px));
+    max-width: 100%;
+    justify-self: center;
+  }
+  .launcher-groups.has-media:not(.has-sites):not(.has-todo) > .launcher-media-stack {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: calc(min(760px, 100%) + var(--home-bili-width, 0px));
+    max-width: 100%;
+    justify-self: center;
+  }
+  .launcher-groups.has-todo:not(.has-sites):not(.has-media) > .launcher-todoist-home {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: min(760px, 100%);
+    max-width: 100%;
+    justify-self: center;
+  }
 }
 @media (max-width: 760px) {
   body.home-layout-editing .home-layout-resize,

@@ -1,14 +1,123 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
+import AppIcon from "../components/AppIcon.vue";
+import { ensureIconSprite, resolveIconName, type IconName } from "../icons";
 import { onImeEnter } from "../core/ime-keyboard";
 import { weatherState, weatherController as controller } from "./store";
 import { weatherService, type WeatherCityItem } from "../services/weather.service";
 import { t, currentLanguage } from "../i18n";
+import { getGlassSurfaceProps, useHoverGlass } from "../toolkit";
+import { clockState } from "../clock/store";
 
-const contextMenuVisible = ref(false);
-const contextMenuPos = ref({ x: 0, y: 0 });
+ensureIconSprite();
+
+const isChartHovered = ref(false);
+const containerRef = ref<HTMLElement | null>(null);
+const topRowRef = ref<HTMLElement | null>(null);
+const lockedCollapsedHeight = ref<string | undefined>(undefined);
+const lockedCardWidth = ref<string | undefined>(undefined);
+
+const {
+  onEnter: onChartEnter,
+  onLeave: onChartLeave,
+  dispose: disposeHoverGlass,
+} = useHoverGlass((active) => {
+  isChartHovered.value = active;
+}, 140);
+
+const weatherGlass = computed(() =>
+  getGlassSurfaceProps({
+    active: isChartHovered.value || weatherState.forecastModalOpen,
+    dense: weatherState.forecastModalOpen,
+    radius: 18,
+  }),
+);
+
+const weatherTypographyStyle = computed(() => ({
+  ...weatherGlass.value.style,
+  fontFamily: clockState.side.fontFamily,
+  ...(clockState.side.isCustomColor ? { color: clockState.side.colorHex } : {}),
+}));
+
+onUnmounted(() => {
+  disposeHoverGlass();
+});
+
+interface ChartNode {
+  x: number;
+  y: number;
+  temp: number;
+  time: string;
+  icon: IconName;
+}
+
+const hourlyChart = computed(() => {
+  const rawHours = weatherState.data?.hours || [];
+  if (!rawHours.length) return null;
+
+  const temps = rawHours.map((h) => Number(h.temp) || 0);
+  const minTemp = Math.min(...temps);
+  const maxTemp = Math.max(...temps);
+  const span = Math.max(2, maxTemp - minTemp);
+
+  const count = rawHours.length;
+  const padLeft = 26;
+  const padRight = 14;
+  const padTop = 20;
+  const padBottom = 22;
+  const stepX = count > 1 ? Math.max(24, Math.min(30, 270 / (count - 1))) : 32;
+  const width = Math.max(200, Math.round(padLeft + padRight + Math.max(0, count - 1) * stepX));
+  const height = 112;
+  const plotH = height - padTop - padBottom;
+  const baseLineY = height - padBottom;
+
+  const nodes: ChartNode[] = rawHours.map((h, idx) => {
+    const temp = Number(h.temp) || 0;
+    const ratio = (temp - minTemp) / span;
+    const x = padLeft + idx * stepX;
+    const y = padTop + (1 - ratio) * plotH;
+    return {
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10,
+      temp,
+      time: h.time,
+      icon: resolveIconName(h.emoji, "sun") || "sun",
+    };
+  });
+
+  const polyline = nodes.map((n) => `${n.x},${n.y}`).join(" ");
+  const first = nodes[0];
+  const last = nodes[nodes.length - 1];
+  const areaPath =
+    nodes.length > 1
+      ? `M ${first.x} ${baseLineY} L ${nodes.map((n) => `${n.x} ${n.y}`).join(" L ")} L ${last.x} ${baseLineY} Z`
+      : "";
+
+  const midTemp = Math.round((minTemp + maxTemp) / 2);
+  const yTicks = [
+    { temp: maxTemp, y: padTop },
+    { temp: midTemp, y: padTop + plotH / 2 },
+    { temp: minTemp, y: baseLineY },
+  ];
+
+  return {
+    width,
+    height,
+    padLeft,
+    padRight,
+    baseLineY,
+    minTemp,
+    maxTemp,
+    count,
+    nodes,
+    polyline,
+    areaPath,
+    yTicks,
+  };
+});
+
+const locationPickerOpen = ref(false);
 const cityInput = ref("");
-const contextMenuRef = ref<HTMLElement | null>(null);
 const inputRef = ref<HTMLInputElement | null>(null);
 
 const quickCities = ["深圳", "武汉", "北京", "上海", "广州", "成都", "杭州", "南京", "西安", "重庆", "苏州", "天津"];
@@ -19,33 +128,21 @@ const citySuggestions = computed<WeatherCityItem[]>(() => {
   return weatherService.filterCities(q, 6);
 });
 
-function openContextMenu(e?: MouseEvent): void {
-  const pad = 12;
-  const menuWidth = 280;
-  const menuHeight = 320;
-  const clientX = e?.clientX ?? (window.innerWidth / 2 - menuWidth / 2);
-  const clientY = e?.clientY ?? (window.innerHeight / 2 - menuHeight / 2);
-  const x = Math.max(pad, Math.min(window.innerWidth - menuWidth - pad, clientX));
-  const y = Math.max(pad, Math.min(window.innerHeight - menuHeight - pad, clientY));
-
-  contextMenuPos.value = { x, y };
-  contextMenuVisible.value = true;
+function toggleLocationPicker(): void {
+  locationPickerOpen.value = !locationPickerOpen.value;
   cityInput.value = "";
-
-  void nextTick(() => {
-    inputRef.value?.focus();
-  });
-}
-
-function closeContextMenu(): void {
-  contextMenuVisible.value = false;
-  cityInput.value = "";
+  if (locationPickerOpen.value) {
+    void nextTick(() => {
+      inputRef.value?.focus();
+    });
+  }
 }
 
 async function selectCity(cityName: string): Promise<void> {
   const clean = cityName.trim();
   if (!clean) return;
-  closeContextMenu();
+  locationPickerOpen.value = false;
+  cityInput.value = "";
   await weatherService.changeCity(clean);
 }
 
@@ -55,28 +152,16 @@ function submitCity(): void {
   void selectCity(q);
 }
 
-function onGlobalPointerDown(e: PointerEvent): void {
-  if (!contextMenuVisible.value) return;
-  const target = e.target as HTMLElement | null;
-  if (contextMenuRef.value && !contextMenuRef.value.contains(target)) {
-    closeContextMenu();
-  }
-}
-
-function onGlobalKeyDown(e: KeyboardEvent): void {
-  if (!contextMenuVisible.value) return;
-  if (e.key === "Escape") {
-    e.preventDefault();
-    closeContextMenu();
-  }
-}
-
 onMounted(() => {
   controller.setRefreshAction(() => {
     void weatherService.loadWeather();
   });
-  controller.setChangeLocationAction((e) => {
-    openContextMenu(e);
+  controller.setChangeLocationAction(() => {
+    controller.openForecastModal();
+    locationPickerOpen.value = true;
+    void nextTick(() => {
+      inputRef.value?.focus();
+    });
   });
   void weatherService.loadWeather();
 
@@ -84,296 +169,586 @@ onMounted(() => {
     weatherService.reformatCurrentWeather();
   });
 
-  window.addEventListener("pointerdown", onGlobalPointerDown, true);
-  window.addEventListener("keydown", onGlobalKeyDown, true);
+  window.addEventListener("keydown", onWindowKeydown);
 });
 
 onUnmounted(() => {
-  window.removeEventListener("pointerdown", onGlobalPointerDown, true);
-  window.removeEventListener("keydown", onGlobalKeyDown, true);
+  window.removeEventListener("keydown", onWindowKeydown);
 });
+
+function onWindowKeydown(e: KeyboardEvent): void {
+  if (e.key === "Escape" && weatherState.forecastModalOpen) {
+    handleCloseModal();
+  }
+}
+
+function syncLockedHeight(open: boolean): void {
+  if (open) {
+    const h = topRowRef.value?.offsetHeight || containerRef.value?.offsetHeight;
+    const w = topRowRef.value?.offsetWidth;
+    lockedCollapsedHeight.value = h ? `${h}px` : undefined;
+    lockedCardWidth.value = w ? `${w}px` : undefined;
+  } else {
+    lockedCollapsedHeight.value = undefined;
+    lockedCardWidth.value = undefined;
+  }
+}
+
+watch(
+  () => weatherState.forecastModalOpen,
+  (open) => {
+    syncLockedHeight(open);
+  },
+);
 
 function onWidgetClick(e: MouseEvent): void {
   const target = e.target as HTMLElement | null;
-  if (target?.closest("a, button, input, .weather-location-context-menu")) return;
-  controller.openForecastModal();
-}
-
-function onContextMenu(e: MouseEvent): void {
-  e.preventDefault();
-  openContextMenu(e);
+  if (target?.closest("a, button, input, .weather-forecast-inline")) return;
+  locationPickerOpen.value = false;
+  if (weatherState.forecastModalOpen) {
+    controller.closeForecastModal();
+  } else {
+    syncLockedHeight(true);
+    controller.openForecastModal();
+  }
 }
 
 function handleCloseModal(): void {
+  locationPickerOpen.value = false;
   controller.closeForecastModal();
-}
-
-function handleDialogClick(e: MouseEvent): void {
-  if ((e.target as HTMLElement)?.id === "weather-forecast-dialog") {
-    handleCloseModal();
-  }
 }
 </script>
 
 <template>
-  <div class="weather-widget-container" @contextmenu="onContextMenu">
+  <div
+    ref="containerRef"
+    class="weather-widget-container weather-hero-merged"
+    :style="lockedCollapsedHeight ? { height: lockedCollapsedHeight } : undefined"
+    @click="onWidgetClick"
+    @mouseenter="onChartEnter"
+    @mouseleave="onChartLeave"
+  >
     <template v-if="weatherState.state === 'unconfigured'">
-      <p class="notice">
+      <p class="notice weather-compact-notice">
         {{ t('weather.noCitySet') }}
       </p>
     </template>
 
     <template v-else-if="weatherState.state === 'loading'">
-      <p class="muted small">{{ t('common.loading') }}</p>
+      <p class="muted small weather-compact-notice">{{ t('common.loading') }}</p>
     </template>
 
     <template v-else-if="weatherState.state === 'not_found'">
-      <p class="notice">{{ t('weather.cityNotFound', { city: weatherState.city }) }}</p>
+      <p class="notice weather-compact-notice">{{ t('weather.cityNotFound', { city: weatherState.city }) }}</p>
     </template>
 
     <template v-else-if="weatherState.state === 'error'">
-      <p class="notice">{{ weatherState.errorMessage || t('weather.loadFailed') }}</p>
+      <p class="notice weather-compact-notice">{{ weatherState.errorMessage || t('weather.loadFailed') }}</p>
     </template>
 
     <template v-else-if="weatherState.state === 'ready' && weatherState.data">
-      <div class="wx-cur">
-        <span class="wx-emoji">{{ weatherState.data.currentEmoji }}</span>
-        <span class="wx-temp">{{ weatherState.data.currentTemp }}°</span>
-      </div>
-      <p class="wx-sub">{{ weatherState.data.subText }}</p>
-      <p class="wx-rain">{{ weatherState.data.rainText }}</p>
-      <div class="wx-hours">
-        <div v-for="(h, idx) in weatherState.data.hours" :key="idx" class="wx-h">
-          <span class="hh">{{ h.time }}</span>
-          <span class="he">{{ h.emoji }}</span>
-          <span class="ht">{{ h.temp }}°</span>
+      <!-- 统一天气卡片：默认纯透明，悬停横向拉开，左键向下延展同一张毛玻璃卡片 -->
+      <div
+        class="weather-hero-card"
+        :class="[
+          ...weatherGlass.class,
+          {
+            'is-expanded': isChartHovered || weatherState.forecastModalOpen,
+            'is-forecast-open': weatherState.forecastModalOpen,
+          },
+        ]"
+        :style="[weatherTypographyStyle, lockedCardWidth ? { width: lockedCardWidth } : undefined]"
+      >
+        <div ref="topRowRef" class="weather-hero-top-row">
+          <div class="weather-hero-summary">
+            <div class="weather-hero-top">
+              <span class="weather-hero-icon">
+                <AppIcon :name="resolveIconName(weatherState.data.currentEmoji, 'sun')!" :size="30" />
+              </span>
+              <div class="weather-hero-main">
+                <div class="weather-hero-temp-row">
+                  <span class="weather-hero-temp">{{ weatherState.data.currentTemp }}°</span>
+                  <span class="weather-hero-city">{{ weatherState.data.cityName }}</span>
+                </div>
+                <p class="weather-hero-sub">{{ weatherState.data.subText }}</p>
+              </div>
+            </div>
+            <p class="weather-hero-rain">
+              <AppIcon name="umbrella" :size="13" />
+              <span>{{ weatherState.data.rainText }}</span>
+            </p>
+          </div>
+
+          <!-- 同框横向拉开区域：极简温度轴 + 温度虚线 + 连线 + 天气图标节点 + 下方时间 -->
+          <div v-if="hourlyChart" class="weather-hourly-expand" :aria-hidden="!isChartHovered && !weatherState.forecastModalOpen">
+            <div class="weather-chart-box">
+              <svg
+                class="weather-chart-svg"
+                :viewBox="`0 0 ${hourlyChart.width} ${hourlyChart.height}`"
+                :style="{ maxWidth: `${hourlyChart.width}px` }"
+              >
+                <!-- 温度虚线与 Y 轴温度值 -->
+                <g v-for="tick in hourlyChart.yTicks" :key="tick.temp">
+                  <line
+                    class="wx-grid-line"
+                    :x1="hourlyChart.padLeft"
+                    :y1="tick.y"
+                    :x2="hourlyChart.width - hourlyChart.padRight"
+                    :y2="tick.y"
+                  />
+                  <text class="wx-axis-y-text" :x="hourlyChart.padLeft - 4" :y="tick.y + 3" text-anchor="end">
+                    {{ tick.temp }}°
+                  </text>
+                </g>
+
+                <!-- 极简温度轴 (Y轴) -->
+                <line
+                  class="wx-axis-line"
+                  :x1="hourlyChart.padLeft"
+                  :y1="12"
+                  :x2="hourlyChart.padLeft"
+                  :y2="hourlyChart.baseLineY"
+                />
+
+                <!-- 节点连线 -->
+                <polyline class="wx-temp-line" :points="hourlyChart.polyline" fill="none" />
+
+                <!-- 用 weather 图标代替节点本身，时间显示在下方 -->
+                <g v-for="(pt, idx) in hourlyChart.nodes" :key="idx" class="wx-chart-node">
+                  <text class="wx-node-temp" :x="pt.x" :y="pt.y - 9" text-anchor="middle">
+                    {{ pt.temp }}°
+                  </text>
+                  <use
+                    :href="`#lw-icon-${pt.icon}`"
+                    :x="pt.x - 7"
+                    :y="pt.y - 7"
+                    width="14"
+                    height="14"
+                  />
+                  <text class="wx-axis-x-text" :x="pt.x" :y="hourlyChart.baseLineY + 15" text-anchor="middle">
+                    {{ pt.time }}
+                  </text>
+                </g>
+              </svg>
+            </div>
+          </div>
         </div>
-      </div>
-      <div class="wx-days">
-        <span v-for="(d, idx) in weatherState.data.days" :key="idx">
-          {{ d.label }} {{ d.emoji }} {{ d.tempRange }}
-        </span>
+
+        <!-- 同一张天气卡片内向下延展详细预报（无第二层边框/毛玻璃拼接） -->
+        <div
+          v-if="weatherState.forecastModalOpen"
+          id="weather-forecast-dialog"
+          class="weather-forecast-inline"
+          @click.stop
+        >
+          <div class="weather-forecast-shell">
+            <header class="weather-forecast-head">
+              <span class="weather-forecast-section-label">{{ t('weather.forecastTitle') }}</span>
+              <div class="weather-forecast-actions">
+                <button
+                  type="button"
+                  class="weather-forecast-btn"
+                  :class="{ active: locationPickerOpen }"
+                  @click="toggleLocationPicker"
+                >
+                  <AppIcon name="map-pin" :size="14" />
+                  <span>{{ t('weather.menu.changeLocation') }}</span>
+                </button>
+                <button
+                  id="weather-forecast-close-btn"
+                  type="button"
+                  class="weather-forecast-close"
+                  :title="t('common.close')"
+                  @click="handleCloseModal"
+                >
+                  ✕
+                </button>
+              </div>
+            </header>
+
+          <!-- 内置更换地区面板 -->
+          <div v-if="locationPickerOpen" class="weather-inline-location">
+            <form class="weather-location-form" @submit.prevent="submitCity">
+              <div class="weather-input-wrapper">
+                <span class="weather-input-icon"><AppIcon name="search" :size="14" /></span>
+                <input
+                  ref="inputRef"
+                  class="weather-location-input"
+                  :placeholder="t('weather.menu.inputPlaceholder')"
+                  v-model="cityInput"
+                  @keydown="onImeEnter($event, submitCity)"
+                  autocomplete="off"
+                />
+                <button
+                  v-if="cityInput"
+                  type="button"
+                  class="weather-input-clear"
+                  @click="cityInput = ''; inputRef?.focus()"
+                >✕</button>
+              </div>
+              <button type="submit" class="weather-location-submit">{{ t('common.confirm') }}</button>
+            </form>
+
+            <div v-if="cityInput.trim()" class="weather-suggestions-wrap">
+              <div v-if="citySuggestions.length" class="weather-suggestions-list">
+                <button
+                  v-for="item in citySuggestions"
+                  :key="item.name + item.admin"
+                  type="button"
+                  class="weather-suggestion-item"
+                  @click="selectCity(item.name)"
+                >
+                  <span class="weather-suggestion-name">{{ item.name }}</span>
+                  <span class="weather-suggestion-sub">{{ item.admin }}</span>
+                </button>
+              </div>
+              <div v-else class="weather-suggestion-empty">
+                {{ t('weather.menu.emptySuggestion') }}
+              </div>
+            </div>
+
+            <div v-else>
+              <div class="weather-section-subtitle">{{ t('weather.menu.commonCities') }}</div>
+              <div class="weather-quick-chips-grid">
+                <button
+                  v-for="c in quickCities"
+                  :key="c"
+                  type="button"
+                  class="weather-quick-chip"
+                  :class="{ active: weatherState.city === c }"
+                  @click="selectCity(c)"
+                >
+                  {{ c }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 生活指标网格 -->
+          <div class="weather-metrics-grid" v-if="weatherState.detailInfo">
+            <div class="weather-metric-item">
+              <span class="metric-label">{{ t('weather.metric.humidity') }}</span>
+              <span class="metric-val" id="weather-forecast-humidity">{{ weatherState.detailInfo.humidity || "50%" }}</span>
+            </div>
+            <div class="weather-metric-item">
+              <span class="metric-label">{{ t('weather.metric.wind') }}</span>
+              <span class="metric-val" id="weather-forecast-wind">{{ weatherState.detailInfo.wind || (currentLanguage === 'en' ? 'Breeze' : '微风') }}</span>
+            </div>
+            <div class="weather-metric-item">
+              <span class="metric-label">{{ t('weather.metric.uv') }}</span>
+              <span class="metric-val" id="weather-forecast-uv">{{ weatherState.detailInfo.uvIndex || (currentLanguage === 'en' ? 'Moderate' : '中等') }}</span>
+            </div>
+            <div class="weather-metric-item">
+              <span class="metric-label">{{ t('weather.metric.aqi') }}</span>
+              <span class="metric-val" id="weather-forecast-aqi">{{ weatherState.detailInfo.airQuality || (currentLanguage === 'en' ? 'Good' : '良') }}</span>
+            </div>
+          </div>
+
+          <!-- 未来多日趋势卡片 -->
+          <div class="weather-forecast-list" id="weather-forecast-days-list">
+            <div
+              v-for="(day, idx) in weatherState.forecastDays"
+              :key="idx"
+              class="weather-forecast-day-row forecast-day-item"
+            >
+              <div class="day-date-col">
+                <span class="day-name">{{ day.dayName }}</span>
+                <span class="day-date small muted">{{ day.date }}</span>
+              </div>
+              <div class="day-weather-col">
+                <span class="day-emoji"><AppIcon :name="resolveIconName(day.emoji, 'sun')!" :size="18" /></span>
+                <span class="day-cond">{{ day.condition }}</span>
+              </div>
+              <div class="day-rain-col">
+                <span class="rain-tag" v-if="day.rainProb > 0"><AppIcon name="umbrella" :size="12" /> {{ day.rainProb }}%</span>
+                <span class="rain-tag empty" v-else>{{ t('weather.metric.noRain') }}</span>
+              </div>
+              <div class="day-temp-bar-col">
+                <span class="low-temp">{{ day.lowTemp }}°</span>
+                <div class="temp-track">
+                  <div
+                    class="temp-range-fill"
+                    :style="{
+                      left: `${Math.max(0, Math.min(100, (day.lowTemp + 10) * 2))}%`,
+                      width: `${Math.max(20, Math.min(80, (day.highTemp - day.lowTemp) * 6))}%`
+                    }"
+                  ></div>
+                </div>
+                <span class="high-temp">{{ day.highTemp }}°</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        </div>
       </div>
     </template>
-
-    <!-- 天气未来 7 天详细预报弹窗 (WeatherForecastModal) -->
-    <dialog
-      id="weather-forecast-dialog"
-      class="weather-forecast-dialog"
-      :open="weatherState.forecastModalOpen"
-      @click="handleDialogClick"
-    >
-      <div class="weather-forecast-shell" @click.stop>
-        <header class="weather-forecast-head">
-          <div class="weather-forecast-city-info">
-            <span class="weather-forecast-icon">{{ weatherState.data?.currentEmoji || "🌤️" }}</span>
-            <div>
-              <h3 id="weather-forecast-city-title">{{ weatherState.city || weatherState.data?.cityName || t('weather.forecastTitle') }}</h3>
-              <p class="small muted">{{ weatherState.data?.subText || t('weather.forecastSub') }}</p>
-            </div>
-          </div>
-          <div class="weather-forecast-actions">
-            <button
-              id="weather-forecast-refresh-btn"
-              type="button"
-              class="weather-forecast-btn"
-              :title="t('weather.refreshTitle')"
-              @click="controller.refresh()"
-            >
-              {{ t('weather.refresh') }}
-            </button>
-            <button
-              id="weather-forecast-close-btn"
-              type="button"
-              class="weather-forecast-close"
-              :title="t('common.close')"
-              @click="handleCloseModal"
-            >
-              ✕
-            </button>
-          </div>
-        </header>
-
-        <!-- 生活指标网格 -->
-        <div class="weather-metrics-grid" v-if="weatherState.detailInfo">
-          <div class="weather-metric-item">
-            <span class="metric-label">{{ t('weather.metric.humidity') }}</span>
-            <span class="metric-val" id="weather-forecast-humidity">{{ weatherState.detailInfo.humidity || "50%" }}</span>
-          </div>
-          <div class="weather-metric-item">
-            <span class="metric-label">{{ t('weather.metric.wind') }}</span>
-            <span class="metric-val" id="weather-forecast-wind">{{ weatherState.detailInfo.wind || (currentLanguage === 'en' ? 'Breeze' : '微风') }}</span>
-          </div>
-          <div class="weather-metric-item">
-            <span class="metric-label">{{ t('weather.metric.uv') }}</span>
-            <span class="metric-val" id="weather-forecast-uv">{{ weatherState.detailInfo.uvIndex || (currentLanguage === 'en' ? 'Moderate' : '中等') }}</span>
-          </div>
-          <div class="weather-metric-item">
-            <span class="metric-label">{{ t('weather.metric.aqi') }}</span>
-            <span class="metric-val" id="weather-forecast-aqi">{{ weatherState.detailInfo.airQuality || (currentLanguage === 'en' ? 'Good' : '良') }}</span>
-          </div>
-        </div>
-
-        <!-- 未来多日趋势卡片 -->
-        <div class="weather-forecast-list" id="weather-forecast-days-list">
-          <div
-            v-for="(day, idx) in weatherState.forecastDays"
-            :key="idx"
-            class="weather-forecast-day-row forecast-day-item"
-          >
-            <div class="day-date-col">
-              <span class="day-name">{{ day.dayName }}</span>
-              <span class="day-date small muted">{{ day.date }}</span>
-            </div>
-            <div class="day-weather-col">
-              <span class="day-emoji">{{ day.emoji }}</span>
-              <span class="day-cond">{{ day.condition }}</span>
-            </div>
-            <div class="day-rain-col">
-              <span class="rain-tag" v-if="day.rainProb > 0">☂️ {{ day.rainProb }}%</span>
-              <span class="rain-tag empty" v-else>{{ t('weather.metric.noRain') }}</span>
-            </div>
-            <div class="day-temp-bar-col">
-              <span class="low-temp">{{ day.lowTemp }}°</span>
-              <div class="temp-track">
-                <div
-                  class="temp-range-fill"
-                  :style="{
-                    left: `${Math.max(0, Math.min(100, (day.lowTemp + 10) * 2))}%`,
-                    width: `${Math.max(20, Math.min(80, (day.highTemp - day.lowTemp) * 6))}%`
-                  }"
-                ></div>
-              </div>
-              <span class="high-temp">{{ day.highTemp }}°</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </dialog>
-
-    <!-- 🌤️ 天气地点快捷右键菜单 -->
-    <Teleport to="body">
-      <div
-        v-if="contextMenuVisible"
-        ref="contextMenuRef"
-        class="weather-location-context-menu"
-        :style="{ left: `${contextMenuPos.x}px`, top: `${contextMenuPos.y}px` }"
-        @click.stop
-        @contextmenu.prevent
-      >
-        <div class="weather-location-head">
-          <div class="weather-location-title-row">
-            <span class="weather-location-title">{{ t('weather.menu.changeLocation') }}</span>
-            <span class="weather-location-curr-badge" :title="weatherState.city">
-              <span class="weather-curr-dot"></span>
-              {{ weatherState.city || t('weather.menu.unset') }}
-            </span>
-          </div>
-        </div>
-
-        <form class="weather-location-form" @submit.prevent="submitCity">
-          <div class="weather-input-wrapper">
-            <span class="weather-input-icon">🔍</span>
-            <input
-              ref="inputRef"
-              class="weather-location-input"
-              :placeholder="t('weather.menu.inputPlaceholder')"
-              v-model="cityInput"
-              @keydown="onImeEnter($event, submitCity)"
-              autocomplete="off"
-            />
-            <button
-              v-if="cityInput"
-              type="button"
-              class="weather-input-clear"
-              @click="cityInput = ''"
-              :title="t('weather.menu.clearInput')"
-            >✕</button>
-          </div>
-          <button type="submit" class="weather-location-submit">{{ t('weather.menu.submit') }}</button>
-        </form>
-
-        <div v-if="cityInput.trim()">
-          <div class="weather-section-subtitle">{{ t('weather.menu.suggestions') }}</div>
-          <div class="weather-location-suggestions" v-if="citySuggestions.length">
-            <button
-              v-for="item in citySuggestions"
-              :key="item.name + item.admin"
-              type="button"
-              class="weather-suggestion-item"
-              @click="selectCity(item.name)"
-            >
-              <span class="weather-suggestion-name">{{ item.name }}</span>
-              <span class="weather-suggestion-sub">{{ item.admin }}</span>
-            </button>
-          </div>
-          <div v-else class="weather-suggestion-empty">
-            {{ t('weather.menu.emptySuggestion') }}
-          </div>
-        </div>
-
-        <div v-else>
-          <div class="weather-section-subtitle">{{ t('weather.menu.commonCities') }}</div>
-          <div class="weather-quick-chips-grid">
-            <button
-              v-for="c in quickCities"
-              :key="c"
-              type="button"
-              class="weather-quick-chip"
-              :class="{ active: weatherState.city === c }"
-              @click="selectCity(c)"
-            >
-              {{ c }}
-            </button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
   </div>
 </template>
 
 <style scoped>
 .weather-widget-container {
-  width: 100%;
+  position: relative;
+  width: auto;
   cursor: pointer;
+  pointer-events: none;
 }
 
-.weather-forecast-dialog {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  background: var(--lw-modal-overlay, rgba(0, 0, 0, 0.72));
+.weather-compact-notice {
+  margin: 0;
+  font-size: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: transparent;
+  color: #e2e8f0;
+  pointer-events: auto;
+}
+
+.weather-hero-card {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  pointer-events: none;
+  clip-path: inset(0 60% 0 0 round 18px);
+  transition:
+    clip-path 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+  --lw-wx-cloud: #e2e8f0;
+  --lw-wx-cloud-stroke: #cbd5e1;
+  --lw-wx-rain: #60a5fa;
+  --lw-wx-sun: #fbbf24;
+  --lw-wx-bolt: #fde047;
+  --lw-wx-moon: #c7d2fe;
+  --lw-wx-snow: #7dd3fc;
+}
+
+.weather-hero-top-row {
+  display: inline-flex;
+  align-items: center;
+}
+
+.weather-hero-card.is-expanded {
+  pointer-events: auto;
+  clip-path: inset(0 0 0 0 round 18px);
+}
+
+:global(html[data-theme="light"]) .weather-hero-card,
+:global(html[data-theme="lonetrail"]) .weather-hero-card {
+  --lw-wx-cloud: #ffffff;
+  --lw-wx-cloud-stroke: #64748b;
+  --lw-wx-rain: #1d4ed8;
+  --lw-wx-sun: #d97706;
+  --lw-wx-bolt: #d97706;
+  --lw-wx-moon: #4f46e5;
+  --lw-wx-snow: #0284c7;
+}
+
+.weather-hero-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  text-align: left;
+  min-width: 156px;
+  max-width: 196px;
+  flex-shrink: 0;
+  pointer-events: auto;
+}
+
+.weather-hero-top {
   display: flex;
   align-items: center;
-  justify-content: center;
-  border: none;
-  z-index: 99999;
-  padding: 20px;
+  gap: 10px;
 }
 
-.weather-forecast-dialog:not([open]) {
-  display: none;
+.weather-hero-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.weather-hero-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.weather-hero-temp-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.weather-hero-temp {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.5px;
+}
+
+.weather-hero-city {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weather-hero-sub {
+  margin: 2px 0 0;
+  font-size: 11px;
+  opacity: 0.78;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weather-hero-rain {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  opacity: 0.9;
+}
+
+/* 同框横向向右拉开（clip-path + transform） */
+.weather-hourly-expand {
+  visibility: hidden;
+  opacity: 0;
+  padding: 6px 10px 6px 0;
+  transform: translateX(-10px);
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease,
+    visibility 0s linear 0.22s;
+  pointer-events: none;
+}
+
+.weather-hero-card.is-expanded .weather-hourly-expand {
+  visibility: visible;
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease,
+    visibility 0s linear 0s;
+  pointer-events: auto;
+}
+
+.weather-chart-box {
+  width: min(314px, 31vw);
+  overflow: hidden;
+}
+
+.weather-chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.wx-grid-line {
+  stroke: currentColor;
+  stroke-opacity: 0.16;
+  stroke-dasharray: 3 3;
+  stroke-width: 1;
+}
+
+.wx-axis-line {
+  stroke: currentColor;
+  stroke-opacity: 0.32;
+  stroke-width: 1.1;
+}
+
+.wx-axis-y-text {
+  fill: currentColor;
+  opacity: 0.68;
+  font-size: 9px;
+  font-weight: 500;
+}
+
+.wx-temp-line {
+  stroke: #38bdf8;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wx-node-temp {
+  fill: currentColor;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.wx-axis-x-text {
+  fill: currentColor;
+  opacity: 0.78;
+  font-size: 9px;
+}
+
+.weather-inline-location {
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--lw-border-subtle, rgba(255, 255, 255, 0.12));
+  background: var(--lw-surface-muted, rgba(255, 255, 255, 0.04));
+}
+
+.weather-forecast-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.weather-forecast-btn.active {
+  border-color: var(--accent, #38bdf8);
+  background: color-mix(in srgb, var(--accent, #38bdf8) 12%, transparent);
+}
+
+.weather-forecast-inline {
+  width: 100%;
+  box-sizing: border-box;
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  pointer-events: auto;
+  animation: wx-expand-down 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes wx-expand-down {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.weather-forecast-section-label {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.78;
 }
 
 .weather-forecast-shell {
   width: 100%;
-  max-width: 580px;
-  background: var(--card-bg, #1e293b);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
-  padding: 20px;
-  color: #f1f5f9;
+  box-sizing: border-box;
+  padding: 12px 14px 14px;
+  color: inherit;
 }
 
 .weather-forecast-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  padding-bottom: 14px;
-  margin-bottom: 16px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
 }
 
 .weather-forecast-city-info {
@@ -389,7 +764,7 @@ function handleDialogClick(e: MouseEvent): void {
 .weather-forecast-city-info h3 {
   margin: 0;
   font-size: 18px;
-  color: #f8fafc;
+  color: inherit;
 }
 
 .weather-forecast-actions {
@@ -399,9 +774,9 @@ function handleDialogClick(e: MouseEvent): void {
 }
 
 .weather-forecast-btn {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #cbd5e1;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  color: inherit;
   padding: 5px 12px;
   border-radius: 6px;
   font-size: 12px;
@@ -410,14 +785,15 @@ function handleDialogClick(e: MouseEvent): void {
 }
 
 .weather-forecast-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
-  color: #fff;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: inherit;
 }
 
 .weather-forecast-close {
   background: transparent;
   border: none;
-  color: #94a3b8;
+  color: inherit;
+  opacity: 0.72;
   font-size: 16px;
   padding: 4px 8px;
   border-radius: 4px;
@@ -425,6 +801,7 @@ function handleDialogClick(e: MouseEvent): void {
 }
 
 .weather-forecast-close:hover {
+  opacity: 1;
   color: #ef4444;
   background: rgba(239, 68, 68, 0.1);
 }
@@ -461,16 +838,38 @@ function handleDialogClick(e: MouseEvent): void {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-height: 248px;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, currentColor 22%, transparent) transparent;
+}
+
+.weather-forecast-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.weather-forecast-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.weather-forecast-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.weather-forecast-list::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, currentColor 38%, transparent);
 }
 
 .weather-forecast-day-row {
   display: grid;
-  grid-template-columns: 80px 90px 90px 1fr;
+  grid-template-columns: 74px 86px 76px 1fr;
   align-items: center;
-  padding: 8px 12px;
-  background: rgba(255, 255, 255, 0.03);
+  padding: 6px 10px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .day-date-col {
@@ -480,7 +879,7 @@ function handleDialogClick(e: MouseEvent): void {
 
 .day-name {
   font-weight: 500;
-  color: #f1f5f9;
+  color: inherit;
 }
 
 .day-weather-col {
@@ -520,7 +919,7 @@ function handleDialogClick(e: MouseEvent): void {
 }
 
 .high-temp {
-  color: #f8fafc;
+  color: inherit;
   font-weight: 600;
 }
 

@@ -1,5 +1,13 @@
 import { reactive, readonly } from "vue";
 
+export interface ModuleTypographyStyle {
+  fontFamily: string;
+  colorHex: string;
+  isCustomColor: boolean;
+}
+
+export type HomeStyleTarget = "clock" | "side" | "bottom";
+
 export interface ClockSnapshot {
   timeText: string;
   secsText: string;
@@ -11,6 +19,8 @@ export interface ClockSnapshot {
   dateColor: string;
   isBlack: boolean;
   isCustomColor: boolean;
+  side: ModuleTypographyStyle;
+  bottom: ModuleTypographyStyle;
   updatedAt: number | null;
 }
 
@@ -25,22 +35,42 @@ export interface ClockController {
     isBlack?: boolean;
     isCustomColor?: boolean;
   }): void;
+  applyModuleConfig(
+    target: HomeStyleTarget,
+    config: {
+      fontFamily?: string;
+      colorHex?: string;
+      isCustomColor?: boolean;
+    },
+  ): void;
   openSettings(event?: MouseEvent): void;
   setOpenSettingsAction(handler: (event?: MouseEvent) => void): void;
   readonly snapshot: Readonly<ClockSnapshot>;
 }
+
+const DEFAULT_FONT_FAMILY = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
 const initialState = (): ClockSnapshot => ({
   timeText: "--:--",
   secsText: ":--",
   greetingText: "你好",
   dateText: "",
-  fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+  fontFamily: DEFAULT_FONT_FAMILY,
   colorHex: "#ffffff",
   greetColor: "#ffffff",
   dateColor: "#ffffff",
   isBlack: false,
   isCustomColor: false,
+  side: {
+    fontFamily: DEFAULT_FONT_FAMILY,
+    colorHex: "#ffffff",
+    isCustomColor: false,
+  },
+  bottom: {
+    fontFamily: DEFAULT_FONT_FAMILY,
+    colorHex: "#ffffff",
+    isCustomColor: false,
+  },
   updatedAt: null
 });
 
@@ -69,6 +99,20 @@ export const clockController: ClockController = {
     if (config.dateColor !== undefined) clockState.dateColor = config.dateColor;
     if (config.isBlack !== undefined) clockState.isBlack = config.isBlack;
     if (config.isCustomColor !== undefined) clockState.isCustomColor = config.isCustomColor;
+    clockState.updatedAt = Date.now();
+  },
+  applyModuleConfig(target, config) {
+    if (target === "clock") {
+      this.applyConfig({
+        ...config,
+        ...(config.colorHex !== undefined ? { greetColor: config.colorHex, dateColor: config.colorHex } : {}),
+      });
+      return;
+    }
+    const bucket = clockState[target];
+    if (config.fontFamily !== undefined) bucket.fontFamily = config.fontFamily;
+    if (config.colorHex !== undefined) bucket.colorHex = config.colorHex;
+    if (config.isCustomColor !== undefined) bucket.isCustomColor = config.isCustomColor;
     clockState.updatedAt = Date.now();
   },
   openSettings(event) {

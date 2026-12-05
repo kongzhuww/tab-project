@@ -341,6 +341,38 @@
   border-color: rgba(255, 255, 255, 0.15);
 }
 
+.settings-view-root .bottom-order-card {
+  cursor: grab;
+}
+
+.settings-view-root .bottom-order-card:active {
+  cursor: grabbing;
+}
+
+.settings-view-root .bottom-order-card.is-dragging {
+  opacity: 0.48;
+}
+
+.settings-view-root .bottom-order-card.is-drag-over {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.24);
+}
+
+.settings-view-root .bottom-drag-handle {
+  flex: none;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--muted);
+  opacity: 0.72;
+  letter-spacing: -1px;
+  user-select: none;
+}
+
+.settings-view-root .bottom-order-card .toggle-copy {
+  flex: 1;
+  min-width: 0;
+}
+
 .settings-view-root .toggle-card input {
   position: absolute;
   opacity: 0;

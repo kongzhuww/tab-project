@@ -2,7 +2,16 @@
 import { ref, onMounted, computed } from "vue";
 import { aihotViewerController } from "../viewers/store";
 import { aiHotService } from "../services/aihot.service";
+import { clockState } from "../clock/store";
+import { getGlassSurfaceProps } from "../toolkit";
 import { t, currentLanguage } from "../i18n";
+
+const aihotGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 18 });
+const aihotTypographyStyle = computed(() => ({
+  ...aihotGlass.style,
+  fontFamily: clockState.bottom.fontFamily,
+  ...(clockState.bottom.isCustomColor ? { color: clockState.bottom.colorHex } : {}),
+}));
 
 interface AiHotNewsItem {
   id: string;
@@ -245,7 +254,12 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="launcher-group launcher-aihot launcher-todoist size-large" id="launcher-todoist">
+  <section
+    class="launcher-group launcher-aihot launcher-todoist size-large"
+    :class="aihotGlass.class"
+    :style="aihotTypographyStyle"
+    id="launcher-todoist"
+  >
     <header class="card-head aihot-home-head">
       <span class="bar cyan"></span>
       <strong class="title">{{ t('aihot.card.title') }}</strong>
@@ -307,19 +321,19 @@ onMounted(() => {
   gap: 10px;
   padding: 10px 12px;
   border-radius: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  background: #ffffff;
-  color: #1e293b;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  color: inherit;
   text-decoration: none;
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   will-change: transform;
-  transition: transform 0.15s ease, border-color 0.15s ease;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
 
 .aihot-home-rich-card:hover {
   border-color: rgba(16, 185, 129, 0.45);
-  background: #ffffff;
+  background: color-mix(in srgb, currentColor 10%, transparent);
   transform: translateY(-1px);
 }
 
@@ -332,8 +346,8 @@ onMounted(() => {
   border-radius: 8px;
   font-size: 12px;
   font-weight: 700;
-  background: #f1f5f9;
-  color: #64748b;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: inherit;
   margin-top: 1px;
 }
 
@@ -353,7 +367,7 @@ onMounted(() => {
   font-size: 13.5px;
   font-weight: 700;
   line-height: 1.4;
-  color: #0f172a;
+  color: inherit;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -365,7 +379,8 @@ onMounted(() => {
   margin: 5px 0 6px;
   font-size: 12px;
   line-height: 1.48;
-  color: #475569;
+  color: inherit;
+  opacity: 0.82;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -380,7 +395,8 @@ onMounted(() => {
   gap: 4px 10px;
   margin-top: 5px;
   font-size: 11px;
-  color: #64748b;
+  color: inherit;
+  opacity: 0.78;
 }
 
 .aihot-home-rich-meta-left {
@@ -409,13 +425,14 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 220px;
-  color: #64748b;
+  color: inherit;
 }
 
 .aihot-home-rich-time {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
-  color: #94a3b8;
+  color: inherit;
+  opacity: 0.85;
   font-size: 10.5px;
   white-space: nowrap;
 }

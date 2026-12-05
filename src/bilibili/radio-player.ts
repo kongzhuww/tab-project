@@ -234,7 +234,7 @@ function syncTape(): void {
     duration,
     lyric: currentLyricText
   });
-  if (active && track) {
+  if (active && track && (playing || homeMusicController.getSnapshot().isBiliRadio)) {
     homeMusicController.syncFromBiliRadio({
       playing,
       title: track.title || "B站电台",

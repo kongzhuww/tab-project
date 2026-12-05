@@ -16,11 +16,11 @@ test('homepage switches save independently and retain fixed layout slots', async
     assert.match(options, new RegExp(`"${key}"`));
     assert.match(syncSchema, new RegExp(`"${key}"`));
   }
-  assert.match(launcher, /launcher-groups has-sites has-media/);
+  assert.match(launcher, /id="launcher-groups"[\s\S]*?'has-sites':\s*homePrefsState\.showSites[\s\S]*?'has-media':\s*showBottomMedia/);
   assert.match(launcher, /home-module-hidden[^\n]*showWeather/);
   assert.match(launcher, /home-module-hidden[^\n]*showHomePlayer/);
   assert.match(sites, /home-module-hidden[^\n]*showSites/);
-  assert.match(sites, /<div class="launcher-media-stack">\s*<LauncherAiHotCard v-if="homePrefsState\.showHomeNews"/);
+  assert.match(sites, /<div v-if="showBottomMedia" class="launcher-media-stack"[^>]*>\s*<LauncherAiHotCard\s*\/>/);
   assert.match(css, /\.home-module-hidden\s*\{\s*visibility:\s*hidden/);
   assert.doesNotMatch(css, /body\.hide-weather[^\n]*launcher-(?:overview|center)/);
 });

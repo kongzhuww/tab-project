@@ -90,6 +90,36 @@
                 <input v-model="form.showQuickSearchWallpaper" type="checkbox" @change="saveImmediate('showQuickSearchWallpaper')" />
                 <i class="switch"></i>
               </label>
+              <label class="toggle-card">
+                <span class="toggle-copy"><b>实验性主页</b><small>关闭后可切回原版经典主页</small></span>
+                <input v-model="form.experimentalHome" type="checkbox" @change="saveImmediate('experimentalHome')" />
+                <i class="switch"></i>
+              </label>
+            </div>
+            <div class="settings-subgroup-title">
+              <span>主页底部布局</span>
+              <small>HOME BOTTOM LAYOUT · 可拖动排序</small>
+            </div>
+            <div class="module-toggles" style="margin-bottom: 12px;">
+              <label
+                v-for="item in homeBottomModuleOptions"
+                :key="item.key"
+                class="toggle-card bottom-order-card"
+                :class="{
+                  'is-dragging': draggingBottomId === item.id,
+                  'is-drag-over': dragOverBottomId === item.id && draggingBottomId !== item.id,
+                }"
+                draggable="true"
+                @dragstart="onBottomDragStart(item.id, $event)"
+                @dragover="onBottomDragOver(item.id, $event)"
+                @drop="onBottomDrop(item.id, $event)"
+                @dragend="onBottomDragEnd"
+              >
+                <span class="bottom-drag-handle" aria-hidden="true">⋮⋮</span>
+                <span class="toggle-copy"><b>{{ item.label }}</b></span>
+                <input v-model="form[item.key]" type="checkbox" @change="saveImmediate(item.key)" />
+                <i class="switch"></i>
+              </label>
             </div>
             <div class="settings-subgroup-title">
               <span>背景透明度</span>
@@ -796,6 +826,12 @@ import {
   type IgnoredBookmarkFolder
 } from "../services/options.service";
 import { settingsController } from "./store";
+import { pluginMarketController } from "../modules/market-store";
+import {
+  DEFAULT_HOME_BOTTOM_ORDER,
+  normalizeHomeBottomOrder,
+  type HomeBottomModuleId,
+} from "../launcher/home-prefs-state";
 import { sameSettingValue, cloneSettingValue, SettingsSaveUnconfirmedError } from "./draft-values";
 import { ignoredFolderId } from "./entry-preferences";
 import { effectiveShortcut, isShortcutToolAvailable, parseShortcutEvent, shortcutCaptureState } from "../services/shortcut-catalog";
@@ -1036,6 +1072,7 @@ function onHeroDblClick(e: MouseEvent) {
 
 // 表单响应式数据
 const defaultForm: SettingsConfig = {
+  experimentalHome: true,
   displaySize: "auto",
   city: "",
   showWeather: true,
@@ -1059,15 +1096,60 @@ const defaultForm: SettingsConfig = {
   enableQuickSearch: false,
   autoOpenSideDrawerOnAiNav: false,
   showHomeMusicVisualizer: true,
-  dockPosition: "bottom"
+  dockPosition: "bottom",
+  bottomOrder: [...DEFAULT_HOME_BOTTOM_ORDER],
 };
 const form = reactive<SettingsConfig>({ ...defaultForm });
 const homeModuleOptions = [
   { key: 'showWeather', label: '天气' },
-  { key: 'showSites', label: '书签看板' },
-  { key: 'showHomeNews', label: 'AI HOT 资讯' },
   { key: 'showHomePlayer', label: '音乐播放器' },
 ] as const;
+const BOTTOM_MODULE_META: Record<HomeBottomModuleId, { id: HomeBottomModuleId; key: 'showSites' | 'showHomeNews' | 'showTodo'; label: string }> = {
+  sites: { id: 'sites', key: 'showSites', label: '书签看板' },
+  media: { id: 'media', key: 'showHomeNews', label: 'AI HOT 资讯' },
+  todo: { id: 'todo', key: 'showTodo', label: 'Todoist' },
+};
+const homeBottomModuleOptions = computed(() => {
+  const order = normalizeHomeBottomOrder(form.bottomOrder);
+  const aihotEnabled = pluginMarketController.isInstalled("daily-aihot");
+  const todoEnabled = pluginMarketController.isInstalled("todoist");
+  return order
+    .filter((id) => (id !== "media" || aihotEnabled) && (id !== "todo" || todoEnabled))
+    .map((id) => BOTTOM_MODULE_META[id]);
+});
+const draggingBottomId = ref<HomeBottomModuleId | null>(null);
+const dragOverBottomId = ref<HomeBottomModuleId | null>(null);
+function onBottomDragStart(id: HomeBottomModuleId, event: DragEvent) {
+  draggingBottomId.value = id;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", id);
+  }
+}
+function onBottomDragOver(id: HomeBottomModuleId, event: DragEvent) {
+  if (!draggingBottomId.value || draggingBottomId.value === id) return;
+  event.preventDefault();
+  dragOverBottomId.value = id;
+}
+function onBottomDrop(targetId: HomeBottomModuleId, event: DragEvent) {
+  event.preventDefault();
+  const sourceId = draggingBottomId.value;
+  draggingBottomId.value = null;
+  dragOverBottomId.value = null;
+  if (!sourceId || sourceId === targetId) return;
+  const next = normalizeHomeBottomOrder(form.bottomOrder);
+  const fromIdx = next.indexOf(sourceId);
+  const toIdx = next.indexOf(targetId);
+  if (fromIdx < 0 || toIdx < 0) return;
+  next.splice(fromIdx, 1);
+  next.splice(toIdx, 0, sourceId);
+  form.bottomOrder = next;
+  void saveImmediate("bottomOrder");
+}
+function onBottomDragEnd() {
+  draggingBottomId.value = null;
+  dragOverBottomId.value = null;
+}
 const homeCardTransparencyOptions = [
   { key: 'sitesTransparency', label: '书签看板' },
   { key: 'weatherTransparency', label: '天气' },
@@ -1859,6 +1941,7 @@ async function loadAll() {
       }
     }
     if (cfg.enableQuickSearch === undefined && cfg.singleNewTab === true) form.enableQuickSearch = true;
+    form.bottomOrder = normalizeHomeBottomOrder(form.bottomOrder);
     // 同步到 localStorage 确保首绘脚本即时生效
     if (cfg.showStartupAnimation !== undefined) {
       const val = cfg.showStartupAnimation ? "1" : "0";

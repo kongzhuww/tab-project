@@ -1,11 +1,42 @@
 <script setup lang="ts">
-import { defineAsyncComponent, ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
 import BookmarkBoard from "./BookmarkBoard.vue";
 import LauncherAiHotCard from "../launchers/LauncherAiHotCard.vue";
 import LauncherBookGuideDialog from "../launchers/LauncherBookGuideDialog.vue";
-import { homePrefsState } from "../launcher/home-prefs-state";
+import { homePrefsState, normalizeHomeBottomOrder, type HomeBottomModuleId } from "../launcher/home-prefs-state";
+import { pluginMarketController } from "../modules/market-store";
+import { clockState } from "../clock/store";
+import { getGlassSurfaceProps } from "../toolkit";
+
+const sitesGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 18 });
+const sitesTypographyStyle = computed(() => ({
+  ...sitesGlass.style,
+  fontFamily: clockState.bottom.fontFamily,
+  ...(clockState.bottom.isCustomColor ? { color: clockState.bottom.colorHex } : {}),
+}));
 
 const BookmarkLauncherDialog = defineAsyncComponent(() => import("./BookmarkLauncherDialog.vue"));
+const HomeTodoistCard = defineAsyncComponent(() => import("../todoist/HomeTodoistCard.vue"));
+
+const showBottomMedia = computed(() => pluginMarketController.isInstalled("daily-aihot") && homePrefsState.showHomeNews);
+const showBottomTodo = computed(() => pluginMarketController.isInstalled("todoist") && homePrefsState.showTodo);
+const activeBottomOrder = computed<HomeBottomModuleId[]>(() =>
+  normalizeHomeBottomOrder(homePrefsState.bottomOrder).filter((id) => {
+    if (id === "sites") return homePrefsState.showSites;
+    if (id === "media") return showBottomMedia.value;
+    return showBottomTodo.value;
+  }),
+);
+function bottomColumnStyle(id: HomeBottomModuleId): Record<string, string> {
+  if (activeBottomOrder.value.length < 2) return {};
+  const col = activeBottomOrder.value.indexOf(id) + 1;
+  if (col <= 0) return {};
+  return { gridColumn: String(col), gridRow: "1" };
+}
+const sitesMergedStyle = computed(() => ({
+  ...sitesTypographyStyle.value,
+  ...bottomColumnStyle("sites"),
+}));
 
 const isGuideOpen = ref(false);
 const isLauncherOpen = ref(false);
@@ -26,7 +57,8 @@ function closeLauncher() {
 <template>
   <section
     class="launcher-group launcher-sites size-large"
-    :class="{ 'home-module-hidden': !homePrefsState.showSites }"
+    :class="[sitesGlass.class, { 'home-module-hidden': !homePrefsState.showSites }]"
+    :style="sitesMergedStyle"
     :aria-hidden="!homePrefsState.showSites"
     :inert="!homePrefsState.showSites"
   >
@@ -69,9 +101,12 @@ function closeLauncher() {
   </section>
 
   <!-- 媒体卡片宿主区 -->
-  <div class="launcher-media-stack">
-    <LauncherAiHotCard v-if="homePrefsState.showHomeNews" />
+  <div v-if="showBottomMedia" class="launcher-media-stack" :style="bottomColumnStyle('media')">
+    <LauncherAiHotCard />
   </div>
+
+  <!-- Todoist 主页底部模块（仅在插件启用且开关开启时显示） -->
+  <HomeTodoistCard v-if="showBottomTodo" :style="bottomColumnStyle('todo')" />
 
   <!-- 书签看板使用手册（双页立体翻页书本） -->
   <LauncherBookGuideDialog :open="isGuideOpen" @close="closeGuide" />
@@ -81,13 +116,12 @@ function closeLauncher() {
 </template>
 
 <style scoped>
-.launcher-sites { background: color-mix(in srgb, var(--panel) calc(var(--sites-opacity, .94) * 100%), transparent) !important; backdrop-filter: blur(8px) !important; -webkit-backdrop-filter: blur(8px) !important; border-color: var(--border) !important; }
 .launcher-sites-head { flex-wrap: wrap; border-color: var(--border); }
 .launcher-sites-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
 .launcher-sites-actions .launcher-page-help { margin-left: 0; }
 .launcher-page-launch {
-  width: 27px;
-  height: 27px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border-radius: 999px;
   border: 1px solid var(--border, rgba(148, 163, 184, 0.3));

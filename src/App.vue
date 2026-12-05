@@ -5,7 +5,8 @@
     <!-- 1. 顶部状态与工作区工具条 -->
 
     <!-- 2. 首屏启动器、时钟、搜索与常用分组架 -->
-    <AppLauncher />
+    <AppLauncher v-if="homePrefsState.experimentalHome" />
+    <AppLauncherLegacy v-else />
 
     <!-- 3. 工作区与内容卡片区 -->
     <AppWorkspaces />
@@ -22,9 +23,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, watch } from "vue";
 import { sendRuntimeMessage } from "./core/runtime-protocol";
 import AppLauncher from "./layout/AppLauncher.vue";
+const AppLauncherLegacy = defineAsyncComponent(() => import("./legacy-home/AppLauncherLegacy.vue"));
 import AppWorkspaces from "./layout/AppWorkspaces.vue";
 import MacDock from "./dock/MacDock.vue";
 import { macDockState } from "./dock/store";
@@ -35,7 +37,7 @@ import { fullscreenCardState } from "./core/fullscreen-cards.store";
 import { syncFullscreenPresentation } from "./core/fullscreen-presentation";
 import { navWheelRuntime } from "./nav-wheel/runtime";
 import { shortcutService } from "./services/shortcut.service";
-import { homePrefsRuntime } from "./launcher/home-prefs.store";
+import { homePrefsRuntime, homePrefsState } from "./launcher/home-prefs.store";
 import { homeMusicState } from "./music/store";
 import { radioTapeState } from "./bilibili/radio-tape-store";
 import { scheduleDockModulesPrefetch } from "./modules/prefetch";
