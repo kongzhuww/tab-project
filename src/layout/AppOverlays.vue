@@ -8,6 +8,7 @@ import DockModuleHost from "../modules/DockModuleHost.vue";
 import { useRetainedMount } from "../core/useRetainedMount";
 import { tabManagerState } from "../profile/tab-manager-store";
 import { clockSettingsController } from "../clock/settings-store";
+import { homePrefsState } from "../launcher/home-prefs.store";
 import { aihotViewerState } from "../viewers/store";
 import { biliTheaterController } from "../bilibili/theater-store";
 import { biliMiniPlayerState } from "../bilibili/mini-player-store";
@@ -29,7 +30,7 @@ import { appDialogState } from "../core/app-dialog.store";
 
 const mountMarket = useRetainedMount(() => pluginMarketController.state.isOpen);
 const mountTabManager = useRetainedMount(() => tabManagerState.isOpen);
-const mountClockSettings = useRetainedMount(() => clockSettingsController.state.isOpen);
+const mountClockSettings = useRetainedMount(() => !homePrefsState.experimentalHome && clockSettingsController.state.isOpen);
 const mountAihotViewer = useRetainedMount(() => aihotViewerState.open);
 const mountSettings = useRetainedMount(() => settingsController.state.isOpen);
 const mountNavWheel = useRetainedMount(() => navWheelState.isOpen || navWheelState.isExpanded);
@@ -56,7 +57,7 @@ const mountWebSitePreview = useRetainedMount(() => webSitePreviewState.isOpen);
 const ProfileMenu = defineAsyncComponent(() => import("../profile/ProfileMenu.vue"));
 const BookmarkNoteMenu = defineAsyncComponent(() => import("../bookmarks/BookmarkNoteMenu.vue"));
 const BookmarkPanel = defineResilientAsyncComponent(() => import("../bookmarks/BookmarkPanel.vue"));
-const ClockSettingsMenu = defineAsyncComponent(() => import("../clock/ClockSettingsMenu.vue"));
+const ClockSettingsMenuLegacy = defineAsyncComponent(() => import("../legacy-home/ClockSettingsMenuLegacy.vue"));
 
 const TabManagerPanel = defineResilientAsyncComponent(() => import("../profile/TabManagerPanel.vue"));
 const SettingsDialog = defineResilientAsyncComponent(() => import("../settings/SettingsDialog.vue"));
@@ -123,9 +124,9 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
       <SettingsDialog v-if="mountSettings" />
     </div>
 
-    <!-- 中央时钟偏好配置菜单 -->
+    <!-- 原版经典主页时钟设置菜单 -->
     <div id="vue-clock-settings-root">
-      <ClockSettingsMenu v-if="mountClockSettings" />
+      <ClockSettingsMenuLegacy v-if="mountClockSettings" />
     </div>
 
     <!-- Bilibili 沉浸剧场与评论区弹窗 -->

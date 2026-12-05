@@ -543,7 +543,7 @@ body > .todoist-toast-container {
   .workspace-tabs { right: 6px; left: 6px; }
   .workspace-tab { min-width: 82px; flex-basis: 140px; }
   .ms-top-player { order: 3; flex-basis: 100%; max-width: none; }
-  .launcher-inner { padding: 132px 16px 32px; overflow-y:auto; scrollbar-width: none; -ms-overflow-style: none; }
+  .launcher-inner { padding: 80px 16px 96px; overflow-y:auto; scrollbar-width: none; -ms-overflow-style: none; }
   .launcher-inner::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
   .launcher-toolbar { top: 16px; right: 16px; }
   .launcher-overview { grid-template-columns: 1fr; }
@@ -555,9 +555,12 @@ body > .todoist-toast-container {
   .launcher-group { padding: 16px; }
   .launcher-group.size-small,
   .launcher-group.size-large { grid-column: span 1; }
-  .launcher-sites { height: 420px; }
-  .launcher-media-stack { grid-column:span 1;height:auto;max-height:none; }
-  .launcher-media-stack > .launcher-group { height:300px;min-height:240px;flex:none; }
+  .launcher-sites { height: var(--launcher-group-height); }
+  .launcher-media-stack { grid-column:span 1;height:var(--launcher-group-height); }
+  body.legacy-home .launcher-inner { padding: 132px 16px 32px; }
+  body.legacy-home .launcher-sites { height: 420px; }
+  body.legacy-home .launcher-media-stack { grid-column:span 1;height:auto;max-height:none; }
+  body.legacy-home .launcher-media-stack > .launcher-group { height:300px;min-height:240px;flex:none; }
   .launcher-items { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
   .wrap { grid-template-columns: 1fr; padding-inline: 14px; }
   .card.wide { grid-column: span 1; }

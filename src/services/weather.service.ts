@@ -162,7 +162,7 @@ export class WeatherService {
     if (startIdx < 0) startIdx = 0;
 
     const hoursList: WeatherHourItem[] = [];
-    for (let i = startIdx; i < Math.min(startIdx + 5, times.length); i++) {
+    for (let i = startIdx; i < Math.min(startIdx + 12, times.length); i++) {
       const hTime = i === startIdx ? t("weather.now") : t("weather.hourSuffix", { hour: new Date(times[i]).getHours() });
       const hInfo = getWmoWeatherInfo(d.hourly.weather_code[i]);
       const hTemp = Math.round(d.hourly.temperature_2m[i]);

@@ -14,11 +14,13 @@ import { mergeShortcutDraft, mergeIgnoredFolderDraft } from "../settings/entry-p
 import { type NativeRequest } from "../core/native-protocol";
 import { parseGitCheckReply, type GitCheckReply } from "../settings/git-native-reply";
 import { extractSyncPayload, type SyncPayloadResult } from "./sync.service";
+import type { HomeBottomModuleId } from "../launcher/home-prefs-state";
 export { SYNC_WHITELIST_KEYS } from "./sync.service";
 
 declare const chrome: any;
 
 export interface GlobalSettingsConfig {
+  experimentalHome?: boolean;
   displaySize: string;
   city: string;
   showWeather: boolean;
@@ -44,6 +46,7 @@ export interface GlobalSettingsConfig {
   showHomeMusicVisualizer: boolean;
   dockPosition?: "bottom" | "left" | "right" | "top";
   customAvatarUrl?: string;
+  bottomOrder?: HomeBottomModuleId[];
 }
 
 export type { ShortcutTool } from "./shortcut-catalog";
@@ -56,14 +59,14 @@ export interface IgnoredBookmarkFolder {
 
 // Explicit allowlist: global UI must never read or overwrite module credentials.
 export const GLOBAL_SETTINGS_KEYS: (keyof GlobalSettingsConfig)[] = [
-  "displaySize", "city", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency", "showBili", "showTodo",
+  "experimentalHome", "displaySize", "city", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
   "showStartupAnimation", "startupAnimationStyle", "singleNewTab", "enableQuickSearch",
-  "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockPosition"
+  "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockPosition", "bottomOrder"
 ];
 
 export const SETTINGS_TOGGLE_KEYS: (keyof GlobalSettingsConfig)[] = [
-  "showStartupAnimation", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
+  "experimentalHome", "showStartupAnimation", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
   "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
   "showBookmarkFoldersTop", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer"
 ];

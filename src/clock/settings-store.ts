@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import { clockController } from "./store";
+import { clockController, type HomeStyleTarget } from "./store";
 
 export interface ClockFontItem {
   id: string;
@@ -59,6 +59,10 @@ export interface ClockSettingsState {
   font: string;
   color: string;
   timezone: string;
+  sideFont: string;
+  sideColor: string;
+  bottomFont: string;
+  bottomColor: string;
 }
 
 const state = reactive<ClockSettingsState>({
@@ -67,9 +71,36 @@ const state = reactive<ClockSettingsState>({
   x: 200,
   y: 200,
   font: "mono",
-  color: "white",
-  timezone: "local"
+  color: "auto",
+  timezone: "local",
+  sideFont: "mono",
+  sideColor: "auto",
+  bottomFont: "mono",
+  bottomColor: "auto",
 });
+
+const STORAGE_KEYS: Record<HomeStyleTarget, { font: string; color: string }> = {
+  clock: { font: "lw_clock_font", color: "lw_clock_color" },
+  side: { font: "lw_side_font", color: "lw_side_color" },
+  bottom: { font: "lw_bottom_font", color: "lw_bottom_color" },
+};
+
+function applyFontToTarget(target: HomeStyleTarget, fontId: string): void {
+  const item = CLOCK_FONTS.find((f) => f.id === fontId);
+  if (!item) return;
+  clockController.applyModuleConfig(target, { fontFamily: item.font });
+}
+
+function applyColorToTarget(target: HomeStyleTarget, colorId: string): void {
+  if (colorId === "auto") {
+    clockController.applyModuleConfig(target, { isCustomColor: false });
+    return;
+  }
+  const item = CLOCK_COLORS.find((c) => c.id === colorId);
+  if (item) {
+    clockController.applyModuleConfig(target, { colorHex: item.hex, isCustomColor: true });
+  }
+}
 
 type ClockSettingsActionCallback = (action: string, payload?: any) => void | Promise<void>;
 let actionCallback: ClockSettingsActionCallback | null = null;
@@ -115,33 +146,34 @@ export const clockSettingsController = {
     this.dispatch("close");
   },
 
+  setModuleFont(target: HomeStyleTarget, fontId: string) {
+    if (target === "clock") state.font = fontId;
+    else if (target === "side") state.sideFont = fontId;
+    else state.bottomFont = fontId;
+    applyFontToTarget(target, fontId);
+    try {
+      localStorage.setItem(STORAGE_KEYS[target].font, fontId);
+    } catch (_) {}
+    this.dispatch("change", { font: state.font, color: state.color, timezone: state.timezone });
+  },
+
+  setModuleColor(target: HomeStyleTarget, colorId: string) {
+    if (target === "clock") state.color = colorId;
+    else if (target === "side") state.sideColor = colorId;
+    else state.bottomColor = colorId;
+    applyColorToTarget(target, colorId);
+    try {
+      localStorage.setItem(STORAGE_KEYS[target].color, colorId);
+    } catch (_) {}
+    this.dispatch("change", { font: state.font, color: state.color, timezone: state.timezone });
+  },
+
   setFont(fontId: string) {
-    state.font = fontId;
-    const item = CLOCK_FONTS.find((f) => f.id === fontId);
-    if (item) {
-      clockController.applyConfig({ fontFamily: item.font });
-      try {
-        localStorage.setItem("lw_clock_font", fontId);
-      } catch (_) {}
-    }
-    this.dispatch("change", { font: fontId, color: state.color, timezone: state.timezone });
+    this.setModuleFont("clock", fontId);
   },
 
   setColor(colorId: string) {
-    state.color = colorId;
-    const item = CLOCK_COLORS.find((c) => c.id === colorId);
-    if (item) {
-      clockController.applyConfig({
-        colorHex: item.hex,
-        greetColor: item.hex,
-        dateColor: item.hex,
-        isCustomColor: true
-      });
-      try {
-        localStorage.setItem("lw_clock_color", colorId);
-      } catch (_) {}
-    }
-    this.dispatch("change", { font: state.font, color: colorId, timezone: state.timezone });
+    this.setModuleColor("clock", colorId);
   },
 
   setTimezone(tzId: string) {
@@ -154,18 +186,39 @@ export const clockSettingsController = {
 
   initPreferences() {
     try {
-      const savedFont = localStorage.getItem("lw_clock_font");
-      if (savedFont) {
-        state.font = savedFont;
-        const item = CLOCK_FONTS.find((f) => f.id === savedFont);
-        if (item) clockController.applyConfig({ fontFamily: item.font });
+      const savedClockFont = localStorage.getItem(STORAGE_KEYS.clock.font);
+      if (savedClockFont) {
+        state.font = savedClockFont;
+        applyFontToTarget("clock", savedClockFont);
       }
-      const savedColor = localStorage.getItem("lw_clock_color");
-      if (savedColor) {
-        state.color = savedColor;
-        const item = CLOCK_COLORS.find((c) => c.id === savedColor);
-        if (item) clockController.applyConfig({ colorHex: item.hex, greetColor: item.hex, dateColor: item.hex, isCustomColor: true });
+      const savedClockColor = localStorage.getItem(STORAGE_KEYS.clock.color);
+      if (savedClockColor) {
+        state.color = savedClockColor;
+        applyColorToTarget("clock", savedClockColor);
       }
+
+      const savedSideFont = localStorage.getItem(STORAGE_KEYS.side.font) ?? savedClockFont;
+      if (savedSideFont) {
+        state.sideFont = savedSideFont;
+        applyFontToTarget("side", savedSideFont);
+      }
+      const savedSideColor = localStorage.getItem(STORAGE_KEYS.side.color) ?? savedClockColor;
+      if (savedSideColor) {
+        state.sideColor = savedSideColor;
+        applyColorToTarget("side", savedSideColor);
+      }
+
+      const savedBottomFont = localStorage.getItem(STORAGE_KEYS.bottom.font) ?? savedClockFont;
+      if (savedBottomFont) {
+        state.bottomFont = savedBottomFont;
+        applyFontToTarget("bottom", savedBottomFont);
+      }
+      const savedBottomColor = localStorage.getItem(STORAGE_KEYS.bottom.color) ?? savedClockColor;
+      if (savedBottomColor) {
+        state.bottomColor = savedBottomColor;
+        applyColorToTarget("bottom", savedBottomColor);
+      }
+
       const savedTz = localStorage.getItem("lw_clock_tz");
       if (savedTz) {
         state.timezone = savedTz;

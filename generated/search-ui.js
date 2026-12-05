@@ -1,31 +1,31 @@
-import { d as $, w as x, o as E, x as w, b as M, e as p, f as g, i as k, g as o, t as c, l as I, j as N, A as T, u as S, k as Q, F as q, G as A, q as _, s as l, c as F } from "./chunks/vendor-vue-B7rxKSVJ.js";
-import { i as P, k as j, s as H, t as K, S as G, j as O, q as R } from "./chunks/drawer-store-eweG1eZa.js";
-import { e as U } from "./chunks/_plugin-vue_export-helper-5cqEDKY9.js";
-const Y = {
+import { d as V, w as $, o as x, i as w, h as M, b as p, e as g, m as k, f as o, t as c, s as I, p as N, k as T, u as S, y as Q, F, E as P, x as y, g as l, c as q } from "./chunks/vendor-vue-F3c1IavX.js";
+import { i as A, k as H, s as K, t as j, S as O, j as R, q as U } from "./chunks/drawer-store-Jz2HES9y.js";
+import { e as Y } from "./chunks/_plugin-vue_export-helper-BHnenOGm.js";
+const z = {
   key: 0,
   id: "hero-background-media",
   class: "quick-wallpaper",
   "aria-hidden": "true"
-}, z = { class: "sub-newtab-center" }, J = { class: "hero-clock" }, X = { id: "greeting" }, Z = {
+}, G = { class: "sub-newtab-center" }, J = { class: "hero-clock" }, X = { id: "greeting" }, Z = {
   id: "clock",
   class: "clock"
 }, ee = { id: "secs" }, ae = {
   id: "date",
   class: "date"
-}, te = /* @__PURE__ */ $({
+}, te = /* @__PURE__ */ V({
   __name: "SearchLauncher",
   setup(oe) {
-    const D = A(() => import("./chunks/InPageSideDrawer-S3XD89t-.js")), b = P(() => O.isOpen);
+    const D = P(() => import("./chunks/InPageSideDrawer-BFIGsToa.js")), b = A(() => R.isOpen);
     let h;
-    const a = _(/* @__PURE__ */ new Date());
+    const a = y(/* @__PURE__ */ new Date());
     let m = 0;
-    const t = _(!0);
+    const t = y(!0);
     let r = !1, d = 0;
     async function s(e) {
       const n = ++d;
       if (!e) return;
       await w();
-      const { WallpaperService: i } = await import("./chunks/wallpaper.service-BzMdoOtj.js").then((V) => V.w);
+      const { WallpaperService: i } = await import("./chunks/wallpaper.service-BD7QvO-L.js").then((E) => E.w);
       r && t.value && n === d && await i.initWallpaper({ fallbackWhenNone: !0 });
     }
     function v(e, n) {
@@ -34,7 +34,7 @@ const Y = {
       const i = e.heroBackground?.newValue;
       t.value && (i === "none" || i?.type === "none") && s(!0);
     }
-    x(t, (e) => {
+    $(t, (e) => {
       r && s(e);
     });
     const C = l(() => {
@@ -47,17 +47,17 @@ const Y = {
     function f(e) {
       e.altKey && e.key.toLowerCase() === "h" && (e.preventDefault(), location.href = "newtab.html");
     }
-    return E(() => {
-      r = !0, h = j(), typeof chrome < "u" && chrome.storage?.local ? (chrome.storage.onChanged.addListener(v), chrome.storage.local.get("showQuickSearchWallpaper").then((e) => {
+    return x(() => {
+      r = !0, h = H(), typeof chrome < "u" && chrome.storage?.local ? (chrome.storage.onChanged.addListener(v), chrome.storage.local.get("showQuickSearchWallpaper").then((e) => {
         r && (t.value = e.showQuickSearchWallpaper !== !1, t.value && s(!0));
       })) : s(!0), m = window.setInterval(u, 1e3), document.addEventListener("visibilitychange", u), window.addEventListener("keydown", f), w(() => {
-        H.focus();
+        K.focus();
       });
     }), M(() => {
-      r = !1, h?.(), K.close(), d++, typeof chrome < "u" && chrome.storage?.onChanged && chrome.storage.onChanged.removeListener(v), clearInterval(m), document.removeEventListener("visibilitychange", u), window.removeEventListener("keydown", f);
-    }), (e, n) => (p(), g(q, null, [
-      t.value ? (p(), g("div", Y)) : k("", !0),
-      o("div", z, [
+      r = !1, h?.(), j.close(), d++, typeof chrome < "u" && chrome.storage?.onChanged && chrome.storage.onChanged.removeListener(v), clearInterval(m), document.removeEventListener("visibilitychange", u), window.removeEventListener("keydown", f);
+    }), (e, n) => (p(), g(F, null, [
+      t.value ? (p(), g("div", z)) : k("", !0),
+      o("div", G, [
         o("div", J, [
           o("p", X, c(C.value), 1),
           o("p", Z, [
@@ -72,14 +72,14 @@ const Y = {
           onSubmit: n[0] || (n[0] = N(() => {
           }, ["prevent"]))
         }, [
-          T(G)
+          T(O)
         ], 32)
       ]),
       S(b) ? (p(), Q(S(D), { key: 1 })) : k("", !0)
     ], 64));
   }
 });
-R();
 U();
-const y = document.getElementById("vue-search-launcher-root");
-y && F(te).mount(y);
+Y();
+const _ = document.getElementById("vue-search-launcher-root");
+_ && q(te).mount(_);

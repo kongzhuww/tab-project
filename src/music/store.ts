@@ -516,6 +516,9 @@ if (typeof window !== "undefined") {
   });
 
   musicService.subscribe((state) => {
+    if (state.playing) {
+      homeMusicState.isBiliRadio = false;
+    }
     homeMusicState.playing = state.playing;
     homeMusicState.currentTime = state.currentTime;
     homeMusicState.duration = state.duration;

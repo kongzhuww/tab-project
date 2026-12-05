@@ -1,6 +1,6 @@
 import { watch, type WatchStopHandle } from "vue";
-import { homePrefsState } from "./home-prefs-state";
-export { homePrefsState } from "./home-prefs-state";
+import { homePrefsState, normalizeHomeBottomOrder } from "./home-prefs-state";
+export { homePrefsState, normalizeHomeBottomOrder, type HomeBottomModuleId } from "./home-prefs-state";
 import { bookmarkPanelController } from "../bookmarks/panel-store";
 
 type Key = keyof typeof homePrefsState;
@@ -12,11 +12,17 @@ let stopWatch: WatchStopHandle | undefined;
 
 function applyPrefs(values: Record<string, unknown>): void {
   for (const key of keys) {
-    if (Object.prototype.hasOwnProperty.call(values, key)) homePrefsState[key] = values[key] !== false;
+    if (!Object.prototype.hasOwnProperty.call(values, key)) continue;
+    if (key === "bottomOrder") {
+      homePrefsState.bottomOrder = normalizeHomeBottomOrder(values.bottomOrder);
+    } else {
+      homePrefsState[key] = values[key] !== false;
+    }
   }
 }
 function syncView(): void {
   const prefs = homePrefsState;
+  document.body.classList.toggle("legacy-home", !prefs.experimentalHome);
   document.body.classList.toggle("hide-weather", !prefs.showWeather);
   document.body.classList.toggle("hide-sites", !prefs.showSites);
   document.body.classList.toggle("hide-bili", !prefs.showBili);

@@ -1,9 +1,41 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { clockState, clockController } from "./store";
 import { clockSettingsController } from "./settings-store";
+import ClockSettingsMenu from "./ClockSettingsMenu.vue";
 import { fullscreenCardState } from "../core/fullscreen-cards.store";
 import { t, currentLanguage } from "../i18n";
+import { getGlassSurfaceProps } from "../toolkit";
+
+const cardRef = ref<HTMLElement | null>(null);
+const lockedWidth = ref<string | undefined>(undefined);
+const lockedHeight = ref<string | undefined>(undefined);
+const isSettingsOpen = computed(() => clockSettingsController.state.isOpen);
+
+const clockGlass = computed(() =>
+  getGlassSurfaceProps({
+    hover: true,
+    active: isSettingsOpen.value,
+    dense: isSettingsOpen.value,
+    radius: 18,
+  }),
+);
+
+function syncLockedSize(open: boolean): void {
+  if (open) {
+    const w = cardRef.value?.offsetWidth;
+    const h = cardRef.value?.offsetHeight;
+    lockedWidth.value = w ? `${w}px` : undefined;
+    lockedHeight.value = h ? `${h}px` : undefined;
+  } else {
+    lockedWidth.value = undefined;
+    lockedHeight.value = undefined;
+  }
+}
+
+watch(isSettingsOpen, (open) => {
+  syncLockedSize(open);
+});
 
 const WK_KEYS = [
   "clock.weekday.sun",
@@ -56,8 +88,14 @@ function tick(): void {
   clockController.updateTime(timeText, secsText, greetingText, dateText);
 }
 
-function onClockContextMenu(event: MouseEvent): void {
-  event.preventDefault();
+function onClockClick(event: MouseEvent): void {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest(".clock-settings-inline")) return;
+  if (clockSettingsController.state.isOpen) {
+    clockSettingsController.close();
+    return;
+  }
+  syncLockedSize(true);
   clockSettingsController.open({ clientX: event.clientX, clientY: event.clientY });
 }
 
@@ -120,40 +158,100 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="hero-clock-vue-container" @contextmenu="onClockContextMenu">
-    <!-- 时钟与日期 -->
-    <p
-      id="clock"
-      class="clock"
-      :style="{
-        fontFamily: clockState.fontFamily,
-        color: clockState.colorHex,
-        textShadow: clockState.colorHex === '#0f172a' ? 'none' : '0 2px 14px rgba(0, 0, 0, 0.45)'
-      }"
+  <div
+    class="hero-clock-slot"
+    :class="{ 'is-settings-open': isSettingsOpen }"
+    :style="lockedWidth && lockedHeight ? { width: lockedWidth, height: lockedHeight } : undefined"
+  >
+    <div
+      ref="cardRef"
+      class="hero-clock-vue-container hero-clock-card"
+      :class="[...clockGlass.class, { 'is-settings-open': isSettingsOpen }]"
+      :style="clockGlass.style"
+      @click="onClockClick"
     >
-      {{ clockState.timeText }}<span id="secs" :style="{ color: clockState.colorHex }">{{ clockState.secsText }}</span>
-    </p>
-    <p
-      id="date"
-      class="date"
-      :style="{
-        color: clockState.dateColor,
-        textShadow: clockState.dateColor === '#0f172a' ? 'none' : '0 1px 8px rgba(0, 0, 0, 0.35)'
-      }"
-    >
-      {{ clockState.dateText }}
-    </p>
+      <div class="hero-clock-face">
+        <!-- 时钟与日期 -->
+        <p
+          id="clock"
+          class="clock"
+          :style="{
+            fontFamily: clockState.fontFamily,
+            ...(clockState.isCustomColor
+              ? {
+                  color: clockState.colorHex,
+                  textShadow: clockState.colorHex === '#0f172a' ? 'none' : '0 2px 14px rgba(0, 0, 0, 0.45)'
+                }
+              : {})
+          }"
+        >
+          <span class="clock-time-slot">
+            <span class="clock-sizer" aria-hidden="true">88:88</span>
+            <span class="clock-value">{{ clockState.timeText }}</span>
+          </span><span id="secs" :style="clockState.isCustomColor ? { color: clockState.colorHex } : undefined">
+            <span class="clock-sizer" aria-hidden="true">:88</span>
+            <span class="clock-secs-value">{{ clockState.secsText }}</span>
+          </span>
+        </p>
+        <p
+          id="date"
+          class="date"
+          :style="
+            clockState.isCustomColor
+              ? {
+                  color: clockState.dateColor,
+                  textShadow: clockState.dateColor === '#0f172a' ? 'none' : '0 1px 8px rgba(0, 0, 0, 0.35)'
+                }
+              : undefined
+          "
+        >
+          {{ clockState.dateText }}
+        </p>
+      </div>
+      <ClockSettingsMenu />
+    </div>
   </div>
 </template>
 
 <style scoped>
+.hero-clock-slot {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.hero-clock-slot.is-settings-open {
+  z-index: 70;
+}
+
 .hero-clock-vue-container {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  padding: 10px 18px;
   user-select: none;
-  cursor: default;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.hero-clock-card.is-settings-open {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(1040px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  z-index: 70;
+  padding: 10px 18px 14px;
+}
+
+.hero-clock-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
 }
 
 .clock {
@@ -162,16 +260,38 @@ onUnmounted(() => {
   font-weight: 700;
   line-height: 1;
   letter-spacing: -2px;
+  font-variant-numeric: tabular-nums;
   display: flex;
   align-items: baseline;
   justify-content: center;
 }
 
+.clock-time-slot {
+  display: inline-grid;
+}
+
+.clock-sizer {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.clock-value {
+  grid-area: 1 / 1;
+  text-align: right;
+}
+
 #secs {
+  display: inline-grid;
   font-size: 24px;
   opacity: 0.65;
   margin-left: 2px;
   font-weight: 500;
+}
+
+.clock-secs-value {
+  grid-area: 1 / 1;
+  text-align: left;
 }
 
 .date {
