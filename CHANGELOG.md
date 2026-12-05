@@ -2,6 +2,12 @@
 
 仓库原名 `my-newtab`，部分历史版本使用 LogicWeaver 名称。以下明确区分已发布内容和本地开发中的改动。
 
+## v1.0.33-rc.1（Pre-release）
+
+- **实验性主页与统一视觉组件库**（合入 PR #2）：引入 `src/toolkit` 统一毛玻璃卡片、嵌套滚轮滚动控制与 `src/icons` / `AppIcon.vue` 统一 SVG 图标精灵；时钟、天气与音乐卡片采用悬停/展开交互毛玻璃排布，天气支持悬停小时折线与点击内联展开预报。
+- **底部模块增强与原版主页切换**：`ClockSettingsMenu` 改为横向四栏设置；底部新增 `HomeTodoistCard.vue` 并支持书签 / AI HOT / Todoist 拖动排序及视口高度自适应；在「设置 → 界面布局与基础交互」新增 `实验性主页` 开关（默认开启），可切回 `src/legacy-home` 经典主页。
+- **SemVer 预发布 CI 流程**：Git Tag 含 `-` 后缀（如 `v1.0.33-rc.1`）时自动生成对应 ZIP 并标记为 GitHub Pre-release，同时自动跳过 Edge 与 Chrome 商店推送。
+
 ## v1.0.32
 
 - **AI 对话归档与 Token HUD 完善**：`LocalConversation` 新增 `pinned?: boolean` 星标置顶，免除自动清理且不占用 50 条非星标会话配额，支持按页面 URL 与视频标识检索；为 `AiWorkspaceDialog` 的 BYOK 对话补齐 `onUsage` 上报接入 `TokenHudPopover`（上下文上限兜底对齐 `200_000`）。
