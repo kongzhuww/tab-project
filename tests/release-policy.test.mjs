@@ -56,7 +56,7 @@ async function run(state) {
       if (name === 'node:crypto') return { createHash };
       if (name === 'node:child_process') return { execFileSync(command, args) {
         assert.equal(command, 'unzip');
-        assert.deepEqual(Array.from(args), ['-p', 'release-assets/' + archive, 'manifest.json']);
+        assert.deepEqual(Array.from(args), ['-p', 'release-assets/' + (state.archive || archive), 'manifest.json']);
         return JSON.stringify(state.manifest);
       } };
       throw new Error('Unexpected import');
@@ -114,6 +114,37 @@ test('manual dispatch derives tag from version, not the branch name', async () =
   Object.assign(state.env, { GITHUB_REF_TYPE: 'branch', RELEASE_TAG: 'main' });
   assert.deepEqual((await run(state)).outputs, ['tag=v1.0.9\n']);
 });
+
+for (const preTag of ['v1.0.9-rc.1', 'v1.0.9-beta.1']) {
+  test('accept SemVer prerelease tag ' + preTag + ' matching base manifest version', async () => {
+    const preArchive = 'tab-project-' + preTag + '-extension.zip';
+    const preDigest = createHash('sha256').update(payload).digest('hex');
+    const state = {
+      ...fixture(),
+      archive: preArchive,
+      files: {
+        [preArchive]: payload,
+        'SHA256SUMS.txt': preDigest + '  ./' + preArchive + '\n',
+        'build-info.json': JSON.stringify({ version: '1.0.9', commit: sha, environment: 'github-actions' }),
+      },
+      routes: {
+        '': { status: 200, data: { full_name: 'demo/extension' } },
+        ['/releases/tags/' + preTag]: { status: 404 },
+        ['/git/ref/tags/' + preTag]: { status: 200, data: { object: { type: 'commit', sha } } },
+      },
+    };
+    state.env.RELEASE_TAG = preTag;
+    const result = await run(state);
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(result.outputs, ['tag=' + preTag + '\n']);
+  });
+}
+
+for (const badTag of ['v1.0.9-', 'v1.0.9-../evil', 'v1.0.9-rc..1', 'v1.0.8-rc.1']) {
+  test('reject invalid or mismatched prerelease tag ' + badTag, async () => {
+    await rejects(state => { state.env.RELEASE_TAG = badTag; }, 'tag and version differ');
+  });
+}
 
 for (const kind of ['published', 'draft', 'prerelease']) {
   test('refuse existing ' + kind + ' release without editing or uploading', async () => {
@@ -209,9 +240,14 @@ test('workflow preserves create-only publishing and least-privilege job separati
   assert.doesNotMatch(executable, /actions\/checkout|npm (?:ci|install)|run: npm/);
   assert.match(publish, /gh release create "\$TAG"/);
   assert.match(publish, /--verify-tag --latest="\$PUBLISH_LATEST"/);
+  assert.match(publish, /--prerelease/);
   assert.match(publish, /TAG: \$\{\{ steps\.guard\.outputs\.tag \}\}/);
   assert.match(workflow, /group: extension-release-publish\s+cancel-in-progress: false/);
   assert.match(workflow, /needs: \[build, publish\]/);
+  const edgeGate = workflow.match(/\n  edge-store:[\s\S]*?\n    if: ([^\n]+)/)?.[1] || '';
+  const chromeGate = workflow.match(/\n  chrome-store:[\s\S]*?\n    if: ([^\n]+)/)?.[1] || '';
+  assert.match(edgeGate, /!contains\(github\.ref_name, '-'\)/);
+  assert.match(chromeGate, /!contains\(github\.ref_name, '-'\)/);
   assert.match(workflow, /run: npm test/);
   const ci = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   assert.match(ci, /run: npm test/);

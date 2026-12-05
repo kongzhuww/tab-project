@@ -43,8 +43,12 @@ jobs:
             if (!/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(m.version) || p.version !== m.version) {
               throw new Error("Package and manifest versions must match");
             }
-            if (process.env.GITHUB_REF_TYPE === "tag" && process.env.RELEASE_TAG !== `v${m.version}`) {
-              throw new Error("Tag, package and manifest versions must match");
+            if (process.env.GITHUB_REF_TYPE === "tag") {
+              const tag = process.env.RELEASE_TAG || "";
+              const escaped = m.version.replaceAll(".", "\\.");
+              if (!new RegExp(`^v${escaped}(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$`).test(tag)) {
+                throw new Error("Tag, package and manifest versions must match");
+              }
             }
           '
       - run: npm ci
@@ -58,10 +62,16 @@ jobs:
           EXTENSION_DIR: ${{ steps.build.outputs.extension_dir }}
           BUILD_INFO: ${{ steps.build.outputs.build_info }}
           VERSION: ${{ steps.build.outputs.version }}
+          GITHUB_REF_TYPE: ${{ github.ref_type }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          archive="$GITHUB_WORKSPACE/release-assets/tab-project-v${VERSION}-extension.zip"
+          tag="v${VERSION}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tag="${RELEASE_TAG}"
+          fi
+          archive="$GITHUB_WORKSPACE/release-assets/tab-project-${tag}-extension.zip"
           (cd "$EXTENSION_DIR" && zip -q -r "$archive" .)
           cp "$BUILD_INFO" release-assets/build-info.json
           (cd release-assets && sha256sum ./*.zip > SHA256SUMS.txt)
@@ -107,9 +117,13 @@ jobs:
             if (!/^[\w.-]+\/[\w.-]+$/.test(repo || '') || !token ||
                 !/^[0-9a-f]{40}$/.test(sourceSha || ''))
               throw new Error('Invalid release identity');
-            const tag = 'v' + version;
-            if (refType === 'tag' && ref !== tag)
-              throw new Error('Release tag and version differ');
+            let tag = 'v' + version;
+            if (refType === 'tag') {
+              const escaped = version.replaceAll('.', '\\.');
+              if (!new RegExp('^v' + escaped + '(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$').test(ref || ''))
+                throw new Error('Release tag and version differ');
+              tag = ref;
+            }
 
             const archive = 'tab-project-' + tag + '-extension.zip';
             const assets = fs.readdirSync('release-assets').sort();
@@ -176,18 +190,22 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ steps.guard.outputs.tag }}
           VERSION: ${{ needs.build.outputs.version }}
-          PUBLISH_LATEST: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_latest }}
+          PUBLISH_LATEST: ${{ (github.event_name != 'workflow_dispatch' && !contains(github.ref_name, '-')) || (github.event_name == 'workflow_dispatch' && inputs.publish_latest) }}
         run: |
           set -euo pipefail
           # Create only: an existing release or asset collision must fail, never update or retry.
+          prerelease_args=()
+          case "$TAG" in
+            *-*) prerelease_args+=(--prerelease) ;;
+          esac
           gh release create "$TAG" \
-            "release-assets/tab-project-v${VERSION}-extension.zip" \
+            "release-assets/tab-project-${TAG}-extension.zip" \
             release-assets/SHA256SUMS.txt release-assets/build-info.json \
-            --verify-tag --latest="$PUBLISH_LATEST" --generate-notes \
+            --verify-tag --latest="$PUBLISH_LATEST" "${prerelease_args[@]}" --generate-notes \
             --title "tab-project ${TAG}"
   edge-store:
     needs: [build, publish]
-    if: github.ref_type == 'tag' && github.event.head_commit != null && !contains(github.event.head_commit.message, '[skip store]')
+    if: github.ref_type == 'tag' && !contains(github.ref_name, '-') && github.event.head_commit != null && !contains(github.event.head_commit.message, '[skip store]')
     uses: ./.github/workflows/edge-store.yml
     with:
       tag: v${{ needs.build.outputs.version }}
@@ -196,7 +214,7 @@ jobs:
       EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
   chrome-store:
     needs: [build, publish]
-    if: github.ref_type == 'tag' && github.event.head_commit != null && !contains(github.event.head_commit.message, '[skip store]')
+    if: github.ref_type == 'tag' && !contains(github.ref_name, '-') && github.event.head_commit != null && !contains(github.event.head_commit.message, '[skip store]')
     uses: ./.github/workflows/chrome-store.yml
     with:
       tag: v${{ needs.build.outputs.version }}

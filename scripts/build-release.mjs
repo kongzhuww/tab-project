@@ -10,8 +10,12 @@ if (!npmCli) throw new Error("Run with npm run release:build (uses installed dep
 const packageJson = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
 const manifest = JSON.parse(await readFile(path.join(root, "manifest.json"), "utf8"));
 if (packageJson.version !== manifest.version) throw new Error("Package and manifest versions must match.");
-if (process.env.GITHUB_REF_TYPE === "tag" && process.env.GITHUB_REF_NAME !== `v${manifest.version}`) {
-  throw new Error("Tag must exactly match v + manifest/package version.");
+if (process.env.GITHUB_REF_TYPE === "tag") {
+  const tag = process.env.GITHUB_REF_NAME || "";
+  const escaped = manifest.version.replaceAll(".", "\\.");
+  if (!new RegExp(`^v${escaped}(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$`).test(tag)) {
+    throw new Error("Tag must match v + manifest/package version (optionally with a -prerelease suffix).");
+  }
 }
 
 // Include current uncommitted sources, but never ignored local config or existing bundles.
