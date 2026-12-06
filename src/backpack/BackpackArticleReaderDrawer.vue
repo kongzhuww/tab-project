@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { nextTick, onBeforeUnmount, ref, watch } from "vue";
+import AppIcon from "../components/AppIcon.vue";
+import { attachNestedWheelScroll, getGlassSurfaceProps } from "../toolkit";
 import MessageMarkdown from "../ai-workspace/MessageMarkdown.vue";
 import type { SavedArticleItem } from "./types";
 import { formatBackpackShortDate } from "./backpack-helpers";
 
-defineProps<{
+const props = defineProps<{
   visible: boolean;
   embedded: boolean;
   article: SavedArticleItem | null;
@@ -13,19 +16,40 @@ const emit = defineEmits<{
   (e: "close"): void;
   (e: "copy", article: SavedArticleItem): void;
 }>();
+
+const drawerGlass = getGlassSurfaceProps({ role: "drawer", active: true });
+const drawerBodyRef = ref<HTMLElement | null>(null);
+let detachWheel: (() => void) | null = null;
+
+watch(() => props.visible, async (open) => {
+  detachWheel?.();
+  detachWheel = null;
+  if (!open) return;
+  await nextTick();
+  if (drawerBodyRef.value) {
+    detachWheel = attachNestedWheelScroll(drawerBodyRef.value);
+  }
+}, { immediate: true });
+
+onBeforeUnmount(() => {
+  detachWheel?.();
+  detachWheel = null;
+});
 </script>
 
 <template>
   <transition name="drawer-slide">
-    <aside v-if="visible" class="bp-side-drawer bp-reader-drawer" :class="{ 'bp-integrated': embedded }">
+    <aside v-if="visible" class="bp-side-drawer bp-reader-drawer" :class="[drawerGlass.class, { 'bp-integrated': embedded }]" :style="drawerGlass.style">
       <header class="bp-drawer-header">
         <div class="bp-reader-head-info">
-          <span class="bp-badge-pill">{{ embedded ? "阅读模式" : "📖 阅读器" }}</span>
+          <span class="bp-badge-pill">{{ embedded ? "阅读模式" : "阅读器" }}</span>
           <span v-if="article?.sourceName" class="bp-reader-source">{{ article.sourceName }}</span>
         </div>
-        <button type="button" class="bp-btn-icon" title="关闭阅读器" @click="emit('close')">✕</button>
+        <button type="button" class="bp-btn-icon" title="关闭阅读器" aria-label="关闭阅读器" @click="emit('close')">
+          <AppIcon name="close" :size="14" />
+        </button>
       </header>
-      <div class="bp-drawer-body bp-reader-body">
+      <div ref="drawerBodyRef" class="bp-drawer-body bp-reader-body">
         <h2 class="bp-reader-title">{{ article?.title }}</h2>
         <div class="bp-reader-meta">
           <span v-if="article?.sourceName">{{ embedded ? article.sourceName : `📰 ${article.sourceName}` }}</span>
@@ -59,9 +83,6 @@ const emit = defineEmits<{
   bottom: 0;
   width: 390px;
   max-width: 92%;
-  background: var(--panel-solid, #ffffff);
-  border-left: 1px solid var(--border, #e2e8f0);
-  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.12);
   display: flex;
   flex-direction: column;
   z-index: 20;
@@ -133,7 +154,7 @@ const emit = defineEmits<{
   color: #ffffff;
 }
 .bp-btn-indigo {
-  background: linear-gradient(135deg, #6366f1, #4f46e5) !important;
+  background: var(--window-focus-color, #0ea5e9) !important;
   color: #fff;
 }
 .bp-reader-head-info { display: flex; align-items: center; gap: 8px; }
@@ -142,19 +163,19 @@ const emit = defineEmits<{
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 999px;
-  background: rgba(99, 102, 241, 0.15);
-  color: #6366f1;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 15%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
 }
 .bp-reader-source { font-size: 11px; color: var(--muted, #64748b); }
 .bp-reader-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--heading, #0f172a); line-height: 1.4; }
 .bp-reader-meta { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--muted, #64748b); }
-.bp-reader-link { color: #6366f1; text-decoration: none; }
+.bp-reader-link { color: var(--window-focus-color, #0ea5e9); text-decoration: none; }
 .bp-reader-link:hover { text-decoration: underline; }
 .bp-reader-quote {
   margin: 0;
   padding: 8px 12px;
-  border-left: 3px solid #6366f1;
-  background: rgba(99, 102, 241, 0.05);
+  border-left: 3px solid var(--window-focus-color, #0ea5e9);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 6%, transparent);
   border-radius: 4px;
   font-size: 12px;
   line-height: 1.5;
@@ -203,7 +224,7 @@ const emit = defineEmits<{
 }
 .bp-side-drawer.bp-integrated .bp-drawer-header {
   padding: 15px 18px;
-  background: color-mix(in srgb, #6366f1 3%, var(--panel, #ffffff));
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 4%, var(--panel, #ffffff));
 }
 .bp-side-drawer.bp-integrated .bp-drawer-body { padding: 16px 18px; gap: 14px; }
 .bp-side-drawer.bp-integrated .bp-drawer-footer {

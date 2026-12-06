@@ -12,14 +12,31 @@ function navigate(target: string): void {
   location.replace(target);
 }
 
-// Select the configured new-tab view without closing or reusing other tabs.
-const fallbackTimer = setTimeout(() => navigate(homeUrl), 5000);
-void sendRuntimeMessage({ type: 'routeNewTab' })
-  .then((response) => {
+// Select the configured new-tab view quickly without waiting on cold Service Worker wakeup when Quick Search is off.
+const fallbackTimer = setTimeout(() => navigate(homeUrl), 1500);
+
+async function bootstrapRoute(): Promise<void> {
+  try {
+    if (typeof chrome !== 'undefined' && chrome?.storage?.local?.get) {
+      const stored = await chrome.storage.local.get(['enableQuickSearch', 'singleNewTab']);
+      if ((stored?.enableQuickSearch ?? stored?.singleNewTab) !== true) {
+        clearTimeout(fallbackTimer);
+        navigate(homeUrl);
+        return;
+      }
+    }
+  } catch {
+    // Fall through to background routing check.
+  }
+
+  try {
+    const response = await sendRuntimeMessage({ type: 'routeNewTab' });
     clearTimeout(fallbackTimer);
     navigate(response?.action === 'open-search' ? searchUrl : homeUrl);
-  })
-  .catch(() => {
+  } catch {
     clearTimeout(fallbackTimer);
     navigate(homeUrl);
-  });
+  }
+}
+
+void bootstrapRoute();

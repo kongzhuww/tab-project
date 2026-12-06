@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { attachNestedWheelScroll } from "../toolkit";
 import { onImeEnter } from "../core/ime-keyboard";
 import {
   fetchOpenAiCompatibleModels,
@@ -656,8 +657,12 @@ function onChromeTabActivated() {
   scheduleActiveTabRefresh();
 }
 
+let detachChatWheel: (() => void) | null = null;
 onMounted(() => {
   void restoreChatSession();
+  if (chatListRef.value) {
+    detachChatWheel = attachNestedWheelScroll(chatListRef.value);
+  }
   if (typeof chrome !== "undefined") {
     chrome.tabs?.onActivated?.addListener(onChromeTabActivated);
     chrome.tabs?.onUpdated?.addListener(onChromeTabUpdated);
@@ -670,6 +675,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  detachChatWheel?.();
+  detachChatWheel = null;
   chatMounted = false;
   clearTimeout(tabRefreshTimer);
   clearTimeout(actionSettleTimer);

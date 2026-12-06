@@ -59,3 +59,69 @@ html[data-theme="lonetrail"] .lw-glass-surface.lw-glass-dense.is-glass-active,
 html[data-theme="lonetrail"] .lw-glass-surface.lw-glass-dense.lw-glass-hover:hover {
   background: rgba(251, 247, 239, 0.94);
 }
+
+/* 菜单 / 浮层面板预设 */
+.lw-glass-surface.lw-glass-menu.is-glass-active {
+  --lw-glass-radius: 14px;
+  --lw-glass-blur: 18px;
+  --lw-glass-saturate: 165%;
+  background: rgba(15, 23, 42, 0.88);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+}
+
+html[data-theme="light"] .lw-glass-surface.lw-glass-menu.is-glass-active {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.16);
+}
+
+html[data-theme="lonetrail"] .lw-glass-surface.lw-glass-menu.is-glass-active {
+  background: rgba(251, 247, 239, 0.95);
+  border-color: rgba(44, 36, 27, 0.14);
+  box-shadow: 0 18px 42px rgba(68, 48, 24, 0.18);
+}
+
+/* 抽屉预设 */
+.lw-glass-surface.lw-glass-drawer.is-glass-active {
+  --lw-glass-radius: 0px;
+  --lw-glass-blur: 22px;
+  --lw-glass-saturate: 160%;
+  background: rgba(15, 23, 42, 0.9);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.42);
+}
+
+html[data-theme="light"] .lw-glass-surface.lw-glass-drawer.is-glass-active {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: -12px 0 38px rgba(15, 23, 42, 0.14);
+}
+
+html[data-theme="lonetrail"] .lw-glass-surface.lw-glass-drawer.is-glass-active {
+  background: rgba(251, 247, 239, 0.96);
+  border-color: rgba(44, 36, 27, 0.14);
+  box-shadow: -12px 0 38px rgba(68, 48, 24, 0.16);
+}
+
+/* 独立弹窗 / 模态壳预设 */
+.lw-glass-surface.lw-glass-modal.is-glass-active {
+  --lw-glass-radius: 18px;
+  --lw-glass-blur: 22px;
+  --lw-glass-saturate: 165%;
+  background: rgba(15, 23, 42, 0.88);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
+}
+
+html[data-theme="light"] .lw-glass-surface.lw-glass-modal.is-glass-active {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 24px 56px rgba(15, 23, 42, 0.18);
+}
+
+html[data-theme="lonetrail"] .lw-glass-surface.lw-glass-modal.is-glass-active {
+  background: rgba(251, 247, 239, 0.96);
+  border-color: rgba(44, 36, 27, 0.15);
+  box-shadow: 0 24px 56px rgba(68, 48, 24, 0.2);
+}

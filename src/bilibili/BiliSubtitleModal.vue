@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
+import AppIcon from "../components/AppIcon.vue";
 import { subtitleModalState as state, subtitleModalController as controller } from "./subtitle-modal-store";
 import { biliMiniPlayerState } from "./mini-player-store";
 import { createSubtitleFollow } from "./subtitle-follow";
@@ -187,9 +188,10 @@ onUnmounted(() => {
               type="button"
               class="bili-sub-close-btn"
               title="关闭字幕视窗 (Esc)"
+              aria-label="关闭字幕视窗"
               @click="controller.close"
             >
-              ✕
+              <AppIcon name="close" :size="14" />
             </button>
           </div>
         </header>
@@ -200,7 +202,7 @@ onUnmounted(() => {
             <span>正在提取并解析完整字幕流…</span>
           </div>
           <div v-else-if="state.error" class="bili-sub-error">
-            <span style="font-size: 24px;">⚠️</span>
+            <AppIcon name="alert-triangle" :size="24" />
             <p>{{ state.error }}</p>
           </div>
           <!-- 🌟 结构化时间轴字幕列表：当前 0:20 等台词突出高亮（蓝色背景 + 黑色加粗） -->

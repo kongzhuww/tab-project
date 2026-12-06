@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import AppIcon from "../components/AppIcon.vue";
 import { loadGitHubAccountSettings } from "./account-settings";
 import { createGitHubReadHeaders, readGitHubJson } from "./api-client";
 import { githubRepoDetailController } from "./repo-detail-store";
@@ -373,7 +374,7 @@ function languageColor(language?: string): string {
                     :aria-expanded="repoPickerOpen"
                     @click="toggleRepoPicker"
                   >
-                    <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8Z"/></svg>
+                    <AppIcon name="book" :size="14" />
                     <span>{{ selectedRepo ? selectedRepo.fullName : '选择仓库' }}</span>
                     <span class="caret">▾</span>
                   </button>
@@ -404,7 +405,7 @@ function languageColor(language?: string): string {
                     :aria-expanded="modelPickerOpen"
                     @click="toggleModelPicker"
                   >
-                    <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.2l1.65 4.15L13.8 7l-4.15 1.65L8 12.8 6.35 8.65 2.2 7l4.15-1.65L8 1.2Z"/></svg>
+                    <AppIcon name="sparkles" :size="14" />
                     <span>{{ selectedModelOption ? selectedModelOption.label : '选择模型' }}</span>
                     <span class="caret">▾</span>
                   </button>
@@ -454,7 +455,7 @@ function languageColor(language?: string): string {
               <p v-else-if="!sessions.length" class="empty">暂无可显示的会话，打开 AI 工作区开始对话。</p>
               <button v-for="session in sessions" :key="`${session.kind}:${session.id}`" type="button" class="list-row" @click="openSession(session)">
                 <span class="row-badge session">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2.75 2h10.5c.966 0 1.75.784 1.75 1.75v6.5A1.75 1.75 0 0 1 13.25 12H6.81l-2.93 2.56A.5.5 0 0 1 3 14.18V12h-.25A1.75 1.75 0 0 1 1 10.25v-6.5C1 2.784 1.784 2 2.75 2Z"/></svg>
+                  <AppIcon name="message-square" :size="14" />
                 </span>
                 <span class="row-copy">
                   <strong>{{ session.title }}</strong>
@@ -488,7 +489,7 @@ function languageColor(language?: string): string {
               <p v-else-if="!pulls.length" class="empty">没有找到未关闭的 Pull Request。</p>
               <a v-for="pull in pulls" :key="pull.html_url" class="list-row" :href="safePullUrl(pull.html_url)" target="_blank" rel="noopener noreferrer">
                 <span class="row-badge pull">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z"/></svg>
+                  <AppIcon name="git-pull-request" :size="14" />
                 </span>
                 <span class="row-copy">
                   <strong>{{ pull.title }}</strong>
@@ -549,28 +550,28 @@ function languageColor(language?: string): string {
           <div class="quick-links">
             <button type="button" @click="emit('channel','stars')">
               <span class="quick-left">
-                <i class="quick-icon star"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg></i>
+                <i class="quick-icon star"><AppIcon name="star" :size="14" /></i>
                 Star 收藏
               </span>
               <span class="quick-arrow">→</span>
             </button>
             <button type="button" @click="emit('channel','trending')">
               <span class="quick-left">
-                <i class="quick-icon trending"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 16c3.314 0 6-2 6-5.5 0-1.5-.5-4-2.5-6 .25 1.5-1.25 2-1.25 2C11 4 9 .5 6 0c.357 2 .5 4-2 6-1.25 1-2 2.729-2 4.5C2 14 4.686 16 8 16Zm0-1c-1.657 0-3-1-3-2.75 0-.75.25-2 1.25-3C6.125 10 7 10.5 7 10.5c-.375-1.25.5-3.25 2-3.5-.179 1-.25 2 1 3 .625.5 1 1.364 1 2.25C11 14 9.657 15 8 15Z"/></svg></i>
+                <i class="quick-icon trending"><AppIcon name="flame" :size="14" /></i>
                 开源发现
               </span>
               <span class="quick-arrow">→</span>
             </button>
             <button type="button" @click="emit('notifications')">
               <span class="quick-left">
-                <i class="quick-icon notify"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 16a2 2 0 0 0 1.985-1.75c.017-.137-.097-.25-.235-.25h-3.5c-.138 0-.252.113-.235.25A2 2 0 0 0 8 16ZM3 5a5 5 0 0 1 10 0v2.947c0 .05.015.098.042.139l1.703 2.555A1.519 1.519 0 0 1 13.482 13H2.518a1.519 1.519 0 0 1-1.263-2.36l1.703-2.554A.255.255 0 0 0 3 7.947V5Z"/></svg></i>
+                <i class="quick-icon notify"><AppIcon name="bell" :size="14" /></i>
                 GitHub 通知
               </span>
               <span class="quick-arrow">→</span>
             </button>
             <button type="button" @click="emit('settings', $event.currentTarget as HTMLElement)">
               <span class="quick-left">
-                <i class="quick-icon settings"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0a8.2 8.2 0 0 1 .701.031C9.444.095 9.99.645 10.162 1.4l.164.716a.25.25 0 0 0 .353.17l.657-.329c.688-.344 1.5-.195 2.02.371.482.523.597 1.31.287 1.948l-.33.658a.25.25 0 0 0 .171.353l.716.164c.755.172 1.305.718 1.369 1.461a8.2 8.2 0 0 1 0 1.402c-.064.743-.614 1.289-1.369 1.461l-.716.164a.25.25 0 0 0-.171.353l.33.658c.31.638.195 1.425-.287 1.948-.52.566-1.332.715-2.02.371l-.657-.329a.25.25 0 0 0-.353.17l-.164.716c-.172.755-.718 1.305-1.461 1.369a8.2 8.2 0 0 1-1.402 0c-.743-.064-1.289-.614-1.461-1.369l-.164-.716a.25.25 0 0 0-.353-.17l-.657.329c-.688.344-1.5.195-2.02-.371-.482-.523-.597-1.31-.287-1.948l.33-.658a.25.25 0 0 0-.171-.353l-.716-.164C.645 9.99.095 9.444.031 8.701a8.2 8.2 0 0 1 0-1.402C.095 6.556.645 6.01 1.4 5.838l.716-.164a.25.25 0 0 0 .17-.353l-.33-.658c-.31-.638-.195-1.425.287-1.948.52-.566 1.332-.715 2.02-.371l.657.329a.25.25 0 0 0 .353-.17l.164-.716C6.01.645 6.556.095 7.299.031A8.2 8.2 0 0 1 8 0ZM5.5 8a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0Z"/></svg></i>
+                <i class="quick-icon settings"><AppIcon name="settings" :size="14" /></i>
                 账号设置
               </span>
               <span class="quick-arrow">→</span>

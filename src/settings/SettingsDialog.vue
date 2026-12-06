@@ -3,6 +3,8 @@
     id="settings-dialog"
     ref="dialogRef"
     class="settings-dialog"
+    :class="modalGlass.class"
+    :style="modalGlass.style"
     :open="state.isOpen || undefined"
   >
     <div class="settings-dialog-shell">
@@ -15,6 +17,7 @@
 
 <script setup lang="ts">
 import { ref, watch, onMounted } from "vue";
+import { getGlassSurfaceProps } from "../toolkit";
 import { settingsController } from "./store";
 import { windowManagerController } from "../core/window-manager.store";
 import { defineResilientAsyncComponent } from "../core/resilient-async-component";
@@ -27,6 +30,7 @@ const SettingsView = defineResilientAsyncComponent(() => import("./SettingsView.
 });
 
 // 全局设置弹窗响应式状态
+const modalGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 18 });
 const state = settingsController.state;
 const dialogRef = ref<HTMLDialogElement | null>(null);
 const wasOpened = ref(false);

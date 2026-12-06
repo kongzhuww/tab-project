@@ -96,6 +96,7 @@ async function saveNativeConversation(conversation: NativeConversation): Promise
     const list = await loadNativeConversations();
     await chrome.storage.local.set({ [NATIVE_HISTORY_KEY]: upsertConversationWithLifecycle(list, conversation) });
   };
+  // Use a Web Lock to serialize read-modify-write history updates across open extension pages.
   if (typeof navigator !== 'undefined' && navigator.locks) {
     await navigator.locks.request('tab-project:native-history', run);
   } else {
@@ -145,6 +146,10 @@ async function deleteNativeConversation(id: string): Promise<void> {
   }
 }
 
+/**
+ * Manage local Native Messaging agent sessions (Pi / CLI / custom ACP),
+ * configuration sync, and direct `!` / `/sh` shell execution.
+ */
 export function useNativeAgent() {
   const conversations = ref<NativeConversation[]>([]);
   const currentId = ref('');
@@ -325,6 +330,7 @@ export function useNativeAgent() {
     if (current.value) {
       const prevAgentId = current.value.agentId || 'pi';
       current.value.agentId = selectedAgentId.value;
+      // Clear external CLI session ID when switching engines so resume does not hit the wrong backend.
       if (prevAgentId !== selectedAgentId.value) {
         current.value.externalSessionId = undefined;
       }

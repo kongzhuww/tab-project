@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import AppIcon from "../components/AppIcon.vue";
 import { AppWindowFrame } from "../sdk/ui";
 import { useContextMenu } from "../sdk/interactions";
 import { notifications } from "../sdk/notifications";
@@ -645,9 +646,7 @@ onUnmounted(() => {
             :disabled="saving"
             @click="openAddItemDialog()"
           >
-            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-              <path d="M8 3.2v9.6M3.2 8h9.6" />
-            </svg>
+            <AppIcon name="plus" :size="15" />
           </button>
 
           <button
@@ -658,10 +657,7 @@ onUnmounted(() => {
             aria-label="搜索网站"
             @click="toggleSearchBar"
           >
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-              <circle cx="7" cy="7" r="4.5" />
-              <path d="M10.4 10.4 13.5 13.5" />
-            </svg>
+            <AppIcon name="search" :size="14" />
           </button>
 
           <div class="dl-menu-anchor">
@@ -673,9 +669,7 @@ onUnmounted(() => {
               aria-label="菜单与视图设置"
               @click="showTopMenu = !showTopMenu"
             >
-              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-                <path d="M2.8 4.5h10.4M2.8 8h10.4M2.8 11.5h10.4" />
-              </svg>
+              <AppIcon name="menu" :size="15" />
             </button>
 
             <div v-if="showTopMenu" class="dl-dropdown-menu" @click.stop>
@@ -1054,11 +1048,8 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-:global(.lw-dawn-launcher-window.lw-window-frame),
-:global(.lw-dawn-launcher-window.lw-window-frame.is-active),
-:global(.lw-dawn-launcher-window.lw-window-frame.workspace-focused) {
-  border-color: var(--border) !important;
-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.16), 0 0 0 1px var(--border) !important;
+:global(.lw-dawn-launcher-window.lw-window-frame) {
+  border-color: var(--border);
 }
 
 .dl-window-title {

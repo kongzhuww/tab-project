@@ -4,15 +4,19 @@
       <aside
         ref="windowRef"
         class="web-task-window"
-        :style="pos ? { position: 'fixed', left: `${pos.x}px`, top: `${pos.y}px`, margin: '0' } : {}"
+        :class="modalGlass.class"
+        :style="[modalGlass.style, pos ? { position: 'fixed', left: `${pos.x}px`, top: `${pos.y}px`, margin: '0' } : {}]"
         role="dialog"
         aria-modal="false"
         :aria-label="'网站创建任务 - ' + target.title"
       >
-        <!-- 1. 顶部标题栏（纯实体白底、可拖拽、带关闭按钮） -->
+        <!-- 1. 顶部标题栏（可拖拽、带统一关闭按钮） -->
         <header class="web-task-header" @mousedown="onHeaderMouseDown">
           <div class="web-task-header-title">
-            <span class="web-task-badge">{{ target.source === 'bookmark' ? '🔖 书签任务' : '🌐 网站任务' }}</span>
+            <span class="web-task-badge">
+              <AppIcon :name="target.source === 'bookmark' ? 'bookmark' : 'link'" :size="14" />
+              {{ target.source === 'bookmark' ? '书签任务' : '网站任务' }}
+            </span>
             <small>关联当前网页链接</small>
           </div>
           <div class="web-task-header-actions">
@@ -21,9 +25,10 @@
               class="web-task-close-btn"
               :disabled="isSubmitting"
               title="关闭视窗 (Esc)"
+              aria-label="关闭视窗"
               @click="controller.close"
             >
-              ✕
+              <AppIcon name="close" :size="14" />
             </button>
           </div>
         </header>
@@ -139,6 +144,8 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import AppIcon from "../components/AppIcon.vue";
+import { getGlassSurfaceProps } from "../toolkit";
 import { webSiteTaskState as state, webSiteTaskController as controller } from "./web-task-store";
 import { todoistService, type TodoistRawProject, type TodoistRawSection } from "../services/todoist.service";
 import { notifications } from "../sdk/notifications";
@@ -149,6 +156,7 @@ import TodoistDatePickerPopover from "../todoist/TodoistDatePickerPopover.vue";
 import { attachWebSite } from "../todoist/web-site-links";
 import { t } from "../i18n";
 
+const modalGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 12 });
 const target = computed(() => state.target);
 
 const windowRef = ref<HTMLElement | null>(null);
@@ -446,10 +454,6 @@ onUnmounted(() => {
   pointer-events: auto;
   width: min(380px, 92vw);
   max-height: min(680px, 88vh);
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  border-radius: 12px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--border, rgba(0, 0, 0, 0.05));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -463,7 +467,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  background: var(--panel, #f8fafc);
+  background: transparent;
   border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
   cursor: grab;
   user-select: none;
@@ -481,6 +485,9 @@ onUnmounted(() => {
 }
 
 .web-task-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   font-weight: 600;
   color: var(--heading, #0f172a);
@@ -517,7 +524,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: var(--panel, #ffffff);
+  background: transparent;
 }
 
 /* 网站信息卡片 */

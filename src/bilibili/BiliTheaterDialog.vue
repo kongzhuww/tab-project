@@ -53,9 +53,10 @@
           class="bili-theater-btn close"
           type="button"
           title="关闭 (Esc / Q)"
+          aria-label="关闭"
           @click="handleClose"
         >
-          ✕
+          <AppIcon name="close" :size="14" />
         </button>
       </div>
     </header>
@@ -250,6 +251,7 @@
 
 <script setup lang="ts">
 import { ref, computed } from "vue";
+import AppIcon from "../components/AppIcon.vue";
 import { useVideoFailover } from "./use-video-failover";
 import { biliTheaterController } from "./theater-store";
 import BiliRichText from "./BiliRichText.vue";

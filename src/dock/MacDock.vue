@@ -4,7 +4,6 @@ import { macDockController, macDockState } from "./store";
 import { dockLifecycleController } from "./dock-lifecycle.store";
 import DockContextMenu, { type ContextTarget } from "./DockContextMenu.vue";
 import { getDockModule } from "../modules/registry";
-import { pluginMarketController } from "../modules/market-store";
 import { t } from "../i18n";
 import { settingsController } from "../settings/store";
 
@@ -14,14 +13,6 @@ const badges = computed(() => Object.fromEntries(macDockState.tools.map(tool => 
   const count = getDockModule(tool.id)?.badgeCount?.() || 0;
   return [tool.id, Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0];
 })));
-
-function onMarketClick(event: MouseEvent) {
-  event.stopPropagation();
-  contextTarget.value = null;
-  bounceElement(event.currentTarget as HTMLElement);
-  if (pluginMarketController.state.isOpen) pluginMarketController.close();
-  else pluginMarketController.open();
-}
 
 function onCardClick(id: string, event: MouseEvent) {
   event.stopPropagation();
@@ -132,8 +123,6 @@ let suppressClickUntil = 0;
 
 function onDockPointerDown(type: "card" | "tool", item: any, event: PointerEvent) {
   if (event.button !== 0) return;
-  const target = event.target as HTMLElement;
-  if (target.closest(".mac-dock-market-btn")) return;
 
   const btn = event.currentTarget as HTMLElement;
   const rect = btn.getBoundingClientRect();
@@ -184,7 +173,7 @@ function onDockPointerMove(event: PointerEvent) {
   // 识别光标悬停的目标 Dock 图标
   const hitElements = document.elementsFromPoint(event.clientX, event.clientY);
   const targetBtn = hitElements.find(
-    (el) => el.classList.contains("mac-dock-item") && !el.classList.contains("mac-dock-market-btn")
+    (el) => el.classList.contains("mac-dock-item")
   ) as HTMLElement | null;
 
   if (!targetBtn) return;
@@ -335,16 +324,6 @@ onBeforeUnmount(() => {
 
     <button class="mac-dock-item" type="button" title="设置" aria-label="设置" @click.stop="settingsController.toggle()">
       <span class="mac-dock-emoji" aria-hidden="true">⚙️</span>
-    </button>
-    <!-- 🧩 模块管理入口 -->
-    <button
-      class="mac-dock-item mac-dock-market-btn"
-      :class="{ 'is-active': pluginMarketController.state.isOpen }"
-      type="button"
-      :title="t('dock.market')"
-      @click.stop="onMarketClick($event)"
-    >
-      <span class="mac-dock-market-icon" aria-hidden="true">🧩</span>
     </button>
   </div>
 

@@ -9,7 +9,8 @@
       >
         <div
           class="app-dialog-card"
-          :class="{ 'is-danger': state.danger }"
+          :class="[modalGlass.class, { 'is-danger': state.danger }]"
+          :style="modalGlass.style"
           role="dialog"
           aria-modal="true"
         >
@@ -69,6 +70,9 @@
 import { nextTick, ref, watch } from "vue";
 import { onImeEnter } from "./ime-keyboard";
 import { appDialog, appDialogState } from "./app-dialog.store";
+import { getGlassSurfaceProps } from "../toolkit";
+
+const modalGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 14 });
 
 const state = appDialogState;
 const inputRef = ref<HTMLInputElement | null>(null);
@@ -103,20 +107,9 @@ watch(
   pointer-events: auto;
   width: 100%;
   max-width: 400px;
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  border-radius: 14px;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.28);
   color: var(--text, #1e293b);
   overflow: hidden;
   animation: appDialogPopIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-html[data-theme="dark"] .app-dialog-card {
-  background: #18181b;
-  border-color: rgba(255, 255, 255, 0.12);
-  color: #f4f4f5;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
 }
 
 @keyframes appDialogPopIn {
@@ -142,10 +135,6 @@ html[data-theme="dark"] .app-dialog-card {
   font-size: 15px;
   font-weight: 700;
   color: var(--heading, #0f172a);
-}
-
-html[data-theme="dark"] .app-dialog-title {
-  color: #ffffff;
 }
 
 .app-dialog-close {
@@ -177,10 +166,6 @@ html[data-theme="dark"] .app-dialog-title {
   word-break: break-word;
 }
 
-html[data-theme="dark"] .app-dialog-msg {
-  color: #a1a1aa;
-}
-
 .app-dialog-input {
   width: 100%;
   box-sizing: border-box;
@@ -194,15 +179,9 @@ html[data-theme="dark"] .app-dialog-msg {
   transition: all 0.15s;
 }
 
-html[data-theme="dark"] .app-dialog-input {
-  background: #27272a;
-  border-color: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
-}
-
 .app-dialog-input:focus {
-  border-color: #00aeec;
-  box-shadow: 0 0 0 3px rgba(0, 174, 236, 0.18);
+  border-color: var(--window-focus-color, #0ea5e9);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 20%, transparent);
 }
 
 .app-dialog-foot {
@@ -213,11 +192,6 @@ html[data-theme="dark"] .app-dialog-input {
   padding: 10px 18px 14px;
   background: color-mix(in srgb, var(--surface, #f8fafc) 60%, transparent);
   border-top: 1px solid var(--border, rgba(0, 0, 0, 0.06));
-}
-
-html[data-theme="dark"] .app-dialog-foot {
-  background: rgba(255, 255, 255, 0.02);
-  border-top-color: rgba(255, 255, 255, 0.06);
 }
 
 .app-dialog-btn {
@@ -241,20 +215,15 @@ html[data-theme="dark"] .app-dialog-foot {
   color: var(--text, #0f172a);
 }
 
-html[data-theme="dark"] .app-dialog-btn.cancel {
-  border-color: rgba(255, 255, 255, 0.14);
-  color: #a1a1aa;
-}
-
 .app-dialog-btn.confirm {
-  background: #00aeec;
+  background: var(--window-focus-color, #0ea5e9);
   color: #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 174, 236, 0.35);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, transparent);
 }
 
 .app-dialog-btn.confirm:hover {
-  background: #0ea5e9;
-  box-shadow: 0 3px 12px rgba(0, 174, 236, 0.5);
+  filter: brightness(1.06);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 48%, transparent);
 }
 
 .app-dialog-btn.confirm.danger {

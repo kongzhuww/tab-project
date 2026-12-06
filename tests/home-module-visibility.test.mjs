@@ -22,6 +22,7 @@ test('homepage switches save independently and retain fixed layout slots', async
   assert.match(sites, /home-module-hidden[^\n]*showSites/);
   assert.match(sites, /<div v-if="showBottomMedia" class="launcher-media-stack"[^>]*>\s*<LauncherAiHotCard\s*\/>/);
   assert.match(css, /\.home-module-hidden\s*\{\s*visibility:\s*hidden/);
+  assert.match(css, /\.launcher-groups\.has-sites\.has-media:not\(\.has-todo\)[\s\S]*?repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
   assert.doesNotMatch(css, /body\.hide-weather[^\n]*launcher-(?:overview|center)/);
 });
 
@@ -36,13 +37,47 @@ test('saved home visibility and subsequent changes do not affect other switches'
     build.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export const bookmarkPanelController = { close() {} };', loader: 'js' }));
   }}] });
   const { homePrefsRuntime, homePrefsState } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
-  globalThis.document = { body: { classList: { toggle() {} } } };
+  globalThis.document = { body: { dataset: {}, classList: { toggle() {} } } };
   homePrefsRuntime.start();
   await new Promise(resolve => setImmediate(resolve));
   for (const [key, value] of Object.entries(saved)) assert.equal(homePrefsState[key], value);
+  assert.equal(homePrefsState.showTodo, false);
   listener({ showHomePlayer: { newValue: false } }, 'local');
   assert.equal(homePrefsState.showHomePlayer, false);
   assert.equal(homePrefsState.showSites, true);
   assert.equal(homePrefsState.showHomeNews, false);
+  homePrefsRuntime.stop();
+});
+
+test('homeSkin supports glass and classic modes with legacy experimentalHome fallback', async t => {
+  const saved = { experimentalHome: false };
+  const toggled = new Map();
+  let listener;
+  const old = { chrome: globalThis.chrome, document: globalThis.document };
+  t.after(() => { globalThis.chrome = old.chrome; globalThis.document = old.document; });
+  globalThis.chrome = { storage: { local: { get: async () => saved }, onChanged: { addListener(fn) { listener = fn; }, removeListener() {} } } };
+  const bundle = await build({ entryPoints: [fileURLToPath(new URL('../src/launcher/home-prefs.store.ts', import.meta.url))], bundle: true, format: 'esm', write: false, platform: 'node', plugins: [{ name: 'mock-controllers', setup(build) {
+    build.onResolve({ filter: /\.\.\/bookmarks\/panel-store$/ }, args => ({ path: args.path, namespace: 'test' }));
+    build.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export const bookmarkPanelController = { close() {} };', loader: 'js' }));
+  }}] });
+  const { homePrefsRuntime, homePrefsState, normalizeHomeSkin } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+  assert.equal(normalizeHomeSkin(undefined, false), 'classic');
+  assert.equal(normalizeHomeSkin('classic', true), 'classic');
+  assert.equal(normalizeHomeSkin('unknown', true), 'glass');
+
+  const body = { dataset: {}, classList: { toggle(name, force) { toggled.set(name, force); } } };
+  globalThis.document = { body };
+  homePrefsRuntime.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(homePrefsState.homeSkin, 'classic');
+  assert.equal(homePrefsState.experimentalHome, false);
+  assert.equal(body.dataset.homeSkin, 'classic');
+  assert.equal(toggled.get('legacy-home'), true);
+
+  listener({ homeSkin: { newValue: 'glass' } }, 'local');
+  assert.equal(homePrefsState.homeSkin, 'glass');
+  assert.equal(homePrefsState.experimentalHome, true);
+  assert.equal(body.dataset.homeSkin, 'glass');
+  assert.equal(toggled.get('legacy-home'), false);
   homePrefsRuntime.stop();
 });

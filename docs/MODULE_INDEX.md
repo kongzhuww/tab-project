@@ -17,8 +17,20 @@
 | **覆盖式侧边栏 (In-Page Overlay Sidebar)** | 动态注入 / `sidepanel.html` → `generated/sidepanel-ui.js`<br>（源自 `src/sidepanel/SidePanelApp.vue` / `src/sidepanel/in-page-drawer.ts`） | 覆盖式浮层侧边栏（不挤压网页宽度，不使用原生 `sidePanel` API），支持快捷键呼出（建议绑定 Alt+W），提供独立书签、小窗及 AI 网页助手。 |
 | **极速搜索独立页** | `newtab-search.html` → `generated/search-ui.js`<br>（源自 `src/search/SearchLauncher.vue`） | 轻量零干扰搜索页，通用网页检索走 Chrome Search API（浏览器默认搜索引擎），支持本地历史与书签秒查。 |
 | **全屏卡片独立标签页** | `bilibili.html`、`github.html`、`aihot.html` | 均为产品的正式既有入口，由 Vue 构建 bundle 独立装配运行，不强行与主页合并。 |
-| **独立设置页** | `options.html` → `src/settings/SettingsView.vue` | 独立全功能选项页，复用主页设置、WebDAV 同步卡片 (`WebDavSyncCard.vue`) 与版本更新区块 (`SettingsReleaseSection.vue`)。 |
+| **独立设置页** | `options.html` → `src/settings/SettingsView.vue` | 独立全功能选项页，复用主页设置与 WebDAV 同步卡片 (`WebDavSyncCard.vue`)。 |
 | **壁纸沙箱** | `wallpaper-sandbox.html` → `src/wallpaper/sandbox.ts` | 隔离沙盒页面。运行纯前端 Wallpaper Engine 运行时（OPFS 私有缓存、Steam 创意工坊加载、128 位对数音频频谱律动与 5 项硬件降温守护）。 |
+
+---
+
+## 2. 全局视觉、图标与主题基础设施 (`src/toolkit/`, `src/icons/`, `src/theme/`)
+
+| 模块 | 对应源文件 | 核心职责 |
+| :--- | :--- | :--- |
+| **毛玻璃与滚轮工具库** | `src/toolkit/glass-surface.ts` / `glass-surface.css`<br>`src/toolkit/nested-wheel-scroll.ts` | 提供 `getGlassSurfaceProps`（`surface` / `menu` / `drawer` / `modal` 预设，三主题自适应）与 `attachNestedWheelScroll` 嵌套滚轮联动。 |
+| **SVG 图标精灵系统** | `src/components/AppIcon.vue`<br>`src/icons/`（`line` / `weather` / `badge`） | 以 `src/icons/svg/` 为唯一真源编译为 `sprite-generated.ts`，全站统一通过 `<AppIcon />` 引用。 |
+| **焦点色与首帧主题** | `src/theme/focus-color.ts`<br>`src/theme/theme-init.ts` | 管理并跨页同步 `--window-focus-color`（默认 `#0ea5e9`），首帧同步注入主题变量避免闪烁。 |
+| **通用表单与基础弹窗** | `src/core/CustomSelect.vue`<br>`src/core/AppPromptModal.vue` | 统一毛玻璃分组下拉选择控件，以及基于 `lw-glass-modal` 的非阻塞确认/输入弹窗。 |
+| **经典主页回退组件** | `src/legacy-home/*` | 当设置页关闭「实验性主页」时使用，与 `src/toolkit` 毛玻璃工具库保持解耦。 |
 
 ---
 
@@ -41,7 +53,7 @@
 
 | 插件口令 | 对应源码文件 | 核心功能与当前状态 |
 | :--- | :--- | :--- |
-| **AI 工作区** | `src/ai-workspace/AiWorkspaceDialog.vue` | OpenAI 兼容多模型接入与本机 CLI Agent（Pi / Claude Code / Codex / OpenCode / ACP）工作区卡片（模组 ID 保持 `multica` 兼容已有存储）。 |
+| **AI 工作区** | `src/ai-workspace/AiWorkspaceDialog.vue`<br>`AiSettings.vue` / `NativeSettings.vue`<br>`AiSchedulePanel.vue` / `src/agents/EmployeesPanel.vue` | OpenAI 兼容多模型接入、本机 CLI Agent（Pi / Claude Code / Codex / OpenCode / ACP）、定时任务看板、数字员工与窥屏监视（模组 ID 保持 `multica` 兼容已有存储）。 |
 | **b站插件** | `src/bilibili/BilibiliWorkspace.vue` | B站双栏收藏夹整理、AI 字幕提取、刹那观察室订阅视频、小窗播放与电台系列管理。电台优先抓取 DASH 纯音频流（M4A，~3MB），防盗链与 8 秒卡顿自动切备用 CDN 源。 |
 | **github插件** | `src/github/GitHubWorkspaceCard.vue`<br>`src/github/GitHubMyRepos.vue` | GitHub 工作区：Star 仓库深度检索、资源专区、开阔式 Markdown README 阅读与一键创建关联待办；**「我的仓库」** Todoist 风格看板（默认板块与 Topic 多列聚合、就地拖拽归类、重命名与远端 GitHub Topics 实时同步）。 |
 | **ai hot插件** | `src/aihot/AihotFeed.vue`<br>`src/viewers/AihotViewer.vue` | 每日精选 AI 资讯热榜与沉浸式阅读器。 |
@@ -58,9 +70,9 @@
 | **网易云模块** | `src/music/MusicWorkspaceDialog.vue` | `music` | 纯粹的网易云音乐工作区弹窗（已注册于 `builtins.ts`），承载网易云官网会话、个人歌单与曲库搜索播放。 |
 | **莱茵唱片** | `src/music/RhineMusicDialog.vue` | `siren` | 塞壬唱片官方原声独立模块（已注册于 `builtins.ts` 并在商店按需启用），提供专辑分组浏览、搜索、顶栏精简分页与曲目收藏。 |
 | **我的表情包 / 表情库** | `src/stickers/StickersDialog.vue`<br>`src/stickers/StickerBoard.vue` | `stickers` | 已注册于 `builtins.ts`（`showInDock: false`，仅作辅助窗口，不在 Dock 和商店展示）；支持本地磁盘目录挂载与内置表情库管理。 |
-| **模块商店** | `src/modules/PluginMarketDialog.vue` | `market` | 商店主弹窗 UI（由 Dock 商店入口直接打开），管理内置模块启用与停用。 |
+| **模块商店** | `src/modules/PluginMarketDialog.vue`<br>`src/modules/PluginMarketPanel.vue` | `market` | 商店主弹窗 UI 与模块开关面板（由 Dock 商店入口或设置打开），管理内置模块启用与停用。 |
 
-*(注：原 ArkPets 桌宠、监控模块、N8N 模块、Obsidian 笔记本、旧 QQ 模块、海狸聊天室、独立日历/同步弹窗与 Firecrawl 提取弹窗均已彻底物理移除，严禁恢复；云同步位于设置页 `src/sync/WebDavSyncCard.vue` 与 `sync-bridge.html`，Todoist 日历侧栏位于 `src/todoist/TodoistCalendarSidebar.vue`)*
+*(注：原 ArkPets 桌宠、监控模块、N8N 模块、Obsidian 笔记本、旧 QQ 模块、海狸聊天室、独立日历/同步弹窗与 Firecrawl 提取弹窗均已彻底物理移除，严禁恢复；云同步位于设置页 `src/sync/WebDavSyncCard.vue`，Todoist 日历侧栏位于 `src/todoist/TodoistCalendarSidebar.vue`)*
 
 ---
 
@@ -81,7 +93,8 @@
 * **`src/core/storage-repo.ts`**：Promise 化扩展存储适配器（封装 `chrome.storage.local` 权威读写与 `localStorage` 回退）。
 * **`src/core/runtime-protocol.ts`**：强类型后台消息协议、`sendRuntimeMessage` 与表驱动 `createRuntimeMessageRouter` 分发器。
 * **`src/backpack/BackpackDialog.vue` / `BackpackArticleReaderDrawer.vue` / `backpack-helpers.ts` / `backpack-dialog.css`**：提示词与文章资料库，已拆分异步 Markdown 阅读抽屉与纯辅助函数。
-* **`src/assets/styles.css`**：通过 `@layer base, themes, components, layout, utilities;` 管理全站 CSS 层叠顺序。
+* **`src/assets/styles.css`**：通过 `@layer base, themes, components, layout, utilities;` 管理全站 CSS 层叠顺序；全局组件样式位于 `src/styles/`（如 `newtab-components.css`、`newtab-windows.css`）。
+* **`packages/`**：独立无框架辅助包（`ime-submit-guard` 输入法回车防误触、`kinetic-drag` 拖拽物理、`markdown-mathml-ast` Markdown/MathML AST 转换）。
 * **`src/core/origin-permissions.ts`**：运行时自定义域名权限按需申请与校验（`optional_host_permissions`）。
 * **`src/bookmarks/board-data.ts` / `folder-size.ts`**：渐进式书签目录扫描、书签视图投影与大文件夹显示尺寸管理。
 * **`bookmarks.service.ts`**：Chrome 原生书签树遍历与 Web Worker 拼音/模糊全文分流搜索。

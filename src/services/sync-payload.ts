@@ -7,10 +7,10 @@ export class SyncBackupError extends Error {}
 const booleanKeys = new Set([
   "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
-  "showStartupAnimation", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer"
+  "showStartupAnimation", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "experimentalHome"
 ]);
 const arrayKeys = new Set([
-  "searchIgnoredBookmarkFolders", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1",
+  "bottomOrder", "searchIgnoredBookmarkFolders", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1",
   "gh_my_repo_groups_v2", "heroBackgroundHistory",
   "logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1",
   "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1",

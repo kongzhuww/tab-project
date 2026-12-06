@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import AppIcon from '../components/AppIcon.vue';
+import { attachNestedWheelScroll, getGlassSurfaceProps } from '../toolkit';
 import type { PiModelInfo } from '../services/native-bridge.service';
 import { formatCompactK, formatTelemetryReport, type SessionTelemetry } from './token-hud';
 
@@ -19,9 +21,12 @@ const emit = defineEmits<{
   refresh: [];
 }>();
 
+const hudGlass = getGlassSurfaceProps({ role: 'menu', active: true, radius: 14 });
 const tab = ref<'breakdown' | 'turns' | 'tools' | 'models'>('breakdown');
 const copied = ref(false);
 const popRef = ref<HTMLElement | null>(null);
+const hudBodyRef = ref<HTMLElement | null>(null);
+let detachWheel: (() => void) | null = null;
 
 const popoverStyle = computed(() => {
   if (typeof window === 'undefined' || !props.anchorRect) return {};
@@ -126,8 +131,13 @@ function onKeydown(event: KeyboardEvent) {
 onMounted(() => {
   document.addEventListener('pointerdown', onPointerDown);
   document.addEventListener('keydown', onKeydown);
+  if (hudBodyRef.value) {
+    detachWheel = attachNestedWheelScroll(hudBodyRef.value);
+  }
 });
 onBeforeUnmount(() => {
+  detachWheel?.();
+  detachWheel = null;
   document.removeEventListener('pointerdown', onPointerDown);
   document.removeEventListener('keydown', onKeydown);
 });
@@ -135,7 +145,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <section ref="popRef" class="hud-popover" :style="popoverStyle" role="dialog" aria-label="上下文窗口与 Token 监控">
+    <section ref="popRef" class="hud-popover" :class="hudGlass.class" :style="[hudGlass.style, popoverStyle]" role="dialog" aria-label="上下文窗口与 Token 监控">
       <header class="hud-top">
         <div class="hud-title-col">
           <span class="hud-title">上下文窗口与 Token 监控</span>
@@ -145,12 +155,11 @@ onBeforeUnmount(() => {
           <button v-if="canCompact" type="button" class="hud-btn" title="填入 /compact 压缩上下文" @click="emit('compact')">/compact</button>
           <button type="button" class="hud-btn" @click="copyReport">{{ copied ? '已复制' : '复制报告' }}</button>
           <button type="button" class="hud-btn is-icon" title="刷新状态与统计" aria-label="刷新状态与统计" @click="emit('refresh')">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6" />
-              <path d="M13.5 2.7v2.4h-2.4" />
-            </svg>
+            <AppIcon name="refresh" :size="14" />
           </button>
-          <button type="button" class="hud-btn is-close" aria-label="关闭监控" @click="emit('close')">×</button>
+          <button type="button" class="hud-btn is-close" aria-label="关闭监控" @click="emit('close')">
+            <AppIcon name="close" :size="13" />
+          </button>
         </div>
       </header>
 
@@ -180,7 +189,7 @@ onBeforeUnmount(() => {
         <button type="button" role="tab" :aria-selected="tab === 'models'" :class="{ active: tab === 'models' }" @click="tab = 'models'">模型窗口</button>
       </div>
 
-      <div class="hud-body">
+      <div ref="hudBodyRef" class="hud-body">
         <template v-if="tab === 'breakdown'">
           <div class="kpi-grid">
             <div class="kpi-card">
@@ -291,11 +300,7 @@ onBeforeUnmount(() => {
   max-width: calc(100vw - 24px);
   max-height: min(640px, calc(100vh - 32px));
   padding: 13px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--border, #dce3ec);
-  background: var(--panel, #ffffff);
   color: var(--text, #26334b);
-  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2), 0 3px 10px rgba(15, 23, 42, 0.08);
   display: flex;
   flex-direction: column;
   gap: 9px;

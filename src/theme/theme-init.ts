@@ -3,6 +3,7 @@
  * 在 <head> 中最先同步执行，确保主题变量首帧即刻生效，消灭白屏/闪黑
  */
 import { normalizeSystemTheme } from './system-theme';
+import { normalizeFocusColor, WINDOW_FOCUS_STORAGE_KEY } from './focus-color';
 
 (() => {
   try {
@@ -10,6 +11,11 @@ import { normalizeSystemTheme } from './system-theme';
     const t = normalizeSystemTheme(saved);
     document.documentElement.dataset.theme = t;
     if (saved && saved !== t) localStorage.setItem("theme", t);
+
+    const savedFocus = localStorage.getItem(WINDOW_FOCUS_STORAGE_KEY);
+    if (savedFocus) {
+      document.documentElement.style.setProperty("--window-focus-color", normalizeFocusColor(savedFocus));
+    }
 
     const animSetting = localStorage.getItem("showStartupAnimation");
     const loaderSetting = localStorage.getItem("logicweaverEndfieldLoader");

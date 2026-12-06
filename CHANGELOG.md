@@ -2,6 +2,12 @@
 
 仓库原名 `my-newtab`，部分历史版本使用 LogicWeaver 名称。以下明确区分已发布内容和本地开发中的改动。
 
+## v1.0.33-rc.2（Pre-release）
+
+- **全站焦点色与毛玻璃统一收口**：引入 `src/theme/focus-color.ts`（`--window-focus-color`，支持设置页自定义预设与跨页同步），将 `getGlassSurfaceProps`、`attachNestedWheelScroll`、`AppIcon` 与 `CustomSelect` 扩展接入 AI 工作区、数字员工（Agents）、`AppPromptModal`、插件市场及背包/书签等核心弹窗与抽屉，清理残余硬编码强调色与浅色背景。
+- **AI 工作区与设置体验修复**：修复 `AiSettings.vue` 顶栏按钮与全局 `.settings-dialog > header button` 样式冲突导致的竖排挤压；移除 AI 工作区首页重复的模式选择卡片（保留设置弹窗内切换）；迁移 AI 定时任务、数字员工、背包、书签及壁纸设置中的原生 `<select>` 至 `CustomSelect`。
+- **工程精简与文档对齐**：清理设置页旧版更新对比区，补充 `packages/`（`ime-submit-guard`、`kinetic-drag`、`markdown-mathml-ast`）与 `tests/ui-unification.test.mjs` 契约守护，并同步更新架构、规范与模块索引文档。
+
 ## v1.0.33-rc.1（Pre-release）
 
 - **实验性主页与统一视觉组件库**（合入 PR #2）：引入 `src/toolkit` 统一毛玻璃卡片、嵌套滚轮滚动控制与 `src/icons` / `AppIcon.vue` 统一 SVG 图标精灵；时钟、天气与音乐卡片采用悬停/展开交互毛玻璃排布，天气支持悬停小时折线与点击内联展开预报。

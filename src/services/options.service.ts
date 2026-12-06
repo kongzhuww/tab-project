@@ -5,21 +5,20 @@
  * 2. 自定义工具全局快捷键管理；
  * 3. 搜索排除书签文件夹管理与收集；
  * 5. Limbus 沉浸歌词样式参数模型与预设；
- * 6. 早期旧版伴侣进程（Git 检查旧接口）存根（现行本机 AI CLI 桥接位于 native-bridge.service.ts）；
- * 7. 多端私有云配置安全同步与白名单校验。
+ * 6. 多端私有云配置安全同步与白名单校验。
  */
 
 import { sameSettingValue, cloneSettingValue, SettingsSaveUnconfirmedError } from "../settings/draft-values";
 import { mergeShortcutDraft, mergeIgnoredFolderDraft } from "../settings/entry-preferences";
-import { type NativeRequest } from "../core/native-protocol";
-import { parseGitCheckReply, type GitCheckReply } from "../settings/git-native-reply";
 import { extractSyncPayload, type SyncPayloadResult } from "./sync.service";
-import type { HomeBottomModuleId } from "../launcher/home-prefs-state";
+import type { HomeBottomModuleId, HomeSkinId } from "../launcher/home-prefs-state";
+import { normalizeFocusColor, WINDOW_FOCUS_STORAGE_KEY } from "../theme/focus-color";
 export { SYNC_WHITELIST_KEYS } from "./sync.service";
 
 declare const chrome: any;
 
 export interface GlobalSettingsConfig {
+  homeSkin?: HomeSkinId;
   experimentalHome?: boolean;
   displaySize: string;
   city: string;
@@ -47,6 +46,7 @@ export interface GlobalSettingsConfig {
   dockPosition?: "bottom" | "left" | "right" | "top";
   customAvatarUrl?: string;
   bottomOrder?: HomeBottomModuleId[];
+  windowFocusColor?: string;
 }
 
 export type { ShortcutTool } from "./shortcut-catalog";
@@ -59,10 +59,10 @@ export interface IgnoredBookmarkFolder {
 
 // Explicit allowlist: global UI must never read or overwrite module credentials.
 export const GLOBAL_SETTINGS_KEYS: (keyof GlobalSettingsConfig)[] = [
-  "experimentalHome", "displaySize", "city", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency", "showBili", "showTodo",
+  "homeSkin", "experimentalHome", "displaySize", "city", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
   "showStartupAnimation", "startupAnimationStyle", "singleNewTab", "enableQuickSearch",
-  "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockPosition", "bottomOrder"
+  "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockPosition", "bottomOrder", "windowFocusColor"
 ];
 
 export const SETTINGS_TOGGLE_KEYS: (keyof GlobalSettingsConfig)[] = [
@@ -104,6 +104,9 @@ export class OptionsService {
       if (data.startupAnimationStyle) {
         localStorage.setItem("startupAnimationStyle", String(data.startupAnimationStyle));
         localStorage.setItem("logicweaverStartupStyle", String(data.startupAnimationStyle));
+      }
+      if (data[WINDOW_FOCUS_STORAGE_KEY]) {
+        localStorage.setItem(WINDOW_FOCUS_STORAGE_KEY, normalizeFocusColor(data[WINDOW_FOCUS_STORAGE_KEY]));
       }
     }
     return data;
@@ -172,6 +175,9 @@ export class OptionsService {
           if (Object.prototype.hasOwnProperty.call(submitted, "startupAnimationStyle")) {
             localStorage.setItem("startupAnimationStyle", submitted.startupAnimationStyle || "endfield");
           }
+          if (Object.prototype.hasOwnProperty.call(submitted, WINDOW_FOCUS_STORAGE_KEY)) {
+            localStorage.setItem(WINDOW_FOCUS_STORAGE_KEY, normalizeFocusColor(submitted[WINDOW_FOCUS_STORAGE_KEY]));
+          }
         } catch {
           throw new SettingsSaveUnconfirmedError("设置已保存，但开屏缓存未确认；请重读核对，未自动重试");
         }
@@ -212,18 +218,6 @@ export class OptionsService {
       if (!child.url) this.collectBookmarkFolders(child, nextPath, out);
     }
     return out;
-  }
-
-  /**
-   * 早期旧版伴侣进程接口存根（Git 检查旧通道已停用，不再发起原生连接）。
-   * 现行本机 AI CLI Native Host 请使用 `src/services/native-bridge.service.ts`。
-   */
-  public async callNativeHost(payload: NativeRequest): Promise<GitCheckReply> {
-    if (payload.command !== "git-check-update" && payload.command !== "git-apply-update") {
-      return { ok: false, error: "设置服务不允许此原生命令；未发送请求" };
-    }
-    const reply = { ok: false, error: "旧版伴侣进程更新通道已停用；扩展已升级为纯前端模式" };
-    return payload.command === "git-check-update" ? parseGitCheckReply(reply) : reply;
   }
 
   /** Shared, lossless backup selection; transport limits are checked by the uploader. */

@@ -292,6 +292,10 @@ export const pluginMarketController = {
   open() {
     state.isOpen = true;
     state.searchQuery = "";
+    this.refresh();
+  },
+
+  refresh() {
     const next = loadInstalledIds();
     if (!installedReadFailed) {
       state.installedIds = next;

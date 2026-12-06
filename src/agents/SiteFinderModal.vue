@@ -4,7 +4,10 @@ import type { EmployeeRunRecord, SiteFinderResult } from './employee-contract';
 import { callEmployeeBackend } from './employee-client';
 import { onImeEnter } from '../core/ime-keyboard';
 import { useWindowDraggable } from '../sdk/ui';
+import { getGlassSurfaceProps } from '../toolkit';
 import { saveUrlToBookmarks } from '../bookmarks/save-bookmark';
+
+const modalGlass = getGlassSurfaceProps({ role: 'modal', active: true, radius: 18 });
 
 declare const chrome: any;
 
@@ -135,7 +138,8 @@ onBeforeUnmount(() => {
     <section
       ref="panelRef"
       class="sf-modal"
-      :style="initialStyle"
+      :class="modalGlass.class"
+      :style="[modalGlass.style, initialStyle]"
       role="dialog"
       aria-modal="false"
       :aria-label="`${employeeName} · 记忆找站`"
@@ -260,11 +264,7 @@ onBeforeUnmount(() => {
   z-index: 1200;
   display: flex;
   flex-direction: column;
-  border-radius: 18px;
-  border: 1px solid var(--border, #dbe3ee);
-  background: var(--panel, #ffffff);
   color: var(--text, #1e293b);
-  box-shadow: 0 22px 60px rgba(15, 23, 42, 0.22);
   overflow: hidden;
 }
 .sf-head {
@@ -289,7 +289,7 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   display: grid;
   place-items: center;
-  background: rgba(139, 92, 246, 0.14);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent);
   font-size: 15px;
 }
 .sf-head-left strong {
@@ -326,8 +326,8 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 .sf-search-card:focus-within {
-  border-color: #8b5cf6;
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.14);
+  border-color: var(--window-focus-color, #0ea5e9);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 16%, transparent);
 }
 .sf-search-card textarea {
   box-sizing: border-box;
@@ -366,14 +366,14 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .sf-examples button:hover {
-  border-color: #a78bfa;
-  color: #6d28d9;
+  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 60%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
 }
 .sf-submit {
   border: 0;
   border-radius: 9px;
   padding: 7px 14px;
-  background: linear-gradient(135deg, #7c3aed, #6366f1);
+  background: var(--window-focus-color, #0ea5e9);
   color: #ffffff;
   font-size: 12px;
   font-weight: 600;
@@ -387,8 +387,8 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #fef2f2;
-  color: #b91c1c;
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
   font-size: 12px;
 }
 .sf-history-strip {
@@ -409,9 +409,9 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .sf-history-strip button.active {
-  border-color: #8b5cf6;
-  background: rgba(139, 92, 246, 0.12);
-  color: #6d28d9;
+  border-color: var(--window-focus-color, #0ea5e9);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   font-weight: 600;
 }
 .sf-summary-bar {
@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
   background: var(--panel, #ffffff);
 }
 .sf-card.match {
-  border-color: rgba(139, 92, 246, 0.35);
+  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, transparent);
 }
 .sf-card-top {
   display: flex;
@@ -523,8 +523,8 @@ onBeforeUnmount(() => {
 .sf-open-btn {
   padding: 4px 9px;
   border-radius: 7px;
-  background: rgba(139, 92, 246, 0.12);
-  color: #6d28d9;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   font-size: 11px;
   font-weight: 600;
   text-decoration: none;

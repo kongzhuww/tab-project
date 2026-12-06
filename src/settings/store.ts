@@ -1,11 +1,12 @@
 import { reactive } from "vue";
 
-export type SettingsSection = "modules" | "shortcuts" | "privacy" | "wallpaper" | "sync";
+export type SettingsSection = "modules" | "market" | "shortcuts" | "privacy" | "wallpaper" | "sync" | "about";
 
 export interface SettingsDialogState {
   mounted: boolean;
   isOpen: boolean;
   frameSrc: string;
+  activeSection: SettingsSection;
   requestedSection: SettingsSection | null;
   sectionRequest: number;
 }
@@ -14,6 +15,7 @@ const state = reactive<SettingsDialogState>({
   mounted: false,
   isOpen: false,
   frameSrc: "",
+  activeSection: "modules",
   requestedSection: null,
   sectionRequest: 0
 });
@@ -26,6 +28,10 @@ export const settingsController = {
 
   setMounted(mounted: boolean) {
     state.mounted = mounted;
+  },
+
+  setActiveSection(section: SettingsSection) {
+    state.activeSection = section;
   },
 
   onAction(cb: SettingsActionCallback) {

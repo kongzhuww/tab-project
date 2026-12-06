@@ -121,5 +121,5 @@ test('CSS cascade layers, Backpack decomposition, and Settings lazy components r
   assert.match(backpackVue, /<style scoped src="\.\/backpack-dialog\.css"><\/style>/);
   assert.doesNotMatch(readerDrawerVue, /:global\(\.bp-container/);
   assert.match(settingsVue, /define(?:Resilient)?AsyncComponent\(\(\) => import\("\.\.\/sync\/WebDavSyncCard\.vue"\)\)/);
-  assert.match(settingsVue, /define(?:Resilient)?AsyncComponent\(\(\) => import\("\.\/SettingsReleaseSection\.vue"\)\)/);
+  assert.doesNotMatch(settingsVue, /SettingsReleaseSection\.vue/);
 });

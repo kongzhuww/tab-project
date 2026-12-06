@@ -1,11 +1,35 @@
 <script setup lang="ts">
-import { defineAsyncComponent, ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
 import BookmarkBoard from "../bookmarks/BookmarkBoard.vue";
 import LauncherAiHotCard from "./LauncherAiHotCardLegacy.vue";
 import LauncherBookGuideDialog from "../launcher/LauncherBookGuideDialog.vue";
-import { homePrefsState } from "../launcher/home-prefs-state";
+import { homePrefsState, normalizeHomeBottomOrder, type HomeBottomModuleId } from "../launcher/home-prefs-state";
+import { pluginMarketController } from "../modules/market-store";
+import { clockState } from "../clock/store";
 
 const BookmarkLauncherDialog = defineAsyncComponent(() => import("../bookmarks/BookmarkLauncherDialog.vue"));
+const HomeTodoistCard = defineAsyncComponent(() => import("../todoist/HomeTodoistCard.vue"));
+
+const showBottomMedia = computed(() => pluginMarketController.isInstalled("daily-aihot") && homePrefsState.showHomeNews);
+const showBottomTodo = computed(() => pluginMarketController.isInstalled("todoist") && homePrefsState.showTodo);
+const activeBottomOrder = computed<HomeBottomModuleId[]>(() =>
+  normalizeHomeBottomOrder(homePrefsState.bottomOrder).filter((id) => {
+    if (id === "sites") return homePrefsState.showSites;
+    if (id === "media") return showBottomMedia.value;
+    return showBottomTodo.value;
+  }),
+);
+function bottomColumnStyle(id: HomeBottomModuleId): Record<string, string> {
+  if (activeBottomOrder.value.length < 2) return {};
+  const col = activeBottomOrder.value.indexOf(id) + 1;
+  if (col <= 0) return {};
+  return { gridColumn: String(col), gridRow: "1" };
+}
+const sitesMergedStyle = computed(() => ({
+  fontFamily: clockState.bottom.fontFamily,
+  ...(clockState.bottom.isCustomColor ? { color: clockState.bottom.colorHex } : {}),
+  ...bottomColumnStyle("sites"),
+}));
 
 const isGuideOpen = ref(false);
 const isLauncherOpen = ref(false);
@@ -27,6 +51,7 @@ function closeLauncher() {
   <section
     class="launcher-group launcher-sites size-large"
     :class="{ 'home-module-hidden': !homePrefsState.showSites }"
+    :style="sitesMergedStyle"
     :aria-hidden="!homePrefsState.showSites"
     :inert="!homePrefsState.showSites"
   >
@@ -69,9 +94,12 @@ function closeLauncher() {
   </section>
 
   <!-- 媒体卡片宿主区 -->
-  <div class="launcher-media-stack">
-    <LauncherAiHotCard v-if="homePrefsState.showHomeNews" />
+  <div v-if="showBottomMedia" class="launcher-media-stack" :style="bottomColumnStyle('media')">
+    <LauncherAiHotCard />
   </div>
+
+  <!-- Todoist 主页底部模块（使用经典版纯白卡片外观，共用数据与排序） -->
+  <HomeTodoistCard v-if="showBottomTodo" :style="bottomColumnStyle('todo')" />
 
   <!-- 书签看板使用手册（双页立体翻页书本） -->
   <LauncherBookGuideDialog :open="isGuideOpen" @close="closeGuide" />

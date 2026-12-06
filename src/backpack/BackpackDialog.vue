@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, defineAsyncComponent } from "vue";
+import AppIcon from "../components/AppIcon.vue";
+import CustomSelect from "../core/CustomSelect.vue";
 import { onImeEnter } from "../core/ime-keyboard";
 import BackpackFrame from "./BackpackFrame.vue";
 defineProps<{ embedded?: boolean }>();
@@ -419,20 +421,15 @@ const displayedArticles = computed(() => {
         <!-- 提示词频道动作 -->
         <template v-if="activeChannel === 'prompts'">
           <label v-if="embedded" class="bp-search-pill">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="7" cy="7" r="4.6" />
-              <path d="M10.5 10.5L14 14" />
-            </svg>
+            <AppIcon name="search" :size="13" />
             <input v-model="backpackState.searchQuery" type="search" placeholder="搜索提示词…" aria-label="搜索提示词" />
           </label>
           <button type="button" class="bp-btn bp-btn-ghost" title="导出备份" @click="backpackService.exportBackup()">
-            <svg v-if="embedded" class="bp-svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M5 7l3 3 3-3M3 11.5v1.3A1.2 1.2 0 0 0 4.2 14h7.6a1.2 1.2 0 0 0 1.2-1.2v-1.3"/></svg>
-            <span v-else class="bp-icon">💾</span>
+            <AppIcon name="download" :size="14" class="bp-svg-icon" />
             <span>导出</span>
           </button>
           <button type="button" class="bp-btn bp-btn-ghost" title="从文件导入" @click="triggerPromptImport">
-            <svg v-if="embedded" class="bp-svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10V2.5M5 5.5l3-3 3 3M3 11.5v1.3A1.2 1.2 0 0 0 4.2 14h7.6a1.2 1.2 0 0 0 1.2-1.2v-1.3"/></svg>
-            <span v-else class="bp-icon">📥</span>
+            <AppIcon name="upload" :size="14" class="bp-svg-icon" />
             <span>导入</span>
           </button>
           <button
@@ -442,8 +439,7 @@ const displayedArticles = computed(() => {
             title="新建提示词"
             @click="handleCreateNewPrompt"
           >
-            <svg v-if="embedded" class="bp-svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
-            <span v-else class="bp-icon">➕</span>
+            <AppIcon name="plus" :size="14" class="bp-svg-icon" />
             <span>{{ embedded ? '新建' : '新建提示词' }}</span>
           </button>
           <input ref="promptFileInputRef" type="file" accept=".json" style="display: none" @change="handlePromptFileChange" />
@@ -452,20 +448,15 @@ const displayedArticles = computed(() => {
         <!-- 文章保存频道动作 -->
         <template v-else-if="activeChannel === 'articles'">
           <label v-if="embedded" class="bp-search-pill">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="7" cy="7" r="4.6" />
-              <path d="M10.5 10.5L14 14" />
-            </svg>
+            <AppIcon name="search" :size="13" />
             <input v-model="articleSearchQuery" type="search" placeholder="搜索文章…" aria-label="搜索文章" />
           </label>
           <button type="button" class="bp-btn bp-btn-ghost" title="导出文章备份" @click="articleService.exportBackup()">
-            <svg v-if="embedded" class="bp-svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M5 7l3 3 3-3M3 11.5v1.3A1.2 1.2 0 0 0 4.2 14h7.6a1.2 1.2 0 0 0 1.2-1.2v-1.3"/></svg>
-            <span v-else class="bp-icon">💾</span>
+            <AppIcon name="download" :size="14" class="bp-svg-icon" />
             <span>导出</span>
           </button>
           <button type="button" class="bp-btn bp-btn-ghost" title="从文件导入文章" @click="triggerArticleImport">
-            <svg v-if="embedded" class="bp-svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10V2.5M5 5.5l3-3 3 3M3 11.5v1.3A1.2 1.2 0 0 0 4.2 14h7.6a1.2 1.2 0 0 0 1.2-1.2v-1.3"/></svg>
-            <span v-else class="bp-icon">📥</span>
+            <AppIcon name="upload" :size="14" class="bp-svg-icon" />
             <span>导入</span>
           </button>
           <button
@@ -475,8 +466,7 @@ const displayedArticles = computed(() => {
             title="保存新文章"
             @click="handleCreateNewArticle"
           >
-            <svg v-if="embedded" class="bp-svg-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
-            <span v-else class="bp-icon">➕</span>
+            <AppIcon name="plus" :size="14" class="bp-svg-icon" />
             <span>{{ embedded ? '新建' : '新建文章' }}</span>
           </button>
           <input ref="articleFileInputRef" type="file" accept=".json" style="display: none" @change="handleArticleFileChange" />
@@ -597,12 +587,10 @@ const displayedArticles = computed(() => {
                 </button>
                 <div v-if="!cat.isBuiltin && editingCategoryId !== cat.id" class="bp-folder-actions">
                   <button type="button" class="bp-tool-btn" title="重命名" @click.stop="startRenameCategory(cat)">
-                    <svg v-if="embedded" class="bp-svg-icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg>
-                    <template v-else>✏️</template>
+                    <AppIcon name="edit" :size="13" class="bp-svg-icon-sm" />
                   </button>
                   <button type="button" class="bp-tool-btn danger" title="删除" @click.stop="handleDeleteCategory(cat)">
-                    <svg v-if="embedded" class="bp-svg-icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6 4.5V3h4v1.5M5 4.5l.6 8.5h4.8l.6-8.5"/></svg>
-                    <template v-else>🗑️</template>
+                    <AppIcon name="trash" :size="13" class="bp-svg-icon-sm" />
                   </button>
                 </div>
               </div>
@@ -681,12 +669,10 @@ const displayedArticles = computed(() => {
                 </button>
                 <div v-if="!cat.isBuiltin && editingArticleCatId !== cat.id" class="bp-folder-actions">
                   <button type="button" class="bp-tool-btn" title="重命名" @click.stop="startRenameArticleCategory(cat)">
-                    <svg v-if="embedded" class="bp-svg-icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg>
-                    <template v-else>✏️</template>
+                    <AppIcon name="edit" :size="13" class="bp-svg-icon-sm" />
                   </button>
                   <button type="button" class="bp-tool-btn danger" title="删除" @click.stop="handleDeleteArticleCategory(cat)">
-                    <svg v-if="embedded" class="bp-svg-icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6 4.5V3h4v1.5M5 4.5l.6 8.5h4.8l.6-8.5"/></svg>
-                    <template v-else>🗑️</template>
+                    <AppIcon name="trash" :size="13" class="bp-svg-icon-sm" />
                   </button>
                 </div>
               </div>
@@ -723,7 +709,7 @@ const displayedArticles = computed(() => {
 
           <div v-if="filteredPrompts.length === 0" class="bp-empty-state">
             <div v-if="embedded" class="bp-empty-svg" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><path d="M8 9h8M8 13h5"/></svg>
+              <AppIcon name="file-text" :size="23" />
             </div>
             <div v-else class="bp-empty-icon">🎒</div>
             <h3 class="bp-empty-title">{{ backpackState.searchQuery.trim() || backpackState.selectedTag ? '没有匹配的提示词' : '暂无提示词' }}</h3>
@@ -755,7 +741,7 @@ const displayedArticles = computed(() => {
                       title="填充变量并使用"
                       @click.stop="handleOpenVariables(item)"
                     >
-                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 1.8L3.8 9h4.1L7 14.2 12.2 7H8.1L9 1.8Z"/></svg>
+                      <AppIcon name="zap" :size="13" />
                     </button>
                     <button
                       type="button"
@@ -764,14 +750,13 @@ const displayedArticles = computed(() => {
                       :title="backpackState.copySuccessId === item.id ? '已复制' : '复制提示词'"
                       @click.stop="handleCopy(item)"
                     >
-                      <svg v-if="backpackState.copySuccessId === item.id" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"/></svg>
-                      <svg v-else viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="7.5" height="8.5" rx="1.4"/><path d="M10.5 5.5V3.6A1.4 1.4 0 0 0 9.1 2.2H4.2a1.4 1.4 0 0 0-1.4 1.4v6.7a1.4 1.4 0 0 0 1.4 1.4h1.3"/></svg>
+                      <AppIcon :name="backpackState.copySuccessId === item.id ? 'check' : 'copy'" :size="13" />
                     </button>
                     <button type="button" class="bp-compact-icon-btn" title="编辑提示词" @click.stop="handleEditPrompt(item)">
-                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg>
+                      <AppIcon name="edit" :size="13" />
                     </button>
                     <button type="button" class="bp-compact-icon-btn danger" title="删除提示词" @click.stop="handleDeletePrompt(item.id)">
-                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6 4.5V3h4v1.5M5 4.5l.6 8.5h4.8l.6-8.5"/></svg>
+                      <AppIcon name="trash" :size="13" />
                     </button>
                   </div>
                 </div>
@@ -787,7 +772,7 @@ const displayedArticles = computed(() => {
                     :title="`查看分组「${promptCategoryName(item.category)}」`"
                     @click.stop="selectCategory(item.category || 'default')"
                   >
-                    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 4.2A1.7 1.7 0 0 1 3.7 2.5h2.5l1.3 1.4h4.8A1.7 1.7 0 0 1 14 5.6v6.2a1.7 1.7 0 0 1-1.7 1.7H3.7A1.7 1.7 0 0 1 2 11.8V4.2Z"/></svg>
+                    <AppIcon name="folder" :size="11" />
                     <span>{{ promptCategoryName(item.category) }}</span>
                   </button>
                   <span
@@ -913,7 +898,7 @@ const displayedArticles = computed(() => {
 
           <div v-if="displayedArticles.length === 0" class="bp-empty-state">
             <div v-if="embedded" class="bp-empty-svg" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v18H7.5A2.5 2.5 0 0 0 5 22z"/><path d="M5 4.5V22"/></svg>
+              <AppIcon name="book-open" :size="23" />
             </div>
             <div v-else class="bp-empty-icon">📑</div>
             <h3 class="bp-empty-title">{{ articleSearchQuery.trim() || articleState.selectedTag ? '没有匹配的文章' : '暂无保存文章' }}</h3>
@@ -956,12 +941,10 @@ const displayedArticles = computed(() => {
                     ↗
                   </a>
                   <button type="button" class="bp-action-btn edit" title="编辑文章" @click.stop="handleEditArticle(item)">
-                    <svg v-if="embedded" class="bp-svg-icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg>
-                    <template v-else>✏️</template>
+                    <AppIcon name="edit" :size="13" class="bp-svg-icon-sm" />
                   </button>
                   <button type="button" class="bp-action-btn delete" title="删除文章" @click.stop="handleDeleteArticle(item.id)">
-                    <svg v-if="embedded" class="bp-svg-icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6 4.5V3h4v1.5M5 4.5l.6 8.5h4.8l.6-8.5"/></svg>
-                    <template v-else>🗑️</template>
+                    <AppIcon name="trash" :size="13" class="bp-svg-icon-sm" />
                   </button>
                 </div>
               </div>
@@ -1023,9 +1006,10 @@ const displayedArticles = computed(() => {
               <div class="bp-form-row">
                 <div class="bp-form-group flex-1">
                   <label class="bp-form-label">所属分组</label>
-                  <select v-model="formCategory" class="bp-form-select">
-                    <option v-for="cat in userPromptCategories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
-                  </select>
+                  <CustomSelect
+                    v-model="formCategory"
+                    :options="userPromptCategories.map(cat => ({ value: cat.id, label: cat.name }))"
+                  />
                 </div>
                 <div class="bp-form-group bp-form-checkbox-group">
                   <label class="bp-checkbox-label">
@@ -1103,9 +1087,10 @@ const displayedArticles = computed(() => {
               <div class="bp-form-row">
                 <div class="bp-form-group flex-1">
                   <label class="bp-form-label">所属分组</label>
-                  <select v-model="artFormCategory" class="bp-form-select">
-                    <option v-for="cat in userArticleCategories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
-                  </select>
+                  <CustomSelect
+                    v-model="artFormCategory"
+                    :options="userArticleCategories.map(cat => ({ value: cat.id, label: cat.name }))"
+                  />
                 </div>
                 <div class="bp-form-group bp-form-checkbox-group">
                   <label class="bp-checkbox-label">

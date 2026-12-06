@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
+import { loadTsModule } from './helpers/load-ts.mjs';
+
+const { buildBiliPaginationItems, parseBiliJumpPage } = await loadTsModule('src/bilibili/pagination.ts');
 
 const bundle = await build({
   entryPoints: [fileURLToPath(new URL('../src/bilibili/bili-favorites-store.ts', import.meta.url))],
@@ -49,4 +53,24 @@ test('resize requests three rows at the previous position; HTTP 412 keeps the lo
   assert.equal(state.organizer.error, 'B 站暂时加载失败，请稍后再试。');
   assert.equal(state.organizer.page, 3);
   assert.deepEqual(state.organizer.videos.map(v => v.id), videos);
+});
+
+test('classic Bilibili favorites pagination builds numbered list with ellipses and parses jump page', async () => {
+  assert.deepEqual(buildBiliPaginationItems(1, 13), [1, 2, 3, 4, 5, 6, 7, 'ellipsis-right', 13]);
+  assert.deepEqual(buildBiliPaginationItems(7, 13), [1, 'ellipsis-left', 5, 6, 7, 8, 9, 'ellipsis-right', 13]);
+  assert.deepEqual(buildBiliPaginationItems(12, 13), [1, 'ellipsis-left', 7, 8, 9, 10, 11, 12, 13]);
+  assert.deepEqual(buildBiliPaginationItems(2, 7), [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(parseBiliJumpPage(' 5 ', 13), 5);
+  assert.equal(parseBiliJumpPage('99', 13), 13);
+  assert.equal(parseBiliJumpPage('0', 13), null);
+  assert.equal(parseBiliJumpPage('abc', 13), null);
+
+  const [workspaceVue, biliCss] = await Promise.all([
+    readFile(new URL('../src/bilibili/BilibiliWorkspace.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/bilibili/BiliFavorites.css', import.meta.url), 'utf8'),
+  ]);
+  assert.ok(workspaceVue.includes('class="fo-bili-pagination"'));
+  assert.ok(workspaceVue.includes('跳至'));
+  assert.ok(biliCss.includes('.fo-bili-page-btn.active'));
+  assert.ok(biliCss.includes('.fo-bili-page-jumper'));
 });

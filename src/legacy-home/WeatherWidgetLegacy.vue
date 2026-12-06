@@ -4,6 +4,12 @@ import { onImeEnter } from "../core/ime-keyboard";
 import { weatherState, weatherController as controller } from "../weather/store";
 import { weatherService, type WeatherCityItem } from "../services/weather.service";
 import { t, currentLanguage } from "../i18n";
+import { clockState } from "../clock/store";
+
+const sideTypographyStyle = computed(() => ({
+  fontFamily: clockState.side.fontFamily,
+  ...(clockState.side.isCustomColor ? { color: clockState.side.colorHex } : {}),
+}));
 
 const contextMenuVisible = ref(false);
 const contextMenuPos = ref({ x: 0, y: 0 });
@@ -116,7 +122,7 @@ function handleDialogClick(e: MouseEvent): void {
 </script>
 
 <template>
-  <div class="weather-widget-container" @contextmenu="onContextMenu">
+  <div class="weather-widget-container" :style="sideTypographyStyle" @click="onWidgetClick" @contextmenu="onContextMenu">
     <template v-if="weatherState.state === 'unconfigured'">
       <p class="notice">
         {{ t('weather.noCitySet') }}

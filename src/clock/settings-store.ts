@@ -191,7 +191,14 @@ export const clockSettingsController = {
         state.font = savedClockFont;
         applyFontToTarget("clock", savedClockFont);
       }
-      const savedClockColor = localStorage.getItem(STORAGE_KEYS.clock.color);
+      let savedClockColor = localStorage.getItem(STORAGE_KEYS.clock.color);
+      if (!localStorage.getItem("lw_clock_color_v2_migrated")) {
+        localStorage.setItem("lw_clock_color_v2_migrated", "1");
+        if (savedClockColor === "white") {
+          savedClockColor = "auto";
+          localStorage.setItem(STORAGE_KEYS.clock.color, "auto");
+        }
+      }
       if (savedClockColor) {
         state.color = savedClockColor;
         applyColorToTarget("clock", savedClockColor);
@@ -202,7 +209,7 @@ export const clockSettingsController = {
         state.sideFont = savedSideFont;
         applyFontToTarget("side", savedSideFont);
       }
-      const savedSideColor = localStorage.getItem(STORAGE_KEYS.side.color) ?? savedClockColor;
+      const savedSideColor = localStorage.getItem(STORAGE_KEYS.side.color);
       if (savedSideColor) {
         state.sideColor = savedSideColor;
         applyColorToTarget("side", savedSideColor);
@@ -213,7 +220,7 @@ export const clockSettingsController = {
         state.bottomFont = savedBottomFont;
         applyFontToTarget("bottom", savedBottomFont);
       }
-      const savedBottomColor = localStorage.getItem(STORAGE_KEYS.bottom.color) ?? savedClockColor;
+      const savedBottomColor = localStorage.getItem(STORAGE_KEYS.bottom.color);
       if (savedBottomColor) {
         state.bottomColor = savedBottomColor;
         applyColorToTarget("bottom", savedBottomColor);

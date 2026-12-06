@@ -1044,7 +1044,7 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--bg, #f1f5f9);
+  background: var(--background, #f1f5f9);
 }
 
 /* 顶部全宽长方形单排托盘 */

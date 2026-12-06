@@ -11,10 +11,17 @@ test('standalone backpack is removed while the Agent library stays available', a
   assert.doesNotMatch(frame, /AppWindowFrame/);
 });
 
-test('market dock button toggles the window and bulk footer is removed', async () => {
-  const [dock, dialog] = await Promise.all(['src/dock/MacDock.vue', 'src/modules/PluginMarketDialog.vue'].map(read));
-  assert.match(dock, /if \(pluginMarketController\.state\.isOpen\) pluginMarketController\.close\(\);\s*else pluginMarketController\.open\(\)/);
+test('market panel lives in SettingsView instead of Dock and bulk footer is removed', async () => {
+  const [dock, dialog, panel, settings] = await Promise.all([
+    'src/dock/MacDock.vue',
+    'src/modules/PluginMarketDialog.vue',
+    'src/modules/PluginMarketPanel.vue',
+    'src/settings/SettingsView.vue'
+  ].map(read));
+  assert.doesNotMatch(dock, /mac-dock-market-btn|settingsController\.open\("market"\)/);
+  assert.match(settings, /PluginMarketPanel/);
   assert.doesNotMatch(dialog, /<footer class="pm-footer">/);
+  assert.doesNotMatch(panel, /<footer class="pm-footer">/);
 });
 
 test('transparency values can be entered and saved alongside sliders', async () => {

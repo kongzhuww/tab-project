@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { getGlassSurfaceProps } from '../toolkit';
 import {
   EMPLOYEE_LIVE_PEEK_KEY,
   type EmployeePeekSnapshot,
   type PeekPhase,
 } from './employee-contract';
+
+const modalGlass = getGlassSurfaceProps({ role: 'modal', active: true, radius: 16 });
 
 declare const chrome: any;
 
@@ -222,7 +225,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="peek-overlay" @click.self="emit('close')">
-    <section class="peek-window" role="dialog" aria-modal="true" aria-label="数字员工实时窥屏监视器">
+    <section class="peek-window" :class="modalGlass.class" :style="modalGlass.style" role="dialog" aria-modal="true" aria-label="数字员工实时窥屏监视器">
       <header class="peek-win-bar">
         <div class="peek-win-left">
           <span class="peek-status-badge" :class="{ live: mode === 'live' && currentSnapshot?.active }">
@@ -414,7 +417,7 @@ onBeforeUnmount(() => {
           >
             <span :key="pulseKey" class="peek-cursor-ripple"></span>
             <svg class="peek-cursor-arrow" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4.5 3.5l14.5 7.2-6.2 1.8-3.1 5.9L4.5 3.5z" fill="#6366f1" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" />
+              <path d="M4.5 3.5l14.5 7.2-6.2 1.8-3.1 5.9L4.5 3.5z" fill="var(--window-focus-color, #0ea5e9)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" />
             </svg>
             <span class="peek-cursor-tag">{{ currentSnapshot.cursorLabel }}</span>
           </div>
@@ -474,11 +477,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 16px;
-  border: 1px solid var(--border, #dce2ec);
-  background: var(--panel, #ffffff);
   color: var(--text, #1e293b);
-  box-shadow: 0 28px 70px rgba(15, 23, 42, 0.34);
 }
 .peek-win-bar {
   display: flex;
@@ -487,7 +486,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 11px 16px;
   border-bottom: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, #6366f1 4%, var(--panel, #ffffff));
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 5%, var(--panel, #ffffff));
 }
 .peek-win-left {
   display: flex;
@@ -538,7 +537,7 @@ onBeforeUnmount(() => {
 }
 .peek-action-text {
   font-size: 12px;
-  color: #4f46e5;
+  color: var(--window-focus-color, #0ea5e9);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -548,9 +547,9 @@ onBeforeUnmount(() => {
   height: 26px;
   padding: 0 10px;
   border-radius: 999px;
-  border: 1px solid rgba(99, 102, 241, 0.28);
-  background: rgba(99, 102, 241, 0.1);
-  color: #4f46e5;
+  border: 1px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 30%, transparent);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 11%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   font: inherit;
   font-size: 11.5px;
   font-weight: 550;
@@ -713,15 +712,15 @@ onBeforeUnmount(() => {
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 .sim-video-card.picked {
-  border-color: #6366f1;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.22);
+  border-color: var(--window-focus-color, #0ea5e9);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 24%, transparent);
 }
 .sim-cover-wrap {
   position: relative;
   aspect-ratio: 16 / 9;
   border-radius: 6px;
   overflow: hidden;
-  background: #e2e8f0;
+  background: var(--surface, #e2e8f0);
 }
 .sim-cover-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sim-dur {
@@ -759,7 +758,7 @@ onBeforeUnmount(() => {
   border-radius: 7px;
   object-fit: cover;
   flex: none;
-  background: #e2e8f0;
+  background: var(--surface, #e2e8f0);
 }
 .sim-banner-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .sim-banner-info h4 { margin: 0; font-size: 13px; color: var(--heading, #0f172a); line-height: 1.35; }
@@ -787,8 +786,8 @@ onBeforeUnmount(() => {
   color: var(--muted, #64748b);
 }
 .sim-tab.active {
-  background: rgba(99, 102, 241, 0.12);
-  color: #4f46e5;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 13%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
 }
 .sim-tab-panel {
   flex: 1;
@@ -803,8 +802,8 @@ onBeforeUnmount(() => {
 .sim-page-pill {
   padding: 2px 7px;
   border-radius: 5px;
-  background: rgba(14, 165, 233, 0.1);
-  color: #0284c7;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   font-size: 11px;
 }
 .sim-desc { margin: 0; font-size: 12px; line-height: 1.65; white-space: pre-wrap; color: var(--text, #334155); }
@@ -826,14 +825,14 @@ onBeforeUnmount(() => {
 .sim-verdict-bar {
   padding: 8px 12px;
   border-radius: 9px;
-  background: rgba(99, 102, 241, 0.1);
-  border: 1px solid rgba(99, 102, 241, 0.24);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 26%, transparent);
   font-size: 12px;
   display: flex;
   gap: 8px;
   align-items: center;
 }
-.sim-verdict-bar strong { color: #4f46e5; white-space: nowrap; }
+.sim-verdict-bar strong { color: var(--window-focus-color, #0ea5e9); white-space: nowrap; }
 
 /* 仿真 AI 光标 */
 .peek-cursor {
@@ -859,7 +858,7 @@ onBeforeUnmount(() => {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 2px solid #6366f1;
+  border: 2px solid var(--window-focus-color, #0ea5e9);
   animation: cursor-click 0.7s ease-out forwards;
 }
 @keyframes cursor-click {
@@ -870,7 +869,7 @@ onBeforeUnmount(() => {
   margin-top: 14px;
   padding: 3px 9px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #6366f1, #4f6ef7);
+  background: var(--window-focus-color, #0ea5e9);
   color: #ffffff;
   font-size: 11px;
   font-weight: 600;
@@ -878,7 +877,7 @@ onBeforeUnmount(() => {
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.35);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, transparent);
 }
 
 /* 右侧行为时间轴 */
@@ -910,9 +909,9 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .peek-tl-item.active {
-  border-color: #6366f1;
-  background: rgba(99, 102, 241, 0.1);
-  color: #4f46e5;
+  border-color: var(--window-focus-color, #0ea5e9);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 11%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   font-weight: 600;
 }
 .peek-tl-item.done { opacity: 0.78; }
@@ -920,8 +919,8 @@ onBeforeUnmount(() => {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: rgba(99, 102, 241, 0.14);
-  color: #4f46e5;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   display: grid;
   place-items: center;
   font-size: 10px;

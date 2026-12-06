@@ -10,7 +10,10 @@ import {
 import { callEmployeeBackend } from './employee-client';
 import { cleanHttpUrl, computeOrganizerPreview, refreshOrganizerStepTitles, resolveOrganizerParams } from './workspace-organizer';
 import { useWindowDraggable } from '../sdk/ui';
+import { getGlassSurfaceProps } from '../toolkit';
 import LauncherTileContent from '../launcher/LauncherTileContent.vue';
+
+const modalGlass = getGlassSurfaceProps({ role: 'modal', active: true, radius: 16 });
 
 declare const chrome: any;
 
@@ -867,7 +870,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <section ref="panelRef" class="org-modal" :style="initialStyle" role="dialog" aria-modal="false" :aria-label="`${employeeName} 预览与审批`">
+    <section ref="panelRef" class="org-modal" :class="modalGlass.class" :style="[modalGlass.style, initialStyle]" role="dialog" aria-modal="false" :aria-label="`${employeeName} 预览与审批`">
       <header ref="headerRef" class="org-head" @pointerdown="onHeaderPointerDown">
         <div class="org-head-left">
           <span class="org-dot" :class="{ live: isLiveGenerating }" />
@@ -1163,7 +1166,7 @@ onBeforeUnmount(() => {
           >
             <span :key="pulseKey" class="peek-cursor-ripple"></span>
             <svg class="peek-cursor-arrow" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4.5 3.5l14.5 7.2-6.2 1.8-3.1 5.9L4.5 3.5z" fill="#0ea5e9" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" />
+              <path d="M4.5 3.5l14.5 7.2-6.2 1.8-3.1 5.9L4.5 3.5z" fill="var(--window-focus-color, #0ea5e9)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" />
             </svg>
             <span class="peek-cursor-tag">{{ cursorTooltip }}</span>
           </div>
@@ -1306,11 +1309,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 16px;
-  border: 1px solid var(--border, #dce3ec);
-  background: var(--panel, #ffffff);
   color: var(--text, #1e293b);
-  box-shadow: 0 26px 70px rgba(15, 23, 42, 0.34);
 }
 .org-head {
   touch-action: none;
@@ -1321,7 +1320,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--border, #e2e8f0);
-  background: color-mix(in srgb, #0ea5e9 4%, var(--surface, #f8fafc));
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 5%, var(--surface, #f8fafc));
 }
 .org-head-left {
   display: flex;
@@ -1347,7 +1346,7 @@ onBeforeUnmount(() => {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #0ea5e9;
+  background: var(--window-focus-color, #0ea5e9);
   flex: none;
 }
 .org-dot.live {
@@ -1375,8 +1374,8 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .org-btn.primary {
-  background: #0ea5e9;
-  border-color: #0ea5e9;
+  background: var(--window-focus-color, #0ea5e9);
+  border-color: var(--window-focus-color, #0ea5e9);
   color: #fff;
   font-weight: 600;
 }
@@ -1455,13 +1454,13 @@ onBeforeUnmount(() => {
   color: var(--muted, #64748b);
   padding: 4px 10px;
   border-radius: 999px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--surface, #f8fafc);
+  border: 1px solid var(--border, #e2e8f0);
 }
 .org-flow-hint .hint-dash {
   width: 18px;
   height: 0;
-  border-top: 2px dashed #0284c7;
+  border-top: 2px dashed var(--window-focus-color, #0ea5e9);
   display: inline-block;
 }
 .stage-scroll {
@@ -1520,12 +1519,12 @@ onBeforeUnmount(() => {
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 .part-tab:hover {
-  border-color: #93c5fd;
-  background: #f8fafc;
+  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 55%, transparent);
+  background: var(--surface, #f8fafc);
 }
 .part-tab.active {
-  border-color: #0284c7;
-  background: #0284c7;
+  border-color: var(--window-focus-color, #0ea5e9);
+  background: var(--window-focus-color, #0ea5e9);
   color: #ffffff;
   font-weight: 600;
 }
@@ -1748,8 +1747,8 @@ onBeforeUnmount(() => {
   display: inline-grid;
   place-items: center;
   border: 1px solid var(--border, #dce3ec);
-  background: #f8fafc;
-  color: #64748b;
+  background: var(--surface, #f8fafc);
+  color: var(--muted, #64748b);
   font-size: 16px;
   line-height: 1;
   padding: 0;
@@ -1766,8 +1765,8 @@ onBeforeUnmount(() => {
 }
 .org-folder-icon-btn.close:hover,
 .org-folder-icon-btn.back:hover {
-  background: #e2e8f0;
-  color: #0f172a;
+  background: var(--surface-hover, #e2e8f0);
+  color: var(--heading, #0f172a);
 }
 .mini-empty {
   font-size: 11px;
@@ -1798,7 +1797,7 @@ onBeforeUnmount(() => {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 2px solid #0ea5e9;
+  border: 2px solid var(--window-focus-color, #0ea5e9);
   animation: peekPulse 0.75s ease-out forwards;
 }
 @keyframes peekPulse {

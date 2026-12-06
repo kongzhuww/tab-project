@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, onMounted, onUnmounted } from "vue";
+import { getGlassSurfaceProps } from "../toolkit";
 import { defineResilientAsyncComponent } from "../core/resilient-async-component";
 import { ensureViewStyles } from "../core/view-styles";
 import { pluginMarketController } from "../modules/market-store";
@@ -27,6 +28,8 @@ import { webSiteTaskState } from "../launcher/web-task-store";
 import { imageViewerState } from "../viewers/image-viewer-store";
 import { biliUpPreviewState } from "../bilibili/up-preview-store";
 import { appDialogState } from "../core/app-dialog.store";
+
+const profileMenuGlass = getGlassSurfaceProps({ role: "menu", active: true, radius: 10 });
 
 const mountMarket = useRetainedMount(() => pluginMarketController.state.isOpen);
 const mountTabManager = useRetainedMount(() => tabManagerState.isOpen);
@@ -97,7 +100,7 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
     </div>
 
     <!-- 头像右键菜单 -->
-    <div id="bili-profile-menu" class="bili-profile-menu" hidden>
+    <div id="bili-profile-menu" class="bili-profile-menu" :class="profileMenuGlass.class" :style="profileMenuGlass.style" hidden>
       <ProfileMenu />
     </div>
 
@@ -126,7 +129,7 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
 
     <!-- 原版经典主页时钟设置菜单 -->
     <div id="vue-clock-settings-root">
-      <ClockSettingsMenuLegacy v-if="mountClockSettings" />
+      <ClockSettingsMenuLegacy v-if="mountClockSettings && homePrefsState.homeSkin === 'classic'" />
     </div>
 
     <!-- Bilibili 沉浸剧场与评论区弹窗 -->

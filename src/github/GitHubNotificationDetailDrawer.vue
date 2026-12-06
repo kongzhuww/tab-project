@@ -7,7 +7,8 @@
       <div
         ref="windowRef"
         class="gh-nonmodal-window"
-        :style="windowStyle"
+        :class="drawerGlass.class"
+        :style="[drawerGlass.style, windowStyle]"
         role="dialog"
         aria-modal="false"
         :aria-label="state.data?.title || 'GitHub 详情'"
@@ -15,7 +16,9 @@
         <!-- 1. 顶部无模态拖拽标题栏 (小巧利落，对标 GitHubRepoDetailDrawer) -->
         <header class="gh-modal-header" @mousedown="onHeaderMouseDown">
           <div class="gh-modal-title-wrap">
-            <span class="gh-modal-octo-icon">{{ getTypeIcon(state.data?.type || state.notificationItem?.subject.type) }}</span>
+            <span class="gh-modal-octo-icon">
+              <AppIcon :name="getTypeIconName(state.data?.type || state.notificationItem?.subject.type)" :size="17" />
+            </span>
             <a
               v-if="state.data?.htmlUrl || state.notificationItem?.htmlUrl"
               :href="state.data?.htmlUrl || state.notificationItem?.htmlUrl"
@@ -61,7 +64,7 @@
               aria-label="关闭视窗"
               @click="handleClose"
             >
-              ✕
+              <AppIcon name="close" :size="14" />
             </button>
           </div>
         </header>
@@ -76,7 +79,7 @@
 
           <!-- 错误提示 -->
           <div v-else-if="state.error" class="gh-content-error">
-            <span class="error-icon">⚠️</span>
+            <span class="error-icon"><AppIcon name="alert-triangle" :size="24" /></span>
             <p>{{ state.error }}</p>
             <div class="error-actions">
               <button type="button" class="gh-btn" @click="retry">重试</button>
@@ -278,6 +281,9 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
+import AppIcon from "../components/AppIcon.vue";
+import { attachNestedWheelScroll, getGlassSurfaceProps } from "../toolkit";
+import { type IconName } from "../icons";
 import {
   gitHubNotificationDetailState as state,
   gitHubNotificationDetailController as controller,
@@ -285,8 +291,10 @@ import {
 import { markdownAstEngine } from "../utils/markdown-ast";
 import { initFastSearch } from "../search/wasm-fast-search";
 
+const drawerGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 12 });
 const windowRef = ref<HTMLElement | null>(null);
 const scrollContainerRef = ref<HTMLElement | null>(null);
+let detachWheel: (() => void) | null = null;
 const pos = ref<{ x: number; y: number } | null>(null);
 
 let isDragging = false;
@@ -427,20 +435,20 @@ function retry() {
   }
 }
 
-function getTypeIcon(type?: string): string {
+function getTypeIconName(type?: string): IconName {
   switch (type) {
     case "Discussion":
-      return "💡";
+      return "message-square";
     case "Issue":
-      return "🟢";
+      return "alert-triangle";
     case "PullRequest":
-      return "🔀";
+      return "git-pull-request";
     case "Release":
-      return "🏷️";
+      return "tag";
     case "CheckSuite":
-      return "⚡";
+      return "zap";
     default:
-      return "🐙";
+      return "github";
   }
 }
 
@@ -491,7 +499,23 @@ onMounted(() => {
   window.addEventListener("keydown", onGlobalKeyDown);
 });
 
+watch(
+  () => [state.isOpen, state.data],
+  async ([open]) => {
+    detachWheel?.();
+    detachWheel = null;
+    if (!open) return;
+    await nextTick();
+    if (scrollContainerRef.value) {
+      detachWheel = attachNestedWheelScroll(scrollContainerRef.value);
+    }
+  },
+  { immediate: true }
+);
+
 onUnmounted(() => {
+  detachWheel?.();
+  detachWheel = null;
   window.removeEventListener("keydown", onGlobalKeyDown);
   stopDrag();
 });
@@ -519,10 +543,6 @@ onUnmounted(() => {
   pointer-events: auto;
   width: min(840px, 94vw);
   height: min(800px, 92vh);
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  border-radius: 12px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--border, rgba(0, 0, 0, 0.06));
   display: flex;
   flex-direction: column;
   color: var(--text, #1e293b);
@@ -548,7 +568,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  background: var(--panel, #ffffff);
+  background: transparent;
   border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
   gap: 8px;
   flex-shrink: 0;

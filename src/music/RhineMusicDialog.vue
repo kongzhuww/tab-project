@@ -429,11 +429,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-:global(#siren-workspace.lw-window-frame),
-:global(#siren-workspace.lw-window-frame.is-active),
-:global(#siren-workspace.lw-window-frame.workspace-focused) {
-  border-color: var(--border) !important;
-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--border) !important;
+:global(#siren-workspace.lw-window-frame) {
+  border-color: var(--border);
 }
 
 .ms-rhine-workspace {

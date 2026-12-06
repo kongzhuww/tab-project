@@ -378,6 +378,30 @@ html:not([data-theme]) .todoist-cal-nav {
   border-color: rgba(255, 255, 255, 0.08);
 }
 
+html[data-theme="dark"] .cal-nav-label,
+html:not([data-theme]) .cal-nav-label,
+html[data-theme="dark"] .todoist-cal-nav span,
+html:not([data-theme]) .todoist-cal-nav span {
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .cal-nav-btn,
+html:not([data-theme]) .cal-nav-btn,
+html[data-theme="dark"] .todoist-cal-nav button,
+html:not([data-theme]) .todoist-cal-nav button {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .cal-nav-btn:hover,
+html:not([data-theme]) .cal-nav-btn:hover,
+html[data-theme="dark"] .todoist-cal-nav button:hover,
+html:not([data-theme]) .todoist-cal-nav button:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
 html[data-theme="dark"] .todoist-cal-cell,
 html:not([data-theme]) .todoist-cal-cell {
   background: rgba(255, 255, 255, 0.05);

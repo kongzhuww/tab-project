@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import AppIcon from "../components/AppIcon.vue";
+import { getGlassSurfaceProps } from "../toolkit";
 import { useContextMenu } from "../sdk/interactions";
 import { dockLifecycleController } from "./dock-lifecycle.store";
 import { macDockState } from "./store";
@@ -26,6 +28,8 @@ const emit = defineEmits<{
   (e: "close"): void;
   (e: "action", action: string, target: ContextTarget): void;
 }>();
+
+const menuGlass = getGlassSurfaceProps({ role: "menu", active: true, radius: 10 });
 
 const isRunning = computed(() => {
   if (!props.target || props.target.type !== "tool") return false;
@@ -116,7 +120,8 @@ function handleExternalOpen() {
       role="group"
       :aria-label="`${target.title}操作`"
       class="dock-context-menu"
-      :style="menuStyle"
+      :class="menuGlass.class"
+      :style="[menuGlass.style, menuStyle]"
       @click.stop
       @contextmenu.prevent
     >
@@ -143,7 +148,7 @@ function handleExternalOpen() {
           class="dock-menu-item"
           @click="handleOpen"
         >
-          <span class="dock-menu-symbol">↗</span>
+          <span class="dock-menu-symbol"><AppIcon name="external-link" :size="14" /></span>
           <span>{{ t("dock.menu.openWindow") }}</span>
         </button>
 
@@ -153,7 +158,7 @@ function handleExternalOpen() {
           class="dock-menu-item"
           @click="handleHide"
         >
-          <span class="dock-menu-symbol">−</span>
+          <span class="dock-menu-symbol"><AppIcon name="minus" :size="14" /></span>
           <span>{{ t("dock.menu.hideWindow") }}</span>
         </button>
 
@@ -162,7 +167,7 @@ function handleExternalOpen() {
           class="dock-menu-item"
           @click="handleReload"
         >
-          <span class="dock-menu-symbol">⟲</span>
+          <span class="dock-menu-symbol"><AppIcon name="refresh" :size="14" /></span>
           <div class="dock-menu-text">
             <span>{{ t("dock.menu.reloadApp") }}</span>
             <small>{{ t("dock.menu.reloadSub") }}</small>
@@ -176,7 +181,7 @@ function handleExternalOpen() {
           class="dock-menu-item"
           @click="handleRemoveFromDock"
         >
-          <span class="dock-menu-symbol">📌</span>
+          <span class="dock-menu-symbol"><AppIcon name="pin" :size="14" /></span>
           <div class="dock-menu-text">
             <span>{{ t("dock.menu.removeFromDock") }}</span>
             <small>{{ t("dock.menu.removeSub") }}</small>
@@ -188,7 +193,7 @@ function handleExternalOpen() {
           class="dock-menu-item item-danger"
           @click="handleQuit"
         >
-          <span class="dock-menu-symbol">✕</span>
+          <span class="dock-menu-symbol"><AppIcon name="close" :size="14" /></span>
           <div class="dock-menu-text">
             <span>{{ t("dock.menu.quitApp") }}</span>
             <small>{{ t("dock.menu.quitSub") }}</small>
@@ -203,7 +208,7 @@ function handleExternalOpen() {
           class="dock-menu-item"
           @click="handleExternalOpen"
         >
-          <span class="dock-menu-symbol">↗</span>
+          <span class="dock-menu-symbol"><AppIcon name="external-link" :size="14" /></span>
           <span>{{ t("dock.menu.openOfficial") }}</span>
         </button>
       </template>
@@ -214,7 +219,7 @@ function handleExternalOpen() {
           class="dock-menu-item"
           @click="emit('close')"
         >
-          <span class="dock-menu-symbol">🏠</span>
+          <span class="dock-menu-symbol"><AppIcon name="home" :size="14" /></span>
           <span>返回常用主页</span>
         </button>
       </template>
@@ -227,14 +232,7 @@ function handleExternalOpen() {
   position: fixed;
   z-index: 999999;
   min-width: 180px;
-  /* 深度继承页面当前主题变量（莱茵生命米纸质感、深色模式等） */
-  background: var(--panel, var(--surface, rgba(241, 237, 226, 0.95)));
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  border: 1px solid var(--border, rgba(38, 34, 26, 0.22));
-  border-radius: 10px;
   padding: 6px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--border, rgba(0, 0, 0, 0.08));
   animation: dockMenuPop 0.16s cubic-bezier(0.16, 1, 0.3, 1);
   color: var(--text, #26221a);
   font-size: 13px;
@@ -333,9 +331,11 @@ function handleExternalOpen() {
 }
 
 .dock-menu-symbol {
-  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 16px;
-  text-align: center;
+  height: 16px;
   color: var(--text-muted, var(--dim, #78716c));
   flex-shrink: 0;
 }

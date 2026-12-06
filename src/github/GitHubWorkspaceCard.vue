@@ -516,8 +516,8 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
   align-items: center;
 }
 .gh-head-settings-btn {
-  background: var(--bg-subtle, rgba(241, 245, 249, 0.7));
-  border: 1px solid var(--border-color, rgba(226, 232, 240, 0.8));
+  background: var(--surface, rgba(241, 245, 249, 0.7));
+  border: 1px solid var(--border, rgba(226, 232, 240, 0.8));
   border-radius: 8px;
   width: 32px;
   height: 32px;
@@ -528,11 +528,11 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
   cursor: pointer;
   margin-left: 0;
   transition: all 0.15s ease;
-  color: var(--text-color, #334155);
+  color: var(--text, #334155);
 }
 
 .gh-head-settings-btn:hover {
-  background: var(--bg-hover, #e2e8f0);
+  background: var(--surface-hover, #e2e8f0);
   /* Keep the settings control stationary. */
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
 }

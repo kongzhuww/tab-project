@@ -5,10 +5,12 @@
       class="lw-cmd-overlay"
       @mousedown.self="handleBackdropClick"
     >
-      <div class="lw-cmd-modal" role="dialog" aria-modal="true" aria-label="全局命令中心">
+      <div class="lw-cmd-modal" :class="modalGlass.class" :style="modalGlass.style" role="dialog" aria-modal="true" aria-label="全局命令中心">
         <!-- 搜索输入头栏 -->
         <div class="lw-cmd-input-bar">
-          <span class="lw-cmd-search-icon" aria-hidden="true">⌕</span>
+          <span class="lw-cmd-search-icon" aria-hidden="true">
+            <AppIcon name="search" :size="18" />
+          </span>
           <input
             ref="inputRef"
             type="text"
@@ -51,7 +53,7 @@
 
           <!-- 空结果提示 -->
           <div v-else class="lw-cmd-empty">
-            <span style="font-size: 26px;">🔍</span>
+            <AppIcon name="search" :size="24" />
             <p>未找到匹配的命令或操作</p>
             <small>尝试搜索如“音乐”、“待办”、“刷新”、“课表”或“开屏”</small>
           </div>
@@ -75,10 +77,13 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from "vue";
+import AppIcon from "../components/AppIcon.vue";
+import { getGlassSurfaceProps } from "../toolkit";
 import { isImeComposing } from "../core/ime-keyboard";
 import { commandRegistry, type CommandMetadata } from "../core/commands";
 import { commandPaletteState as state, commandPaletteController as controller } from "./command-palette-store";
 
+const modalGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 16 });
 const inputRef = ref<HTMLInputElement | null>(null);
 const listRef = ref<HTMLElement | null>(null);
 
@@ -188,10 +193,6 @@ function getCategoryClass(cat: string): string {
   max-height: 72vh;
   display: flex;
   flex-direction: column;
-  background: var(--panel, #18181b);
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
-  border-radius: 16px;
-  box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08);
   overflow: hidden;
   animation: lwScaleUp 0.16s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -212,7 +213,9 @@ function getCategoryClass(cat: string): string {
 }
 
 .lw-cmd-search-icon {
-  font-size: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--muted, #94a3b8);
   user-select: none;
 }

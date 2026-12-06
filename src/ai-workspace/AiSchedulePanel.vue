@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import AppIcon from '../components/AppIcon.vue';
+import CustomSelect from '../core/CustomSelect.vue';
+import { getGlassSurfaceProps } from '../toolkit';
 import { loadConfig } from '../services/byok.service';
 import { pingNativeHost } from '../services/native-bridge.service';
 import {
@@ -16,6 +19,9 @@ import { scheduleStatusLabel } from './schedule-board';
 import { callScheduleBackend } from './schedule-client';
 import MessageMarkdown from './MessageMarkdown.vue';
 import SchedulePeekModal from './SchedulePeekModal.vue';
+
+const drawerGlass = getGlassSurfaceProps({ role: 'drawer', active: true, radius: 14 });
+const guideModalGlass = getGlassSurfaceProps({ role: 'modal', active: true, radius: 14 });
 
 declare const chrome: any;
 
@@ -651,16 +657,15 @@ onBeforeUnmount(() => {
           </div>
           <div class="auto-head-actions">
             <button type="button" class="pill-btn subtle with-icon" :disabled="busy" @click="emit('createWithPrompt')">
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M8 2.2l1.1 2.9 2.9 1.1-2.9 1.1L8 10.2 6.9 7.3 4 6.2l2.9-1.1L8 2.2Z" />
-                <path d="M12.5 10.5l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6.6-1.5Z" />
-              </svg>
+              <AppIcon name="sparkles" :size="14" />
               <span>提示词创建</span>
             </button>
             <button type="button" class="pill-btn subtle" :disabled="!backendReady || busy" @click="openCreator(false)">
-              ＋ 新建
+              <AppIcon name="plus" :size="13" /> 新建
             </button>
-            <button v-if="!embedded" ref="closeButton" type="button" class="pill-btn subtle" aria-label="关闭定时任务" @click="emit('close')">×</button>
+            <button v-if="!embedded" ref="closeButton" type="button" class="pill-btn subtle" aria-label="关闭定时任务" @click="emit('close')">
+              <AppIcon name="close" :size="14" />
+            </button>
           </div>
         </header>
 
@@ -779,7 +784,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- 右侧浮层编辑 / 新建抽屉（不隐藏或挤压左侧任务列表） -->
-      <aside v-if="showCreator" class="auto-editor-drawer" aria-label="编辑自动化任务">
+      <aside v-if="showCreator" class="auto-editor-drawer" :class="drawerGlass.class" :style="drawerGlass.style" aria-label="编辑自动化任务">
         <form class="auto-editor-form" @submit.prevent="create(false)">
           <header class="auto-editor-head">
             <h3>{{ editingJobId ? '编辑自动化任务' : '新建自动化任务' }}</h3>
@@ -807,13 +812,16 @@ onBeforeUnmount(() => {
 
             <div class="auto-context-row">
               <div class="auto-selectors">
-                <label class="select-pill">
-                  <select v-model="provider" aria-label="选择执行引擎">
-                    <option value="auto">智能自动选择（推荐 · 优先已配模型，未配也能出基础榜单）</option>
-                    <option value="openai-compat">{{ apiLabel }} · {{ apiModel || model || '未配置模型' }}</option>
-                    <option value="native-pi">本机 Pi Agent（需本机终端）</option>
-                  </select>
-                </label>
+                <CustomSelect
+                  v-model="provider"
+                  class="provider-select"
+                  :options="[
+                    { value: 'auto', label: '智能自动选择（推荐 · 优先已配模型，未配也能出基础榜单）' },
+                    { value: 'openai-compat', label: `${apiLabel} · ${apiModel || model || '未配置模型'}` },
+                    { value: 'native-pi', label: '本机 Pi Agent（需本机终端）' },
+                  ]"
+                  aria-label="选择执行引擎"
+                />
               </div>
               <p class="auto-subhint">
                 <template v-if="provider === 'auto'">
@@ -839,10 +847,16 @@ onBeforeUnmount(() => {
                 </div>
                 <div class="gh-cfg-field">
                   <span class="gh-cfg-lbl">榜单范围</span>
-                  <select v-model="githubSince" class="gh-cfg-select" aria-label="榜单模式">
-                    <option value="dedup">增量去重榜（每日新上榜）</option>
-                    <option value="rising">新星榜（近 3 天新建）</option>
-                  </select>
+                  <CustomSelect
+                    v-model="githubSince"
+                    class="gh-cfg-select-wrap"
+                    size="sm"
+                    :options="[
+                      { value: 'dedup', label: '增量去重榜（每日新上榜）' },
+                      { value: 'rising', label: '新星榜（近 3 天新建）' },
+                    ]"
+                    aria-label="榜单模式"
+                  />
                 </div>
               </div>
               <label class="auto-confirm" style="margin-top: 4px;">
@@ -855,13 +869,15 @@ onBeforeUnmount(() => {
               <label class="section-label">触发时间</label>
               <div class="trigger-card">
                 <div class="trigger-controls">
-                  <label class="control-pill">
-                    <select v-model="repeat" aria-label="重复周期">
-                      <option value="daily">每天</option>
-                      <option value="once">仅一次</option>
-                    </select>
-                    <span class="chev">⌄</span>
-                  </label>
+                  <CustomSelect
+                    v-model="repeat"
+                    class="repeat-select"
+                    :options="[
+                      { value: 'daily', label: '每天' },
+                      { value: 'once', label: '仅一次' },
+                    ]"
+                    aria-label="重复周期"
+                  />
                   <span class="at-label">于</span>
                   <label v-if="repeat === 'daily'" class="control-pill">
                     <input v-model="dailyTime" type="time" required aria-label="每天执行时间" />
@@ -903,7 +919,7 @@ onBeforeUnmount(() => {
       </aside>
 
       <!-- 报告浮层阅读抽屉 -->
-      <aside v-if="readingJob" class="auto-report-drawer" aria-label="自动化执行报告">
+      <aside v-if="readingJob" class="auto-report-drawer" :class="drawerGlass.class" :style="drawerGlass.style" aria-label="自动化执行报告">
         <header class="auto-report-head">
           <div>
             <strong>{{ splitJobHeadline(readingJob.prompt).head }}</strong>
@@ -936,7 +952,7 @@ onBeforeUnmount(() => {
 
       <!-- 试跑前就绪检查引导弹窗 -->
       <div v-if="runGuide.open" class="guide-overlay" @click.self="runGuide.open = false" @keydown.esc.stop="runGuide.open = false">
-        <section class="guide-dialog" role="dialog" aria-modal="true" :aria-label="runGuide.title">
+        <section class="guide-dialog" :class="guideModalGlass.class" :style="guideModalGlass.style" role="dialog" aria-modal="true" :aria-label="runGuide.title">
           <header class="guide-head">
             <h3>{{ runGuide.title }}</h3>
             <button type="button" class="pill-btn subtle" aria-label="关闭引导" @click="runGuide.open = false">✕</button>
@@ -1100,11 +1116,11 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--text, #1e293b) 10%, transparent);
 }
 .pill-btn.primary {
-  background: #6f86f6;
+  background: var(--window-focus-color, #0ea5e9);
   color: #ffffff;
 }
 .pill-btn.primary:hover:not(:disabled) {
-  background: #5872f2;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 88%, #000000);
 }
 .pill-btn:disabled {
   opacity: 0.55;
@@ -1122,6 +1138,15 @@ onBeforeUnmount(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+.provider-select {
+  width: 100%;
+}
+.repeat-select {
+  width: 96px;
+}
+.gh-cfg-select-wrap {
+  min-width: 210px;
 }
 .context-badge {
   font-size: 12.5px;
@@ -1230,7 +1255,7 @@ onBeforeUnmount(() => {
   line-height: 1.6;
   resize: vertical;
   min-height: 112px;
-  outline-color: #6f86f6;
+  outline-color: var(--window-focus-color, #0ea5e9);
 }
 .instructions-box::placeholder {
   color: var(--muted, #8e96a4);
@@ -1247,7 +1272,7 @@ onBeforeUnmount(() => {
 }
 .auto-confirm input {
   margin-top: 3px;
-  accent-color: #6f86f6;
+  accent-color: var(--window-focus-color, #0ea5e9);
 }
 
 .auto-list-title {
@@ -1366,7 +1391,7 @@ onBeforeUnmount(() => {
   flex: none;
   background: #94a3b8;
 }
-.state-dot.pending { background: #6f86f6; }
+.state-dot.pending { background: var(--window-focus-color, #0ea5e9); }
 .state-dot.running { background: #38bdf8; }
 .state-dot.completed { background: #16a34a; }
 .state-dot.failed, .state-dot.unknown, .state-dot.skipped { background: #d97706; }
@@ -1486,22 +1511,22 @@ onBeforeUnmount(() => {
   cursor: not-allowed;
 }
 .job-controls button.run-now-btn {
-  color: #4f46e5;
-  background: rgba(99, 102, 241, 0.1);
+  color: var(--window-focus-color, #0ea5e9);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 11%, transparent);
   font-weight: 550;
 }
 .job-controls button.run-now-btn:hover:not(:disabled) {
-  background: #6366f1;
+  background: var(--window-focus-color, #0ea5e9);
   color: #ffffff;
 }
 .job-controls button.report-btn {
-  color: #0284c7;
-  background: rgba(14, 165, 233, 0.1);
+  color: var(--window-focus-color, #0ea5e9);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 11%, transparent);
   font-weight: 550;
 }
 .meta-chip.gh-chip {
-  background: rgba(99, 102, 241, 0.12);
-  color: #4f46e5;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   font-weight: 550;
 }
 .auto-mode-tabs {
@@ -1525,14 +1550,14 @@ onBeforeUnmount(() => {
 }
 .auto-mode-tabs button.active {
   background: var(--panel, #ffffff);
-  color: #4f46e5;
+  color: var(--window-focus-color, #0ea5e9);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 .github-cfg-card {
   padding: 12px 14px;
   border-radius: 12px;
-  border: 1px solid rgba(99, 102, 241, 0.24);
-  background: rgba(99, 102, 241, 0.04);
+  border: 1px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 24%, transparent);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 5%, transparent);
 }
 .gh-cfg-row {
   display: flex;
@@ -1566,9 +1591,9 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .topn-pill.active {
-  border-color: #6366f1;
-  background: rgba(99, 102, 241, 0.12);
-  color: #4f46e5;
+  border-color: var(--window-focus-color, #0ea5e9);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   font-weight: 600;
 }
 .topn-input {
@@ -1601,10 +1626,6 @@ onBeforeUnmount(() => {
   z-index: 80;
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
-  border: 1px solid var(--border, #dce2ec);
-  background: var(--panel, #ffffff);
-  box-shadow: -16px 0 42px rgba(15, 23, 42, 0.18);
   overflow: hidden;
 }
 .auto-report-head {
@@ -1614,7 +1635,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 14px 18px;
   border-bottom: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, #6366f1 4%, var(--panel, #ffffff));
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 5%, var(--panel, #ffffff));
 }
 .auto-report-head strong {
   display: block;
@@ -1636,8 +1657,8 @@ onBeforeUnmount(() => {
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 5px;
-  background: rgba(99, 102, 241, 0.14);
-  color: #4f46e5;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   flex: none;
 }
 .auto-editor-drawer {
@@ -1647,12 +1668,6 @@ onBeforeUnmount(() => {
   bottom: 24px;
   width: min(490px, calc(100vw - 48px));
   z-index: 75;
-  border-radius: 14px;
-  border: 1px solid var(--border, #dce2ec);
-  background: color-mix(in srgb, var(--panel, #ffffff) 97%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  box-shadow: -16px 0 42px rgba(15, 23, 42, 0.18);
   overflow: hidden;
 }
 .auto-editor-form {
@@ -1666,7 +1681,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   padding: 14px 18px;
   border-bottom: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, #6366f1 3%, var(--panel, #ffffff));
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 4%, var(--panel, #ffffff));
 }
 .auto-editor-head h3 {
   margin: 0;
@@ -1705,10 +1720,6 @@ onBeforeUnmount(() => {
 .guide-dialog {
   width: min(460px, 100%);
   padding: 20px 22px;
-  border-radius: 14px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--panel, #ffffff);
-  box-shadow: 0 20px 56px rgba(15, 23, 42, 0.28);
   color: var(--text, #1f2937);
 }
 .guide-head {

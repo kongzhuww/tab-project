@@ -3,6 +3,8 @@ import { installPageCopyPolicy } from "../core/page-copy-policy";
 installPageCopyPolicy();
 import { ensureImeDocumentTracker } from "../core/ime-keyboard";
 ensureImeDocumentTracker();
+import { initFocusColorRuntime } from "../theme/focus-color";
+initFocusColorRuntime();
 import "../assets/styles.css";
 import { commandRegistry } from "../core/commands";
 import { createFeatureRegistry } from "../core/features";

@@ -23,6 +23,8 @@ import { t } from "../i18n";
 import { workspaceSearchRequests, consumeWorkspaceSearch } from "../search/workspace-search";
 import { useWorkspaceWallpaper } from "../wallpaper/workspace-wallpaper";
 import WorkspaceWallpaperLayer from "../wallpaper/WorkspaceWallpaperLayer.vue";
+import { onImeEnter } from "../core/ime-keyboard";
+import { buildBiliPaginationItems, parseBiliJumpPage } from "./pagination";
 
 const { style: biliWallpaperStyle, media: biliWallpaperMedia } = useWorkspaceWallpaper('bilibili');
 
@@ -231,6 +233,24 @@ function onSearchInput(): void {
   if (!q && organizer.value.query) {
     dispatch("organizer-search", "");
   }
+}
+
+const organizerJumpInput = ref("");
+const organizerPaginationItems = computed(() =>
+  buildBiliPaginationItems(organizer.value.page, organizer.value.totalPages)
+);
+
+function goToOrganizerPage(page: number): void {
+  const target = Math.min(organizer.value.totalPages, Math.max(1, Math.floor(page)));
+  if (organizer.value.loading || target === organizer.value.page) return;
+  organizerMain.value?.scrollTo({ top: 0, behavior: "smooth" });
+  dispatch("organizer-page", target);
+}
+
+function submitOrganizerJumpPage(): void {
+  const target = parseBiliJumpPage(organizerJumpInput.value, organizer.value.totalPages);
+  organizerJumpInput.value = "";
+  if (target !== null) goToOrganizerPage(target);
 }
 
 // 头部高级搜索（移至右侧，具备热搜推荐与实时视频联想下拉浮层）
@@ -1226,12 +1246,54 @@ watch(
                 </article>
               </div>
 
-              <!-- 底部纯净居中翻页器 (图 2 标准样式，居中纯净排布) -->
-              <div v-if="organizer.totalPages > 1" class="fo-pager">
-                <button type="button" class="fo-btn" :disabled="organizer.loading || organizer.page <= 1" @click="dispatch('organizer-page', organizer.page - 1)">‹ 上一页</button>
-                <span class="fo-page-num">{{ organizer.page }} / {{ organizer.totalPages }}</span>
-                <button type="button" class="fo-btn" :disabled="organizer.loading || organizer.page >= organizer.totalPages" @click="dispatch('organizer-page', organizer.page + 1)">下一页 ›</button>
-              </div>
+              <!-- B站经典多页码分页器 + 跳页控件 -->
+              <nav v-if="organizer.totalPages > 1" class="fo-bili-pagination" aria-label="收藏夹分页">
+                <div class="fo-bili-page-list">
+                  <button
+                    v-if="organizer.page > 1"
+                    type="button"
+                    class="fo-bili-page-btn fo-bili-page-nav"
+                    :disabled="organizer.loading"
+                    @click="goToOrganizerPage(organizer.page - 1)"
+                  >上一页</button>
+                  <template v-for="(item, idx) in organizerPaginationItems" :key="`${item}-${idx}`">
+                    <span
+                      v-if="item === 'ellipsis-left' || item === 'ellipsis-right'"
+                      class="fo-bili-page-ellipsis"
+                      aria-hidden="true"
+                    >...</span>
+                    <button
+                      v-else
+                      type="button"
+                      class="fo-bili-page-btn"
+                      :class="{ active: item === organizer.page }"
+                      :aria-current="item === organizer.page ? 'page' : undefined"
+                      :disabled="organizer.loading"
+                      @click="goToOrganizerPage(item)"
+                    >{{ item }}</button>
+                  </template>
+                  <button
+                    v-if="organizer.page < organizer.totalPages"
+                    type="button"
+                    class="fo-bili-page-btn fo-bili-page-nav"
+                    :disabled="organizer.loading"
+                    @click="goToOrganizerPage(organizer.page + 1)"
+                  >下一页</button>
+                </div>
+                <div class="fo-bili-page-jumper">
+                  <span>共 {{ organizer.totalPages }} 页 / {{ organizer.totalItems }} 个，跳至</span>
+                  <input
+                    v-model="organizerJumpInput"
+                    type="text"
+                    inputmode="numeric"
+                    class="fo-bili-page-input"
+                    :disabled="organizer.loading"
+                    aria-label="跳转页码"
+                    @keydown="onImeEnter($event, submitOrganizerJumpPage)"
+                  />
+                  <span>页</span>
+                </div>
+              </nav>
             </template>
           </section>
           <section v-else-if="organizer.mode === 'cache'" id="fo-vue-cache-main" ref="organizerMain" class="fo-bili-main">

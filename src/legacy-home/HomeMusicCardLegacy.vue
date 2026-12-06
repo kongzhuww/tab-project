@@ -8,6 +8,12 @@ import {
 import { musicModuleState } from "../music/module-state";
 import { sirenModuleState } from "../music/siren-module-state";
 import { t } from "../i18n";
+import { clockState } from "../clock/store";
+
+const sideTypographyStyle = computed(() => ({
+  fontFamily: clockState.side.fontFamily,
+  ...(clockState.side.isCustomColor ? { color: clockState.side.colorHex } : {}),
+}));
 
 onMounted(() => {
   // 延后 200ms 触发音频服务初始化，脱离首屏阻塞队列
@@ -52,7 +58,7 @@ function onCoverError() {
 </script>
 
 <template>
-  <div id="home-music-player-view" class="home-music-player-view" :class="{ 'is-degraded': isPartyOrConsoleActive }">
+  <div id="home-music-player-view" class="home-music-player-view" :class="{ 'is-degraded': isPartyOrConsoleActive }" :style="sideTypographyStyle">
     <!-- 1. 降级极简模式：当工作区/调音台打开或一起听时呈现，停止黑胶高频渲染与重绘 -->
     <template v-if="isPartyOrConsoleActive">
       <div class="home-music-degraded-box">

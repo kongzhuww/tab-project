@@ -26,7 +26,7 @@
 
 > **Core Concept**: `tab-project` is a desktop Chromium New Tab workspace extension built with **Vue 3, TypeScript, Rust WebAssembly, and Manifest V3** (for Chrome & Edge). It unifies your native bookmark kanban board, aggregated search, Todoist, GitHub, Bilibili tools & audio radio, music playback, and local-first AI workflows into one adaptive interface.
 
-> **Repository Version**: **1.0.33** (pre-release `v1.0.33-rc.1`), introducing the experimental homepage layout (`src/toolkit` unified glass surfaces, `src/icons` SVG sprite library, hover/inline weather chart & forecast, 4-column clock settings, draggable Bookmark / AI HOT / Todoist bottom modules, and an `experimentalHome` toggle back to `src/legacy-home`), plus SemVer pre-release CI tagging that skips store submissions. Store editions are updated after platform review and may lag behind `main`. See [CHANGELOG.md](CHANGELOG.md).
+> **Repository Version**: **1.0.33** (pre-release `v1.0.33-rc.2`), expanding on `v1.0.33-rc.1` to unify `--window-focus-color`, `src/toolkit` glass surfaces, `CustomSelect` controls, and `src/icons` across AI Workspace, Digital Employees, Plugin Market, and core modals, while fixing the AI Settings topbar conflict and simplifying the AI Workspace home view (with SemVer pre-release CI tagging skipping store submissions). Store editions are updated after platform review and may lag behind `main`. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Feedback & Updates
 

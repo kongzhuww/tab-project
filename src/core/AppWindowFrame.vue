@@ -33,6 +33,12 @@
             class="lw-window-icon-img"
             alt=""
           />
+          <AppIcon
+            v-else-if="icon && isIconName(icon)"
+            :name="icon"
+            :size="16"
+            class="lw-window-icon"
+          />
           <span v-else-if="icon" class="lw-window-icon" aria-hidden="true">{{ icon }}</span>
           <h2 class="lw-window-title">{{ title }}</h2>
         </slot>
@@ -55,7 +61,7 @@
               :aria-label="t('window.minimize')"
               @click.stop="handleMinimize"
             >
-              −
+              <AppIcon name="minus" :size="14" />
             </button>
             <button
               v-if="showMaximize && resizable"
@@ -65,7 +71,7 @@
               :aria-label="isMaximized ? t('window.restore') : t('window.maximize')"
               @click.stop="toggleMaximize"
             >
-              {{ isMaximized ? '❐' : '□' }}
+              <AppIcon :name="isMaximized ? 'restore' : 'maximize'" :size="13" />
             </button>
             <button
               v-if="showClose"
@@ -75,7 +81,7 @@
               :aria-label="t('window.closeWindow')"
               @click.stop="handleClose"
             >
-              ✕
+              <AppIcon name="close" :size="14" />
             </button>
           </div>
         </slot>
@@ -86,7 +92,9 @@
     <div class="lw-window-body">
       <div v-if="hasRenderError" class="lw-window-error-boundary">
         <div class="lw-error-card">
-          <span class="lw-error-icon">⚠️</span>
+          <span class="lw-error-icon">
+            <AppIcon name="alert-triangle" :size="32" />
+          </span>
           <h3 class="lw-error-title">{{ t('window.renderError', { title }) }}</h3>
           <p class="lw-error-desc">{{ t('window.renderErrorDesc') }}</p>
           <div class="lw-error-details">
@@ -129,6 +137,8 @@ import { ref, computed, onMounted, onUnmounted, onErrorCaptured, watch } from "v
 import { useWindowDraggable } from "./useWindowDraggable";
 import { windowManagerController, windowManagerState } from "./window-manager.store";
 import { t } from "../i18n";
+import AppIcon from "../components/AppIcon.vue";
+import { isIconName } from "../icons";
 
 const props = withDefaults(
   defineProps<{
@@ -321,8 +331,8 @@ defineExpose({
 
 .lw-window-frame.is-active,
 .lw-window-frame.workspace-focused {
-  border-color: rgba(244, 63, 94, 0.4);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(244, 63, 94, 0.25);
+  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 55%, var(--border, rgba(255, 255, 255, 0.12)));
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, transparent), 0 0 18px -4px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 24%, transparent);
 }
 
 .lw-window-frame.is-dragging {
@@ -539,7 +549,10 @@ defineExpose({
 }
 
 .lw-error-icon {
-  font-size: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #f87171;
 }
 
 .lw-error-title {

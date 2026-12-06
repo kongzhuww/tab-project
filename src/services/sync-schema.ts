@@ -21,7 +21,7 @@ export const BASE_SYNC_KEYS = [
   "showBookmarkFoldersTop", "showStartupAnimation", "startupAnimationStyle",
   "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer",
   "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency",
-  "dockPosition", "theme"
+  "dockPosition", "theme", "homeSkin", "experimentalHome", "bottomOrder", "windowFocusColor"
 ] as const;
 
 export type BackupModuleId =
@@ -158,6 +158,10 @@ export function getKeysForBackupModules(moduleIds: readonly BackupModuleId[]): s
 export const SYNC_DIFF_SETTING_LABELS: Record<string, string> = {
   enableQuickSearch: "极速搜索",
   theme: "界面主题",
+  windowFocusColor: "窗口聚焦颜色",
+  homeSkin: "主页皮肤",
+  experimentalHome: "实验性主页",
+  bottomOrder: "主页底部布局顺序",
   showWeather: "天气挂件",
   showSites: "书签看板",
   showHomeNews: "AI HOT 资讯",

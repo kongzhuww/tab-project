@@ -80,16 +80,14 @@ test('sync-schema canonicalJson is deterministic and schema excludes retired key
   assert.ok(SYNC_CONNECTION_GROUPS.some(group => group.includes('todoistToken')));
 });
 
-test('SettingsView delegates WebDAV and Release sections cleanly to dedicated components', async () => {
-  const [settings, webdavCard, releaseSection] = await Promise.all([
+test('SettingsView delegates WebDAV section cleanly to WebDavSyncCard without self-update UI', async () => {
+  const [settings, webdavCard] = await Promise.all([
     readFile('src/settings/SettingsView.vue', 'utf8'),
     readFile('src/sync/WebDavSyncCard.vue', 'utf8'),
-    readFile('src/settings/SettingsReleaseSection.vue', 'utf8')
   ]);
   assert.match(settings, /<WebDavSyncCard\s+@notify="notify"\s*\/>/);
-  assert.match(settings, /<SettingsReleaseSection\s+:active="props\.active"\s+@notify="notify"\s*\/>/);
+  assert.doesNotMatch(settings, /SettingsReleaseSection/);
   assert.match(webdavCard, /formatBackpackOverwritePrompt/);
   assert.match(webdavCard, /id="local-export-filename"/);
   assert.match(webdavCard, /resolveLocalExportFilename/);
-  assert.match(releaseSection, /useExtensionUpdates/);
 });

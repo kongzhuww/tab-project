@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { supportsReasoningEffort, type ReasoningEffort } from '../services/byok.service';
 import type { AcpProfile, DiscoveredLocalAgent, PiModelInfo, PiThinkingLevel } from '../services/native-bridge.service';
+import { attachNestedWheelScroll, getGlassSurfaceProps } from '../toolkit';
+
+const menuGlass = getGlassSurfaceProps({ role: 'menu', active: true, radius: 12 });
 
 const props = defineProps<{
   service: 'deepseek' | 'native';
@@ -138,8 +141,21 @@ function selectNativeAgent(agentId: string, modelId = '') {
   folder.value = null;
 }
 
+let detachMenuWheel: (() => void) | null = null;
+watch(open, async (isOpen) => {
+  detachMenuWheel?.();
+  detachMenuWheel = null;
+  if (!isOpen) return;
+  await nextTick();
+  if (menu.value) detachMenuWheel = attachNestedWheelScroll(menu.value);
+});
+
 onMounted(() => document.addEventListener('pointerdown', outside));
-onBeforeUnmount(() => document.removeEventListener('pointerdown', outside));
+onBeforeUnmount(() => {
+  detachMenuWheel?.();
+  detachMenuWheel = null;
+  document.removeEventListener('pointerdown', outside);
+});
 </script>
 
 <template>
@@ -165,8 +181,8 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside));
       v-if="open"
       ref="menu"
       class="menu"
-      :class="{ up: opensUp }"
-      :style="{ maxHeight: `${menuHeight}px` }"
+      :class="[menuGlass.class, { up: opensUp }]"
+      :style="[menuGlass.style, { maxHeight: `${menuHeight}px` }]"
       role="menu"
       aria-label="选择服务和模型"
       @keydown="menuKey"
@@ -350,5 +366,5 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside));
 </template>
 
 <style scoped>
-.picker{position:relative;flex:none;min-width:0}.trigger{display:flex;align-items:center;gap:5px;max-width:190px;border:0;border-radius:7px;padding:4px 7px;background:transparent;color:var(--text,#334155);font:inherit;font-size:12px;font-weight:500;cursor:pointer}.trigger span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.effort-pill{color:#5b5bd6;font-size:11.5px;font-weight:600;white-space:nowrap}.trigger:hover,.trigger[aria-expanded=true]{background:var(--surface,#f2f4f8)}.trigger:focus-visible{outline:2px solid #64b5ef}.trigger:disabled{opacity:.5;cursor:not-allowed}.chevron{color:#94a3b8;font-size:12px;line-height:1}.menu{position:absolute;right:0;top:calc(100% + 10px);z-index:30;width:290px;max-width:min(290px,78vw);max-height:300px;overflow:auto;padding:6px;border:1px solid var(--border,#dce3ec);border-radius:12px;background:var(--panel,#fff);box-shadow:0 8px 24px #17243b26}.menu.up{top:auto;bottom:calc(100% + 10px)}.divider{height:1px;background:var(--border,#e4e9f1);margin:5px 6px}.entry:disabled{opacity:.5;cursor:not-allowed}.heading{margin:8px 9px;color:var(--muted,#94a3b8);font-size:11px}.entry{width:100%;display:flex;align-items:center;gap:9px;padding:8px;border:0;border-radius:8px;background:transparent;color:var(--text,#29364b);font:inherit;text-align:left;cursor:pointer}.entry:hover,.entry:focus-visible{background:var(--surface,#eef1f5)}.icon{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;font-weight:700}.multica{background:#8170f41c;color:#806fe4}.deepseek{background:#477bf01c;color:#477bf0}.native{background:#12865b1c;color:#12865b;font-family:ui-monospace,monospace;font-size:10px}.copy{min-width:0;flex:1}.copy strong,.copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.copy strong{font-size:12px}.copy small{margin-top:2px;font-size:10px;color:var(--muted,#97a4b8)}.back{width:100%;padding:8px;border:0;border-bottom:1px solid var(--border,#e4e9f1);background:transparent;color:#7569df;text-align:left;cursor:pointer}.empty{margin:10px;font-size:11px;color:var(--muted,#94a3b8);line-height:1.6}.empty button{border:0;background:transparent;color:#7569df;cursor:pointer;padding:0;font:inherit}@media(max-width:850px){.trigger{max-width:110px}}
+.picker{position:relative;flex:none;min-width:0}.trigger{display:flex;align-items:center;gap:5px;max-width:190px;border:0;border-radius:7px;padding:4px 7px;background:transparent;color:var(--text,#334155);font:inherit;font-size:12px;font-weight:500;cursor:pointer}.trigger span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.effort-pill{color:var(--window-focus-color,#0ea5e9);font-size:11.5px;font-weight:600;white-space:nowrap}.trigger:hover,.trigger[aria-expanded=true]{background:var(--surface,#f2f4f8)}.trigger:focus-visible{outline:2px solid var(--window-focus-color,#0ea5e9)}.trigger:disabled{opacity:.5;cursor:not-allowed}.chevron{color:var(--muted,#94a3b8);font-size:12px;line-height:1}.menu{position:absolute;right:0;top:calc(100% + 10px);z-index:30;width:290px;max-width:min(290px,78vw);max-height:300px;overflow:auto;padding:6px}.menu.up{top:auto;bottom:calc(100% + 10px)}.divider{height:1px;background:var(--border,#e4e9f1);margin:5px 6px}.entry:disabled{opacity:.5;cursor:not-allowed}.heading{margin:8px 9px;color:var(--muted,#94a3b8);font-size:11px}.entry{width:100%;display:flex;align-items:center;gap:9px;padding:8px;border:0;border-radius:8px;background:transparent;color:var(--text,#29364b);font:inherit;text-align:left;cursor:pointer}.entry:hover,.entry:focus-visible{background:var(--surface-hover,color-mix(in srgb,var(--text,#1e293b) 6%,transparent))}.icon{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;font-weight:700}.multica{background:color-mix(in srgb,var(--window-focus-color,#0ea5e9) 12%,transparent);color:var(--window-focus-color,#0ea5e9)}.deepseek{background:#477bf01c;color:#477bf0}.native{background:#12865b1c;color:#12865b;font-family:ui-monospace,monospace;font-size:10px}.copy{min-width:0;flex:1}.copy strong,.copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.copy strong{font-size:12px}.copy small{margin-top:2px;font-size:10px;color:var(--muted,#97a4b8)}.back{width:100%;padding:8px;border:0;border-bottom:1px solid var(--border,#e4e9f1);background:transparent;color:var(--window-focus-color,#0ea5e9);text-align:left;cursor:pointer}.empty{margin:10px;font-size:11px;color:var(--muted,#94a3b8);line-height:1.6}.empty button{border:0;background:transparent;color:var(--window-focus-color,#0ea5e9);cursor:pointer;padding:0;font:inherit}@media(max-width:850px){.trigger{max-width:110px}}
 </style>

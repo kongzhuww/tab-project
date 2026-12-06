@@ -1,6 +1,6 @@
-# tab-project 开发与设计规范（本地定制分支约定）
+# tab-project 开发与设计规范
 
-> 适用分支：`dev/local-v1.0.29`（及后续基于此分支演进的迭代）。任何新模块开发或旧模块改造均须遵守以下规范。
+> 适用范围：现行 `main` 分支及后续迭代。任何新模块开发或旧模块改造均须遵守以下规范；旧版经典主页（`src/legacy-home/`）保持与实验性毛玻璃工具库解耦。
 
 ---
 
@@ -46,16 +46,29 @@
 
 ### 2.3 开发者工具隔离
 - 图标管理与本地预览工具统一放在 `tools/icon-manager/`（独立于扩展源码，不会被 `scripts/build-release.mjs` 打包进扩展发行包），**严禁将开发预览面板塞入扩展正式页面**。
-- 原项目全量 1,101 处旧图标定位参考基线见外层分析目录 `../分析文档/icon-library-preview.html`。
 
 ---
 
-## 3. 本地开发、构建与验收流程
+## 3. UI 统一化与主题变量规范
 
-1. **本地调试**：浏览器开发者模式加载仓库根目录 `D:\Project\tab-project\tab-project`。
+1. **毛玻璃表面套件（`src/toolkit/`）**：
+   - 新增或改造菜单、抽屉、模态窗及悬停透明卡片时，统一使用 `getGlassSurfaceProps({ role, active, hover, dense, radius })`（`role`: `'surface' | 'menu' | 'drawer' | 'modal'`），自动获得 `light` / `dark` / `lonetrail` 三主题适配。
+   - 横向滚动与纵向列表嵌套容器统一绑定 `attachNestedWheelScroll` 防止滚轮冲突。
+   - `src/legacy-home/` 必须保持与 `getGlassSurfaceProps` / `.lw-glass-surface` 解耦。
+2. **统一焦点色 Token（`--window-focus-color`）**：
+   - 所有主按钮、激活高亮、焦点边框、选中徽标与状态开关统一读取 `var(--window-focus-color, #0ea5e9)`（由 `src/theme/focus-color.ts` 初始化并同步，可在设置中自定义），**禁止在业务组件中新增硬编码的 `#6366f1`、`#7569ec`、`#4f46e5` 等强调色**。
+3. **统一表单与窗口控件**：
+   - 通用下拉选择器优先使用 `src/core/CustomSelect.vue`（支持毛玻璃下拉、三主题与滚动位置记忆），避免直接裸写原生 `<select>`（紧贴视口底部的极窄侧栏等特殊场景除外）。
+   - 独立无遮罩可拖拽浮窗优先使用 `AppWindowFrame`（`src/sdk/ui`）；自定义弹窗切勿复用通用类名 `.settings-dialog`（避免与 `src/styles/newtab-components.css` 中的 `.settings-dialog > header button` 全局规则冲突）。
+
+---
+
+## 4. 本地开发、构建与验收流程
+
+1. **本地调试**：在浏览器扩展管理页开启开发者模式，加载仓库根目录（包含 `manifest.json` 与 `generated/`）。
 2. **改动后构建与类型检查**：
    ```bash
    npm run check
    ```
    （自动运行多语言校验、`vue-tsc --noEmit`、Vite UI/Sandbox 构建、esbuild 后台产物构建及旧 chunk 清理），完成后在扩展管理页点击刷新即可。
-3. **测试验证**：改动相关模块后执行对应的 `node --test tests/<相关测试>.test.mjs`（如 `tests/icon-asset-library.test.mjs`、`tests/home-module-visibility.test.mjs`）。
+3. **测试验证**：改动相关模块后执行 `npm test` 或对应的 `node --test tests/<相关测试>.test.mjs`（如 `tests/ui-unification.test.mjs`、`tests/icon-asset-library.test.mjs`、`tests/home-module-visibility.test.mjs`）。

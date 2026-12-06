@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
+import AppIcon from '../components/AppIcon.vue';
+import { getGlassSurfaceProps } from '../toolkit';
+
+const popoverGlass = getGlassSurfaceProps({ role: 'menu', active: true, radius: 10 });
 import type { LocalConversation } from '../services/byok.service';
 import type { NativeConversation } from './use-native-agent';
 import {
@@ -188,21 +192,29 @@ onBeforeUnmount(() => {
 
 <template>
   <aside class="side-panel" aria-label="AI 工作区导航">
+    <div class="sidebar-brand">
+      <span class="sidebar-brand-mark" aria-hidden="true">✦</span>
+      <div class="sidebar-brand-copy">
+        <strong>AI 工作区</strong>
+        <small>对话、自动化与资源中心</small>
+      </div>
+    </div>
+
     <nav class="navigation" aria-label="工作区功能">
       <button class="nav-item new-button" type="button" :disabled="disabled" @click="emit('new')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <AppIcon name="plus" :size="15" />
         <span>新对话</span>
       </button>
       <button class="nav-item" type="button" :class="{ active: section === 'schedule' }" :aria-current="section === 'schedule' ? 'page' : undefined" @click="emit('navigate', 'schedule')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg>
+        <AppIcon name="clock" :size="15" />
         <span>自动化</span>
       </button>
       <button class="nav-item" type="button" :class="{ active: section === 'agents' }" :aria-current="section === 'agents' ? 'page' : undefined" @click="emit('navigate', 'agents')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/><path d="M18.5 7.5l1.2 1.2 2.3-2.3"/></svg>
+        <AppIcon name="user-check" :size="15" />
         <span>数字员工</span>
       </button>
       <button class="nav-item" type="button" :class="{ active: section === 'library' }" :aria-current="section === 'library' ? 'page' : undefined" @click="emit('navigate', 'library')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="2"/><rect x="14" y="4" width="6" height="6" rx="2"/><rect x="4" y="14" width="6" height="6" rx="2"/><rect x="14" y="14" width="6" height="6" rx="2"/></svg>
+        <AppIcon name="grid" :size="15" />
         <span>资源库</span>
       </button>
     </nav>
@@ -374,7 +386,7 @@ onBeforeUnmount(() => {
 
     <div class="side-bottom">
       <button type="button" class="nav-item settings-item" :disabled="disabled" @click="emit('openSettings')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1H21a2 2 0 1 1 0 4h-.09c-.64 0-1.15.4-1.51 1z"/></svg>
+        <AppIcon name="settings" :size="15" />
         <span>设置</span>
       </button>
     </div>
@@ -382,7 +394,8 @@ onBeforeUnmount(() => {
     <div
       v-if="hoveredCard"
       class="session-popover"
-      :style="{ top: `${hoveredCard.top}px`, left: `${hoveredCard.left}px` }"
+      :class="popoverGlass.class"
+      :style="[popoverGlass.style, { top: `${hoveredCard.top}px`, left: `${hoveredCard.left}px` }]"
       role="tooltip"
     >
       <strong>{{ hoveredCard.title }}</strong>
@@ -394,12 +407,19 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.side-panel{width:240px;flex:none;min-height:0;padding:12px 8px 10px;display:flex;flex-direction:column;border-right:1px solid var(--border,#e5e8ef);background:color-mix(in srgb,var(--surface,#eef1f6) 68%,transparent);backdrop-filter:blur(22px) saturate(1.18);-webkit-backdrop-filter:blur(22px) saturate(1.18);box-sizing:border-box;color:var(--text,#26334b)}
-.navigation{display:grid;gap:2px}
-.nav-item{display:flex;align-items:center;gap:9px;width:100%;min-height:32px;border:0;border-radius:7px;text-align:left;padding:0 10px;background:transparent;color:var(--text,#334155);font:inherit;font-size:13px;cursor:pointer;transition:background-color .14s ease}
-.nav-item svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.76}
-.nav-item:hover,.nav-item.active{background:color-mix(in srgb,var(--text,#1e293b) 6%,transparent)}
-.new-button{font-weight:500}
+.side-panel{width:244px;flex:none;min-height:0;padding:14px 10px 12px;display:flex;flex-direction:column;border-right:1px solid var(--border,#e5e8ef);background:color-mix(in srgb,var(--surface,#f7f8fb) 82%,var(--panel,#ffffff));backdrop-filter:blur(22px) saturate(1.18);-webkit-backdrop-filter:blur(22px) saturate(1.18);box-sizing:border-box;color:var(--text,#26334b)}
+.sidebar-brand{display:flex;align-items:center;gap:10px;padding:2px 6px 12px;margin-bottom:8px;border-bottom:1px solid var(--border,#e5e8ef)}
+.sidebar-brand-mark{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:10px;background:linear-gradient(135deg,color-mix(in srgb,var(--window-focus-color,#0ea5e9) 88%,#6366f1),var(--window-focus-color,#0ea5e9));color:#fff;font-size:16px;box-shadow:0 4px 12px color-mix(in srgb,var(--window-focus-color,#0ea5e9) 28%,transparent)}
+.sidebar-brand-copy{min-width:0;display:flex;flex-direction:column}
+.sidebar-brand-copy strong{font-size:13.5px;font-weight:700;color:var(--heading,#0f172a);line-height:1.2}
+.sidebar-brand-copy small{font-size:10.5px;color:var(--muted,#64748b);line-height:1.3;margin-top:1px}
+.navigation{display:grid;gap:3px}
+.nav-item{display:flex;align-items:center;gap:9px;width:100%;min-height:34px;border:0;border-radius:9px;text-align:left;padding:0 10px;background:transparent;color:var(--text,#334155);font:inherit;font-size:13px;cursor:pointer;transition:background-color .14s ease,color .14s ease}
+.nav-item svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.78}
+.nav-item:hover{background:var(--surface-hover,color-mix(in srgb,var(--text,#1e293b) 6%,transparent))}
+.nav-item.active{background:color-mix(in srgb,var(--window-focus-color,#0ea5e9) 13%,transparent);color:var(--window-focus-color,#0ea5e9);font-weight:600}
+.nav-item.active svg{opacity:1;color:var(--window-focus-color,#0ea5e9)}
+.new-button{font-weight:600}
 .section-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:14px 10px 4px;color:var(--muted,#8b95a5);font-size:11px;font-weight:500}
 .heading-title{display:inline-flex;align-items:center;gap:5px;min-width:0}
 .quota-pill{padding:1px 5px;border-radius:999px;background:color-mix(in srgb,var(--text,#1e293b) 6%,transparent);font-size:10px;font-variant-numeric:tabular-nums;color:var(--muted,#64748b)}
@@ -414,16 +434,16 @@ onBeforeUnmount(() => {
 .filter-tab{border:0;border-radius:5px;background:transparent;color:var(--muted,#64748b);font:inherit;font-size:10.5px;padding:3px 4px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease}
 .filter-tab.active{background:var(--panel,#ffffff);color:var(--text,#26334b);font-weight:550;box-shadow:0 1px 2px rgba(15,23,42,.06)}
 .filter-search{width:100%;box-sizing:border-box;border:1px solid var(--border,#dce3ec);border-radius:6px;background:var(--panel,#ffffff);color:var(--text,#26334b);font:inherit;font-size:11px;padding:4px 8px;outline:none}
-.filter-search:focus{border-color:#7569ec}
+.filter-search:focus{border-color:var(--window-focus-color,#0ea5e9)}
 .session-list{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
 .group-label{display:flex;justify-content:space-between;margin:8px 10px 2px;font-size:10px;font-weight:550;color:var(--muted,#9aa7ba)}
 .group-label small{font-size:10px;font-weight:400;opacity:.85}
-.local-row{position:relative;display:flex;align-items:center;border-radius:7px;border:0}
+.local-row{position:relative;display:flex;align-items:center;border-radius:8px;border:0}
 .local-row.archived{opacity:.78}
-.session-item{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:0;text-align:left;border:0;border-radius:7px;padding:6px 10px;background:transparent;color:inherit;font:inherit;cursor:pointer}
-.local-row:hover{background:color-mix(in srgb,var(--text,#1e293b) 4.5%,transparent)}
-.local-row.chosen{background:color-mix(in srgb,var(--text,#1e293b) 7.5%,transparent)}
-.local-row.chosen .session-title{font-weight:550}
+.session-item{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:0;text-align:left;border:0;border-radius:8px;padding:6px 10px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.local-row:hover{background:var(--surface-hover,color-mix(in srgb,var(--text,#1e293b) 4.5%,transparent))}
+.local-row.chosen{background:color-mix(in srgb,var(--window-focus-color,#0ea5e9) 12%,transparent)}
+.local-row.chosen .session-title{font-weight:600;color:var(--heading,#0f172a)}
 .star-badge{flex:none;font-size:11px;line-height:1;color:#d97706}
 .session-title{min-width:0;flex:1;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .session-age{flex:none;font-size:11px;color:var(--muted,#94a3b8);white-space:nowrap}
@@ -439,7 +459,7 @@ onBeforeUnmount(() => {
 .side-bottom{padding-top:6px;border-top:1px solid var(--border,#eceef3)}
 .settings-item{color:var(--muted,#64748b);font-size:12.5px}
 .settings-item:hover{color:var(--text,#26334b)}
-.session-popover{position:fixed;z-index:80;width:270px;max-width:42vw;padding:11px 13px;border-radius:10px;border:1px solid var(--border,#dce3ec);background:var(--panel,#ffffff);box-shadow:0 10px 28px rgba(15,23,42,.16);pointer-events:none;display:flex;flex-direction:column;gap:4px}
+.session-popover{position:fixed;z-index:80;width:270px;max-width:42vw;padding:11px 13px;pointer-events:none;display:flex;flex-direction:column;gap:4px}
 .session-popover strong{font-size:12.5px;color:var(--text,#26334b);line-height:1.4;overflow-wrap:anywhere}
 .session-popover small{font-size:11px;color:var(--muted,#64748b);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .session-popover small.popover-meta{color:#b45309;white-space:normal;overflow-wrap:anywhere}

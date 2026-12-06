@@ -1,6 +1,6 @@
 # CI 与版本发布
 
-> 当前 `.github/workflows/release.yml` 在版本标签触发后自动构建并发布 Latest Release，不是草稿。用户已授权本次发布 v1.0.2。下文旧草稿流程描述属于历史，实际行为以工作流为准；不要在已有同名版本上重复触发，以免工作流覆盖附件。
+> 当前 `.github/workflows/release.yml` 在版本标签触发后自动构建并发布 Release（正式 Tag 触发完整发布并推送商店；含 `-` 的 SemVer 预发布 Tag 如 `v1.0.33-rc.1` 标记为 GitHub Pre-release 且自动跳过 Edge/Chrome 商店提交）。不要在已有同名版本上重复触发，以免工作流冲突或失败。
 
 ## 边界
 
@@ -37,9 +37,7 @@
 4. `.github/workflows/release.yml` 校验三处版本一致并重新隔离构建。
 5. 创建草稿 Release：人工核对变更说明、ZIP 内容、隐私和浏览器功能后再发布。
 
-附件名称 `tab-project-v<版本>-extension.zip` 保留 `-extension.zip` 后缀，
-与现有 `src/settings/release-model.ts` 安装包选择规则兼容。
-ZIP 根目录直接包含 manifest.json；另外附带 SHA256SUMS.txt 和 build-info.json。
+附件名称为 `tab-project-v<版本>-extension.zip`（ZIP 根目录直接包含 `manifest.json`，另附 `SHA256SUMS.txt` 和 `build-info.json`）。
 校验和用于检查完整性，不等同于独立签名或供应链证明。
 
 发布任务与构建任务分开：构建只有 contents:read，草稿任务才有 contents:write，

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import AppIcon from "../components/AppIcon.vue";
+import { getGlassSurfaceProps } from "../toolkit";
 import { biliVideoTaskState as state, biliVideoTaskController as controller, type BiliVideoTaskTarget } from "./video-task-store";
 import { todoistService, type TodoistRawProject, type TodoistRawSection, type TodoistRawTask, isTodoistTaskCompleted } from "../services/todoist.service";
 import { withTodoistWrite, todoistModuleState } from "../todoist/module-state";
@@ -11,6 +13,7 @@ import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue"
 import { attachBiliVideo } from "../todoist/bili-video-links";
 import { t } from "../i18n";
 
+const modalGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 12 });
 const windowRef = ref<HTMLElement | null>(null);
 const pos = ref<{ x: number; y: number } | null>(null);
 let isDragging = false;
@@ -403,7 +406,8 @@ onUnmounted(() => {
       <aside
         ref="windowRef"
         class="bili-task-window"
-        :style="pos ? { position: 'fixed', left: `${pos.x}px`, top: `${pos.y}px`, margin: '0' } : {}"
+        :class="modalGlass.class"
+        :style="[modalGlass.style, pos ? { position: 'fixed', left: `${pos.x}px`, top: `${pos.y}px`, margin: '0' } : {}]"
         role="dialog"
         aria-modal="false"
         aria-label="创建 B站 视频任务"
@@ -411,7 +415,7 @@ onUnmounted(() => {
         <!-- 顶栏标题栏 -->
         <header class="bili-task-header" @mousedown="onHeaderMouseDown">
           <div class="bili-task-header-title">
-            <span class="bili-task-badge">📺 视频任务</span>
+            <span class="bili-task-badge"><AppIcon name="play" :size="14" /> 视频任务</span>
             <small>关联当前 B站 视频</small>
           </div>
           <div class="bili-task-header-actions">
@@ -419,10 +423,11 @@ onUnmounted(() => {
               type="button"
               class="bili-task-close-btn"
               title="关闭 (Esc)"
+              aria-label="关闭"
               :disabled="isSubmitting"
               @click="controller.close"
             >
-              ✕
+              <AppIcon name="close" :size="14" />
             </button>
           </div>
         </header>
@@ -600,10 +605,6 @@ onUnmounted(() => {
   pointer-events: auto;
   width: min(380px, 92vw);
   max-height: min(680px, 88vh);
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  border-radius: 12px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--border, rgba(0, 0, 0, 0.05));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -617,7 +618,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  background: var(--panel, #f8fafc);
+  background: transparent;
   border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
   cursor: grab;
   user-select: none;
@@ -635,6 +636,9 @@ onUnmounted(() => {
 }
 
 .bili-task-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   font-weight: 600;
   color: var(--heading, #0f172a);
@@ -671,7 +675,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: var(--panel, #ffffff);
+  background: transparent;
 }
 
 /* 已关联任务 */

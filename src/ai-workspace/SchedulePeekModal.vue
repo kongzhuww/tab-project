@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { getGlassSurfaceProps } from '../toolkit';
 import {
   AI_SCHEDULE_LIVE_PEEK_KEY,
   type SchedulePeekSnapshot,
 } from './schedule-contract';
+
+const modalGlass = getGlassSurfaceProps({ role: 'modal', active: true, radius: 16 });
 
 declare const chrome: any;
 
@@ -185,7 +188,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="speek-overlay" @click.self="emit('close')">
-    <section class="speek-window" role="dialog" aria-modal="true" aria-label="自动化任务实时窥屏监视器">
+    <section class="speek-window" :class="modalGlass.class" :style="modalGlass.style" role="dialog" aria-modal="true" aria-label="自动化任务实时窥屏监视器">
       <header class="speek-win-bar">
         <div class="speek-win-left">
           <span class="speek-status-badge" :class="{ live: mode === 'live' && currentSnapshot?.active }">
@@ -358,7 +361,7 @@ onBeforeUnmount(() => {
           >
             <span :key="pulseKey" class="speek-cursor-ripple"></span>
             <svg class="speek-cursor-arrow" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4.5 3.5l14.5 7.2-6.2 1.8-3.1 5.9L4.5 3.5z" fill="#6366f1" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" />
+              <path d="M4.5 3.5l14.5 7.2-6.2 1.8-3.1 5.9L4.5 3.5z" fill="var(--window-focus-color, #0ea5e9)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" />
             </svg>
             <span class="speek-cursor-tag">{{ currentSnapshot.cursorLabel }}</span>
           </div>
@@ -414,11 +417,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 16px;
-  border: 1px solid var(--border, #dce2ec);
-  background: var(--panel, #ffffff);
   color: var(--text, #1e293b);
-  box-shadow: 0 28px 70px rgba(15, 23, 42, 0.34);
 }
 .speek-win-bar {
   display: flex;
@@ -427,7 +426,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 11px 16px;
   border-bottom: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, #6366f1 4%, var(--panel, #ffffff));
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 5%, var(--panel, #ffffff));
 }
 .speek-win-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
 .speek-status-badge {
@@ -449,15 +448,15 @@ onBeforeUnmount(() => {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.45; transform: scale(0.8); }
 }
-.speek-action-text { font-size: 12px; color: #4f46e5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.speek-action-text { font-size: 12px; color: var(--window-focus-color, #0ea5e9); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .speek-win-controls { display: flex; align-items: center; gap: 8px; }
 .speek-ctl-btn {
   height: 26px;
   padding: 0 10px;
   border-radius: 999px;
-  border: 1px solid rgba(99, 102, 241, 0.28);
-  background: rgba(99, 102, 241, 0.1);
-  color: #4f46e5;
+  border: 1px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 30%, transparent);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 11%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   font: inherit;
   font-size: 11.5px;
   font-weight: 550;
@@ -552,8 +551,8 @@ onBeforeUnmount(() => {
   transition: all 0.18s ease;
 }
 .sim-repo-row.done { background: rgba(16, 185, 129, 0.06); border-color: rgba(16, 185, 129, 0.25); }
-.sim-repo-row.active { border-color: #6366f1; background: rgba(99, 102, 241, 0.1); box-shadow: 0 2px 8px rgba(99, 102, 241, 0.14); }
-.sim-rank { font-size: 10.5px; font-weight: 700; color: #4f46e5; min-width: 20px; }
+.sim-repo-row.active { border-color: var(--window-focus-color, #0ea5e9); background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 10%, transparent); box-shadow: 0 2px 8px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent); }
+.sim-rank { font-size: 10.5px; font-weight: 700; color: var(--window-focus-color, #0ea5e9); min-width: 20px; }
 .sim-repo-mini { flex: 1; min-width: 0; }
 .sim-repo-name { font-weight: 600; color: var(--heading, #0f172a); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sim-repo-sub { display: flex; gap: 6px; font-size: 10px; color: var(--muted, #64748b); }
@@ -592,7 +591,7 @@ onBeforeUnmount(() => {
 }
 .sim-readme-box { flex: 1.2; min-height: 0; }
 .sim-ai-box { flex: 0.9; min-height: 0; transition: border-color 0.2s ease; }
-.sim-ai-box.active { border-color: rgba(99, 102, 241, 0.45); box-shadow: 0 2px 10px rgba(99, 102, 241, 0.08); }
+.sim-ai-box.active { border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 45%, transparent); box-shadow: 0 2px 10px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 10%, transparent); }
 .sim-box-head {
   display: flex;
   align-items: center;
@@ -607,7 +606,7 @@ onBeforeUnmount(() => {
 .sim-box-head small { font-weight: 400; color: var(--muted, #64748b); }
 .sim-ai-badges { display: flex; gap: 6px; }
 .sim-chip { padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; }
-.sim-chip.save { background: rgba(14, 165, 233, 0.14); color: #0284c7; }
+.sim-chip.save { background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent); color: var(--window-focus-color, #0ea5e9); }
 .sim-chip.done { background: rgba(16, 185, 129, 0.15); color: #059669; }
 
 .sim-readme-pre,
@@ -645,7 +644,7 @@ onBeforeUnmount(() => {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 2px solid #6366f1;
+  border: 2px solid var(--window-focus-color, #0ea5e9);
   animation: speek-ripple 0.65s ease-out forwards;
 }
 @keyframes speek-ripple {
@@ -708,17 +707,17 @@ onBeforeUnmount(() => {
 }
 .speek-tl-item.done { opacity: 0.85; }
 .speek-tl-item.active {
-  border-color: #6366f1;
-  background: rgba(99, 102, 241, 0.08);
-  color: #4338ca;
+  border-color: var(--window-focus-color, #0ea5e9);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 10%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   font-weight: 600;
 }
 .speek-tl-idx {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: rgba(99, 102, 241, 0.14);
-  color: #4f46e5;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   display: inline-flex;
   align-items: center;
   justify-content: center;

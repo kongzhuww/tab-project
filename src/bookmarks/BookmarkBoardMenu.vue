@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
+import { getGlassSurfaceProps } from '../toolkit';
 import LauncherMenuTitle from '../launcher/LauncherMenuTitle.vue';
 import LauncherMenuUrl from '../launcher/LauncherMenuUrl.vue';
 import LauncherMoveMenu from '../launcher/LauncherMoveMenu.vue';
@@ -38,7 +39,8 @@ function dismiss() {
 }
 const { menuRef, style } = useContextMenu({ visible: () => true, anchor: () => props.target, dismiss });
 // Like the original folder-menu: allow its side flyout outside the parent box.
-const menuStyle = computed(() => ({ ...style.value,
+const menuGlass = getGlassSurfaceProps({ role: 'menu', active: true, radius: 12 });
+const menuStyle = computed(() => ({ ...menuGlass.style, ...style.value,
   overflowX: flyout.value ? 'visible' as const : 'hidden' as const,
   overflowY: flyout.value ? 'visible' as const : 'auto' as const
 }));
@@ -140,7 +142,7 @@ async function runPluginAction(action: MenuSlotAction, target: { id: string; tit
 
 <template>
   <Teleport to="body">
-    <div ref="menuRef" class="folder-menu bookmark-board-menu" role="menu" :style="menuStyle" @pointerdown.stop @contextmenu.prevent.stop
+    <div ref="menuRef" class="folder-menu bookmark-board-menu" :class="menuGlass.class" role="menu" :style="menuStyle" @pointerdown.stop @contextmenu.prevent.stop
       @click.capture="locked && ($event.preventDefault(), $event.stopPropagation())">
       <LauncherMenuTitle v-if="target.item" :title="displayTitle" :editing="titleEdit.editing.value" v-model:draft="titleEdit.draft.value"
         :busy="titleEdit.busy.value" :revision="titleEdit.revision.value" :failed="titleEdit.failed.value" :message="titleEdit.message.value"

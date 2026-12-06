@@ -592,7 +592,7 @@ onUnmounted(() => {
 .bookmark-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 600; color: var(--heading); }
 .bookmark-progress-pct { font-variant-numeric: tabular-nums; color: var(--accent, #3b82f6); }
 .bookmark-progress-track { width: 100%; height: 7px; border-radius: 999px; background: var(--panel); border: 1px solid var(--border); overflow: hidden; }
-.bookmark-progress-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent, #38bdf8), #6366f1); transition: width 0.16s ease-out; }
+.bookmark-progress-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent, #38bdf8), var(--window-focus-color, #0ea5e9)); transition: width 0.16s ease-out; }
 .bookmark-progress-folder { margin: 0; font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bookmark-progress-folder span { color: var(--muted); font-weight: 500; }
 .bookmark-progress-counts { margin: 0; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }

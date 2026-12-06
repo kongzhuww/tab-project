@@ -3,9 +3,8 @@
 ## 运行哪个版本
 
 - 从源码构建：在仓库根目录执行 `npm ci`、`npm run check`，然后在浏览器中加载**仓库根目录**；实际入口为 `manifest.json` 与 `generated/`。
-- `npm run release:build` 会在 `dist-extension/` 创建新的隔离目录，不会更新浏览器当前加载的目录。使用此产物需明确加载其 `extension/` 目录。
-- 设置页的版本区显示当前运行的 UI 构建标识和 UTC 构建时间。新构建与运行中代码的标识不同（即便扩展版本号相同）时会提示重载。元数据缺失时会提示无法核对；标识用于排查构建，不是安全签名。新加的标识需要首次更新和重载后才能显示。
-- 构建标识会在普通构建及 `npm run ui:watch` 的每次重新打包时变化。更新扩展代码后，优先在扩展管理页重载，再刷新扩展页面。
+- `npm run release:build` 会在 `dist-extension/` 创建新的隔离目录，不会更新浏览器当前加载的目录。使用此产物需明确加载其 `extension/` 目录；隔离构建信息写入该目录下的 `build-info.json`。
+- 更新扩展源码并执行 `npm run check`（或 `npm run ui:watch` 重新打包）后，请在浏览器扩展管理页重载扩展，再刷新已打开的扩展页面。
 
 ## 安全盘点旧切片
 
@@ -15,7 +14,7 @@
 
 ## 可选浏览器行为测试
 
-下列测试需要已安装并运行的 ego-browser，使用**隔离构建的 HTTP 预览**和测试用模拟数据，不应指向当前安装的扩展目录。它们验证两套侧栏的尺寸及切换行为，以及同版本但不同构建的重载提示，不证明第三方接口或真实账号可用。
+下列测试需要已安装并运行的 ego-browser，使用**隔离构建的 HTTP 预览**和测试用模拟数据，不应指向当前安装的扩展目录。它们验证覆盖式侧栏的尺寸及切换行为，不证明第三方接口或真实账号可用。
 
 1. 在仓库根目录执行 `npm run release:build`，记录输出的 `Clean extension` 路径。
 2. 在一个终端进入该 `extension/` 目录，运行 `python3 -m http.server 18766 --bind 127.0.0.1`。
@@ -24,7 +23,6 @@
    ```bash
    ego-browser skill
    ego-browser nodejs < scripts/test-sidebar-browser.mjs
-   ego-browser nodejs < scripts/test-build-info-browser.mjs
    ```
 
 4. 测试完成后用 Ctrl+C 关闭 HTTP 服务。每次测试都会结束自己创建的浏览器任务空间。

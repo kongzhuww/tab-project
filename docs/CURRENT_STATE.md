@@ -178,9 +178,14 @@ QQ 与独立频道模块已经移除，不恢复 `src/qq/` 或 `src/channels/`�
 - 旧通知如果自身含唯一合法视频完整链接可恢复目标；未保存编号/链接的旧记录无法可靠恢复，不猜当前播放内容、不清空历史。直接AV播放的同视频判断同时修正，空BV不再误判为同一视频。
 - 已完成类型检查与多入口构建，仍有分包提示；未启动浏览器、运行断言/无头E2E或操作真实账号、通知与任务。用户需刷新后验收圆圈完成、在Todoist完成后关联列表刷新、视频通知与真正消息通知分别跳转；未提交/发布。
 
+- **焦点色与 UI 统一化（v1.0.33）**：
+  - 引入 `src/toolkit/`（`getGlassSurfaceProps` 毛玻璃预设与 `attachNestedWheelScroll` 嵌套滚轮联动）、`src/components/AppIcon.vue`（SVG 图标精灵）、`src/theme/focus-color.ts`（统一 `--window-focus-color` 焦点色，默认 `#0ea5e9`）以及 `src/core/CustomSelect.vue`（毛玻璃下拉控件）。
+  - AI 工作区（`AiWorkspaceDialog.vue`、`AiSettings.vue`、`AiSchedulePanel.vue`、`ProviderPicker.vue`、`ComposerTools.vue`、`SchedulePeekModal.vue`）、数字员工（`EmployeesPanel.vue`、`LivePeekModal.vue`、`SiteFinderModal.vue`、`OrganizerPeekModal.vue`）、`AppPromptModal.vue`、插件市场及背包阅读抽屉已接入上述统一规范；`AiSettings.vue` 使用独立 `.ai-settings-dialog` 类名避开 `newtab-components.css` 的 `.settings-dialog > header button` 全局规则，AI 工作区首页移除了重复模式选择卡片（保留设置弹窗内切换）。
+  - 保留 `src/legacy-home/` 与毛玻璃工具库解耦，可在设置页通过「实验性主页」开关切换。
+
 ## 6. 验证、安全与待办
 
-- 代码改动基线：运行 `npm test`（当前拥有 440+ 项离线自动化断言测试套件）、`npm run check`（`vue-tsc` 与多入口生产编译）、`git diff --check`；按需 `node --check generated/background.js`。允许编写并运行隔离环境下的单元测试与契约断言。
+- 代码改动基线：运行 `npm test`（当前拥有 500+ 项离线自动化断言测试套件）、`npm run check`（`validate-locales.mjs`、`vue-tsc --noEmit` 与多入口生产编译）、`git diff --check`；按需 `node --check generated/background.js`。允许编写并运行隔离环境下的单元测试与契约断言。
 - 浏览器、Broker、页面桥接、扩展刷新、部署和真实账号/数据操作必须另获授权。构建成功不等于界面、联网或部署验收。
 - `chrome.storage.local`、localStorage、IndexedDB 不自动提供应用级加密；凭据调用对应 API 时会发送给对应服务，聊天室消息保存在服主服务器。不得承诺“所有秘密已加密、从不离开本机”。
 - 不读取私密配置排查文案，不自动执行文档里的部署/初始化/上传命令。旧 QQ 原生宿主或 CLI 兼容接口残留不代表旧 UI 模块仍可用或允许调用。

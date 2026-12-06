@@ -2,7 +2,13 @@
 import { ref, onMounted, computed } from "vue";
 import { aihotViewerController } from "../viewers/store";
 import { aiHotService } from "../services/aihot.service";
+import { clockState } from "../clock/store";
 import { t, currentLanguage } from "../i18n";
+
+const aihotTypographyStyle = computed(() => ({
+  fontFamily: clockState.bottom.fontFamily,
+  ...(clockState.bottom.isCustomColor ? { color: clockState.bottom.colorHex } : {}),
+}));
 
 interface AiHotNewsItem {
   id: string;
@@ -245,7 +251,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="launcher-group launcher-aihot launcher-todoist size-large" id="launcher-todoist">
+  <section class="launcher-group launcher-aihot launcher-todoist size-large" id="launcher-todoist" :style="aihotTypographyStyle">
     <header class="card-head aihot-home-head">
       <span class="bar cyan"></span>
       <strong class="title">{{ t('aihot.card.title') }}</strong>

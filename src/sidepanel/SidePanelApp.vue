@@ -10,6 +10,7 @@ import {
 } from "../services/quick-links-export.service";
 import { t } from "../i18n";
 import { normalizeSystemTheme } from "../theme/system-theme";
+import { initFocusColorRuntime } from "../theme/focus-color";
 
 const props = withDefaults(defineProps<{ inDrawer?: boolean }>(), { inDrawer: false });
 const emit = defineEmits<{ (e: "close"): void }>();
@@ -478,6 +479,7 @@ function openDashboard(): void {
 
 function syncTheme(): void {
   try {
+    initFocusColorRuntime();
     const t = normalizeSystemTheme(localStorage.getItem("theme"));
     document.documentElement.dataset.theme = t;
     if (typeof chrome !== "undefined" && chrome?.storage?.local) {

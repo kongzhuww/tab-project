@@ -21,12 +21,13 @@ tab-project 是基于 **Chromium Manifest V3** 规范构建的现代化浏览器
 |  newtab-bootstrap.html             |  generated/background.js            |
 |  ├── newtab.html (主工作台)         |  ├── 扩展全局快捷键与新标签页路由   |
 |  └── newtab-search.html (极速搜索)  |  ├── 覆盖式侧栏按需注入控制         |
-|  ├── 顶栏 (书签/立方体/通知中心)   |  ├── 跨域图片安全代理与格式转换     |
-|  ├── Dock 栏与全屏插件卡片         |  ├── DNR 防盗链与预览头规则管理     |
-|  └── 独立非模态功能弹窗            |  ├── Todoist / AI 定时与员工调度    |
-|                                    |  └── 本机 AI CLI Native Messaging   |
+|  ├── 首屏展台 (时钟/天气/音乐/搜索) |  ├── 跨域图片安全代理与格式转换     |
+|  ├── 书签看板与实验性/经典主页切换  |  ├── DNR 防盗链与预览头规则管理     |
+|  ├── Dock 栏与全屏插件卡片         |  ├── Todoist / AI 定时与员工调度    |
+|  └── 独立非模态功能弹窗            |  └── 本机 AI CLI Native Messaging   |
+|                                    |                                     |
 |  独立页与侧栏                       |  Web Worker / Offscreen             |
-|  ├── 独立工作区 / 选项 / 表情包页   |  ├── bookmarks-worker.js (书签检索) |
+|  ├── 独立工作区 / 选项 / 嵌入页     |  ├── bookmarks-worker.js (书签检索) |
 |  └── 覆盖式侧边栏 (sidepanel.html) |  └── offscreen-audio.html (音频)    |
 +------------------------------------+-------------------------------------+
 ```
@@ -48,8 +49,9 @@ tab-project 是基于 **Chromium Manifest V3** 规范构建的现代化浏览器
 
 ```
 [视图层 (View)]
-  ├── Vue 3 SFC (单文件组件)
-  └── Scoped CSS (严格继承主题变量)
+  ├── Vue 3 SFC (单文件组件，统一使用 AppIcon / CustomSelect)
+  ├── 视觉工具库 (src/toolkit/: 毛玻璃表面与嵌套滚轮控制)
+  └── Scoped CSS (严格继承主题变量与 --window-focus-color)
        │
        ▼
 [状态与控制器层 (Store & Controller)]
@@ -102,10 +104,11 @@ tab-project 是基于 **Chromium Manifest V3** 规范构建的现代化浏览器
 3. **音视频流控优化**：
    - B站电台优先抓取 DASH 纯音频轨（M4A，~3MB），彻底省去 720P 完整视频（50~80MB）的带宽占用与 CDN 限速；
    - 接入 8 秒停滞看门狗，遇到断流或解码错误时自动切至备用 CDN 线路续播。
-4. **主题系统铁律（严禁黑色起手）**：
+4. **主题与视觉统一铁律（严禁黑色起手与硬编码强调色）**：
    - 界面主题规范：系统支持白天模式 (`light`，默认)、夜晚模式 (`dark`) 和暖纸色 (`lonetrail`)；旧版终末地界面主题回退至夜晚模式；
    - 独立开机启动动画：由 `startupAnimationStyle` 独立控制（莱茵生命 `rhinelab` / 终末地 `endfield`），与页面界面主题互不干扰；
-   - 变量继承原则：所有界面与组件必须继承 CSS 主题变量（`var(--panel)`、`var(--surface)`、`var(--text)`、`var(--heading)`、`var(--border)` 等），保证在各类明亮与暗黑主题下均自适应且对比度清晰，严禁硬编码纯黑背景。
+   - 焦点色与毛玻璃统一：所有按钮、高亮状态、菜单、抽屉与弹窗统一继承 `var(--window-focus-color, #0ea5e9)`（由 `src/theme/focus-color.ts` 管理）及 `src/toolkit/glass-surface.css` 表面预设；
+   - 变量继承原则：所有界面与组件必须继承 CSS 主题变量（`var(--panel)`、`var(--surface)`、`var(--text)`、`var(--heading)`、`var(--border)` 等），保证在各类明亮与暗黑主题下均自适应且对比度清晰，严禁硬编码纯黑或纯白背景。
 
 ---
 

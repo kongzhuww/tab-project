@@ -1,0 +1,50 @@
+{
+  "name": "ime-submit-guard",
+  "version": "0.1.0",
+  "description": "Zero-dependency CJK IME composition & post-composition cooldown guard for safe Enter submission in web apps.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "../../node_modules/.bin/tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepublishOnly": "npm test"
+  },
+  "keywords": [
+    "ime",
+    "cjk",
+    "composition",
+    "compositionend",
+    "enter",
+    "keyboard",
+    "chinese",
+    "japanese",
+    "korean",
+    "typescript"
+  ],
+  "author": "kongzhuww",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kongzhuww/tab-project.git",
+    "directory": "packages/ime-submit-guard"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

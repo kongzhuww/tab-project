@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import AppIcon from '../components/AppIcon.vue';
+import CustomSelect from '../core/CustomSelect.vue';
+import { getGlassSurfaceProps } from '../toolkit';
 import {
   AVAILABLE_EMPLOYEE_SKILLS,
   DIGITAL_EMPLOYEES_KEY,
@@ -34,6 +37,7 @@ const emit = defineEmits<{
   openLibrary: [];
 }>();
 
+const drawerGlass = getGlassSurfaceProps({ role: 'drawer', active: true, radius: 0 });
 const employees = ref<DigitalEmployee[]>([]);
 const runs = ref<EmployeeRunRecord[]>([]);
 const loading = ref(true);
@@ -288,8 +292,8 @@ function onAnalyzerChange() {
   setDraftModel('');
 }
 
-function onModelSelectChange(event: Event) {
-  const value = (event.target as HTMLSelectElement).value;
+function onModelSelectChange(rawValue: string | number) {
+  const value = String(rawValue);
   if (value === '__custom__') {
     customModelMode.value = true;
     return;
@@ -343,8 +347,11 @@ function toggleSkill(skillId: EmployeeSkillId) {
   else draft.value.skills.push(skillId);
 }
 
-function onFolderSelectChange() {
+function onFolderSelectChange(rawValue?: string | number) {
   if (!draft.value) return;
+  if (rawValue !== undefined) {
+    draft.value.source.folderId = String(rawValue);
+  }
   const match = biliFolders.value.find(f => f.id === draft.value?.source.folderId);
   if (match) {
     draft.value.source.folderTitle = match.title;
@@ -588,18 +595,18 @@ onBeforeUnmount(() => {
             aria-label="关闭提醒"
             @click="errorText = ''; notice = ''"
           >
-            ×
+            <AppIcon name="close" :size="12" />
           </button>
         </div>
       </div>
       <div class="emp-head-actions">
         <button type="button" class="emp-pill-btn subtle" @click="triggerImport">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 10V2.5M5 5.5l3-3 3 3M3 11.5v1.3A1.2 1.2 0 0 0 4.2 14h7.6a1.2 1.2 0 0 0 1.2-1.2v-1.3"/></svg>
+          <AppIcon name="upload" :size="14" />
           <span>导入员工</span>
         </button>
         <input ref="importFileInput" type="file" accept=".json" style="display:none" @change="onImportFile" />
         <button type="button" class="emp-pill-btn primary" @click="createNewEmployee">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+          <AppIcon name="plus" :size="14" />
           <span>新建员工</span>
         </button>
       </div>
@@ -706,7 +713,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- 右侧无模态员工配置与运行流水抽屉 -->
-      <aside v-if="drawerOpen && draft" class="emp-drawer" aria-label="编辑数字员工">
+      <aside v-if="drawerOpen && draft" class="emp-drawer" :class="drawerGlass.class" :style="drawerGlass.style" aria-label="编辑数字员工">
         <header class="emp-drawer-head">
           <div class="emp-drawer-title-wrap">
             <h3>{{ draft.name || '未命名员工' }}</h3>
@@ -741,20 +748,27 @@ onBeforeUnmount(() => {
             <div class="emp-row-2">
               <div class="emp-field">
                 <label>工作数据源</label>
-                <select v-model="draft.source.kind">
-                  <option value="workspace-organizer">桌面分类 + 浏览器书签（整理审批）</option>
-                  <option value="site-finder">记忆找站（模糊检索书签与分类 + 推荐入口）</option>
-                  <option value="bili-toview">稍后再看</option>
-                  <option value="bili-fav">指定 B 站收藏夹</option>
-                  <option value="bili-history">播放历史</option>
-                </select>
+                <CustomSelect
+                  v-model="draft.source.kind"
+                  :options="[
+                    { value: 'workspace-organizer', label: '桌面分类 + 浏览器书签（整理审批）' },
+                    { value: 'site-finder', label: '记忆找站（模糊检索书签与分类 + 推荐入口）' },
+                    { value: 'bili-toview', label: '稍后再看' },
+                    { value: 'bili-fav', label: '指定 B 站收藏夹' },
+                    { value: 'bili-history', label: '播放历史' },
+                  ]"
+                />
               </div>
               <div class="emp-field">
                 <label>精读分析引擎</label>
-                <select v-model="draft.runtime.analyzer" @change="onAnalyzerChange">
-                  <option value="deepseek">{{ byokConfig?.configured ? `${apiProviderLabel} (API)` : 'API 模型服务' }}</option>
-                  <option value="native-pi">本机 Pi Agent</option>
-                </select>
+                <CustomSelect
+                  v-model="draft.runtime.analyzer"
+                  :options="[
+                    { value: 'deepseek', label: byokConfig?.configured ? `${apiProviderLabel} (API)` : 'API 模型服务' },
+                    { value: 'native-pi', label: '本机 Pi Agent' },
+                  ]"
+                  @change="onAnalyzerChange"
+                />
               </div>
             </div>
 
@@ -765,10 +779,14 @@ onBeforeUnmount(() => {
                   {{ foldersLoading ? '读取中…' : '刷新收藏夹' }}
                 </button>
               </div>
-              <select v-model="draft.source.folderId" @change="onFolderSelectChange">
-                <option value="">请选择收藏夹…</option>
-                <option v-for="f in biliFolders" :key="f.id" :value="f.id">{{ f.title }} ({{ f.count }})</option>
-              </select>
+              <CustomSelect
+                :model-value="draft.source.folderId || ''"
+                :options="[
+                  { value: '', label: '请选择收藏夹…' },
+                  ...biliFolders.map(f => ({ value: f.id, label: `${f.title} (${f.count})` })),
+                ]"
+                @update:model-value="onFolderSelectChange"
+              />
             </div>
 
             <div :class="draft.runtime.analyzer === 'native-pi' ? 'emp-row-model' : 'emp-field'">
@@ -779,11 +797,15 @@ onBeforeUnmount(() => {
                     {{ modelsLoading ? '读取中…' : '刷新模型' }}
                   </button>
                 </div>
-                <select :value="modelSelectValue" @change="onModelSelectChange">
-                  <option value="">跟随默认（{{ defaultModelHint }}）</option>
-                  <option v-for="opt in currentEngineModelOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                  <option value="__custom__">手动输入模型 ID…</option>
-                </select>
+                <CustomSelect
+                  :model-value="modelSelectValue"
+                  :options="[
+                    { value: '', label: `跟随默认（${defaultModelHint}）` },
+                    ...currentEngineModelOptions,
+                    { value: '__custom__', label: '手动输入模型 ID…' },
+                  ]"
+                  @change="onModelSelectChange"
+                />
                 <input
                   v-if="showCustomModelInput"
                   :value="currentDraftModel"
@@ -795,12 +817,16 @@ onBeforeUnmount(() => {
               </div>
               <div v-if="draft.runtime.analyzer === 'native-pi'" class="emp-field">
                 <label class="emp-label-line">思考强度</label>
-                <select v-model="draft.runtime.piThinking">
-                  <option value="off">关闭</option>
-                  <option value="low">低</option>
-                  <option value="medium">中</option>
-                  <option value="high">高</option>
-                </select>
+                <CustomSelect
+                  :model-value="draft.runtime.piThinking || 'medium'"
+                  :options="[
+                    { value: 'off', label: '关闭' },
+                    { value: 'low', label: '低' },
+                    { value: 'medium', label: '中' },
+                    { value: 'high', label: '高' },
+                  ]"
+                  @update:model-value="val => { if (draft) draft.runtime.piThinking = String(val) as 'off' | 'low' | 'medium' | 'high'; }"
+                />
               </div>
             </div>
 
@@ -1028,8 +1054,8 @@ onBeforeUnmount(() => {
 .emp-stats-pill {
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(99, 102, 241, 0.1);
-  color: #4f46e5;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   font-size: 11.5px;
   font-weight: 550;
   font-variant-numeric: tabular-nums;
@@ -1047,9 +1073,9 @@ onBeforeUnmount(() => {
   line-height: 1.4;
 }
 .emp-head-toast.notice {
-  background: rgba(99, 102, 241, 0.1);
-  border: 1px solid rgba(99, 102, 241, 0.22);
-  color: #4338ca;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 25%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
 }
 .emp-head-toast.error {
   background: rgba(239, 68, 68, 0.1);
@@ -1099,13 +1125,13 @@ onBeforeUnmount(() => {
   color: var(--text, #334155);
 }
 .emp-pill-btn.subtle:hover {
-  border-color: rgba(99, 102, 241, 0.35);
-  color: #4f46e5;
+  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 40%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
 }
 .emp-pill-btn.primary {
-  background: linear-gradient(135deg, #6366f1, #4f6ef7);
+  background: var(--window-focus-color, #0ea5e9);
   color: #ffffff;
-  box-shadow: 0 2px 10px rgba(99, 102, 241, 0.28);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 28%, transparent);
 }
 .emp-pill-btn.primary:hover { filter: brightness(1.06); }
 .emp-pill-btn.danger-text {
@@ -1214,7 +1240,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
   transition: background-color 0.16s ease;
 }
-.emp-switch.on { background: linear-gradient(135deg, #6366f1, #4f6ef7); }
+.emp-switch.on { background: var(--window-focus-color, #0ea5e9); }
 .emp-switch-knob {
   display: block;
   width: 16px;
@@ -1249,7 +1275,7 @@ onBeforeUnmount(() => {
   font-weight: 500;
 }
 .emp-chip.sky { background: rgba(14, 165, 233, 0.12); color: #0284c7; }
-.emp-chip.indigo { background: rgba(99, 102, 241, 0.11); color: #4f46e5; }
+.emp-chip.indigo { background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent); color: var(--window-focus-color, #0ea5e9); }
 .emp-chip.neutral { background: var(--surface, #f3f5f8); color: var(--muted, #52627a); }
 .emp-card-err {
   font-size: 11px;
@@ -1295,16 +1321,16 @@ onBeforeUnmount(() => {
   height: 26px;
   padding: 0 8px;
   border-radius: 999px;
-  border: 1px solid rgba(99, 102, 241, 0.25);
-  background: rgba(99, 102, 241, 0.1);
-  color: #4f46e5;
+  border: 1px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 28%, transparent);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 11%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   font: inherit;
   font-size: 11px;
   font-weight: 550;
   cursor: pointer;
 }
 .emp-mini-btn:hover:not(:disabled) {
-  background: #6366f1;
+  background: var(--window-focus-color, #0ea5e9);
   color: #ffffff;
 }
 .emp-mini-btn.ghost {
@@ -1314,9 +1340,9 @@ onBeforeUnmount(() => {
   color: var(--text, #334155);
 }
 .emp-mini-btn.ghost:hover:not(:disabled) {
-  border-color: rgba(99, 102, 241, 0.35);
-  background: rgba(99, 102, 241, 0.06);
-  color: #4f46e5;
+  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 40%, transparent);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 8%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
 }
 
 /* 右侧抽屉（浮层叠加，不挤压左侧卡片列表） */
@@ -1331,10 +1357,6 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, var(--panel, #ffffff) 96%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  box-shadow: -16px 0 40px rgba(15, 23, 42, 0.16);
 }
 .emp-drawer-head {
   display: flex;
@@ -1343,7 +1365,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 14px 18px;
   border-bottom: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, #6366f1 3%, var(--panel, #ffffff));
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 4%, var(--panel, #ffffff));
 }
 .emp-drawer-title-wrap h3 { margin: 0; font-size: 14.5px; color: var(--heading, #0f172a); }
 .emp-drawer-title-wrap small { font-size: 11px; color: var(--muted, #94a3b8); }
@@ -1384,7 +1406,7 @@ onBeforeUnmount(() => {
 }
 .emp-drawer-tabs button.active {
   background: var(--panel, #ffffff);
-  color: #4f46e5;
+  color: var(--window-focus-color, #0ea5e9);
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
@@ -1419,8 +1441,8 @@ onBeforeUnmount(() => {
 .emp-field select:focus,
 .emp-field textarea:focus {
   outline: none;
-  border-color: #6366f1;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.14);
+  border-color: var(--window-focus-color, #0ea5e9);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 16%, transparent);
 }
 .emp-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
 .emp-row-model { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(88px, 0.85fr); gap: 10px; align-items: start; }
@@ -1431,7 +1453,7 @@ onBeforeUnmount(() => {
 .emp-link-btn {
   border: 0;
   background: transparent;
-  color: #4f6ef7;
+  color: var(--window-focus-color, #0ea5e9);
   font: inherit;
   font-size: 11.5px;
   font-weight: 550;
@@ -1448,7 +1470,7 @@ onBeforeUnmount(() => {
   color: var(--text, #334155);
   cursor: pointer;
 }
-.emp-check-row input { margin-top: 2px; accent-color: #6366f1; }
+.emp-check-row input { margin-top: 2px; accent-color: var(--window-focus-color, #0ea5e9); }
 .emp-skill-list { display: flex; flex-direction: column; gap: 6px; }
 .emp-skill-item {
   display: flex;
@@ -1460,7 +1482,7 @@ onBeforeUnmount(() => {
   background: var(--panel, #ffffff);
   cursor: pointer;
 }
-.emp-skill-item input { margin-top: 2px; accent-color: #6366f1; }
+.emp-skill-item input { margin-top: 2px; accent-color: var(--window-focus-color, #0ea5e9); }
 .emp-skill-item strong { display: block; font-size: 12px; color: var(--heading, #0f172a); }
 .emp-skill-item small { display: block; font-size: 11px; color: var(--muted, #64748b); margin-top: 1px; }
 .emp-sub-empty {
@@ -1497,7 +1519,7 @@ onBeforeUnmount(() => {
 .emp-run-badge.skipped-gate { background: rgba(245, 158, 11, 0.14); color: #b45309; }
 .emp-run-badge.skipped-no-sub { background: var(--surface, #f1f5f9); color: var(--muted, #64748b); }
 .emp-run-badge.error { background: rgba(239, 68, 68, 0.12); color: #dc2626; }
-.emp-run-cat { color: #4f46e5; font-weight: 550; }
+.emp-run-cat { color: var(--window-focus-color, #0ea5e9); font-weight: 550; }
 .emp-run-time { margin-left: auto; color: var(--muted, #94a3b8); }
 .emp-run-title { font-size: 12.5px; font-weight: 600; color: var(--heading, #0f172a); }
 .emp-run-reason { margin: 0; font-size: 11.5px; color: var(--muted, #52627a); line-height: 1.45; }
@@ -1505,8 +1527,8 @@ onBeforeUnmount(() => {
 .emp-trace-pill {
   padding: 2px 7px;
   border-radius: 6px;
-  background: rgba(99, 102, 241, 0.08);
-  color: #4f46e5;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 10%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   font-size: 10.5px;
 }
 .emp-trace-pill.fail { background: rgba(239, 68, 68, 0.08); color: #dc2626; }
@@ -1519,7 +1541,7 @@ onBeforeUnmount(() => {
   font-size: 11px;
 }
 .emp-run-links { display: flex; align-items: center; gap: 10px; }
-.emp-run-links a { color: #4f6ef7; text-decoration: none; }
+.emp-run-links a { color: var(--window-focus-color, #0ea5e9); text-decoration: none; }
 
 .emp-drawer-foot {
   padding: 12px 18px;

@@ -2,14 +2,15 @@
   <aside
     ref="panelRef"
     class="todoist-inspector-window"
-    :style="initialStyle"
+    :class="inspectorGlass.class"
+    :style="[inspectorGlass.style, initialStyle]"
     aria-label="Todoist 任务属性独立窗口"
     v-show="state.isOpen"
     @paste="onDrawerGlobalPaste"
   >
     <header ref="headerRef" class="inspector-header" @pointerdown="onHeaderPointerDown($event)">
       <div class="inspector-title-row">
-        <span class="inspector-badge">📋 任务属性</span>
+        <span class="inspector-badge">任务属性</span>
         <div v-if="currentDraft" class="inspector-save-status no-drag" @pointerdown.stop>
           <span class="inspector-save-text" role="status" aria-live="polite"
             :title="draftStatusDetail" :aria-label="draftStatusDetail">{{ draftStatusText }}</span>
@@ -33,7 +34,9 @@
         title="关闭浮窗 (Esc)"
         @pointerdown.stop
         @click.stop="onClose"
-      >×</button>
+      >
+        <AppIcon name="close" :size="15" />
+      </button>
     </header>
 
     <TodoistInspectorBody
@@ -100,6 +103,8 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from "vue";
+import AppIcon from "../components/AppIcon.vue";
+import { getGlassSurfaceProps } from "../toolkit";
 import { todoistModuleState } from "./module-state";
 import { todoistInspectorState, todoistInspectorController } from "./inspector-store";
 import { todoistTaskListController, todoistTaskListState } from "./task-list-store";
@@ -108,6 +113,8 @@ import { todoistTitleDrafts } from "./title-drafts";
 import { useWindowDraggable } from "../core/useWindowDraggable";
 import { isImeComposing } from "../core/ime-keyboard";
 import TodoistInspectorBody from "./TodoistInspectorBody.vue";
+
+const inspectorGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 10 });
 
 const state = todoistInspectorState;
 const currentDraft = computed(() => todoistTitleDrafts.get(state.taskId));

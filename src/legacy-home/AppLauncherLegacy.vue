@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, reactive } from "vue";
+import { computed, onMounted, onUnmounted, reactive } from "vue";
 import WeatherWidget from "./WeatherWidgetLegacy.vue";
 import HeroMotto from "./HeroMottoLegacy.vue";
 import HeroClock from "./HeroClockLegacy.vue";
@@ -7,8 +7,12 @@ import SearchBox from "../search/SearchBox.vue";
 import HomeMusicCard from "./HomeMusicCardLegacy.vue";
 import HomeBookmarksSection from "./HomeBookmarksSectionLegacy.vue";
 import { homePrefsState } from "../launcher/home-prefs.store";
+import { pluginMarketController } from "../modules/market-store";
 import { WallpaperService } from "../services/wallpaper.service";
 import { t } from "../i18n";
+
+const showBottomMedia = computed(() => pluginMarketController.isInstalled("daily-aihot") && homePrefsState.showHomeNews);
+const showBottomTodo = computed(() => pluginMarketController.isInstalled("todoist") && homePrefsState.showTodo);
 
 const transparency = reactive({ sitesTransparency: 6, weatherTransparency: 6, newsTransparency: 6, playerTransparency: 6 });
 const keys = Object.keys(transparency) as Array<keyof typeof transparency>;
@@ -75,7 +79,15 @@ onUnmounted(() => {
         </section>
       </div>
 
-      <div id="launcher-groups" class="launcher-groups has-sites has-media">
+      <div
+        id="launcher-groups"
+        class="launcher-groups"
+        :class="{
+          'has-sites': homePrefsState.showSites,
+          'has-media': showBottomMedia,
+          'has-todo': showBottomTodo,
+        }"
+      >
         <HomeBookmarksSection />
       </div>
     </div>

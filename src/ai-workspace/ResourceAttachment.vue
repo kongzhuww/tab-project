@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
+import CustomSelect from '../core/CustomSelect.vue';
 import { limitResourceText, RESOURCE_TEXT_LIMIT, type ResourceAttachment } from './resource-content';
 const props = defineProps<{ resource: ResourceAttachment; disabled: boolean }>();
 const emit = defineEmits<{ update: [resource: ResourceAttachment]; remove: [] }>();
@@ -8,6 +9,7 @@ const pages = ref<{ cid: number | string; page: number; part: string }[]>([]);
 const selectedCid = ref('');
 let request: AbortController | null = null;
 let alive = true;
+const pageOptions = computed(() => pages.value.map(page => ({ value: String(page.cid), label: `P${page.page} ${page.part}`.trim() })));
 function patch(changes: Partial<ResourceAttachment>) { emit('update', { ...props.resource, ...changes }); }
 async function prepareParts() {
   if (busy.value) return;
@@ -74,7 +76,7 @@ onBeforeUnmount(() => { alive = false; request?.abort(); request = null; });
     <template v-else>
     <div class="actions">
       <button v-if="resource.kind === 'bilibili' && !pages.length" type="button" :disabled="disabled || busy" @click="prepareParts">{{ busy ? '读取中…' : '选择视频分P' }}</button>
-      <template v-if="resource.kind === 'bilibili' && pages.length"><label>分P <select v-model="selectedCid" :disabled="disabled || busy" @change="changePart"><option v-for="page in pages" :key="String(page.cid)" :value="String(page.cid)">P{{ page.page }} {{ page.part }}</option></select></label></template>
+      <template v-if="resource.kind === 'bilibili' && pages.length"><label class="part-label"><span>分P</span><CustomSelect v-model="selectedCid" class="part-select" size="sm" :options="pageOptions" :disabled="disabled || busy" @change="changePart" /></label></template>
       <button v-if="resource.kind === 'github' || pages.length" type="button" :disabled="disabled || busy" @click="readText">{{ busy ? '读取中…' : resource.kind === 'bilibili' ? '读取字幕' : '读取 README' }}</button>
       <span v-if="!resource.text" class="status">未附带正文</span>
     </div>
@@ -84,5 +86,5 @@ onBeforeUnmount(() => { alive = false; request?.abort(); request = null; });
   </section>
 </template>
 <style scoped>
-.resource-attachment { flex:1 1 280px; min-width:0; max-width:100%; padding:9px 11px; border:1px solid var(--border,#dfe5ed); border-radius:10px; background:var(--panel,#fff); font-size:11px; }.resource-attachment header { display:flex; gap:6px; align-items:center; }.resource-attachment header strong { flex:1; min-width:0; overflow-wrap:anywhere; }.resource-attachment header button { flex:none; font-size:16px; }.resource-attachment p { margin:4px 0; color:var(--muted,#7b8a9c); overflow-wrap:anywhere; }.private,.error { color:#b45309!important; }.resource-attachment .task-description { white-space:pre-wrap; max-height:120px; overflow:auto; color:var(--text,#52627a); }.actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin:5px 0; }.actions button,.resource-attachment header button,.actions select { border:1px solid var(--border,#dfe5ed); border-radius:6px; background:var(--surface,#fff); color:var(--text,#52627a); padding:3px 7px; font:inherit; cursor:pointer; }.status { color:var(--muted,#8998aa); }details { margin-top:7px; }summary { cursor:pointer; color:var(--text,#52627a); }pre { max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--surface,#f5f7fa); padding:8px; border-radius:6px; font:inherit; }details label { display:flex; gap:5px; align-items:flex-start; }button:disabled { opacity:.5; cursor:not-allowed; }
+.resource-attachment { flex:1 1 280px; min-width:0; max-width:100%; padding:9px 11px; border:1px solid var(--border,#dfe5ed); border-radius:10px; background:var(--panel,#fff); font-size:11px; }.resource-attachment header { display:flex; gap:6px; align-items:center; }.resource-attachment header strong { flex:1; min-width:0; overflow-wrap:anywhere; }.resource-attachment header button { flex:none; font-size:16px; }.resource-attachment p { margin:4px 0; color:var(--muted,#7b8a9c); overflow-wrap:anywhere; }.private,.error { color:#b45309!important; }.resource-attachment .task-description { white-space:pre-wrap; max-height:120px; overflow:auto; color:var(--text,#52627a); }.actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin:5px 0; }.part-label { display:inline-flex; align-items:center; gap:6px; }.part-select { min-width:140px; max-width:240px; }.actions button,.resource-attachment header button,.actions select { border:1px solid var(--border,#dfe5ed); border-radius:6px; background:var(--surface,#fff); color:var(--text,#52627a); padding:3px 7px; font:inherit; cursor:pointer; }.status { color:var(--muted,#8998aa); }details { margin-top:7px; }summary { cursor:pointer; color:var(--text,#52627a); }pre { max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--surface,#f5f7fa); padding:8px; border-radius:6px; font:inherit; }details label { display:flex; gap:5px; align-items:flex-start; }button:disabled { opacity:.5; cursor:not-allowed; }
 </style>

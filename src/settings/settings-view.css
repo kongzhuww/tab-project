@@ -175,8 +175,10 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
-  margin-bottom: 22px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
   padding-right: 88px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
   cursor: grab;
   user-select: none;
 }
@@ -360,11 +362,13 @@
 
 .settings-view-root .bottom-drag-handle {
   flex: none;
-  font-size: 13px;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 16px;
   color: var(--muted);
   opacity: 0.72;
-  letter-spacing: -1px;
   user-select: none;
 }
 
@@ -772,121 +776,6 @@ html[data-theme="dark"] .settings-view-root .switch {
   color: var(--heading);
 }
 
-/* 云同步与版本卡片 */
-.settings-view-root .sync-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  background: rgba(56, 189, 248, 0.06);
-  border: 1px solid rgba(56, 189, 248, 0.2);
-  border-radius: 10px;
-  flex-wrap: wrap;
-}
-
-.settings-view-root .update-log-box {
-  margin-top: 8px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  background: var(--surface);
-  font-size: 10px;
-  color: var(--muted);
-  line-height: 1.5;
-}
-
-/* GitHub Releases 在线更新卡片与进度条 */
-.settings-view-root .release-card {
-  margin-top: 10px;
-  padding: 12px 14px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.settings-view-root .release-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.settings-view-root .release-tag {
-  font-weight: 700;
-  font-size: 13px;
-  color: var(--accent, #10b981);
-}
-
-.settings-view-root .release-notes {
-  font-size: 11px;
-  color: var(--text);
-  line-height: 1.5;
-  max-height: 120px;
-  overflow-y: auto;
-  white-space: pre-wrap;
-  background: var(--panel);
-  padding: 8px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-}
-
-.settings-view-root .download-progress-box {
-  margin-top: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.settings-view-root .download-progress-label {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.settings-view-root .download-progress-track {
-  width: 100%;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  overflow: hidden;
-}
-
-.settings-view-root .download-progress-bar {
-  height: 100%;
-  background: linear-gradient(90deg, #3b82f6, #10b981);
-  border-radius: 4px;
-  transition: width 0.15s ease;
-}
-
-.settings-view-root .download-finish-card {
-  margin-top: 8px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: rgba(16, 185, 129, 0.08);
-  border: 1px solid rgba(16, 185, 129, 0.25);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--heading);
-}
-
-.settings-view-root .github-token-box {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
 /* 底部固定保存栏 */
 .settings-view-root .save-dock {
   position: absolute;
@@ -898,9 +787,153 @@ html[data-theme="dark"] .settings-view-root .switch {
   padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
-  box-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.8);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.24);
   z-index: 10;
+}
+
+/* 关于页面专属美化样式 */
+.settings-view-root .about-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.settings-view-root .about-identity-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, #38bdf8 26%, var(--border));
+  background: linear-gradient(135deg, color-mix(in srgb, #38bdf8 8%, var(--surface)), color-mix(in srgb, #34d399 4%, var(--panel)));
+}
+.settings-view-root .about-identity-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.settings-view-root .about-brand-mark {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: linear-gradient(145deg, rgba(56, 189, 248, 0.22), rgba(52, 211, 153, 0.12));
+  color: #38bdf8;
+  font-size: 16px;
+  font-weight: 850;
+}
+.settings-view-root .about-identity-copy { min-width: 0; }
+.settings-view-root .about-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.settings-view-root .about-title-row h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 750;
+  color: var(--heading);
+}
+.settings-view-root .about-version-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #0284c7;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+}
+.settings-view-root .about-identity-copy p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.settings-view-root .about-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.settings-view-root .about-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+.settings-view-root .about-links-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.settings-view-root .about-link-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--heading);
+  text-decoration: none;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.settings-view-root .about-link-card:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, #38bdf8 45%, var(--border));
+  background: var(--surface-hover);
+}
+.settings-view-root .about-link-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: #38bdf8;
+}
+.settings-view-root .about-link-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.settings-view-root .about-link-copy strong {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--heading);
+}
+.settings-view-root .about-link-copy small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.settings-view-root .about-link-arrow {
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+.settings-view-root .about-link-card:hover .about-link-arrow {
+  color: #38bdf8;
+  transform: translate(1px, -1px);
 }
 
 .settings-view-root .save-status-msg {
@@ -1686,4 +1719,117 @@ html[data-theme="dark"] .settings-view-root .switch {
   background: #1e3e62;
   border: 1px solid #476b94;
   border-radius: 4px;
+}
+
+/* 窗口与插件聚焦颜色定制 */
+.settings-view-root .focus-color-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.settings-view-root .focus-color-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.settings-view-root .focus-color-presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settings-view-root .focus-color-swatch {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: var(--swatch-color, #0ea5e9);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+}
+.settings-view-root .focus-color-swatch:hover {
+  transform: translateY(-1px) scale(1.06);
+}
+.settings-view-root .focus-color-swatch.is-active {
+  border-color: var(--heading);
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--swatch-color, #0ea5e9);
+}
+.settings-view-root .focus-color-custom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.settings-view-root .focus-color-picker-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--heading);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.settings-view-root .focus-color-picker-btn:hover {
+  border-color: var(--window-focus-color, #0ea5e9);
+}
+.settings-view-root .focus-color-picker-btn input[type="color"] {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+.settings-view-root .focus-color-picker-btn code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.settings-view-root .focus-color-reset-btn {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+.settings-view-root .focus-color-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.settings-view-root .focus-color-preview-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--heading);
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 65%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 30%, transparent), 0 0 12px -2px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 28%, transparent);
+}
+.settings-view-root .focus-color-desc {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
 }

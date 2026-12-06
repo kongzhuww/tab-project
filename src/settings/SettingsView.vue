@@ -8,15 +8,21 @@
           type="button"
           class="settings-win-btn"
           :title="t('window.minimizeKeepTabs')"
+          :aria-label="t('window.minimizeKeepTabs')"
           @click.stop="handleMinimize"
-        >−</button>
+        >
+          <AppIcon name="minus" :size="14" />
+        </button>
         <button
           id="settings-close"
           type="button"
           class="settings-win-btn close"
           :title="t('window.close')"
+          :aria-label="t('window.close')"
           @click.stop="handleClose"
-        >✕</button>
+        >
+          <AppIcon name="close" :size="14" />
+        </button>
       </div>
 
       <!-- 侧边栏导航 -->
@@ -57,7 +63,7 @@
           <div class="settings-hero-copy">
             <p class="settings-kicker">CONTROL CENTER / PERSONAL SETTINGS</p>
             <h1>{{ currentTabTitle }}</h1>
-            <p>{{ t('settings.subtitle') }}</p>
+            <p>{{ currentTabDesc }}</p>
           </div>
         </header>
 
@@ -90,11 +96,16 @@
                 <input v-model="form.showQuickSearchWallpaper" type="checkbox" @change="saveImmediate('showQuickSearchWallpaper')" />
                 <i class="switch"></i>
               </label>
-              <label class="toggle-card">
-                <span class="toggle-copy"><b>实验性主页</b><small>关闭后可切回原版经典主页</small></span>
-                <input v-model="form.experimentalHome" type="checkbox" @change="saveImmediate('experimentalHome')" />
-                <i class="switch"></i>
-              </label>
+            </div>
+            <div class="field full-width" style="margin-bottom: 12px;">
+              <label>{{ t('settings.homeSkin.label') }} <em>HOME SKIN</em></label>
+              <CustomSelect
+                :model-value="form.homeSkin || 'glass'"
+                :options="homeSkinOptions"
+                size="md"
+                @update:model-value="onHomeSkinSelect"
+              />
+              <p class="hint">{{ t('settings.homeSkin.hint') }}</p>
             </div>
             <div class="settings-subgroup-title">
               <span>主页底部布局</span>
@@ -115,7 +126,9 @@
                 @drop="onBottomDrop(item.id, $event)"
                 @dragend="onBottomDragEnd"
               >
-                <span class="bottom-drag-handle" aria-hidden="true">⋮⋮</span>
+                <span class="bottom-drag-handle" aria-hidden="true">
+                  <AppIcon name="grip" :size="14" />
+                </span>
                 <span class="toggle-copy"><b>{{ item.label }}</b></span>
                 <input v-model="form[item.key]" type="checkbox" @change="saveImmediate(item.key)" />
                 <i class="switch"></i>
@@ -399,10 +412,15 @@
           </div>
         </section>
 
-        <!-- 02 快捷键配置 -->
+        <!-- 02 插件商店 -->
+        <section v-show="currentTab === 'market'" class="settings-panel settings-market-panel">
+          <PluginMarketPanel v-if="currentTab === 'market' || marketTabVisited" embedded />
+        </section>
+
+        <!-- 03 快捷键配置 -->
         <section v-show="currentTab === 'shortcuts'" class="settings-panel">
           <header class="panel-head">
-            <span class="panel-index">02</span>
+            <span class="panel-index">03</span>
             <div>
               <h2>{{ t('settings.shortcuts.title') }}</h2>
               <p>{{ t('settings.shortcuts.desc') }}</p>
@@ -437,10 +455,10 @@
           </div>
         </section>
 
-        <!-- 03 搜索与书签过滤 -->
+        <!-- 04 搜索与书签过滤 -->
         <section v-show="currentTab === 'privacy'" class="settings-panel">
           <header class="panel-head">
-            <span class="panel-index">03</span>
+            <span class="panel-index">04</span>
             <div>
               <h2>{{ t('settings.privacy.title') }}</h2>
               <p>{{ t('settings.privacy.desc') }}</p>
@@ -472,10 +490,10 @@
           </div>
         </section>
 
-        <!-- 04 主题与外观定制 -->
+        <!-- 05 主题与外观定制 -->
         <section v-show="currentTab === 'wallpaper'" class="settings-panel">
           <header class="panel-head">
-            <span class="panel-index">04</span>
+            <span class="panel-index">05</span>
             <div>
               <h2>{{ t("theme.sectionTitle") }}</h2>
               <p>{{ t("theme.sectionDesc") }}</p>
@@ -533,6 +551,59 @@
               </div>
               <div class="theme-preset-hint">
                 {{ t("theme.hint") }}
+              </div>
+            </div>
+
+            <!-- 窗口与插件聚焦颜色 (FOCUS ACCENT COLOR) -->
+            <div class="field full-width">
+              <label>{{ t("theme.focusColor.title") }} <em>FOCUS ACCENT COLOR</em></label>
+              <div class="focus-color-panel">
+                <div class="focus-color-top">
+                  <div class="focus-color-presets" role="radiogroup" :aria-label="t('theme.focusColor.title')">
+                    <button
+                      v-for="preset in WINDOW_FOCUS_PRESETS"
+                      :key="preset.hex"
+                      type="button"
+                      class="focus-color-swatch"
+                      :class="{ 'is-active': activeFocusColor === preset.hex }"
+                      :style="{ '--swatch-color': preset.hex }"
+                      :title="t(preset.labelKey)"
+                      :aria-label="t(preset.labelKey)"
+                      :aria-checked="activeFocusColor === preset.hex"
+                      role="radio"
+                      @click="onSelectFocusColor(preset.hex)"
+                    >
+                      <span v-if="activeFocusColor === preset.hex" class="focus-swatch-check">✓</span>
+                    </button>
+                  </div>
+
+                  <div class="focus-color-custom">
+                    <label class="focus-color-picker-btn" :title="t('theme.focusColor.custom')">
+                      <input
+                        type="color"
+                        :value="activeFocusColor"
+                        :aria-label="t('theme.focusColor.custom')"
+                        @input="onFocusColorInput"
+                        @change="onFocusColorChange"
+                      />
+                      <span>🎨 {{ t("theme.focusColor.custom") }}</span>
+                      <code>{{ activeFocusColor.toUpperCase() }}</code>
+                    </label>
+                    <button
+                      v-if="activeFocusColor !== DEFAULT_WINDOW_FOCUS_COLOR"
+                      type="button"
+                      class="btn-secondary focus-color-reset-btn"
+                      @click="resetFocusColor"
+                    >
+                      {{ t("theme.focusColor.reset") }}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="focus-color-footer">
+                  <span class="focus-color-preview-pill">{{ t("theme.focusColor.preview") }}</span>
+                  <p class="field-hint focus-color-desc">{{ t("theme.focusColor.desc") }}</p>
+                </div>
               </div>
             </div>
 
@@ -766,31 +837,64 @@
           </div>
         </section>
 
-        <!-- 05 版本与在线更新 -->
+        <!-- 06 数据备份与多端云同步 -->
         <section v-show="currentTab === 'sync'" class="settings-panel">
           <header class="panel-head">
-            <span class="panel-index">05</span>
+            <span class="panel-index">06</span>
             <div>
-              <h2>数据备份、多端云同步与版本更新</h2>
-              <p>管理新标签页的 WebDAV 云端同步、本地 JSON 配置快照导出，以及版本检查与热重载。</p>
+              <h2>数据备份与多端云同步</h2>
+              <p>管理新标签页的 WebDAV 云端同步与本地 JSON 配置快照导出导入。</p>
             </div>
           </header>
 
           <div class="fields-grid">
             <WebDavSyncCard @notify="notify" />
-            <SettingsReleaseSection :active="props.active" @notify="notify" />
           </div>
         </section>
 
-        <section v-show="currentTab === 'about'" class="settings-panel">
-          <header class="panel-head">
-            <span class="panel-index">06</span>
-            <div><h2>{{ t('settings.about.title') }}</h2><p>{{ t('settings.about.desc') }}</p></div>
-          </header>
-          <div class="setting-group">
-            <p><a href="legal.html?doc=licenses" target="_blank" rel="noopener">{{ t('settings.about.licenses') }} ↗</a></p>
-            <p><a href="legal.html?doc=services" target="_blank" rel="noopener">{{ t('settings.about.services') }} ↗</a></p>
-            <p><a href="legal.html?doc=privacy" target="_blank" rel="noopener">{{ t('settings.about.privacy') }} ↗</a></p>
+        <section v-show="currentTab === 'about'" class="settings-panel about-panel">
+          <div class="about-identity-card">
+            <div class="about-identity-head">
+              <span class="about-brand-mark">TP</span>
+              <div class="about-identity-copy">
+                <div class="about-title-row">
+                  <h2>tab-project</h2>
+                  <span class="about-version-pill">v{{ appVersion }}</span>
+                </div>
+                <p>{{ t('settings.about.tagline') }}</p>
+              </div>
+            </div>
+            <div class="about-badges">
+              <span class="about-badge"><AppIcon name="shield-check" :size="13" /> 本地优先存储</span>
+              <span class="about-badge"><AppIcon name="sparkles" :size="13" /> 零第三方遥测</span>
+            </div>
+          </div>
+
+          <div class="about-links-list">
+            <a class="about-link-card" href="legal.html?doc=licenses" target="_blank" rel="noopener">
+              <span class="about-link-icon"><AppIcon name="file-text" :size="16" /></span>
+              <span class="about-link-copy">
+                <strong>{{ t('settings.about.licenses') }}</strong>
+                <small>{{ t('settings.about.licensesDesc') }}</small>
+              </span>
+              <span class="about-link-arrow" aria-hidden="true"><AppIcon name="external-link" :size="14" /></span>
+            </a>
+            <a class="about-link-card" href="legal.html?doc=services" target="_blank" rel="noopener">
+              <span class="about-link-icon"><AppIcon name="link" :size="16" /></span>
+              <span class="about-link-copy">
+                <strong>{{ t('settings.about.services') }}</strong>
+                <small>{{ t('settings.about.servicesDesc') }}</small>
+              </span>
+              <span class="about-link-arrow" aria-hidden="true"><AppIcon name="external-link" :size="14" /></span>
+            </a>
+            <a class="about-link-card" href="legal.html?doc=privacy" target="_blank" rel="noopener">
+              <span class="about-link-icon"><AppIcon name="shield-check" :size="16" /></span>
+              <span class="about-link-copy">
+                <strong>{{ t('settings.about.privacy') }}</strong>
+                <small>{{ t('settings.about.privacyDesc') }}</small>
+              </span>
+              <span class="about-link-arrow" aria-hidden="true"><AppIcon name="external-link" :size="14" /></span>
+            </a>
           </div>
         </section>
         </fieldset>
@@ -798,7 +902,7 @@
     </div>
 
     <!-- 底部常驻悬浮 Dock -->
-    <div class="save-dock">
+    <div v-show="currentTab !== 'market' && currentTab !== 'about'" class="save-dock">
       <span v-if="saveMessage" class="save-status-msg" :class="{ error: isSaveError }">
         {{ saveMessage }}
       </span>
@@ -811,6 +915,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, onUnmounted, defineAsyncComponent, nextTick } from "vue";
+import AppIcon from "../components/AppIcon.vue";
 import { onImeEnter } from "../core/ime-keyboard";
 import settingsCss from "./settings-view.css?inline";
 import { ensureViewStyles } from "../core/view-styles";
@@ -825,12 +930,15 @@ import {
   type GlobalSettingsConfig as SettingsConfig,
   type IgnoredBookmarkFolder
 } from "../services/options.service";
-import { settingsController } from "./store";
+import { settingsController, type SettingsSection } from "./store";
 import { pluginMarketController } from "../modules/market-store";
 import {
   DEFAULT_HOME_BOTTOM_ORDER,
+  DEFAULT_HOME_SKIN,
   normalizeHomeBottomOrder,
+  normalizeHomeSkin,
   type HomeBottomModuleId,
+  type HomeSkinId,
 } from "../launcher/home-prefs-state";
 import { sameSettingValue, cloneSettingValue, SettingsSaveUnconfirmedError } from "./draft-values";
 import { ignoredFolderId } from "./entry-preferences";
@@ -860,12 +968,18 @@ import {
 } from "../search/search-slots.store";
 import { t, currentLanguage, setLanguage, SUPPORTED_LANGUAGES } from "../i18n";
 import { normalizeSystemTheme } from "../theme/system-theme";
+import {
+  DEFAULT_WINDOW_FOCUS_COLOR,
+  WINDOW_FOCUS_PRESETS,
+  normalizeFocusColor,
+  applyFocusColor
+} from "../theme/focus-color";
 import { requestBroadHttpOriginPermissions } from "../core/origin-permissions";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
 import { defineResilientAsyncComponent } from "../core/resilient-async-component";
 const WorkspaceWallpaperSettings = defineResilientAsyncComponent(() => import("./WorkspaceWallpaperSettings.vue"));
 const WebDavSyncCard = defineResilientAsyncComponent(() => import("../sync/WebDavSyncCard.vue"));
-const SettingsReleaseSection = defineResilientAsyncComponent(() => import("./SettingsReleaseSection.vue"));
+const PluginMarketPanel = defineResilientAsyncComponent(() => import("../modules/PluginMarketPanel.vue"));
 
 declare const chrome: any;
 const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
@@ -892,22 +1006,32 @@ watch(
 );
 
 // Tabs 导航定义
-const tabs = computed(() => [
-  { id: "modules", index: "01", name: t("settings.tab.modules") },
-  { id: "shortcuts", index: "02", name: t("settings.tab.shortcuts") },
-  { id: "privacy", index: "03", name: t("settings.tab.privacy") },
-  { id: "wallpaper", index: "04", name: t("settings.tab.appearance") },
-  { id: "sync", index: "05", name: t("settings.tab.sync") },
-  { id: "about", index: "06", name: t("settings.about.title") }
+const tabs = computed<{ id: SettingsSection; index: string; name: string; desc: string }[]>(() => [
+  { id: "modules", index: "01", name: t("settings.tab.modules"), desc: t("settings.modules.desc") },
+  { id: "market", index: "02", name: t("settings.tab.market"), desc: t("settings.market.desc") },
+  { id: "shortcuts", index: "03", name: t("settings.tab.shortcuts"), desc: t("settings.shortcuts.desc") },
+  { id: "privacy", index: "04", name: t("settings.tab.privacy"), desc: t("settings.privacy.desc") },
+  { id: "wallpaper", index: "05", name: t("settings.tab.appearance"), desc: t("theme.sectionDesc") },
+  { id: "sync", index: "06", name: t("settings.tab.sync"), desc: "管理新标签页的 WebDAV 云端同步与本地 JSON 配置快照导出导入。" },
+  { id: "about", index: "07", name: t("settings.about.title"), desc: t("settings.about.desc") }
 ]);
 
-const currentTab = ref("modules");
+const currentTab = ref<SettingsSection>("modules");
+const marketTabVisited = ref(false);
+const appVersion = typeof chrome !== "undefined" && chrome?.runtime?.getManifest?.()?.version
+  ? chrome.runtime.getManifest().version
+  : "1.0.33";
 
 const dockPositionOptions = computed<CustomSelectOption[]>(() => [
   { value: "bottom", label: t("settings.dockPos.bottom"), icon: "⬇️" },
   { value: "left", label: t("settings.dockPos.left"), icon: "⬅️" },
   { value: "right", label: t("settings.dockPos.right"), icon: "➡️" },
   { value: "top", label: t("settings.dockPos.top"), icon: "⬆️" }
+]);
+
+const homeSkinOptions = computed<CustomSelectOption[]>(() => [
+  { value: "glass", label: t("settings.homeSkin.glass"), icon: "✨" },
+  { value: "classic", label: t("settings.homeSkin.classic"), icon: "🗂️" }
 ]);
 
 const startupStyleOptions = computed<CustomSelectOption[]>(() => [
@@ -927,9 +1051,20 @@ watch(() => settingsController.state.sectionRequest, () => {
   const section = settingsController.state.requestedSection;
   if (section && tabs.value.some(tab => tab.id === section)) currentTab.value = section;
 }, { immediate: true });
+watch(currentTab, (tab) => {
+  settingsController.setActiveSection(tab);
+  if (tab === "market") {
+    marketTabVisited.value = true;
+    pluginMarketController.refresh();
+  }
+}, { immediate: true });
 const currentTabTitle = computed(() => {
   const item = tabs.value.find((x) => x.id === currentTab.value);
   return item ? `${item.index} ${item.name}` : t("common.settings");
+});
+const currentTabDesc = computed(() => {
+  const item = tabs.value.find((x) => x.id === currentTab.value);
+  return item?.desc || t("settings.subtitle");
 });
 
 const isStandalonePage = computed(() => {
@@ -1072,6 +1207,7 @@ function onHeroDblClick(e: MouseEvent) {
 
 // 表单响应式数据
 const defaultForm: SettingsConfig = {
+  homeSkin: DEFAULT_HOME_SKIN,
   experimentalHome: true,
   displaySize: "auto",
   city: "",
@@ -1085,7 +1221,7 @@ const defaultForm: SettingsConfig = {
   newsTransparency: 6,
   playerTransparency: 6,
   showBili: true,
-  showTodo: true,
+  showTodo: false,
   showLeftNavigation: true,
   showNavBall: false,
   showBookmarkPanel: true,
@@ -1098,6 +1234,7 @@ const defaultForm: SettingsConfig = {
   showHomeMusicVisualizer: true,
   dockPosition: "bottom",
   bottomOrder: [...DEFAULT_HOME_BOTTOM_ORDER],
+  windowFocusColor: DEFAULT_WINDOW_FOCUS_COLOR,
 };
 const form = reactive<SettingsConfig>({ ...defaultForm });
 const homeModuleOptions = [
@@ -1307,6 +1444,31 @@ const activeThemeId = ref<string>(normalizeSystemTheme(
   (typeof document !== "undefined" && document.documentElement.dataset.theme) ||
   (typeof localStorage !== "undefined" && localStorage.getItem("theme"))
 ));
+
+const activeFocusColor = computed(() => normalizeFocusColor(form.windowFocusColor));
+
+function onSelectFocusColor(hex: string) {
+  const normalized = normalizeFocusColor(hex);
+  form.windowFocusColor = normalized;
+  applyFocusColor(normalized, { persistLocal: true });
+  void saveImmediate("windowFocusColor");
+}
+
+function onFocusColorInput(event: Event) {
+  const value = (event.target as HTMLInputElement | null)?.value;
+  const normalized = normalizeFocusColor(value);
+  form.windowFocusColor = normalized;
+  applyFocusColor(normalized, { persistLocal: true });
+}
+
+function onFocusColorChange(event: Event) {
+  const value = (event.target as HTMLInputElement | null)?.value;
+  onSelectFocusColor(value || DEFAULT_WINDOW_FOCUS_COLOR);
+}
+
+function resetFocusColor() {
+  onSelectFocusColor(DEFAULT_WINDOW_FOCUS_COLOR);
+}
 
 function handleSelectTheme(themeId: string) {
   themeId = normalizeSystemTheme(themeId);
@@ -1812,6 +1974,13 @@ async function saveIgnoredFolders() {
 }
 
 // Immediate controls submit only their own field, never other unfinished drafts.
+function onHomeSkinSelect(value: string | number) {
+  const skin = normalizeHomeSkin(value);
+  form.homeSkin = skin;
+  form.experimentalHome = skin !== "classic";
+  void handleSave(false, true, ["homeSkin", "experimentalHome"]);
+}
+
 function onDockPositionChange() {
   const pos = form.dockPosition || "bottom";
   if (isValidDockPosition(pos)) {
@@ -1941,7 +2110,12 @@ async function loadAll() {
       }
     }
     if (cfg.enableQuickSearch === undefined && cfg.singleNewTab === true) form.enableQuickSearch = true;
+    const resolvedSkin = normalizeHomeSkin(cfg.homeSkin, cfg.experimentalHome);
+    form.homeSkin = resolvedSkin;
+    form.experimentalHome = resolvedSkin !== "classic";
     form.bottomOrder = normalizeHomeBottomOrder(form.bottomOrder);
+    form.windowFocusColor = normalizeFocusColor(form.windowFocusColor);
+    applyFocusColor(form.windowFocusColor, { persistLocal: true });
     // 同步到 localStorage 确保首绘脚本即时生效
     if (cfg.showStartupAnimation !== undefined) {
       const val = cfg.showStartupAnimation ? "1" : "0";

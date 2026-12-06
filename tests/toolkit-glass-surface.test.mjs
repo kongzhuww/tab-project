@@ -27,6 +27,15 @@ test("getGlassSurfaceProps generates expected classes and CSS variables", () => 
     "--lw-glass-saturate": "150%",
     "--lw-glass-radius": "20px",
   });
+
+  const menuProps = getGlassSurfaceProps({ role: "menu", active: true });
+  assert.deepEqual(menuProps.class, ["lw-glass-surface", "lw-glass-menu", "is-glass-active"]);
+
+  const drawerProps = getGlassSurfaceProps({ role: "drawer", active: true });
+  assert.deepEqual(drawerProps.class, ["lw-glass-surface", "lw-glass-drawer", "is-glass-active"]);
+
+  const modalProps = getGlassSurfaceProps({ role: "modal", active: true });
+  assert.deepEqual(modalProps.class, ["lw-glass-surface", "lw-glass-modal", "is-glass-active"]);
 });
 
 test("applyGlassSurface mounts classes/variables and restores on cleanup", () => {

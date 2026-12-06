@@ -12,7 +12,7 @@ npm run check
 git diff --check
 ```
 
-- `npm test`：Node 内置 test runner（Node 22.13+），包含发行策略与国际化回归；无需安装新测试依赖。国际化测试使用 Node 内置 `stripTypeScriptTypes`（可能输出实验性 API 警告）。CI 与 Release 工作流均在 npm ci 前执行，依赖镜像不可达不应阻止这组零依赖测试。
+- `npm test`：Node 内置 test runner（Node 22.13+），目前包含 `tests/*.test.mjs` 下 **500+ 项**离线自动化测试，无需安装额外测试依赖。覆盖发行策略、国际化、UI 统一契约（`tests/ui-unification.test.mjs`、`tests/unified-ai-workspace.test.mjs`）、SVG 图标库（`tests/icon-asset-library.test.mjs`）、Manifest 权限与主机边界（`tests/manifest-permissions.test.mjs`）、存储/WebDAV 同步、核心状态机（FSM）、AI 工作区/定时调度/数字员工、书签与桌面整理专员等。部分测试使用 Node 内置 `stripTypeScriptTypes`（可能输出实验性 API 警告）。CI 与 Release 工作流均在执行前验证，依赖镜像不可达不应阻止这组零依赖测试。
 - `npm run check`：先校验所有 `_locales` 中解析后的扩展名称（最多 75 字符）和简介（最多 132 字符），再执行 TypeScript 检查及 Vite/后台构建，不冒充功能测试。隔离发行构建也包含该校验脚本。
 - `npm run release:build`：按需验证隔离发行构建，生成本地副本，不上传或发布。
 
@@ -34,7 +34,7 @@ git diff --check
 
 - 未使用真实 GitHub 发布凭据或真实仓库创建/竞争/删除发行；未验证服务端不可变发行或 Tag 保护。
 - ZIP 提取返回值由 fixture 提供，非真实 ZIP 解包集成测试；发布 shell 与 GitHub API 服务行为仍需独立受控集成验证。
-- 当前不是全应用测试套件：模块注册、权限必要性、Manifest 所有入口、构建产物完整性、UI、第三方接口及浏览器交互尚未由本组测试覆盖。
-- 后续按优先级补模块/入口契约、权限审计后的白名单、纯逻辑单元测试和独立配置的 E2E；不要先固化未经审计的宽权限或旧文档为“正确基线”。
+- 当前测试套件以离线单测、静态契约与隔离状态机回归为主：第三方真实接口交互、跨平台真实文件系统授权及完整浏览器的视觉/交互验收仍须人工在浏览器中完成。
+- 后续按优先级补齐独立隔离配置的无头 E2E 回归；不要先固化未经审计的宽权限或旧文档为“正确基线”。
 
 新增测试应记录目的、fixture 来源与边界，失败先定位，不为绿灯删除有效检查或硬编码用户私有数据。真实接口、浏览器、部署与商店审核仍分项报告。

@@ -1,18 +1,24 @@
 <script setup lang="ts">
-import { ref, watch, nextTick } from "vue";
+import { ref, watch, nextTick, onBeforeUnmount } from "vue";
+import AppIcon from "../components/AppIcon.vue";
+import { attachNestedWheelScroll, getGlassSurfaceProps } from "../toolkit";
 import {
   aihotViewerState,
   aihotViewerController
 } from "./store";
 
+const modalGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 16 });
+const bodyRef = ref<HTMLElement | null>(null);
 const articleRef = ref<HTMLDivElement | null>(null);
 const dialogRef = ref<HTMLDialogElement | null>(null);
+let detachWheel: (() => void) | null = null;
 
 watch(
   () => aihotViewerState.open,
-  () => {
+  (isOpen) => {
+    detachWheel?.();
+    detachWheel = null;
     void nextTick(() => {
-      const isOpen = aihotViewerState.open;
       const dialog = dialogRef.value;
       if (!dialog) return;
       if (isOpen) {
@@ -22,6 +28,9 @@ watch(
           } catch {
             dialog.setAttribute("open", "");
           }
+        }
+        if (bodyRef.value) {
+          detachWheel = attachNestedWheelScroll(bodyRef.value);
         }
         const win = window as any;
         if (win.LogicWeaverWindowTabs?.activate) {
@@ -40,6 +49,11 @@ watch(
   },
   { immediate: true }
 );
+
+onBeforeUnmount(() => {
+  detachWheel?.();
+  detachWheel = null;
+});
 
 watch(
   () => [aihotViewerState.content, aihotViewerState.open],
@@ -99,6 +113,8 @@ async function handleCopy() {
     id="aihot-viewer"
     ref="dialogRef"
     class="aihot-viewer"
+    :class="modalGlass.class"
+    :style="modalGlass.style"
     @click="handleOverlayClick"
     @close="handleClose"
     @cancel="handleClose"
@@ -118,13 +134,7 @@ async function handleCopy() {
           title="复制文章内容"
           @click="handleCopy"
         >
-          <svg v-if="aihotViewerState.copied" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m5 12 4 4L19 6" />
-          </svg>
-          <svg v-else viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="8" y="8" width="12" height="12" rx="2" />
-            <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
-          </svg>
+          <AppIcon :name="aihotViewerState.copied ? 'check' : 'copy'" :size="15" />
           <span aria-live="polite">{{ aihotViewerState.copied ? "已复制" : "复制" }}</span>
         </button>
         <a
@@ -136,9 +146,7 @@ async function handleCopy() {
           title="在浏览器新标签页打开原文"
         >
           <span>原文</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M14 4h6v6m0-6L10 14M20 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4" />
-          </svg>
+          <AppIcon name="external-link" :size="15" />
         </a>
       </div>
       <button
@@ -146,13 +154,14 @@ async function handleCopy() {
         class="aihot-viewer-close"
         type="button"
         title="关闭 (Esc / Q)"
+        aria-label="关闭"
         @click="handleClose"
       >
-        ✕
+        <AppIcon name="close" :size="15" />
       </button>
     </header>
 
-    <div id="aihot-viewer-body" class="aihot-viewer-body">
+    <div id="aihot-viewer-body" ref="bodyRef" class="aihot-viewer-body">
       <h1 class="aihot-detail-title">{{ aihotViewerState.title }}</h1>
       <div class="aihot-detail-meta">
         <span class="aihot-detail-meta-item">📰 {{ aihotViewerState.sourceName }}</span>

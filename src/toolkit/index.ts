@@ -5,6 +5,7 @@ export {
   getGlassSurfaceProps,
   applyGlassSurface,
   useHoverGlass,
+  type GlassSurfaceRole,
   type GlassSurfaceOptions,
   type GlassSurfaceBindings,
   type HoverGlassController,

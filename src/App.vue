@@ -5,7 +5,7 @@
     <!-- 1. 顶部状态与工作区工具条 -->
 
     <!-- 2. 首屏启动器、时钟、搜索与常用分组架 -->
-    <AppLauncher v-if="homePrefsState.experimentalHome" />
+    <AppLauncher v-if="homePrefsState.homeSkin !== 'classic'" />
     <AppLauncherLegacy v-else />
 
     <!-- 3. 工作区与内容卡片区 -->

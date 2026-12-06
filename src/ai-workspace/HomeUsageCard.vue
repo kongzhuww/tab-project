@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import AppIcon from '../components/AppIcon.vue';
+import { getGlassSurfaceProps } from '../toolkit';
 import type { LocalConversation } from '../services/byok.service';
 import type { NativeConversation } from './use-native-agent';
 import { aggregateWorkspaceUsage, formatCompactK, type HeatmapCell, type UsageRange } from './usage-analytics';
@@ -9,6 +11,7 @@ const props = defineProps<{
   localConversations: LocalConversation[];
 }>();
 
+const usageCardGlass = getGlassSurfaceProps({ role: 'menu', active: true, radius: 13 });
 const expanded = ref(false);
 const rootEl = ref<HTMLElement | null>(null);
 const activeTab = ref<'overview' | 'models'>('overview');
@@ -69,16 +72,12 @@ onBeforeUnmount(() => {
       title="查看工作区用量概览与活跃热力图"
       @click="expanded = !expanded"
     >
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" aria-hidden="true">
-        <rect x="2.2" y="8.5" width="2.4" height="5" rx="0.7" />
-        <rect x="6.8" y="5" width="2.4" height="8.5" rx="0.7" />
-        <rect x="11.4" y="2.5" width="2.4" height="11" rx="0.7" />
-      </svg>
+      <AppIcon name="bar-chart" :size="14" />
       <span>{{ stats.sessions }} 会话 · {{ formatCompactK(stats.totalTokens) }} tok</span>
       <span class="pill-chev">⌄</span>
     </button>
 
-    <section v-if="expanded" class="home-usage-card" aria-label="工作区用量概览">
+    <section v-if="expanded" class="home-usage-card" :class="usageCardGlass.class" :style="usageCardGlass.style" aria-label="工作区用量概览">
       <header class="usage-head">
         <div class="usage-tabs" role="tablist">
           <button
@@ -253,10 +252,6 @@ onBeforeUnmount(() => {
   left: 0;
   width: min(490px, calc(100vw - 48px));
   padding: 12px;
-  border-radius: 13px;
-  border: 1px solid var(--border, #dce2ec);
-  background: var(--panel, #ffffff);
-  box-shadow: 0 14px 36px rgba(15, 23, 42, .14);
   display: flex;
   flex-direction: column;
   gap: 10px;

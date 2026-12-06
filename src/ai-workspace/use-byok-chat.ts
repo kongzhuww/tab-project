@@ -104,6 +104,7 @@ export function useByokChat() {
       chat = current.value || reactive<LocalConversation>({ id: crypto.randomUUID(), provider: 'deepseek', model: model.value, reasoningEffort: effort.value, title: sessionTitle(prompt), updatedAt: Date.now(), messages: [] });
       const history: ChatMessage[] = [...chat.messages.filter(m => !m.incomplete), { role: 'user', content }];
       const startedAt = Date.now();
+      // Persist incomplete message placeholders before streaming so reloads keep the user prompt.
       user = { role: 'user', content, incomplete: true, createdAt: startedAt }; assistant = { role: 'assistant', content: '', incomplete: true, createdAt: startedAt };
       chat.messages.push(user, assistant); user = chat.messages[chat.messages.length - 2]; assistant = chat.messages[chat.messages.length - 1]; chat.updatedAt = Date.now();
       await saveConversation(chat);
@@ -131,6 +132,7 @@ export function useByokChat() {
       user.incomplete = false; assistant.incomplete = false; assistant.durationMs = Date.now() - startedAt; assistant.createdAt = Date.now();
       outcome = 'success';
     } catch (e) {
+      // Distinguish confirmed non-retriable HTTP failures from ambiguous mid-stream disconnects.
       if (sent && !controller?.signal.aborted) outcome = e instanceof Error && /（(?:401|402|429)）|HTTP \d{3}/.test(e.message) ? 'error' : 'unknown';
       if (chat && user && assistant && !sent) chat.messages = chat.messages.filter(m => m !== user && m !== assistant);
       if (!closed) error.value = controller?.signal.aborted ? '已停止生成；请求可能已计费。未完成的内容不会加入后续上下文。' : `${e instanceof Error ? e.message : '请求失败'}${sent ? ' 请求可能已计费，未完成内容不会加入后续上下文。' : ''}`;

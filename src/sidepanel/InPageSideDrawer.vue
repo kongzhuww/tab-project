@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from "vue";
+import { getGlassSurfaceProps } from "../toolkit";
 import { sideDrawerState, sideDrawerController } from "./drawer-store";
 import SidePanelApp from "./SidePanelApp.vue";
+
+const drawerGlass = getGlassSurfaceProps({ role: "drawer", active: true });
 
 function handleKeyDown(e: KeyboardEvent) {
   if (e.key === "Escape" && sideDrawerState.isOpen) {
@@ -23,7 +26,8 @@ onUnmounted(() => {
   <aside
     id="in-page-side-drawer"
     class="in-page-side-drawer"
-    :class="{ 'is-open': sideDrawerState.isOpen }"
+    :class="[drawerGlass.class, { 'is-open': sideDrawerState.isOpen }]"
+    :style="drawerGlass.style"
     :inert="!sideDrawerState.isOpen"
     :aria-hidden="!sideDrawerState.isOpen"
     aria-label="网页工具与收集箱侧栏抽屉"
@@ -42,9 +46,6 @@ onUnmounted(() => {
   width: 380px;
   max-width: 85vw;
   z-index: 10000;
-  background: var(--panel);
-  box-shadow: -10px 0 36px rgba(0, 0, 0, 0.12);
-  border-left: 1px solid var(--border);
   transform: translateX(100%);
   transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
   display: flex;

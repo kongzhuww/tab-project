@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { AppWindowFrame } from "../sdk/ui";
+import CustomSelect from "../core/CustomSelect.vue";
 import LauncherFavicon from "../launcher/LauncherFavicon.vue";
 import { cleanBookmarkIcon } from "./icon-storage";
 import { cleanBookmarkTitle, cleanBookmarkUrl } from "./board-actions";
@@ -495,11 +496,12 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown, true));
         <!-- 所属分类 -->
         <div class="di-section">
           <label class="di-label" for="di-cat-select">所属分类</label>
-          <select id="di-cat-select" v-model="targetCategoryId" class="di-select" :disabled="saving">
-            <option v-for="opt in categories" :key="opt.id" :value="opt.id">
-              {{ opt.label }}
-            </option>
-          </select>
+          <CustomSelect
+            id="di-cat-select"
+            v-model="targetCategoryId"
+            :options="categories.map(opt => ({ value: opt.id, label: opt.label }))"
+            :disabled="saving"
+          />
         </div>
 
         <p v-if="formError" class="di-error" role="alert">{{ formError }}</p>
@@ -519,11 +521,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown, true));
 </template>
 
 <style scoped>
-:global(.lw-dawn-item-dialog.lw-window-frame),
-:global(.lw-dawn-item-dialog.lw-window-frame.is-active),
-:global(.lw-dawn-item-dialog.lw-window-frame.workspace-focused) {
-  border-color: var(--border) !important;
-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.16), 0 0 0 1px var(--border) !important;
+:global(.lw-dawn-item-dialog.lw-window-frame) {
+  border-color: var(--border);
 }
 
 .di-head-title {

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, onUnmounted } from "vue";
+import AppIcon from "../components/AppIcon.vue";
+import { attachNestedWheelScroll, getGlassSurfaceProps } from "../toolkit";
 import { groupSelectOptions, parseSelectMemory, restoredScrollTop } from "./select-memory";
 
 export interface CustomSelectOption {
@@ -46,6 +48,21 @@ function loadMemory() {
   activeGroup.value = memory.group;
 }
 loadMemory();
+
+// Fallback keeps isolated unit-test environments working if the toolkit barrel is mocked/partial.
+const dropdownGlass = typeof getGlassSurfaceProps === "function"
+  ? getGlassSurfaceProps({ role: "menu", active: true, radius: 8 })
+  : { class: ["lw-glass-surface", "lw-glass-menu", "is-glass-active"], style: { "--lw-glass-radius": "8px" } };
+let detachWheel: (() => void) | null = null;
+watch(isOpen, async (open) => {
+  detachWheel?.();
+  detachWheel = null;
+  if (!open) return;
+  await nextTick();
+  if (listRef.value && typeof attachNestedWheelScroll === "function") {
+    detachWheel = attachNestedWheelScroll(listRef.value);
+  }
+});
 
 function rememberPosition(key = props.memoryKey) {
   const list = listRef.value;
@@ -122,7 +139,11 @@ watch(normalizedOptions, () => {
   if (isOpen.value) void restorePosition();
 }, { flush: "post" });
 
-onBeforeUnmount(() => rememberPosition());
+onBeforeUnmount(() => {
+  detachWheel?.();
+  detachWheel = null;
+  rememberPosition();
+});
 
 const currentSelected = computed(() => {
   return normalizedOptions.value.find(opt => String(opt.value) === String(props.modelValue));
@@ -193,10 +214,10 @@ onUnmounted(() => {
       <span class="lw-select-label" :class="{ 'is-placeholder': !currentSelected }">
         {{ displayText }}
       </span>
-      <span class="lw-select-chevron" aria-hidden="true">▾</span>
+      <AppIcon name="chevron-down" :size="13" class="lw-select-chevron" />
     </button>
 
-    <div v-if="isOpen" class="lw-select-dropdown" :class="{ 'is-grouped': grouped }">
+    <div v-if="isOpen" class="lw-select-dropdown" :class="[dropdownGlass.class, { 'is-grouped': grouped }]" :style="dropdownGlass.style">
       <div v-if="groups.length" class="lw-select-groups" role="group" aria-label="按厂商浏览">
         <button type="button" :aria-pressed="!activeGroup" @click="selectGroup('')">全部 · {{ normalizedOptions.length }}</button>
         <button v-for="group in groups" :key="group.name" type="button"
@@ -228,7 +249,7 @@ onUnmounted(() => {
           <span v-if="opt.icon" class="lw-item-icon">{{ opt.icon }}</span>
           <span class="lw-item-text">{{ opt.label }}</span>
         </span>
-        <span v-if="String(opt.value) === String(modelValue)" class="lw-item-check">✓</span>
+        <AppIcon v-if="String(opt.value) === String(modelValue)" name="check" :size="13" class="lw-item-check" />
       </button>
       </div>
     </div>
@@ -282,12 +303,12 @@ onUnmounted(() => {
 }
 
 .lw-select-trigger:hover:not(:disabled) {
-  border-color: #0284c7;
+  border-color: var(--window-focus-color, #0ea5e9);
 }
 
 .lw-custom-select.is-open .lw-select-trigger {
-  border-color: #0284c7;
-  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
+  border-color: var(--window-focus-color, #0ea5e9);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 18%, transparent);
 }
 
 .lw-custom-select.is-disabled .lw-select-trigger {
@@ -315,7 +336,6 @@ onUnmounted(() => {
 
 .lw-select-chevron {
   flex-shrink: 0;
-  font-size: 10px;
   color: var(--muted, #64748b);
   transition: transform 0.18s ease;
 }
@@ -324,7 +344,7 @@ onUnmounted(() => {
   transform: rotate(180deg);
 }
 
-/* 弹出菜单本体：完全脱离操作系统原生灰框，融入主题 */
+/* 弹出菜单本体：融入统一毛玻璃与三主题配色 */
 .lw-select-dropdown {
   position: absolute;
   top: calc(100% + 4px);
@@ -332,10 +352,6 @@ onUnmounted(() => {
   right: 0;
   z-index: 1000;
   overflow: hidden;
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.14));
-  border-radius: 8px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16), 0 0 0 1px var(--border, rgba(0, 0, 0, 0.04));
   padding: 4px;
   display: flex;
   flex-direction: column;
@@ -383,8 +399,8 @@ onUnmounted(() => {
 }
 
 .lw-select-groups button[aria-pressed="true"] {
-  border-color: var(--accent, #0284c7);
-  color: var(--accent, #0284c7);
+  border-color: var(--window-focus-color, #0ea5e9);
+  color: var(--window-focus-color, #0ea5e9);
   font-weight: 600;
 }
 
@@ -421,8 +437,8 @@ onUnmounted(() => {
 }
 
 .lw-select-item.is-active {
-  background: rgba(2, 132, 199, 0.08);
-  color: #0284c7;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
   font-weight: 600;
 }
 
@@ -453,6 +469,6 @@ onUnmounted(() => {
   flex-shrink: 0;
   font-size: 11px;
   font-weight: bold;
-  color: #0284c7;
+  color: var(--window-focus-color, #0ea5e9);
 }
 </style>

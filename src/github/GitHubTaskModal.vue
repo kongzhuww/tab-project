@@ -4,14 +4,15 @@
       <aside
         ref="windowRef"
         class="gh-task-window"
-        :style="pos ? { position: 'fixed', left: `${pos.x}px`, top: `${pos.y}px`, margin: '0' } : {}"
+        :class="modalGlass.class"
+        :style="[modalGlass.style, pos ? { position: 'fixed', left: `${pos.x}px`, top: `${pos.y}px`, margin: '0' } : {}]"
         role="dialog"
         aria-modal="false"
         aria-label="仓库关联任务与创建栏"
       >
         <header class="gh-task-header" @mousedown="onHeaderMouseDown">
           <div class="gh-task-header-title">
-            <span class="gh-task-badge">🐙 仓库任务</span>
+            <span class="gh-task-badge"><AppIcon name="github" :size="14" /> 仓库任务</span>
             <small>关联当前 GitHub 仓库</small>
           </div>
           <div class="gh-task-header-actions">
@@ -20,9 +21,10 @@
               class="gh-task-close-btn"
               :disabled="githubTaskCreation.saving"
               title="关闭 (Esc)"
+              aria-label="关闭"
               @click="controller.close"
             >
-              ✕
+              <AppIcon name="close" :size="14" />
             </button>
           </div>
         </header>
@@ -148,6 +150,8 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import AppIcon from '../components/AppIcon.vue';
+import { getGlassSurfaceProps } from '../toolkit';
 import { githubTaskModalState as state, githubTaskModalController as controller } from './github-task-modal-store';
 import { todoistService, type TodoistRawProject, type TodoistRawSection } from '../services/todoist.service';
 import { notifications } from '../sdk/notifications';
@@ -161,6 +165,7 @@ import TodoistDatePickerPopover from '../todoist/TodoistDatePickerPopover.vue';
 import CustomSelect, { type CustomSelectOption } from '../core/CustomSelect.vue';
 import { t } from '../i18n';
 
+const modalGlass = getGlassSurfaceProps({ role: 'modal', active: true, radius: 12 });
 const repository = computed(() => state.repository);
 
 const windowRef = ref<HTMLElement | null>(null);
@@ -532,10 +537,6 @@ onUnmounted(() => {
   pointer-events: auto;
   width: min(380px, 92vw);
   max-height: min(680px, 88vh);
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  border-radius: 12px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--border, rgba(0, 0, 0, 0.05));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -549,7 +550,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  background: var(--panel, #f8fafc);
+  background: transparent;
   border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
   cursor: grab;
   user-select: none;
@@ -567,6 +568,9 @@ onUnmounted(() => {
 }
 
 .gh-task-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   font-weight: 600;
   color: var(--heading, #0f172a);
@@ -603,7 +607,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: var(--panel, #ffffff);
+  background: transparent;
 }
 
 .task-create-heading {

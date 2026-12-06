@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, nextTick, onMounted, onUnmounted } from "vue";
+import AppIcon from "../components/AppIcon.vue";
+import { attachNestedWheelScroll, getGlassSurfaceProps } from "../toolkit";
 import {
   githubRepoDetailState as state,
   githubRepoDetailController as controller,
@@ -11,9 +13,12 @@ import { initFastSearch } from "../search/wasm-fast-search";
 import { githubTaskCreation } from "../todoist/github-task-target";
 import { openTodoistTask } from "../todoist/task-navigation";
 
+const drawerGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 12 });
 const copyStatus = ref<string>("");
 const isTocOpen = ref<boolean>(false);
 const readmeContainerRef = ref<HTMLElement | null>(null);
+const modalBodyRef = ref<HTMLElement | null>(null);
+let detachWheel: (() => void) | null = null;
 const windowRef = ref<HTMLElement | null>(null);
 const pos = ref<{ x: number; y: number } | null>(null);
 
@@ -224,7 +229,22 @@ onMounted(() => {
   window.addEventListener("pageshow", pageShow);
   visibility();
 });
+watch(
+  () => [state.isOpen, state.isLoading],
+  async ([open]) => {
+    detachWheel?.();
+    detachWheel = null;
+    if (!open) return;
+    await nextTick();
+    if (modalBodyRef.value) {
+      detachWheel = attachNestedWheelScroll(modalBodyRef.value);
+    }
+  },
+  { immediate: true }
+);
 onUnmounted(() => {
+  detachWheel?.();
+  detachWheel = null;
   clearUiWork(); controller.setPageActive(false);
   window.removeEventListener("keydown", handleKeydown);
   document.removeEventListener("visibilitychange", visibility);
@@ -242,7 +262,8 @@ onUnmounted(() => {
     <div
       ref="windowRef"
       class="gh-modal-window"
-      :style="pos ? { position: 'fixed', left: `${pos.x}px`, top: `${pos.y}px`, margin: '0' } : {}"
+      :class="drawerGlass.class"
+      :style="[drawerGlass.style, pos ? { position: 'fixed', left: `${pos.x}px`, top: `${pos.y}px`, margin: '0' } : {}]"
       role="dialog"
       aria-modal="false"
       :aria-label="state.fullName"
@@ -250,7 +271,7 @@ onUnmounted(() => {
       <!-- 1. 视窗顶部 Header 标题栏（支持拖拽） -->
       <header class="gh-modal-header" @mousedown="onHeaderMouseDown">
         <div class="gh-modal-title-wrap">
-          <span class="gh-modal-octo-icon">🐙</span>
+          <span class="gh-modal-octo-icon"><AppIcon name="github" :size="18" /></span>
           <a
             :href="state.htmlUrl"
             target="_blank"
@@ -274,9 +295,10 @@ onUnmounted(() => {
             class="gh-btn gh-btn-close"
             :disabled="githubTaskCreation.saving"
             title="关闭视窗 (Esc)"
+            aria-label="关闭视窗"
             @click="handleClose"
           >
-            ✕
+            <AppIcon name="close" :size="14" />
           </button>
         </div>
       </header>
@@ -327,7 +349,7 @@ onUnmounted(() => {
       </div>
 
       <!-- 3. 主体内容区域：目录导航与 README 渲染 -->
-      <main class="gh-modal-body">
+      <main ref="modalBodyRef" class="gh-modal-body">
         <p v-if="state.notice" class="gh-status-tip">{{ state.notice }}</p>
         <!-- 悬浮/顶部目录导航 (TOC) -->
         <aside v-if="state.headings.length > 0" class="gh-modal-toc" :class="{ 'is-open': isTocOpen }">
@@ -358,7 +380,7 @@ onUnmounted(() => {
 
         <!-- 错误提示 -->
         <div v-else-if="state.error" class="gh-readme-error">
-          <span class="gh-error-icon">⚠️</span>
+          <span class="gh-error-icon"><AppIcon name="alert-triangle" :size="24" /></span>
           <p>{{ state.error }}</p>
           <a :href="state.htmlUrl" target="_blank" rel="noreferrer" class="gh-btn gh-btn-action">
             直接前往 GitHub 网页查看 ↗
@@ -421,10 +443,6 @@ onUnmounted(() => {
   pointer-events: auto;
   width: min(780px, 94vw);
   height: min(780px, 90vh);
-  background: var(--panel);
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
-  border-radius: 12px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.38), 0 0 0 1px var(--border, rgba(255, 255, 255, 0.08));
   display: flex;
   flex-direction: column;
   color: var(--text);
@@ -446,7 +464,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  background: var(--panel);
+  background: transparent;
   border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
   gap: 8px;
   flex-shrink: 0;

@@ -2,10 +2,11 @@
   <div
     id="bookmark-note-menu"
     class="bookmark-note-menu"
+    :class="menuGlass.class"
     role="menu"
     aria-label="书签操作"
     :hidden="!state.isOpen"
-    :style="{ left: state.left + 'px', top: state.top + 'px' }"
+    :style="[menuGlass.style, { left: state.left + 'px', top: state.top + 'px' }]"
   >
     <header :class="['bookmark-context-head', { folder: state.isFolder }]">
       <img
@@ -163,8 +164,10 @@
 import { onMounted, onUnmounted } from "vue";
 import { onImeEnter } from "../core/ime-keyboard";
 import { bookmarkMenuController, type BookmarkMenuMode } from "./menu-store";
+import { getGlassSurfaceProps } from "../toolkit";
 import { webSiteTaskController } from "../launcher/web-task-store";
 
+const menuGlass = getGlassSurfaceProps({ role: "menu", active: true, radius: 11 });
 const state = bookmarkMenuController.state;
 
 const onPointerDown = (event: PointerEvent) => {

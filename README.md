@@ -26,7 +26,7 @@
 
 > **核心定位**：`tab-project` 是一个基于 **Vue 3、TypeScript、Rust WebAssembly 与 Chromium Manifest V3** 的桌面浏览器新标签页工作台（面向 Chrome / Edge）。它把书签看板、极速搜索、Todoist、GitHub、B 站电台与小窗、音乐播放以及 AI 工作区聚合在同一个自适应主题界面中。
 
-> **仓库版本**：**1.0.33**（预发布 `v1.0.33-rc.1`）。本版合入实验性主页布局（`src/toolkit` 统一毛玻璃卡片与 `src/icons` SVG 图标库、内联天气折线/预报、四栏时钟设置、底部书签/AI HOT/Todoist 拖拽排序及 `实验性主页` 原版切换开关），并在发布流水线支持 SemVer 预发布 Tag 自动跳过商店提交。商店版本由平台审核自动更新，可能与 GitHub 主分支源码存在发布时间差。详见 [更新日志](CHANGELOG.md)。
+> **仓库版本**：**1.0.33**（预发布 `v1.0.33-rc.2`）。本版在 `v1.0.33-rc.1` 实验性主页基础上进一步统一全站 `--window-focus-color` 焦点色、`src/toolkit` 毛玻璃浮层、`CustomSelect` 下拉控件与 `src/icons` 图标体系，修复 AI 工作区设置顶栏冲突并精简首页模式卡片（并在发布流水线支持 SemVer 预发布 Tag 自动跳过商店提交）。商店版本由平台审核自动更新，可能与 GitHub 主分支源码存在发布时间差。详见 [更新日志](CHANGELOG.md)。
 
 ## 反馈与更新
 

@@ -764,7 +764,7 @@ onUnmounted(() => {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg, #f1f5f9);
+  background: var(--background, #f1f5f9);
   overflow: hidden;
 }
 

@@ -1,4 +1,8 @@
+export type GlassSurfaceRole = "surface" | "menu" | "drawer" | "modal";
+
 export interface GlassSurfaceOptions {
+  /** 表面角色预设：通用卡片 / 浮层菜单 / 侧边抽屉 / 模态窗 */
+  role?: GlassSurfaceRole;
   /** 是否处于激活态（直接显示毛玻璃） */
   active?: boolean;
   /** 是否在鼠标悬停时自动激活毛玻璃 */
@@ -35,6 +39,9 @@ function formatCssLength(value: number | string | undefined): string | undefined
  */
 export function getGlassSurfaceProps(options: GlassSurfaceOptions = {}): GlassSurfaceBindings {
   const classes = ["lw-glass-surface"];
+  if (options.role && options.role !== "surface") {
+    classes.push(`lw-glass-${options.role}`);
+  }
   if (options.hover) classes.push("lw-glass-hover");
   if (options.active) classes.push("is-glass-active");
   if (options.dense) classes.push("lw-glass-dense");

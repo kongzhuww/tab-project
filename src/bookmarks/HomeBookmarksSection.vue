@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from "vue";
+import AppIcon from "../components/AppIcon.vue";
 import BookmarkBoard from "./BookmarkBoard.vue";
 import LauncherAiHotCard from "../launcher/LauncherAiHotCard.vue";
 import LauncherBookGuideDialog from "../launcher/LauncherBookGuideDialog.vue";
@@ -76,12 +77,7 @@ function closeLauncher() {
           :aria-expanded="isLauncherOpen"
           @click="toggleLauncher"
         >
-          <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
-            <rect x="2" y="2" width="5" height="5" rx="1.2" />
-            <rect x="9" y="2" width="5" height="5" rx="1.2" />
-            <rect x="2" y="9" width="5" height="5" rx="1.2" />
-            <rect x="9" y="9" width="5" height="5" rx="1.2" />
-          </svg>
+          <AppIcon name="grid" :size="13" />
         </button>
 
         <!-- 固定吸附在最右侧的使用指南按钮 -->
