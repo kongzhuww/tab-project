@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import vm from 'node:vm';
 import { shallowReactive, reactive, computed } from 'vue';
+import { readModuleBundle } from './helpers/scan-source.mjs';
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const code = async path => stripTypeScriptTypes(await read(path))
   .replace(/^import\s[\s\S]*?;\s*$/gm, '').replace(/^export /gm, '');
@@ -274,9 +275,14 @@ test('savePageCache retains intermediate pages beyond 12 pages without creating 
 });
 
 test('shelf skeleton uses the same non-shrinking width class as real cards', async () => {
-  const sfc = await read('src/github/GitHubStarsBoard.vue');
-  assert.match(sfc, /class="repo gh-card shelf-card skel-card"/);
-  assert.match(sfc, /\.shelf-card\s*\{[^}]*flex:\s*0 0 270px/s);
-  assert.doesNotMatch(sfc, /gitHubService\.(loadingAllStars|repos|lists|getRepoFolders)/);
-  assert.match(sfc, /const isLoading = computed\(\(\) => starBoardData.loading\)/);
+  const [boardSrc, cardSrc, boardCss] = await Promise.all([
+    read('src/github/GitHubStarsBoard.vue'),
+    read('src/github/GitHubStarsRepoCard.vue'),
+    read('src/github/github-stars-board.css'),
+  ]);
+  const bundle = `${boardSrc}\n${cardSrc}\n${boardCss}`;
+  assert.match(bundle, /class="repo gh-card shelf-card skel-card"/);
+  assert.match(bundle, /\.shelf-card\s*\{[^}]*flex:\s*0 0 270px/s);
+  assert.doesNotMatch(bundle, /gitHubService\.(loadingAllStars|repos|lists|getRepoFolders)/);
+  assert.match(boardSrc, /const isLoading = computed\(\(\) => starBoardData\.loading\)/);
 });

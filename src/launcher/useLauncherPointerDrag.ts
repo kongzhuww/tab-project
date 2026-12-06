@@ -1,7 +1,7 @@
 import { onBeforeUnmount, ref, shallowRef } from "vue";
 import { TILE_DRAG_THRESHOLD, TILE_SWAP_COOLDOWN, inFolderDropCore, inTileSwapCore } from './tile-drag-geometry';
 
-export interface LauncherTileHit<T> { parentId: string; item?: T; element: HTMLElement; container?: boolean; }
+export interface LauncherTileHit<T> { parentId: string; item?: T; element: HTMLElement; container?: boolean; openedDialog?: boolean; }
 // UI-only adapter of FavoriteSites' pointer/ghost/live-swap interaction.
 // The caller owns the tree, target hit-testing and persistence. Never writes during hover.
 export function useLauncherPointerDrag<T extends { id: string }>(options: {
@@ -11,6 +11,7 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
   isFolder: (item: T) => boolean;
   accepts: (item: T, parentId: string) => boolean;
   hit: (x: number, y: number) => LauncherTileHit<T> | null;
+  hasOpenedContainer?: () => boolean;
   beforeStart?: () => boolean;
   commit: (item: T, parentId: string, beforeId?: string, atEnd?: boolean) => Promise<void>;
 }) {
@@ -69,6 +70,23 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
     const hit = options.hit(event.clientX, event.clientY);
     if (!hit) { destination = null; overFolder.value = ''; return; }
     const rect = hit.element.getBoundingClientRect();
+    const hasOpenDialog = Boolean(options.hasOpenedContainer?.());
+    const sourceParent = options.parentOf(source);
+    // 有已打开文件夹窗口时，从外部拖进窗口内或拖过外层背景板均不与其它图标换位，仅高亮目标文件夹直接放入
+    if (hit.openedDialog && sourceParent !== hit.parentId) {
+      if (!options.accepts(source, hit.parentId)) { destination = null; overFolder.value = ''; return; }
+      destination = hit.parentId;
+      containerDrop = true;
+      overFolder.value = hit.parentId;
+      if (Object.keys(previews.value).length) previews.value = {};
+      return;
+    }
+    if (hasOpenDialog && !hit.openedDialog && !hit.container) {
+      destination = null;
+      overFolder.value = '';
+      if (Object.keys(previews.value).length) previews.value = {};
+      return;
+    }
     const center = inFolderDropCore(rect, event.clientX, event.clientY);
     const folderTarget = hit.item && hit.item.id !== source.id && options.isFolder(hit.item) && center && options.accepts(source, hit.item.id);
     if (hit.container || folderTarget) {
@@ -93,8 +111,20 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
       if (from >= 0) current.splice(from, 1);
       current.splice(to, 0, source);
       lastKey = key; lastTime = now;
-    } else if (from < 0) current.push(source);
-    else return;
+    } else if (from < 0) {
+      current.push(source);
+    } else if (!hit.item && from >= 0 && from < current.length - 1) {
+      // 拖到同目录末尾空白区域时自动补位到最后，无需精确对齐最后一个图标中心
+      const dropHost = hit.element.closest<HTMLElement>('[data-bookmark-grid], [data-bookmark-drop]') || hit.element;
+      const nodeEls = dropHost.querySelectorAll<HTMLElement>('[data-bookmark-node]');
+      const lastEl = nodeEls[nodeEls.length - 1];
+      if (!lastEl) return;
+      const lastRect = lastEl.getBoundingClientRect();
+      const pastTrailing = event.clientY > lastRect.bottom || (event.clientY >= lastRect.top && event.clientX > lastRect.right);
+      if (!pastTrailing) return;
+      current.splice(from, 1);
+      current.push(source);
+    } else return;
     previews.value = {
       ...(parent === hit.parentId ? {} : { [parent]: options.items(parent).filter(item => item.id !== source!.id) }),
       [hit.parentId]: current

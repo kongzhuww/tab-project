@@ -14,7 +14,7 @@ const arrayKeys = new Set([
   "gh_my_repo_groups_v2", "heroBackgroundHistory",
   "logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1",
   "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1",
-  "lw-rss-channels-v1", "digitalEmployeesV1"
+  "lw-rss-channels-v1", "digitalEmployeesV1", "tab_project_installed_web_plugins_v1"
 ]);
 const objectKeys = new Set([
   "customShortcuts",
@@ -97,6 +97,22 @@ function validateSetting(key: string, value: unknown): void {
       fail("models 必须为字符串数组");
     }
   }
+  if (key === "tab_project_installed_web_plugins_v1" && Array.isArray(value)) {
+    for (const entry of value) {
+      if (!isRecord(entry) || !isRecord(entry.manifest)) fail("外部网页插件条目格式无效");
+      const m = entry.manifest;
+      if (typeof m.id !== "string" || !m.id.trim() || typeof m.name !== "string" || !m.name.trim() || typeof m.entry !== "string") {
+        fail("外部网页插件缺少必要元数据");
+      }
+      try {
+        const parsed = new URL(m.entry);
+        const isLocal = parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
+        if (parsed.protocol !== "https:" && !isLocal) fail("外部网页插件入口仅支持 HTTPS 或 localhost");
+      } catch {
+        fail("外部网页插件入口 URL 无效");
+      }
+    }
+  }
   validateJson(value);
 }
 
@@ -119,7 +135,7 @@ export function selectSyncSettings(data: unknown, keys: readonly string[]): Sync
       selected[key] = value;
     } catch (err) {
       // 如果本地或远端某单个历史配置项格式不合规（如残留的旧版本缓存或空字符串），跳过该脏字段，绝不因单个脏字段导致整个备份崩溃！
-      if (["logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1", "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1", "lw-rss-channels-v1", "msFavoriteSongs", "digitalEmployeesV1"].includes(key)) {
+      if (["logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1", "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1", "lw-rss-channels-v1", "msFavoriteSongs", "digitalEmployeesV1", "tab_project_installed_web_plugins_v1"].includes(key)) {
         throw new SyncBackupError(`收藏或背包数据 ${key} 格式无效；未生成不完整的备份`);
       }
       console.warn(`[SyncPayload] 跳过格式不匹配的配置项 "${key}":`, err);

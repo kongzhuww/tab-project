@@ -115,7 +115,8 @@ test('CSS cascade layers, Backpack decomposition, and Settings lazy components r
     readFile('src/settings/SettingsView.vue', 'utf8'),
   ]);
   assert.match(stylesCss, /@layer base, themes, components, layout, utilities;/);
-  assert.match(stylesCss, /newtab\.css"\s+layer\(base\)/);
+  assert.match(stylesCss, /base\.css"\s+layer\(base\)/);
+  assert.match(stylesCss, /dock\.css"\s+layer\(base\)/);
   assert.match(stylesCss, /newtab-themes\.css"\s+layer\(themes\)/);
   assert.match(backpackVue, /BackpackArticleReaderDrawer/);
   assert.match(backpackVue, /<style scoped src="\.\/backpack-dialog\.css"><\/style>/);

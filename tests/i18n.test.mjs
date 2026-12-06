@@ -173,7 +173,7 @@ test("browser preview uses same-origin storage events and ignores unrelated data
 });
 
 test("known UI regression points call translations rather than hardcoded labels", async () => {
-  const todoist = await read("src/todoist/TodoistTaskList.vue");
+  const todoist = await read("src/todoist/TodoistBoardModals.vue");
   for (const action of ["closePromptModal", "closeConfirmModal"]) {
     assert.ok(todoist.includes(`@click="${action}">{{ t('common.cancel') }}`));
   }

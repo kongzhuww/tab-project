@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { loadTsModule } from './helpers/load-ts.mjs';
+import { readModuleBundle } from './helpers/scan-source.mjs';
 
 const protocol = await loadTsModule('src/core/runtime-protocol.ts');
 const installer = await loadTsModule('src/native-bridge/installer.ts');
@@ -212,11 +213,11 @@ test('theme contrast fixes, retired i18n cleanup, and launcher consolidation hol
   assert.equal(existsSync(new URL('../src/launchers', import.meta.url)), false);
   assert.equal(existsSync(new URL('../src/launcher/LauncherBookGuideDialog.vue', import.meta.url)), true);
 
-  const [wallpaperVue, weatherVue, calendarCss, newtabCss, zhMessages, zhLocale, enLocale] = await Promise.all([
+  const [wallpaperVue, weatherVue, calendarCss, stylesBundle, zhMessages, zhLocale, enLocale] = await Promise.all([
     readFile(new URL('../src/wallpaper/WallpaperWorkspace.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/weather/WeatherWidget.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/styles/newtab-calendar.css', import.meta.url), 'utf8'),
-    readFile(new URL('../src/styles/newtab.css', import.meta.url), 'utf8'),
+    readModuleBundle('src/styles', ['.css']),
     readFile(new URL('../_locales/zh_CN/messages.json', import.meta.url), 'utf8'),
     loadTsModule('src/i18n/locales/zh.ts'),
     loadTsModule('src/i18n/locales/en.ts'),
@@ -225,11 +226,28 @@ test('theme contrast fixes, retired i18n cleanup, and launcher consolidation hol
   assert.doesNotMatch(wallpaperVue, /var\(--fg|:root:not\(\[data-theme="dark"\]\)/);
   assert.doesNotMatch(weatherVue, /--card-bg/);
   assert.match(calendarCss, /html\[data-theme="lonetrail"\] \.todoist-cal-agenda-item/);
-  assert.doesNotMatch(newtabCss, /\.launcher-folder-dialog-shell h2\s*\{[^}]*#0f172a/);
+  assert.doesNotMatch(stylesBundle, /\.launcher-folder-dialog-shell h2\s*\{[^}]*#0f172a/);
 
   assert.doesNotMatch(zhMessages, /常用网站/);
   const zhKeys = Object.keys(zhLocale.default).sort();
   const enKeys = Object.keys(enLocale.default).sort();
   assert.deepEqual(zhKeys, enKeys);
   assert.equal(zhKeys.some((k) => /^(youtube|sites|home\.sites)\./.test(k)), false);
+});
+
+test('background service worker manifest module config matches built bundle', async () => {
+  const [manifestRaw, pkgRaw] = await Promise.all([
+    readFile(new URL('../manifest.json', import.meta.url), 'utf8'),
+    readFile(new URL('../package.json', import.meta.url), 'utf8'),
+  ]);
+  const manifest = JSON.parse(manifestRaw);
+  const pkg = JSON.parse(pkgRaw);
+  if (/--outfile=generated\/background\.js\s+--format=esm/.test(pkg.scripts?.['build:bg'] || '')) {
+    assert.equal(manifest.background?.type, 'module', 'ESM background bundle requires manifest background.type = "module"');
+  }
+  const bgBundleUrl = new URL('../generated/background.js', import.meta.url);
+  if (existsSync(bgBundleUrl) && manifest.background?.type !== 'module') {
+    const bundle = await readFile(bgBundleUrl, 'utf8');
+    assert.doesNotMatch(bundle, /(?:^|\n)export\s+\{/);
+  }
 });

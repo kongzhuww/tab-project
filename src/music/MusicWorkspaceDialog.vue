@@ -112,23 +112,21 @@
             </div>
           </div>
         </div>
-        <div class="ms-netease-user-actions" style="display: flex; gap: 8px; align-items: center;">
+        <div class="ms-netease-user-actions">
           <button
             type="button"
-            class="ms-netease-logout-btn"
-            style="color: #f43f5e; border-color: rgba(244, 63, 94, 0.4); font-weight: 600;"
-            @click="openOfficialWebsite"
+            class="ms-netease-settings-btn"
+            aria-label="网易云设置"
+            title="账户与设置"
+            @click="isSettingsOpen = true"
           >
-            {{ t('netease.webLogin') }}
-          </button>
-          <button type="button" class="ms-netease-logout-btn" :disabled="websiteConnecting" @click="connectWebsite">{{ websiteConnecting ? t('netease.connecting') : t('netease.connectWebsite') }}</button>
-          <button
-            v-if="workspaceState.neteaseUser?.nickname"
-            type="button"
-            class="ms-netease-logout-btn"
-            @click="logoutNetease"
-          >
-            {{ t('netease.logout') }}
+            <AppIcon name="settings" :size="14" />
+            <span>设置</span>
+            <span
+              v-if="!workspaceState.neteaseUser?.nickname"
+              class="ms-settings-dot"
+              aria-hidden="true"
+            />
           </button>
         </div>
       </div>
@@ -196,9 +194,6 @@
               <div class="ms-netease-tracks-title">
                 {{ isSearching ? `搜索结果 (${workspaceState.neteaseSearchResults.length})` : isShowingRecent ? `最近播放记录 (${workspaceState.neteaseRecentSongs.length})` : isShowingFavorites ? `我喜欢的音乐 (${workspaceState.neteaseSongs.length})` : (workspaceState.neteaseActivePlaylist?.name || "我喜欢的音乐") }}
               </div>
-              <div class="ms-netease-tracks-sub">
-                {{ isSearching ? "网易云曲库实时检索" : isShowingRecent ? "近期点播收听的历史歌曲" : isShowingFavorites ? "个人云端红心曲库，点击即可一键开始高保真串流播放" : "点击歌曲即可一键开始高保真串流播放" }}
-              </div>
             </div>
             <button v-if="isSearching" type="button" class="ms-netease-logout-btn" @click="clearSearch">清除搜索</button>
             <button v-else-if="isShowingRecent && workspaceState.neteaseRecentSongs.length > 0" type="button" class="ms-netease-logout-btn" @click="workspace.clearRecent()">清空记录</button>
@@ -263,44 +258,98 @@
     </div>
 
     <!-- 底部常驻播放控制条 -->
-    <footer style="display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--border); background: var(--panel);">
-      <img
-        :src="homeMusicState.coverUrl || DEFAULT_COVER"
-        alt=""
-        style="width: 42px; height: 42px; border-radius: 8px; object-fit: cover; flex-shrink: 0;"
-      />
-      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px;">
-        <div style="display: flex; justify-content: space-between; font-size: 12px;">
-          <span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--heading);">{{ homeMusicState.title || "暂无播放曲目" }}</span>
-          <span style="color: var(--muted); font-size: 11px;">{{ homeMusicState.formattedCurrent }} / {{ homeMusicState.formattedDuration }}</span>
+    <MusicPlayerFooter
+      :title="homeMusicState.title"
+      :artist="displayArtist"
+      :cover-url="homeMusicState.coverUrl"
+      :default-cover="DEFAULT_COVER"
+      :formatted-current="homeMusicState.formattedCurrent"
+      :formatted-duration="homeMusicState.formattedDuration"
+      :progress-percent="homeMusicState.progressPercent"
+      :playing="homeMusicState.playing"
+      :mode="homeMusicState.mode"
+      accent-color="#f43f5e"
+      @prev="controller.prev()"
+      @toggle-play="controller.togglePlay()"
+      @next="controller.next()"
+      @cycle-mode="controller.cycleMode()"
+      @seek="controller.seek($event)"
+    />
+    <!-- 账户与设置弹窗 -->
+    <div
+      v-if="isSettingsOpen"
+      class="ms-netease-qr-modal-overlay"
+      @click.self="isSettingsOpen = false"
+    >
+      <div class="ms-netease-settings-card" role="dialog" aria-modal="true" aria-label="网易云账户设置">
+        <div class="ms-qr-card-header">
+          <div class="ms-qr-card-title">
+            <AppIcon name="settings" :size="15" />
+            <span>账户与设置</span>
+          </div>
+          <button
+            type="button"
+            class="ms-qr-close-btn"
+            aria-label="关闭设置"
+            @click="isSettingsOpen = false"
+          >
+            ✕
+          </button>
         </div>
-        <input
-          type="range"
-          min="0"
-          max="100"
-          step="0.1"
-          :value="homeMusicState.progressPercent"
-          @input="onSeek"
-          style="width: 100%; height: 4px; accent-color: #f43f5e; cursor: pointer;"
-        />
+        <div class="ms-settings-body">
+          <div class="ms-settings-account-box">
+            <template v-if="workspaceState.neteaseUser?.nickname">
+              <img
+                class="ms-netease-avatar"
+                :src="workspaceState.neteaseUser.avatarUrl || DEFAULT_USER_AVATAR"
+                alt="avatar"
+              />
+              <div class="ms-netease-meta">
+                <span class="ms-netease-name">
+                  {{ workspaceState.neteaseUser.nickname }}
+                  <span v-if="workspaceState.neteaseUser.isVip" class="ms-netease-vip-badge">VIP</span>
+                </span>
+                <span class="ms-netease-status-text">{{ t('netease.connected') }}</span>
+              </div>
+            </template>
+            <template v-else>
+              <div class="ms-netease-meta">
+                <span class="ms-netease-name">{{ t('netease.guestMode') }}</span>
+                <span class="ms-netease-status-text">{{ t('netease.guestSub') }}</span>
+              </div>
+            </template>
+          </div>
+
+          <p class="ms-settings-hint">{{ websiteStatus }}</p>
+
+          <div class="ms-settings-actions">
+            <button
+              type="button"
+              class="ms-settings-action-btn primary"
+              @click="openOfficialWebsite"
+            >
+              {{ t('netease.webLogin') }}
+            </button>
+            <button
+              type="button"
+              class="ms-settings-action-btn"
+              :disabled="websiteConnecting"
+              @click="connectWebsite"
+            >
+              {{ websiteConnecting ? t('netease.connecting') : t('netease.connectWebsite') }}
+            </button>
+            <button
+              v-if="workspaceState.neteaseUser?.nickname"
+              type="button"
+              class="ms-settings-action-btn danger"
+              @click="logoutNetease"
+            >
+              {{ t('netease.logout') }}
+            </button>
+          </div>
+        </div>
       </div>
-      <div style="display: flex; align-items: center; gap: 6px;">
-        <button type="button" class="ms-netease-logout-btn" @click="controller.prev()" title="上一首">⏮</button>
-        <button
-          type="button"
-          class="ms-netease-logout-btn"
-          style="background: #f43f5e; color: #fff; border-color: #f43f5e;"
-          @click="controller.togglePlay()"
-          :title="homeMusicState.playing ? '暂停' : '播放'"
-        >
-          {{ homeMusicState.playing ? "⏸" : "▶" }}
-        </button>
-        <button type="button" class="ms-netease-logout-btn" @click="controller.next()" title="下一首">⏭</button>
-        <button type="button" class="ms-netease-logout-btn" @click="controller.cycleMode()" :title="homeMusicState.mode">
-          {{ modeEmoji }}
-        </button>
-      </div>
-    </footer>
+    </div>
   </AppWindowFrame>
 </template>
 
@@ -319,6 +368,7 @@ const active = computed(() => musicModuleState.visible && pageVisible.value);
 const workspace = createMusicWorkspaceData(() => active.value);
 const workspaceState = workspace.state;
 
+const isSettingsOpen = ref(false);
 const neteaseAuthState = useMachine(neteaseAuthMachine);
 const websiteConnecting = computed(() => neteaseAuthState.value.phase === "connecting");
 const websiteStatus = ref("先在同一浏览器的网易云官网登录，再点击「连接官网账户」。无需音乐节点；插件断开不会退出官网。");
@@ -353,7 +403,9 @@ async function logoutNetease() {
   homeMusicState.neteasePlaylists = [];
   websiteStatus.value = "已断开插件账户，官网仍保持登录。";
 }
+import AppIcon from "../components/AppIcon.vue";
 import AppWindowFrame from "../core/AppWindowFrame.vue";
+import MusicPlayerFooter from "./MusicPlayerFooter.vue";
 import {
   homeMusicState,
   homeMusicController as controller,
@@ -491,10 +543,11 @@ function nextPage() {
   if (page.value < totalPages.value) page.value++;
 }
 
-const modeEmoji = computed(() => {
-  if (homeMusicState.mode === "shuffle") return "🔀";
-  if (homeMusicState.mode === "one") return "🔂";
-  return "🔁";
+const displayArtist = computed(() => {
+  if (!homeMusicState.artist || homeMusicState.artist === "作者") {
+    return "网易云音乐";
+  }
+  return homeMusicState.artist;
 });
 
 function handleMinimize() { windowManagerController.minimize("music"); }
@@ -580,16 +633,11 @@ function formatDuration(song: NeteaseSong): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-function onSeek(e: Event) {
-  const val = Number((e.target as HTMLInputElement).value);
-  controller.seek(val);
-}
-
-
 function pauseView() {
   workspace.pause();
   if (searchTimer) clearTimeout(searchTimer);
   searchTimer = null; isSearchFocused.value = false;
+  isSettingsOpen.value = false;
   document.removeEventListener("click", onDocumentClick);
 }
 const detachPause = onMusicPause(pauseView);
@@ -1026,6 +1074,115 @@ onBeforeUnmount(() => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+.ms-netease-user-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ms-netease-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.ms-netease-settings-btn:hover {
+  border-color: #f43f5e;
+  color: #f43f5e;
+  background: rgba(244, 63, 94, 0.08);
+}
+.ms-settings-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f43f5e;
+  flex-shrink: 0;
+}
+.ms-netease-settings-card {
+  width: min(380px, calc(100% - 32px));
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.ms-settings-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ms-settings-account-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.ms-settings-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.ms-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.ms-settings-action-btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.ms-settings-action-btn:hover:not(:disabled) {
+  border-color: #f43f5e;
+  color: #f43f5e;
+}
+.ms-settings-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ms-settings-action-btn.primary {
+  background: #f43f5e;
+  border-color: #f43f5e;
+  color: #ffffff;
+  font-weight: 600;
+}
+.ms-settings-action-btn.primary:hover:not(:disabled) {
+  background: #e11d48;
+  border-color: #e11d48;
+  color: #ffffff;
+}
+.ms-settings-action-btn.danger {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+.ms-settings-action-btn.danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: #ef4444;
+  color: #ef4444;
 }
 .ms-qr-card-header {
   height: 44px;

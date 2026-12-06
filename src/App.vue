@@ -5,16 +5,33 @@
     <!-- 1. 顶部状态与工作区工具条 -->
 
     <!-- 2. 首屏启动器、时钟、搜索与常用分组架 -->
-    <AppLauncher v-if="homePrefsState.homeSkin !== 'classic'" />
-    <AppLauncherLegacy v-else />
+    <AppLauncher />
 
     <!-- 3. 工作区与内容卡片区 -->
     <AppWorkspaces />
 
     <!-- 4. 底部/多方位 Dock 快捷栏 -->
-    <nav id="mac-dock" class="mac-dock" :class="'dock-' + macDockState.position" aria-label="快捷应用栏">
+    <nav
+      id="mac-dock"
+      class="mac-dock"
+      :class="['dock-' + macDockState.position, { 'is-auto-hidden': isDockAutoHidden }]"
+      aria-label="快捷应用栏"
+      @pointerenter="onDockPointerEnter"
+      @pointerleave="onDockPointerLeave"
+    >
       <MacDock />
     </nav>
+    <button
+      v-if="macDockState.autoHide && isDockAutoHidden"
+      type="button"
+      class="mac-dock-peek-handle"
+      :class="'dock-' + macDockState.position"
+      aria-label="点击显示 Dock 栏"
+      title="点击显示 Dock 栏"
+      @click.stop="revealDock(4000)"
+    >
+      <span class="mac-dock-peek-pill" aria-hidden="true" />
+    </button>
 
     <!-- 5. 全局通知、弹窗族与侧滑抽屉 -->
     <AppOverlays />
@@ -23,13 +40,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { sendRuntimeMessage } from "./core/runtime-protocol";
 import AppLauncher from "./layout/AppLauncher.vue";
-const AppLauncherLegacy = defineAsyncComponent(() => import("./legacy-home/AppLauncherLegacy.vue"));
 import AppWorkspaces from "./layout/AppWorkspaces.vue";
 import MacDock from "./dock/MacDock.vue";
-import { macDockState } from "./dock/store";
+import { macDockController, macDockState } from "./dock/store";
 import AppOverlays from "./layout/AppOverlays.vue";
 import { windowManagerController } from "./core/window-manager.store";
 import { activeViewId } from "./core/navigation-state";
@@ -101,6 +117,109 @@ const VIEW_METAS: Record<string, ViewMeta> = {
 let currentFaviconHref = "";
 let autoSyncTimer: ReturnType<typeof setTimeout> | undefined;
 let removeQuickSearchReceiver: (() => void) | undefined;
+
+const dockRevealed = ref(false);
+const dockHovered = ref(false);
+let dockHideTimer: ReturnType<typeof setTimeout> | undefined;
+
+const isDockAutoHidden = computed(() => {
+  return macDockState.autoHide && !dockRevealed.value && !dockHovered.value && !macDockState.holdOpen;
+});
+
+function clearDockHideTimer(): void {
+  if (dockHideTimer) {
+    clearTimeout(dockHideTimer);
+    dockHideTimer = undefined;
+  }
+}
+
+function scheduleDockHide(delayMs = 3000): void {
+  clearDockHideTimer();
+  if (!macDockState.autoHide) return;
+  dockHideTimer = setTimeout(() => {
+    dockHideTimer = undefined;
+    if (macDockState.autoHide && !dockHovered.value && !macDockState.holdOpen) {
+      dockRevealed.value = false;
+    }
+  }, delayMs);
+}
+
+function revealDock(autoHideDelay = 3500): void {
+  clearDockHideTimer();
+  dockRevealed.value = true;
+  if (macDockState.autoHide && !dockHovered.value && !macDockState.holdOpen) {
+    scheduleDockHide(autoHideDelay);
+  }
+}
+
+function onDockPointerEnter(): void {
+  dockHovered.value = true;
+  clearDockHideTimer();
+}
+
+function onDockPointerLeave(): void {
+  dockHovered.value = false;
+  if (macDockState.autoHide && !macDockState.holdOpen) {
+    scheduleDockHide(1600);
+  }
+}
+
+function onGlobalPointerDownForDock(event: PointerEvent): void {
+  if (!macDockState.autoHide) return;
+  const target = event.target as HTMLElement | null;
+  if (!target) return;
+  if (target.closest(".mac-dock-peek-handle")) return;
+  if (target.closest("#mac-dock, .dock-context-menu")) {
+    revealDock(5000);
+    return;
+  }
+
+  // Only clicking the Dock edge wake handle reveals a hidden Dock; clicking elsewhere tucks it away.
+  if (!isDockAutoHidden.value) {
+    scheduleDockHide(350);
+  }
+}
+
+watch(
+  () => macDockState.holdOpen,
+  (holding) => {
+    if (holding) {
+      clearDockHideTimer();
+    } else if (macDockState.autoHide && !dockHovered.value && dockRevealed.value) {
+      scheduleDockHide(2200);
+    }
+  }
+);
+
+let dockAutoHideListenerBound = false;
+let initializedDockAutoHideWatch = false;
+watch(
+  () => macDockState.autoHide,
+  (enabled) => {
+    if (typeof document !== "undefined") {
+      document.body.classList.toggle("dock-auto-hide", enabled);
+    }
+    if (typeof window !== "undefined") {
+      if (enabled && !dockAutoHideListenerBound) {
+        window.addEventListener("pointerdown", onGlobalPointerDownForDock, { capture: true, passive: true });
+        dockAutoHideListenerBound = true;
+      } else if (!enabled && dockAutoHideListenerBound) {
+        window.removeEventListener("pointerdown", onGlobalPointerDownForDock, { capture: true });
+        dockAutoHideListenerBound = false;
+      }
+    }
+    if (!enabled) {
+      clearDockHideTimer();
+      dockRevealed.value = true;
+    } else if (!initializedDockAutoHideWatch) {
+      dockRevealed.value = false;
+    } else {
+      revealDock(1800);
+    }
+    initializedDockAutoHideWatch = true;
+  },
+  { immediate: true }
+);
 function acceptQuickWorkspaceSearch(request:QuickSearchRequest) {
   if (request.target === 'github' && request.githubRule) setGitHubSearchRule(request.githubRule);
   requestWorkspaceSearch(request.target, request.keyword);
@@ -182,6 +301,15 @@ onMounted(() => {
   }
 
   try {
+    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+      chrome.storage.local.get(["dockAutoHide"], (res: Record<string, unknown>) => {
+        if (!chrome.runtime?.lastError && typeof res?.dockAutoHide === "boolean") {
+          macDockController.setAutoHide(res.dockAutoHide);
+        }
+      });
+    }
+  } catch {}
+  try {
     shortcutService.bindGlobalListener();
     void navWheelRuntime.start();
     homePrefsRuntime.start();
@@ -206,6 +334,14 @@ onMounted(() => {
   }
 });
 onUnmounted(() => {
+  clearDockHideTimer();
+  if (typeof window !== "undefined" && dockAutoHideListenerBound) {
+    window.removeEventListener("pointerdown", onGlobalPointerDownForDock, { capture: true });
+    dockAutoHideListenerBound = false;
+  }
+  if (typeof document !== "undefined") {
+    document.body.classList.remove("dock-auto-hide");
+  }
   removeQuickSearchReceiver?.();
   if (autoSyncTimer) clearTimeout(autoSyncTimer);
   navWheelRuntime.stop();

@@ -1,0 +1,932 @@
+/* ==================== LogicWeaver Native Stickers Workspace ==================== */
+.utility-workspace-stickers {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+  background: var(--panel) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 24px 70px -18px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--border) !important;
+
+
+}
+.utility-workspace-stickers .utility-workspace-head {
+  padding: 8px 16px !important;
+  background: var(--panel) !important;
+  border-bottom: 1px solid var(--border) !important;
+  flex-shrink: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  margin: 0 !important;
+  min-height: 44px !important;
+  flex-wrap: nowrap !important;
+  overflow: hidden !important;
+}
+.utility-workspace-stickers .card-head h2 {
+  font-size: 14.5px !important;
+  color: var(--heading) !important;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+.utility-workspace-stickers #sticker-path {
+  font-size: 11px;
+  color: var(--muted);
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap !important;
+  flex-shrink: 1 !important;
+  min-width: 0 !important;
+}
+.utility-workspace-stickers .sticker-head-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+}
+.utility-workspace-stickers .sticker-head-actions .tool-btn {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+.utility-workspace-stickers .sticker-head-actions .tool-btn:hover {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #38bdf8;
+  background: var(--hover);
+}
+.utility-workspace-stickers .sticker-folder-toggle.active {
+  background: rgba(56, 189, 248, 0.18) !important;
+  border-color: #38bdf8 !important;
+  color: #38bdf8 !important;
+}
+
+/* 主工作区分割布局：紧凑左导航，以右侧画廊与底边为基准 */
+.utility-workspace-stickers .sticker-layout {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  display: grid !important;
+  grid-template-columns: 185px minmax(0, 1fr) !important;
+  gap: 8px !important;
+  padding: 6px 8px 8px !important;
+  overflow: hidden !important;
+  background: var(--surface) !important;
+  box-sizing: border-box !important;
+}
+
+/* 🌟 窄屏 / Popup / Sidepanel 单栏流式自适应重构 */
+body[data-mode="sidepanel"] .utility-workspace-stickers,
+.utility-workspace-stickers:has(.is-narrow-layout) {
+  border-radius: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+}
+body[data-mode="sidepanel"] .utility-workspace-stickers .card-head,
+.utility-workspace-stickers .card-head.is-narrow-head {
+  padding: 6px 10px !important;
+  gap: 6px !important;
+  min-height: 40px !important;
+}
+body[data-mode="sidepanel"] .utility-workspace-stickers .card-head h2,
+.utility-workspace-stickers .card-head.is-narrow-head h2 {
+  font-size: 13.5px !important;
+}
+body[data-mode="sidepanel"] .utility-workspace-stickers #sticker-path,
+.utility-workspace-stickers .card-head.is-narrow-head #sticker-path {
+  font-size: 10px !important;
+  max-width: 110px !important;
+}
+
+body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-layout,
+.utility-workspace-stickers .sticker-layout.is-narrow-layout {
+  display: flex !important;
+  flex-direction: column !important;
+  grid-template-columns: none !important;
+  padding: 8px !important;
+  gap: 8px !important;
+  overflow-y: auto !important;
+  height: calc(100% - 40px) !important;
+}
+body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-sidebar,
+.utility-workspace-stickers .sticker-sidebar.is-drawer {
+  width: 100% !important;
+  max-height: 240px !important;
+  position: static !important;
+  flex: none !important;
+  border-radius: 8px !important;
+  padding: 8px !important;
+}
+body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-packs,
+.utility-workspace-stickers .is-narrow-layout .sticker-packs {
+  max-height: 150px !important;
+}
+body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-main-pane,
+.utility-workspace-stickers .is-narrow-layout .sticker-main-pane {
+  width: 100% !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-drop,
+.utility-workspace-stickers .is-narrow-layout .sticker-drop {
+  padding: 6px 10px !important;
+  gap: 8px !important;
+}
+body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-drop-text strong,
+.utility-workspace-stickers .is-narrow-layout .sticker-drop-text strong {
+  font-size: 11px !important;
+}
+body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-drop-text p,
+.utility-workspace-stickers .is-narrow-layout .sticker-drop-text p {
+  font-size: 9.5px !important;
+}
+body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-grid,
+.utility-workspace-stickers .is-narrow-layout .sticker-grid {
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)) !important;
+  grid-auto-rows: minmax(74px, max-content) !important;
+  gap: 7px !important;
+  padding: 6px 2px !important;
+}
+body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-item,
+.utility-workspace-stickers .is-narrow-layout .sticker-item {
+  min-height: 74px !important;
+}
+
+@media (max-width: 680px) {
+  .utility-workspace-stickers .sticker-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    grid-template-columns: none !important;
+    padding: 8px !important;
+    gap: 8px !important;
+    overflow-y: auto !important;
+    height: calc(100% - 40px) !important;
+  }
+  .utility-workspace-stickers .sticker-sidebar {
+    width: 100% !important;
+    max-height: 240px !important;
+    position: static !important;
+    flex: none !important;
+    border-radius: 8px !important;
+    padding: 8px !important;
+  }
+  .utility-workspace-stickers .sticker-packs {
+    max-height: 150px !important;
+  }
+  .utility-workspace-stickers .sticker-main-pane {
+    width: 100% !important;
+    flex: 1 1 auto !important;
+  }
+  .utility-workspace-stickers .sticker-grid {
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)) !important;
+    grid-auto-rows: minmax(74px, max-content) !important;
+    gap: 7px !important;
+  }
+  .utility-workspace-stickers .sticker-item {
+    min-height: 74px !important;
+  }
+}
+
+/* 左侧文件夹侧边栏 */
+.utility-workspace-stickers .sticker-sidebar {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  background: var(--panel) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+  padding: 12px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  overflow: hidden !important;
+  position: static !important;
+  max-height: none !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08) !important;
+  box-sizing: border-box !important;
+}
+.utility-workspace-stickers .sticker-sidebar-top {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.utility-workspace-stickers .sticker-sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+}
+.utility-workspace-stickers .sticker-sidebar-heading span {
+  font-weight: 700;
+  color: var(--heading);
+}
+.utility-workspace-stickers .sticker-sidebar-heading em {
+  font-style: normal;
+  color: var(--dim);
+  font-size: 9.5px;
+}
+.utility-workspace-stickers .sticker-pack-form {
+  display: flex;
+  width: 100%;
+}
+.utility-workspace-stickers .sticker-pack-form input {
+  min-width: 0;
+  height: 28px;
+  flex: 1;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-right: 0;
+  border-radius: 6px 0 0 6px;
+  outline: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 10.5px;
+}
+.utility-workspace-stickers .sticker-pack-form input:focus {
+  border-color: rgba(56, 189, 248, 0.5);
+}
+.utility-workspace-stickers .sticker-pack-form button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 0 6px 6px 0;
+  background: rgba(56, 189, 248, 0.12);
+  color: #38bdf8;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.utility-workspace-stickers .sticker-pack-form button:hover {
+  background: rgba(56, 189, 248, 0.22);
+}
+
+.utility-workspace-stickers .sticker-packs {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  overflow-y: auto !important;
+  padding-right: 4px !important;
+  max-height: none !important;
+  scrollbar-width: thin !important;
+  overscroll-behavior: contain !important;
+  scroll-behavior: smooth !important;
+}
+.utility-workspace-stickers .sticker-tree-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-height: 30px;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  user-select: none;
+  text-align: left;
+}
+.utility-workspace-stickers .sticker-tree-row:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.utility-workspace-stickers .sticker-tree-row.on {
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.12);
+  color: #38bdf8;
+  font-weight: 700;
+}
+.utility-workspace-stickers .sticker-tree-row.drag-hover {
+  background: rgba(56, 189, 248, 0.25) !important;
+  border-color: #38bdf8 !important;
+  color: #fff !important;
+  transform: scale(1.01);
+}
+.utility-workspace-stickers .tree-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.utility-workspace-stickers .tree-toggle {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--dim);
+  font-size: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+.utility-workspace-stickers .tree-toggle:hover {
+  color: #38bdf8;
+  background: rgba(255, 255, 255, 0.08);
+}
+.utility-workspace-stickers .tree-toggle-spacer {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.utility-workspace-stickers .tree-folder-ico {
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.utility-workspace-stickers .tree-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.utility-workspace-stickers .tree-right {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.utility-workspace-stickers .tree-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--dim);
+  font-size: 8.5px;
+  font-style: normal;
+  font-weight: 600;
+}
+.utility-workspace-stickers .sticker-tree-row.on .tree-badge {
+  background: rgba(56, 189, 248, 0.22);
+  color: #38bdf8;
+}
+.utility-workspace-stickers .tree-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.utility-workspace-stickers .sticker-tree-row:hover .tree-row-actions {
+  opacity: 1;
+}
+.utility-workspace-stickers .tree-action-btn {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dim);
+  font-size: 11px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.utility-workspace-stickers .tree-action-btn:hover {
+  color: #38bdf8;
+  background: var(--surface);
+}
+.utility-workspace-stickers .tree-del-btn:hover {
+  color: #f87171 !important;
+  background: rgba(248, 113, 113, 0.14) !important;
+}
+.utility-workspace-stickers .tree-del-btn.armed {
+  width: auto;
+  padding: 0 4px;
+  background: rgba(248, 113, 113, 0.2) !important;
+  color: #f87171 !important;
+  font-size: 8.5px;
+}
+
+/* 右侧主面板 */
+.utility-workspace-stickers .sticker-main-pane {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+.utility-workspace-stickers .sticker-subnav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 4px;
+  flex-shrink: 0;
+  scrollbar-width: thin;
+}
+.utility-workspace-stickers .subnav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.14s ease;
+}
+.utility-workspace-stickers .subnav-pill:hover {
+  border-color: rgba(56, 189, 248, 0.4);
+  color: var(--text);
+  background: var(--surface);
+}
+.utility-workspace-stickers .subnav-pill.on {
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.12);
+  color: #38bdf8;
+  font-weight: 700;
+}
+.utility-workspace-stickers .subnav-pill i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--dim);
+  font-size: 8px;
+  font-style: normal;
+}
+.utility-workspace-stickers .subnav-pill.on i {
+  background: rgba(56, 189, 248, 0.22);
+  color: #38bdf8;
+}
+
+/* 紧凑精致的拖拽放置区（带清晰底色，不再悬空） */
+.utility-workspace-stickers .sticker-drop {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 8px 14px !important;
+  border: 1.5px dashed rgba(56, 189, 248, 0.38) !important;
+  border-radius: 10px !important;
+  outline: 0 !important;
+  background: var(--panel) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04) !important;
+  flex-shrink: 0 !important;
+  transition: all 0.16s ease !important;
+}
+.utility-workspace-stickers .sticker-drop.dragging {
+  border-color: #38bdf8 !important;
+  background: rgba(56, 189, 248, 0.12) !important;
+  transform: scale(0.998);
+}
+.utility-workspace-stickers .sticker-drop-text strong {
+  display: block;
+  font-size: 11.5px;
+  color: var(--heading);
+  line-height: 1.3;
+}
+.utility-workspace-stickers .sticker-drop-text p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 9.5px;
+  line-height: 1.35;
+}
+.utility-workspace-stickers .sticker-drop-tools button {
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  white-space: nowrap;
+}
+.utility-workspace-stickers .sticker-drop-tools button:hover {
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #38bdf8;
+  background: var(--hover);
+}
+
+/* 图片网格库：撑满剩余空间 */
+.utility-workspace-stickers .sticker-library {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+  background: var(--panel) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08) !important;
+  box-sizing: border-box !important;
+}
+.utility-workspace-stickers .sticker-library > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.utility-workspace-stickers .sticker-library header strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--heading);
+}
+.utility-workspace-stickers .sticker-library header span {
+  color: #38bdf8;
+  font-size: 10px;
+  font-weight: 600;
+}
+.utility-workspace-stickers .sticker-breadcrumb {
+  color: var(--dim) !important;
+  font-size: 9.5px !important;
+  font-weight: 500 !important;
+  margin-left: 4px;
+}
+.utility-workspace-stickers .sticker-grid {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  grid-auto-rows: max-content !important;
+  align-content: start !important;
+  gap: 8px !important;
+  overflow-y: auto !important;
+  padding: 6px 8px !important;
+  scrollbar-width: thin !important;
+}
+.utility-workspace-stickers .sticker-empty {
+  display: grid;
+  grid-column: 1 / -1;
+  min-height: 140px;
+  place-items: center;
+  color: var(--dim);
+  font-size: 11px;
+  text-align: center;
+  line-height: 1.6;
+}
+.utility-workspace-stickers .sticker-item {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  aspect-ratio: 1 / 1 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 8px !important;
+  outline: 0 !important;
+  background: var(--surface) !important;
+  cursor: pointer !important;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s !important;
+  content-visibility: auto !important;
+  contain-intrinsic-size: 80px 80px !important;
+  transform: translateZ(0) !important;
+}
+.utility-workspace-stickers .sticker-item:hover {
+  border-color: #38bdf8 !important;
+  transform: translateY(-2px) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12) !important;
+}
+.utility-workspace-stickers .sticker-item:hover,
+.utility-workspace-stickers .sticker-item:focus-visible {
+  border-color: rgba(56, 189, 248, 0.6) !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15) !important;
+}
+.utility-workspace-stickers .sticker-item img {
+  position: absolute !important;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+  padding: 6px !important;
+  box-sizing: border-box !important;
+  display: block !important;
+  user-select: none !important;
+  pointer-events: none !important;
+}
+.utility-workspace-stickers .sticker-item .sticker-badge-tag {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.65);
+  color: var(--dim);
+  font-size: 7.5px;
+  pointer-events: none;
+}
+.utility-workspace-stickers .sticker-item footer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 6px 5px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.85));
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+.utility-workspace-stickers .sticker-item:hover footer {
+  opacity: 1;
+}
+.utility-workspace-stickers .sticker-item footer span {
+  color: #fff;
+  font-size: 8px;
+  font-weight: 700;
+}
+.utility-workspace-stickers .sticker-item footer button {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.12s;
+}
+.utility-workspace-stickers .sticker-item footer button:hover {
+  background: #f87171;
+  border-color: #f87171;
+}
+.utility-workspace-stickers .sticker-item footer button.armed {
+  width: auto;
+  padding: 0 5px;
+  background: #f87171;
+  border-color: #f87171;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 700;
+}
+.utility-workspace-stickers .sticker-toast {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  z-index: 50;
+  max-width: min(340px, calc(100% - 36px));
+  padding: 8px 14px;
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  border-radius: 8px;
+  background: #0f241d;
+  color: #9ff2d4;
+  font-size: 10.5px;
+  font-weight: 600;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.utility-workspace-stickers .sticker-toast.bad {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: #2b1417;
+  color: #fecaca;
+}
+
+/* 亮色模式特别适配：纯白卡片，清晰阴影与边框 */
+html[data-theme="light"] .utility-workspace-stickers {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 20px 50px -12px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.08) !important;
+}
+html[data-theme="light"] .utility-workspace-stickers .utility-workspace-head {
+  background: #ffffff !important;
+  border-bottom-color: rgba(15, 23, 42, 0.08) !important;
+}
+html[data-theme="light"] .utility-workspace-stickers .sticker-layout {
+  background: #f8fafc !important;
+}
+html[data-theme="light"] .utility-workspace-stickers .sticker-sidebar {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
+}
+html[data-theme="light"] .utility-workspace-stickers .sticker-drop {
+  background: #ffffff !important;
+  border-color: rgba(2, 132, 199, 0.35) !important;
+}
+html[data-theme="light"] .utility-workspace-stickers .sticker-library {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
+}
+html[data-theme="light"] .utility-workspace-stickers .sticker-library > header {
+  background: #f1f5f9 !important;
+  border-bottom-color: rgba(15, 23, 42, 0.08) !important;
+}
+html[data-theme="light"] .utility-workspace-stickers .sticker-toast {
+  background: #ecfdf5 !important;
+  border-color: rgba(5, 150, 105, 0.4) !important;
+  color: #065f46 !important;
+}
+
+/* 表情包底部分页器（工作区全局穿透） */
+.utility-workspace-stickers .sticker-pagination {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 8px 16px !important;
+  border-top: 1px solid var(--border) !important;
+  background: var(--surface) !important;
+  user-select: none !important;
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+}
+.utility-workspace-stickers .sticker-page-controls {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  flex: 1 !important;
+}
+.utility-workspace-stickers .sticker-nav-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  height: 28px !important;
+  padding: 0 12px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--border) !important;
+  background: var(--panel) !important;
+  color: var(--text) !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+  outline: none !important;
+}
+.utility-workspace-stickers .sticker-nav-btn:hover:not(:disabled) {
+  border-color: #38bdf8 !important;
+  color: #38bdf8 !important;
+  background: rgba(56, 189, 248, 0.1) !important;
+  transform: translateY(-1px) !important;
+}
+.utility-workspace-stickers .sticker-nav-btn:disabled {
+  opacity: 0.35 !important;
+  cursor: not-allowed !important;
+  color: var(--muted) !important;
+}
+.utility-workspace-stickers .sticker-page-numbers {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+.utility-workspace-stickers .sticker-num-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 28px !important;
+  height: 28px !important;
+  padding: 0 6px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--border) !important;
+  background: var(--panel) !important;
+  color: var(--text) !important;
+  cursor: pointer !important;
+  transition: all 0.14s ease !important;
+  outline: none !important;
+}
+.utility-workspace-stickers .sticker-num-btn:hover:not(:disabled):not(.active) {
+  border-color: #38bdf8 !important;
+  color: #38bdf8 !important;
+  background: rgba(56, 189, 248, 0.08) !important;
+}
+.utility-workspace-stickers .sticker-num-btn.active {
+  border-color: #38bdf8 !important;
+  background: #38bdf8 !important;
+  color: #0f172a !important;
+  font-weight: 750 !important;
+  box-shadow: 0 2px 8px rgba(56, 189, 248, 0.4) !important;
+  cursor: default !important;
+}
+html[data-theme="light"] .utility-workspace-stickers .sticker-pagination {
+  background: #f8fafc !important;
+  border-top-color: rgba(15, 23, 42, 0.08) !important;
+}
+html[data-theme="light"] .utility-workspace-stickers .sticker-nav-btn,
+html[data-theme="light"] .utility-workspace-stickers .sticker-num-btn {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  color: #334155 !important;
+}
+html[data-theme="light"] .utility-workspace-stickers .sticker-nav-btn:hover:not(:disabled),
+html[data-theme="light"] .utility-workspace-stickers .sticker-num-btn:hover:not(:disabled):not(.active) {
+  border-color: #0284c7 !important;
+  color: #0284c7 !important;
+  background: #f0f9ff !important;
+}
+html[data-theme="light"] .utility-workspace-stickers .sticker-num-btn.active {
+  background: #0284c7 !important;
+  border-color: #0284c7 !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35) !important;
+}
+
+@media(max-width:720px){.utility-workspace{right:8px!important;left:8px!important;width:auto!important;min-width:0}.utility-workspace-head{flex-wrap:wrap}}
+
+/* github main dashboard tabs */
+.gh-main-tabs { display: flex; align-items: center; gap: 4px; }
+.gh-main-tab { border: 1px solid var(--border); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 4px 12px; font-size: 12px; cursor: pointer; transition: all 0.15s ease; }
+.gh-main-tab:hover { border-color: var(--border-strong); color: var(--heading); }
+.gh-main-tab.on { border-color: rgba(34, 197, 94, 0.6); background: rgba(34, 197, 94, 0.14); color: #22c55e; font-weight: 700; }
+.gh-main-pane[hidden] { display: none; }
+/* 暖纸色主题 */
+html[data-theme="lonetrail"] .gh-rate { color: #475569; }
+html[data-theme="lonetrail"] .utility-workspace-stickers .sticker-pagination {
+  background: #f4f0e8 !important;
+  border-top-color: rgba(138, 126, 114, 0.2) !important;
+}
+html[data-theme="lonetrail"] .utility-workspace-stickers .sticker-nav-btn,
+html[data-theme="lonetrail"] .utility-workspace-stickers .sticker-num-btn {
+  background: #ffffff !important;
+  border-color: rgba(138, 126, 114, 0.25) !important;
+  color: #3b332b !important;
+}
+html[data-theme="lonetrail"] .utility-workspace-stickers .sticker-nav-btn:hover:not(:disabled),
+html[data-theme="lonetrail"] .utility-workspace-stickers .sticker-num-btn:hover:not(:disabled):not(.active) {
+  border-color: #a34e3c !important;
+  color: #a34e3c !important;
+  background: rgba(163, 78, 60, 0.07) !important;
+}
+html[data-theme="lonetrail"] .utility-workspace-stickers .sticker-num-btn.active {
+  background: #a34e3c !important;
+  border-color: #a34e3c !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(163, 78, 60, 0.35) !important;
+}
+html[data-theme="lonetrail"] .win-toast-card { background: rgba(255,255,255,.94); border: 1px solid rgba(0,0,0,.1); box-shadow: 0 16px 36px rgba(0,0,0,.14), 0 2px 8px rgba(0,0,0,.06); color: #0f172a; }
+html[data-theme="lonetrail"] .win-toast-head { color: #64748b; }
+html[data-theme="lonetrail"] .win-toast-close:hover { background: rgba(0,0,0,.08); }
+html[data-theme="lonetrail"] .win-toast-title { color: #0f172a; }
+html[data-theme="lonetrail"] .win-toast-snippet { color: #475569; }
+html[data-theme="lonetrail"] .win-toast-btn { border: 1px solid rgba(0,0,0,.12); background: rgba(0,0,0,.04); }
+html[data-theme="lonetrail"] .win-toast-btn:hover { background: rgba(0,0,0,.08); }

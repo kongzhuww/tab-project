@@ -292,12 +292,18 @@ test('bookmark folder edits keep children and URLs, and rename works for folders
   assert.equal(f.all().find(n => n.id === 'b1').title, 'Vite');
 });
 
+import { readModuleBundle, readModuleFiles } from './helpers/scan-source.mjs';
+
 test('approval window retains explicit batch confirmation, AI cursor, per-step isolation, and SDK modeless dragging', async () => {
-  const ui = await readFile(new URL('../src/agents/OrganizerPeekModal.vue', import.meta.url), 'utf8');
-  assert.match(ui, /全部生效/); assert.match(ui, /确认全部生效/);
-  assert.match(ui, /aria-modal="false"/); assert.match(ui, /useWindowDraggable/);
-  assert.match(ui, /class="peek-cursor"/); assert.match(ui, /previewMode === 'step'/);
-  assert.match(ui, /跟随单步/); assert.match(ui, /当前真实/);
-  assert.match(ui, /stageStepsForPreview/); assert.match(ui, /visiblePendingStepIds/);
-  assert.doesNotMatch(ui, /class="org-overlay"|backdrop-filter|class="org-disclosure"|dataConsent/);
+  const agentFiles = await readModuleFiles('src/agents', ['.vue', '.ts', '.css']);
+  const organizerBundle = agentFiles
+    .filter((f) => f.path.includes('OrganizerPeek'))
+    .map((f) => f.content)
+    .join('\n');
+  assert.match(organizerBundle, /全部生效/); assert.match(organizerBundle, /确认全部生效/);
+  assert.match(organizerBundle, /aria-modal="false"/); assert.match(organizerBundle, /useWindowDraggable/);
+  assert.match(organizerBundle, /class="peek-cursor"/); assert.match(organizerBundle, /previewMode === 'step'/);
+  assert.match(organizerBundle, /跟随单步/); assert.match(organizerBundle, /当前真实/);
+  assert.match(organizerBundle, /stageStepsForPreview/); assert.match(organizerBundle, /visiblePendingStepIds/);
+  assert.doesNotMatch(organizerBundle, /class="org-overlay"|backdrop-filter|class="org-disclosure"|dataConsent/);
 });

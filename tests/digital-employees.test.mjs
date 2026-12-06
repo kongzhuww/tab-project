@@ -292,9 +292,13 @@ test('workspace organizer builds bookmark folder/move proposals in pending state
   assert.equal(createdFolder.children[0].id, 'bm-1');
   assert.ok(bookmarksTree[0].children[0].children.some(c => c.id === 'bm-2'));
 
-  const orgModal = await readFile(new URL('../src/agents/OrganizerPeekModal.vue', import.meta.url), 'utf8');
+  const [orgModal, orgChecklist] = await Promise.all([
+    readFile(new URL('../src/agents/OrganizerPeekModal.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/agents/OrganizerPeekChecklist.vue', import.meta.url), 'utf8'),
+  ]);
+  const orgBundle = `${orgModal}\n${orgChecklist}`;
   for (const target of ['org-folders', 'org-links', 'org-bookmarks', 'org-approval']) {
-    assert.ok(orgModal.includes(`data-peek-target="${target}"`), `Missing organizer peek target ${target}`);
+    assert.ok(orgBundle.includes(`data-peek-target="${target}"`), `Missing organizer peek target ${target}`);
   }
 });
 

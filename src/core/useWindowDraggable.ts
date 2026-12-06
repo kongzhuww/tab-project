@@ -124,6 +124,7 @@ export function useWindowDraggable(options: UseWindowDraggableOptions) {
   // 同步计算初始坐标样式，首帧即就位，彻底消除位置跳动闪烁与松手回弹
   const initialRect = computePosition(getSavedPositionSync());
   const currentRect = ref<WindowRect>(initialRect);
+  const dragOffset = ref<{ x: number; y: number } | null>(null);
   const initialStyle = computed<Record<string, string>>(() => ({
     width: `${currentRect.value.width}px`,
     height: `${currentRect.value.height}px`,
@@ -132,7 +133,9 @@ export function useWindowDraggable(options: UseWindowDraggableOptions) {
     right: "auto",
     bottom: "auto",
     margin: "0",
-    transform: "none"
+    transform: dragOffset.value
+      ? `translate3d(${dragOffset.value.x}px, ${dragOffset.value.y}px, 0)`
+      : "none"
   }));
 
   function getSavedPosition(callback: (rect: WindowRect | null) => void) {
@@ -218,47 +221,55 @@ export function useWindowDraggable(options: UseWindowDraggableOptions) {
     const startY = event.clientY;
     let didDrag = false;
     const rect = panel.getBoundingClientRect();
-    const offsetX = event.clientX - rect.left;
-    const offsetY = event.clientY - rect.top;
+    const startLeft = Math.round(rect.left);
+    const startTop = Math.round(rect.top);
+    const startWidth = Math.round(rect.width);
+    const startHeight = Math.round(rect.height);
+    const offsetX = event.clientX - startLeft;
+    const offsetY = event.clientY - startTop;
     const minTop = 8;
-    const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+    const maxLeft = Math.max(8, window.innerWidth - startWidth - 8);
     const maxTop = Math.max(minTop, window.innerHeight - 50);
 
-    panel.style.width = `${rect.width}px`;
-    panel.style.height = `${rect.height}px`;
-    panel.style.left = `${rect.left}px`;
-    panel.style.top = `${rect.top}px`;
+    currentRect.value = { left: startLeft, top: startTop, width: startWidth, height: startHeight };
+    dragOffset.value = { x: 0, y: 0 };
+    panel.style.width = `${startWidth}px`;
+    panel.style.height = `${startHeight}px`;
+    panel.style.left = `${startLeft}px`;
+    panel.style.top = `${startTop}px`;
     panel.style.right = "auto";
     panel.style.bottom = "auto";
-    panel.style.transform = "none";
+    panel.style.transform = "translate3d(0px, 0px, 0)";
     panel.style.margin = "0";
 
     interactionMode.value = "dragging";
     panel.classList.add("dragging");
-    panel.style.willChange = "left, top";
+    panel.style.willChange = "transform";
 
     const headerEl = headerRef.value;
     try {
       headerEl?.setPointerCapture(event.pointerId);
     } catch {}
 
-    let curLeft = rect.left;
-    let curTop = rect.top;
+    let curDx = 0;
+    let curDy = 0;
     let rafId = 0;
 
     const renderPosition = () => {
       rafId = 0;
+      dragOffset.value = { x: curDx, y: curDy };
       if (panelRef.value) {
-        panelRef.value.style.left = `${curLeft}px`;
-        panelRef.value.style.top = `${curTop}px`;
+        panelRef.value.style.transform = `translate3d(${curDx}px, ${curDy}px, 0)`;
       }
     };
 
     const onPointerMove = (e: PointerEvent) => {
       if (e.pointerId !== event.pointerId) return;
       if (Math.hypot(e.clientX - startX, e.clientY - startY) > 4) didDrag = true;
-      curLeft = Math.max(8, Math.min(e.clientX - offsetX, maxLeft));
-      curTop = Math.max(minTop, Math.min(e.clientY - offsetY, maxTop));
+      const curLeft = Math.max(8, Math.min(e.clientX - offsetX, maxLeft));
+      const curTop = Math.max(minTop, Math.min(e.clientY - offsetY, maxTop));
+      curDx = Math.round(curLeft - startLeft);
+      curDy = Math.round(curTop - startTop);
       if (!rafId) {
         rafId = requestAnimationFrame(renderPosition);
       }
@@ -267,12 +278,11 @@ export function useWindowDraggable(options: UseWindowDraggableOptions) {
     const onPointerUp = (e: PointerEvent) => {
       if (e.pointerId !== event.pointerId) return;
       suppressHeaderClick = didDrag && e.type === "pointerup";
-      const finalLeft = curLeft;
-      const finalTop = curTop;
-      const finalW = panel.offsetWidth || rect.width;
-      const finalH = panel.offsetHeight || rect.height;
+      const finalLeft = Math.round(startLeft + curDx);
+      const finalTop = Math.round(startTop + curDy);
+      const finalW = panel.offsetWidth || startWidth;
+      const finalH = panel.offsetHeight || startHeight;
       const finalRect: WindowRect = { left: finalLeft, top: finalTop, width: finalW, height: finalH };
-      currentRect.value = finalRect;
       stopInteractions();
       if (e.type === "pointerup") savePosition(finalRect);
     };
@@ -283,10 +293,17 @@ export function useWindowDraggable(options: UseWindowDraggableOptions) {
       window.removeEventListener("pointercancel", onPointerUp);
       window.removeEventListener("blur", stopInteractions);
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      if (rafId) { cancelAnimationFrame(rafId); renderPosition(); }
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       try { headerEl?.releasePointerCapture(event.pointerId); } catch {}
-      const finalRect = panel.getBoundingClientRect();
-      currentRect.value = { left: finalRect.left, top: finalRect.top, width: finalRect.width, height: finalRect.height };
+      const finalLeft = Math.round(startLeft + curDx);
+      const finalTop = Math.round(startTop + curDy);
+      const finalW = panel.offsetWidth || startWidth;
+      const finalH = panel.offsetHeight || startHeight;
+      dragOffset.value = null;
+      currentRect.value = { left: finalLeft, top: finalTop, width: finalW, height: finalH };
+      panel.style.left = `${finalLeft}px`;
+      panel.style.top = `${finalTop}px`;
+      panel.style.transform = "none";
       if (interactionMode.value === "dragging" || interactionMode.value === "resizing") {
         interactionMode.value = "idle";
       }

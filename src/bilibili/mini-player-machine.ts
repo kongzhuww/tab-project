@@ -54,8 +54,8 @@ export class MiniPlayerMachine {
   private _state: MiniPlayerMachineState = { ...INITIAL_PLAYER_STATE };
   private readonly _listeners = new Set<(state: MiniPlayerMachineState) => void>();
 
-  constructor() {
-    if (typeof window !== "undefined") {
+  constructor(registerGlobal = true) {
+    if (registerGlobal && typeof window !== "undefined") {
       (window as any).__TAB_MACHINES__ = (window as any).__TAB_MACHINES__ || {};
       (window as any).__TAB_MACHINES__["biliMiniPlayer"] = this;
     }

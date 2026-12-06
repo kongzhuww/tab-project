@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, 
 import BookmarkTiles from './BookmarkTiles.vue';
 import LauncherTileContent from '../launcher/LauncherTileContent.vue';
 import { useLauncherPointerDrag, type LauncherTileHit } from '../launcher/useLauncherPointerDrag';
+import { useSectionTabDrag } from './section-tab-drag';
 import { moveBoardNode, projectBookmarkBoard, readBookmarkBoardWithProgress, subscribeBookmarkBoard,
   type BookmarkBoardFolder, type BookmarkBoardItem, type BookmarkBoardProjection, type BookmarkLoadProgress } from './board-data';
 import { cleanBookmarkTitle, cleanBookmarkUrl, saveBookmarkText, saveBookmarkIcon, deleteBookmarkItem, createBookmarkFolder } from './board-actions';
@@ -31,8 +32,8 @@ function resolveHeaderTarget() {
   if (el) headerTargetEl.value = el;
 }
 const board = shallowRef<BookmarkBoardProjection>({ sources: [], folders: new Map() });
-const sourceId = ref(''), sectionId = ref(''), openedFolderId = ref('');
-const limit = ref(60), folderLimit = ref(60);
+const sourceId = ref(''), sectionId = ref(''), openedFolderIds = ref<string[]>([]);
+const limit = ref(60), folderLimits = ref<Record<string, number>>({});
 const writeUncertain = ref(false), loading = ref(false), saving = ref(false);
 const error = ref(''), message = ref('');
 const loadProgress = ref<BookmarkLoadProgress>({
@@ -64,7 +65,11 @@ const sourceOptions = computed<CustomSelectOption[]>(() => {
 const source = computed(() => board.value.sources.find(item => item.id === sourceId.value));
 const sections = computed(() => source.value?.sections || []);
 const section = computed(() => sections.value.find(item => item.id === sectionId.value));
-const dialogFolder = computed(() => board.value.folders.get(openedFolderId.value));
+const dialogFolders = computed(() =>
+  openedFolderIds.value
+    .map(id => board.value.folders.get(id))
+    .filter((item): item is BookmarkBoardFolder => Boolean(item))
+);
 const status = computed(() => error.value || (loading.value && board.value.sources.length ? '正在同步最新书签…' : message.value));
 const writeBlocked = computed(() => saving.value || loading.value || writeUncertain.value);
 function accepts(item: BookmarkBoardItem, parentId: string): boolean {
@@ -85,13 +90,26 @@ const itemLookup = computed(() => {
 function findItem(id: string): BookmarkBoardItem | undefined { return itemLookup.value.get(id); }
 function hit(x: number, y: number): LauncherTileHit<BookmarkBoardItem> | null {
   const elements = document.elementsFromPoint(x, y);
-  if (elements.some(element => element.closest('.bookmark-board-menu'))) return null;
-  const tab = elements.map(el => el.closest<HTMLElement>('[data-bookmark-section]')).find(Boolean);
-  if (tab) return { parentId: tab.dataset.bookmarkSection!, element: tab, container: true };
-  const tile = elements.map(el => el.closest<HTMLElement>('[data-bookmark-node]')).find(Boolean);
-  const grid = tile?.closest<HTMLElement>('[data-bookmark-grid]') || elements.map(el => el.closest<HTMLElement>('[data-bookmark-grid], [data-bookmark-drop]')).find(Boolean);
-  if (!grid) return null;
-  return { parentId: grid.dataset.bookmarkGrid || grid.dataset.bookmarkDrop!, element: tile || grid, item: tile ? findItem(tile.dataset.bookmarkNode!) : undefined };
+  for (const el of elements) {
+    if (el.closest('.bookmark-board-menu')) return null;
+    const dialog = el.closest<HTMLElement>('[data-bookmark-folder-dialog]');
+    if (dialog) {
+      const tile = el.closest<HTMLElement>('[data-bookmark-node]');
+      const grid = tile?.closest<HTMLElement>('[data-bookmark-grid]') || el.closest<HTMLElement>('[data-bookmark-grid], [data-bookmark-drop]');
+      const parentId = grid?.dataset.bookmarkGrid || grid?.dataset.bookmarkDrop || dialog.dataset.bookmarkFolderDialog!;
+      return { parentId, element: tile || grid || dialog, item: tile ? findItem(tile.dataset.bookmarkNode!) : undefined, openedDialog: true };
+    }
+    const tab = el.closest<HTMLElement>('[data-bookmark-section]');
+    if (tab) return { parentId: tab.dataset.bookmarkSection!, element: tab, container: true };
+    const tile = el.closest<HTMLElement>('[data-bookmark-node]');
+    if (tile) {
+      const grid = tile.closest<HTMLElement>('[data-bookmark-grid]');
+      if (grid) return { parentId: grid.dataset.bookmarkGrid!, element: tile, item: findItem(tile.dataset.bookmarkNode!) };
+    }
+    const drop = el.closest<HTMLElement>('[data-bookmark-grid], [data-bookmark-drop]');
+    if (drop) return { parentId: drop.dataset.bookmarkGrid || drop.dataset.bookmarkDrop!, element: drop };
+  }
+  return null;
 }
 function closeMenu(): boolean {
   if (saving.value || (menu.value && menuRef.value?.canDismiss === false)) return false;
@@ -100,15 +118,38 @@ function closeMenu(): boolean {
 }
 const drag = useLauncherPointerDrag<BookmarkBoardItem>({
   enabled: () => !writeBlocked.value, parentOf: item => item.parentId || '', items: id => board.value.folders.get(id)?.items || [],
-  isFolder: item => item.kind === 'folder', accepts, hit, beforeStart: closeMenu,
+  isFolder: item => item.kind === 'folder', accepts, hit, hasOpenedContainer: () => openedFolderIds.value.length > 0, beforeStart: closeMenu,
   commit: async (item, parentId, beforeId, atEnd) => { try { await moveItem(item, parentId, beforeId, atEnd); } catch { /* status owns failure; never retry */ } }
 });
 const draggedId = drag.activeId, overFolder = drag.overFolder, ghost = drag.ghost, previews = drag.previews;
-const displayedItems = computed(() => section.value ? (previews.value[section.value.id] || section.value.items) : []);
-const folderItems = computed(() => {
-  if (!dialogFolder.value) return [];
-  return previews.value[dialogFolder.value.id] || dialogFolder.value.items;
+const sectionTabsRef = ref<HTMLElement | null>(null);
+const tabDrag = useSectionTabDrag({
+  enabled: () => !writeBlocked.value,
+  sourceId: () => source.value?.id,
+  sections: () => sections.value,
+  container: () => sectionTabsRef.value,
+  beforeStart: () => {
+    if (!closeMenu()) return false;
+    drag.cancel();
+    return true;
+  },
+  commit: async (move) => {
+    try { await moveItem(move.item, move.parentId, move.beforeId, move.atEnd); }
+    catch { /* status owns failure; never retry */ }
+  },
 });
+const tabDragId = tabDrag.activeId;
+const displayedSections = computed(() => tabDrag.previews.value || sections.value);
+const displayedItems = computed(() => section.value ? (previews.value[section.value.id] || section.value.items) : []);
+function getFolderItems(folder: BookmarkBoardFolder): BookmarkBoardItem[] {
+  return previews.value[folder.id] || folder.items;
+}
+function getFolderLimit(folderId: string): number {
+  return folderLimits.value[folderId] || 60;
+}
+function showMoreFolderItems(folderId: string) {
+  folderLimits.value = { ...folderLimits.value, [folderId]: getFolderLimit(folderId) + 60 };
+}
 // Match FavoriteSites: offer only the visible top-level partitions, not every nested folder.
 const destinations = computed(() => {
   const item = menu.value?.item;
@@ -121,19 +162,53 @@ const outerParentId = computed(() => {
   return parent?.parentId && parent.parentId !== '0' ? parent.parentId : undefined;
 });
 function selectSection(id: string) {
-  if (saving.value || !closeMenu()) return;
-  drag.cancel(); sectionId.value = id; openedFolderId.value = ''; limit.value = 60;
+  if (tabDrag.suppressClick() || saving.value || !closeMenu()) return;
+  drag.cancel(); tabDrag.cancel(); sectionId.value = id; limit.value = 60;
 }
 function selectSource() { selectSection(source.value?.sections[0]?.id || sections.value[0]?.id || ''); }
+function focusFolder(folderId: string) {
+  if (!openedFolderIds.value.includes(folderId)) return;
+  if (openedFolderIds.value[openedFolderIds.value.length - 1] === folderId) return;
+  openedFolderIds.value = [...openedFolderIds.value.filter(id => id !== folderId), folderId];
+}
 function openFolder(folder: BookmarkBoardFolder) {
   if (saving.value || !closeMenu()) return;
-  drag.cancel(); openedFolderId.value = folder.id; folderLimit.value = 60;
+  drag.cancel(); tabDrag.cancel();
+  if (openedFolderIds.value.includes(folder.id)) {
+    focusFolder(folder.id);
+    return;
+  }
+  openedFolderIds.value = [...openedFolderIds.value, folder.id];
+  if (!folderLimits.value[folder.id]) {
+    folderLimits.value = { ...folderLimits.value, [folder.id]: 60 };
+  }
 }
-function closeFolder() { if (!saving.value && !menu.value) { drag.cancel(); openedFolderId.value = ''; } }
-function goUp() {
-  const parentId = dialogFolder.value?.parentId;
+function closeFolder(folderId?: string) {
+  if (saving.value || menu.value) return;
+  drag.cancel();
+  if (folderId) {
+    openedFolderIds.value = openedFolderIds.value.filter(id => id !== folderId);
+  } else {
+    openedFolderIds.value = [];
+  }
+}
+function goUp(folderId: string) {
+  const current = board.value.folders.get(folderId);
+  const parentId = current?.parentId;
   const parent = parentId ? board.value.folders.get(parentId) : undefined;
-  if (!parent || parent.id === sectionId.value) closeFolder(); else openFolder(parent);
+  if (!parent || parent.id === sectionId.value) {
+    closeFolder(folderId);
+    return;
+  }
+  if (openedFolderIds.value.includes(parent.id)) {
+    closeFolder(folderId);
+    focusFolder(parent.id);
+  } else {
+    openedFolderIds.value = openedFolderIds.value.map(id => id === folderId ? parent.id : id);
+    if (!folderLimits.value[parent.id]) {
+      folderLimits.value = { ...folderLimits.value, [parent.id]: 60 };
+    }
+  }
 }
 function activate(item: BookmarkBoardItem, event: MouseEvent | KeyboardEvent) {
   if (drag.suppressClick() || saving.value) { event.preventDefault(); return; }
@@ -221,7 +296,10 @@ async function refreshBoard(retainPreview = false) {
     queuedRefresh = true;
     return;
   }
-  if (!retainPreview) drag.cancel();
+  if (!retainPreview) {
+    drag.cancel();
+    tabDrag.cancel();
+  }
   const version = ++generation;
   queuedRefresh = false;
   loading.value = true;
@@ -238,8 +316,8 @@ async function refreshBoard(retainPreview = false) {
     if (mounted && version === generation) {
       board.value = projectBookmarkBoard(tree);
       if (!board.value.sources.some(item => item.id === sourceId.value)) sourceId.value = board.value.sources.find(item => item.id === '1')?.id || board.value.sources[0]?.id || '';
-      if (!sections.value.some(item => item.id === sectionId.value)) { sectionId.value = sections.value[0]?.id || ''; openedFolderId.value = ''; }
-      if (!board.value.folders.has(openedFolderId.value)) openedFolderId.value = '';
+      if (!sections.value.some(item => item.id === sectionId.value)) { sectionId.value = sections.value[0]?.id || ''; openedFolderIds.value = []; }
+      openedFolderIds.value = openedFolderIds.value.filter(id => board.value.folders.has(id));
       const validFolderIds = new Set(board.value.folders.keys());
       const resolvedSizes = resolveBookmarkFolderSizes(
         board.value.folders.entries(),
@@ -304,18 +382,26 @@ function scheduleRefresh() {
     return;
   }
   clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => { if (draggedId.value || loading.value) scheduleRefresh(); else void refresh(); }, 180);
+  refreshTimer = setTimeout(() => { if (draggedId.value || tabDragId.value || loading.value) scheduleRefresh(); else void refresh(); }, 180);
 }
 async function mutate<T>(action: () => Promise<T>, retainPreview = false): Promise<T> {
   if (writeBlocked.value) throw new Error('正在操作或结果未确认，请刷新核对后再操作。');
-  if (!retainPreview) drag.cancel();
+  if (!retainPreview) {
+    drag.cancel();
+    tabDrag.cancel();
+  }
   clearTimeout(refreshTimer); ++generation; loading.value = false;
   saving.value = true; emit('busy', true); error.value = ''; message.value = '';
   try {
     const result = await action();
     return result;
   } catch (err) {
-    if (mounted) { writeUncertain.value = true; message.value = ''; error.value = err instanceof Error ? err.message : '保存失败，请刷新核对。'; }
+    const msg = err instanceof Error ? err.message : '保存失败，请刷新核对。';
+    if (mounted) {
+      if (/未确认/.test(msg)) writeUncertain.value = true;
+      message.value = '';
+      error.value = msg;
+    }
     throw err;
   } finally {
     saving.value = false; emit('busy', false);
@@ -498,6 +584,7 @@ onUnmounted(() => {
   window.removeEventListener('logicweaver:sync-restored', onSyncRestoredEvent);
   clearTimeout(refreshTimer);
   drag.cancel();
+  tabDrag.cancel();
 });
 </script>
 
@@ -505,11 +592,11 @@ onUnmounted(() => {
   <div class="bookmark-board" @pointerdown.stop @contextmenu.stop @wheel.stop>
     <Teleport v-if="headerTargetEl" :to="headerTargetEl">
       <div class="bookmark-board-head" @pointerdown.stop @contextmenu.stop>
-        <nav class="launcher-page-tabs bookmark-section-tabs" aria-label="书签板块" role="tablist">
-          <button v-for="item in sections" :key="item.id" :data-bookmark-section="item.id" type="button" role="tab" class="launcher-page-tab"
+        <nav ref="sectionTabsRef" class="launcher-page-tabs bookmark-section-tabs" :class="{ 'is-tab-reordering': Boolean(tabDragId) }" aria-label="书签板块" role="tablist">
+          <button v-for="item in displayedSections" :key="item.id" :data-bookmark-section="item.id" type="button" role="tab" class="launcher-page-tab"
             :aria-selected="sectionId === item.id" aria-controls="bookmark-section-panel" :disabled="saving" :title="item.title"
-            :class="{ active: sectionId === item.id, 'drop-target': overFolder === item.id }"
-            @click="selectSection(item.id)" @contextmenu.prevent="openMenu(item, item.parentId || '', $event, true)">{{ item.title }}</button>
+            :class="{ active: sectionId === item.id, 'drop-target': overFolder === item.id, 'is-dragging-tab': tabDragId === item.id }"
+            @pointerdown="tabDrag.start(item, $event)" @click="selectSection(item.id)" @contextmenu.prevent="openMenu(item, item.parentId || '', $event, true)">{{ item.title }}</button>
         </nav>
         <div v-if="board.sources.length > 1" class="bookmark-board-tools">
           <CustomSelect
@@ -523,7 +610,10 @@ onUnmounted(() => {
         </div>
       </div>
     </Teleport>
-    <span v-if="status" class="bookmark-board-status" role="status">{{ status }}</span>
+    <span v-if="status" class="bookmark-board-status" role="status">
+      <span>{{ status }}</span>
+      <button v-if="writeUncertain && !loading" type="button" class="bookmark-status-refresh" @click="refresh">立即刷新</button>
+    </span>
     <div id="bookmark-section-panel" class="launcher-page-panel bookmark-board-content" role="tabpanel" :data-bookmark-drop="section?.id" :aria-busy="loading || saving"
       @contextmenu="section && blankMenu(section.id, $event)">
       <div v-if="loading && !board.sources.length" class="bookmark-board-progress-center" role="status" aria-live="polite">
@@ -557,12 +647,26 @@ onUnmounted(() => {
         <p v-if="!loading && !displayedItems.length" class="bookmark-board-empty">{{ error ? '书签读取失败，请刷新核对' : '暂无书签，右键创建文件夹或拖入网站' }}</p>
       </template>
     </div>
-    <BookmarkFolderDialog v-if="dialogFolder" :folder="dialogFolder" :busy="saving || !!menu" :status="status" @close="closeFolder" @up="goUp">
-      <div class="bookmark-folder-drop-area" :data-bookmark-drop="dialogFolder.id" @contextmenu="blankMenu(dialogFolder.id, $event)">
-        <BookmarkTiles :items="folderItems.slice(0, folderLimit)" :folder-id="dialogFolder.id" :busy="saving" :dragged-id="draggedId" :over-folder="overFolder" :sizes="sizes"
+    <BookmarkFolderDialog
+      v-for="(df, idx) in dialogFolders"
+      :key="df.id"
+      :folder="df"
+      :busy="saving || !!menu"
+      :status="status"
+      :can-refresh="writeUncertain && !loading"
+      :stack-index="idx"
+      :drop-active="overFolder === df.id"
+      :is-top-most="idx === dialogFolders.length - 1"
+      @focus="focusFolder(df.id)"
+      @close="closeFolder(df.id)"
+      @up="goUp(df.id)"
+      @refresh="refresh"
+    >
+      <div class="bookmark-folder-drop-area" :data-bookmark-drop="df.id" @contextmenu="blankMenu(df.id, $event)">
+        <BookmarkTiles :items="getFolderItems(df).slice(0, getFolderLimit(df.id))" :folder-id="df.id" :busy="saving" :dragged-id="draggedId" :over-folder="overFolder" :sizes="sizes"
           @pointer-down="drag.start" @activate="activate" @menu="tileMenu" />
-        <button v-if="folderItems.length > folderLimit" class="bookmark-board-more" type="button" @click="folderLimit += 60">显示更多</button>
-        <p v-if="!folderItems.length" class="bookmark-board-empty">暂无书签，可从首页拖入网站</p>
+        <button v-if="getFolderItems(df).length > getFolderLimit(df.id)" class="bookmark-board-more" type="button" @click="showMoreFolderItems(df.id)">显示更多</button>
+        <p v-if="!getFolderItems(df).length" class="bookmark-board-empty">暂无书签，可从首页拖入网站</p>
       </div>
     </BookmarkFolderDialog>
     <BookmarkBoardMenu v-if="menu" :key="`${menu.item?.id || menu.parentId}:${menu.x}:${menu.y}`" ref="menuRef" :target="menu"
@@ -582,10 +686,25 @@ onUnmounted(() => {
 .bookmark-board { display: flex; flex-direction: column; flex: 1; min-height: 0; color: var(--text); }
 .bookmark-board-head { display: flex; width: 100%; align-items: center; gap: 5px; min-width: 0; }
 .bookmark-section-tabs { min-width: 0; flex: 1; }
+.bookmark-section-tabs .launcher-page-tab { touch-action: none; user-select: none; cursor: grab; }
+.bookmark-section-tabs.is-tab-reordering .launcher-page-tab:not(.is-dragging-tab) {
+  pointer-events: none;
+  transition: transform 0.16s cubic-bezier(0.2, 0, 0, 1);
+  will-change: transform;
+}
+.bookmark-section-tabs .launcher-page-tab.is-dragging-tab {
+  position: relative;
+  z-index: 3;
+  cursor: grabbing;
+  transition: none !important;
+  will-change: transform;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+}
 .bookmark-board-tools { display: flex; flex: none; align-items: center; gap: 5px; }
 .bookmark-board-tools select { max-width: 95px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); font-size: 10px; }
 .bookmark-board-tools button, .bookmark-board-more { border: 1px solid var(--border); border-radius: 8px; padding: 5px 9px; background: var(--surface); color: var(--text); cursor: pointer; }
-.bookmark-board-status { font-size: 11px; color: var(--muted); }
+.bookmark-board-status { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+.bookmark-status-refresh { border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; background: var(--surface); color: var(--window-focus-color, #0ea5e9); font-size: 11px; cursor: pointer; }
 .bookmark-board-content { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
 .bookmark-board-progress-center { flex: 1; min-height: 220px; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
 .bookmark-progress-card { width: min(360px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06); }
@@ -596,7 +715,7 @@ onUnmounted(() => {
 .bookmark-progress-folder { margin: 0; font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bookmark-progress-folder span { color: var(--muted); font-weight: 500; }
 .bookmark-progress-counts { margin: 0; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.bookmark-folder-drop-area { min-height: 100px; }
+.bookmark-folder-drop-area { flex: 1; min-height: 100%; }
 .bookmark-board-more { margin-top: 10px; }
 .bookmark-board-empty { color: var(--muted); font-size: 12px; }
 .bookmark-drag-ghost { filter: none; transition: none; pointer-events: none; }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import vm from 'node:vm';
+import { readModuleBundle } from './helpers/scan-source.mjs';
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const code = source => stripTypeScriptTypes(source).replace(/^import\s[\s\S]*?;\s*$/gm, '').replace(/^export /gm, '');
 async function fixture() {
@@ -169,7 +170,7 @@ test('rapid consecutive dropRepositoryIntoFolder calls serialize cleanly without
 test('active classification paths contain no GitHub Lists mutation/query calls', async () => {
   const service = await read('src/services/github.service.ts');
   assert.doesNotMatch(service, /\b(?:fetchGitHubUserLists|createGitHubUserList|deleteGitHubUserList|updateGitHubItemLists|getOrFetchRepoNodeId)\s*\(/);
-  const board = await read('src/github/GitHubStarsBoard.vue');
+  const board = await readModuleBundle('src/github', ['.vue', '.ts']);
   assert.doesNotMatch(board, /class="shelf-search-wrap"|v-model="state.searchQuery"/);
   assert.match(board, /col-pinned-icon/);
   assert.match(board, /取消置顶/);

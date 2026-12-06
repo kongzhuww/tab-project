@@ -1,0 +1,392 @@
+/* AI HOT 文章右键上下文菜单 */
+.aihot-context-menu { min-width: 140px; }
+.aihot-context-menu .fo-cover-menu-item:hover { background: var(--surface-hover); color: #34d399; }
+
+/* GitHub 仓库右键上下文菜单 */
+.gh-repo-context-menu { min-width: 156px; z-index: 2147483647 !important; }
+.gh-repo-context-menu .fo-cover-menu-item:hover { background: var(--surface-hover); color: #38bdf8; }
+.gh-repo-context-menu .fo-cover-menu-item.primary { color: #38bdf8; font-weight: 600; }
+
+/* 🌟 GitHub 仓库右键级联悬浮子菜单系统（类似浏览器书签展开，悬停即出） */
+.gh-menu-has-sub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.fo-cover-menu-item.with-sub-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sub-arrow {
+  font-size: 13px;
+  opacity: 0.6;
+  margin-left: 8px;
+  font-family: monospace;
+}
+.gh-sub-flyout {
+  display: none;
+  position: absolute;
+  top: -4px;
+  left: 100%;
+  min-width: 175px;
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--panel, #ffffff);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--border, rgba(0, 0, 0, 0.05));
+  padding: 4px;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 2147483647 !important;
+  animation: fo-pop-in 0.1s ease-out;
+}
+.gh-menu-has-sub:hover > .gh-sub-flyout,
+.gh-menu-has-sub.is-active > .gh-sub-flyout {
+  display: flex !important;
+}
+.gh-sub-flyout.flyout-left {
+  left: auto;
+  right: 100%;
+}
+
+/* GitHub 仓库卡片备注标签：位置在“未分类”右边 */
+.gh-badge-remark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  max-width: 140px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: rgba(14, 165, 233, 0.12);
+  color: #0284c7;
+  border: 1px solid rgba(14, 165, 233, 0.3);
+}
+.gh-badge-remark:hover {
+  background: rgba(14, 165, 233, 0.22);
+  border-color: #0284c7;
+  color: #0369a1;
+}
+.gh-badge-remark.empty {
+  background: transparent;
+  color: var(--dim, #94a3b8);
+  border: 1px dashed var(--border, rgba(148, 163, 184, 0.4));
+}
+.gh-badge-remark.empty:hover {
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--heading, #334155);
+  border-style: solid;
+}
+.gh-badge-remark-icon {
+  font-size: 10px;
+  flex-shrink: 0;
+}
+.gh-badge-remark-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-theme="dark"] .gh-badge-remark {
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.32);
+}
+html[data-theme="dark"] .gh-badge-remark:hover {
+  background: rgba(56, 189, 248, 0.24);
+  color: #7dd3fc;
+}
+
+/* GitHub 仓库卡片备注就地内联输入框（紧跟未分类右侧，0模糊，无模态弹窗） */
+.gh-inline-remark-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 3px 0 6px;
+  border-radius: 6px;
+  background: rgba(14, 165, 233, 0.15);
+  border: 1.5px solid #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.18);
+  max-width: 230px;
+  box-sizing: border-box;
+  animation: fo-pop-in 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.gh-inline-remark-input {
+  height: 18px;
+  line-height: 18px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--heading, #0f172a);
+  width: 100px;
+  padding: 0 2px;
+  font-family: inherit;
+}
+html[data-theme="dark"] .gh-inline-remark-input {
+  color: #f1f5f9;
+}
+.gh-inline-remark-btn {
+  height: 16px;
+  width: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  border: none;
+  font-size: 10px;
+  font-weight: bold;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+.gh-inline-remark-btn:hover {
+  transform: scale(1.1);
+}
+.gh-inline-remark-btn.save {
+  background: #10b981;
+  color: #ffffff;
+}
+.gh-inline-remark-btn.cancel {
+  background: rgba(0, 0, 0, 0.1);
+  color: var(--dim, #64748b);
+}
+html[data-theme="dark"] .gh-inline-remark-btn.cancel {
+  background: rgba(255, 255, 255, 0.15);
+  color: #cbd5e1;
+}
+
+/* 🌤️ 天气栏位右键切换地点上下文菜单 */
+.weather-location-context-menu {
+  position: fixed;
+  z-index: 2147483647 !important;
+  width: 278px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 14px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: fo-pop-in 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+.weather-location-head {
+  padding-bottom: 2px;
+}
+.weather-location-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.weather-location-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--heading, var(--text));
+  letter-spacing: 0.2px;
+}
+.weather-location-curr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 20px;
+  font-size: 11px;
+  color: #38bdf8;
+  font-weight: 600;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.weather-curr-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 6px #38bdf8;
+  flex-shrink: 0;
+}
+.weather-location-form {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.weather-input-wrapper {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.weather-input-icon {
+  position: absolute;
+  left: 8px;
+  font-size: 11px;
+  opacity: 0.5;
+  pointer-events: none;
+}
+.weather-location-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 24px 0 26px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+  transition: all 0.15s ease;
+}
+.weather-location-input:focus {
+  border-color: #38bdf8;
+  background: var(--surface-hover);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+}
+.weather-input-clear {
+  position: absolute;
+  right: 6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(148, 163, 184, 0.25);
+  color: var(--muted);
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+  transition: all 0.12s;
+}
+.weather-input-clear:hover {
+  background: rgba(239, 68, 68, 0.85);
+  color: #fff;
+}
+.weather-location-submit {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: none;
+  background: linear-gradient(135deg, #38bdf8, #6366f1);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity 0.15s, transform 0.12s;
+}
+.weather-location-submit:hover {
+  opacity: 0.92;
+  transform: scale(1.02);
+}
+.weather-location-submit:active {
+  transform: scale(0.98);
+}
+.weather-section-subtitle {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.weather-quick-chips-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.weather-quick-chip {
+  padding: 5px 0;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11.5px;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.12s;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.weather-quick-chip:hover {
+  background: var(--surface-hover);
+  border-color: #38bdf8;
+  color: #38bdf8;
+  transform: translateY(-1px);
+}
+.weather-quick-chip.active {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: #38bdf8;
+  color: #38bdf8;
+  font-weight: 700;
+}
+.weather-location-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 188px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.weather-suggestion-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.12s;
+}
+.weather-suggestion-item:hover {
+  background: var(--surface-hover);
+  border-color: #38bdf8;
+  color: #38bdf8;
+}
+.weather-suggestion-name {
+  font-weight: 500;
+}
+.weather-suggestion-sub {
+  font-size: 10.5px;
+  color: var(--muted);
+  background: rgba(148, 163, 184, 0.12);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.weather-suggestion-empty {
+  padding: 12px 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.5;
+}
+.weather-city-chip {
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.12s;
+}

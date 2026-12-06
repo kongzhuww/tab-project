@@ -197,60 +197,30 @@
     </div>
 
     <!-- 底部常驻播放控制条 -->
-    <footer class="ms-rhine-footer">
-      <img
-        :src="homeMusicState.coverUrl || DEFAULT_SIREN_COVER"
-        alt=""
-        class="ms-rhine-footer-cover"
-      />
-      <div class="ms-rhine-footer-progress">
-        <div class="ms-rhine-footer-meta">
-          <span class="ms-rhine-footer-title">{{ homeMusicState.title || "暂无播放曲目" }}</span>
-          <span class="ms-rhine-footer-time">
-            {{ homeMusicState.formattedCurrent }} / {{ homeMusicState.formattedDuration }}
-          </span>
-        </div>
-        <input
-          type="range"
-          min="0"
-          max="100"
-          step="0.1"
-          :value="homeMusicState.progressPercent"
-          class="ms-rhine-seek"
-          @input="onSeek"
-        />
-      </div>
-      <div class="ms-rhine-footer-controls">
-        <button type="button" class="ms-rhine-ctrl-btn" title="上一首" @click="controller.prev()">
-          ⏮
-        </button>
-        <button
-          type="button"
-          class="ms-rhine-ctrl-btn play"
-          :title="homeMusicState.playing ? '暂停' : '播放'"
-          @click="controller.togglePlay()"
-        >
-          {{ homeMusicState.playing ? "⏸" : "▶" }}
-        </button>
-        <button type="button" class="ms-rhine-ctrl-btn" title="下一首" @click="controller.next()">
-          ⏭
-        </button>
-        <button
-          type="button"
-          class="ms-rhine-ctrl-btn"
-          :title="homeMusicState.mode"
-          @click="controller.cycleMode()"
-        >
-          {{ modeEmoji }}
-        </button>
-      </div>
-    </footer>
+    <MusicPlayerFooter
+      :title="homeMusicState.title"
+      :artist="displayArtist"
+      :cover-url="homeMusicState.coverUrl"
+      :default-cover="DEFAULT_SIREN_COVER"
+      :formatted-current="homeMusicState.formattedCurrent"
+      :formatted-duration="homeMusicState.formattedDuration"
+      :progress-percent="homeMusicState.progressPercent"
+      :playing="homeMusicState.playing"
+      :mode="homeMusicState.mode"
+      accent-color="#f59e0b"
+      @prev="controller.prev()"
+      @toggle-play="controller.togglePlay()"
+      @next="controller.next()"
+      @cycle-mode="controller.cycleMode()"
+      @seek="controller.seek($event)"
+    />
   </AppWindowFrame>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import AppWindowFrame from "../core/AppWindowFrame.vue";
+import MusicPlayerFooter from "./MusicPlayerFooter.vue";
 import { windowManagerController } from "../core/window-manager.store";
 import { t } from "../i18n";
 import { musicService } from "../services/music.service";
@@ -304,10 +274,11 @@ watch(rhineSearchQuery, () => {
   rhinePage.value = 1;
 });
 
-const modeEmoji = computed(() => {
-  if (homeMusicState.mode === "shuffle") return "🔀";
-  if (homeMusicState.mode === "one") return "🔂";
-  return "🔁";
+const displayArtist = computed(() => {
+  if (!homeMusicState.artist || homeMusicState.artist === "作者") {
+    return "塞壬唱片 MSR";
+  }
+  return homeMusicState.artist;
 });
 
 let readVersion = 0;
@@ -381,11 +352,6 @@ function toggleRhineLike(song: MusicSong, e?: Event) {
   if (isCurrentRhineSong(song)) {
     homeMusicState.liked = liked;
   }
-}
-
-function onSeek(e: Event) {
-  const val = Number((e.target as HTMLInputElement).value);
-  controller.seek(val);
 }
 
 function handleMinimize() {
@@ -809,81 +775,5 @@ onBeforeUnmount(() => {
 .ms-page-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-}
-
-/* 底部播放控制条 */
-.ms-rhine-footer {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  border-top: 1px solid var(--border);
-  background: var(--panel);
-  flex-shrink: 0;
-}
-.ms-rhine-footer-cover {
-  width: 42px;
-  height: 42px;
-  border-radius: 8px;
-  object-fit: cover;
-  flex-shrink: 0;
-  border: 1px solid var(--border);
-}
-.ms-rhine-footer-progress {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.ms-rhine-footer-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-}
-.ms-rhine-footer-title {
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--heading);
-}
-.ms-rhine-footer-time {
-  color: var(--muted);
-  font-size: 11px;
-  flex-shrink: 0;
-}
-.ms-rhine-seek {
-  width: 100%;
-  height: 4px;
-  accent-color: #f59e0b;
-  cursor: pointer;
-}
-.ms-rhine-footer-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-.ms-rhine-ctrl-btn {
-  min-width: 30px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  cursor: pointer;
-}
-.ms-rhine-ctrl-btn:hover {
-  border-color: #f59e0b;
-}
-.ms-rhine-ctrl-btn.play {
-  background: #f59e0b;
-  border-color: #f59e0b;
-  color: #ffffff;
-  font-weight: 700;
 }
 </style>

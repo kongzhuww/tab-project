@@ -723,3 +723,8 @@ export function localDayKey(ts = Date.now()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+export function formatShortTime(ts?: number): string {
+  if (!ts) return '尚未运行';
+  return new Date(ts).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}

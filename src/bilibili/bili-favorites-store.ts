@@ -916,19 +916,26 @@ export const biliFavoritesController = {
     } else if (action === "cache") {
       const { cacheBiliVideo } = await import("./cache.service");
       await cacheBiliVideo({ bvid: video.bvid, aid: video.aid, title: video.title, cover: video.cover });
-    } else if (action === "collect-inbox") {
-      const inboxFolder = cachedRawFolders.find((f) => /收集箱|默认|Inbox/i.test(f.title)) ||
+    } else if (action === "add-to-favorite" || action === "collect-inbox") {
+      if (!cachedRawFolders.length) {
+        await loadOrganizer(false);
+      }
+      const firstSidebarFolder = org.folders.find((f) => f.kind === "created" && !f.group);
+      const firstRawFolder =
+        (firstSidebarFolder
+          ? cachedRawFolders.find((f) => String(f.id || f.fid) === String(firstSidebarFolder.id))
+          : undefined) ||
         cachedRawFolders.find((f) => !f.isCollected && !f.isOther) ||
         cachedRawFolders[0];
-      if (!inboxFolder) {
-        notifyToast("未找到可用的收藏夹/收集箱", { isError: true });
+      if (!firstRawFolder) {
+        notifyToast("未找到可用的收藏夹，请先登录或创建一个收藏夹", { isError: true });
         return;
       }
       const targetRef = toFavResourceRef(video);
-      notifyToast(`正在将《${video.title}》添加到「${inboxFolder.title}」…`);
-      const res = await bilibiliService.addVideoToFavorite(inboxFolder.id, targetRef);
+      notifyToast(`正在将《${video.title}》添加到收藏夹「${firstRawFolder.title}」…`);
+      const res = await bilibiliService.addVideoToFavorite(firstRawFolder.id, targetRef);
       if (res.ok) {
-        notifyToast(`✓ 已成功添加到「${inboxFolder.title}」`);
+        notifyToast(`✓ 已添加到收藏夹「${firstRawFolder.title}」`);
       } else {
         notifyToast(`添加失败：${res.reason || "未知错误"}`, { isError: true });
       }

@@ -12,6 +12,19 @@ import { cleanHttpUrl, computeOrganizerPreview, refreshOrganizerStepTitles, reso
 import { useWindowDraggable } from '../sdk/ui';
 import { getGlassSurfaceProps } from '../toolkit';
 import LauncherTileContent from '../launcher/LauncherTileContent.vue';
+import OrganizerPeekChecklist from './OrganizerPeekChecklist.vue';
+import {
+  buildBookmarkFolderTileData as buildBookmarkFolderTileDataHelper,
+  buildBookmarkRootLinks,
+  buildPendingAnnotations,
+  computeConnectorLines,
+  findBookmarkRootChildId as findBookmarkRootChildIdInFolders,
+  findOwningBookmarkRootId as findOwningBookmarkRootIdInFolders,
+  linkBadgeText,
+  resolveStageTargetElementInDom,
+  type FlowConnectorLine,
+  type GridDisplayLink,
+} from './organizer-peek-helpers';
 
 const modalGlass = getGlassSurfaceProps({ role: 'modal', active: true, radius: 16 });
 
@@ -163,16 +176,6 @@ const uncertain = computed(() => steps.value.some(s => s.status === 'applying' |
 
 type PreviewBookmarkFolder = (typeof preview.value.bookmarkFolders)[number];
 
-interface GridDisplayLink {
-  id: string;
-  title: string;
-  url: string;
-  badge?: 'moved' | 'applied';
-  pendingTargetFolder?: string;
-  pendingRootFolderId?: string;
-  stepId?: string;
-}
-
 const bookmarkRoots = computed(() => {
   const all = preview.value.bookmarkFolders;
   const ids = new Set(all.map(f => f.id));
@@ -211,104 +214,29 @@ const bookmarkRootFolders = computed(() => {
 });
 
 function findBookmarkRootChildId(folderIdOrTitle: string, rootId: string): string {
-  const all = preview.value.bookmarkFolders;
-  let cur = all.find(f => f.id === folderIdOrTitle || f.title === folderIdOrTitle);
-  const seen = new Set<string>();
-  while (cur && cur.parentId && cur.parentId !== rootId && !seen.has(cur.id)) {
-    seen.add(cur.id);
-    const parent = all.find(f => f.id === cur!.parentId);
-    if (!parent) break;
-    cur = parent;
-  }
-  return cur && cur.parentId === rootId ? cur.id : '';
+  return findBookmarkRootChildIdInFolders(preview.value.bookmarkFolders, folderIdOrTitle, rootId);
 }
 
 function findOwningBookmarkRootId(folderIdOrTitle: string): string {
-  const all = preview.value.bookmarkFolders;
   const rootIds = new Set(bookmarkRoots.value.map(r => r.id));
-  let cur = all.find(f => f.id === folderIdOrTitle || f.title === folderIdOrTitle);
-  const seen = new Set<string>();
-  while (cur && !rootIds.has(cur.id) && cur.parentId && !seen.has(cur.id)) {
-    seen.add(cur.id);
-    cur = all.find(f => f.id === cur!.parentId);
-  }
-  return cur && rootIds.has(cur.id) ? cur.id : '';
+  return findOwningBookmarkRootIdInFolders(preview.value.bookmarkFolders, rootIds, folderIdOrTitle);
 }
 
 const bookmarkRootLinks = computed<GridDisplayLink[]>(() => {
   const root = currentBookmarkRoot.value;
   if (!root) return [];
-  const all = preview.value.bookmarkFolders;
   const actualRoot = actualPreview.value.bookmarkFolders.find(f => f.id === root.id);
-  const pendingByBmId = new Map<string, { targetFolderTitle: string; rootFolderId: string; stepId: string }>();
-  const activePending = visiblePendingStepIds.value;
-
-  for (const step of previewSteps.value) {
-    if (step.type !== 'move_bookmark' || !activePending.has(step.id)) continue;
-    let p = step.params;
-    try { p = resolveOrganizerParams(step, previewSteps.value); } catch { continue; }
-    if (!p.bookmarkId || !p.targetFolder) continue;
-    const targetFolder = all.find(f => f.id === p.targetFolder || f.title === p.targetFolder);
-    if (!targetFolder) continue;
-    const rootChildId = findBookmarkRootChildId(targetFolder.id, root.id);
-    if (rootChildId) {
-      pendingByBmId.set(p.bookmarkId, {
-        targetFolderTitle: targetFolder.title,
-        rootFolderId: rootChildId,
-        stepId: step.id,
-      });
-    }
-  }
-
-  const out: GridDisplayLink[] = [];
-  const seen = new Set<string>();
-
-  for (const bm of actualRoot?.items || []) {
-    const pending = pendingByBmId.get(bm.id);
-    if (pending) {
-      out.push({
-        id: bm.id,
-        title: bm.title,
-        url: bm.url,
-        badge: 'moved',
-        pendingTargetFolder: pending.targetFolderTitle,
-        pendingRootFolderId: pending.rootFolderId,
-        stepId: pending.stepId,
-      });
-      seen.add(bm.id);
-    } else {
-      const inProposal = root.items.find(i => i.id === bm.id);
-      if (inProposal) {
-        out.push({ id: inProposal.id, title: inProposal.title, url: inProposal.url, badge: inProposal.badge });
-        seen.add(bm.id);
-      }
-    }
-  }
-
-  for (const bm of root.items) {
-    if (seen.has(bm.id)) continue;
-    out.push({ id: bm.id, title: bm.title, url: bm.url, badge: bm.badge });
-    seen.add(bm.id);
-  }
-
-  return out;
+  return buildBookmarkRootLinks(
+    root,
+    actualRoot,
+    preview.value.bookmarkFolders,
+    previewSteps.value,
+    visiblePendingStepIds.value
+  );
 });
 
 function buildBookmarkFolderTileData(folder: PreviewBookmarkFolder) {
-  const all = preview.value.bookmarkFolders;
-  const childFolders = all.filter(f => f.parentId === folder.id);
-  const previewLinks = [...folder.items];
-  for (const child of childFolders) {
-    for (const item of child.items) {
-      if (previewLinks.length >= 9) break;
-      previewLinks.push(item);
-    }
-  }
-  return {
-    title: folder.title,
-    preview: previewLinks.slice(0, 9),
-    count: folder.items.length + childFolders.length,
-  };
+  return buildBookmarkFolderTileDataHelper(preview.value.bookmarkFolders, folder);
 }
 
 const openedBookmarkFolder = computed(() =>
@@ -341,118 +269,19 @@ function goUpBookmarkFolder() {
   }
 }
 
-function linkBadgeText(badge?: 'moved' | 'promoted' | 'applied'): string {
-  if (badge === 'applied') return '✓';
-  if (badge === 'promoted') return '上屏';
-  if (badge === 'moved') return '移入';
-  return '';
-}
-
-interface FlowConnectorLine {
-  id: string;
-  path: string;
-  sx: number;
-  sy: number;
-  ex: number;
-  ey: number;
-  focused: boolean;
-}
-
 const connectorLines = ref<FlowConnectorLine[]>([]);
 
-function buildConnectorGeometry(
-  id: string,
-  fromEl: HTMLElement,
-  toEl: HTMLElement,
-  wrapRect: DOMRect,
-  focused: boolean
-): FlowConnectorLine | null {
-  const fromRect = fromEl.getBoundingClientRect();
-  const toRect = toEl.getBoundingClientRect();
-  if (fromRect.width <= 0 || toRect.width <= 0) return null;
-  const x1 = fromRect.left - wrapRect.left + fromRect.width * 0.5;
-  const y1 = fromRect.top - wrapRect.top + Math.min(fromRect.height * 0.36, 30);
-  const x2 = toRect.left - wrapRect.left + toRect.width * 0.5;
-  const y2 = toRect.top - wrapRect.top + Math.min(toRect.height * 0.38, toEl.classList.contains('size-large') ? 68 : 30);
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const dist = Math.hypot(dx, dy);
-  if (dist < 10) return null;
-
-  const mx = (x1 + x2) * 0.5;
-  const arc = Math.max(18, Math.min(46, dist * 0.22));
-  const cx = mx + (dy > 20 ? -12 : dy < -20 ? 12 : 0);
-  const cy = Math.max(6, Math.min(y1, y2) - arc);
-
-  const sdx = cx - x1;
-  const sdy = cy - y1;
-  const sLen = Math.hypot(sdx, sdy) || 1;
-  const startPad = Math.min(18, dist * 0.22);
-  const sx = x1 + (sdx / sLen) * startPad;
-  const sy = y1 + (sdy / sLen) * startPad;
-
-  const edx = x2 - cx;
-  const edy = y2 - cy;
-  const eLen = Math.hypot(edx, edy) || 1;
-  const isLarge = toEl.classList.contains('size-large');
-  const endPad = Math.min(isLarge ? 42 : 25, dist * 0.32);
-  const ex = x2 - (edx / eLen) * endPad;
-  const ey = y2 - (edy / eLen) * endPad;
-
-  return {
-    id,
-    path: `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`,
-    sx: Number(sx.toFixed(1)),
-    sy: Number(sy.toFixed(1)),
-    ex: Number(ex.toFixed(1)),
-    ey: Number(ey.toFixed(1)),
-    focused,
-  };
-}
-
 function updateConnectorLines() {
-  const wrap = gridWrapRef.value;
-  if (!wrap) {
-    connectorLines.value = [];
-    return;
-  }
-  const wrapRect = wrap.getBoundingClientRect();
-  if (wrapRect.width <= 0 || wrapRect.height <= 0) {
-    connectorLines.value = [];
-    return;
-  }
-  const lines: FlowConnectorLine[] = [];
-  const activePending = visiblePendingStepIds.value;
-
-  for (const bm of bookmarkRootLinks.value) {
-    if (!bm.pendingRootFolderId) continue;
-    const fromEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-item]'))
-      .find(el => el.dataset.peekBmItem === bm.id);
-    const toEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
-      .find(el => el.dataset.peekBmId === bm.pendingRootFolderId);
-    if (!fromEl || !toEl) continue;
-    const focused = Boolean(activeFocusStepId.value && activeFocusStepId.value === bm.stepId)
-      || hoveredResolvedParams.value?.bookmarkId === bm.id;
-    const line = buildConnectorGeometry(`bm:${bm.id}->${bm.pendingRootFolderId}`, fromEl, toEl, wrapRect, focused);
-    if (line) lines.push(line);
-  }
-  const rootId = currentBookmarkRoot.value?.id;
-  for (const step of previewSteps.value) {
-    if (step.type !== 'merge_folders' || !activePending.has(step.id) || !rootId) continue;
-    let p = step.params;
-    try { p = resolveOrganizerParams(step, previewSteps.value); } catch { continue; }
-    if (!p.sourceFolder || !p.targetFolder) continue;
-    const targetRootChild = findBookmarkRootChildId(p.targetFolder, rootId) || p.targetFolder;
-    const fromEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
-      .find(el => el.dataset.peekBmId === p.sourceFolder);
-    const toEl = Array.from(wrap.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
-      .find(el => el.dataset.peekBmId === targetRootChild);
-    if (!fromEl || !toEl || fromEl === toEl) continue;
-    const focused = activeFocusStepId.value === step.id;
-    const line = buildConnectorGeometry(`bm-merge:${p.sourceFolder}->${p.targetFolder}`, fromEl, toEl, wrapRect, focused);
-    if (line) lines.push(line);
-  }
-  connectorLines.value = lines;
+  connectorLines.value = computeConnectorLines({
+    wrap: gridWrapRef.value,
+    bookmarkRootLinks: bookmarkRootLinks.value,
+    rootId: currentBookmarkRoot.value?.id,
+    previewSteps: previewSteps.value,
+    activePending: visiblePendingStepIds.value,
+    activeFocusStepId: activeFocusStepId.value,
+    hoveredBookmarkId: hoveredResolvedParams.value?.bookmarkId,
+    allFolders: preview.value.bookmarkFolders,
+  });
 }
 
 const pendingCount = computed(() => steps.value.filter(s => s.status === 'pending' || s.status === 'error').length);
@@ -477,48 +306,13 @@ const cursorTooltip = computed(() => {
   return '';
 });
 
-function actionTypeLabel(step: OrganizerPlanStep): string {
-  switch (step.type) {
-    case 'create_bookmark_folder':
-      return '书签目录';
-    case 'move_bookmark':
-      return '书签归档';
-    case 'rename_folder':
-    case 'rename_link':
-      return '改名';
-    case 'remove_folder':
-      return '移除文件夹';
-    case 'merge_folders':
-      return '合并文件夹';
-  }
-}
-
-const pendingAnnotations = computed(() => {
-  const bookmarkFolders = new Map<string, { text: string; kind: 'rename' | 'remove' | 'merge' }>();
-  const bookmarkLinks = new Map<string, string>();
-  const activePending = visiblePendingStepIds.value;
-
-  for (const step of previewSteps.value) {
-    if (!activePending.has(step.id)) continue;
-    let p = step.params;
-    try { p = resolveOrganizerParams(step, previewSteps.value); } catch { continue; }
-    if (step.type === 'rename_folder' && p.sourceFolder) {
-      const targetName = p.newName || '';
-      if (targetName) bookmarkFolders.set(p.sourceFolder, { text: `→ ${targetName}`, kind: 'rename' });
-    } else if (step.type === 'remove_folder' && p.sourceFolder) {
-      bookmarkFolders.set(p.sourceFolder, { text: '× 待移除', kind: 'remove' });
-    } else if (step.type === 'merge_folders' && p.sourceFolder) {
-      const target = preview.value.bookmarkFolders.find(f => f.id === p.targetFolder || f.title === p.targetFolder);
-      bookmarkFolders.set(p.sourceFolder, { text: `→ 并入「${target?.title || p.targetBookmarkPath || ''}」`, kind: 'merge' });
-    } else if (step.type === 'rename_link' && p.newName && p.bookmarkId) {
-      bookmarkLinks.set(p.bookmarkId, `✎ ${p.newName}`);
-    } else if (step.type === 'move_bookmark' && p.bookmarkId && p.targetFolder) {
-      const tf = preview.value.bookmarkFolders.find(f => f.id === p.targetFolder || f.title === p.targetFolder);
-      if (tf) bookmarkLinks.set(p.bookmarkId, `→ ${tf.title}`);
-    }
-  }
-  return { bookmarkFolders, bookmarkLinks };
-});
+const pendingAnnotations = computed(() =>
+  buildPendingAnnotations(
+    preview.value.bookmarkFolders,
+    previewSteps.value,
+    visiblePendingStepIds.value
+  )
+);
 
 const hoveredResolvedParams = computed<Record<string, string> | null>(() => {
   if (!hoveredStep.value) return null;
@@ -549,49 +343,13 @@ function isBookmarkItemFocused(bookmarkId: string): boolean {
 }
 
 function resolveStageTargetElement(): HTMLElement | null {
-  const stage = stageRef.value;
-  if (!stage) return null;
-
-  if (!isLiveGenerating.value && hoveredStep.value) {
-    const step = hoveredStep.value;
-    const params = hoveredResolvedParams.value || step.params;
-
-    if (step.type === 'rename_link' && params.bookmarkId) {
-      const bmItemMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-item]'))
-        .find(el => el.dataset.peekBmItem === params.bookmarkId);
-      if (bmItemMatch) return bmItemMatch;
-    }
-    if (step.type === 'move_bookmark' && params.bookmarkId) {
-      const bmItemMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-item]'))
-        .find(el => el.dataset.peekBmItem === params.bookmarkId);
-      if (bmItemMatch) return bmItemMatch;
-    }
-    const folderRef = step.type === 'create_bookmark_folder'
-      ? (`new:${step.id}`)
-      : (params.sourceFolder || params.targetFolder || params.folderName);
-    if (folderRef) {
-      const bmMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
-        .find(el => el.dataset.peekBmId === folderRef || el.dataset.peekBmFolder === folderRef);
-      if (bmMatch) return bmMatch;
-    }
-    if (params.folderName) {
-      const bmByTitle = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-folder]'))
-        .find(el => el.dataset.peekBmFolder === params.folderName);
-      if (bmByTitle) return bmByTitle;
-    }
-    if (params.parentBookmarkId) {
-      const parentMatch = Array.from(stage.querySelectorAll<HTMLElement>('[data-peek-bm-id]'))
-        .find(el => el.dataset.peekBmId === params.parentBookmarkId);
-      if (parentMatch) return parentMatch;
-    }
-    return stage.querySelector<HTMLElement>('[data-peek-target="org-bookmarks"]');
-  }
-
-  const targetKey = liveSnapshot.value?.cursorTarget;
-  if (targetKey && targetKey !== 'org-approval') {
-    return stage.querySelector<HTMLElement>(`[data-peek-target="${targetKey}"]`);
-  }
-  return null;
+  return resolveStageTargetElementInDom({
+    stage: stageRef.value,
+    isLiveGenerating: isLiveGenerating.value,
+    hoveredStep: hoveredStep.value,
+    hoveredParams: hoveredResolvedParams.value,
+    liveTargetKey: liveSnapshot.value?.cursorTarget,
+  });
 }
 
 async function updateCursorPosition() {
@@ -1172,896 +930,33 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- 右侧：Todoist 式逐条待审批清单 -->
-        <aside class="org-checklist" data-peek-target="org-approval">
-          <div class="checklist-head">
-            <div>
-              <strong>整理待办清单</strong>
-              <small>点击圆圈才生效 · 待批 {{ pendingCount }} · 已生效 {{ appliedCount }}</small>
-            </div>
-            <button
-              v-if="pendingCount > 0 && !isLiveGenerating"
-              type="button"
-              class="apply-all-btn"
-              :disabled="applyingAll || Boolean(busyStepId) || uncertain || Boolean(editingStepId)"
-              @click="applyAllRemaining"
-            >
-              {{ applyingAll ? '执行中…' : `全部生效 (${pendingCount})` }}
-            </button>
-          </div>
-
-          <div v-if="batchConfirm" class="step-toast confirm-box">
-            <span>将按顺序执行剩余 {{ pendingCount }} 步（已跳过项不执行）。</span>
-            <div class="confirm-btns">
-              <button type="button" class="org-btn primary" @click="applyAllRemaining">确认全部生效</button>
-              <button type="button" class="org-btn subtle" @click="batchConfirm = false">取消</button>
-            </div>
-          </div>
-          <p v-if="generationError" class="step-toast err" role="alert">提案生成失败：{{ generationError }}</p>
-          <p v-if="stepNotice" class="step-toast ok" role="status">{{ stepNotice }}</p>
-          <p v-if="stepError" class="step-toast err" role="alert">{{ stepError }}</p>
-
-          <div v-if="isLiveGenerating && liveTimeline.length" class="live-steps">
-            <div v-for="(line, i) in liveTimeline" :key="i" class="live-step-row">
-              <span class="live-dot" />
-              <span>{{ line }}</span>
-            </div>
-          </div>
-
-          <div v-if="steps.length" class="todo-list">
-            <article
-              v-for="step in previewSteps"
-              :key="step.id"
-              class="todo-item"
-              :class="[step.status, { active: hoveredStepId === step.id }]"
-              @mouseenter="focusStepPreview(step)"
-              @mouseleave="hoveredStepId = undefined"
-            >
-              <button
-                type="button"
-                class="todo-check"
-                :disabled="Boolean(busyStepId) || applyingAll || isLiveGenerating || !['pending', 'error'].includes(step.status)"
-                :title="step.status === 'applied' ? '已写入生效' : '点击立即生效这一步'"
-                @click="applyStep(step)"
-              >
-                <span v-if="busyStepId === step.id">…</span>
-                <span v-else-if="step.status === 'applied'">✓</span>
-              </button>
-
-              <div class="todo-main" @click="focusStepPreview(step)">
-                <div class="todo-top">
-                  <span class="step-num">#{{ step.order }}</span>
-                  <span class="type-tag" :class="step.type">{{ actionTypeLabel(step) }}</span>
-                  <span v-if="step.status === 'applied'" class="status-tag applied">✓ 已生效</span>
-                  <span v-else-if="step.status === 'skipped'" class="status-tag skipped">已跳过</span>
-                  <span v-else-if="step.status === 'undone'" class="status-tag skipped">已撤销</span>
-                  <span v-else-if="step.status === 'applying' || step.status === 'undoing'" class="status-tag skipped">未完成</span>
-                </div>
-                <div class="todo-title">{{ step.title }}</div>
-                <p v-if="step.dependsOn?.length" class="todo-dep">
-                  前置步骤：{{ step.dependsOn.map(id => `#${steps.find(s => s.id === id)?.order || '?'}`).join('、') }}
-                </p>
-                <p v-if="step.reason" class="todo-reason">{{ step.reason }}</p>
-                <p v-if="step.errorMessage && !stepError.includes(step.errorMessage)" class="todo-err">{{ step.errorMessage }}</p>
-
-                <div v-if="editingStepId === step.id" class="todo-edit-row">
-                  <input v-model.trim="editFolderName" type="text" maxlength="40" placeholder="修改名称" />
-                </div>
-
-                <div class="todo-ops">
-                  <button
-                    v-if="step.status === 'applied' && step.undo"
-                    type="button"
-                    class="op-btn subtle"
-                    :disabled="Boolean(busyStepId) || applyingAll || isLiveGenerating"
-                    @click="undoStep(step)"
-                  >
-                    ↶ 撤销此步
-                  </button>
-                  <template v-else-if="['pending', 'error', 'skipped'].includes(step.status)">
-                    <button
-                      type="button"
-                      class="op-btn apply"
-                      :disabled="Boolean(busyStepId) || applyingAll || isLiveGenerating || step.status === 'skipped'"
-                      @click="applyStep(step)"
-                    >
-                      {{ busyStepId === step.id ? '写入中…' : '点击生效' }}
-                    </button>
-                    <button
-                      v-if="step.status !== 'skipped' && step.type === 'create_bookmark_folder'"
-                      type="button"
-                      class="op-btn"
-                      :disabled="Boolean(busyStepId) || applyingAll || isLiveGenerating"
-                      @click="startEditStep(step)"
-                    >
-                      {{ editingStepId === step.id ? '完成编辑' : '改名' }}
-                    </button>
-                    <button
-                      type="button"
-                      class="op-btn subtle"
-                      :disabled="Boolean(busyStepId) || applyingAll || isLiveGenerating"
-                      @click="toggleSkipStep(step)"
-                    >
-                      {{ step.status === 'skipped' ? '恢复' : '跳过' }}
-                    </button>
-                  </template>
-                </div>
-              </div>
-            </article>
-          </div>
-
-          <div v-else-if="!isLiveGenerating" class="todo-empty">
-            <p>暂无待审批建议</p>
-            <small>点右上角「↻ 重新盘点提案」生成整理步骤，或调整专员提示词后重试。</small>
-          </div>
-        </aside>
+        <OrganizerPeekChecklist
+          v-model:hovered-step-id="hoveredStepId"
+          v-model:batch-confirm="batchConfirm"
+          v-model:edit-folder-name="editFolderName"
+          :steps="steps"
+          :preview-steps="previewSteps"
+          :pending-count="pendingCount"
+          :applied-count="appliedCount"
+          :busy-step-id="busyStepId"
+          :applying-all="applyingAll"
+          :uncertain="uncertain"
+          :is-live-generating="isLiveGenerating"
+          :generation-error="generationError"
+          :step-notice="stepNotice"
+          :step-error="stepError"
+          :live-timeline="liveTimeline"
+          :editing-step-id="editingStepId"
+          @focus-step="focusStepPreview"
+          @apply-step="applyStep"
+          @apply-all="applyAllRemaining"
+          @undo-step="undoStep"
+          @start-edit-step="startEditStep"
+          @toggle-skip-step="toggleSkipStep"
+        />
       </div>
     </section>
   </Teleport>
 </template>
 
-<style scoped>
-.org-modal {
-  position: fixed;
-  z-index: 2150;
-  max-width: calc(100vw - 24px);
-  max-height: calc(100dvh - 40px);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  color: var(--text, #1e293b);
-}
-.org-head {
-  touch-action: none;
-  cursor: move;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border, #e2e8f0);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 5%, var(--surface, #f8fafc));
-}
-.org-head-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.org-head-left strong {
-  display: block;
-  font-size: 13.5px;
-  font-weight: 650;
-}
-.org-head-left small {
-  display: block;
-  font-size: 11.5px;
-  color: var(--muted, #64748b);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 680px;
-}
-.org-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--window-focus-color, #0ea5e9);
-  flex: none;
-}
-.org-dot.live {
-  background: #10b981;
-  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
-  animation: pulseDot 1.5s infinite ease-in-out;
-}
-@keyframes pulseDot {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.25); opacity: 0.75; }
-}
-.org-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-}
-.org-btn {
-  border: 1px solid var(--border, #cbd5e1);
-  border-radius: 8px;
-  padding: 6px 11px;
-  font-size: 12px;
-  background: var(--panel, #ffffff);
-  color: inherit;
-  cursor: pointer;
-}
-.org-btn.primary {
-  background: var(--window-focus-color, #0ea5e9);
-  border-color: var(--window-focus-color, #0ea5e9);
-  color: #fff;
-  font-weight: 600;
-}
-.org-btn.warn {
-  background: #fef3c7;
-  border-color: #f59e0b;
-  color: #92400e;
-}
-.org-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.org-body {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1.32fr) minmax(330px, 1fr);
-}
-.org-stage {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-right: 1px solid var(--border, #e2e8f0);
-  background: var(--panel, #ffffff);
-  overflow: hidden;
-}
-.org-stage-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--border, #e6ecf3);
-  background: var(--panel, #ffffff);
-  flex: none;
-}
-.org-view-tabs {
-  display: inline-flex;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--border, #e2e8f0) 75%, transparent);
-}
-.org-view-tabs button {
-  border: 0;
-  border-radius: 7px;
-  padding: 5px 10px;
-  font-size: 11.5px;
-  background: transparent;
-  color: var(--muted, #475569);
-  cursor: pointer;
-}
-.org-view-tabs button.active {
-  background: var(--panel, #ffffff);
-  color: var(--text, #0f172a);
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
-}
-.org-stage-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.org-mode-tabs button {
-  padding: 4px 8px;
-  font-size: 11px;
-}
-.org-flow-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--muted, #64748b);
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--surface, #f8fafc);
-  border: 1px solid var(--border, #e2e8f0);
-}
-.org-flow-hint .hint-dash {
-  width: 18px;
-  height: 0;
-  border-top: 2px dashed var(--window-focus-color, #0ea5e9);
-  display: inline-block;
-}
-.stage-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 12px 14px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  background: var(--panel, #ffffff);
-}
-.org-stage-empty {
-  margin: auto;
-  max-width: 400px;
-  text-align: center;
-  padding: 20px;
-  border-radius: 14px;
-  background: var(--panel, #ffffff);
-  border: 1px dashed var(--border, #cbd5e1);
-}
-.empty-icon {
-  font-size: 28px;
-  margin-bottom: 6px;
-}
-.org-stage-empty h4 {
-  margin: 0 0 6px;
-  font-size: 14px;
-}
-.org-stage-empty p {
-  margin: 0 0 12px;
-  font-size: 12px;
-  line-height: 1.65;
-  color: var(--muted, #64748b);
-}
-.part-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border, #eef2f6);
-}
-.part-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border, #dce3ec);
-  background: var(--panel, #fff);
-  color: var(--text, #334155);
-  font-size: 11.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-.part-tab:hover {
-  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 55%, transparent);
-  background: var(--surface, #f8fafc);
-}
-.part-tab.active {
-  border-color: var(--window-focus-color, #0ea5e9);
-  background: var(--window-focus-color, #0ea5e9);
-  color: #ffffff;
-  font-weight: 600;
-}
-.part-tab em {
-  font-style: normal;
-  font-size: 10px;
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: rgba(245, 158, 11, 0.16);
-  color: #b45309;
-}
-.part-tab.active em {
-  background: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
-}
-.part-tab.isApplied em {
-  background: rgba(16, 185, 129, 0.16);
-  color: #047857;
-}
-.part-tab.active.isApplied em {
-  background: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
-}
-.part-canvas {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.grid-stage-wrap {
-  position: relative;
-}
-.org-preview-grid {
-  width: 100%;
-  grid-auto-flow: row dense;
-  overflow: visible;
-  padding: 6px 2px;
-}
-.org-preview-grid .launcher-link,
-.org-preview-grid .launcher-folder {
-  position: relative;
-  border-radius: 14px;
-  transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
-}
-.org-preview-grid .launcher-link {
-  cursor: pointer;
-  color: inherit;
-  text-decoration: none;
-}
-.org-preview-grid .launcher-folder {
-  cursor: pointer;
-}
-.org-preview-grid .launcher-folder:hover {
-  background: rgba(2, 132, 199, 0.06);
-}
-.org-preview-grid .launcher-folder.is-open {
-  box-shadow: inset 0 0 0 2px #0284c7;
-  background: rgba(2, 132, 199, 0.07);
-}
-.org-preview-grid .peek-new {
-  box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0.78);
-  background: rgba(245, 158, 11, 0.06);
-}
-.org-preview-grid .peek-moved,
-.org-preview-grid .peek-promoted {
-  box-shadow: inset 0 0 0 2px rgba(14, 165, 233, 0.72);
-  background: rgba(14, 165, 233, 0.06);
-}
-.org-preview-grid .peek-moving-out {
-  outline: 1.8px dashed rgba(2, 132, 199, 0.78);
-  outline-offset: -2px;
-  background: rgba(14, 165, 233, 0.05);
-}
-.org-preview-grid .peek-applied {
-  box-shadow: inset 0 0 0 2px rgba(16, 185, 129, 0.72);
-  background: rgba(16, 185, 129, 0.06);
-}
-.org-preview-grid .peek-focus {
-  box-shadow: 0 0 0 2.5px #0ea5e9, 0 6px 16px rgba(14, 165, 233, 0.22);
-  transform: translateY(-1px);
-}
-.peek-corner-badge {
-  position: absolute;
-  top: 2px;
-  right: 3px;
-  z-index: 4;
-  max-width: 68px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 1px 5px;
-  border-radius: 999px;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1.35;
-  pointer-events: none;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
-}
-.peek-corner-badge.new {
-  background: #f59e0b;
-  color: #ffffff;
-}
-.peek-corner-badge.moved,
-.peek-corner-badge.promoted {
-  background: #0284c7;
-  color: #ffffff;
-}
-.peek-corner-badge.applied {
-  background: #10b981;
-  color: #ffffff;
-}
-.peek-corner-badge.rename,
-.peek-corner-badge.merge {
-  background: #7c3aed;
-  color: #ffffff;
-}
-.peek-corner-badge.remove {
-  background: #ef4444;
-  color: #ffffff;
-}
-/* 虚线归入流向 SVG 动画层 */
-.org-flow-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 7;
-  overflow: visible;
-}
-.org-flow-halo {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.86);
-  stroke-width: 4.2px;
-  stroke-linecap: round;
-}
-.org-flow-path {
-  fill: none;
-  stroke: #0284c7;
-  stroke-width: 1.85px;
-  stroke-dasharray: 6 5;
-  stroke-linecap: round;
-  opacity: 0.82;
-  animation: orgDashFlow 0.95s linear infinite;
-}
-.org-flow-dot {
-  fill: #0284c7;
-  stroke: #ffffff;
-  stroke-width: 1.2px;
-}
-.org-flow-svg g.focused .org-flow-path {
-  stroke: #0ea5e9;
-  stroke-width: 2.5px;
-  opacity: 1;
-  filter: drop-shadow(0 2px 5px rgba(14, 165, 233, 0.35));
-}
-.org-flow-svg g.focused .org-flow-dot {
-  fill: #0ea5e9;
-}
-@keyframes orgDashFlow {
-  to {
-    stroke-dashoffset: -22;
-  }
-}
-/* 底部展开文件夹大白卡（对齐桌面文件夹弹窗视觉） */
-.org-folder-drawer {
-  margin-top: 4px;
-  padding: 14px 18px 18px;
-  border-radius: 22px;
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, #e2e8f0);
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
-}
-.org-folder-drawer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 11px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--border, #eef2f6);
-}
-.org-folder-drawer-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.org-folder-drawer-title h3 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text, #0f172a);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.drawer-state-pill {
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 999px;
-}
-.drawer-state-pill.new {
-  background: rgba(245, 158, 11, 0.16);
-  color: #b45309;
-}
-.drawer-state-pill.applied {
-  background: rgba(16, 185, 129, 0.16);
-  color: #047857;
-}
-.org-folder-drawer-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-}
-.org-folder-icon-btn {
-  width: 28px;
-  height: 28px;
-  display: inline-grid;
-  place-items: center;
-  border: 1px solid var(--border, #dce3ec);
-  background: var(--surface, #f8fafc);
-  color: var(--muted, #64748b);
-  font-size: 16px;
-  line-height: 1;
-  padding: 0;
-}
-.org-folder-icon-btn.plus {
-  border-radius: 8px;
-  user-select: none;
-}
-.org-folder-icon-btn.close,
-.org-folder-icon-btn.back {
-  border-radius: 999px;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-.org-folder-icon-btn.close:hover,
-.org-folder-icon-btn.back:hover {
-  background: var(--surface-hover, #e2e8f0);
-  color: var(--heading, #0f172a);
-}
-.mini-empty {
-  font-size: 11px;
-  color: var(--muted, #94a3b8);
-}
-
-/* 仿真 AI 鼠标光标与涟漪 */
-.peek-cursor {
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 30;
-  pointer-events: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.peek-cursor-arrow {
-  width: 22px;
-  height: 22px;
-  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.35));
-}
-.peek-cursor-ripple {
-  position: absolute;
-  left: 2px;
-  top: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 2px solid var(--window-focus-color, #0ea5e9);
-  animation: peekPulse 0.75s ease-out forwards;
-}
-@keyframes peekPulse {
-  0% { transform: scale(0.5); opacity: 0.95; }
-  100% { transform: scale(2.4); opacity: 0; }
-}
-.peek-cursor-tag {
-  max-width: 230px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 4px 9px;
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.88);
-  color: #f8fafc;
-  font-size: 11px;
-  font-weight: 500;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25);
-}
-
-/* 右侧 Todoist 式待办审批 */
-.org-checklist {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: auto;
-  padding: 14px;
-  gap: 10px;
-  background: var(--panel, #ffffff);
-}
-.checklist-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.checklist-head strong {
-  display: block;
-  font-size: 13.5px;
-}
-.checklist-head small {
-  display: block;
-  font-size: 11px;
-  color: var(--muted, #64748b);
-}
-.apply-all-btn {
-  border: 0;
-  border-radius: 8px;
-  padding: 6px 11px;
-  font-size: 11.5px;
-  font-weight: 600;
-  background: #10b981;
-  color: #fff;
-  cursor: pointer;
-}
-.apply-all-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.step-toast {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  font-size: 11.5px;
-}
-.step-toast.ok {
-  background: rgba(16, 185, 129, 0.12);
-  color: #047857;
-}
-.step-toast.err {
-  background: rgba(239, 68, 68, 0.12);
-  color: #b91c1c;
-}
-.step-toast.confirm-box {
-  background: rgba(245, 158, 11, 0.12);
-  color: #92400e;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.confirm-btns {
-  display: flex;
-  gap: 6px;
-}
-.live-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--surface, #f8fafc);
-  font-size: 11.5px;
-}
-.live-step-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-.live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #0ea5e9;
-}
-.todo-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.todo-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 11px;
-  border-radius: 11px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f8fafc);
-  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
-}
-.todo-item.active {
-  border-color: #0ea5e9;
-  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.1);
-}
-.todo-item.applied {
-  background: rgba(16, 185, 129, 0.06);
-  border-color: rgba(16, 185, 129, 0.35);
-}
-.todo-item.skipped {
-  opacity: 0.62;
-}
-.todo-check {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  margin-top: 2px;
-  border-radius: 50%;
-  border: 2px solid #94a3b8;
-  background: var(--panel, #fff);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-.todo-check:hover:not(:disabled) {
-  border-color: #10b981;
-  background: rgba(16, 185, 129, 0.1);
-}
-.todo-item.applied .todo-check {
-  background: #10b981;
-  border-color: #10b981;
-}
-.todo-main {
-  flex: 1;
-  min-width: 0;
-}
-.todo-top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 3px;
-}
-.step-num {
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--muted, #64748b);
-}
-.type-tag {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: rgba(14, 165, 233, 0.13);
-  color: #0369a1;
-}
-.status-tag {
-  margin-left: auto;
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 6px;
-}
-.status-tag.applied {
-  background: rgba(16, 185, 129, 0.16);
-  color: #047857;
-}
-.status-tag.skipped {
-  background: rgba(100, 116, 139, 0.14);
-  color: #64748b;
-}
-.todo-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-.todo-item.applied .todo-title {
-  text-decoration: line-through;
-  color: var(--muted, #64748b);
-}
-.todo-dep {
-  margin: 3px 0 0;
-  font-size: 10.5px;
-  color: #b45309;
-}
-.todo-reason {
-  margin: 3px 0 0;
-  font-size: 11px;
-  color: var(--muted, #64748b);
-  line-height: 1.45;
-}
-.todo-err {
-  margin: 4px 0 0;
-  font-size: 11px;
-  color: #b91c1c;
-}
-.todo-edit-row {
-  display: flex;
-  gap: 6px;
-  margin-top: 6px;
-}
-.todo-edit-row input,
-.todo-edit-row select {
-  flex: 1;
-  min-width: 0;
-  padding: 4px 7px;
-  border-radius: 6px;
-  border: 1px solid var(--border, #cbd5e1);
-  font-size: 11.5px;
-}
-.todo-ops {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 7px;
-  flex-wrap: wrap;
-}
-.op-btn {
-  border: 1px solid var(--border, #cbd5e1);
-  border-radius: 6px;
-  padding: 3px 8px;
-  font-size: 11px;
-  background: var(--panel, #fff);
-  color: inherit;
-  cursor: pointer;
-}
-.op-btn.apply {
-  border-color: #10b981;
-  background: rgba(16, 185, 129, 0.12);
-  color: #047857;
-  font-weight: 600;
-}
-.todo-empty {
-  margin: auto;
-  text-align: center;
-  font-size: 12.5px;
-  color: var(--muted, #64748b);
-}
-@media (max-width: 820px) {
-  .org-body {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr 1fr;
-  }
-  .org-stage {
-    border-right: 0;
-    border-bottom: 1px solid var(--border, #e2e8f0);
-  }
-}
-</style>
+<style scoped src="./organizer-peek-modal.css"></style>

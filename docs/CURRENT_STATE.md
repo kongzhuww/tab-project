@@ -180,8 +180,8 @@ QQ 与独立频道模块已经移除，不恢复 `src/qq/` 或 `src/channels/`�
 
 - **焦点色与 UI 统一化（v1.0.33）**：
   - 引入 `src/toolkit/`（`getGlassSurfaceProps` 毛玻璃预设与 `attachNestedWheelScroll` 嵌套滚轮联动）、`src/components/AppIcon.vue`（SVG 图标精灵）、`src/theme/focus-color.ts`（统一 `--window-focus-color` 焦点色，默认 `#0ea5e9`）以及 `src/core/CustomSelect.vue`（毛玻璃下拉控件）。
-  - AI 工作区（`AiWorkspaceDialog.vue`、`AiSettings.vue`、`AiSchedulePanel.vue`、`ProviderPicker.vue`、`ComposerTools.vue`、`SchedulePeekModal.vue`）、数字员工（`EmployeesPanel.vue`、`LivePeekModal.vue`、`SiteFinderModal.vue`、`OrganizerPeekModal.vue`）、`AppPromptModal.vue`、插件市场及背包阅读抽屉已接入上述统一规范；`AiSettings.vue` 使用独立 `.ai-settings-dialog` 类名避开 `newtab-components.css` 的 `.settings-dialog > header button` 全局规则，AI 工作区首页移除了重复模式选择卡片（保留设置弹窗内切换）。
-  - 保留 `src/legacy-home/` 与毛玻璃工具库解耦，可在设置页通过「实验性主页」开关切换。
+  - AI 工作区（`AiWorkspaceDialog.vue`、`AiSettings.vue`、`AiSchedulePanel.vue`、`ProviderPicker.vue`、`ComposerTools.vue`、`SchedulePeekModal.vue`）、数字员工（`EmployeesPanel.vue`、`LivePeekModal.vue`、`SiteFinderModal.vue`、`OrganizerPeekModal.vue`）、`AppPromptModal.vue`、插件市场及背包阅读抽屉已接入上述统一规范；`AiSettings.vue` 使用独立 `.ai-settings-dialog` 类名避开全局设置按钮样式，AI 工作区首页移除了重复模式选择卡片（保留设置弹窗内切换）。
+  - 已下线并移除 `src/legacy-home/` 经典款皮肤及其 `body.legacy-home` 样式，全站统一使用现代玻璃首页架构；外部网页插件（`tab-project-plugin.json`）已接入插件市场与独立 `WebPluginFrame` 沙箱窗口。
 
 ## 6. 验证、安全与待办
 

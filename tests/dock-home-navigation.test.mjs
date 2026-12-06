@@ -55,7 +55,8 @@ function fixture({ hash = '', saved = null, path = '/newtab.html' } = {}) {
     'src/core/navigation-state.ts': { getStandaloneCardId: () => null },
     'src/modules/registry.ts': { getDockModule: () => undefined, touchDockModuleTransition: () => {} },
     'src/modules/builtins.ts': { mergeBuiltinDockCards: () => [], mergeBuiltinDockTools: () => [] },
-    'src/modules/market-store.ts': { pluginMarketController: { isInstalled: () => true } }
+    'src/modules/market-store.ts': { pluginMarketController: { isInstalled: () => true } },
+    'src/modules/web-plugin-store.ts': { listEnabledWebPluginDockTools: () => [] }
   };
   function load(path) {
     if (dependencies[path]) return dependencies[path];

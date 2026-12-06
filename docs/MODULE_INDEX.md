@@ -30,7 +30,6 @@
 | **SVG 图标精灵系统** | `src/components/AppIcon.vue`<br>`src/icons/`（`line` / `weather` / `badge`） | 以 `src/icons/svg/` 为唯一真源编译为 `sprite-generated.ts`，全站统一通过 `<AppIcon />` 引用。 |
 | **焦点色与首帧主题** | `src/theme/focus-color.ts`<br>`src/theme/theme-init.ts` | 管理并跨页同步 `--window-focus-color`（默认 `#0ea5e9`），首帧同步注入主题变量避免闪烁。 |
 | **通用表单与基础弹窗** | `src/core/CustomSelect.vue`<br>`src/core/AppPromptModal.vue` | 统一毛玻璃分组下拉选择控件，以及基于 `lw-glass-modal` 的非阻塞确认/输入弹窗。 |
-| **经典主页回退组件** | `src/legacy-home/*` | 当设置页关闭「实验性主页」时使用，与 `src/toolkit` 毛玻璃工具库保持解耦。 |
 
 ---
 
@@ -71,6 +70,7 @@
 | **莱茵唱片** | `src/music/RhineMusicDialog.vue` | `siren` | 塞壬唱片官方原声独立模块（已注册于 `builtins.ts` 并在商店按需启用），提供专辑分组浏览、搜索、顶栏精简分页与曲目收藏。 |
 | **我的表情包 / 表情库** | `src/stickers/StickersDialog.vue`<br>`src/stickers/StickerBoard.vue` | `stickers` | 已注册于 `builtins.ts`（`showInDock: false`，仅作辅助窗口，不在 Dock 和商店展示）；支持本地磁盘目录挂载与内置表情库管理。 |
 | **模块商店** | `src/modules/PluginMarketDialog.vue`<br>`src/modules/PluginMarketPanel.vue` | `market` | 商店主弹窗 UI 与模块开关面板（由 Dock 商店入口或设置打开），管理内置模块启用与停用。 |
+| **外部网页插件容器** | `src/modules/web-plugin-bridge.ts`<br>`src/modules/WebPluginFrame.vue` | `web-plugin-*` | 合规 MV3 的外部托管网页插件宿主：基于沙箱 `<iframe>` 隔离运行（`https:` 校验），通过严格校验 `source` / `origin` 的 `postMessage` 协议同步主题与插件隔离 KV 存储（`tab_project_web_plugin_kv:<pluginId>`）。 |
 
 *(注：原 ArkPets 桌宠、监控模块、N8N 模块、Obsidian 笔记本、旧 QQ 模块、海狸聊天室、独立日历/同步弹窗与 Firecrawl 提取弹窗均已彻底物理移除，严禁恢复；云同步位于设置页 `src/sync/WebDavSyncCard.vue`，Todoist 日历侧栏位于 `src/todoist/TodoistCalendarSidebar.vue`)*
 
@@ -93,7 +93,7 @@
 * **`src/core/storage-repo.ts`**：Promise 化扩展存储适配器（封装 `chrome.storage.local` 权威读写与 `localStorage` 回退）。
 * **`src/core/runtime-protocol.ts`**：强类型后台消息协议、`sendRuntimeMessage` 与表驱动 `createRuntimeMessageRouter` 分发器。
 * **`src/backpack/BackpackDialog.vue` / `BackpackArticleReaderDrawer.vue` / `backpack-helpers.ts` / `backpack-dialog.css`**：提示词与文章资料库，已拆分异步 Markdown 阅读抽屉与纯辅助函数。
-* **`src/assets/styles.css`**：通过 `@layer base, themes, components, layout, utilities;` 管理全站 CSS 层叠顺序；全局组件样式位于 `src/styles/`（如 `newtab-components.css`、`newtab-windows.css`）。
+* **`src/assets/styles.css`**：通过 `@layer base, themes, components, layout, utilities;` 管理全站 CSS 层叠顺序；拆分的全局样式位于 `src/styles/`（如 `dock.css`、`hero.css`、`search.css`、`bookmarks.css`、`core-overlays.css`、`music-dialog.css`、`notes-dialog.css`、`quick-add-dialog.css` 等）。
 * **`packages/`**：独立无框架辅助包（`ime-submit-guard` 输入法回车防误触、`kinetic-drag` 拖拽物理、`markdown-mathml-ast` Markdown/MathML AST 转换）。
 * **`src/core/origin-permissions.ts`**：运行时自定义域名权限按需申请与校验（`optional_host_permissions`）。
 * **`src/bookmarks/board-data.ts` / `folder-size.ts`**：渐进式书签目录扫描、书签视图投影与大文件夹显示尺寸管理。

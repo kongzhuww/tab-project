@@ -1,14 +1,12 @@
 import { reactive } from "vue";
 
 export type HomeBottomModuleId = "sites" | "media" | "todo";
-export type HomeSkinId = "glass" | "classic";
+export type HomeSkinId = "glass";
 
 export const DEFAULT_HOME_SKIN: HomeSkinId = "glass";
 export const DEFAULT_HOME_BOTTOM_ORDER: readonly HomeBottomModuleId[] = ["sites", "media", "todo"];
 
-export function normalizeHomeSkin(raw: unknown, fallbackExperimental?: unknown): HomeSkinId {
-  if (raw === "glass" || raw === "classic") return raw;
-  if (fallbackExperimental === false) return "classic";
+export function normalizeHomeSkin(_raw?: unknown, _fallbackExperimental?: unknown): HomeSkinId {
   return DEFAULT_HOME_SKIN;
 }
 

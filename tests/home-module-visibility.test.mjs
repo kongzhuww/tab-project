@@ -3,16 +3,21 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
+import { readModuleBundle } from './helpers/scan-source.mjs';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('homepage switches save independently and retain fixed layout slots', async () => {
   const [settings, launcher, sites, css, options, syncSchema] = await Promise.all([
-    'src/settings/SettingsView.vue', 'src/layout/AppLauncher.vue', 'src/bookmarks/HomeBookmarksSection.vue',
-    'src/styles/newtab.css', 'src/services/options.service.ts', 'src/services/sync-schema.ts'
-  ].map(read));
+    read('src/settings/SettingsModulesSection.vue'),
+    read('src/layout/AppLauncher.vue'),
+    read('src/bookmarks/HomeBookmarksSection.vue'),
+    readModuleBundle('src/styles', ['.css']),
+    read('src/services/options.service.ts'),
+    read('src/services/sync-schema.ts'),
+  ]);
   for (const key of ['showWeather', 'showSites', 'showHomeNews', 'showHomePlayer']) {
-    assert.match(settings, new RegExp(`key: '${key}'`));
+    assert.match(settings, new RegExp(`key:\\s*['"]${key}['"]`));
     assert.match(options, new RegExp(`"${key}"`));
     assert.match(syncSchema, new RegExp(`"${key}"`));
   }
@@ -49,8 +54,8 @@ test('saved home visibility and subsequent changes do not affect other switches'
   homePrefsRuntime.stop();
 });
 
-test('homeSkin supports glass and classic modes with legacy experimentalHome fallback', async t => {
-  const saved = { experimentalHome: false };
+test('homeSkin normalizes legacy classic/experimentalHome values onto glass', async t => {
+  const saved = { experimentalHome: false, homeSkin: 'classic' };
   const toggled = new Map();
   let listener;
   const old = { chrome: globalThis.chrome, document: globalThis.document };
@@ -61,20 +66,20 @@ test('homeSkin supports glass and classic modes with legacy experimentalHome fal
     build.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export const bookmarkPanelController = { close() {} };', loader: 'js' }));
   }}] });
   const { homePrefsRuntime, homePrefsState, normalizeHomeSkin } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
-  assert.equal(normalizeHomeSkin(undefined, false), 'classic');
-  assert.equal(normalizeHomeSkin('classic', true), 'classic');
+  assert.equal(normalizeHomeSkin(undefined, false), 'glass');
+  assert.equal(normalizeHomeSkin('classic', false), 'glass');
   assert.equal(normalizeHomeSkin('unknown', true), 'glass');
 
-  const body = { dataset: {}, classList: { toggle(name, force) { toggled.set(name, force); } } };
+  const body = { dataset: {}, classList: { toggle(name, force) { toggled.set(name, force); }, remove(name) { toggled.set(name, false); } } };
   globalThis.document = { body };
   homePrefsRuntime.start();
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(homePrefsState.homeSkin, 'classic');
-  assert.equal(homePrefsState.experimentalHome, false);
-  assert.equal(body.dataset.homeSkin, 'classic');
-  assert.equal(toggled.get('legacy-home'), true);
+  assert.equal(homePrefsState.homeSkin, 'glass');
+  assert.equal(homePrefsState.experimentalHome, true);
+  assert.equal(body.dataset.homeSkin, 'glass');
+  assert.equal(toggled.get('legacy-home'), false);
 
-  listener({ homeSkin: { newValue: 'glass' } }, 'local');
+  listener({ homeSkin: { newValue: 'classic' } }, 'local');
   assert.equal(homePrefsState.homeSkin, 'glass');
   assert.equal(homePrefsState.experimentalHome, true);
   assert.equal(body.dataset.homeSkin, 'glass');

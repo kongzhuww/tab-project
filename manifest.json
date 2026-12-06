@@ -106,7 +106,8 @@
     }
   },
   "background": {
-    "service_worker": "generated/background.js"
+    "service_worker": "generated/background.js",
+    "type": "module"
   },
   "web_accessible_resources": [
     {

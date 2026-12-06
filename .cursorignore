@@ -1,0 +1,11 @@
+# AI / Editor search & index exclusions (keep source & tests fast and complete)
+generated/
+dist-extension/
+background.js
+bookmarks-worker.js
+docs/history/
+third_party/
+store-assets/
+crates/**/target/
+tests/generated/
+node_modules/

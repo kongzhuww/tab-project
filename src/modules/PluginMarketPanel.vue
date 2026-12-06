@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from "vue";
 import AppIcon from "../components/AppIcon.vue";
+import ExternalWebPluginsSection from "./ExternalWebPluginsSection.vue";
 import { pluginMarketController, PLUGIN_CATALOG } from "./market-store";
 import { t } from "../i18n";
 
@@ -170,6 +171,8 @@ function getItemTags(id: string, fallback: string[]): string[] {
     <p v-if="state.errorMessage" role="alert" class="pm-operation-error">{{ state.errorMessage }}</p>
 
     <div class="pm-body">
+      <ExternalWebPluginsSection :search-query="searchQuery" />
+
       <div v-if="filteredPlugins.length === 0" class="pm-empty">
         <AppIcon name="search" :size="30" class="pm-empty-icon" />
         <p>{{ t('market.empty') }}</p>

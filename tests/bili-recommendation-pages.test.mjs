@@ -38,10 +38,15 @@ test('recommendation pagination restores visited pages without another request',
 });
 
 test('following groups are in the header and recommendations have bottom pagination', async () => {
-  const source = await readFile(new URL('../src/bilibili/BilibiliWorkspace.vue', import.meta.url), 'utf8');
-  const following = source.split('id="fo-vue-following-main"')[1].split('</header>')[0];
-  assert.match(following, /fo-up-groups-bar/);
-  const recommendations = source.split('id="fo-vue-recommend-main"')[1].split('id="fo-vue-following-main"')[0];
-  assert.doesNotMatch(recommendations, /recommendations-refresh|special-play-page|fo-feed-badge/);
+  const [following, recommendations] = await Promise.all([
+    readFile(new URL('../src/bilibili/BiliFollowingPane.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/bilibili/BiliRecommendationsPane.vue', import.meta.url), 'utf8'),
+  ]);
+  assert.match(following.split('</header>')[0], /fo-up-groups-bar/);
+  assert.match(following, /fo-bili-pagination/);
+  assert.doesNotMatch(following, /class="fo-pager"/);
+  assert.doesNotMatch(recommendations, /recommendations-refresh|special-play-page|fo-feed-badge|添加到收集箱|class="fo-pager"/);
   assert.match(recommendations, /recommendations-page/);
+  assert.match(recommendations, /fo-bili-pagination/);
+  assert.match(recommendations, /添加到收藏夹/);
 });

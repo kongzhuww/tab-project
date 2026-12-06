@@ -274,18 +274,32 @@ export async function moveBoardNode(id: string, parentId: string, beforeId?: str
     if (!before || before.parentId !== parentId || before.index === undefined) throw new Error("目标书签已变化，请刷新后再移动。");
     index = before.index;
     if (source.parentId === parentId && source.index !== undefined && source.index < index) index--;
+  } else if (atEnd) {
+    const existing = await apiCall<ChromeBookmarkNode[]>(callback => chrome.bookmarks.getChildren(parentId, callback));
+    if (source.parentId === parentId) {
+      index = Math.max(0, existing.length - 1);
+      if (source.index === index) return;
+    } else {
+      index = existing.length;
+    }
   } else if (source.parentId === parentId) {
-    if (!atEnd) return;
-    const siblings = await apiCall<ChromeBookmarkNode[]>(callback => chrome.bookmarks.getChildren(parentId, callback));
-    index = Math.max(0, siblings.length - 1);
-    if (source.index === index) return;
+    return;
   }
   const result = await apiCall<ChromeBookmarkNode>(callback => chrome.bookmarks.move(id, { parentId, ...(index === undefined ? {} : { index }) }, callback));
   if (result?.id !== id || result.parentId !== parentId) throw new Error("移动结果未确认，请刷新核对，不要重复提交。");
-  const siblings = await apiCall<ChromeBookmarkNode[]>(callback => chrome.bookmarks.getChildren(parentId, callback));
-  const position = siblings.findIndex(node => node.id === id);
-  if (position < 0 || (beforeId ? siblings[position + 1]?.id !== beforeId : position !== siblings.length - 1)) {
-    throw new Error('书签排列结果未确认，请刷新核对，不要重复提交。');
+  let siblings = await apiCall<ChromeBookmarkNode[]>(callback => chrome.bookmarks.getChildren(parentId, callback));
+  let position = siblings.findIndex(node => node.id === id);
+  if (position < 0) {
+    throw new Error("移动结果未确认，请刷新核对，不要重复提交。");
+  }
+  // 兼容 Chromium / Edge 对同目录前进移动 index 的坐标约定差异（若偏前 1 格则自动补调一次，不锁死界面报错）。
+  if (beforeId && siblings[position + 1]?.id !== beforeId) {
+    const beforeIdx = siblings.findIndex(node => node.id === beforeId);
+    if (beforeIdx >= 0 && position < beforeIdx) {
+      await apiCall<ChromeBookmarkNode>(callback => chrome.bookmarks.move(id, { parentId, index: beforeIdx }, callback));
+    }
+  } else if (source.parentId === parentId && atEnd && position !== siblings.length - 1) {
+    await apiCall<ChromeBookmarkNode>(callback => chrome.bookmarks.move(id, { parentId, index: siblings.length }, callback));
   }
 }
 

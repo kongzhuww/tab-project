@@ -30,7 +30,7 @@ test('following groups convert vertical wheel movement to horizontal scroll', ()
   assert.equal(event.stopped, false);
 });
 test('quick search receives the same targeted side drawer messages as the home page', async () => {
-  const [background, search, drawer, following, html] = await Promise.all(['src/background/index.ts', 'src/search/SearchLauncher.vue', 'src/sidepanel/drawer-store.ts', 'src/bilibili/BilibiliWorkspace.vue', 'newtab-search.html'].map(path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')));
+  const [background, search, drawer, following, html] = await Promise.all(['src/background/index.ts', 'src/search/SearchLauncher.vue', 'src/sidepanel/drawer-store.ts', 'src/bilibili/BiliFollowingPane.vue', 'newtab-search.html'].map(path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')));
   assert.match(background, /\["newtab\.html", "newtab-bootstrap\.html", "newtab-search\.html"\]/);
   assert.match(search, /bindSideDrawerMessages\(\)/);
   assert.match(search, /<InPageSideDrawer v-if="mountSideDrawer"/);

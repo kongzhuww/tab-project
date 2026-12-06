@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { loadTsModule } from './helpers/load-ts.mjs';
+import { readModuleFiles } from './helpers/scan-source.mjs';
 
 const {
   normalizeLauncherUrl,
@@ -15,7 +17,14 @@ const {
 } = await loadTsModule('src/bookmarks/launcher-manager.ts');
 
 const { createBookmarkLink } = await loadTsModule('src/bookmarks/board-actions.ts');
-const { projectBookmarkBoard } = await loadTsModule('src/bookmarks/board-data.ts');
+const { moveBoardNode, projectBookmarkBoard } = await loadTsModule('src/bookmarks/board-data.ts');
+const {
+  isMovableSection,
+  computeTargetTabIndex,
+  computeDraggedStride,
+  reorderSectionsByIndex,
+  resolveSectionMoveCommit,
+} = await loadTsModule('src/bookmarks/section-tab-order.ts');
 
 test('normalizeLauncherUrl adds https scheme and rejects unsafe URLs', () => {
   assert.equal(normalizeLauncherUrl('github.com'), 'https://github.com/');
@@ -192,23 +201,219 @@ test('buildDawnSectionGroups and groupSearchResultsAsSections build stacked Dawn
   }
 });
 
-test('HomeBookmarksSection places launcher entry button directly left of help button', async () => {
-  const [sectionSrc, dialogSrc, itemDialogSrc] = await Promise.all([
+const { getFolderPreviewLinks, safeHref, countFolderDescendants } = await loadTsModule(
+  'src/bookmarks/dawn-launcher-utils.ts'
+);
+
+test('Dawn Launcher utility helpers enforce URL safety, preview cap, and descendant counts', () => {
+  const links = ['1', '2', '3', '4', '5'].map((id) => ({
+    kind: 'link',
+    id,
+    parentId: 'f1',
+    title: `Site ${id}`,
+    url: `https://example.com/${id}`,
+    index: Number(id) - 1,
+    path: '书签栏',
+  }));
+  assert.equal(getFolderPreviewLinks({ kind: 'folder', id: 'f1', title: 'Big', path: '', index: 0, count: 5, items: links, preview: links }).length, 3);
+  assert.equal(getFolderPreviewLinks({ kind: 'folder', id: 'f2', title: 'Small', path: '', index: 0, count: 4, items: links.slice(0, 4), preview: links.slice(0, 4) }).length, 4);
+
+  assert.equal(safeHref('https://example.com/a'), 'https://example.com/a');
+  assert.equal(safeHref('javascript:alert(1)'), undefined);
+  assert.equal(safeHref('not a url'), undefined);
+
+  const nestedFolder = {
+    kind: 'folder',
+    id: 'root',
+    title: 'Root',
+    path: '',
+    index: 0,
+    count: 3,
+    preview: [],
+    items: [
+      links[0],
+      { kind: 'folder', id: 'sub', title: 'Sub', path: '', index: 1, count: 2, preview: [], items: [links[1], links[2]] },
+    ],
+  };
+  assert.deepEqual(countFolderDescendants(nestedFolder), { folderCount: 1, linkCount: 3 });
+  assert.deepEqual(countFolderDescendants(null), { folderCount: 0, linkCount: 0 });
+});
+
+test('HomeBookmarksSection places launcher entry button and keeps Dawn Launcher module invariants', async () => {
+  const [sectionSrc, bookmarkFiles] = await Promise.all([
     readFile(new URL('../src/bookmarks/HomeBookmarksSection.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../src/bookmarks/BookmarkLauncherDialog.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../src/bookmarks/DawnItemDialog.vue', import.meta.url), 'utf8'),
+    readModuleFiles('src/bookmarks', ['.vue', '.ts']),
   ]);
+  const dawnBundle = bookmarkFiles
+    .filter((f) => /BookmarkLauncherDialog|Dawn|dawn-launcher|useDawnLauncher/i.test(f.path))
+    .map((f) => f.content)
+    .join('\n');
 
   const launchPos = sectionSrc.indexOf('class="launcher-page-launch"');
   const helpPos = sectionSrc.indexOf('class="launcher-page-help"');
   assert.ok(launchPos > 0 && helpPos > launchPos, 'launcher button must appear before help button');
   assert.match(sectionSrc, /defineAsyncComponent\(\(\) => import\("\.\/BookmarkLauncherDialog\.vue"\)\)/);
 
-  assert.match(dialogSrc, /<AppWindowFrame/);
-  assert.match(dialogSrc, /Dawn Launcher/);
-  assert.match(dialogSrc, /:show-maximize="false"/);
-  assert.match(dialogSrc, /\.dl-section-title\s*\{[^}]*font-weight:\s*700/);
-  assert.match(itemDialogSrc, /<AppWindowFrame/);
-  assert.doesNotMatch(dialogSrc, /#0f172a|#121212/i);
-  assert.doesNotMatch(itemDialogSrc, /#0f172a|#121212/i);
+  assert.equal(existsSync(new URL('../src/bookmarks/DawnItemDialog.vue', import.meta.url)), false);
+  assert.match(dawnBundle, /<AppWindowFrame/);
+  assert.match(dawnBundle, /Dawn Launcher/);
+  assert.match(dawnBundle, /:show-maximize="false"/);
+  assert.doesNotMatch(dawnBundle, /dl-section-hover-actions|dl-sec-act/);
+  assert.doesNotMatch(dawnBundle, /新建子分类|添加网站到|删除此子分类|DawnItemDialog|dl-search-bar|刷新浏览器书签/);
+  assert.match(dawnBundle, /创建文件夹/);
+  assert.match(dawnBundle, /图标大小/);
+  assert.match(dawnBundle, /clockState\.bottom\.fontFamily/);
+  assert.doesNotMatch(dawnBundle, /statusText/);
+  assert.doesNotMatch(dawnBundle, /#0f172a|#121212/i);
+});
+
+test('BookmarkBoard section tab drag helpers reorder movable folders cleanly without moving synthetic root', async () => {
+  const [boardSrc, dialogSrc, pointerDragSrc] = await Promise.all([
+    readFile(new URL('../src/bookmarks/BookmarkBoard.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/bookmarks/BookmarkFolderDialog.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/launcher/useLauncherPointerDrag.ts', import.meta.url), 'utf8'),
+  ]);
+  assert.match(boardSrc, /useSectionTabDrag\(/);
+  assert.match(boardSrc, /displayedSections/);
+  assert.match(boardSrc, /@pointerdown="tabDrag\.start\(item, \$event\)"/);
+  assert.match(boardSrc, /is-tab-reordering/);
+  assert.match(boardSrc, /openedFolderIds/);
+  assert.match(boardSrc, /v-for="\(df, idx\) in dialogFolders"/);
+  assert.match(boardSrc, /hasOpenedContainer:\s*\(\)\s*=>\s*openedFolderIds\.value\.length > 0/);
+  assert.match(dialogSrc, /data-bookmark-folder-dialog/);
+  assert.match(dialogSrc, /drop-hover-valid/);
+  assert.match(pointerDragSrc, /hit\.openedDialog && sourceParent !== hit\.parentId/);
+  assert.match(pointerDragSrc, /hasOpenDialog && !hit\.openedDialog && !hit\.container/);
+
+  const sections = [
+    { id: '1', parentId: '0', title: '未分组书签', path: '书签栏', items: [], preview: [], count: 1 },
+    { id: '10', parentId: '1', title: '电设', path: '书签栏 / 电设', items: [], preview: [], count: 0 },
+    { id: '20', parentId: '1', title: 'AI', path: '书签栏 / AI', items: [], preview: [], count: 0 },
+    { id: '30', parentId: '1', title: '工具', path: '书签栏 / 工具', items: [], preview: [], count: 0 },
+  ];
+  const slots = [
+    { id: '1', left: 0, right: 64, width: 64, centerX: 32, movable: false },
+    { id: '10', left: 68, right: 112, width: 44, centerX: 90, movable: true },
+    { id: '20', left: 116, right: 152, width: 36, centerX: 134, movable: true },
+    { id: '30', left: 156, right: 200, width: 44, centerX: 178, movable: true },
+  ];
+
+  assert.equal(isMovableSection(sections[0], '1'), false);
+  assert.equal(isMovableSection(sections[1], '1'), true);
+  assert.equal(computeDraggedStride(slots, 1), 48);
+
+  // 向左不能越过合成“未分组书签”槽位
+  const leftClamped = computeTargetTabIndex(slots, 1, -200);
+  assert.equal(leftClamped.targetIndex, 1);
+  assert.equal(leftClamped.clampedDx, 0);
+
+  // 向右平移越过第 2、3 槽位中线，并被限制在最右侧轨道内
+  assert.equal(computeTargetTabIndex(slots, 1, 20).targetIndex, 1);
+  assert.equal(computeTargetTabIndex(slots, 1, 45).targetIndex, 2);
+  const rightClamped = computeTargetTabIndex(slots, 1, 500);
+  assert.equal(rightClamped.targetIndex, 3);
+  assert.equal(rightClamped.clampedDx, 200 - 112);
+
+  assert.equal(reorderSectionsByIndex(sections, 1, 0, '1'), null);
+  const movedBefore = reorderSectionsByIndex(sections, 3, 1, '1');
+  assert.deepEqual(movedBefore?.map((s) => s.id), ['1', '30', '10', '20']);
+  const commitBefore = resolveSectionMoveCommit(sections, movedBefore, '30');
+  assert.equal(commitBefore?.parentId, '1');
+  assert.equal(commitBefore?.beforeId, '10');
+  assert.equal(commitBefore?.atEnd, false);
+
+  const movedEnd = reorderSectionsByIndex(sections, 1, 3, '1');
+  assert.deepEqual(movedEnd?.map((s) => s.id), ['1', '20', '30', '10']);
+  const commitEnd = resolveSectionMoveCommit(sections, movedEnd, '10');
+  assert.equal(commitEnd?.parentId, '1');
+  assert.equal(commitEnd?.beforeId, undefined);
+  assert.equal(commitEnd?.atEnd, true);
+
+  assert.equal(resolveSectionMoveCommit(sections, sections, '10'), null);
+});
+
+test('moveBoardNode accepts cross-folder drops regardless of browser insertion index', async (t) => {
+  const oldChrome = globalThis.chrome;
+  t.after(() => { globalThis.chrome = oldChrome; });
+
+  const tree = {
+    '1': { id: '1', parentId: '0', title: '书签栏', children: ['link-1', 'folder-2'] },
+    'folder-2': { id: 'folder-2', parentId: '1', title: '明日方舟', children: ['existing-a', 'existing-b'] },
+    'link-1': { id: 'link-1', parentId: '1', title: 'PRTS', url: 'https://prts.wiki/', index: 0 },
+    'existing-a': { id: 'existing-a', parentId: 'folder-2', title: 'A', url: 'https://a.example/', index: 0 },
+    'existing-b': { id: 'existing-b', parentId: 'folder-2', title: 'B', url: 'https://b.example/', index: 1 },
+  };
+  let lastMoveOpts = null;
+  globalThis.chrome = {
+    runtime: {},
+    bookmarks: {
+      get: (id, cb) => cb(tree[id] ? [tree[id]] : []),
+      getChildren: (id, cb) => cb((tree[id]?.children || []).map((cid) => tree[cid])),
+      move: (id, opts, cb) => {
+        lastMoveOpts = { id, ...opts };
+        const node = tree[id];
+        const oldParent = tree[node.parentId];
+        oldParent.children = oldParent.children.filter((cid) => cid !== id);
+        const dest = tree[opts.parentId];
+        // Simulate a browser inserting at index 0 when dragging into a folder.
+        const insertIdx = typeof opts.index === 'number' ? opts.index : 0;
+        dest.children.splice(insertIdx, 0, id);
+        dest.children.forEach((cid, i) => { tree[cid].index = i; });
+        node.parentId = opts.parentId;
+        cb({ ...node });
+      },
+    },
+  };
+
+  await moveBoardNode('link-1', 'folder-2', undefined, false, '1');
+  assert.equal(tree['link-1'].parentId, 'folder-2');
+  assert.equal(lastMoveOpts?.index, undefined);
+
+  // Moving into another folder with atEnd=true explicitly passes target length.
+  await moveBoardNode('existing-a', '1', undefined, true, 'folder-2');
+  assert.equal(tree['existing-a'].parentId, '1');
+  assert.equal(lastMoveOpts?.index, 1);
+  assert.equal(tree['1'].children.at(-1), 'existing-a');
+});
+
+test('moveBoardNode self-heals pre-removal forward move index without throwing reorder error', async (t) => {
+  const oldChrome = globalThis.chrome;
+  t.after(() => { globalThis.chrome = oldChrome; });
+
+  const tree = {
+    '10': { id: '10', parentId: '1', title: '常用平台', children: ['a', 'b', 'c', 'd'] },
+    'a': { id: 'a', parentId: '10', title: 'A', url: 'https://a.example/', index: 0 },
+    'b': { id: 'b', parentId: '10', title: 'B', url: 'https://b.example/', index: 1 },
+    'c': { id: 'c', parentId: '10', title: 'C', url: 'https://c.example/', index: 2 },
+    'd': { id: 'd', parentId: '10', title: 'D', url: 'https://d.example/', index: 3 },
+  };
+  let moveCalls = 0;
+  globalThis.chrome = {
+    runtime: {},
+    bookmarks: {
+      get: (id, cb) => cb(tree[id] ? [tree[id]] : []),
+      getChildren: (id, cb) => cb((tree[id]?.children || []).map((cid) => tree[cid])),
+      move: (id, opts, cb) => {
+        moveCalls++;
+        const dest = tree[opts.parentId];
+        const oldIdx = dest.children.indexOf(id);
+        let idx = typeof opts.index === 'number' ? opts.index : dest.children.length;
+        // Simulate Chromium BookmarkModel::Move decrementing index internally when moving forward.
+        if (oldIdx >= 0 && oldIdx < idx) idx -= 1;
+        dest.children.splice(oldIdx, 1);
+        dest.children.splice(idx, 0, id);
+        dest.children.forEach((cid, i) => { tree[cid].index = i; });
+        cb({ ...tree[id] });
+      },
+    },
+  };
+
+  // Dragging 'a' forward before 'd': first call hits c's slot, self-heal lands directly before 'd'.
+  await moveBoardNode('a', '10', 'd', false, '10');
+  assert.deepEqual(tree['10'].children, ['b', 'c', 'a', 'd']);
+  assert.equal(moveCalls, 2);
+
+  // Dragging 'b' to the end of '10' also self-heals cleanly without throwing.
+  await moveBoardNode('b', '10', undefined, true, '10');
+  assert.deepEqual(tree['10'].children, ['c', 'a', 'd', 'b']);
 });

@@ -92,8 +92,16 @@ export function bindChannelFavoritesActions(target: ChannelActionsTarget): void 
           break;
         case "following-page": {
           const page = Number(payload);
-          if (target.feedState.loading || !Number.isInteger(page) || page < 1 || Math.abs(page - target.feedState.page) !== 1) break;
-          if (page > target.feedState.page && (!target.feedState.hasMore || (target.feedState.currentGroupId === "__all__" && !target.feedState.nextOffset))) break;
+          const maxOffsetPage = target.feedState.currentGroupId === "__all__"
+            ? target.feedState.offsetHistory.length
+            : target.feedState.page;
+          const canGoForwardStep =
+            page === target.feedState.page + 1 &&
+            target.feedState.hasMore &&
+            (target.feedState.currentGroupId !== "__all__" || Boolean(target.feedState.nextOffset));
+          const canGoVisited = page >= 1 && page <= Math.max(target.feedState.page, maxOffsetPage);
+          if (target.feedState.loading || !Number.isInteger(page) || page < 1 || page === target.feedState.page) break;
+          if (!canGoForwardStep && !canGoVisited) break;
           void target.loadFollowing(false, { page, pendingScroll: true });
           break;
         }

@@ -2,17 +2,11 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { todoistTaskListController, todoistTaskListState } from "./task-list-store";
 import { clockState } from "../clock/store";
-import { homePrefsState } from "../launcher/home-prefs-state";
 import { attachNestedWheelScroll, getGlassSurfaceProps } from "../toolkit";
 
-const isClassicSkin = computed(() => homePrefsState.homeSkin === "classic");
-const todoGlass = computed(() =>
-  isClassicSkin.value
-    ? { class: [] as string[], style: {} as Record<string, string> }
-    : getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 18 }),
-);
+const todoGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 18 });
 const todoTypographyStyle = computed(() => ({
-  ...todoGlass.value.style,
+  ...todoGlass.style,
   fontFamily: clockState.bottom.fontFamily,
   ...(clockState.bottom.isCustomColor ? { color: clockState.bottom.colorHex } : {}),
 }));

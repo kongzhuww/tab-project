@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import {
-  biliMiniPlayerState as state,
-  biliMiniPlayerController as controller
+  biliMiniPlayerState,
+  biliActiveMiniPlayerId,
+  biliMiniPlayerController,
+  type BiliMiniPlayerState
 } from "./mini-player-store";
 import { getBiliQualityShortLabel, bilibiliService } from "../services/bilibili.service";
 import { subtitleModalController } from "./subtitle-modal-store";
@@ -14,6 +16,32 @@ import { biliFavoritesState } from "./bili-favorites-store";
 import { images } from "../sdk/images";
 import { useVideoFailover } from "./use-video-failover";
 import { t } from "../i18n";
+
+const props = defineProps<{ session?: BiliMiniPlayerState }>();
+const state = props.session ?? biliMiniPlayerState;
+const controller = {
+  play: () => biliMiniPlayerController.play(state.id),
+  pause: () => biliMiniPlayerController.pause(state.id),
+  bringToFront: () => biliMiniPlayerController.bringToFront(state.id),
+  toggleCollapse: (collapsed?: boolean) => biliMiniPlayerController.toggleCollapse(collapsed, state.id),
+  close: () => biliMiniPlayerController.close(state.id),
+  toggleEpisodes: (open?: boolean) => biliMiniPlayerController.toggleEpisodes(open, state.id),
+  toggleDesc: (open?: boolean) => biliMiniPlayerController.toggleDesc(open, state.id),
+  toggleComments: (open?: boolean) => biliMiniPlayerController.toggleComments(open, state.id),
+  toggleDanmakuEnabled: (enabled?: boolean) => biliMiniPlayerController.toggleDanmakuEnabled(enabled, state.id),
+  setPlaybackRate: (rate: number) => biliMiniPlayerController.setPlaybackRate(rate, state.id),
+  switchEpisode: (index: number) => biliMiniPlayerController.switchEpisode(index, state.id),
+  switchQuality: (qn: number) => biliMiniPlayerController.switchQuality(qn, state.id),
+  loadDanmaku: (force = false) => biliMiniPlayerController.loadDanmaku(force, state.id),
+  copyDescription: () => biliMiniPlayerController.copyDescription(state.id),
+  loadComments: (reset = false) => biliMiniPlayerController.loadComments(reset, state.id),
+  setCommentsSort: (sort: number) => biliMiniPlayerController.setCommentsSort(sort, state.id),
+  expandSubReplies: (rootRpid: string | number) => biliMiniPlayerController.expandSubReplies(rootRpid, state.id),
+  collapseSubReplies: (rootRpid: string | number) => biliMiniPlayerController.collapseSubReplies(rootRpid, state.id),
+  loadMoreComments: () => biliMiniPlayerController.loadMoreComments(state.id),
+  retryCurrentVideo: () => biliMiniPlayerController.retryCurrentVideo(state.id),
+  togglePlayerMode: () => biliMiniPlayerController.togglePlayerMode(state.id)
+};
 
 const videoRef = ref<HTMLVideoElement | null>(null);
 useVideoFailover(state, videoRef, () => {
@@ -451,7 +479,8 @@ watch(
       videoRef.value.play().catch(() => {});
       void attachBiliPlaybackSync({ bvid: state.bvid, title: state.title, cover: state.cover }, videoRef.value);
     }
-  }
+  },
+  { immediate: true }
 );
 
 // 拖拽与缩放高性能调度 (rAF 节流 + 零 VNode Diff 架构)
@@ -668,8 +697,12 @@ function togglePlay() {
 
 function onTimeUpdate() {
   if (videoRef.value) {
-    state.currentTime = videoRef.value.currentTime;
-    state.duration = videoRef.value.duration || 0;
+    if (state.id) {
+      biliMiniPlayerController.syncCurrentTime(state.id, videoRef.value.currentTime, videoRef.value.duration || 0);
+    } else {
+      state.currentTime = videoRef.value.currentTime;
+      state.duration = videoRef.value.duration || 0;
+    }
     updateFlyingDanmakus();
   }
 }
@@ -721,10 +754,11 @@ function toggleSpeedMenu() {
 // 点击空白关闭下拉菜单
 function handleOutsideClick(e: MouseEvent) {
   const target = e.target as HTMLElement | null;
-  if (!target?.closest(".bili-mini-quality-wrap")) {
+  const insideThisPlayer = Boolean(target && playerRef.value?.contains(target));
+  if (!insideThisPlayer || !target?.closest(".bili-mini-quality-wrap")) {
     state.qualityMenuOpen = false;
   }
-  if (!target?.closest(".bili-mini-speed-wrap")) {
+  if (!insideThisPlayer || !target?.closest(".bili-mini-speed-wrap")) {
     state.speedMenuOpen = false;
   }
 }
@@ -750,8 +784,11 @@ onUnmounted(() => {
       v-show="!state.collapsed"
       ref="playerRef"
       class="bili-mini-player"
+      :data-session-id="state.id || undefined"
+      :data-bvid="state.bvid || undefined"
       :class="{
         collapsed: state.collapsed,
+        'is-focused': Boolean(state.id && state.id === biliActiveMiniPlayerId),
         'subscription-comments-view': isAnyDrawerOpen,
         'episodes-expanded': state.episodesOpen,
         'desc-expanded': state.descOpen,

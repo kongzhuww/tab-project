@@ -207,7 +207,9 @@ const isActive = computed(() => {
   return windowManagerState.activeId === props.windowId;
 });
 
-function handlePanelPointerDown() {
+function handlePanelPointerDown(event: PointerEvent) {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest(".lw-window-header")) return;
   bringToFront();
 }
 
@@ -335,10 +337,20 @@ defineExpose({
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, transparent), 0 0 18px -4px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 24%, transparent);
 }
 
-.lw-window-frame.is-dragging {
-  will-change: left, top;
+.lw-window-frame.is-dragging,
+.lw-window-frame.is-resizing {
+  transition: none !important;
   user-select: none !important;
+}
+
+.lw-window-frame.is-dragging {
+  will-change: transform;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65) !important;
+}
+
+.lw-window-frame.is-dragging .lw-window-body,
+.lw-window-frame.is-resizing .lw-window-body {
+  pointer-events: none;
 }
 
 .lw-window-frame.is-maximized {

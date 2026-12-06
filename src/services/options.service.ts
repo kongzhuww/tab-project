@@ -44,6 +44,7 @@ export interface GlobalSettingsConfig {
   autoOpenSideDrawerOnAiNav?: boolean;
   showHomeMusicVisualizer: boolean;
   dockPosition?: "bottom" | "left" | "right" | "top";
+  dockAutoHide?: boolean;
   customAvatarUrl?: string;
   bottomOrder?: HomeBottomModuleId[];
   windowFocusColor?: string;
@@ -62,13 +63,13 @@ export const GLOBAL_SETTINGS_KEYS: (keyof GlobalSettingsConfig)[] = [
   "homeSkin", "experimentalHome", "displaySize", "city", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
   "showStartupAnimation", "startupAnimationStyle", "singleNewTab", "enableQuickSearch",
-  "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockPosition", "bottomOrder", "windowFocusColor"
+  "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockPosition", "dockAutoHide", "bottomOrder", "windowFocusColor"
 ];
 
 export const SETTINGS_TOGGLE_KEYS: (keyof GlobalSettingsConfig)[] = [
   "experimentalHome", "showStartupAnimation", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
   "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
-  "showBookmarkFoldersTop", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer"
+  "showBookmarkFoldersTop", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockAutoHide"
 ];
 
 export const SHORTCUT_STORAGE_KEY = "customShortcuts";

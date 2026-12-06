@@ -43,7 +43,7 @@ test('removed Endfield UI selectors remain absent while Warm Paper styles are re
 });
 
 test('settings and side panel only expose or render supported system themes', async () => {
-  const settings = await readFile('src/settings/SettingsView.vue','utf8');
+  const settings = await readFile('src/settings/SettingsAppearanceSection.vue','utf8');
   const sidepanel = await readFile('src/sidepanel/SidePanelApp.vue','utf8');
   const systemThemes = settings.split('const SYSTEM_THEMES =')[1].split('const activeThemeId')[0];
   assert.match(systemThemes, /id: "light"/); assert.match(systemThemes, /id: "dark"/);

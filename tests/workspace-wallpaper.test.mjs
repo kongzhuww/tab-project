@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { loadTsModule } from './helpers/load-ts.mjs';
+import { readModuleBundle } from './helpers/scan-source.mjs';
 
 const { readWorkspaceWallpaper, saveWorkspaceWallpaper } = await loadTsModule('src/wallpaper/workspace-wallpaper-store.ts');
 
@@ -51,7 +52,7 @@ test('settings and the three workspaces use independent wallpaper slots', async 
   for (const id of ['bilibili', 'todoist', 'github']) assert.ok(settings.includes(`useWorkspaceWallpaper('${id}')`));
   const [bili, todo, github, css] = await Promise.all([
     readFile('src/bilibili/BilibiliWorkspace.vue', 'utf8'), readFile('src/todoist/TodoistWorkspace.vue', 'utf8'),
-    readFile('src/github/GitHubWorkspaceCard.vue', 'utf8'), readFile('src/styles/newtab-windows.css', 'utf8'),
+    readFile('src/github/GitHubWorkspaceCard.vue', 'utf8'), readModuleBundle('src/styles', ['.css']),
   ]);
   assert.match(bili, /biliWallpaperStyle/); assert.match(todo, /todoistWallpaperStyle/); assert.match(github, /githubWallpaperStyle/);
   assert.match(css, /\.todoist-workspace-body\.has-workspace-wallpaper/);

@@ -7,6 +7,7 @@ import { dockLifecycleController } from "./dock-lifecycle.store";
 import { macDockState } from "./store";
 import { notificationController } from "../notifications/store";
 import { pluginMarketController } from "../modules/market-store";
+import { webPluginController } from "../modules/web-plugin-store";
 import { t } from "../i18n";
 
 export interface ContextTarget {
@@ -85,6 +86,11 @@ async function handleQuit() {
 async function handleRemoveFromDock() {
   if (!props.target) return;
   const target = props.target;
+  if (target.id.startsWith("web-plugin-")) {
+    webPluginController.toggleEnabled(target.id.slice("web-plugin-".length));
+    emit("close");
+    return;
+  }
   const saving = pluginMarketController.uninstall(target.id);
   emit("close");
   if (!await saving) {

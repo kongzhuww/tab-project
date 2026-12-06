@@ -1,10 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { loadTsModule } from './helpers/load-ts.mjs';
+import { readModuleBundle } from './helpers/scan-source.mjs';
+
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+const { clampTransparencyPercent } = await loadTsModule('src/settings/settings-helpers.ts');
 
 test('standalone backpack is removed while the Agent library stays available', async () => {
-  const [builtins, market, agent, frame] = await Promise.all(['src/modules/builtins.ts', 'src/modules/market-store.ts', 'src/ai-workspace/AiWorkspaceDialog.vue', 'src/backpack/BackpackFrame.vue'].map(read));
+  const [builtins, market, agent, frame] = await Promise.all([
+    'src/modules/builtins.ts',
+    'src/modules/market-store.ts',
+    'src/ai-workspace/AiWorkspaceDialog.vue',
+    'src/backpack/BackpackFrame.vue',
+  ].map(read));
   assert.doesNotMatch(builtins, /backpackDockModule/);
   assert.doesNotMatch(market, /id:\s*["']backpack["']/);
   assert.match(agent, /BackpackLibrary/);
@@ -12,21 +21,27 @@ test('standalone backpack is removed while the Agent library stays available', a
 });
 
 test('market panel lives in SettingsView instead of Dock and bulk footer is removed', async () => {
-  const [dock, dialog, panel, settings] = await Promise.all([
-    'src/dock/MacDock.vue',
-    'src/modules/PluginMarketDialog.vue',
-    'src/modules/PluginMarketPanel.vue',
-    'src/settings/SettingsView.vue'
-  ].map(read));
+  const [dock, dialog, panel, settingsBundle] = await Promise.all([
+    read('src/dock/MacDock.vue'),
+    read('src/modules/PluginMarketDialog.vue'),
+    read('src/modules/PluginMarketPanel.vue'),
+    readModuleBundle('src/settings', ['.vue', '.ts']),
+  ]);
   assert.doesNotMatch(dock, /mac-dock-market-btn|settingsController\.open\("market"\)/);
-  assert.match(settings, /PluginMarketPanel/);
+  assert.match(settingsBundle, /PluginMarketPanel/);
   assert.doesNotMatch(dialog, /<footer class="pm-footer">/);
   assert.doesNotMatch(panel, /<footer class="pm-footer">/);
 });
 
-test('transparency values can be entered and saved alongside sliders', async () => {
-  const source = await read('src/settings/SettingsView.vue');
-  assert.match(source, /type="number" min="0" max="80"/);
-  assert.match(source, /setTransparency\(item\.key, \$event\)/);
-  assert.match(source, /Math\.min\(80, Math\.round\(Number\(input\.value\)\)\)/);
+test('transparency values clamp strictly to 0..80 and wire numeric inputs in Settings', async () => {
+  assert.equal(clampTransparencyPercent('25', 6), 25);
+  assert.equal(clampTransparencyPercent('25.6', 6), 26);
+  assert.equal(clampTransparencyPercent('-10', 6), 0);
+  assert.equal(clampTransparencyPercent('120', 6), 80);
+  assert.equal(clampTransparencyPercent('', 12), 12);
+  assert.equal(clampTransparencyPercent('abc', 12), 12);
+
+  const settingsBundle = await readModuleBundle('src/settings', ['.vue']);
+  assert.match(settingsBundle, /type="number" min="0" max="80"/);
+  assert.match(settingsBundle, /clampTransparencyPercent/);
 });

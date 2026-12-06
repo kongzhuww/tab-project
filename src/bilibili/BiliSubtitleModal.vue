@@ -2,7 +2,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { subtitleModalState as state, subtitleModalController as controller } from "./subtitle-modal-store";
-import { biliMiniPlayerState } from "./mini-player-store";
+import { biliMiniPlayerState, biliMiniPlayerSessions } from "./mini-player-store";
 import { createSubtitleFollow } from "./subtitle-follow";
 
 const windowRef = ref<HTMLElement | null>(null);
@@ -18,11 +18,19 @@ const currentPlayTime = ref(0);
 let timeTrackerTimer: ReturnType<typeof setInterval> | null = null;
 
 function updateCurrentPlayTime() {
-  const video = document.querySelector(".bili-mini-screen video, .bili-sub-screen video") as HTMLVideoElement | null;
+  const matchedMiniVideo = state.bvid
+    ? (document.querySelector(`.bili-mini-player[data-bvid="${state.bvid}"] video`) as HTMLVideoElement | null)
+    : null;
+  const video = matchedMiniVideo || (document.querySelector(".bili-mini-screen video, .bili-sub-screen video") as HTMLVideoElement | null);
   if (video && Number.isFinite(video.currentTime)) {
     currentPlayTime.value = video.currentTime;
-  } else if (Number.isFinite(biliMiniPlayerState.currentTime)) {
-    currentPlayTime.value = biliMiniPlayerState.currentTime;
+  } else {
+    const matchedSession = state.bvid ? biliMiniPlayerSessions.find((s) => s.bvid === state.bvid) : undefined;
+    if (matchedSession && Number.isFinite(matchedSession.currentTime)) {
+      currentPlayTime.value = matchedSession.currentTime;
+    } else if (Number.isFinite(biliMiniPlayerState.currentTime)) {
+      currentPlayTime.value = biliMiniPlayerState.currentTime;
+    }
   }
 }
 

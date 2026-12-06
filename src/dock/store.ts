@@ -7,6 +7,7 @@ import { mergeBuiltinDockTools, mergeBuiltinDockCards } from "../modules/builtin
 import { defaultDockCards } from "./default-order";
 import { pluginMarketController } from "../modules/market-store";
 import { getDockModule } from "../modules/registry";
+import { listEnabledWebPluginDockTools } from "../modules/web-plugin-store";
 
 export interface DockCardItem {
   id: string;
@@ -30,6 +31,8 @@ export interface MacDockSnapshot {
   cards: DockCardItem[];
   tools: DockToolItem[];
   position: DockPosition;
+  autoHide: boolean;
+  holdOpen: boolean;
 }
 
 export interface MacDockActions {
@@ -49,6 +52,8 @@ export interface MacDockController {
   reorderCards(newOrderIds: string[]): void;
   reorderTools(newOrderIds: string[]): void;
   setPosition(position: DockPosition): void;
+  setAutoHide(enabled: boolean): void;
+  setHoldOpen(holdOpen: boolean): void;
   setActions(actions: Partial<MacDockActions>): void;
 }
 
@@ -59,9 +64,28 @@ export const DOCK_TOOLS: DockToolItem[] = mergeBuiltinDockTools([
 
 const DOCK_ORDER_KEY = "logicweaver_dock_custom_order";
 const DOCK_POSITION_KEY = "logicweaver_dock_position";
+const DOCK_AUTO_HIDE_KEY = "logicweaver_dock_auto_hide";
 
 export function isValidDockPosition(val: unknown): val is DockPosition {
   return val === "bottom" || val === "left" || val === "right" || val === "top";
+}
+
+export function loadDockAutoHide(): boolean {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const val = localStorage.getItem(DOCK_AUTO_HIDE_KEY);
+      return val === "1" || val === "true";
+    }
+  } catch {}
+  return false;
+}
+
+export function saveDockAutoHide(enabled: boolean): void {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(DOCK_AUTO_HIDE_KEY, enabled ? "1" : "0");
+    }
+  } catch {}
 }
 
 export function loadDockPosition(): DockPosition {
@@ -101,7 +125,10 @@ function saveCustomOrder(order: { cards?: string[]; tools?: string[] }) {
 }
 
 export function getVisibleDockTools(): DockToolItem[] {
-  const visible = DOCK_TOOLS.filter(tool => pluginMarketController.isInstalled(tool.id));
+  const visible = [
+    ...DOCK_TOOLS.filter(tool => pluginMarketController.isInstalled(tool.id)),
+    ...listEnabledWebPluginDockTools(),
+  ];
   const saved = loadCustomOrder().tools;
   if (Array.isArray(saved) && saved.length > 0) {
     const map = new Map(visible.map(t => [t.id, t]));
@@ -151,7 +178,9 @@ const initialState = (): MacDockSnapshot => ({
   activeTools: [],
   cards: getVisibleDockCards(),
   tools: getVisibleDockTools(),
-  position: loadDockPosition()
+  position: loadDockPosition(),
+  autoHide: loadDockAutoHide(),
+  holdOpen: false
 });
 
 export const macDockState = reactive<MacDockSnapshot>(initialState());
@@ -167,6 +196,9 @@ if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
     if (e.key === DOCK_POSITION_KEY && isValidDockPosition(e.newValue)) {
       macDockState.position = e.newValue;
+    }
+    if (e.key === DOCK_AUTO_HIDE_KEY && e.newValue !== null) {
+      macDockState.autoHide = e.newValue === "1" || e.newValue === "true";
     }
   });
 }
@@ -348,7 +380,7 @@ export const macDockController: MacDockController = {
 
       // 桌面级轻量浮层工具窗口，绝不退出当前全屏卡片，允许在 B站收藏夹、GitHub 等任意视图中就地打开伴随！
       const keepCurrentViewTools = ["todoist", "music", "siren", "wallpaper", "stickers", "sync", "multica"];
-      if (!keepCurrentViewTools.includes(id) && typeof window !== "undefined") {
+      if (!id.startsWith("web-plugin-") && !keepCurrentViewTools.includes(id) && typeof window !== "undefined") {
         const win = window as any;
         if (typeof win.exitFullscreenCard === "function") {
           win.exitFullscreenCard();
@@ -403,6 +435,16 @@ export const macDockController: MacDockController = {
         window.dispatchEvent(new CustomEvent("logicweaver:dock-position-changed", { detail: position }));
       }
     }
+  },
+  setAutoHide(enabled) {
+    const next = Boolean(enabled);
+    if (macDockState.autoHide !== next) {
+      macDockState.autoHide = next;
+    }
+    saveDockAutoHide(next);
+  },
+  setHoldOpen(holdOpen) {
+    macDockState.holdOpen = Boolean(holdOpen);
   },
   setActions(actions) {
     boundActions = { ...boundActions, ...actions };

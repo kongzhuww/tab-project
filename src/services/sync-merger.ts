@@ -127,5 +127,19 @@ export function mergeSyncSettings(
     merged.bookmarkFolderSizesV1 = mergedSizes;
   }
 
+  // 6. 外部网页插件 (tab_project_installed_web_plugins_v1) 按插件 ID 无损并集合并
+  if (loc.tab_project_installed_web_plugins_v1 || rem.tab_project_installed_web_plugins_v1) {
+    const lPlugins = Array.isArray(loc.tab_project_installed_web_plugins_v1) ? loc.tab_project_installed_web_plugins_v1 : [];
+    const rPlugins = Array.isArray(rem.tab_project_installed_web_plugins_v1) ? rem.tab_project_installed_web_plugins_v1 : [];
+    const pluginMap = new Map<string, any>();
+    for (const item of [...lPlugins, ...rPlugins]) {
+      const id = item?.manifest?.id;
+      if (typeof id === "string" && id.trim()) {
+        pluginMap.set(id, item);
+      }
+    }
+    merged.tab_project_installed_web_plugins_v1 = Array.from(pluginMap.values());
+  }
+
   return merged;
 }

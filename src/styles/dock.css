@@ -1,0 +1,446 @@
+/* 🍎 类似苹果 macOS 悬浮 Dock 栏（支持上下左右 4 方位自由停靠） */
+.mac-dock {
+  position: fixed;
+  z-index: 960;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  user-select: none;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+}
+.mac-dock.is-auto-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+.mac-dock.dock-bottom {
+  bottom: 14px;
+  top: auto;
+  left: 50%;
+  right: auto;
+  transform: translate3d(-50%, 0, 0);
+  flex-direction: row;
+}
+.mac-dock.dock-bottom.is-auto-hidden {
+  transform: translate3d(-50%, calc(100% + 26px), 0);
+}
+.mac-dock.dock-top {
+  top: 66px;
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  transform: translate3d(-50%, 0, 0);
+  flex-direction: row;
+}
+.mac-dock.dock-top.is-auto-hidden {
+  transform: translate3d(-50%, calc(-100% - 26px), 0);
+}
+.mac-dock.dock-left {
+  left: 14px;
+  right: auto;
+  top: 50%;
+  bottom: auto;
+  transform: translate3d(0, -50%, 0);
+  flex-direction: column;
+}
+.mac-dock.dock-left.is-auto-hidden {
+  transform: translate3d(calc(-100% - 26px), -50%, 0);
+}
+.mac-dock.dock-right {
+  right: 14px;
+  left: auto;
+  top: 50%;
+  bottom: auto;
+  transform: translate3d(0, -50%, 0);
+  flex-direction: column;
+}
+.mac-dock.dock-right.is-auto-hidden {
+  transform: translate3d(calc(100% + 26px), -50%, 0);
+}
+
+.mac-dock-peek-handle {
+  position: fixed;
+  z-index: 959;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.mac-dock-peek-handle:hover,
+.mac-dock-peek-handle:focus-visible {
+  opacity: 1;
+  outline: none;
+}
+.mac-dock-peek-handle.dock-bottom {
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 148px;
+  height: 22px;
+}
+.mac-dock-peek-handle.dock-top {
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 148px;
+  height: 22px;
+}
+.mac-dock-peek-handle.dock-left {
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 148px;
+}
+.mac-dock-peek-handle.dock-right {
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 148px;
+}
+.mac-dock-peek-pill {
+  display: block;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--heading, #0f172a) 38%, transparent);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18);
+  transition: transform 0.18s ease, background-color 0.18s ease;
+}
+.mac-dock-peek-handle.dock-bottom .mac-dock-peek-pill,
+.mac-dock-peek-handle.dock-top .mac-dock-peek-pill {
+  width: 72px;
+  height: 5px;
+}
+.mac-dock-peek-handle.dock-left .mac-dock-peek-pill,
+.mac-dock-peek-handle.dock-right .mac-dock-peek-pill {
+  width: 5px;
+  height: 72px;
+}
+.mac-dock-peek-handle:hover .mac-dock-peek-pill {
+  background: var(--window-focus-color, #0ea5e9);
+  transform: scale(1.12);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mac-dock {
+    transition: none;
+  }
+}
+.mac-dock-shelf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  height: 52px;
+  padding: 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* 苹果正统毛玻璃大底座：降低高斯模糊卷积核半径，开启硬件加速分层 */
+  background: rgba(255, 255, 255, 0.82);
+
+
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 20px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12), 0 3px 10px rgba(0, 0, 0, 0.04), inset 0 1px 1px rgba(255, 255, 255, 0.95);
+  transform: translateZ(0);
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+[data-theme="dark"] .mac-dock-shelf,
+.theme-dark .mac-dock-shelf {
+  background: rgba(30, 41, 59, 0.76);
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45), 0 3px 10px rgba(0, 0, 0, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.15);
+}
+.mac-dock-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  outline: none;
+  transform: none !important;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+.mac-dock-item:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+[data-theme="dark"] .mac-dock-item:hover,
+.theme-dark .mac-dock-item:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.mac-dock-item:active {
+  background: rgba(0, 0, 0, 0.14);
+  transform: none !important;
+  opacity: 0.85;
+}
+[data-theme="dark"] .mac-dock-item:active,
+.theme-dark .mac-dock-item:active {
+  background: rgba(255, 255, 255, 0.2);
+}
+@keyframes macDockBounce {
+  0% { transform: translateY(0); }
+  35% { transform: translateY(-8px); }
+  65% { transform: translateY(0); }
+  85% { transform: translateY(-2px); }
+  100% { transform: translateY(0); }
+}
+.mac-dock-item.bouncing {
+  animation: macDockBounce 0.35s ease;
+}
+.mac-dock-icon {
+  width: 27px;
+  height: 27px;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+.mac-dock-emoji {
+  font-size: 22px;
+  line-height: 1;
+  pointer-events: none;
+}
+/* 运行状态小圆点（仅由 Vue 响应式驱动挂载，运行中才显示） */
+.mac-dock-dot {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
+  opacity: 1;
+}
+.mac-dock-item.is-active .mac-dock-dot {
+  opacity: 1;
+  background: #10b981;
+  box-shadow: 0 0 6px #10b981;
+}
+.mac-dock-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #ff4d4f;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 5px rgba(255, 77, 79, 0.4);
+  border: 1.5px solid var(--panel, #060911);
+  pointer-events: none;
+}
+/* 分界线 */
+.mac-dock-divider {
+  width: 1px;
+  height: 24px;
+  margin: 0 3px;
+  background: rgba(0, 0, 0, 0.1);
+}
+[data-theme="dark"] .mac-dock-divider,
+.theme-dark .mac-dock-divider {
+  background: rgba(255, 255, 255, 0.12);
+}
+.mac-dock-divider.mac-dock-divider-dark {
+  width: 1.5px;
+  height: 28px;
+  background: rgba(0, 0, 0, 0.45) !important;
+  margin: 0 6px;
+  border-radius: 999px;
+  opacity: 0.85;
+}
+[data-theme="dark"] .mac-dock-divider.mac-dock-divider-dark,
+.theme-dark .mac-dock-divider.mac-dock-divider-dark {
+  background: rgba(255, 255, 255, 0.35) !important;
+}
+
+/* 垂直停靠（左 / 右）细节适配 */
+.mac-dock.dock-left .mac-dock-shelf,
+.mac-dock.dock-right .mac-dock-shelf {
+  flex-direction: column;
+  width: 52px;
+  height: max-content;
+  max-height: calc(100vh - 120px);
+  padding: 12px 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.mac-dock.dock-left .mac-dock-group,
+.mac-dock.dock-right .mac-dock-group {
+  flex-direction: column;
+}
+.mac-dock.dock-left .mac-dock-divider,
+.mac-dock.dock-right .mac-dock-divider {
+  width: 24px;
+  height: 1px;
+  margin: 3px 0;
+}
+.mac-dock.dock-left .mac-dock-divider.mac-dock-divider-dark,
+.mac-dock.dock-right .mac-dock-divider.mac-dock-divider-dark {
+  width: 28px;
+  height: 1.5px;
+  margin: 6px 0;
+}
+.mac-dock.dock-left .mac-dock-dot {
+  bottom: auto;
+  top: 50%;
+  left: auto;
+  right: -3px;
+  transform: translateY(-50%);
+}
+.mac-dock.dock-right .mac-dock-dot {
+  bottom: auto;
+  top: 50%;
+  left: -3px;
+  right: auto;
+  transform: translateY(-50%);
+}
+.mac-dock.dock-top .mac-dock-dot {
+  top: -4px;
+  bottom: auto;
+}
+
+/* 全屏卡片状态下为底部预留 Dock 空间，不遮挡底部滚动内容 */
+body.has-card-fullscreen .card.card-fullscreen {
+  padding-bottom: 74px !important;
+}
+body.has-card-fullscreen.dock-auto-hide .card.card-fullscreen {
+  padding-bottom: 18px !important;
+}
+
+/* Local Coding Agent launchers: left click opens a background tab; context menu stops. */
+.agent-launchers {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+}
+.agent-launch-button {
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s, opacity .15s;
+}
+.agent-launch-button:hover { color: var(--heading); border-color: var(--border-strong); background: var(--surface-hover); }
+.agent-piwsl-primary { min-width: 92px; justify-content: center; border-color: rgba(167,139,250,.34); background: rgba(139,92,246,.09); font-weight: 750; }
+.mac-dock-shelf::-webkit-scrollbar { display: none; }
+.agent-launch-button:disabled { opacity: .62; cursor: wait; }
+.agent-launch-icon { color: #a78bfa; font-size: 13px; }
+.agent-launch-button i { width: 6px; height: 6px; border-radius: 50%; background: #64748b; box-shadow: 0 0 0 2px rgba(100,116,139,.13); }
+.agent-launch-button[data-state="running"] i { background: #34d399; box-shadow: 0 0 0 2px rgba(52,211,153,.15); }
+.agent-launch-button[data-state="starting"] i,
+.agent-launch-button[data-state="stopping"] i { background: #fbbf24; animation: agent-status-pulse 1s ease-in-out infinite; }
+.agent-launch-button[data-state="error"] i { background: #ef4444; }
+@keyframes agent-status-pulse { 50% { opacity: .35; } }
+@media (max-width: 1050px) { .agent-launch-button span:not(.agent-launch-icon) { display: none; } }
+
+/* 🌟 常用网站搜索定位橙色呼吸光标动画（渐进渐出） */
+@keyframes launcherLocatePulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0);
+    outline: 2px solid rgba(249, 115, 22, 0);
+    transform: scale(1);
+  }
+  18% {
+    box-shadow: 0 0 0 8px rgba(249, 115, 22, 0.45), 0 8px 24px rgba(249, 115, 22, 0.35);
+    outline: 2.5px solid #f97316;
+    transform: scale(1.08);
+  }
+  45% {
+    box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.3), 0 4px 16px rgba(249, 115, 22, 0.25);
+    outline: 2px solid #f97316;
+    transform: scale(1.03);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(249, 115, 22, 0.35), 0 6px 20px rgba(249, 115, 22, 0.28);
+    outline: 2px solid #f97316;
+    transform: scale(1.05);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0);
+    outline: 2px solid rgba(249, 115, 22, 0);
+    transform: scale(1);
+  }
+}
+
+.launcher-locate-highlight {
+  animation: launcherLocatePulse 2.8s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+  z-index: 100 !important;
+  position: relative !important;
+  border-radius: 12px !important;
+}
+
+
+/* 暖纸色主题 */
+html[data-theme="lonetrail"] {
+  --background: #eae5d8;
+  --heading: #26221a;
+  --text: #38332a;
+  --muted: #7a7263;
+  --dim: #9a9284;
+  --border: rgba(38, 34, 26, 0.16);
+  --border-strong: rgba(163, 78, 60, 0.6);
+  --surface: rgba(38, 34, 26, 0.05);
+  --surface-hover: rgba(38, 34, 26, 0.09);
+  --glass: rgba(242, 238, 228, 0.86);
+  --panel: #f1ede2;
+  --grad-a: #26221a;
+  --grad-b: #c9993f;
+  --grad-c: #7d92a8;
+  --aurora1: rgba(201, 153, 63, 0.12);
+  --aurora2: rgba(125, 146, 168, 0.12);
+  --aurora3: rgba(163, 78, 60, 0.08);
+}
+html[data-theme="lonetrail"] .background-history-dialog { box-shadow:0 28px 80px rgba(15,23,42,.2); }
+html[data-theme="lonetrail"] .background-history-dialog::backdrop { background:rgba(226,232,240,.45); }
+html[data-theme="lonetrail"] .background-library-import button,
+html[data-theme="lonetrail"] .background-history-main { border-color:rgba(15,23,42,.1); }
+html[data-theme="lonetrail"] .search-history-btn {
+  border-color: rgba(180, 83, 9, 0.35);
+  background: rgba(180, 83, 9, 0.08);
+  color: #b45309;
+}
+html[data-theme="lonetrail"] .search-clear-btn {
+  background: rgba(38, 34, 26, 0.12);
+  color: #26221a;
+}
+html[data-theme="lonetrail"] .search-suggestion-badge.badge-bookmark {
+  background: rgba(163, 78, 60, 0.12);
+  color: #a34e3c;
+  border-color: rgba(163, 78, 60, 0.28);
+}
+html[data-theme="lonetrail"] .search-suggestion-badge.badge-launcher {
+  background: rgba(201, 153, 63, 0.14);
+  color: #966c16;
+  border-color: rgba(201, 153, 63, 0.32);
+}

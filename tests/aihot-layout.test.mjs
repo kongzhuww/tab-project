@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import postcss from 'postcss';
+import { readModuleBundle } from './helpers/scan-source.mjs';
 
 test('AI Hot navigation stays to the left of its main content', async () => {
   const component = await readFile('src/aihot/AihotFeed.vue', 'utf8');
-  const css = await readFile('src/styles/newtab-components.css', 'utf8');
+  const css = await readModuleBundle('src/styles', ['.css']);
   const workspace = component.split('<div class="aihot-workspace">')[1].split('</section>')[0];
   assert.ok(workspace.indexOf('<nav id="aihot-tabs"') < workspace.indexOf('<main class="aihot-main">'));
   assert.ok(workspace.indexOf('<main class="aihot-main">') < workspace.indexOf('id="aihot-body"'));
@@ -18,8 +19,8 @@ test('AI Hot navigation stays to the left of its main content', async () => {
 
 test('Bilibili and AI Hot use shared sidebar rules and width tokens', async () => {
   const css = postcss.parse(await readFile('src/styles/sidebar-features.css', 'utf8'));
-  const bili = await readFile('src/bilibili/BiliFavorites.css', 'utf8');
-  const ai = await readFile('src/styles/newtab-components.css', 'utf8');
+  const bili = await readModuleBundle('src/bilibili', ['.css']);
+  const ai = await readModuleBundle('src/styles', ['.css']);
   const imports = await readFile('src/assets/styles.css', 'utf8');
   assert.match(imports, /sidebar-features\.css/);
   for (const token of ['--workspace-sidebar-width','--workspace-sidebar-compact-width','--workspace-sidebar-fullscreen-width']) {

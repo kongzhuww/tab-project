@@ -1,4 +1,4 @@
-import { reactive } from "vue";
+import { reactive, ref } from "vue";
 import { PlaybackSession } from "./playback-request";
 import {
   bilibiliService,
@@ -19,8 +19,6 @@ export {
   type MiniPlayerDrawer,
   type MiniPlayerMachineState
 };
-
-const playbackSession = new PlaybackSession();
 
 export interface BiliMiniPlayerComment {
   id: string | number;
@@ -51,6 +49,7 @@ export interface BiliMiniPlayerComment {
 }
 
 export interface BiliMiniPlayerState {
+  id: string;
   isOpen: boolean;
   collapsed: boolean;
   isLoading: boolean;
@@ -112,89 +111,206 @@ export interface BiliMiniPlayerState {
   zIndex: number;
 }
 
-const defaultState: BiliMiniPlayerState = {
-  isOpen: false,
-  collapsed: false,
-  isLoading: false,
-  errorMsg: "",
+function createDefaultState(id = ""): BiliMiniPlayerState {
+  return {
+    id,
+    isOpen: false,
+    collapsed: false,
+    isLoading: false,
+    errorMsg: "",
 
-  bvid: "",
-  aid: "",
-  cid: "",
-  title: "",
-  cover: "",
-  author: "",
-  authorMid: "",
-  authorFace: "",
-  pubdate: "",
-  description: "",
+    bvid: "",
+    aid: "",
+    cid: "",
+    title: "",
+    cover: "",
+    author: "",
+    authorMid: "",
+    authorFace: "",
+    pubdate: "",
+    description: "",
 
-  videoSrc: "",
-  sourceUrls: [],
-  iframeSrc: "",
-  useIframe: false,
-  isPlaying: false,
-  currentTime: 0,
-  duration: 0,
-  playbackRate: 1.0,
-  currentQuality: 64,
-  qualities: [
-    { qn: 80, desc: "1080P 高清" },
-    { qn: 64, desc: "720P 高清" },
-    { qn: 32, desc: "480P 清晰" },
-    { qn: 16, desc: "360P 流畅" }
-  ],
-  qualityMenuOpen: false,
-  speedMenuOpen: false,
+    videoSrc: "",
+    sourceUrls: [],
+    iframeSrc: "",
+    useIframe: false,
+    isPlaying: false,
+    currentTime: 0,
+    duration: 0,
+    playbackRate: 1.0,
+    currentQuality: 64,
+    qualities: [
+      { qn: 80, desc: "1080P 高清" },
+      { qn: 64, desc: "720P 高清" },
+      { qn: 32, desc: "480P 清晰" },
+      { qn: 16, desc: "360P 流畅" }
+    ],
+    qualityMenuOpen: false,
+    speedMenuOpen: false,
 
-  pages: [],
-  currentPageIndex: 0,
-  episodesOpen: false,
+    pages: [],
+    currentPageIndex: 0,
+    episodesOpen: false,
 
-  descOpen: false,
+    descOpen: false,
 
-  commentsOpen: false,
-  commentsSort: 2,
-  commentsPage: 1,
-  comments: [],
-  totalComments: 0,
-  commentsLoading: false,
-  hasMoreComments: false,
+    commentsOpen: false,
+    commentsSort: 2,
+    commentsPage: 1,
+    comments: [],
+    totalComments: 0,
+    commentsLoading: false,
+    hasMoreComments: false,
 
-  danmakuEnabled: true,
-  danmakuList: [],
-  danmakuLoading: false,
+    danmakuEnabled: true,
+    danmakuList: [],
+    danmakuLoading: false,
 
-  x: typeof window !== "undefined" ? Math.max(16, window.innerWidth - 420) : 100,
-  y: typeof window !== "undefined" ? Math.max(76, window.innerHeight - 300) : 100,
-  baseWidth: 0,
-  height: 0,
-  zIndex: 10000
-};
+    x: typeof window !== "undefined" ? Math.max(16, window.innerWidth - 420) : 100,
+    y: typeof window !== "undefined" ? Math.max(76, window.innerHeight - 300) : 100,
+    baseWidth: 0,
+    height: 0,
+    zIndex: 10000
+  };
+}
 
-export const biliMiniPlayerState = reactive<BiliMiniPlayerState>({ ...defaultState });
+interface SessionRuntime {
+  id: string;
+  state: BiliMiniPlayerState;
+  machine: MiniPlayerMachine;
+  playbackSession: PlaybackSession;
+  cachedObjectUrl: string;
+}
+
+/**
+ * 所有已打开的迷你播放器会话（支持多视频同时打开、独立控制、并行播放）
+ */
+export const biliMiniPlayerSessions = reactive<BiliMiniPlayerState[]>([]);
+
+/** 当前聚焦/最前端的迷你播放器会话 ID */
+export const biliActiveMiniPlayerId = ref<string>("");
+
+/** 向后兼容的单一激活态视图（始终镜像当前激活视频；全部关闭时重置为默认空态） */
+export const biliMiniPlayerState = reactive<BiliMiniPlayerState>(createDefaultState());
 
 export const miniPlayerMachine = new MiniPlayerMachine();
 
-miniPlayerMachine.subscribe(s => {
-  biliMiniPlayerState.isOpen = s.phase !== "closed";
-  biliMiniPlayerState.isLoading = s.phase === "loading";
-  biliMiniPlayerState.isPlaying = s.phase === "playing";
-  biliMiniPlayerState.errorMsg = s.error;
-  biliMiniPlayerState.collapsed = s.isCollapsed;
-  biliMiniPlayerState.episodesOpen = s.openDrawers.has("episodes");
-  biliMiniPlayerState.descOpen = s.openDrawers.has("desc");
-  biliMiniPlayerState.commentsOpen = s.openDrawers.has("comments");
-  biliMiniPlayerState.qualityMenuOpen = s.qualityMenuOpen;
-  biliMiniPlayerState.speedMenuOpen = s.speedMenuOpen;
-});
-
+const runtimes = new Map<string, SessionRuntime>();
+let sessionSeq = 0;
 let globalZIndex = 10000;
 
-function notifyToast(text: string, isError = false) {
+function applyMachineSnapshotToState(target: BiliMiniPlayerState, s: MiniPlayerMachineState): void {
+  target.isOpen = s.phase !== "closed";
+  target.isLoading = s.phase === "loading";
+  target.isPlaying = s.phase === "playing";
+  target.errorMsg = s.error;
+  target.collapsed = s.isCollapsed;
+  target.episodesOpen = s.openDrawers.has("episodes");
+  target.descOpen = s.openDrawers.has("desc");
+  target.commentsOpen = s.openDrawers.has("comments");
+  target.qualityMenuOpen = s.qualityMenuOpen;
+  target.speedMenuOpen = s.speedMenuOpen;
+}
+
+function syncLegacyActiveProxy(): void {
+  const active = runtimes.get(biliActiveMiniPlayerId.value)
+    || (biliMiniPlayerSessions.length > 0 ? runtimes.get(biliMiniPlayerSessions[biliMiniPlayerSessions.length - 1].id) : undefined);
+  if (!active) {
+    Object.assign(biliMiniPlayerState, createDefaultState());
+    return;
+  }
+  Object.assign(biliMiniPlayerState, active.state);
+}
+
+function resolveRuntime(sessionId?: string): SessionRuntime | undefined {
+  if (sessionId) {
+    return runtimes.get(sessionId);
+  }
+  if (biliActiveMiniPlayerId.value) {
+    const active = runtimes.get(biliActiveMiniPlayerId.value);
+    if (active) return active;
+  }
+  const first = biliMiniPlayerSessions[0];
+  return first ? runtimes.get(first.id) : undefined;
+}
+
+function findRuntimeByVideo(bvid: string, aid: string): SessionRuntime | undefined {
+  for (const session of biliMiniPlayerSessions) {
+    if ((bvid && session.bvid === bvid) || (aid && session.aid === aid)) {
+      return runtimes.get(session.id);
+    }
+  }
+  return undefined;
+}
+
+function makeSessionId(bvid: string, aid: string): string {
+  const base = bvid || (aid ? `av${aid}` : `v_${++sessionSeq}`);
+  if (!runtimes.has(base)) return base;
+  return `${base}_${++sessionSeq}`;
+}
+
+function computeNextWindowPosition(existingUncollapsedCount: number): { x: number; y: number } {
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+  const defaultW = vw <= 900 ? 340 : 380;
+  const defaultH = 254;
+  const baseX = Math.max(20, Math.floor((vw - defaultW) / 2));
+  const baseY = Math.max(60, Math.min(100, Math.floor((vh - defaultH) / 3)));
+
+  if (existingUncollapsedCount <= 0) {
+    return { x: baseX, y: baseY };
+  }
+
+  // Cascade additional floating windows slightly offset so simultaneous players stay visible
+  const stepX = 36;
+  const stepY = 30;
+  const sideStep = Math.ceil(existingUncollapsedCount / 2);
+  const direction = existingUncollapsedCount % 2 === 1 ? 1 : -1;
+  const maxX = Math.max(20, vw - defaultW - 20);
+  const maxY = Math.max(60, vh - defaultH - 24);
+  const x = Math.min(maxX, Math.max(20, baseX + direction * sideStep * stepX));
+  const y = Math.min(maxY, Math.max(60, baseY + (existingUncollapsedCount % 5) * stepY));
+  return { x, y };
+}
+
+function createRuntime(bvid: string, aid: string): SessionRuntime {
+  const id = makeSessionId(bvid, aid);
+  const state = reactive<BiliMiniPlayerState>(createDefaultState(id));
+  const machine = new MiniPlayerMachine(false);
+  const runtime: SessionRuntime = {
+    id,
+    state,
+    machine,
+    playbackSession: new PlaybackSession(),
+    cachedObjectUrl: ""
+  };
+
+  machine.subscribe((s) => {
+    applyMachineSnapshotToState(runtime.state, s);
+    if (biliActiveMiniPlayerId.value === runtime.id) {
+      syncLegacyActiveProxy();
+    }
+  });
+
+  runtimes.set(id, runtime);
+  biliMiniPlayerSessions.push(state);
+  return runtime;
+}
+
+function releaseRuntimeCachedObjectUrl(runtime: SessionRuntime): void {
+  if (runtime.cachedObjectUrl) {
+    try {
+      URL.revokeObjectURL(runtime.cachedObjectUrl);
+    } catch {}
+    runtime.cachedObjectUrl = "";
+  }
+}
+
+function notifyToast(text: string, isError = false, sessionState?: BiliMiniPlayerState) {
+  const targetState = sessionState || biliMiniPlayerState;
   const g = globalThis as any;
   if (typeof g.showBiliToast === "function") {
-    g.showBiliToast(text, 3200, { isError, target: { type: "bili-video", bvid: biliMiniPlayerState.bvid, aid: biliMiniPlayerState.aid } });
+    g.showBiliToast(text, 3200, { isError, target: { type: "bili-video", bvid: targetState.bvid, aid: targetState.aid } });
   } else if (typeof g.showWindowsToast === "function") {
     g.showWindowsToast({
       id: `bili_mini_${Date.now()}`,
@@ -202,17 +318,11 @@ function notifyToast(text: string, isError = false) {
       icon: "assets/bilibili.svg",
       title: "B站迷你播放器",
       appType: "bili",
-      target: { type: "bili-video", bvid: biliMiniPlayerState.bvid, aid: biliMiniPlayerState.aid },
+      target: { type: "bili-video", bvid: targetState.bvid, aid: targetState.aid },
       message: text,
       duration: 3200
     });
   }
-}
-
-let cachedObjectUrl = "";
-function releaseCachedObjectUrl(): void {
-  if (cachedObjectUrl) URL.revokeObjectURL(cachedObjectUrl);
-  cachedObjectUrl = "";
 }
 
 function isBiliStreamExpired(url?: string): boolean {
@@ -227,27 +337,91 @@ function isBiliStreamExpired(url?: string): boolean {
 
 export const biliMiniPlayerController = {
   get state() {
-    return biliMiniPlayerState;
+    return resolveRuntime()?.state || biliMiniPlayerState;
+  },
+
+  get sessions() {
+    return biliMiniPlayerSessions;
+  },
+
+  get activeId() {
+    return biliActiveMiniPlayerId.value;
   },
 
   get machine() {
-    return miniPlayerMachine;
+    return resolveRuntime()?.machine || miniPlayerMachine;
   },
 
-  play() {
-    miniPlayerMachine.send({ type: "PLAY" });
+  getSession(sessionId?: string): BiliMiniPlayerState | undefined {
+    return resolveRuntime(sessionId)?.state;
   },
 
-  pause() {
-    miniPlayerMachine.send({ type: "PAUSE" });
+  forSession(sessionId: string) {
+    return {
+      play: () => this.play(sessionId),
+      pause: () => this.pause(sessionId),
+      bringToFront: () => this.bringToFront(sessionId),
+      toggleCollapse: (collapsed?: boolean) => this.toggleCollapse(collapsed, sessionId),
+      close: () => this.close(sessionId),
+      toggleEpisodes: (open?: boolean) => this.toggleEpisodes(open, sessionId),
+      toggleDesc: (open?: boolean) => this.toggleDesc(open, sessionId),
+      toggleComments: (open?: boolean) => this.toggleComments(open, sessionId),
+      toggleDanmakuEnabled: (enabled?: boolean) => this.toggleDanmakuEnabled(enabled, sessionId),
+      setPlaybackRate: (rate: number) => this.setPlaybackRate(rate, sessionId),
+      switchEpisode: (index: number) => this.switchEpisode(index, sessionId),
+      switchQuality: (qn: number) => this.switchQuality(qn, sessionId),
+      loadDanmaku: (force = false) => this.loadDanmaku(force, sessionId),
+      copyDescription: () => this.copyDescription(sessionId),
+      loadComments: (reset = false) => this.loadComments(reset, sessionId),
+      setCommentsSort: (sort: number) => this.setCommentsSort(sort, sessionId),
+      expandSubReplies: (rootRpid: string | number) => this.expandSubReplies(rootRpid, sessionId),
+      collapseSubReplies: (rootRpid: string | number) => this.collapseSubReplies(rootRpid, sessionId),
+      loadMoreComments: () => this.loadMoreComments(sessionId),
+      retryCurrentVideo: () => this.retryCurrentVideo(sessionId),
+      togglePlayerMode: () => this.togglePlayerMode(sessionId)
+    };
   },
 
-  bringToFront() {
-    biliMiniPlayerState.zIndex = ++globalZIndex;
+  play(sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    rt.machine.send({ type: "PLAY" });
+  },
+
+  pause(sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    rt.machine.send({ type: "PAUSE" });
+  },
+
+  bringToFront(sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    biliActiveMiniPlayerId.value = rt.id;
+    rt.state.zIndex = ++globalZIndex;
+    syncLegacyActiveProxy();
   },
 
   /**
-   * 打开并播放指定视频
+   * 同步当前时间到全局镜像，供跨组件字幕弹窗等读取
+   */
+  syncCurrentTime(sessionId: string, time: number, duration?: number) {
+    const rt = runtimes.get(sessionId);
+    if (!rt) return;
+    rt.state.currentTime = time;
+    if (duration !== undefined) {
+      rt.state.duration = duration;
+    }
+    if (biliActiveMiniPlayerId.value === sessionId) {
+      biliMiniPlayerState.currentTime = time;
+      if (duration !== undefined) {
+        biliMiniPlayerState.duration = duration;
+      }
+    }
+  },
+
+  /**
+   * 打开并播放指定视频（支持同时打开多个视频标签并行播放，不替换已打开的其他视频）
    */
   async openVideo(videoPayload: {
     bvid?: string;
@@ -268,54 +442,58 @@ export const biliMiniPlayerController = {
       return;
     }
 
-    this.bringToFront();
-
-    // 如果当前正在播放同一个视频且播放源未过期，只需取消折叠并唤醒
-    const isSameVideo = (Boolean(bvid) && biliMiniPlayerState.bvid === bvid) || (Boolean(aid) && biliMiniPlayerState.aid === aid);
-    const hasFreshSource = Boolean((biliMiniPlayerState.videoSrc && !isBiliStreamExpired(biliMiniPlayerState.videoSrc)) || biliMiniPlayerState.iframeSrc);
-    if (biliMiniPlayerState.isOpen && isSameVideo && !videoPayload.cachedSourceUrl && hasFreshSource && !biliMiniPlayerState.errorMsg) {
-      miniPlayerMachine.send({ type: "TOGGLE_COLLAPSE", collapsed: false });
-      return;
+    // 若同一视频已经处于打开状态且流未过期，直接唤醒并聚焦到最前端
+    let rt = findRuntimeByVideo(bvid, aid);
+    if (rt) {
+      const hasFreshSource = Boolean((rt.state.videoSrc && !isBiliStreamExpired(rt.state.videoSrc)) || rt.state.iframeSrc);
+      if (rt.state.isOpen && !videoPayload.cachedSourceUrl && hasFreshSource && !rt.state.errorMsg) {
+        this.bringToFront(rt.id);
+        rt.machine.send({ type: "TOGGLE_COLLAPSE", collapsed: false });
+        return;
+      }
+    } else {
+      const existingUncollapsedCount = biliMiniPlayerSessions.filter((s) => s.isOpen && !s.collapsed).length;
+      rt = createRuntime(bvid, aid);
+      const pos = computeNextWindowPosition(existingUncollapsedCount);
+      rt.state.x = pos.x;
+      rt.state.y = pos.y;
     }
 
-    const signal = playbackSession.start();
-    // 先释放上一个本地文件的 Object URL，再切换视频源。
-    releaseCachedObjectUrl();
-    // 派发状态机显式进入 loading 阶段
-    miniPlayerMachine.send({ type: "OPEN_START" });
-    biliMiniPlayerState.bvid = bvid;
-    biliMiniPlayerState.aid = aid;
-    biliMiniPlayerState.cid = videoPayload.cid || "";
-    biliMiniPlayerState.title = videoPayload.title || bvid || "加载中…";
-    biliMiniPlayerState.cover = videoPayload.cover || "";
-    biliMiniPlayerState.author = videoPayload.author || "";
-    biliMiniPlayerState.authorMid = videoPayload.mid ? String(videoPayload.mid) : "";
-    biliMiniPlayerState.authorFace = videoPayload.authorFace || "";
-    biliMiniPlayerState.videoSrc = "";
-    biliMiniPlayerState.sourceUrls = [];
-    biliMiniPlayerState.iframeSrc = "";
-    biliMiniPlayerState.useIframe = false;
-    biliMiniPlayerState.currentTime = 0;
-    biliMiniPlayerState.pages = [];
-    biliMiniPlayerState.currentPageIndex = 0;
-    biliMiniPlayerState.comments = [];
-    biliMiniPlayerState.commentsPage = 1;
-    biliMiniPlayerState.hasMoreComments = false;
-    biliMiniPlayerState.totalComments = 0;
-    biliMiniPlayerState.danmakuList = [];
-    biliMiniPlayerState.danmakuLoading = false;
+    this.bringToFront(rt.id);
 
-    // 默认自适应坐标（居中偏上，最佳视觉焦点）
-    if (typeof window !== "undefined") {
-      const defaultW = 380;
-      biliMiniPlayerState.x = Math.max(20, Math.floor((window.innerWidth - defaultW) / 2));
-      biliMiniPlayerState.y = Math.max(60, Math.min(100, Math.floor((window.innerHeight - 254) / 3)));
-    }
+    const signal = rt.playbackSession.start();
+    // 仅释放当前会话旧的 Object URL，不影响其它正在播放的视频
+    releaseRuntimeCachedObjectUrl(rt);
+    rt.machine.send({ type: "OPEN_START" });
+
+    const s = rt.state;
+    s.bvid = bvid;
+    s.aid = aid;
+    s.cid = videoPayload.cid || "";
+    s.title = videoPayload.title || bvid || "加载中…";
+    s.cover = videoPayload.cover || "";
+    s.author = videoPayload.author || "";
+    s.authorMid = videoPayload.mid ? String(videoPayload.mid) : "";
+    s.authorFace = videoPayload.authorFace || "";
+    s.videoSrc = "";
+    s.sourceUrls = [];
+    s.iframeSrc = "";
+    s.useIframe = false;
+    s.currentTime = 0;
+    s.pages = [];
+    s.currentPageIndex = 0;
+    s.comments = [];
+    s.commentsPage = 1;
+    s.hasMoreComments = false;
+    s.totalComments = 0;
+    s.danmakuList = [];
+    s.danmakuLoading = false;
+    syncLegacyActiveProxy();
 
     if (videoPayload.cachedSourceUrl) {
-      cachedObjectUrl = videoPayload.cachedSourceUrl;
-      biliMiniPlayerState.videoSrc = cachedObjectUrl;
-      miniPlayerMachine.send({ type: "STREAM_RESOLVED", isPlaying: true });
+      rt.cachedObjectUrl = videoPayload.cachedSourceUrl;
+      s.videoSrc = rt.cachedObjectUrl;
+      rt.machine.send({ type: "STREAM_RESOLVED", isPlaying: true });
       return;
     }
 
@@ -326,7 +504,7 @@ export const biliMiniPlayerController = {
         cid: videoPayload.cid,
         title: videoPayload.title,
         cover: videoPayload.cover,
-        preferredQuality: biliMiniPlayerState.currentQuality
+        preferredQuality: s.currentQuality
       }, 1, signal);
 
       let streamResult: Awaited<ReturnType<typeof bilibiliService.resolvePlayStream>>;
@@ -340,42 +518,38 @@ export const biliMiniPlayerController = {
       }
       signal.throwIfAborted();
 
-      biliMiniPlayerState.title = streamResult.title || videoPayload.title || bvid;
-      biliMiniPlayerState.cover = streamResult.poster || videoPayload.cover || "";
-      biliMiniPlayerState.author = streamResult.owner || videoPayload.author || "UP主";
-      biliMiniPlayerState.authorFace = streamResult.ownerFace || videoPayload.authorFace || "";
+      s.title = streamResult.title || videoPayload.title || bvid;
+      s.cover = streamResult.poster || videoPayload.cover || "";
+      s.author = streamResult.owner || videoPayload.author || "UP主";
+      s.authorFace = streamResult.ownerFace || videoPayload.authorFace || "";
       if (streamResult.ownerMid) {
-        biliMiniPlayerState.authorMid = String(streamResult.ownerMid);
+        s.authorMid = String(streamResult.ownerMid);
       }
-      biliMiniPlayerState.aid = streamResult.aid ? String(streamResult.aid) : aid;
-      biliMiniPlayerState.bvid = streamResult.bvid || bvid;
-      biliMiniPlayerState.cid = streamResult.cid || "";
-      biliMiniPlayerState.description = streamResult.desc || "";
-      biliMiniPlayerState.pubdate = streamResult.pubdate
+      s.aid = streamResult.aid ? String(streamResult.aid) : aid;
+      s.bvid = streamResult.bvid || bvid;
+      s.cid = streamResult.cid || "";
+      s.description = streamResult.desc || "";
+      s.pubdate = streamResult.pubdate
         ? new Date(streamResult.pubdate * 1000).toLocaleString()
         : "";
 
-      // 选集列表
-      biliMiniPlayerState.pages = streamResult.pages || [];
-      biliMiniPlayerState.currentPageIndex = Math.max(0, streamResult.currentPage - 1);
+      s.pages = streamResult.pages || [];
+      s.currentPageIndex = Math.max(0, streamResult.currentPage - 1);
 
-      // 清晰度列表
       if (streamResult.acceptQuality?.length) {
-        biliMiniPlayerState.qualities = streamResult.acceptQuality.map((qn, idx) => ({
+        s.qualities = streamResult.acceptQuality.map((qn, idx) => ({
           qn,
           desc: streamResult.acceptDescription?.[idx] || getBiliQualityShortLabel(qn)
         }));
       }
-      biliMiniPlayerState.currentQuality = streamResult.currentQuality || 64;
+      s.currentQuality = streamResult.currentQuality || 64;
 
-      // 播放源
       if (streamResult.sources && streamResult.sources.length) {
-        biliMiniPlayerState.sourceUrls = streamResult.sources;
-        biliMiniPlayerState.videoSrc = streamResult.sources[0];
-        miniPlayerMachine.send({ type: "STREAM_RESOLVED", isPlaying: true });
-        // 若弹幕开关已开启，自动静默预加载弹幕
-        if (biliMiniPlayerState.danmakuEnabled) {
-          void this.loadDanmaku();
+        s.sourceUrls = streamResult.sources;
+        s.videoSrc = streamResult.sources[0];
+        rt.machine.send({ type: "STREAM_RESOLVED", isPlaying: true });
+        if (s.danmakuEnabled) {
+          void this.loadDanmaku(false, rt.id);
         }
       } else {
         throw new Error("未能获取到直链源");
@@ -383,28 +557,34 @@ export const biliMiniPlayerController = {
     } catch (err: any) {
       if (signal.aborted) return;
       const errMsg = err?.message || "未能获取到视频播放流";
-      miniPlayerMachine.send({ type: "ERROR", message: errMsg });
-      notifyToast(`视频加载未完成：${errMsg}`, true);
+      rt.machine.send({ type: "ERROR", message: errMsg });
+      notifyToast(`视频加载未完成：${errMsg}`, true, s);
     } finally {
-      if (!signal.aborted && miniPlayerMachine.isLoading) {
-        miniPlayerMachine.send({ type: "STREAM_RESOLVED", isPlaying: false });
+      if (!signal.aborted && rt.machine.isLoading) {
+        rt.machine.send({ type: "STREAM_RESOLVED", isPlaying: false });
+      }
+      if (biliActiveMiniPlayerId.value === rt.id) {
+        syncLegacyActiveProxy();
       }
     }
   },
 
   /**
-   * 重新拉取当前视频
+   * 重新拉取指定视频
    */
-  async retryCurrentVideo() {
-    if (biliMiniPlayerState.bvid || biliMiniPlayerState.aid) {
+  async retryCurrentVideo(sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const s = rt.state;
+    if (s.bvid || s.aid) {
       await this.openVideo({
-        bvid: biliMiniPlayerState.bvid,
-        aid: biliMiniPlayerState.aid,
-        cid: biliMiniPlayerState.cid,
-        title: biliMiniPlayerState.title,
-        cover: biliMiniPlayerState.cover,
-        author: biliMiniPlayerState.author,
-        authorFace: biliMiniPlayerState.authorFace
+        bvid: s.bvid,
+        aid: s.aid,
+        cid: s.cid,
+        title: s.title,
+        cover: s.cover,
+        author: s.author,
+        authorFace: s.authorFace
       });
     }
   },
@@ -412,50 +592,59 @@ export const biliMiniPlayerController = {
   /**
    * 切换原生 HTML5 与官方 iframe 模式
    */
-  togglePlayerMode() {
-    if (!biliMiniPlayerState.videoSrc && !biliMiniPlayerState.useIframe) {
-      notifyToast("当前视频未获取到原生流，保持内嵌模式");
+  togglePlayerMode(sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const s = rt.state;
+    if (!s.videoSrc && !s.useIframe) {
+      notifyToast("当前视频未获取到原生流，保持内嵌模式", false, s);
       return;
     }
-    biliMiniPlayerState.useIframe = !biliMiniPlayerState.useIframe;
-    if (biliMiniPlayerState.useIframe && !biliMiniPlayerState.iframeSrc) {
-      biliMiniPlayerState.iframeSrc = `https://player.bilibili.com/player.html?bvid=${encodeURIComponent(biliMiniPlayerState.bvid)}&autoplay=1&danmaku=0&high_quality=1`;
+    s.useIframe = !s.useIframe;
+    if (s.useIframe && !s.iframeSrc) {
+      s.iframeSrc = `https://player.bilibili.com/player.html?bvid=${encodeURIComponent(s.bvid)}&autoplay=1&danmaku=0&high_quality=1`;
     }
-    notifyToast(biliMiniPlayerState.useIframe ? "已切换至官方嵌入播放模式" : "已切换至原生播放模式");
+    if (biliActiveMiniPlayerId.value === rt.id) {
+      syncLegacyActiveProxy();
+    }
+    notifyToast(s.useIframe ? "已切换至官方嵌入播放模式" : "已切换至原生播放模式", false, s);
   },
 
   /**
    * 切换选集（分P）
    */
-  async switchEpisode(index: number) {
-    if (index < 0 || index >= biliMiniPlayerState.pages.length) return;
-    const targetPage = biliMiniPlayerState.pages[index];
+  async switchEpisode(index: number, sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const s = rt.state;
+    if (index < 0 || index >= s.pages.length) return;
+    const targetPage = s.pages[index];
     if (!targetPage) return;
 
-    biliMiniPlayerState.currentPageIndex = index;
-    biliMiniPlayerState.cid = targetPage.cid;
-    biliMiniPlayerState.videoSrc = "";
-    biliMiniPlayerState.sourceUrls = [];
-    miniPlayerMachine.send({ type: "RELOAD_START" });
-    biliMiniPlayerState.danmakuList = [];
-    biliMiniPlayerState.danmakuLoading = false;
+    s.currentPageIndex = index;
+    s.cid = targetPage.cid;
+    s.videoSrc = "";
+    s.sourceUrls = [];
+    rt.machine.send({ type: "RELOAD_START" });
+    s.danmakuList = [];
+    s.danmakuLoading = false;
 
-    const signal = playbackSession.start();
+    const signal = rt.playbackSession.start();
     try {
       const streamInfo = await bilibiliService.fetchPlayStream(
-        biliMiniPlayerState.bvid,
+        s.bvid,
         targetPage.cid,
-        biliMiniPlayerState.currentQuality,
+        s.currentQuality,
         signal
       );
       signal.throwIfAborted();
       if (streamInfo.sources?.length) {
-        biliMiniPlayerState.sourceUrls = streamInfo.sources;
-        biliMiniPlayerState.videoSrc = streamInfo.sources[0];
-        biliMiniPlayerState.currentTime = 0;
-        miniPlayerMachine.send({ type: "STREAM_RESOLVED", isPlaying: true });
-        if (biliMiniPlayerState.danmakuEnabled) {
-          void this.loadDanmaku();
+        s.sourceUrls = streamInfo.sources;
+        s.videoSrc = streamInfo.sources[0];
+        s.currentTime = 0;
+        rt.machine.send({ type: "STREAM_RESOLVED", isPlaying: true });
+        if (s.danmakuEnabled) {
+          void this.loadDanmaku(false, rt.id);
         }
       } else {
         throw new Error("获取分P视频流失败");
@@ -463,11 +652,11 @@ export const biliMiniPlayerController = {
     } catch (err: any) {
       if (signal.aborted) return;
       const errMsg = err?.message || "切换选集失败";
-      miniPlayerMachine.send({ type: "ERROR", message: errMsg });
-      notifyToast(`分P切换失败：${errMsg}`, true);
+      rt.machine.send({ type: "ERROR", message: errMsg });
+      notifyToast(`分P切换失败：${errMsg}`, true, s);
     } finally {
-      if (!signal.aborted && miniPlayerMachine.isLoading) {
-        miniPlayerMachine.send({ type: "STREAM_RESOLVED", isPlaying: false });
+      if (!signal.aborted && rt.machine.isLoading) {
+        rt.machine.send({ type: "STREAM_RESOLVED", isPlaying: false });
       }
     }
   },
@@ -475,36 +664,39 @@ export const biliMiniPlayerController = {
   /**
    * 切换清晰度
    */
-  async switchQuality(qn: number) {
-    miniPlayerMachine.send({ type: "SET_QUALITY_MENU", open: false });
-    if (qn === biliMiniPlayerState.currentQuality) return;
+  async switchQuality(qn: number, sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const s = rt.state;
+    rt.machine.send({ type: "SET_QUALITY_MENU", open: false });
+    if (qn === s.currentQuality) return;
 
-    miniPlayerMachine.send({ type: "RELOAD_START" });
-    const curTime = biliMiniPlayerState.currentTime;
+    rt.machine.send({ type: "RELOAD_START" });
+    const curTime = s.currentTime;
 
-    const signal = playbackSession.start();
+    const signal = rt.playbackSession.start();
     try {
       const streamInfo = await bilibiliService.fetchPlayStream(
-        biliMiniPlayerState.bvid,
-        biliMiniPlayerState.cid,
+        s.bvid,
+        s.cid,
         qn,
         signal
       );
       signal.throwIfAborted();
       if (streamInfo.sources?.length) {
-        biliMiniPlayerState.sourceUrls = streamInfo.sources;
-        biliMiniPlayerState.videoSrc = streamInfo.sources[0];
-        biliMiniPlayerState.currentQuality = streamInfo.quality;
-        biliMiniPlayerState.currentTime = curTime;
-        miniPlayerMachine.send({ type: "STREAM_RESOLVED", isPlaying: true });
-        notifyToast(`已切换清晰度为 ${getBiliQualityShortLabel(qn)}`);
+        s.sourceUrls = streamInfo.sources;
+        s.videoSrc = streamInfo.sources[0];
+        s.currentQuality = streamInfo.quality;
+        s.currentTime = curTime;
+        rt.machine.send({ type: "STREAM_RESOLVED", isPlaying: true });
+        notifyToast(`已切换清晰度为 ${getBiliQualityShortLabel(qn)}`, false, s);
       }
     } catch (err: any) {
       if (signal.aborted) return;
-      notifyToast(`清晰度切换失败：${err?.message || "网络异常"}`, true);
+      notifyToast(`清晰度切换失败：${err?.message || "网络异常"}`, true, s);
     } finally {
-      if (!signal.aborted && miniPlayerMachine.isLoading) {
-        miniPlayerMachine.send({ type: "STREAM_RESOLVED", isPlaying: false });
+      if (!signal.aborted && rt.machine.isLoading) {
+        rt.machine.send({ type: "STREAM_RESOLVED", isPlaying: false });
       }
     }
   },
@@ -512,153 +704,206 @@ export const biliMiniPlayerController = {
   /**
    * 切换倍速
    */
-  setPlaybackRate(rate: number) {
-    biliMiniPlayerState.playbackRate = rate;
-    miniPlayerMachine.send({ type: "SET_SPEED_MENU", open: false });
+  setPlaybackRate(rate: number, sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    rt.state.playbackRate = rate;
+    rt.machine.send({ type: "SET_SPEED_MENU", open: false });
   },
 
   /**
    * 折叠 / 展开
    */
-  toggleCollapse(collapsed?: boolean) {
-    miniPlayerMachine.send({ type: "TOGGLE_COLLAPSE", collapsed });
+  toggleCollapse(collapsed?: boolean, sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    rt.machine.send({ type: "TOGGLE_COLLAPSE", collapsed });
   },
 
   /**
-   * 关闭播放器
+   * 关闭指定播放器（不传 sessionId 时关闭当前激活视频；其余正在播放的视频保持不受影响）
    */
-  close() {
-    playbackSession.cancel();
-    releaseCachedObjectUrl();
-    biliMiniPlayerState.sourceUrls = [];
-    biliMiniPlayerState.videoSrc = "";
-    miniPlayerMachine.send({ type: "CLOSE" });
+  close(sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) {
+      syncLegacyActiveProxy();
+      return;
+    }
+    rt.playbackSession.cancel();
+    releaseRuntimeCachedObjectUrl(rt);
+    rt.state.sourceUrls = [];
+    rt.state.videoSrc = "";
+    rt.machine.send({ type: "CLOSE" });
+
+    runtimes.delete(rt.id);
+    const idx = biliMiniPlayerSessions.findIndex((item) => item.id === rt.id);
+    if (idx !== -1) {
+      biliMiniPlayerSessions.splice(idx, 1);
+    }
+
+    if (biliActiveMiniPlayerId.value === rt.id || !runtimes.has(biliActiveMiniPlayerId.value)) {
+      let nextActive: BiliMiniPlayerState | undefined;
+      for (const candidate of biliMiniPlayerSessions) {
+        if (!nextActive || candidate.zIndex > nextActive.zIndex) {
+          nextActive = candidate;
+        }
+      }
+      biliActiveMiniPlayerId.value = nextActive?.id || "";
+    }
+    syncLegacyActiveProxy();
+  },
+
+  /**
+   * 关闭所有正在播放的迷你播放器
+   */
+  closeAll() {
+    for (const id of Array.from(runtimes.keys())) {
+      this.close(id);
+    }
   },
 
   /**
    * 切换选集抽屉
    */
-  toggleEpisodes(open?: boolean) {
-    miniPlayerMachine.send({ type: "TOGGLE_DRAWER", drawer: "episodes", open });
+  toggleEpisodes(open?: boolean, sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    rt.machine.send({ type: "TOGGLE_DRAWER", drawer: "episodes", open });
   },
 
   /**
    * 切换简介抽屉
    */
-  toggleDesc(open?: boolean) {
-    miniPlayerMachine.send({ type: "TOGGLE_DRAWER", drawer: "desc", open });
+  toggleDesc(open?: boolean, sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    rt.machine.send({ type: "TOGGLE_DRAWER", drawer: "desc", open });
   },
 
   /**
    * 切换评论抽屉
    */
-  toggleComments(open?: boolean) {
-    const next = open !== undefined ? open : !miniPlayerMachine.isDrawerOpen("comments");
-    miniPlayerMachine.send({ type: "TOGGLE_DRAWER", drawer: "comments", open: next });
-    if (next && (!biliMiniPlayerState.comments.length || biliMiniPlayerState.commentsLoading)) {
-      void this.loadComments(true);
+  toggleComments(open?: boolean, sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const next = open !== undefined ? open : !rt.machine.isDrawerOpen("comments");
+    rt.machine.send({ type: "TOGGLE_DRAWER", drawer: "comments", open: next });
+    if (next && (!rt.state.comments.length || rt.state.commentsLoading)) {
+      void this.loadComments(true, rt.id);
     }
   },
 
   /**
    * 切换弹幕飞屏开关（B站原版体验：点击就开，再点击就关）
    */
-  toggleDanmakuEnabled(enabled?: boolean) {
-    const next = enabled !== undefined ? enabled : !biliMiniPlayerState.danmakuEnabled;
-    biliMiniPlayerState.danmakuEnabled = next;
-    notifyToast(next ? "已开启弹幕" : "已关闭弹幕");
-    if (next && (!biliMiniPlayerState.danmakuList.length || biliMiniPlayerState.danmakuLoading)) {
-      void this.loadDanmaku();
+  toggleDanmakuEnabled(enabled?: boolean, sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const s = rt.state;
+    const next = enabled !== undefined ? enabled : !s.danmakuEnabled;
+    s.danmakuEnabled = next;
+    notifyToast(next ? "已开启弹幕" : "已关闭弹幕", false, s);
+    if (next && (!s.danmakuList.length || s.danmakuLoading)) {
+      void this.loadDanmaku(false, rt.id);
     }
   },
 
   /**
    * 加载视频弹幕
    */
-  async loadDanmaku(force = false) {
-    if (biliMiniPlayerState.danmakuList.length > 0 && !force) return;
-    biliMiniPlayerState.danmakuLoading = true;
+  async loadDanmaku(force = false, sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const s = rt.state;
+    if (s.danmakuList.length > 0 && !force) return;
+    s.danmakuLoading = true;
     try {
-      let cid = biliMiniPlayerState.cid;
-      if (!cid && biliMiniPlayerState.bvid) {
-        const view = await bilibiliService.getVideoView(biliMiniPlayerState.bvid);
+      let cid = s.cid;
+      if (!cid && s.bvid) {
+        const view = await bilibiliService.getVideoView(s.bvid);
         if (view?.cid) {
           cid = view.cid;
-          biliMiniPlayerState.cid = cid;
+          s.cid = cid;
         }
       }
       if (!cid) {
-        biliMiniPlayerState.danmakuLoading = false;
-        notifyToast("未能获取到当前视频的 cid，暂无法拉取弹幕", true);
+        s.danmakuLoading = false;
+        notifyToast("未能获取到当前视频的 cid，暂无法拉取弹幕", true, s);
         return;
       }
 
       const list = await bilibiliService.getVideoDanmaku(cid);
-      biliMiniPlayerState.danmakuList = list;
+      s.danmakuList = list;
     } catch (err: any) {
       console.warn("[MiniPlayer] 获取弹幕失败:", err);
     } finally {
-      biliMiniPlayerState.danmakuLoading = false;
+      s.danmakuLoading = false;
     }
   },
 
   /**
    * 复制简介
    */
-  async copyDescription() {
+  async copyDescription(sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const s = rt.state;
     const lines = [
-      `标题：${biliMiniPlayerState.title}`,
-      biliMiniPlayerState.author ? `UP主：${biliMiniPlayerState.author}` : "",
-      biliMiniPlayerState.pubdate ? `发布时间：${biliMiniPlayerState.pubdate}` : "",
-      biliMiniPlayerState.bvid ? `链接：https://www.bilibili.com/video/${biliMiniPlayerState.bvid}` : "",
+      `标题：${s.title}`,
+      s.author ? `UP主：${s.author}` : "",
+      s.pubdate ? `发布时间：${s.pubdate}` : "",
+      s.bvid ? `链接：https://www.bilibili.com/video/${s.bvid}` : "",
       "",
-      biliMiniPlayerState.description || "暂无简介"
+      s.description || "暂无简介"
     ].filter(Boolean);
 
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
-      notifyToast("已复制视频简介到剪贴板");
+      notifyToast("已复制视频简介到剪贴板", false, s);
     } catch {
-      notifyToast("复制简介失败", true);
+      notifyToast("复制简介失败", true, s);
     }
   },
 
   /**
    * 加载视频评论
    */
-  async loadComments(reset = false) {
+  async loadComments(reset = false, sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const s = rt.state;
     if (reset) {
-      biliMiniPlayerState.commentsPage = 1;
-      biliMiniPlayerState.comments = [];
+      s.commentsPage = 1;
+      s.comments = [];
     }
-    biliMiniPlayerState.commentsLoading = true;
+    s.commentsLoading = true;
 
     try {
-      let aid = biliMiniPlayerState.aid;
-      if (!aid && biliMiniPlayerState.bvid) {
-        const view = await bilibiliService.getVideoView(biliMiniPlayerState.bvid);
+      let aid = s.aid;
+      if (!aid && s.bvid) {
+        const view = await bilibiliService.getVideoView(s.bvid);
         if (view?.aid) {
           aid = String(view.aid);
-          biliMiniPlayerState.aid = aid;
+          s.aid = aid;
         }
       }
       if (!aid) {
-        biliMiniPlayerState.commentsLoading = false;
+        s.commentsLoading = false;
         return;
       }
 
       const res = await bilibiliService.getVideoComments(
         aid,
-        biliMiniPlayerState.commentsPage,
+        s.commentsPage,
         20,
-        biliMiniPlayerState.commentsSort
+        s.commentsSort
       );
 
       const mapped: BiliMiniPlayerComment[] = (res.comments || []).map((c) => {
         const cMid = c.mid ? String(c.mid) : "";
         const cUname = String(c.uname || "").trim();
-        const authorMid = biliMiniPlayerState.authorMid ? String(biliMiniPlayerState.authorMid) : "";
-        const authorName = String(biliMiniPlayerState.author || "").trim();
+        const authorMid = s.authorMid ? String(s.authorMid) : "";
+        const authorName = String(s.author || "").trim();
         const isUp = Boolean(
           (authorMid && cMid && authorMid === cMid) ||
           (authorName && cUname && authorName === cUname)
@@ -689,34 +934,39 @@ export const biliMiniPlayerController = {
       });
 
       if (reset) {
-        biliMiniPlayerState.comments = mapped;
+        s.comments = mapped;
       } else {
-        biliMiniPlayerState.comments = [...biliMiniPlayerState.comments, ...mapped];
+        s.comments = [...s.comments, ...mapped];
       }
 
-      biliMiniPlayerState.totalComments = res.total || biliMiniPlayerState.comments.length;
-      biliMiniPlayerState.hasMoreComments = res.hasMore;
+      s.totalComments = res.total || s.comments.length;
+      s.hasMoreComments = res.hasMore;
     } catch (err: any) {
-      notifyToast(`评论加载失败：${err?.message || "网络异常"}`, true);
+      notifyToast(`评论加载失败：${err?.message || "网络异常"}`, true, s);
     } finally {
-      biliMiniPlayerState.commentsLoading = false;
+      s.commentsLoading = false;
     }
   },
 
   /**
    * 切换评论排序
    */
-  setCommentsSort(sort: number) {
-    if (biliMiniPlayerState.commentsSort === sort) return;
-    biliMiniPlayerState.commentsSort = sort;
-    void this.loadComments(true);
+  setCommentsSort(sort: number, sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    if (rt.state.commentsSort === sort) return;
+    rt.state.commentsSort = sort;
+    void this.loadComments(true, rt.id);
   },
 
   /**
    * 原地展开或加载更多楼中楼子回复
    */
-  async expandSubReplies(rootRpid: string | number) {
-    const comment = biliMiniPlayerState.comments.find(c => String(c.id) === String(rootRpid));
+  async expandSubReplies(rootRpid: string | number, sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const s = rt.state;
+    const comment = s.comments.find((c) => String(c.id) === String(rootRpid));
     if (!comment || comment.subRepliesLoading) return;
 
     if (!comment.subRepliesPage) comment.subRepliesPage = 1;
@@ -726,12 +976,12 @@ export const biliMiniPlayerController = {
     comment.subRepliesExpanded = true;
 
     try {
-      let aid = biliMiniPlayerState.aid;
-      if (!aid && biliMiniPlayerState.bvid) {
-        const view = await bilibiliService.getVideoView(biliMiniPlayerState.bvid);
+      let aid = s.aid;
+      if (!aid && s.bvid) {
+        const view = await bilibiliService.getVideoView(s.bvid);
         if (view?.aid) {
           aid = String(view.aid);
-          biliMiniPlayerState.aid = aid;
+          s.aid = aid;
         }
       }
       if (!aid) {
@@ -740,7 +990,7 @@ export const biliMiniPlayerController = {
       }
 
       const res = await bilibiliService.getSubReplies(aid, rootRpid, comment.subRepliesPage, 10);
-      const newReplies = (res.replies || []).map(r => ({
+      const newReplies = (res.replies || []).map((r) => ({
         id: String(r.rpid),
         userName: r.uname,
         message: r.message,
@@ -749,13 +999,12 @@ export const biliMiniPlayerController = {
         mentions: r.mentions
       }));
 
-      // 合并并去重
-      const existingIds = new Set((comment.replies || []).map(r => String(r.id)));
-      const filtered = newReplies.filter(r => !existingIds.has(String(r.id)));
+      const existingIds = new Set((comment.replies || []).map((r) => String(r.id)));
+      const filtered = newReplies.filter((r) => !existingIds.has(String(r.id)));
       comment.replies = [...(comment.replies || []), ...filtered];
       comment.subRepliesHasMore = res.hasMore;
     } catch (err: any) {
-      notifyToast(`子回复加载失败：${err?.message || "网络异常"}`, true);
+      notifyToast(`子回复加载失败：${err?.message || "网络异常"}`, true, s);
     } finally {
       comment.subRepliesLoading = false;
     }
@@ -764,8 +1013,10 @@ export const biliMiniPlayerController = {
   /**
    * 收起已展开的楼中楼子回复
    */
-  collapseSubReplies(rootRpid: string | number) {
-    const comment = biliMiniPlayerState.comments.find(c => String(c.id) === String(rootRpid));
+  collapseSubReplies(rootRpid: string | number, sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const comment = rt.state.comments.find((c) => String(c.id) === String(rootRpid));
     if (comment) {
       comment.subRepliesExpanded = false;
     }
@@ -774,9 +1025,12 @@ export const biliMiniPlayerController = {
   /**
    * 加载更多评论
    */
-  loadMoreComments() {
-    if (biliMiniPlayerState.commentsLoading || !biliMiniPlayerState.hasMoreComments) return;
-    biliMiniPlayerState.commentsPage++;
-    void this.loadComments(false);
+  loadMoreComments(sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const s = rt.state;
+    if (s.commentsLoading || !s.hasMoreComments) return;
+    s.commentsPage++;
+    void this.loadComments(false, rt.id);
   }
 };

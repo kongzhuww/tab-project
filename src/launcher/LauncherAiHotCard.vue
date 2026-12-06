@@ -278,7 +278,7 @@ onMounted(() => {
           :href="item.links?.original || item.links?.aihot || item.url || '#'"
           target="_blank"
           rel="noreferrer"
-          :title="`${getItemTitle(item)}\n${item.summary || ''}\n${t('aihot.card.viewInReader')}`"
+          :title="getItemTitle(item)"
           @click="handleOpenArticle(item, $event)"
         >
           <span class="aihot-home-rich-rank" :class="{ top: (pageOffset + idx) < 3 }">

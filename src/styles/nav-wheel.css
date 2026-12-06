@@ -1,0 +1,455 @@
+/* 🎯 页面电梯悬浮球与动作轮盘 (Floating Nav Ball & Radial Wheel) */
+.nav-wheel-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  pointer-events: none !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.nav-wheel-overlay[hidden] {
+  display: none !important;
+}
+
+.nav-wheel-center-dot {
+  display: none !important;
+}
+
+.nav-wheel-container {
+  position: fixed;
+  left: 28px;
+  top: 180px;
+  width: 46px;
+  height: 46px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  border-radius: 50%;
+  transition: width 0.2s cubic-bezier(0.16, 1, 0.3, 1), height 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: left, top, width, height;
+}
+
+.nav-wheel-container.expanded {
+  width: 320px;
+  height: 320px;
+  background: radial-gradient(circle at center, rgba(15, 23, 42, 0.82) 0%, rgba(15, 23, 42, 0.65) 55%, transparent 72%);
+  animation: navWheelPopIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes navWheelPopIn {
+  from {
+    opacity: 0.7;
+    transform: translate(-50%, -50%) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+/* 🎯 鼠标朝向扇形柔光与高亮双白线 (Directional Beam & Highlight Rays) */
+.nav-wheel-beam-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none !important;
+  z-index: 2;
+  overflow: visible;
+  display: none;
+}
+
+.nav-wheel-container.expanded .nav-wheel-beam-svg {
+  display: block;
+}
+
+.nav-wheel-beam-group {
+  transition: opacity 0.14s ease-out;
+  pointer-events: none !important;
+}
+
+.nav-wheel-beam-line {
+  stroke: #ffffff;
+  stroke-width: 2px;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 12px rgba(255, 255, 255, 0.7));
+}
+
+.nav-wheel-beam-arc {
+  stroke: #ffffff;
+  stroke-width: 2.4px;
+  stroke-linecap: round;
+  fill: none;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 14px rgba(255, 255, 255, 0.6));
+}
+
+.nav-wheel-beam-wedge {
+  filter: drop-shadow(0 0 16px rgba(255, 255, 255, 0.45));
+}
+
+/* 悬浮球 (Hub / Floating Ball) */
+.nav-wheel-hub {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--panel) 92%, #0284c7 8%);
+  border: 2px solid rgba(56, 189, 248, 0.6);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32), 0 0 12px rgba(56, 189, 248, 0.22);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px;
+  z-index: 10;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  transition: width 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+              height 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.14s ease,
+              border-color 0.14s ease,
+              box-shadow 0.14s ease,
+              background 0.14s ease;
+}
+
+.nav-wheel-hub:active {
+  cursor: grabbing;
+}
+
+.nav-wheel-hub:hover {
+  border-color: #38bdf8;
+  box-shadow: 0 0 20px rgba(56, 189, 248, 0.5), 0 8px 26px rgba(0, 0, 0, 0.45);
+  transform: translate(-50%, -50%) scale(1.1);
+}
+
+.nav-wheel-container.expanded .nav-wheel-hub {
+  width: 82px;
+  height: 82px;
+  cursor: pointer;
+  border-color: #38bdf8;
+  background: color-mix(in srgb, var(--panel) 96%, #030712);
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.35), inset 0 0 14px rgba(0, 0, 0, 0.5);
+}
+
+.nav-wheel-hub-icon {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  line-height: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4));
+  transition: transform 0.14s ease;
+}
+
+.nav-wheel-hub-icon img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.nav-wheel-hub-title {
+  display: none;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--heading, #f8fafc);
+  white-space: nowrap;
+  line-height: 1.2;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.nav-wheel-hub-desc {
+  display: none;
+  font-size: 8px;
+  color: var(--muted, #94a3b8);
+  margin-top: 1px;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.nav-wheel-container.expanded .nav-wheel-hub-title,
+.nav-wheel-container.expanded .nav-wheel-hub-desc {
+  display: block;
+}
+
+/* 扇区容器与按钮 (Sectors) */
+.nav-wheel-sectors {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.3);
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nav-wheel-container.expanded .nav-wheel-sectors {
+  opacity: 1;
+  pointer-events: auto;
+  transform: scale(1);
+}
+
+.nav-wheel-sector {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  transform: translate(-50%, -50%);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--panel) 92%, #0f172a 8%);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: none;
+  padding: 4px;
+  gap: 2px;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+  user-select: none;
+}
+
+.nav-wheel-container.expanded .nav-wheel-sector {
+  pointer-events: auto;
+}
+
+.nav-wheel-sector:hover {
+  transform: translate(-50%, -50%) scale(1.18);
+  background: color-mix(in srgb, var(--panel) 78%, #0284c7 22%);
+  border-color: #38bdf8;
+  box-shadow: 0 0 20px rgba(56, 189, 248, 0.6), 0 8px 26px rgba(0, 0, 0, 0.6);
+  z-index: 15;
+}
+
+.nav-wheel-sector:active {
+  transform: translate(-50%, -50%) scale(1.06);
+}
+
+.nav-wheel-sector-icon {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4));
+  pointer-events: none;
+}
+
+.nav-wheel-sector-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.nav-wheel-sector-label {
+  font-size: 9px;
+  font-weight: 750;
+  color: var(--text, #e2e8f0);
+  white-space: nowrap;
+  line-height: 1;
+  pointer-events: none;
+  max-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.nav-wheel-sector:hover .nav-wheel-sector-label {
+  color: #38bdf8;
+}
+
+.nav-wheel-sector-del {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #dc2626 !important;
+  color: #ffffff !important;
+  border: 1.5px solid #ffffff !important;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  z-index: 25;
+  transition: transform 0.15s ease, background 0.15s ease;
+  pointer-events: auto;
+}
+.nav-wheel-sector-del:hover {
+  transform: scale(1.2);
+  background: #b91c1c !important;
+}
+
+.nav-wheel-hub {
+  cursor: grab !important;
+  user-select: none;
+  touch-action: none;
+}
+.nav-wheel-hub.dragging {
+  cursor: grabbing !important;
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.7) !important;
+}
+
+.nav-wheel-hub * {
+  pointer-events: none !important;
+}
+
+.nav-wheel-sector-icon .launcher-favicon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.nav-wheel-sector-icon .launcher-fallback {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  border-radius: 6px;
+}
+
+.nav-wheel-hub-icon .launcher-favicon {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+
+.nav-wheel-hub-icon .launcher-fallback {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 800;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  border-radius: 7px;
+}
+
+
+.site-shelf-folder-panel {
+  position: fixed !important;
+  top: calc(var(--topbar-height) + 60px) !important;
+  left: 60px !important;
+  z-index: 10002 !important;
+}
+
+/* 🎯 快捷轮盘专用右键菜单 */
+.nav-wheel-context-menu {
+  position: fixed;
+  z-index: 100001;
+  width: 172px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel, #0f172a) 94%, #000 6%);
+  color: var(--text, #f1f5f9);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+
+
+  pointer-events: auto;
+  user-select: none;
+  animation: navWheelMenuFadeIn 0.12s ease-out;
+}
+
+.nav-wheel-context-menu[hidden] {
+  display: none !important;
+}
+
+@keyframes navWheelMenuFadeIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.nav-wheel-cm-title {
+  margin: 0 0 4px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted, #94a3b8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.nav-wheel-context-menu button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text, #e2e8f0);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s, color 0.12s;
+}
+
+.nav-wheel-context-menu button .cm-icon {
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.nav-wheel-context-menu button:hover {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+}
+
+.nav-wheel-context-menu button.danger:hover {
+  background: rgba(244, 63, 94, 0.18);
+  color: #fb7185;
+}
+
+.nav-wheel-cm-divider {
+  height: 1px;
+  margin: 4px 0;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* 🎯 轮盘快捷方式拖拽排序视觉反馈 */
+.nav-wheel-sector.wheel-dragging {
+  opacity: 0.45;
+  transform: translate(-50%, -50%) scale(0.92);
+}
+
+.nav-wheel-sector.wheel-drag-over {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 20px rgba(56, 189, 248, 0.85), 0 8px 24px rgba(0, 0, 0, 0.6) !important;
+  transform: translate(-50%, -50%) scale(1.22) !important;
+  background: color-mix(in srgb, var(--panel, #0f172a) 65%, #0284c7 35%) !important;
+  z-index: 20;
+}

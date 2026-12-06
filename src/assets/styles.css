@@ -1,16 +1,37 @@
 /**
- * LogicWeaver 统一全局核心样式总入口 (CSS Cascade Layers 治理版本)
+ * tab-project 统一全局核心样式总入口 (CSS Cascade Layers 治理版本)
  * 层级顺序：base -> themes -> components -> layout -> utilities
  */
 @layer base, themes, components, layout, utilities;
 
-@import "../styles/newtab.css" layer(base);
+@import "../styles/base.css" layer(base);
+@import "../styles/hero.css" layer(base);
+@import "../styles/search.css" layer(base);
+@import "../styles/launcher-cards.css" layer(base);
+@import "../styles/bookmarks.css" layer(base);
+@import "../styles/dock.css" layer(base);
 @import "../styles/sidebar-features.css" layer(base);
+
 @import "../styles/newtab-themes.css" layer(themes);
-@import "../styles/newtab-components.css" layer(components);
-@import "../styles/newtab-windows.css" layer(components);
+
+@import "../bilibili/BiliFavorites.css" layer(components);
+@import "../bilibili/bili-subscription.css" layer(components);
+@import "../bilibili/bili-modals.css" layer(components);
+@import "../styles/workspace-menus.css" layer(components);
+@import "../styles/nav-wheel.css" layer(components);
+@import "../styles/fullscreen-cards.css" layer(components);
+@import "../styles/settings-and-drawer.css" layer(components);
+@import "../styles/aihot-feed.css" layer(components);
+@import "../styles/github-workspace.css" layer(components);
+@import "../styles/stickers-workspace.css" layer(components);
+@import "../styles/music-and-fullscreen.css" layer(components);
+@import "../styles/todoist-workspace.css" layer(components);
+@import "../styles/launcher-drag.css" layer(components);
+@import "../styles/aihot-viewer.css" layer(components);
 @import "../styles/newtab-calendar.css" layer(components);
 @import "../styles/newtab-workspaces.css" layer(components);
 @import "../styles/newtab-integrations.css" layer(components);
+
 @import "../styles/newtab-layout.css" layer(layout);
+
 @import "../toolkit/glass-surface.css" layer(utilities);

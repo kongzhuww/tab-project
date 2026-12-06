@@ -1,0 +1,255 @@
+<template>
+  <section id="fo-vue-main" :ref="(el) => setOrganizerMain(el as HTMLElement | null)" class="fo-bili-main">
+    <div v-if="organizer.loading && !search.searchPageOpen.value && !hasCurrentFolderPage" class="fo-bili-loading"><i></i><span>正在读取 B站收藏内容…</span></div>
+    <div v-else-if="!search.searchPageOpen.value && organizer.error && organizer.error.includes('未登录')" class="fo-bili-empty fo-bili-login-guide">
+      <div class="fo-bili-login-card">
+        <span class="fo-bili-login-icon">📺</span>
+        <h3>未检测到哔哩哔哩登录状态</h3>
+        <p>tab-Project 直接复用当前浏览器的 B站 网页会话，无需输入账号密码或扫码授权。</p>
+        <div class="fo-bili-login-actions">
+          <a class="fo-bili-btn-login" href="https://passport.bilibili.com/login" target="_blank" rel="noreferrer">前往 bilibili.com 登录 ↗</a>
+          <button type="button" class="fo-bili-btn-refresh" @click="dispatch('organizer-refresh')">已登录，点击刷新 ↻</button>
+        </div>
+      </div>
+    </div>
+    <p v-else-if="!search.searchPageOpen.value && organizer.error && !hasCurrentFolderPage" class="fo-bili-empty">{{ organizer.error }}</p>
+    <template v-else>
+      <header class="fo-bili-hero fo-hero-persistent">
+        <div class="fo-hero-left">
+          <div class="fo-bili-cover" :class="{ 'fo-vue-cover-image': organizer.folderCover }">
+            <img v-if="organizer.folderCover" :src="organizer.folderCover" alt="" referrerpolicy="no-referrer" />
+            <i v-else class="fo-folder-icon"></i>
+          </div>
+          <div class="fo-hero-folder-info"><h3>{{ organizer.folderTitle }}</h3><p>{{ organizer.folderSubtitle }}</p></div>
+        </div>
+
+        <BiliHeroSearchBar />
+
+        <div class="fo-bili-actions">
+          <button
+            id="bili-header-msg-center-btn"
+            class="fm-tab bili-header-msg-btn hero-action-btn"
+            type="button"
+            :class="{ 'is-active': biliMessagePanelState.isOpen }"
+            :title="t('bili.workspace.msgCenterTip')"
+            @click="toggleMessagePanel"
+          >
+            <span class="bili-header-msg-icon">🔔</span>
+            <span class="bili-header-msg-label">{{ t('bili.workspace.msgBtn') }}</span>
+          </button>
+
+          <button type="button" class="primary hero-action-btn" :disabled="!organizer.videos.length" @click="dispatch('organizer-batch-toggle')">{{ organizer.batchMode ? t('bili.workspace.batchBack') : t('bili.workspace.batch') }}</button>
+        </div>
+      </header>
+
+      <div class="fo-bili-toolbar">
+        <div v-if="!organizer.batchMode" class="fo-bili-sort">
+          <button v-for="item in [{ id: 'fav_time', text: t('bili.sort.favTime') }, { id: 'view', text: t('bili.sort.view') }, { id: 'pubtime', text: t('bili.sort.pubTime') }]" :key="item.id" type="button" :class="{ on: organizer.sort === item.id }" @click="dispatch('organizer-sort', item.id)">{{ item.text }}</button>
+        </div>
+        <div class="fo-mini-dock-anchor" aria-label="视频标签页">
+          <div
+            v-for="tab in biliMiniPlayerSessions"
+            :key="tab.id"
+            class="fo-video-tab-item"
+            :class="{
+              'is-active': tab.id === biliActiveMiniPlayerId,
+              'is-collapsed': tab.collapsed
+            }"
+            :title="tab.title"
+          >
+            <div class="fo-video-tab-meta" @click="handleTabFocusOrExpand(tab)">
+              <span class="fo-video-tab-pulse" :class="{ playing: tab.isPlaying }"></span>
+              <span class="fo-video-tab-title">{{ tab.title }}</span>
+            </div>
+            <div class="fo-video-tab-actions">
+              <button
+                type="button"
+                class="fo-vtab-btn fo-vtab-close"
+                title="关闭视频"
+                @click.stop="handleTabCloseVideo(tab)"
+              >
+                ✕
+              </button>
+              <button
+                type="button"
+                class="fo-vtab-btn fo-vtab-sub"
+                title="查看该视频完整纯文本字幕"
+                @click.stop="handleTabOpenSubtitle(tab)"
+              >
+                字幕
+              </button>
+              <button
+                type="button"
+                class="fo-vtab-btn fo-vtab-expand"
+                :title="tab.collapsed ? '放大恢复视频小窗' : (tab.id === biliActiveMiniPlayerId ? '收起视频小窗（后台继续播放）' : '聚焦视频小窗')"
+                @click.stop="handleTabActionToggle(tab)"
+              >
+                {{ tab.collapsed ? '放大' : (tab.id === biliActiveMiniPlayerId ? '收起' : '聚焦') }}
+              </button>
+            </div>
+          </div>
+        </div>
+        <form v-if="!organizer.batchMode" class="fo-bili-search" @submit.prevent="submitSearch">
+          <input
+            v-model="searchQuery"
+            type="search"
+            placeholder="请输入关键词"
+            aria-label="搜索当前收藏夹"
+            @input="onSearchInput"
+            @search="onSearchInput"
+          /><button type="submit" title="搜索">⌕</button>
+        </form>
+        <div v-else class="fo-bili-batch-actions">
+          <span class="fo-batch-count">已选择 {{ organizer.selectedCount }} 项</span>
+          <button type="button" @click="dispatch('organizer-batch-all')">全选/取消全选</button>
+          <button
+            type="button"
+            :class="{ 'picking-target': organizer.isTargetPickMode }"
+            @click="organizer.isTargetPickMode ? dispatch('organizer-cancel-move-target') : dispatch('organizer-batch-move')"
+          >
+            {{ organizer.isTargetPickMode ? '✕ 取消移动' : '移动到' }}
+          </button>
+          <button type="button" @click="dispatch('organizer-batch-cache')">缓存所选</button>
+          <button type="button" @click="dispatch('organizer-batch-unfavorite')">取消收藏</button>
+        </div>
+      </div>
+
+      <p v-if="organizer.error" class="muted small" role="status">{{ organizer.error }}</p>
+      <div class="fo-bili-grid fo-favorites-grid" :style="{ '--favorite-columns': organizer.pageSize / 3 }" :aria-busy="organizer.loading">
+        <p v-if="!organizer.videos.length" class="fo-bili-empty">{{ organizer.query ? '没有找到匹配的视频。' : '这个收藏夹是空的。' }}</p>
+        <article v-for="video in organizer.videos" :key="video.id" class="fo-bili-card" :class="{ 'batch-selected': video.selected, 'fo-single-moving': organizer.movingVideoId === video.id }" :data-batch-id="video.id" @contextmenu.prevent.stop="openVideoContextMenu($event, video)">
+          <div class="fo-bili-thumb">
+            <label v-if="organizer.batchMode" class="fo-batch-check" title="选择此视频"><input type="checkbox" :checked="video.selected" @change="dispatch('organizer-batch-select', video.id)" /><span>✓</span></label>
+            <a class="fo-cover-link" draggable="false" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('organizer-play-video', video)"><img draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" :src="video.cover ? video.cover.replace(/^http:/, 'https:') : ''" alt="" /></a>
+            <span class="fo-bili-count">▣ {{ video.playCount }}</span><span class="fo-bili-duration">{{ video.duration }}</span>
+          </div>
+          <div class="fo-bili-title-row">
+            <a class="fo-title-link fo-bili-title" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('organizer-play-video', video)">{{ video.title }}</a>
+            <button class="fo-card-more" type="button" aria-label="更多操作" :aria-expanded="openMenuId === video.id" @click.stop="toggleVideoMenu(video.id)">⋮</button>
+            <div v-if="openMenuId === video.id" class="fo-card-menu">
+              <button v-if="video.writable" type="button" class="danger" @click="runVideoAction(video.id, 'delete')">取消收藏</button>
+              <button v-if="video.writable" type="button" @click="runVideoAction(video.id, 'move')">移动到</button>
+              <button type="button" @click="runVideoAction(video.id, 'subtitle')">字幕</button>
+            </div>
+          </div>
+          <div class="fo-bili-meta">
+            <span
+              class="fo-bili-author clickable"
+              title="点击查看 UP 主详情与近期投稿"
+              @click.stop.prevent="openUpPreview($event, { mid: video.authorMid, name: video.author, face: video.authorFace })"
+            >{{ video.author }}</span>
+            <span>收藏于 {{ video.favoriteDate }}</span>
+          </div>
+        </article>
+      </div>
+
+      <BiliPaginationBar
+        v-if="organizer.totalPages > 1"
+        class="fo-bili-pagination"
+        aria-label="收藏夹分页"
+        :current-page="organizer.page"
+        :total-pages="organizer.totalPages"
+        :loading="organizer.loading"
+        show-jumper
+        :jumper-prefix="`共 ${organizer.totalPages} 页 / ${organizer.totalItems} 个，跳至`"
+        jumper-aria-label="跳转页码"
+        @page="goToOrganizerPage"
+      />
+    </template>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import { t } from "../i18n";
+import { biliFavoritesState } from "./bili-favorites-store";
+import {
+  biliMiniPlayerController,
+  biliMiniPlayerSessions,
+  biliActiveMiniPlayerId,
+  type BiliMiniPlayerState,
+} from "./mini-player-store";
+import { subtitleModalController } from "./subtitle-modal-store";
+import { biliMessagePanelController, biliMessagePanelState } from "./message-panel-store";
+import BiliHeroSearchBar from "./BiliHeroSearchBar.vue";
+import BiliPaginationBar from "./BiliPaginationBar.vue";
+import { useBiliWorkspaceSession } from "./bili-workspace-session";
+
+const {
+  organizer,
+  openMenuId,
+  setOrganizerMain,
+  scrollOrganizerTop,
+  dispatch,
+  toggleVideoMenu,
+  openVideoContextMenu,
+  openUpPreview,
+  search,
+} = useBiliWorkspaceSession();
+
+const hasCurrentFolderPage = computed(() =>
+  Boolean(organizer.value.loadedFolderId) && organizer.value.loadedFolderId === biliFavoritesState.activeFolderId
+);
+
+const searchQuery = ref(organizer.value.query);
+watch(() => organizer.value.query, (query) => { searchQuery.value = query; });
+watch(searchQuery, (newVal) => {
+  if (!newVal || !newVal.trim()) {
+    if (organizer.value.query) dispatch("organizer-search", "");
+  }
+});
+
+function submitSearch(): void {
+  dispatch("organizer-search", searchQuery.value.trim());
+}
+
+function onSearchInput(): void {
+  if (!searchQuery.value.trim() && organizer.value.query) {
+    dispatch("organizer-search", "");
+  }
+}
+
+function goToOrganizerPage(page: number): void {
+  const target = Math.min(organizer.value.totalPages, Math.max(1, Math.floor(page)));
+  if (organizer.value.loading || target === organizer.value.page) return;
+  scrollOrganizerTop();
+  dispatch("organizer-page", target);
+}
+
+function toggleMessagePanel(): void {
+  biliMessagePanelController.togglePanel();
+}
+
+function handleTabOpenSubtitle(tab: BiliMiniPlayerState): void {
+  if (tab.bvid) {
+    void subtitleModalController.open({ bvid: tab.bvid, cid: tab.cid, title: tab.title });
+  }
+}
+
+function handleTabFocusOrExpand(tab: BiliMiniPlayerState): void {
+  if (tab.collapsed) biliMiniPlayerController.toggleCollapse(false, tab.id);
+  biliMiniPlayerController.bringToFront(tab.id);
+}
+
+function handleTabActionToggle(tab: BiliMiniPlayerState): void {
+  if (tab.collapsed) {
+    biliMiniPlayerController.toggleCollapse(false, tab.id);
+    biliMiniPlayerController.bringToFront(tab.id);
+  } else if (tab.id !== biliActiveMiniPlayerId.value) {
+    biliMiniPlayerController.bringToFront(tab.id);
+  } else {
+    biliMiniPlayerController.toggleCollapse(true, tab.id);
+  }
+}
+
+function handleTabCloseVideo(tab: BiliMiniPlayerState): void {
+  biliMiniPlayerController.close(tab.id);
+}
+
+function runVideoAction(idOrVideo: any, action: string): void {
+  openMenuId.value = "";
+  const id = typeof idOrVideo === "object" ? String(idOrVideo.id || idOrVideo.bvid || idOrVideo.aid || "") : String(idOrVideo);
+  const video = typeof idOrVideo === "object" ? idOrVideo : organizer.value.videos.find((v) => String(v.id) === id);
+  dispatch("organizer-video-action", { id, video, action });
+}
+</script>

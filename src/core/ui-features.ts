@@ -36,7 +36,7 @@ import { settingsController } from "../settings/store";
 const ClockSettingsMenu = defineAsyncComponent(() => import("../clock/ClockSettingsMenu.vue"));
 import { clockSettingsController } from "../clock/settings-store";
 const BiliTheaterDialog = defineAsyncComponent(() => import("../bilibili/BiliTheaterDialog.vue"));
-const BiliMiniPlayer = defineAsyncComponent(() => import("../bilibili/BiliMiniPlayer.vue"));
+const BiliMiniPlayer = defineAsyncComponent(() => import("../bilibili/BiliMiniPlayerHost.vue"));
 import { biliTheaterController } from "../bilibili/theater-store";
 const BiliMessagePanel = defineAsyncComponent(() => import("../bilibili/BiliMessagePanel.vue"));
 import { biliMessagePanelController } from "../bilibili/message-panel-store";

@@ -40,6 +40,7 @@ export const SYNC_WHITELIST_KEYS: readonly string[] = [
   "ghRepoRemarksV1", "ghLocalStarGroupsV1", "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2",
   "ghUser", "ghToken", "todoistToken", "todoistActiveProjectIdV1", "googleCalendarSessionTokenV1",
   "heroBackground", "heroBackgroundHistory", "lw-rss-channels-v1", "lw-rss-selected-v1", "msFavoriteSongs", "digitalEmployeesV1",
+  "tab_project_installed_web_plugins_v1",
   "logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1",
   "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1",
   CUSTOM_AVATAR_KEY, LEGACY_AVATAR_KEY
@@ -95,7 +96,7 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
     }
     // Include localStorage items if not present in chrome.storage.local
     if (typeof localStorage !== "undefined") {
-      const extraKeys = ["ghUser", "ghToken", "todoistToken", "googleCalendarSessionTokenV1", "biliRadioSeriesV1", "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2", ...BACKPACK_SYNC_KEYS];
+      const extraKeys = ["ghUser", "ghToken", "todoistToken", "googleCalendarSessionTokenV1", "biliRadioSeriesV1", "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2", "tab_project_installed_web_plugins_v1", ...BACKPACK_SYNC_KEYS];
       for (const k of extraKeys) {
         if (data[k] === undefined) {
           const val = localStorage.getItem(k) ?? (k === "biliRadioSeriesV1" ? localStorage.getItem("lw_backup_bili_radio_series") : null);

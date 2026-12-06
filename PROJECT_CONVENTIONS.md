@@ -1,6 +1,6 @@
 # tab-project 开发与设计规范
 
-> 适用范围：现行 `main` 分支及后续迭代。任何新模块开发或旧模块改造均须遵守以下规范；旧版经典主页（`src/legacy-home/`）保持与实验性毛玻璃工具库解耦。
+> 适用范围：现行 `main` 分支及后续迭代。任何新模块开发或旧模块改造均须遵守以下规范（经典主页已下线移除，首页统一基于现代毛玻璃桌面与 `src/toolkit/` 工具库）。
 
 ---
 
@@ -54,7 +54,6 @@
 1. **毛玻璃表面套件（`src/toolkit/`）**：
    - 新增或改造菜单、抽屉、模态窗及悬停透明卡片时，统一使用 `getGlassSurfaceProps({ role, active, hover, dense, radius })`（`role`: `'surface' | 'menu' | 'drawer' | 'modal'`），自动获得 `light` / `dark` / `lonetrail` 三主题适配。
    - 横向滚动与纵向列表嵌套容器统一绑定 `attachNestedWheelScroll` 防止滚轮冲突。
-   - `src/legacy-home/` 必须保持与 `getGlassSurfaceProps` / `.lw-glass-surface` 解耦。
 2. **统一焦点色 Token（`--window-focus-color`）**：
    - 所有主按钮、激活高亮、焦点边框、选中徽标与状态开关统一读取 `var(--window-focus-color, #0ea5e9)`（由 `src/theme/focus-color.ts` 初始化并同步，可在设置中自定义），**禁止在业务组件中新增硬编码的 `#6366f1`、`#7569ec`、`#4f46e5` 等强调色**。
 3. **统一表单与窗口控件**：

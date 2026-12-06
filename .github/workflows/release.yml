@@ -52,6 +52,8 @@ jobs:
             }
           '
       - run: npm ci
+      - name: Build background and worker scripts
+        run: npm run build:bg
       - name: Release policy regression tests
         run: npm test
       - name: Typecheck and isolated extension build

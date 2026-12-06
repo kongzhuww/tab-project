@@ -1,0 +1,551 @@
+/* editable first-screen launcher */
+.launcher {
+  position: fixed;
+  inset: var(--topbar-height) 0 0;
+  min-height: 0;
+  display: flex;
+  color: #fff;
+  contain: paint;
+}
+html[data-theme="light"] .launcher {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+html[data-theme="dark"] .launcher,
+html:not([data-theme]) .launcher {
+  background-color: #060911;
+}
+html[data-theme="light"] .clock,
+html[data-theme="light"] .clock #secs { color: #0f172a; text-shadow: none; }
+html[data-theme="light"] .hero-clock #greeting,
+html[data-theme="light"] .date { color: #334155; text-shadow: none; }
+.hero-background-media {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  backface-visibility: hidden;
+  contain: strict;
+}
+.hero-background-media img,
+.hero-background-media video,
+.hero-background-media iframe {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  backface-visibility: hidden;
+}
+.hero-background-media:empty { display: none; }
+
+.launcher-inner {
+  position: relative;
+  width: min(var(--launcher-content-max), 100%);
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  padding: clamp(48px, 7vh, 80px) var(--launcher-pad-x) clamp(24px, 4vh, 56px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: padding-right 0.2s;
+}
+.launcher-overview {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(380px, 1.35fr) minmax(280px, 1fr);
+  gap: var(--launcher-overview-gap);
+  align-items: start;
+}
+.launcher-center { min-width: 0; grid-column: 2; padding-top: 8px; }
+.launcher-weather { grid-column: 1; }
+.launcher-todo { grid-column: 3; }
+.home-module-hidden { visibility: hidden !important; pointer-events: none; }
+.launcher-widget {
+  --heading: #fff;
+  --text: #e2e8f0;
+  --muted: #cbd5e1;
+  --dim: #94a3b8;
+  --border: rgba(255, 255, 255, 0.18);
+  --border-strong: rgba(255, 255, 255, 0.34);
+  --surface: rgba(255, 255, 255, 0.08);
+  min-width: 0;
+  height: var(--launcher-widget-height);
+  padding: 14px 16px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(9, 16, 27, 0.72);
+}
+.launcher-widget .card-head { margin-bottom: 10px; }
+.launcher-widget .card-head h2 { color: #fff; }
+.launcher-task-threads .card-head { margin-bottom: 8px; }
+.launcher-task-threads .card-head .icon-btn { width: 26px; height: 26px; border-color: rgba(255,255,255,.22); color: #fff; font-size: 18px; }
+.launcher-task-threads .card-head .icon-btn:disabled { opacity: .3; cursor: default; }
+.task-thread-counter { min-width: 34px; color: #cbd5e1; text-align: center; font-size: 11px; font-variant-numeric: tabular-nums; }
+.bar.music-purple { background: linear-gradient(180deg, #ff5c5c, #ec4141); }
+.home-music-head-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+  flex: none;
+  margin-left: 4px;
+  transition: all 0.15s;
+}
+.home-music-head-btn:hover {
+  border-color: rgba(236, 65, 65, 0.5);
+  color: #ec4141;
+  background: var(--surface-hover);
+}
+
+.home-music-body {
+  position: relative;
+  height: calc(100% - 26px);
+  min-height: 150px;
+  overflow: hidden;
+}
+
+/* 首页音乐卡片动态频谱背景 */
+.home-music-wave-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.85;
+  transition: opacity 0.3s ease;
+}
+.home-music-wave-bg.hidden {
+  display: none !important;
+}
+html[data-theme="light"] .home-music-wave-bg {
+  opacity: 0.6;
+}
+
+/* 黑胶轮盘主视图 */
+.home-music-player-view {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 100%;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  transition: opacity 0.2s, transform 0.2s;
+}
+.home-music-player-view.hidden {
+  display: none;
+}
+
+/* 黑胶盘区域 */
+.home-vinyl-box {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 网易云风格唱针 */
+.home-vinyl-needle {
+  position: absolute;
+  top: -8px;
+  right: 14px;
+  width: 32px;
+  height: 52px;
+  transform-origin: 26px 4px;
+  transform: rotate(-30deg);
+  transition: transform 0.38s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 10;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.6));
+}
+.home-vinyl-needle.playing {
+  transform: rotate(0deg);
+}
+
+/* 黑胶唱片盘面 */
+.home-vinyl-disc {
+  position: relative;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #0e0e0e 0%, #202020 35%, #111111 60%, #1f1f1f 85%, #0a0a0a 100%);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.7), inset 0 0 0 2px rgba(255, 255, 255, 0.08), inset 0 0 0 7px #141414, inset 0 0 0 9px rgba(255, 255, 255, 0.05), inset 0 0 0 16px #161616;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  animation: home-vinyl-rotate 18s linear infinite;
+  animation-play-state: paused;
+  user-select: none;
+}
+.home-vinyl-disc.playing {
+  animation-play-state: running;
+}
+@keyframes home-vinyl-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* 唱片中心圆形封面 */
+.home-vinyl-cover {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid #141414;
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  background: #222;
+}
+
+/* 唱片中心银色中轴孔 */
+.home-vinyl-hole {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 20%, #999999 50%, #222222 90%);
+  border: 1px solid #111;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+
+/* 右侧歌曲信息与控制栏 */
+.home-music-right {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+.home-music-meta-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+.home-music-meta-artist {
+  margin: 0;
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.home-music-meta-lyric {
+  margin: 2px 0 0;
+  font-size: 10.5px;
+  color: #34d399;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 16px;
+  line-height: 1.4;
+  transition: color 0.2s ease;
+}
+
+/* 首页音乐卡片与网易云面板内嵌歌词已按需求隐藏 */
+.ms-lyric-box,
+.ms-lyric,
+#home-music-lyric-box,
+#home-music-lyric,
+#home-music-lyric-badge,
+.home-music-meta-lyric {
+  display: none !important;
+}
+/* 紧凑进度条 */
+.home-music-seek-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.home-music-seek-bar {
+  flex: 1;
+  height: 4px;
+  -webkit-appearance: none;
+  appearance: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.15);
+  outline: none;
+  cursor: pointer;
+}
+.home-music-seek-bar::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ec4141;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.home-music-seek-bar:hover::-webkit-slider-thumb {
+  transform: none !important;
+  background: #ff5c5c;
+}
+.home-music-time {
+  font-size: 9px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+/* 按钮行 */
+.home-music-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.home-music-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 11px;
+  transition: all 0.15s;
+}
+.home-music-btn:hover {
+  background: var(--surface-hover);
+  border-color: rgba(236, 65, 65, 0.4);
+  color: #ec4141;
+  transform: none !important;
+}
+.home-music-btn.play-btn {
+  width: 32px;
+  height: 28px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff5c5c, #ec4141);
+  border: none;
+  color: #fff;
+  font-size: 13px;
+  box-shadow: 0 2px 8px rgba(236, 65, 65, 0.38);
+  transition: background 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+.home-music-btn.play-btn:hover {
+  filter: brightness(1.12);
+  transform: none !important;
+  box-shadow: 0 3px 12px rgba(236, 65, 65, 0.52);
+}
+.home-music-btn.play-btn:active {
+  filter: brightness(0.95);
+  transform: none !important;
+}
+.home-music-btn.like-btn.liked {
+  color: #ec4141;
+  border-color: rgba(236, 65, 65, 0.4);
+}
+
+/* 点播选择视图（选歌抽屉） */
+.home-music-picker-view {
+  position: absolute;
+  inset: 0;
+  background: var(--surface);
+
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  transition: opacity 0.2s, transform 0.2s;
+}
+.home-music-picker-view.hidden {
+  display: none;
+}
+.home-music-picker-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  flex: none;
+}
+.home-music-picker-tabs {
+  display: flex;
+  gap: 3px;
+}
+.home-music-tab-btn {
+  padding: 2px 8px;
+  height: 22px;
+  font-size: 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.home-music-tab-btn:hover {
+  color: var(--text);
+  border-color: rgba(236, 65, 65, 0.4);
+}
+.home-music-tab-btn.active {
+  background: rgba(236, 65, 65, 0.15);
+  border-color: #ec4141;
+  color: #ec4141;
+  font-weight: 600;
+}
+.home-music-search {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--text);
+  font-size: 10px;
+  outline: none;
+}
+.home-music-search:focus {
+  border-color: #ec4141;
+}
+.home-music-close-picker {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+.home-music-close-picker:hover {
+  color: #fff;
+  border-color: var(--border-hover);
+}
+
+.home-music-picker-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-right: 2px;
+}
+.home-music-song-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  color: var(--text);
+  transition: all 0.15s;
+}
+.home-music-song-item:hover {
+  background: var(--surface-hover);
+  border-color: rgba(236, 65, 65, 0.25);
+}
+.home-music-song-item.active {
+  background: rgba(236, 65, 65, 0.12);
+  border-color: rgba(236, 65, 65, 0.4);
+}
+.home-music-song-cover {
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  object-fit: cover;
+  flex: none;
+}
+.home-music-song-info {
+  min-width: 0;
+  flex: 1;
+}
+.home-music-song-name {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.home-music-song-artist {
+  font-size: 9px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.launcher-weather { overflow: hidden; --home-widget-opacity: var(--weather-opacity, .94); }
+.launcher-music-card { --home-widget-opacity: var(--player-opacity, .94); }
+.launcher-weather .wx-emoji { font-size: 28px; }
+.launcher-weather .wx-temp { font-size: 30px; }
+.launcher-icon {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(9, 16, 27, 0.56);
+  color: #fff;
+  cursor: pointer;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  font-size: 16px;
+}
+.launcher-icon:hover { background: rgba(9, 16, 27, 0.78); }
+.hero-clock {
+  max-width: 720px;
+  margin: 0 auto;
+  padding-top: 12px;
+  text-align: center;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.38);
+  cursor: context-menu;
+  user-select: none;
+}
+.hero-clock #greeting {
+  margin: 0;
+  font-size: 14px;
+  color: #ffffff;
+  transition: color 0.2s ease;
+}
+.clock {
+  margin: 8px 0 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--launcher-clock-size);
+  font-weight: 800;
+  letter-spacing: 0;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.2s ease, font-family 0.15s ease;
+}
+.clock #secs { font-size: 28px; color: #ffffff; transition: color 0.2s ease; }
+.date { margin: 0; font-size: 13px; color: #ffffff; transition: color 0.2s ease; }
+
+.hero-clock.clock-color-black .clock,
+.hero-clock.clock-color-black .clock #secs {
+  color: #0f172a;
+  text-shadow: none;
+}
+.hero-clock.clock-color-black #greeting,
+.hero-clock.clock-color-black .date {
+  color: #334155;
+  text-shadow: none;
+}

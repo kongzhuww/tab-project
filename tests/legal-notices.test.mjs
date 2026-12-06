@@ -12,7 +12,7 @@ test('legal documents and local viewer are included in release inputs', async ()
   }
   const html = await read('legal.html');
   assert.match(html, /legal\.js/);
-  const settings = await read('src/settings/SettingsView.vue');
+  const settings = await read('src/settings/SettingsAboutSection.vue');
   for (const key of ['licenses', 'services', 'privacy']) assert.ok(settings.includes(`legal.html?doc=${key}`));
 });
 

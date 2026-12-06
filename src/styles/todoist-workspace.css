@@ -1,0 +1,1742 @@
+/* Todoist full workspace — kept between the two fixed shelves */
+.todoist-workspace {
+  position: fixed;
+  z-index: 65;
+  display: flex;
+  min-width: 420px;
+  min-height: 300px;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border, #dedede);
+  border-radius: 12px;
+  background: var(--panel, #fff);
+  color: var(--text, #202020);
+  box-shadow: 0 24px 70px -28px rgba(0,0,0,.35);
+  padding: 0 !important;
+}
+.todoist-workspace.card-fullscreen,
+#todoist-workspace.card-fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  border-radius: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+  padding: 14px 28px 74px 28px !important;
+  box-sizing: border-box !important;
+  background: var(--panel, #ffffff) !important;
+  z-index: 950 !important;
+}
+.todoist-workspace[hidden] { display: none; }
+.todoist-workspace.workspace-focused {
+  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 55%, var(--border-strong, #cbd5e1));
+  box-shadow: 0 28px 85px -20px rgba(0, 0, 0, 0.25), 0 0 0 1px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, transparent), 0 0 18px -4px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 24%, transparent);
+}
+.todoist-workspace-head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 3px 6px 3px 6px; border-bottom: 1px solid #eee; background: #fff; cursor: default; touch-action: none; user-select: none; flex-wrap: nowrap; white-space: nowrap; }
+.todoist-workspace.dragging {
+  will-change: left, top;
+  user-select: none !important;
+  pointer-events: none !important;
+  box-shadow: 0 14px 34px -8px rgba(0, 0, 0, 0.38) !important;
+}
+.todoist-workspace.dragging .todoist-workspace-head {
+  pointer-events: auto !important;
+  cursor: grabbing !important;
+}
+.todoist-workspace.dragging * {
+  pointer-events: none !important;
+}
+.todoist-workspace.dragging .todoist-workspace-head * {
+  pointer-events: auto !important;
+}
+.todoist-workspace-head button { touch-action: auto; }
+.todoist-workspace-head > div:first-child, .todoist-head-title-wrap { display: flex; align-items: center; gap: 4px; flex-shrink: 0; min-width: 0; white-space: nowrap; padding-left: 2px; }
+.todoist-mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: #dc4c3e; color: #fff; font-weight: 900; font-size: 13px; flex-shrink: 0; }
+.todoist-workspace-head h2 { margin: 0; color: #202020; font-size: 15px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+.todoist-workspace-head .grow { flex: 1; }
+.todoist-workspace-head > button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 6px; background: transparent; color: #666; cursor: pointer; font-size: 16px; flex-shrink: 0; }
+.todoist-workspace-head > button:hover { background: #f2f2f2; color: #202020; }
+.todoist-view-tabs { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 7px; background: #f1f5f9; flex-shrink: 0; white-space: nowrap; }
+.todoist-view-tabs button { height: 28px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: #64748b; cursor: pointer; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0; line-height: 1; transition: all 0.12s ease; }
+.todoist-view-tabs button .todoist-tab-icon { font-size: 13px; line-height: 1; display: inline-block; }
+.todoist-view-tabs button .todoist-tab-text { font-size: 11.5px; }
+.todoist-view-tabs button.on { background: #fff; color: #dc2626; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+.todoist-workspace-head .todoist-shelf-tool { display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 7px; border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 6px; background: rgba(245, 158, 11, 0.08); color: #b45309; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+.todoist-workspace-head .todoist-save-btn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 6px; background: rgba(59, 130, 246, 0.08); color: #2563eb; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: all 0.2s ease; }
+.todoist-workspace-head .todoist-save-btn:hover { background: rgba(59, 130, 246, 0.16); border-color: #3b82f6; }
+.todoist-workspace-head .todoist-save-btn.has-changes { border-color: #2563eb; background: #2563eb; color: #fff; box-shadow: 0 1px 4px rgba(37, 99, 235, 0.35); }
+.todoist-workspace-head .todoist-timer-tool { display:inline-flex;width:auto;min-width:54px;height:28px;align-items:center;justify-content:center;gap:2px;padding:0 6px;border:1px solid rgba(20,184,166,.28);border-radius:6px;background:rgba(20,184,166,.07);color:#0f766e;font-size:11px;font-variant-numeric:tabular-nums;cursor:grab;white-space:nowrap;flex-shrink:0; }
+.todoist-timer-tool b { color:#0f9f91;font-size:12px; }
+.todoist-timer-tool:hover { border-color:rgba(20,184,166,.55)!important;background:rgba(20,184,166,.13)!important;color:#0f766e!important; }
+.todoist-timer-tool.dragging { opacity:.55;cursor:grabbing; }
+
+/* 折叠标签按钮与浮动下拉面板 */
+.todoist-label-popover-wrap { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
+.todoist-label-toggle-btn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border: 1px solid rgba(124, 58, 237, 0.25); border-radius: 6px; background: rgba(124, 58, 237, 0.06); color: #6d28d9; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: all 0.15s; }
+.todoist-label-toggle-btn:hover, .todoist-label-toggle-btn.active { background: rgba(124, 58, 237, 0.14); border-color: rgba(124, 58, 237, 0.48); }
+.todoist-label-count { display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 999px; background: #7c3aed; color: #fff; font-size: 9px; font-weight: 700; line-height: 1; }
+.todoist-label-count[hidden] { display: none; }
+.todoist-label-popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 200; width: 280px; max-width: calc(100vw - 32px); background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.06); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; animation: obsMenuIn 0.12s cubic-bezier(0.16, 1, 0.3, 1); }
+.todoist-label-popover[hidden] { display: none; }
+.todoist-label-popover-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #f1f5f9; padding-bottom: 5px; }
+.todoist-label-popover-title { font-size: 12px; font-weight: 700; color: #0f172a; }
+.todoist-label-popover-close { border: none; background: transparent; color: #94a3b8; cursor: pointer; font-size: 16px; line-height: 1; padding: 2px 4px; border-radius: 4px; }
+.todoist-label-popover-close:hover { background: #f1f5f9; color: #0f172a; }
+.todoist-label-hint { margin: 0; font-size: 11px; color: #64748b; line-height: 1.4; }
+.todoist-label-shelf { display: flex; flex-wrap: wrap; gap: 5px; max-height: 130px; overflow-y: auto; overflow-x: hidden; padding: 2px 1px; box-sizing: border-box; width: 100%; }
+.todoist-label-shelf::-webkit-scrollbar { width: 4px; }
+.todoist-label-shelf::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+.todoist-label-shelf-chip { display: inline-flex; height: 23px; min-width: max-content; align-items: center; padding: 0 8px; border: 1px solid rgba(124,58,237,.22); border-radius: 999px; background: rgba(124,58,237,.06); color: #6d28d9; cursor: grab; font-size: 10.5px; white-space: nowrap; user-select: none; transition: border-color .1s,background .1s,transform .1s; }
+.todoist-label-shelf-chip::before { margin-right: 4px; content: "◇"; font-size: 10px; }
+.todoist-label-shelf-chip:hover { border-color: rgba(124,58,237,.48); background: rgba(124,58,237,.14); transform: translateY(-1px); }
+.todoist-label-shelf-chip.dragging { opacity: .5; cursor: grabbing; }
+.todoist-new-label-form { display: flex; gap: 6px; border-top: 1px solid #f1f5f9; padding-top: 8px; margin-top: 2px; }
+.todoist-new-label-input { flex: 1; height: 26px; padding: 0 8px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 11px; background: #fff; color: #0f172a; outline: none; box-sizing: border-box; }
+.todoist-new-label-input:focus { border-color: #7c3aed; box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.15); }
+.todoist-create-label-btn { height: 26px; padding: 0 9px; border: none; border-radius: 5px; background: #7c3aed; color: #fff; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 0.15s; }
+.todoist-create-label-btn:hover { background: #6d28d9; }
+.todoist-create-label-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.todoist-board-task.todoist-label-drop { border-color:rgba(124,58,237,.68)!important;background:rgba(124,58,237,.08)!important;box-shadow:0 5px 16px rgba(124,58,237,.14)!important; }
+.todoist-workspace-body { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow-x: auto; overflow-y: hidden; padding: 15px 12px 12px; background: #fff; }
+.todoist-board { display: flex; align-items: stretch; gap: 12px; min-width: min-content; flex: 1; min-height: 0; }
+.todoist-board-column { display: flex; width: 232px; min-width: 232px; flex: 0 0 232px; flex-direction: column; min-height: 0; border-right: 1px solid #eee; padding-right: 12px; }
+
+@media (max-width: 1366px) {
+  .todoist-board-column {
+    width: 208px;
+    min-width: 208px;
+    flex: 0 0 208px;
+    padding-right: 8px;
+  }
+}
+.todoist-board-column:last-child { border-right: 0; }
+.todoist-board-column-head { display: flex; align-items: center; justify-content: space-between; min-height: 30px; margin-bottom: 3px; user-select: none; -webkit-user-select: none; }
+.todoist-board-column-head h3 { margin: 0; color: #202020; font-size: 13px; font-weight: 700; user-select: none; -webkit-user-select: none; }
+.todoist-board-column-head h3 span { margin-left: 6px; color: #999; font-size: 11px; font-weight: 500; user-select: none; -webkit-user-select: none; }
+.todoist-column-more { border: 0; background: transparent; color: #888; cursor: pointer; letter-spacing: 2px; width: 28px; height: 28px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; transition: all 0.15s ease; }
+.todoist-column-more:hover { background: rgba(0, 0, 0, 0.06); color: #202020; }
+.todoist-board-add-column { width: 232px; min-width: 232px; flex: 0 0 232px; display: flex; flex-direction: column; }
+.todoist-add-section-btn { width: 100%; padding: 10px 14px; border: 1.5px dashed #cbd5e1; border-radius: 10px; background: rgba(241, 245, 249, 0.5); color: #64748b; font-size: 13px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: all 0.15s ease; }
+.todoist-add-section-btn:hover { border-color: #0ea5e9; background: rgba(14, 165, 233, 0.06); color: #0284c7; }
+.todoist-add-section-form { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05); }
+.todoist-add-section-input { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; background: #fff; color: #1e293b; outline: none; box-sizing: border-box; }
+.todoist-add-section-input:focus { border-color: #0ea5e9; box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.2); }
+.todoist-add-section-actions { display: flex; align-items: center; gap: 6px; }
+.todoist-add-section-actions button { padding: 5px 12px; font-size: 12px; font-weight: 600; border-radius: 6px; cursor: pointer; }
+.todoist-add-section-submit { border: none; background: #0ea5e9; color: #fff; }
+.todoist-add-section-submit:hover { background: #0284c7; }
+.todoist-add-section-cancel { border: 1px solid #cbd5e1; background: #fff; color: #64748b; }
+.todoist-add-section-cancel:hover { background: #f1f5f9; }
+/* 现代高级板块操作菜单 (Section Menu) */
+.todoist-section-menu {
+  position: fixed;
+  z-index: 2147483640;
+  min-width: 148px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--panel);
+  backdrop-filter: none;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  animation: obsMenuIn 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+
+.todoist-section-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text, #334155);
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.12s ease;
+  box-sizing: border-box;
+}
+
+.todoist-section-menu-item:hover {
+  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
+  color: var(--heading, #0f172a);
+}
+
+.section-menu-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.section-menu-text {
+  flex: 1;
+}
+
+.todoist-section-menu-item.danger {
+  color: #ef4444;
+}
+
+.todoist-section-menu-item.danger:hover {
+  background: rgba(239, 68, 68, 0.09);
+  color: #dc2626;
+}
+
+/* 左右移动板块分段胶囊条 (告别粗笨灰按钮) */
+.todoist-section-menu-move-row {
+  display: flex;
+  align-items: center;
+  background: var(--panel-hover, rgba(0, 0, 0, 0.04));
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.todoist-section-menu-move-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text, #334155);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  white-space: nowrap;
+}
+
+.todoist-section-menu-move-btn:hover:not(:disabled) {
+  background: var(--surface, #ffffff);
+  color: var(--heading, #0f172a);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.todoist-section-menu-move-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.move-btn-divider {
+  width: 1px;
+  height: 12px;
+  background: var(--border, rgba(0, 0, 0, 0.1));
+}
+
+.todoist-section-menu-divider {
+  height: 1px;
+  background: var(--border, rgba(0, 0, 0, 0.08));
+  margin: 2px 4px;
+}
+.todoist-board-list { flex: 1; min-height: 0; overflow-y: auto; padding: 1px 3px 24px 1px; border-radius:8px;transition:background .15s,box-shadow .15s; }
+.todoist-board-list.drag-over { background:rgba(20,184,166,.07);box-shadow:inset 0 0 0 1px rgba(20,184,166,.35); }
+.todoist-board-list.kinetic-over { background:linear-gradient(180deg,rgba(20,184,166,.055),rgba(20,184,166,.018));box-shadow:inset 0 0 0 1px rgba(20,184,166,.25); }
+.todoist-board-task { position:relative;display: grid;content-visibility:auto;contain-intrinsic-size:0 54px; grid-template-columns: 20px minmax(0,1fr); align-items: center; gap: 9px; margin-bottom: 7px; padding: 9px 10px; border: 1px solid #ddd; border-radius: 8px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06); cursor:grab;touch-action:auto;user-select:none;-webkit-user-select:none;-webkit-user-drag:element;transition:border-color .09s,box-shadow .09s,opacity .1s,transform .09s; }
+.todoist-board-task:hover { border-color: #bbb; box-shadow: 0 2px 7px rgba(0,0,0,.10); }
+.todoist-board-task:active { cursor:grabbing; }
+.todoist-board-task.dragging-task { opacity:.42;cursor:default; }
+
+
+.bookmark-import-item, .bookmark-folder-row, .launcher-link, .launcher-folder {
+  touch-action: none;
+  -webkit-user-drag: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+.launcher-link img, .launcher-link span, .launcher-folder img, .launcher-folder span {
+  -webkit-user-drag: none !important;
+  pointer-events: none;
+}
+.launcher-folder {
+  cursor: pointer;
+}
+.launcher-folder-preview {
+  pointer-events: auto !important;
+}
+
+.todoist-board-task.completed .todoist-board-task-title {
+  text-decoration: line-through;
+  text-decoration-color: #888;
+  text-decoration-thickness: 1px;
+  color: #888;
+}
+.todoist-board-task.completed .todoist-board-task-description {
+  text-decoration: line-through;
+  color: #aaa;
+}
+.todoist-board-task.completed .todoist-board-task-meta {
+  opacity: .6;
+}
+.todoist-board-check {
+  width: 18px;
+  height: 18px;
+  align-self: center;
+  justify-self: center;
+  margin: 0;
+  border: 1.8px solid #9ca3af;
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.todoist-board-check::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  right: -8px;
+  bottom: -8px;
+  border-radius: 50%;
+}
+.todoist-board-check:hover {
+  border-color: #14b8a6;
+  background: rgba(20, 184, 166, 0.12);
+  transform: scale(1.08);
+}
+.todoist-board-check:hover::after {
+  content: "✓";
+  color: #14b8a6;
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.6;
+}
+.todoist-board-check.checked {
+  background: #14b8a6;
+  border-color: #14b8a6;
+  position: relative;
+  cursor: default;
+  transform: none;
+}
+.todoist-board-check.checked::after {
+  content: "✓";
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: block;
+  text-align: center;
+  line-height: 1;
+  opacity: 1;
+}
+.todoist-board-task-main { min-width: 0; }
+.todoist-board-task.editing { cursor:text;border-color:rgba(20,184,166,.55);box-shadow:0 0 0 3px rgba(20,184,166,.10);user-select:text;-webkit-user-select:text; }
+.todoist-task-editor { width:100%;min-height:30px;padding:5px 7px;resize:vertical;border:1px solid rgba(20,184,166,.45);border-radius:6px;outline:0;background:#fff;color:#202020;font:inherit;font-size:13px;line-height:1.35;box-shadow:0 0 0 2px rgba(20,184,166,.08); }
+.todoist-board-task-title { margin: 0; color: #202020; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.todoist-board-task-description { display: -webkit-box; margin: 4px 0 0; overflow: hidden; color: #777; font-size: 11px; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.todoist-board-task-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; font-size: 10px; }
+.todoist-board-due { color: #dc4c3e; }
+.todoist-board-due.recurring { color: #059669; font-weight: 600; }
+.todoist-board-due.start-only { color: #10b981; font-weight: 600; }
+.todoist-board-due.date-range { color: #0284c7; font-weight: 600; }
+.todoist-board-label { color:#7c3aed; }
+.todoist-board-timer { color:#059669;font-weight:700;font-variant-numeric:tabular-nums; }
+.todoist-column-add { width: 100%; margin-bottom: 7px; padding: 6px 7px; border: 0; border-radius: 6px; background: #f7f7f7; color: #777; text-align: left; cursor: pointer; font-size: 12px; }
+.todoist-column-add:hover { background: #efefef; color: #dc4c3e; }
+.todoist-column-empty, .todoist-empty { color: #999; font-size: 13px; }
+.todoist-empty { padding: 28px; text-align: center; }
+.todoist-inline-add { margin: 0 0 8px; padding: 8px; border: 1px solid #ddd; border-radius: 8px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+.todoist-inline-add textarea {
+  width: 100%;
+  resize: vertical;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  color: #202020;
+  font: inherit;
+  font-size: 13px;
+}
+.todoist-inline-add textarea:focus,
+.todoist-inline-add textarea:focus-visible {
+  outline: none !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.todoist-inline-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+.todoist-inline-actions button { padding: 5px 9px; border: 0; border-radius: 6px; background: #f2f2f2; color: #555; cursor: pointer; font-size: 11px; }
+.todoist-inline-actions button.primary { background: #dc4c3e; color: #fff; }
+.todoist-resize-handle{position:absolute;z-index:25;display:block;touch-action:none}.todoist-resize-n,.todoist-resize-s{right:10px;left:10px;height:7px;cursor:ns-resize}.todoist-resize-n{top:0}.todoist-resize-s{bottom:0}.todoist-resize-e,.todoist-resize-w{top:10px;bottom:10px;width:7px;cursor:ew-resize}.todoist-resize-e{right:0}.todoist-resize-w{left:0}.todoist-workspace.resizing{user-select:none;will-change:width,height,left,top}.todoist-workspace.resizing iframe{pointer-events:none}
+@media (max-width: 1180px) { .todoist-workspace:not([style*="left"]) { left: 18px; right: 18px; } }
+
+/* Todoist task detail: modeless, keyboard-friendly, light native-style editor */
+.todoist-detail-overlay { position:absolute;inset:0;z-index:20;display:grid;place-items:center; }
+.todoist-detail-overlay.detail-dragged { display:block; }
+.todoist-detail-backdrop { position:absolute;inset:0;background:rgba(255,255,255,.58); }
+.todoist-detail-panel { position:relative;display:flex;width:min(610px,calc(100% - 34px));max-height:calc(100% - 54px);flex-direction:column;overflow:hidden;border:1px solid #dcdcdc;border-radius:10px;background:#fff;color:#202020;box-shadow:0 12px 34px rgba(0,0,0,.17);outline:none; }
+.todoist-detail-overlay.detail-dragged .todoist-detail-panel { position:absolute;margin:0; }
+.todoist-detail-panel.dragging { box-shadow:0 15px 38px rgba(0,0,0,.2); }
+.todoist-detail-head { display:flex;align-items:center;gap:8px;min-height:40px;padding:5px 9px;border-bottom:1px solid #eee;cursor:grab;touch-action:none;user-select:none; }
+.todoist-detail-panel.dragging .todoist-detail-head { cursor:grabbing; }
+.todoist-detail-head button,.todoist-detail-head a { touch-action:auto; }
+.todoist-detail-context { min-width: 0; overflow: hidden; color: #777; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.todoist-detail-link { color: #777; font-size: 11px; text-decoration: none; }.todoist-detail-link:hover { color: #dc4c3e; text-decoration: underline; }
+.todoist-detail-close { width:28px;height:28px;border:0;border-radius:7px;background:transparent;color:#777;cursor:pointer;font-size:19px; }.todoist-detail-close:hover { background: #f5f5f5; color: #222; }
+.todoist-detail-status { min-height: 0; padding: 0 18px; color: #0f766e; font-size: 11px; }.todoist-detail-status:not(:empty) { padding-top: 8px; }.todoist-detail-status.error { color: #b91c1c; }
+.todoist-detail-grid { display:grid;grid-template-columns:minmax(0,1fr) 178px;min-height:0;overflow:auto; }.todoist-detail-main,.todoist-detail-rail { padding:10px; }.todoist-detail-main { border-right:1px solid #eee; }.todoist-detail-rail { background:#fcfcfc; }
+.todoist-detail-label { display:block;margin:0 0 9px;color:#666;font-size:10px;font-weight:650; }.todoist-detail-label input,.todoist-detail-label textarea { display:block;box-sizing:border-box;width:100%;margin-top:5px;padding:6px 8px;border:1px solid #ddd;border-radius:7px;background:#fff;color:#222;font:inherit;font-size:13px;outline:none; }.todoist-detail-label input:focus,.todoist-detail-label textarea:focus { border-color:var(--window-focus-color, #0ea5e9);box-shadow:0 0 0 3px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 16%, transparent); }
+.todoist-detail-title { padding:6px!important;border-color:transparent!important;font-size:15px!important;font-weight:700; }
+.todoist-detail-description { min-height:54px;max-height:72px;resize:vertical!important; }
+.todoist-date-field input { cursor:pointer; }
+.todoist-detail-title:focus { border-color:var(--window-focus-color, #0ea5e9)!important; }.todoist-detail-main h3,.todoist-detail-rail h3 { margin:2px 0 6px;color:#333;font-size:10px; }.todoist-detail-main h3:first-child { margin-top:0; }
+.todoist-detail-save { width:auto;min-width:96px;margin-top:2px;padding:7px 12px;border:0;border-radius:6px;background:#dc4c3e;color:#fff;cursor:pointer;font-size:11px;font-weight:650; }.todoist-detail-save:hover { background:#c83c31; }.todoist-detail-panel button:focus-visible,.todoist-detail-panel a:focus-visible { outline:2px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 55%, transparent);outline-offset:2px; }
+.todoist-board-extra { color: #777; }
+@media (max-width: 700px) { .todoist-detail-grid { grid-template-columns: 1fr; }.todoist-detail-main { border-right: 0; border-bottom: 1px solid #eee; }.todoist-detail-panel { width: calc(100% - 12px); max-height: calc(100% - 12px); }.todoist-detail-main,.todoist-detail-rail { padding: 14px; }.todoist-detail-head { flex-wrap:wrap;gap:6px;padding:7px 10px}.todoist-detail-context { flex:1 1 calc(100% - 44px)}.todoist-detail-head .grow { display:none }.todoist-detail-link { order:3;flex:1 0 100%;padding-left:2px}.todoist-detail-close { margin-left:auto} }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.45); background-clip: content-box; }
+
+@media (max-width: 1100px) {
+  .launcher-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .launcher-center { grid-column: 1 / -1; grid-row: 1; }
+  .launcher-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .launcher-media-stack { grid-column: 1 / -1; grid-row: auto; }
+}
+
+@media (max-width: 760px) {
+  .workspace-tabs { right: 6px; left: 6px; }
+  .workspace-tab { min-width: 82px; flex-basis: 140px; }
+  .ms-top-player { order: 3; flex-basis: 100%; max-width: none; }
+  .launcher-inner { padding: 80px 16px 96px; overflow-y:auto; scrollbar-width: none; -ms-overflow-style: none; }
+  .launcher-inner::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+  .launcher-toolbar { top: 16px; right: 16px; }
+  .launcher-overview { grid-template-columns: 1fr; }
+  .launcher-center { grid-column: auto; grid-row: auto; }
+  .launcher-widget { height: auto; max-height: 280px; }
+  .clock { font-size: 50px; }
+  .clock #secs { font-size: 22px; }
+  .launcher-groups { grid-template-columns: 1fr; }
+  .launcher-group { padding: 16px; }
+  .launcher-group.size-small,
+  .launcher-group.size-large { grid-column: span 1; }
+  .launcher-sites { height: var(--launcher-group-height); }
+  .launcher-media-stack { grid-column:span 1;height:var(--launcher-group-height); }
+  .launcher-items { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+  .wrap { grid-template-columns: 1fr; padding-inline: 14px; }
+  .card.wide { grid-column: span 1; }
+}
+
+[hidden] { display: none !important; }
+
+.app-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 30px;
+  transform: translateX(-50%);
+  z-index: 100000;
+  max-width: min(680px, 92vw);
+  padding: 10px 20px;
+  border-radius: 10px;
+  background: var(--panel, #ffffff);
+  color: var(--heading, #0f172a);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+  font-size: 12.5px;
+  font-weight: 550;
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  animation: fo-pop-in 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+:root[data-theme="dark"] .app-toast {
+  background: var(--panel, #1e293b);
+  color: var(--heading, #f8fafc);
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.6);
+}
+.app-toast.error {
+  background: #fef2f2 !important;
+  border-color: rgba(239, 68, 68, 0.4) !important;
+  color: #b91c1c !important;
+}
+:root[data-theme="dark"] .app-toast.error {
+  background: #450a0a !important;
+  border-color: rgba(239, 68, 68, 0.6) !important;
+  color: #fecaca !important;
+}
+.app-toast[hidden] { display: none; }
+
+/* 列表卡片 */
+.aihot-item {
+  position: relative;
+  cursor: pointer;
+}
+
+/* 主题选择菜单（挂在 body 下，避开 .wrap 的 transform） */
+.theme-menu {
+  position: fixed; z-index: 400; min-width: 200px; padding: 6px;
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--panel); border: 1px solid var(--border-strong); border-radius: 12px;
+  box-shadow: 0 18px 44px -14px rgba(0, 0, 0, 0.55);
+}
+.theme-menu button {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px;
+  background: none; border: 1px solid transparent; border-radius: 8px;
+  color: var(--text); font-size: 13px; cursor: pointer; text-align: left;
+}
+.theme-menu button:hover { background: var(--surface-hover); }
+.theme-menu button.active { border-color: var(--border-strong); background: var(--surface); }
+.theme-swatches { display: inline-flex; gap: 3px; margin-left: auto; }
+.theme-swatches i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; border: 1px solid rgba(0, 0, 0, 0.25); }
+
+/* Todoist 任务专属右键气泡菜单 */
+.todoist-task-context-menu {
+  position: fixed;
+  z-index: 2147483640;
+  width: 236px;
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  background: #ffffff;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22), 0 2px 10px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  user-select: none;
+  animation: obsMenuIn 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: inherit;
+  color: #1e293b;
+}
+.todoist-task-context-menu .todoist-task-menu-header {
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid #f1f5f9;
+  margin-bottom: 2px;
+}
+.todoist-task-context-menu .todoist-task-menu-title {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.todoist-task-context-menu .todoist-task-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.12s ease;
+  position: relative;
+}
+.todoist-task-context-menu .todoist-task-menu-item:hover,
+.todoist-task-context-menu .todoist-task-menu-item.active {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.todoist-task-context-menu .todoist-menu-icon {
+  font-size: 14px;
+  line-height: 1;
+  width: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.todoist-task-context-menu .todoist-menu-badge {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #64748b;
+  background: #e2e8f0;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.todoist-task-context-menu .todoist-menu-arrow {
+  margin-left: auto;
+  font-size: 12px;
+  color: #94a3b8;
+}
+.todoist-task-context-menu .todoist-task-menu-item.danger {
+  color: #ef4444;
+}
+.todoist-task-context-menu .todoist-task-menu-item.danger:hover {
+  background: #fef2f2;
+  color: #dc2626;
+}
+.todoist-task-context-menu .todoist-task-menu-divider {
+  height: 1px;
+  background: #f1f5f9;
+  margin: 4px 6px;
+}
+
+/* 优先级子面板 */
+.todoist-task-subpanel {
+  padding: 8px 10px;
+  border-top: 1px solid #f1f5f9;
+  background: #f8fafc;
+  border-radius: 8px;
+  margin-top: 2px;
+  margin-bottom: 2px;
+}
+.todoist-project-flyout {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 252px;
+  max-width: calc(100vw - 16px);
+  max-height: min(420px, calc(100vh - 16px));
+  padding: 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2), 0 2px 10px rgba(0, 0, 0, 0.07);
+}
+.todoist-project-flyout::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -8px;
+  width: 8px;
+  content: "";
+}
+.todoist-project-flyout.open-left::before {
+  right: -8px;
+  left: auto;
+}
+.todoist-project-flyout-item {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #334155;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: normal;
+}
+.todoist-project-flyout-item:hover { background: #f1f5f9; color: #0f172a; }
+.todoist-project-flyout-item.active { background: #ecfdf5; color: #047857; cursor: default; }
+.todoist-project-flyout-item:disabled { opacity: 1; }
+.todoist-project-flyout-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todoist-project-flyout-status { margin: 0; padding: 10px 9px; color: #64748b; font-size: 12px; line-height: 1.45; }
+.todoist-project-flyout-status.error { color: #dc2626; }
+/* 迷你日历面板 */
+.todoist-mini-calendar {
+  padding: 8px;
+  border-top: 1px solid #f1f5f9;
+  background: #ffffff;
+  border-radius: 10px;
+  margin-top: 2px;
+  margin-bottom: 2px;
+}
+.todoist-cal-shortcuts {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.todoist-cal-shortcut-btn {
+  flex: 1;
+  padding: 4px 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  background: #f8fafc;
+  font-size: 11px;
+  color: #475569;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s;
+}
+.todoist-cal-shortcut-btn:hover {
+  border-color: #0ea5e9;
+  background: #e0f2fe;
+  color: #0284c7;
+}
+.todoist-cal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.todoist-cal-nav button {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, #fff);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--muted, #475569);
+}
+.todoist-cal-nav button:hover {
+  background: var(--surface-hover, #f1f5f9);
+  color: var(--heading, #0f172a);
+}
+.todoist-cal-nav span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--heading, #0f172a);
+}
+.todoist-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+.todoist-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.todoist-cal-day {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 11px;
+  color: #334155;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.12s;
+}
+.todoist-cal-day:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+.todoist-cal-day.outside {
+  color: #cbd5e1;
+  opacity: 0.5;
+}
+.todoist-cal-day.today {
+  color: #0ea5e9;
+  font-weight: 700;
+}
+.todoist-cal-day.selected {
+  background: #0ea5e9 !important;
+  color: #ffffff !important;
+  font-weight: 700;
+}
+
+/* 标签面板 */
+.todoist-label-panel {
+  padding: 8px;
+  border-top: 1px solid #f1f5f9;
+  background: #f8fafc;
+  border-radius: 8px;
+  margin-top: 2px;
+  margin-bottom: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.todoist-label-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+.todoist-label-chip-btn {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 11px;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.todoist-label-chip-btn:hover {
+  border-color: #7c3aed;
+  color: #7c3aed;
+}
+.todoist-label-chip-btn.selected {
+  background: rgba(124, 58, 237, 0.12);
+  border-color: #7c3aed;
+  color: #7c3aed;
+  font-weight: 600;
+}
+.todoist-new-label-input {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 11px;
+  background: #ffffff;
+  color: #1e293b;
+  outline: none;
+  box-sizing: border-box;
+}
+.todoist-new-label-input:focus {
+  border-color: #7c3aed;
+}
+
+/* 备注内嵌编辑框 */
+.todoist-desc-panel {
+  padding: 8px;
+  border-top: 1px solid #f1f5f9;
+  background: #f8fafc;
+  border-radius: 8px;
+  margin-top: 2px;
+  margin-bottom: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.todoist-desc-textarea {
+  width: 100%;
+  min-height: 60px;
+  padding: 6px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: inherit;
+  background: #fff;
+  color: #1e293b;
+  outline: none;
+  resize: vertical;
+  box-sizing: border-box;
+}
+.todoist-desc-textarea:focus {
+  border-color: #0ea5e9;
+}
+.todoist-desc-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.todoist-desc-btn {
+  padding: 4px 10px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.todoist-desc-btn.save {
+  border: none;
+  background: #0ea5e9;
+  color: #fff;
+}
+.todoist-desc-btn.cancel {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #64748b;
+}
+
+/* Todoist 自定义无模态对话框与确认弹窗（Modeless） */
+.todoist-dialog-card {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  border-radius: 16px;
+  box-shadow: 0 20px 48px -8px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.todoist-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.todoist-dialog-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+.todoist-dialog-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  flex: 1;
+}
+.todoist-dialog-body {
+  padding: 16px 22px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #334155;
+}
+.todoist-dialog-desc {
+  margin: 0 0 12px;
+  color: #64748b;
+  font-size: 13px;
+}
+.todoist-dialog-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 13px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  font-size: 13.5px;
+  color: #0f172a;
+  outline: none;
+  background: #f8fafc;
+  transition: all 0.15s;
+}
+.todoist-dialog-input:focus {
+  background: #ffffff;
+  border-color: #e44232;
+  box-shadow: 0 0 0 3.5px rgba(228, 66, 50, 0.15);
+}
+.todoist-dialog-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 22px 18px;
+  background: #f8fafc;
+  border-top: 1px solid #f1f5f9;
+}
+.todoist-dialog-btn {
+  padding: 8px 18px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  transition: all 0.15s;
+}
+.todoist-dialog-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.todoist-dialog-btn.primary {
+  background: #e44232;
+  border-color: #e44232;
+  color: #ffffff;
+}
+.todoist-dialog-btn.primary:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+.todoist-dialog-btn.warning {
+  background: #f59e0b;
+  border-color: #f59e0b;
+  color: #ffffff;
+}
+.todoist-dialog-btn.warning:hover {
+  background: #d97706;
+  border-color: #d97706;
+}
+.todoist-dialog-btn.danger {
+  background: #ef4444;
+  border-color: #ef4444;
+  color: #ffffff;
+}
+.todoist-dialog-btn.danger:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+/* 任务右键与操作面板相关样式 */
+
+/* 右键菜单中的云端标签面板样式 */
+.todoist-labels-panel {
+  padding: 8px;
+  background: #f8fafc;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.todoist-labels-quick-input {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.todoist-label-input {
+  flex: 1;
+  padding: 5px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 11px;
+  background: #ffffff;
+  outline: none;
+}
+.todoist-label-input:focus {
+  border-color: #6366f1;
+}
+.todoist-label-add-btn {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid #6366f1;
+  background: #6366f1;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.todoist-label-add-btn:hover {
+  background: #4f46e5;
+}
+.todoist-labels-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.todoist-label-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  font-size: 11px;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.todoist-label-chip:hover {
+  background: #eef2ff;
+  border-color: #a5b4fc;
+  color: #4338ca;
+}
+.todoist-label-chip.selected {
+  background: #6366f1;
+  border-color: #4f46e5;
+  color: #ffffff;
+  font-weight: 600;
+}
+.todoist-label-chip .chip-check {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* 右键菜单中的设置循环面板样式 */
+.todoist-recur-panel {
+  padding: 8px;
+  background: #f8fafc;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.todoist-recur-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+.todoist-recur-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.12s ease;
+}
+.todoist-recur-chip:hover {
+  background: #f3e8ff;
+  border-color: #c084fc;
+  color: #6b21a8;
+}
+.todoist-recur-chip.selected {
+  background: #8b5cf6;
+  border-color: #7c3aed;
+  color: #ffffff;
+  font-weight: 600;
+}
+.todoist-recur-custom-row {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.todoist-recur-custom-input {
+  flex: 1;
+  padding: 5px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 11px;
+  background: #ffffff;
+  outline: none;
+}
+.todoist-recur-custom-input:focus {
+  border-color: #8b5cf6;
+}
+.todoist-recur-custom-submit {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid #8b5cf6;
+  background: #8b5cf6;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.todoist-recur-custom-submit:hover {
+  background: #7c3aed;
+}
+.todoist-recur-clear-btn {
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px dashed #fca5a5;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.12s ease;
+}
+.todoist-recur-clear-btn:hover {
+  background: #fee2e2;
+  border-color: #ef4444;
+}
+
+/* 任务颜色调色板样式 */
+.todoist-color-panel {
+  padding: 8px;
+  background: #f8fafc;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.todoist-color-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.todoist-color-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+  background: #ffffff;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.todoist-color-swatch:hover {
+  background: #f1f5f9;
+  transform: translateY(-1px);
+}
+.todoist-color-swatch.selected {
+  border-color: #0f172a;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+}
+.todoist-color-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  color: #ffffff;
+  font-weight: 700;
+}
+.todoist-color-dot.none {
+  background: #f8fafc;
+  border: 1.5px dashed #94a3b8;
+  color: #94a3b8;
+  font-size: 11px;
+}
+.todoist-color-name {
+  font-size: 10px;
+  color: #475569;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.todoist-board-task.has-custom-color {
+  border-left-width: 4px !important;
+  border-left-style: solid !important;
+  border-left-color: var(--task-custom-color, #8b5cf6) !important;
+}
+.todoist-home-task-card.has-custom-color {
+  border-left-width: 4px !important;
+  border-left-style: solid !important;
+  border-left-color: var(--task-custom-color, #8b5cf6) !important;
+}
+
+/* Shared hint text still used by the general SettingsView. */
+.field-hint { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+
+/* Todoist Header Shelf Tool */
+.todoist-workspace-head .todoist-shelf-tool {
+  display: inline-flex;
+  width: auto;
+  min-width: 76px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 7px;
+  background: rgba(245, 158, 11, 0.08);
+  color: #b45309;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.todoist-workspace-head .todoist-shelf-tool:hover {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #92400e;
+}
+[data-theme="dark"] .todoist-workspace-head .todoist-shelf-tool {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+}
+[data-theme="dark"] .todoist-workspace-head .todoist-shelf-tool:hover {
+  background: rgba(245, 158, 11, 0.25);
+  color: #fef3c7;
+}
+[data-theme="dark"] .todoist-workspace-head {
+  background: #0f172a;
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+[data-theme="dark"] .todoist-workspace-head h2 {
+  color: #f8fafc;
+}
+[data-theme="dark"] .todoist-workspace-head > button {
+  color: #94a3b8;
+}
+[data-theme="dark"] .todoist-workspace-head > button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+}
+[data-theme="dark"] .todoist-workspace-body {
+  background: #0b1220;
+  color: #e2e8f0;
+}
+[data-theme="dark"] .todoist-board-column {
+  border-right-color: rgba(255, 255, 255, 0.08);
+}
+[data-theme="dark"] .todoist-board-column-head h3 {
+  color: #f1f5f9;
+}
+[data-theme="dark"] .todoist-board-column-head h3 span {
+  color: #94a3b8;
+}
+[data-theme="dark"] .todoist-column-more {
+  color: #94a3b8;
+}
+[data-theme="dark"] .todoist-column-more:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+}
+[data-theme="dark"] .todoist-column-add {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: #94a3b8;
+}
+[data-theme="dark"] .todoist-column-add:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+}
+[data-theme="dark"] .todoist-column-empty,
+[data-theme="dark"] .todoist-empty {
+  color: #94a3b8;
+}
+[data-theme="dark"] .todoist-board-task {
+  background: #141e2e;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+[data-theme="dark"] .todoist-board-task:hover {
+  background: #1a263a;
+  border-color: rgba(56, 189, 248, 0.38);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
+}
+[data-theme="dark"] .todoist-board-task.completed {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.06);
+}
+[data-theme="dark"] .todoist-board-task.completed .todoist-board-task-title,
+[data-theme="dark"] .todoist-board-task.completed .todoist-board-task-description {
+  color: #64748b;
+}
+[data-theme="dark"] .todoist-board-task-title {
+  color: #f1f5f9;
+}
+[data-theme="dark"] .todoist-board-task-description,
+[data-theme="dark"] .todoist-board-extra {
+  color: #94a3b8;
+}
+[data-theme="dark"] .todoist-board-check {
+  border-color: rgba(255, 255, 255, 0.34);
+}
+[data-theme="dark"] .todoist-inline-add {
+  background: #141e2e;
+  border-color: rgba(56, 189, 248, 0.38);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+[data-theme="dark"] .todoist-inline-add textarea {
+  background: transparent;
+  color: #f8fafc;
+}
+[data-theme="dark"] .todoist-inline-actions button:not(.primary) {
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+}
+[data-theme="dark"] .todoist-add-section-btn {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.03);
+  color: #94a3b8;
+}
+[data-theme="dark"] .todoist-add-section-btn:hover {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.1);
+  color: #7dd3fc;
+}
+[data-theme="dark"] .todoist-add-section-form {
+  background: #141e2e;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+[data-theme="dark"] .todoist-add-section-input {
+  background: #0b1220;
+  border-color: #334155;
+  color: #f8fafc;
+}
+[data-theme="dark"] .todoist-add-section-cancel {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+}
+[data-theme="dark"] .todoist-project-flyout {
+  background: #1e293b;
+  border-color: #334155;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+[data-theme="dark"] .todoist-project-flyout-item {
+  color: #e2e8f0;
+}
+[data-theme="dark"] .todoist-project-flyout-item:hover {
+  background: #334155;
+  color: #ffffff;
+}
+[data-theme="dark"] .todoist-detail-backdrop {
+  background: rgba(2, 6, 23, 0.65);
+}
+[data-theme="dark"] .todoist-detail-panel {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+[data-theme="dark"] .todoist-detail-head,
+[data-theme="dark"] .todoist-detail-main {
+  border-color: #1e293b;
+}
+[data-theme="dark"] .todoist-detail-rail {
+  background: #111c2e;
+}
+[data-theme="dark"] .todoist-detail-context,
+[data-theme="dark"] .todoist-detail-link,
+[data-theme="dark"] .todoist-detail-close {
+  color: #94a3b8;
+}
+[data-theme="dark"] .todoist-detail-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+[data-theme="dark"] .todoist-detail-main h3,
+[data-theme="dark"] .todoist-detail-rail h3,
+[data-theme="dark"] .todoist-detail-label {
+  color: #cbd5e1;
+}
+[data-theme="dark"] .todoist-detail-label input,
+[data-theme="dark"] .todoist-detail-label textarea {
+  background: #0b1220;
+  border-color: #334155;
+  color: #f8fafc;
+}
+[data-theme="dark"] .todoist-view-tabs {
+  background: #1e293b;
+}
+[data-theme="dark"] .todoist-view-tabs button {
+  color: #94a3b8;
+}
+[data-theme="dark"] .todoist-view-tabs button.on {
+  background: #334155;
+  color: #f87171;
+}
+[data-theme="dark"] .todoist-label-popover {
+  background: #1e293b;
+  border-color: #334155;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+[data-theme="dark"] .todoist-label-popover-head {
+  border-bottom-color: #334155;
+}
+[data-theme="dark"] .todoist-label-popover-title {
+  color: #f8fafc;
+}
+[data-theme="dark"] .todoist-label-hint {
+  color: #94a3b8;
+}
+[data-theme="dark"] .todoist-new-label-form {
+  border-top-color: #334155;
+}
+[data-theme="dark"] .todoist-new-label-input {
+  background: #0f172a;
+  border-color: #475569;
+  color: #f8fafc;
+}
+[data-theme="dark"] .todoist-new-label-input:focus {
+  border-color: #a78bfa;
+}
+[data-theme="dark"] .todoist-label-shelf-chip {
+  background: rgba(139, 92, 246, 0.16);
+  border-color: rgba(139, 92, 246, 0.35);
+  color: #c4b5fd;
+}
+[data-theme="dark"] .todoist-label-shelf-chip:hover {
+  background: rgba(139, 92, 246, 0.28);
+  border-color: #a78bfa;
+}
+[data-theme="dark"] .todoist-label-toggle-btn {
+  background: rgba(139, 92, 246, 0.12);
+  border-color: rgba(139, 92, 246, 0.3);
+  color: #c4b5fd;
+}
+[data-theme="dark"] .todoist-label-toggle-btn:hover,
+[data-theme="dark"] .todoist-label-toggle-btn.active {
+  background: rgba(139, 92, 246, 0.22);
+  border-color: #8b5cf6;
+}
+
+/* Todoist 项目视图工具栏与布局 */
+.todoist-projects-toolbar {
+  display: flex;
+  flex-direction: column;
+  margin-top: -6px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #f1f5f9;
+  flex-shrink: 0;
+}
+.todoist-projects-toolbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+.todoist-project-tabs-scroll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 2px 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+  scrollbar-width: thin;
+}
+.todoist-project-tabs-scroll::-webkit-scrollbar {
+  height: 4px;
+}
+.todoist-project-tabs-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+.todoist-project-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.todoist-project-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s;
+}
+.todoist-project-tab:hover {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+.todoist-project-tab.active {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  color: #1d4ed8;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(59, 130, 246, 0.12);
+}
+.todoist-project-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #94a3b8;
+  flex-shrink: 0;
+}
+.todoist-project-tab.active .todoist-project-dot {
+  background: #3b82f6;
+}
+.todoist-project-new-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px dashed #cbd5e1;
+  background: transparent;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s;
+}
+.todoist-project-new-btn:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+.todoist-project-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.2;
+  transition: all 0.15s;
+}
+.todoist-project-action-btn .action-icon {
+  font-size: 12px;
+  line-height: 1;
+}
+.todoist-project-action-btn .action-text {
+  white-space: nowrap;
+}
+.todoist-project-action-btn:hover {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+.todoist-project-action-btn.danger {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.25);
+}
+.todoist-project-action-btn.danger:hover {
+  background: #fef2f2;
+  border-color: #dc2626;
+}
+.todoist-project-action-btn.shelf {
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.06);
+}
+.todoist-project-action-btn.shelf:hover {
+  background: rgba(245, 158, 11, 0.14);
+}
+
+/* 空项目占位 */
+.todoist-projects-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 50px 20px;
+  text-align: center;
+}
+.todoist-projects-empty-state .empty-icon {
+  font-size: 48px;
+  line-height: 1;
+  margin-bottom: 12px;
+}
+.todoist-projects-empty-state h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  color: #1e293b;
+}
+.todoist-projects-empty-state p {
+  margin: 0 0 18px;
+  font-size: 13px;
+  color: #64748b;
+  max-width: 360px;
+  line-height: 1.5;
+}
+
+/* Dark Mode for Project View */
+[data-theme="dark"] .todoist-projects-toolbar {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+[data-theme="dark"] .todoist-project-tab {
+  background: #1e293b;
+  border-color: #334155;
+  color: #94a3b8;
+}
+[data-theme="dark"] .todoist-project-tab:hover {
+  background: #334155;
+  color: #f1f5f9;
+}
+[data-theme="dark"] .todoist-project-tab.active {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: #3b82f6;
+  color: #93c5fd;
+}
+[data-theme="dark"] .todoist-project-new-btn {
+  border-color: #475569;
+  color: #94a3b8;
+}
+[data-theme="dark"] .todoist-project-new-btn:hover {
+  background: #334155;
+  color: #f8fafc;
+}
+[data-theme="dark"] .todoist-project-meta-left h3 {
+  color: #f8fafc;
+}
+[data-theme="dark"] .todoist-project-count {
+  background: #334155;
+  color: #cbd5e1;
+}
+[data-theme="dark"] .todoist-project-action-btn {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+[data-theme="dark"] .todoist-project-action-btn:hover {
+  background: #334155;
+  color: #f8fafc;
+}
+[data-theme="dark"] .todoist-project-action-btn.danger {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.3);
+}
+[data-theme="dark"] .todoist-project-action-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: #ef4444;
+}
+[data-theme="dark"] .todoist-project-action-btn.shelf {
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.3);
+  background: rgba(245, 158, 11, 0.1);
+}
+[data-theme="dark"] .todoist-project-action-btn.shelf:hover {
+  background: rgba(245, 158, 11, 0.2);
+}
+[data-theme="dark"] .todoist-projects-empty-state h3 {
+  color: #f8fafc;
+}
+[data-theme="dark"] .todoist-projects-empty-state p {
+  color: #94a3b8;
+}
+
+/* ==========================================================================
+   DOM Freezer & Reactive Hydration Engine
+   Skips rendering tree and layout computation for background/minimized windows
+   ========================================================================== */
+.workspace-frozen,
+[data-frozen="true"] {
+  content-visibility: hidden !important;
+  pointer-events: none !important;
+  user-select: none !important;
+}
+
+.todoist-workspace,
+.stickers-workspace,
+.bili-theater-dialog {
+  contain-intrinsic-size: 800px 600px;
+}
+
+
+/* 暖纸色主题 */
+html[data-theme="lonetrail"] .side-shelf { background: rgba(255,255,255,0.94); color: var(--text); }
+html[data-theme="lonetrail"] .task-shelf header { color: var(--muted); }
+html[data-theme="lonetrail"] .side-shelf.drop-hint { background: rgba(255,255,255,0.99); }
+html[data-theme="lonetrail"] .site-tag { background: rgba(15,23,42,0.035); }
+html[data-theme="lonetrail"] .site-shelf-folder-panel { background:rgba(255,255,255,.97); }
+
+/* Independent wallpaper layers stay behind each workspace's interactive content. */
+.fo-bili-layout.has-workspace-wallpaper,
+.gh-bili-layout.has-workspace-wallpaper,
+.todoist-workspace-body.has-workspace-wallpaper { position:relative; isolation:isolate; }
+.fo-bili-layout.has-workspace-wallpaper > :not(.workspace-wallpaper-layer),
+.gh-bili-layout.has-workspace-wallpaper > :not(.workspace-wallpaper-layer),
+.todoist-workspace-body.has-workspace-wallpaper > :not(.workspace-wallpaper-layer) { position:relative; z-index:1; }

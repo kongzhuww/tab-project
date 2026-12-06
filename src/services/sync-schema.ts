@@ -21,7 +21,7 @@ export const BASE_SYNC_KEYS = [
   "showBookmarkFoldersTop", "showStartupAnimation", "startupAnimationStyle",
   "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer",
   "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency",
-  "dockPosition", "theme", "homeSkin", "experimentalHome", "bottomOrder", "windowFocusColor"
+  "dockPosition", "dockAutoHide", "theme", "homeSkin", "experimentalHome", "bottomOrder", "windowFocusColor"
 ] as const;
 
 export type BackupModuleId =
@@ -32,6 +32,7 @@ export type BackupModuleId =
   | "bilibili"
   | "rss"
   | "employees"
+  | "plugins"
   | "appearance"
   | "credentials";
 
@@ -105,6 +106,13 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
     label: "数字员工",
     description: "数字员工配置（新设备恢复默认暂停）",
     keys: ["digitalEmployeesV1"],
+    sensitive: false
+  },
+  {
+    id: "plugins",
+    label: "外部网页插件",
+    description: "通过 GitHub 或 HTTPS 清单安装的外部网页插件及启用状态",
+    keys: ["tab_project_installed_web_plugins_v1"],
     sensitive: false
   },
   {

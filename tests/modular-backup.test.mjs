@@ -116,3 +116,48 @@ test('restoreSyncBackup with merge and modules only updates selected modules', a
   assert.equal(rssAfterOverwrite.length, 1);
   assert.equal(rssAfterOverwrite[0].name, 'RemoteRSS');
 });
+
+test('external web plugins are synced via plugins module and merged cleanly without unsafe entries', async () => {
+  const store = installMockLocalStorage({
+    tab_project_installed_web_plugins_v1: JSON.stringify([
+      {
+        manifest: { schemaVersion: 1, id: 'alpha', name: 'Alpha', version: '1.0.0', entry: 'https://alpha.example/' },
+        sourceInput: 'org/alpha',
+        enabled: true,
+        addedAt: 100
+      }
+    ])
+  });
+
+  const incoming = await createSyncBackup(
+    {
+      tab_project_installed_web_plugins_v1: [
+        {
+          manifest: { schemaVersion: 1, id: 'beta', name: 'Beta', version: '1.0.0', entry: 'https://beta.example/' },
+          sourceInput: 'org/beta',
+          enabled: true,
+          addedAt: 200
+        }
+      ]
+    },
+    { os: 'Windows', deviceId: 'dev-2', deviceName: 'WinPC' },
+    { modules: ['plugins'] }
+  );
+  assert.equal(incoming.modules[0], 'plugins');
+  await restoreSyncBackup(incoming, { merge: true, modules: ['plugins'] });
+
+  const mergedPlugins = JSON.parse(store.get('tab_project_installed_web_plugins_v1'));
+  assert.deepEqual(mergedPlugins.map((p) => p.manifest.id), ['alpha', 'beta']);
+
+  await assert.rejects(() =>
+    createSyncBackup(
+      {
+        tab_project_installed_web_plugins_v1: [
+          { manifest: { id: 'bad', name: 'Bad', entry: 'javascript:alert(1)' }, enabled: true }
+        ]
+      },
+      { os: 'macOS', deviceId: 'dev-1', deviceName: 'Mac' },
+      { modules: ['plugins'] }
+    )
+  );
+});

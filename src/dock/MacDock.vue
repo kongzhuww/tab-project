@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, reactive, onBeforeUnmount, TransitionGroup } from "vue";
+import { computed, ref, reactive, watch, onBeforeUnmount, TransitionGroup } from "vue";
 import { macDockController, macDockState } from "./store";
 import { dockLifecycleController } from "./dock-lifecycle.store";
 import DockContextMenu, { type ContextTarget } from "./DockContextMenu.vue";
@@ -254,12 +254,21 @@ function handleToolItemClick(id: string, event: MouseEvent) {
 }
 
 onBeforeUnmount(() => {
+  macDockController.setHoldOpen(false);
   for (const animation of bounceAnimations.values()) animation.cancel();
   bounceAnimations.clear();
   window.removeEventListener("pointermove", onDockPointerMove);
   window.removeEventListener("pointerup", onDockPointerUp);
   window.removeEventListener("pointercancel", onDockPointerUp);
 });
+
+watch(
+  () => Boolean(contextTarget.value || activeDragItem.value),
+  (holding) => {
+    macDockController.setHoldOpen(holding);
+  },
+  { flush: "sync" }
+);
 </script>
 
 <template>

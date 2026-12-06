@@ -1,0 +1,1581 @@
+/* 游戏背包式网格槽位系统 (Game-Inventory Backpack Slot Grid) */
+.launcher-slot {
+  position: relative;
+  min-height: 76px;
+  height: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  transition: transform 0.15s ease;
+}
+html[data-theme="light"] .launcher-slot {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.launcher-slot.size-small {
+  grid-column: span 1;
+  grid-row: span 1;
+}
+.launcher-slot.size-large {
+  grid-column: span 2;
+  grid-row: span 2;
+  min-height: 157px;
+  height: 157px;
+}
+
+/* 常态空背包格子：浅灰细微虚线，整齐有序又极度轻盈 */
+.launcher-slot.is-empty {
+  border: 1px dashed rgba(0, 0, 0, 0.08) !important;
+  background: rgba(0, 0, 0, 0.015) !important;
+  border-radius: 12px;
+  cursor: default;
+  transition: all 0.15s ease;
+}
+html[data-theme="light"] .launcher-slot.is-empty {
+  border: 1px dashed rgba(0, 0, 0, 0.08) !important;
+  background: rgba(0, 0, 0, 0.015) !important;
+}
+.launcher-slot.is-empty:hover {
+  border-color: rgba(2, 132, 199, 0.4) !important;
+  background: rgba(2, 132, 199, 0.04) !important;
+}
+
+/* 拖拽激活时：所有可用格子瞬间高亮觉醒，呈现明亮的对齐槽位 */
+body.launcher-kinetic-active .launcher-slot.is-empty {
+  border: 1.5px dashed rgba(2, 132, 199, 0.55) !important;
+  background: rgba(2, 132, 199, 0.06) !important;
+  box-shadow: inset 0 0 10px rgba(2, 132, 199, 0.12) !important;
+}
+html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
+  border-color: rgba(2, 132, 199, 0.55) !important;
+  background: rgba(2, 132, 199, 0.06) !important;
+}
+
+.launcher-slot.is-placeholder {
+  border-radius: 12px;
+  border: 1.5px dashed rgba(2, 132, 199, 0.5);
+  background: rgba(2, 132, 199, 0.08);
+}
+
+/* 拖拽悬停在有效空槽上方：清澈高亮光环 */
+.launcher-slot.drop-hover-valid {
+  border: 2px solid #0284c7 !important;
+  background: rgba(2, 132, 199, 0.15) !important;
+  box-shadow: 0 0 16px rgba(2, 132, 199, 0.35), inset 0 0 8px rgba(2, 132, 199, 0.15) !important;
+  transform: scale(1.03);
+}
+
+/* 拖拽悬停在不可放置处：红框警戒并禁止手势 */
+.launcher-slot.drop-hover-invalid {
+  border: 2px solid #f43f5e !important;
+  background: rgba(244, 63, 94, 0.28) !important;
+  box-shadow: 0 0 20px rgba(244, 63, 94, 0.55) !important;
+  cursor: not-allowed !important;
+}
+
+.launcher-slot > .launcher-link,
+.launcher-slot > .launcher-folder {
+  width: 100%;
+  height: 100%;
+}
+.launcher-link.launcher-kinetic-placeholder,
+.launcher-folder.launcher-kinetic-placeholder {
+  opacity: 0.25 !important;
+  filter: grayscale(0.6);
+  pointer-events: none;
+}
+.launcher-kinetic-ghost {
+  position: fixed !important;
+  z-index: 99999 !important;
+  pointer-events: none !important;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55) !important;
+  cursor: grabbing !important;
+  will-change: transform;
+}
+.launcher-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+  gap: 10px 8px;
+}
+/* 紧密合拢的背包网格容器，间距收缩至 5px，形成整体连贯的背包网格面板 */
+.launcher-items.launcher-site-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)) !important;
+  grid-auto-rows: 76px;
+  gap: 5px !important;
+  padding: 5px;
+  background: transparent;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+.launcher-link {
+  position: relative;
+  contain: layout style;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 1px;
+  color: #0f172a;
+  text-decoration: none;
+  cursor: pointer;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: element;
+  box-sizing: border-box;
+  transition: transform 0.15s cubic-bezier(0.2, 0, 0, 1);
+}
+.launcher-link:active { cursor: grabbing; }
+.launcher-link.is-dragging,
+.launcher-link.dragging,
+.launcher-folder.dragging {
+  opacity: 0.32;
+  filter: grayscale(0.2);
+  transition: opacity 0.15s ease;
+}
+.launcher-tile-placeholder {
+  position: relative;
+  min-width: 0;
+  width: 76px;
+  height: 82px;
+  border-radius: 16px;
+  border: 2px dashed rgba(2, 132, 199, 0.65);
+  background: rgba(2, 132, 199, 0.08);
+  box-shadow: 0 0 16px rgba(2, 132, 199, 0.15) inset;
+  box-sizing: border-box;
+  pointer-events: auto;
+  animation: launcher-placeholder-pulse 1.4s ease-in-out infinite alternate;
+}
+.launcher-tile-placeholder.size-large {
+  grid-column: span 2;
+  grid-row: span 2;
+  width: 164px;
+  height: 172px;
+}
+@keyframes launcher-placeholder-pulse {
+  from { border-color: rgba(2, 132, 199, 0.45); background: rgba(2, 132, 199, 0.05); }
+  to { border-color: rgba(2, 132, 199, 0.85); background: rgba(2, 132, 199, 0.14); }
+}
+.launcher-grid-move,
+.launcher-folder-items-grid-move {
+  transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
+}
+.launcher-link.launcher-reorder-before::before,.launcher-folder.launcher-reorder-before::before { left:-4px; }
+.launcher-link.is-dragging {
+  opacity: 0.35;
+  transform: scale(0.95);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16) !important;
+}
+/* 超跟手浮动拖拽镜像：微倾斜、拟物阴影、极致跟手 */
+.launcher-drag-ghost {
+  position: fixed !important;
+  z-index: 2147483647 !important;
+  pointer-events: none !important;
+  width: 68px;
+  height: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 1px;
+  box-sizing: border-box;
+  opacity: 0.95;
+  transform: scale(1.08) rotate(2.5deg);
+  filter: drop-shadow(0 16px 32px rgba(0, 0, 0, 0.32));
+  will-change: left, top;
+}
+.launcher-drag-ghost .launcher-favicon {
+  border-color: rgba(2, 132, 199, 0.6) !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22) !important;
+}
+.launcher-drag-ghost .launcher-label {
+  color: #0284c7;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
+}
+.launcher-drag-ghost.folder-ghost {
+  width: 76px;
+  height: 84px;
+}
+.launcher-drag-ghost.folder-ghost.size-large {
+  width: 148px;
+  height: 148px;
+}
+.launcher-drag-ghost.folder-ghost .launcher-folder-preview {
+  width: 58px;
+  height: 58px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface-translucent, rgba(255, 255, 255, 0.65));
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(2, 132, 199, 0.4);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+  box-sizing: border-box;
+}
+.launcher-drag-ghost.folder-ghost.size-large .launcher-folder-preview {
+  width: 124px;
+  height: 124px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.launcher-drag-ghost.folder-ghost .launcher-folder-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #0284c7;
+}
+.launcher-folder.is-dragging {
+  opacity: 0.35 !important;
+  transform: scale(0.96);
+  filter: grayscale(0.2);
+}
+.launcher-link.launcher-reorder-after::after,.launcher-folder.launcher-reorder-after::after { right:-4px; }
+.launcher-link:hover .launcher-favicon {
+  transform: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+  border-color: rgba(2, 132, 199, 0.35) !important;
+}
+/* 网站图标砖：白底精细圆角拟物磁贴，深浅图标皆极致清晰 */
+.launcher-favicon {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 13px;
+  background: #ffffff !important;
+  border: 1px solid rgba(0, 0, 0, 0.07) !important;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.launcher-favicon img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+.launcher-link:hover .launcher-favicon img {
+  transform: none;
+}
+.launcher-fallback {
+  color: #1e293b;
+  font-size: 19px;
+  font-weight: 700;
+}
+.launcher-label {
+  width: 94%;
+  overflow: hidden;
+  color: #1e293b;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 550;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+}
+.launcher-sites .launcher-link {
+  color: inherit;
+}
+.launcher-sites .launcher-fallback {
+  color: inherit;
+}
+.launcher-sites .launcher-label {
+  color: inherit;
+  font-family: inherit;
+}
+.launcher-link:hover .launcher-label {
+  color: #0284c7;
+  font-weight: 650;
+}
+.launcher-folder {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+}
+.launcher-folder.size-small { grid-column: span 1; grid-row: span 1; }
+.launcher-folder.size-large { grid-column: span 2; grid-row: span 2; }
+/* 文件夹预览：浅灰磨砂微凹槽拟物底座 */
+.launcher-folder-preview {
+  position: relative;
+  display: grid;
+  place-content: center;
+  border-radius: 13px;
+  background: rgba(0, 0, 0, 0.04) !important;
+  border: 1px solid rgba(0, 0, 0, 0.07) !important;
+  cursor: pointer;
+  transition: background 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.launcher-folder.size-small .launcher-folder-preview {
+  width: 48px;
+  height: 48px;
+  grid-template-columns: repeat(2, 18px);
+  grid-auto-rows: 18px;
+  gap: 3px;
+  border-radius: 13px;
+}
+.launcher-folder.size-large .launcher-folder-preview {
+  width: 136px;
+  height: 136px;
+  grid-template-columns: repeat(3, 34px);
+  grid-auto-rows: 34px;
+  gap: 5px;
+  border-radius: 13px;
+}
+.launcher-folder:hover .launcher-folder-preview {
+  transform: none;
+  background: rgba(0, 0, 0, 0.07) !important;
+  border-color: rgba(2, 132, 199, 0.35) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06) !important;
+}
+.launcher-folder.drop-target .launcher-folder-preview,
+.launcher-folder.folder-drop-hover .launcher-folder-preview {
+  border-color: #0284c7 !important;
+  outline: 3px solid rgba(2, 132, 199, 0.35) !important;
+  outline-offset: 3px;
+  background: rgba(2, 132, 199, 0.12) !important;
+  box-shadow: 0 0 16px rgba(2, 132, 199, 0.35) !important;
+  transform: none;
+}
+.launcher-folder-mini {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1) !important;
+}
+.launcher-folder.size-large .launcher-folder-mini,
+.launcher-folder.size-large .launcher-folder-more {
+  border-radius: 7px;
+}
+.launcher-folder.size-small .launcher-folder-mini img {
+  width: 13px !important;
+  height: 13px !important;
+  object-fit: contain !important;
+}
+.launcher-folder.size-large .launcher-folder-mini img {
+  width: 24px !important;
+  height: 24px !important;
+  object-fit: contain !important;
+}
+.launcher-folder-mini .launcher-fallback {
+  font-size: 9px;
+  color: #334155;
+}
+.launcher-folder.size-large .launcher-folder-mini .launcher-fallback {
+  font-size: 14px;
+  color: #334155;
+}
+.launcher-folder-more {
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.68) !important;
+  color: #fff;
+  font-size: 9px;
+}
+.launcher-folder.size-large .launcher-folder-more {
+  font-size: 13px;
+  font-weight: 600;
+}
+.launcher-folder-del-btn {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(15, 23, 42, 0.88);
+  color: #fca5a5;
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 0.15s, transform 0.15s, background 0.15s, color 0.15s;
+  z-index: 10;
+  padding: 0;
+  line-height: 1;
+}
+.launcher-folder:hover .launcher-folder-del-btn {
+  opacity: 1;
+  transform: scale(1);
+}
+.launcher-folder-del-btn:hover {
+  background: #ef4444;
+  color: #ffffff;
+  border-color: #ef4444;
+  transform: scale(1.1);
+}
+.launcher-folder.size-large .launcher-folder-del-btn {
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+}
+.launcher-folder-label {
+  width: 94%;
+  overflow: hidden;
+  color: #0f172a;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+}
+.launcher-folder:hover .launcher-folder-label {
+  color: #0284c7;
+}
+.launcher-empty {
+  grid-column: 1 / -1;
+  margin: 20px 0;
+  color: rgba(255, 255, 255, 0.78);
+  text-align: center;
+}
+.launcher-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42);
+}
+.launcher-dialog[open] {
+  animation: launcherDialogIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes launcherDialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.launcher-dialog::backdrop { background: rgba(3, 7, 18, 0.68); }
+.launcher-dialog form { padding: 22px; }
+.launcher-dialog h2 { margin: 0 0 20px; color: var(--heading); font-size: 18px; }
+.launcher-dialog label { display: grid; gap: 7px; margin-top: 14px; color: var(--muted); font-size: 12px; }
+.launcher-dialog input,
+.launcher-dialog select {
+  width: 100%;
+  height: 42px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  outline: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+}
+.launcher-dialog input:focus,
+.launcher-dialog select:focus { border-color: var(--border-strong); }
+.dialog-copy { margin: -6px 0 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.dialog-actions { display: flex; align-items: center; gap: 8px; margin-top: 22px; }
+.dialog-actions .grow { flex: 1; }
+.dialog-actions button {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.dialog-actions .dialog-primary { border-color: transparent; background: #38bdf8; color: #07131d; font-weight: 700; }
+.dialog-actions .dialog-danger { color: #fb7185; }
+.folder-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+.folder-menu {
+  position: fixed;
+  z-index: 1005;
+  width: 196px;
+  overflow: visible;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
+}
+.folder-menu[hidden],
+.folder-menu-backdrop[hidden] { display: none; }
+.folder-menu p {
+  margin: 0 0 6px;
+  padding: 5px 7px;
+  overflow: hidden;
+  color: var(--heading);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-menu-header {
+  margin: 0 0 6px;
+  padding: 2px 2px 6px;
+  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+}
+.link-menu-title-display {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: text;
+  padding: 4px 6px;
+  border-radius: 6px;
+  transition: background 0.15s ease;
+}
+.link-menu-title-display:hover {
+  background: var(--surface-hover, rgba(0, 0, 0, 0.06));
+}
+.link-menu-title-display .link-menu-title-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-menu-title-edit-hint {
+  font-size: 11px;
+  color: var(--text-muted, #94a3b8);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  flex-shrink: 0;
+}
+.link-menu-title-display:hover .link-menu-title-edit-hint {
+  opacity: 1;
+}
+.link-menu-title-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 7px;
+  border: 1.5px solid #0284c7;
+  border-radius: 6px;
+  outline: none;
+  background: var(--surface, #ffffff);
+  color: var(--heading, #0f172a);
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
+}
+.link-menu-subtitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  cursor: text;
+  padding: 2px 6px;
+  margin-top: 2px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  color: var(--dim, #64748b);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.link-menu-subtitle:hover {
+  background: var(--surface-hover, rgba(0, 0, 0, 0.06));
+  color: var(--text);
+}
+.link-menu-note-badge {
+  font-size: 10px;
+  flex-shrink: 0;
+}
+.link-menu-subtext {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.link-menu-subtitle:hover .link-menu-title-edit-hint {
+  opacity: 1;
+}
+.link-menu-note-input {
+  font-size: 11px;
+  font-weight: 500;
+  margin-top: 2px;
+  border-color: #0d9488;
+  box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.2);
+}
+.link-menu-note-row {
+  opacity: 0.85;
+}
+.link-menu-subtext.is-empty {
+  font-style: italic;
+  opacity: 0.6;
+}
+.folder-menu button {
+  width: 100%;
+  height: 34px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+.folder-menu button:focus,
+.folder-menu button:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+.folder-menu button:hover { background: var(--surface-hover); }
+.folder-menu button.danger { color: #fb7185; }
+.folder-menu button.danger:hover { background: rgba(244, 63, 94, 0.12); color: #fda4af; }
+.folder-menu button.danger.is-confirming {
+  background: rgba(244, 63, 94, 0.22) !important;
+  color: #ff4d6d !important;
+  font-weight: 750 !important;
+  letter-spacing: 0.5px;
+  animation: dangerPulse 1.2s infinite ease-in-out;
+}
+@keyframes dangerPulse {
+  0%, 100% { background: rgba(244, 63, 94, 0.22); }
+  50% { background: rgba(244, 63, 94, 0.38); }
+}
+.folder-menu button:disabled { opacity: 0.4; cursor: default; }
+
+/* 二级子菜单展开容器与项 */
+.folder-menu-sub-wrapper {
+  position: relative;
+  width: 100%;
+}
+.folder-menu button.folder-menu-has-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.folder-menu-arrow {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-muted, #94a3b8);
+  margin-left: auto;
+  transition: transform 0.16s ease, color 0.16s ease;
+}
+.folder-menu-sub-wrapper:hover .folder-menu-arrow,
+.folder-menu-sub-wrapper.open .folder-menu-arrow {
+  color: var(--heading, #fff);
+  transform: translateX(2px);
+}
+.folder-submenu {
+  position: absolute;
+  top: -4px;
+  left: calc(100% + 4px);
+  z-index: 1010;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+  max-width: 250px;
+  max-height: 240px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+
+}
+.folder-submenu[hidden] {
+  display: none !important;
+}
+.folder-submenu.open-left {
+  left: auto;
+  right: calc(100% + 4px);
+}
+.folder-submenu.open-up {
+  top: auto;
+  bottom: -4px;
+}
+.folder-submenu::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  bottom: -8px;
+  left: -12px;
+  width: 16px;
+  pointer-events: auto;
+}
+.folder-submenu.open-left::before {
+  left: auto;
+  right: -12px;
+}
+.folder-submenu::-webkit-scrollbar {
+  width: 5px;
+}
+.folder-submenu::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+}
+.folder-submenu::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+.folder-submenu-title {
+  margin: 2px 2px 5px;
+  padding: 3px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted, #94a3b8);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.folder-submenu-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.folder-submenu-item:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--heading, #fff);
+}
+.folder-submenu-item.is-current {
+  opacity: 0.55;
+  cursor: default;
+}
+.folder-submenu-icon {
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.folder-submenu-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder-submenu-badge {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-muted, #94a3b8);
+  flex-shrink: 0;
+}
+.folder-submenu-divider {
+  height: 1px;
+  margin: 5px 0;
+  background: rgba(255, 255, 255, 0.08);
+}
+.launcher-folder-dialog {
+  width: min(440px, calc(100vw - 24px));
+  z-index: 68;
+  overflow: hidden;
+  border-radius: 18px !important;
+  background: var(--panel);
+  border: 1px solid var(--border-strong, var(--border));
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.24), 0 4px 12px rgba(0, 0, 0, 0.08);
+  color: var(--text);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.launcher-folder-dialog::backdrop {
+  display: none !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  pointer-events: none !important;
+}
+.launcher-folder-dialog.drop-hover-valid {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35), 0 20px 48px rgba(0, 0, 0, 0.16) !important;
+}
+.launcher-folder-dialog-items.launcher-folder-drop-active {
+  border-radius: 12px;
+  background: rgba(59, 130, 246, 0.08);
+  box-shadow: inset 0 0 0 2px rgba(59, 130, 246, 0.28);
+}
+.launcher-folder.launcher-folder-drop-active {
+  box-shadow: 0 0 0 2px #3b82f6, 0 8px 20px rgba(59, 130, 246, 0.25) !important;
+  transform: scale(1.04);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.launcher-folder-empty-hint {
+  grid-column: 1 / -1;
+  padding: 36px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  user-select: none;
+}
+@keyframes launcherFolderPopIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.launcher-folder-dialog[open] {
+  /* Keep inline centering intact after data-opened changes on the next frame.
+     The generic launcherDialogIn animation also writes transform and causes a jump. */
+  animation: none;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-height: calc(100vh - 90px);
+}
+.launcher-folder-dialog[open]:not([data-opened="active"]) {
+  animation: launcherFolderPopIn 0.12s ease-out;
+}
+.launcher-folder-backdrop {
+  display: none !important;
+}
+.launcher-folder-dialog-shell {
+  display: flex;
+  max-height: inherit;
+  min-height: 0;
+  flex-direction: column;
+  padding: 14px;
+  overflow: hidden;
+}
+.launcher-folder-dialog-shell header {
+  display: flex;
+  min-height: 30px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.launcher-folder-dialog.dragging .launcher-folder-dialog-shell header {
+  cursor: grabbing;
+}
+.launcher-folder-title-box {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  max-width: 70%;
+  min-width: 0;
+}
+.launcher-folder-drag-spacer {
+  flex: 1 1 auto;
+  min-width: 24px;
+  height: 28px;
+  cursor: grab;
+}
+.launcher-folder-dialog-shell h2 {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin: 0;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  overflow: hidden;
+  color: var(--heading);
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+  cursor: pointer;
+}
+.launcher-folder-dialog-shell h2:hover {
+  background: var(--surface-hover);
+}
+.launcher-folder-dialog-shell .folder-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.launcher-folder-dialog-shell .folder-title-edit-hint {
+  font-size: 13px;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  flex-shrink: 0;
+}
+.launcher-folder-dialog-shell h2:hover .folder-title-edit-hint {
+  opacity: 1;
+}
+.launcher-folder-title-input {
+  flex: 1;
+  box-sizing: border-box;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border: 1.5px solid #0284c7;
+  border-radius: 6px;
+  outline: none;
+  background: var(--surface);
+  color: var(--heading);
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
+}
+.launcher-folder-dialog-shell header button {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: all 0.15s ease;
+}
+.launcher-folder-dialog-shell header button:hover {
+  background: var(--surface-hover);
+  color: var(--heading);
+}
+.launcher-folder-dialog-items {
+  min-height: 0;
+  max-height: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 8px 6px;
+  overflow-y: auto;
+  padding: 4px;
+  flex: 1;
+}
+.launcher-folder-dialog-items .launcher-link {
+  min-height: 64px;
+  gap: 4px;
+  padding: 1px;
+}
+.launcher-folder-dialog-items .launcher-favicon {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08);
+}
+.launcher-folder-dialog-items .launcher-favicon img {
+  width: 30px;
+  height: 30px;
+}
+.launcher-folder-dialog-items .launcher-fallback {
+  color: var(--heading);
+  font-size: 19px;
+  font-weight: 700;
+}
+.launcher-folder-dialog-items .launcher-label {
+  color: var(--text);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 550;
+  text-shadow: none !important;
+}
+
+/* 📁 文件夹解散/删除弹窗样式 */
+.folder-delete-dialog {
+  width: min(400px, calc(100vw - 28px));
+  border-radius: 12px;
+  border: 1px solid var(--border-strong, var(--border));
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--border);
+  padding: 0;
+  overflow: hidden;
+  z-index: 1000;
+}
+.folder-delete-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.folder-delete-dialog-shell {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px;
+  gap: 13px;
+}
+.folder-delete-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+}
+.folder-delete-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--heading);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.folder-delete-close-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 2px 6px;
+  transition: color 0.15s, background 0.15s;
+}
+.folder-delete-close-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.folder-delete-body {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.folder-delete-desc {
+  margin: 0 0 8px;
+}
+.folder-delete-hint {
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.folder-delete-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+.dialog-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s;
+}
+.dialog-action-btn .dialog-btn-icon {
+  font-size: 18px;
+  flex-shrink: 0;
+}
+.dialog-action-btn .dialog-btn-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dialog-action-btn .dialog-btn-text strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.dialog-action-btn .dialog-btn-text small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.dialog-action-release:hover {
+  background: var(--surface-hover);
+  border-color: #38bdf8;
+  color: #38bdf8;
+}
+.dialog-action-release:hover small {
+  color: #7dd3fc;
+}
+.dialog-action-danger:hover {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: #f87171;
+  color: #f87171;
+}
+.dialog-action-danger:hover small {
+  color: #fca5a5;
+}
+.dialog-action-cancel {
+  justify-content: center;
+  padding: 7px 12px;
+  font-size: 12px;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+.dialog-action-cancel:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+/* ==========================================================================
+   天气与音乐播放器：升级为现代化纯白高质感大底座（硬件加速分层）
+   ========================================================================== */
+.launcher-weather,
+.launcher-music-card {
+  --heading: #0f172a;
+  --text: #1e293b;
+  --muted: #475569;
+  --dim: #64748b;
+  --border: rgba(0, 0, 0, 0.07);
+  --border-strong: rgba(0, 0, 0, 0.14);
+  --surface: rgba(0, 0, 0, 0.035);
+  --surface-hover: rgba(0, 0, 0, 0.07);
+  background: rgba(255, 255, 255, var(--home-widget-opacity, .94)) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.95) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04), inset 0 1px 1px rgba(255, 255, 255, 0.9) !important;
+  transform: translateZ(0);
+  contain: paint;
+  color: #0f172a !important;
+  transition: box-shadow 0.25s ease;
+}
+
+.launcher-weather:hover,
+.launcher-music-card:hover {
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.18), 0 4px 10px rgba(0, 0, 0, 0.06), inset 0 1px 1px rgba(255, 255, 255, 0.95) !important;
+}
+
+.launcher-weather .card-head,
+.launcher-music-card .card-head {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06) !important;
+  padding-bottom: 7px !important;
+  margin-bottom: 8px !important;
+}
+
+.launcher-weather .card-head h2,
+.launcher-music-card .card-head h2 {
+  color: #0f172a !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.2px;
+}
+
+/* 天气卡片内部细节白底排版 */
+.launcher-weather .wx-temp {
+  color: #0f172a !important;
+  font-size: 32px !important;
+  font-weight: 800 !important;
+  font-variant-numeric: tabular-nums;
+}
+.launcher-weather .wx-sub {
+  color: #475569 !important;
+  font-size: 12px !important;
+  font-weight: 500;
+}
+.launcher-weather .wx-rain {
+  color: #0284c7 !important;
+  font-size: 11px !important;
+  font-weight: 600;
+  margin-top: 5px;
+}
+.launcher-weather .wx-h .hh {
+  color: #64748b !important;
+  font-size: 10px !important;
+  font-weight: 500;
+}
+.launcher-weather .wx-h .ht {
+  color: #0f172a !important;
+  font-size: 11.5px !important;
+  font-weight: 700;
+}
+.launcher-weather .wx-days {
+  color: #475569 !important;
+  font-size: 11px !important;
+  font-weight: 500;
+  border-top: 1px dashed rgba(0, 0, 0, 0.08);
+  padding-top: 6px;
+  margin-top: 7px;
+}
+.launcher-weather #weather-body .muted,
+.launcher-weather #weather-body .notice {
+  color: #64748b !important;
+}
+
+/* 音乐播放器内部细节白底排版 */
+.launcher-music-card .home-music-head-btn {
+  background: rgba(0, 0, 0, 0.04) !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  border-radius: 999px !important;
+  color: #475569 !important;
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  height: 24px !important;
+  padding: 0 10px !important;
+}
+.launcher-music-card .home-music-head-btn:hover {
+  background: rgba(0, 0, 0, 0.08) !important;
+  color: #0f172a !important;
+  border-color: rgba(0, 0, 0, 0.15) !important;
+}
+.launcher-music-card .home-music-meta-title {
+  color: #0f172a !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+}
+.launcher-music-card .home-music-meta-artist {
+  color: #64748b !important;
+  font-size: 11px !important;
+  font-weight: 500;
+}
+.launcher-music-card .home-music-meta-lyric {
+  color: #059669 !important;
+  font-size: 11px !important;
+  font-weight: 600;
+}
+.launcher-music-card .home-music-wave-bg {
+  opacity: 0.3 !important;
+}
+.launcher-music-card .home-music-seek-bar {
+  background: rgba(0, 0, 0, 0.08) !important;
+}
+.launcher-music-card .home-music-time {
+  color: #64748b !important;
+}
+.launcher-music-card .home-music-btn {
+  background: rgba(0, 0, 0, 0.035) !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  color: #334155 !important;
+  border-radius: 8px !important;
+}
+.launcher-music-card .home-music-btn:hover {
+  background: rgba(0, 0, 0, 0.08) !important;
+  color: #0f172a !important;
+  border-color: rgba(0, 0, 0, 0.15) !important;
+}
+.launcher-music-card .home-music-btn.play-btn {
+  background: linear-gradient(135deg, #ff5c5c, #ec4141) !important;
+  color: #ffffff !important;
+  border: none !important;
+  box-shadow: 0 3px 10px rgba(236, 65, 65, 0.35) !important;
+}
+.launcher-music-card .home-music-btn.play-btn:hover {
+  transform: none !important;
+  filter: brightness(1.1);
+}
+
+/* 点播视图适配白底 */
+.launcher-music-card .home-music-picker-view {
+  background: rgba(255, 255, 255, 0.98) !important;
+  border-radius: 12px;
+}
+.launcher-music-card .home-music-picker-head {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+.launcher-music-card .home-music-tab-btn {
+  color: #64748b !important;
+}
+.launcher-music-card .home-music-tab-btn.active {
+  color: #0f172a !important;
+  border-bottom-color: #ec4141 !important;
+}
+.launcher-music-card .home-music-search {
+  background: rgba(0, 0, 0, 0.04) !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  color: #0f172a !important;
+}
+.launcher-music-card .home-music-song-name {
+  color: #0f172a !important;
+}
+.launcher-music-card .home-music-song-artist {
+  color: #64748b !important;
+}
+.launcher-music-card .home-music-song-item:hover {
+  background: rgba(0, 0, 0, 0.04) !important;
+}
+.launcher-music-card .home-music-song-item.active {
+  background: rgba(236, 65, 65, 0.08) !important;
+}
+
+/* ==========================================================================
+   主页个性化设置菜单（左键点击时钟打开，复用统一毛玻璃）
+   ========================================================================== */
+.clock-context-menu {
+  position: fixed;
+  z-index: 2147483640;
+  width: 290px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  user-select: none;
+  animation: clock-menu-in 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes clock-menu-in {
+  from { opacity: 0; transform: scale(0.96) translateY(-4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.clock-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+html[data-theme="light"] .clock-menu-head,
+html[data-theme="lonetrail"] .clock-menu-head {
+  border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+.clock-menu-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: inherit;
+}
+.clock-menu-close {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  opacity: 0.78;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+}
+.clock-menu-close:hover {
+  background: rgba(255, 255, 255, 0.22);
+  opacity: 1;
+}
+html[data-theme="light"] .clock-menu-close,
+html[data-theme="lonetrail"] .clock-menu-close {
+  background: rgba(15, 23, 42, 0.06);
+}
+html[data-theme="light"] .clock-menu-close:hover,
+html[data-theme="lonetrail"] .clock-menu-close:hover {
+  background: rgba(15, 23, 42, 0.12);
+}
+.clock-menu-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: inherit;
+  opacity: 0.68;
+  margin: 10px 0 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.clock-menu-font-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.clock-menu-font-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.12s;
+  text-align: left;
+}
+.clock-menu-font-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+html[data-theme="light"] .clock-menu-font-btn:hover,
+html[data-theme="lonetrail"] .clock-menu-font-btn:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+.clock-menu-font-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+  font-weight: 600;
+}
+html[data-theme="light"] .clock-menu-font-btn.active,
+html[data-theme="lonetrail"] .clock-menu-font-btn.active {
+  background: rgba(59, 130, 246, 0.12);
+  border-color: rgba(59, 130, 246, 0.3);
+  color: #2563eb;
+}
+.clock-menu-font-preview {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+/* 颜色选择器 */
+.clock-menu-auto-color-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.12s;
+  text-align: left;
+}
+.clock-menu-auto-color-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+html[data-theme="light"] .clock-menu-auto-color-btn:hover,
+html[data-theme="lonetrail"] .clock-menu-auto-color-btn:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+.clock-menu-auto-color-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+  font-weight: 600;
+}
+html[data-theme="light"] .clock-menu-auto-color-btn.active,
+html[data-theme="lonetrail"] .clock-menu-auto-color-btn.active {
+  background: rgba(59, 130, 246, 0.12);
+  border-color: rgba(59, 130, 246, 0.3);
+  color: #2563eb;
+}
+.clock-menu-auto-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #ffffff 50%, #0f172a 50%);
+  background-clip: padding-box;
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.45);
+}
+.clock-menu-color-row {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+}
+.clock-menu-color-chip {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+html[data-theme="light"] .clock-menu-color-chip,
+html[data-theme="lonetrail"] .clock-menu-color-chip {
+  border-color: rgba(15, 23, 42, 0.14);
+}
+.clock-menu-color-chip:hover {
+  transform: scale(1.15);
+}
+.clock-menu-color-chip.active {
+  transform: scale(1.15);
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+}
+
+/* 时区列表 */
+.clock-menu-tz-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.clock-menu-tz-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.12s;
+  text-align: left;
+}
+.clock-menu-tz-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+html[data-theme="light"] .clock-menu-tz-btn:hover,
+html[data-theme="lonetrail"] .clock-menu-tz-btn:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+.clock-menu-tz-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+  font-weight: 600;
+}
+html[data-theme="light"] .clock-menu-tz-btn.active,
+html[data-theme="lonetrail"] .clock-menu-tz-btn.active {
+  background: rgba(59, 130, 246, 0.12);
+  border-color: rgba(59, 130, 246, 0.3);
+  color: #2563eb;
+}
+.clock-menu-tz-offset {
+  font-size: 10.5px;
+  color: inherit;
+  opacity: 0.65;
+  font-variant-numeric: tabular-nums;
+}
+
+.badge-ai {
+  background: rgba(16, 185, 129, 0.15) !important;
+  color: #10b981 !important;
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 test('radio workspace removes local playlist editor UI and plays Bilibili folders directly', async () => {
   const [workspace, tapeStore, radioPlayer, radioStore] = await Promise.all([
-    readFile('src/bilibili/BilibiliWorkspace.vue', 'utf8'),
+    readFile('src/bilibili/BiliRadioPane.vue', 'utf8'),
     readFile('src/bilibili/radio-tape-store.ts', 'utf8'),
     readFile('src/bilibili/radio-player.ts', 'utf8'),
     readFile('src/bilibili/radio-store.ts', 'utf8'),

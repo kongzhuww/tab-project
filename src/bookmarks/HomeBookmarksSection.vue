@@ -72,8 +72,8 @@ function closeLauncher() {
           class="launcher-page-launch"
           :class="{ active: isLauncherOpen }"
           type="button"
-          title="分类启动台：分类管理与添加网站"
-          aria-label="打开分类启动台"
+          title="书签启动台：文件夹管理与添加网站"
+          aria-label="打开文件夹启动台"
           :aria-expanded="isLauncherOpen"
           @click="toggleLauncher"
         >
