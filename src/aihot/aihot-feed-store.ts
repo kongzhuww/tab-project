@@ -131,3 +131,7 @@ export const aihotFeedController = {
     }
   }
 };
+
+if (typeof window !== "undefined") {
+  (window as any).LogicWeaverAihotFeed = aihotFeedController;
+}

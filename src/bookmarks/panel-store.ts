@@ -38,7 +38,7 @@ export const bookmarkPanelState = shallowReactive<BookmarkPanelState>({
   emptyText: "书签栏为空"
 });
 
-export type BookmarkPanelAction = "toggle-pin" | "close";
+export type BookmarkPanelAction = "toggle-pin" | "close" | "open-panel";
 export type BookmarkPanelActionHandler = (action: BookmarkPanelAction, payload?: any) => void;
 
 const actionHandlers = new Set<BookmarkPanelActionHandler>();
@@ -58,9 +58,7 @@ export const bookmarkPanelController = {
     const nextOpen = !bookmarkPanelState.open;
     bookmarkPanelState.open = nextOpen;
     if (nextOpen && bookmarkPanelState.items.length === 0) {
-      void import("../services/bookmarks.service")
-        .then(({ bookmarksService }) => bookmarksService.openBookmarkPanel())
-        .catch(() => {});
+      this.dispatch("open-panel");
     }
   },
   setPinned(pinned: boolean) {

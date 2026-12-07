@@ -792,7 +792,8 @@ export class BookmarksService {
         this.setBookmarkPanelPinned(payload);
       } else if (action === "close") {
         this.closeBookmarkPanel();
-
+      } else if (action === "open-panel") {
+        void this.openBookmarkPanel().catch(() => {});
       } else if (action === "open-bookmark" && payload) {
         if (payload.isFolder) {
           this.toggleFolderExpand(payload.id);

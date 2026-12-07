@@ -2,6 +2,7 @@ import { bilibiliService } from "../services/bilibili.service";
 import { biliFavoritesState } from "./bili-favorites-store";
 import { biliRadioPlayer } from "./radio-player";
 import { notificationController } from "../notifications/store";
+import { hasExtensionLocalStorage, syncMirroredValue, writeExtensionStorage } from "../core/storage-repo";
 
 const SERIES_KEY = "biliRadioSeriesV1";
 const SERIES_BACKUP_KEY = "lw_backup_bili_radio_series";
@@ -19,10 +20,8 @@ function readSavedRadioFolderId(): number {
 }
 
 function saveRadioFolderId(id: number): void {
-  try {
-    if (typeof localStorage === "undefined" || !id) return;
-    localStorage.setItem(RADIO_ACTIVE_FOLDER_KEY, String(id));
-  } catch {}
+  if (!id) return;
+  void syncMirroredValue(RADIO_ACTIVE_FOLDER_KEY, String(id), { rawString: true });
 }
 export const LIKED_SERIES_ID = "liked-radio-series";
 export const LIKED_SERIES_NAME = "我喜欢的电台";
@@ -66,6 +65,7 @@ async function readSavedSeries(): Promise<unknown[] | null> {
       try { parsed = JSON.parse(raw); }
       catch { throw new Error("电台本地副本无法解析，未覆盖数据"); }
       if (!Array.isArray(parsed)) throw new Error("电台本地副本格式无效，未覆盖数据");
+      if (hasExtensionLocalStorage()) void writeExtensionStorage({ [SERIES_KEY]: parsed }).catch(() => {});
       return parsed;
     }
   }

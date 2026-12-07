@@ -1160,3 +1160,7 @@ export const biliFavoritesController = {
 };
 
 export const initBiliFavoritesService = loadOrganizer;
+
+if (typeof window !== "undefined") {
+  (window as any).LogicWeaverBiliFavorites = biliFavoritesController;
+}

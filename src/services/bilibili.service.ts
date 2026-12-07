@@ -14,6 +14,44 @@ import {
   validateSubtitleCuesTimeline,
   type BiliFavResourceInput
 } from "../bilibili/bili-api-guards";
+import {
+  biliMd5,
+  WBI_MIXIN_TAB,
+  calculateWbiSign,
+  parseSrtToPlainText,
+  extractSubtitlesFromText,
+  getBiliQualityShortLabel,
+  getBiliQualityFullLabel
+} from "../bilibili/wbi-and-subtitles";
+import {
+  BilibiliFavoritesTreeManager,
+  type BiliFavTreeNode,
+  type BiliOrganizerFolderView
+} from "../bilibili/favorites-tree-manager";
+import {
+  parseBiliCommentsPayload,
+  parseBiliSubRepliesPayload,
+  parseBiliDanmakuXml,
+  type BiliCommentItem,
+  type BiliDanmakuItem
+} from "../bilibili/comment-and-danmaku-parser";
+
+export {
+  biliMd5,
+  WBI_MIXIN_TAB,
+  calculateWbiSign,
+  parseSrtToPlainText,
+  extractSubtitlesFromText,
+  getBiliQualityShortLabel,
+  getBiliQualityFullLabel,
+  BilibiliFavoritesTreeManager
+};
+export type {
+  BiliCommentItem,
+  BiliDanmakuItem,
+  BiliFavTreeNode,
+  BiliOrganizerFolderView
+};
 
 declare const chrome: any;
 
@@ -80,19 +118,6 @@ export interface BiliSubtitleCue {
   content: string;
 }
 
-export interface BiliDanmakuItem {
-  id: string;
-  time: number; // 视频内出现时间点（秒）
-  timeStr: string; // "01:23"
-  mode: number; // 1~3滚动, 4底部, 5顶部
-  size: number;
-  color: string; // 如 "#ffffff"
-  timestamp: number; // 发送时间戳
-  pool: number;
-  userHash: string;
-  text: string;
-}
-
 export interface BiliVideoPage {
   cid: number | string;
   page: number;
@@ -137,524 +162,7 @@ export interface BiliSubtitleDetailResult {
   reason?: string;
 }
 
-export interface BiliCommentItem {
-  rpid: string | number;
-  mid: number;
-  uname: string;
-  avatar: string;
-  message: string;
-  timeText: string;
-  like: number;
-  rcount?: number;
-  isTop?: boolean;
-  pictures?: string[];
-  emotes?: Record<string, string>;
-  mentions?: Record<string, string>;
-  replies?: BiliCommentItem[];
-}
-
-function extractReplyEmotes(content: any): Record<string, string> {
-  const emotes: Record<string, string> = {};
-  if (content?.emote && typeof content.emote === "object") {
-    for (const [key, val] of Object.entries(content.emote)) {
-      const u = (val as any)?.url || (val as any)?.gif_url;
-      if (typeof u === "string" && u) {
-        emotes[key] = u.replace(/^http:/i, "https:");
-      }
-    }
-  }
-  return emotes;
-}
-
-function extractReplyMentions(content: any): Record<string, string> {
-  const mentions: Record<string, string> = {};
-  if (content?.at_name_to_mid && typeof content.at_name_to_mid === "object") {
-    for (const [name, mid] of Object.entries(content.at_name_to_mid)) {
-      const cleanName = String(name || "").trim();
-      const cleanMid = mid !== undefined && mid !== null ? String(mid).trim() : "";
-      if (cleanName && /^\d+$/.test(cleanMid)) {
-        mentions[cleanName] = cleanMid;
-      }
-    }
-  }
-  if (Array.isArray(content?.members)) {
-    for (const m of content.members) {
-      const cleanName = String(m?.uname || "").trim();
-      const cleanMid = m?.mid !== undefined && m?.mid !== null ? String(m.mid).trim() : "";
-      if (cleanName && /^\d+$/.test(cleanMid) && !mentions[cleanName]) {
-        mentions[cleanName] = cleanMid;
-      }
-    }
-  }
-  return mentions;
-}
-
-function parseBiliCommentPictures(pictures: unknown): string[] {
-  if (!Array.isArray(pictures)) return [];
-  return pictures.flatMap((picture) => {
-    const source = typeof picture === "string" ? picture : picture?.img_src;
-    if (typeof source !== "string" || !source.trim()) return [];
-    try {
-      const url = new URL(source.trim().replace(/^http:/i, "https:").replace(/^\/\//, "https://"));
-      return url.protocol === "https:" && !url.username && !url.password ? [url.href] : [];
-    } catch {
-      return [];
-    }
-  });
-}
-
-export interface BiliFavTreeNode {
-  id: string;
-  name?: string;
-  type: "folder" | "fav";
-  children?: BiliFavTreeNode[];
-}
-
-export interface BiliOrganizerFolderView {
-  id: string;
-  title: string;
-  count: number;
-  kind: "created" | "collected" | "other";
-  depth: number;
-  group: boolean;
-  collapsed: boolean;
-  selected: boolean;
-  writable: boolean;
-}
-
-/**
- * 纯前端原生 MD5 算法实现 (无外部依赖，兼容 Node / Browser)
- */
-export function biliMd5(inputStr: string): string {
-  function L(x: number, c: number) { return (x << c) | (x >>> (32 - c)); }
-  const S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
-  const K = new Array(64).fill(0).map((_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32));
-  const bytes = new TextEncoder().encode(inputStr);
-  const bitLen = bytes.length * 8;
-  const padded = new Uint8Array((Math.floor((bytes.length + 8) / 64) + 1) * 64);
-  padded.set(bytes);
-  padded[bytes.length] = 0x80;
-  const dv = new DataView(padded.buffer);
-  dv.setUint32(padded.length - 8, bitLen >>> 0, true);
-  dv.setUint32(padded.length - 4, Math.floor(bitLen / 0x100000000), true);
-  let a = 0x67452301, b = 0xefcdab89, c = 0x98badcfe, d = 0x10325476;
-  for (let i = 0; i < padded.length; i += 64) {
-    const M = new Array(16);
-    for (let j = 0; j < 16; j++) M[j] = dv.getUint32(i + j * 4, true);
-    let A = a, B = b, C = c, D = d;
-    for (let j = 0; j < 64; j++) {
-      let F: number, g: number;
-      if (j < 16) { F = (B & C) | (~B & D); g = j; }
-      else if (j < 32) { F = (D & B) | (~D & C); g = (5 * j + 1) % 16; }
-      else if (j < 48) { F = B ^ C ^ D; g = (3 * j + 5) % 16; }
-      else { F = C ^ (B | ~D); g = (7 * j) % 16; }
-      const tmp = (F + A + K[j] + M[g]) >>> 0;
-      A = D; D = C; C = B;
-      B = (B + L(tmp, S[j])) >>> 0;
-    }
-    a = (a + A) >>> 0; b = (b + B) >>> 0; c = (c + C) >>> 0; d = (d + D) >>> 0;
-  }
-  function le(x: number) {
-    let s = "";
-    for (let i = 0; i < 4; i++) s += ((x >>> (i * 8)) & 0xff).toString(16).padStart(2, "0");
-    return s;
-  }
-  return le(a) + le(b) + le(c) + le(d);
-}
-
-// B站 Wbi 混淆表与计算
-export const WBI_MIXIN_TAB = [
-  46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49,
-  33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40, 61,
-  26, 17, 0, 1, 60, 51, 30, 4, 22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11, 36,
-  20, 34, 44, 52
-];
-
-export function calculateWbiSign(params: Record<string, any>, ik: string, sk: string): { signedQuery: string; w_rid: string; wts: number } {
-  const mk = WBI_MIXIN_TAB.map((i) => (ik + sk)[i]).join("").slice(0, 32);
-  const wts = Math.round(Date.now() / 1000);
-  const p: Record<string, any> = { ...params, wts };
-  const sortedKeys = Object.keys(p).sort();
-  const q = sortedKeys
-    .map((k) => encodeURIComponent(k) + "=" + encodeURIComponent(String(p[k]).replace(/[!'()*]/g, "")))
-    .join("&");
-  const w_rid = biliMd5(q + mk);
-  return {
-    signedQuery: `${q}&w_rid=${w_rid}`,
-    w_rid,
-    wts
-  };
-}
-
-export function parseSrtToPlainText(srt: string): string {
-  const lines = srt.replace(/^\uFEFF/, "").split(/\r?\n/);
-  const out: string[] = [];
-  let buf: string[] = [];
-  const flush = () => {
-    const text = buf
-      .filter((l) => !/^\d+$/.test(l) && !l.includes("-->") && !/^(WEBVTT|Kind:|Language:)/i.test(l))
-      .join("\r\n")
-      .trim();
-    if (text) out.push(text);
-    buf = [];
-  };
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (line === "") flush();
-    else buf.push(line);
-  }
-  flush();
-  return out.join("\r\n");
-}
-
-export function extractSubtitlesFromText(text: string, filename = ""): string {
-  const ext = (filename || "").split(".").pop()?.toLowerCase();
-  // 1) JSON（B站字幕：{"body":[{"from":..,"content":"..."}]}）
-  if (ext === "json" || /^\s*[\[{]/.test(text)) {
-    try {
-      const j = JSON.parse(text);
-      const body = j?.body || j?.data?.body || (Array.isArray(j) ? j : null);
-      if (Array.isArray(body) && body.length) {
-        const lines = body.map((b: any) => (b && typeof b === "object" ? b.content : String(b))).filter((s: any) => s && String(s).trim());
-        if (lines.length) return lines.join("\r\n");
-      }
-    } catch {}
-  }
-  // 2) ASS（[Events] 段的 Dialogue: 行）
-  if (text.includes("[Events]")) {
-    const dialogues = text.split(/\r?\n/).filter((l) => /^Dialogue:/i.test(l));
-    if (dialogues.length) {
-      const lines = dialogues.map((l) => {
-        const content = l.split(",").slice(9).join(",").replace(/\{[^}]*\}/g, "").replace(/\\N/g, "\r\n").trim();
-        return content;
-      }).filter(Boolean);
-      if (lines.length) return lines.join("\r\n");
-    }
-  }
-  // 3) SRT / VTT
-  return parseSrtToPlainText(text);
-}
-
-export function getBiliQualityShortLabel(qn: number | string): string {
-  const num = Number(qn);
-  if (num >= 120) return "4K";
-  if (num === 116) return "1080P60";
-  if (num === 112) return "1080P+";
-  if (num === 80) return "1080P";
-  if (num === 74) return "720P60";
-  if (num === 64) return "720P";
-  if (num === 32) return "480P";
-  if (num === 16) return "360P";
-  return num > 0 ? `${num}P` : "清晰度";
-}
-
-export function getBiliQualityFullLabel(qn: number | string, desc = ""): string {
-  if (desc && typeof desc === "string" && desc.trim()) return desc.trim();
-  const num = Number(qn);
-  if (num >= 120) return "超清 4K";
-  if (num === 116) return "高清 1080P 60帧";
-  if (num === 112) return "高清 1080P+ 高码率";
-  if (num === 80) return "高清 1080P";
-  if (num === 74) return "高码率 720P 60帧";
-  if (num === 64) return "高清 720P";
-  if (num === 32) return "清晰 480P";
-  if (num === 16) return "流畅 360P";
-  return `${num}P`;
-}
-
 const BILI_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
-
-export class BilibiliFavoritesTreeManager {
-  private static instance: BilibiliFavoritesTreeManager;
-  private constructor() {}
-
-  public static getInstance(): BilibiliFavoritesTreeManager {
-    if (!BilibiliFavoritesTreeManager.instance) {
-      BilibiliFavoritesTreeManager.instance = new BilibiliFavoritesTreeManager();
-    }
-    return BilibiliFavoritesTreeManager.instance;
-  }
-
-  public async loadTree(): Promise<BiliFavTreeNode> {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      try {
-        const stored = await chrome.storage.local.get("foTree");
-        if (stored?.foTree?.children) return stored.foTree;
-      } catch {}
-    }
-    if (typeof localStorage !== "undefined") {
-      try {
-        const str = localStorage.getItem("foTree");
-        if (str) {
-          const parsed = JSON.parse(str);
-          if (parsed?.children) return parsed;
-        }
-      } catch {}
-    }
-    return { id: "root", type: "folder", children: [] };
-  }
-
-  public async saveTree(tree: BiliFavTreeNode): Promise<void> {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      try {
-        await chrome.storage.local.set({ foTree: tree });
-      } catch {}
-    }
-    if (typeof localStorage !== "undefined") {
-      try {
-        localStorage.setItem("foTree", JSON.stringify(tree));
-      } catch {}
-    }
-  }
-
-  public async loadCollapsedGroups(): Promise<Set<string>> {
-    let list: string[] = [];
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      try {
-        const stored = await chrome.storage.local.get("foCollapsedGroupsV1");
-        if (Array.isArray(stored?.foCollapsedGroupsV1)) list = stored.foCollapsedGroupsV1.map(String);
-      } catch {}
-    }
-    if (!list.length && typeof localStorage !== "undefined") {
-      try {
-        const str = localStorage.getItem("foCollapsedGroupsV1");
-        if (str) {
-          const parsed = JSON.parse(str);
-          if (Array.isArray(parsed)) list = parsed.map(String);
-        }
-      } catch {}
-    }
-    return new Set(list);
-  }
-
-  public async saveCollapsedGroups(groups: Set<string>): Promise<void> {
-    const list = Array.from(groups);
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      try {
-        await chrome.storage.local.set({ foCollapsedGroupsV1: list });
-      } catch {}
-    }
-    if (typeof localStorage !== "undefined") {
-      try {
-        localStorage.setItem("foCollapsedGroupsV1", JSON.stringify(list));
-      } catch {}
-    }
-  }
-
-  public findNode(node: BiliFavTreeNode | null, id: string): BiliFavTreeNode | null {
-    if (!node) return null;
-    if (String(node.id) === String(id)) return node;
-    for (const c of node.children || []) {
-      const r = this.findNode(c, id);
-      if (r) return r;
-    }
-    return null;
-  }
-
-  public findParent(node: BiliFavTreeNode | null, id: string): BiliFavTreeNode | null {
-    if (!node) return null;
-    for (const c of node.children || []) {
-      if (String(c.id) === String(id)) return node;
-      const r = this.findParent(c, id);
-      if (r) return r;
-    }
-    return null;
-  }
-
-  public removeNodeById(node: BiliFavTreeNode, id: string): boolean {
-    if (!node?.children) return false;
-    const i = node.children.findIndex((c) => String(c.id) === String(id));
-    if (i >= 0) {
-      node.children.splice(i, 1);
-      return true;
-    }
-    for (const c of node.children) {
-      if (this.removeNodeById(c, id)) return true;
-    }
-    return false;
-  }
-
-  public isDescendant(node: BiliFavTreeNode | null, ancestorId: string): boolean {
-    if (!node) return false;
-    if (String(node.id) === String(ancestorId)) return true;
-    for (const c of node.children || []) {
-      if (this.isDescendant(c, ancestorId)) return true;
-    }
-    return false;
-  }
-
-  public createGroupNode(name: string): BiliFavTreeNode {
-    return {
-      id: "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      type: "folder",
-      name,
-      children: []
-    };
-  }
-
-  public unwrapGroup(tree: BiliFavTreeNode, id: string): boolean {
-    const parent = this.findParent(tree, id) || tree;
-    const index = (parent.children || []).findIndex((node) => String(node.id) === String(id));
-    if (index < 0) return false;
-    const folder = parent.children![index];
-    parent.children!.splice(index, 1, ...(folder.children || []));
-    return true;
-  }
-
-  public moveNode(
-    tree: BiliFavTreeNode,
-    sourceId: string,
-    targetId: string,
-    mode: "before" | "after" | "into",
-    fallbackFavName?: string
-  ): boolean {
-    let source = this.findNode(tree, sourceId);
-    if (!source) {
-      source = { id: String(sourceId), type: "fav", name: fallbackFavName || "收藏夹", children: [] };
-    }
-    const target = String(targetId) === "root" ? tree : this.findNode(tree, targetId);
-    if (!source || !target || source === target || (source.type === "folder" && this.isDescendant(source, target.id))) {
-      return false;
-    }
-
-    this.removeNodeById(tree, source.id);
-    if (target === tree || (mode === "into" && target.type === "folder")) {
-      if (!Array.isArray(target.children)) target.children = [];
-      target.children.push(source);
-    } else {
-      const parent = this.findParent(tree, target.id) || tree;
-      if (!Array.isArray(parent.children)) parent.children = [];
-      const index = Math.max(0, parent.children.findIndex((node) => String(node.id) === String(target.id)));
-      parent.children.splice(index + (mode === "after" ? 1 : 0), 0, source);
-    }
-    return true;
-  }
-
-  public syncTreeWithFolders(tree: BiliFavTreeNode, createdFolders: any[]): boolean {
-    let changed = false;
-    const remoteIdMap = new Map<string, any>();
-    for (const f of createdFolders) {
-      remoteIdMap.set(String(f.id || f.fid), f);
-    }
-
-    // 1. 递归清理已在远程删除的收藏夹 (保留本地分组)
-    const cleanup = (node: BiliFavTreeNode) => {
-      if (!node.children) return;
-      for (let i = node.children.length - 1; i >= 0; i--) {
-        const child = node.children[i];
-        if (child.type === "fav") {
-          if (!remoteIdMap.has(String(child.id))) {
-            node.children.splice(i, 1);
-            changed = true;
-          } else {
-            const remote = remoteIdMap.get(String(child.id));
-            if (remote?.title && child.name !== remote.title) {
-              child.name = remote.title;
-              changed = true;
-            }
-          }
-        } else {
-          cleanup(child);
-        }
-      }
-    };
-    cleanup(tree);
-
-    // 2. 收集树中现存的收藏夹 ID
-    const treeFavIds = new Set<string>();
-    const collectFavIds = (node: BiliFavTreeNode) => {
-      for (const child of node.children || []) {
-        if (child.type === "fav") treeFavIds.add(String(child.id));
-        else collectFavIds(child);
-      }
-    };
-    collectFavIds(tree);
-
-    // 3. 将未在树中的自建收藏夹追加到根节点
-    if (!tree.children) tree.children = [];
-    for (const f of createdFolders) {
-      const id = String(f.id || f.fid);
-      if (!treeFavIds.has(id)) {
-        tree.children.push({
-          id,
-          type: "fav",
-          name: f.title || "未命名收藏夹",
-          children: []
-        });
-        changed = true;
-      }
-    }
-
-    return changed;
-  }
-
-  public flattenTree(
-    tree: BiliFavTreeNode,
-    allFolders: any[],
-    collapsedGroups: Set<string>,
-    activeFolderId: string
-  ): BiliOrganizerFolderView[] {
-    const foldersById = new Map<string, any>((allFolders || []).map((f) => [String(f.id || f.fid), f]));
-    const flattened: BiliOrganizerFolderView[] = [];
-    const treeFavIds = new Set<string>();
-
-    const countTreeFavorites = (node: BiliFavTreeNode): number =>
-      (node.children || []).reduce(
-        (acc, c) => acc + (c.type === "fav" ? 1 : countTreeFavorites(c)),
-        0
-      );
-
-    const appendTree = (node: BiliFavTreeNode, depth = 0) => {
-      for (const child of node.children || []) {
-        const childId = String(child.id);
-        const folder = foldersById.get(childId);
-        const isGroup = child.type === "folder";
-        if (!isGroup) treeFavIds.add(childId);
-
-        const isCollapsed = isGroup && collapsedGroups.has(childId);
-        const isSelected = !isGroup && childId === String(activeFolderId);
-
-        flattened.push({
-          id: childId,
-          title: String(child.name || folder?.title || "未命名收藏夹"),
-          count: Number(isGroup ? countTreeFavorites(child) : (folder?.media_count || 0)),
-          kind: folder?.isCollected ? "collected" : folder?.isOther ? "other" : "created",
-          depth,
-          group: isGroup,
-          collapsed: isCollapsed,
-          selected: isSelected,
-          writable: !isGroup && !folder?.isCollected && !folder?.isOther
-        });
-
-        if (isGroup && !isCollapsed) {
-          appendTree(child, depth + 1);
-        }
-      }
-    };
-
-    appendTree(tree, 0);
-
-    for (const f of allFolders || []) {
-      const fId = String(f.id || f.fid);
-      if (flattened.some((item) => !item.group && item.id === fId)) continue;
-      if (!f.isCollected && !f.isOther && treeFavIds.has(fId)) continue;
-
-      flattened.push({
-        id: fId,
-        title: f.title || "未命名收藏",
-        count: Number(f.media_count || 0),
-        kind: f.isCollected ? "collected" : f.isOther ? "other" : "created",
-        depth: 0,
-        group: false,
-        collapsed: false,
-        selected: fId === String(activeFolderId),
-        writable: !f.isCollected && !f.isOther
-      });
-    }
-
-    return flattened;
-  }
-}
 
 export class BilibiliService {
   private static instance: BilibiliService;
@@ -1716,63 +1224,7 @@ export class BilibiliService {
     const data = await this.api<any>(
       `https://api.bilibili.com/x/v2/reply?type=1&oid=${aid}&pn=${pn}&ps=${ps}&sort=${sort}`
     );
-    const repliesRaw = data?.replies || [];
-    const topObj = data?.top || data?.upper?.top || null;
-    const pageObj = data?.page || {};
-    const total = Number(pageObj.count || 0);
-
-    const parseComment = (r: any, isTop = false): BiliCommentItem => {
-      const emotes = extractReplyEmotes(r.content);
-      const mentions = extractReplyMentions(r.content);
-      const subReplies = Array.isArray(r.replies)
-        ? r.replies.map((sub: any) => ({
-            rpid: sub.rpid,
-            mid: Number(sub.mid || 0),
-            uname: String(sub.member?.uname || "B站用户"),
-            avatar: String(sub.member?.avatar || "").replace(/^http:/, "https:"),
-            message: String(sub.content?.message || ""),
-            timeText: new Date(Number(sub.ctime || 0) * 1000).toLocaleString(),
-            like: Number(sub.like || 0),
-            pictures: parseBiliCommentPictures(sub.content?.pictures),
-            emotes: extractReplyEmotes(sub.content),
-            mentions: extractReplyMentions(sub.content)
-          }))
-        : [];
-      return {
-        rpid: r.rpid,
-        mid: Number(r.mid || 0),
-        uname: String(r.member?.uname || "匿名用户"),
-        avatar: String(r.member?.avatar || "").replace(/^http:/, "https:"),
-        message: String(r.content?.message || ""),
-        timeText: new Date(Number(r.ctime || 0) * 1000).toLocaleString(),
-        like: Number(r.like || 0),
-        rcount: Number(r.rcount || 0),
-        isTop,
-        pictures: parseBiliCommentPictures(r.content?.pictures),
-        emotes,
-        mentions,
-        replies: subReplies
-      };
-    };
-
-    const comments: BiliCommentItem[] = [];
-
-    // 第一页优先注入官方置顶评论 (B站 top / upper.top)
-    if (pn === 1 && topObj && typeof topObj === "object" && topObj.rpid) {
-      comments.push(parseComment(topObj, true));
-    }
-
-    const topRpid = topObj?.rpid ? String(topObj.rpid) : "";
-    for (const r of repliesRaw) {
-      if (topRpid && String(r.rpid) === topRpid) continue; // 去重防重复
-      comments.push(parseComment(r, false));
-    }
-
-    return {
-      comments,
-      total,
-      hasMore: pn * ps < total
-    };
+    return parseBiliCommentsPayload(data, pn, ps);
   }
 
   /**
@@ -1787,28 +1239,7 @@ export class BilibiliService {
     const data = await this.api<any>(
       `https://api.bilibili.com/x/v2/reply/reply?type=1&oid=${aid}&root=${rootRpid}&pn=${pn}&ps=${ps}`
     );
-    const repliesRaw = data?.replies || [];
-    const pageObj = data?.page || {};
-    const total = Number(pageObj.count || 0);
-
-    const replies: BiliCommentItem[] = repliesRaw.map((r: any) => ({
-      rpid: r.rpid,
-      mid: Number(r.mid || 0),
-      uname: String(r.member?.uname || "B站用户"),
-      avatar: String(r.member?.avatar || "").replace(/^http:/, "https:"),
-      message: String(r.content?.message || ""),
-      timeText: new Date(Number(r.ctime || 0) * 1000).toLocaleString(),
-      like: Number(r.like || 0),
-      pictures: parseBiliCommentPictures(r.content?.pictures),
-      emotes: extractReplyEmotes(r.content),
-      mentions: extractReplyMentions(r.content)
-    }));
-
-    return {
-      replies,
-      total,
-      hasMore: pn * ps < total
-    };
+    return parseBiliSubRepliesPayload(data, pn, ps);
   }
 
   /**
@@ -1834,48 +1265,7 @@ export class BilibiliService {
       }
       if (!xmlText) return [];
 
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(xmlText, "text/xml");
-      const dNodes = doc.querySelectorAll("d");
-      const list: BiliDanmakuItem[] = [];
-
-      dNodes.forEach((node, idx) => {
-        const p = node.getAttribute("p") || "";
-        const parts = p.split(",");
-        const time = parseFloat(parts[0]) || 0;
-        const mode = parseInt(parts[1], 10) || 1;
-        const size = parseInt(parts[2], 10) || 25;
-        const rawColor = parseInt(parts[3], 10) || 16777215;
-        const color = `#${rawColor.toString(16).padStart(6, "0")}`;
-        const timestamp = parseInt(parts[4], 10) || 0;
-        const pool = parseInt(parts[5], 10) || 0;
-        const userHash = parts[6] || "";
-        const id = parts[7] || String(idx);
-        const text = node.textContent?.trim() || "";
-
-        if (text) {
-          const m = Math.floor(time / 60);
-          const s = Math.floor(time % 60);
-          const timeStr = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-
-          list.push({
-            id,
-            time,
-            timeStr,
-            mode,
-            size,
-            color,
-            timestamp,
-            pool,
-            userHash,
-            text
-          });
-        }
-      });
-
-      // 按视频内时间戳升序排序
-      list.sort((a, b) => a.time - b.time);
-      return list;
+      return parseBiliDanmakuXml(xmlText);
     } catch (err) {
       console.warn("[BiliService] 弹幕解析失败:", err);
       return [];

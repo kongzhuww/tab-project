@@ -1,5 +1,6 @@
 import type { DockModuleDefinition } from "../modules/registry";
 import { sirenModuleState, pauseSirenReads } from "./siren-module-state";
+import { ensureMusicWorkspaceStyles } from "./styles";
 
 export const sirenDockModule = {
   schemaVersion: 1,
@@ -10,7 +11,13 @@ export const sirenDockModule = {
   rootId: "vue-siren-workspace-root",
   settingsKeys: [],
   capabilities: ["catalog:read", "playback:shared-home-controls"],
-  loadView: () => import("./RhineMusicDialog.vue").then((module) => module.default),
+  loadView: async () => {
+    const [module] = await Promise.all([
+      import("./RhineMusicDialog.vue"),
+      ensureMusicWorkspaceStyles(),
+    ]);
+    return module.default;
+  },
   lifecycle: {
     isVisible: () => sirenModuleState.visible,
     open: () => {

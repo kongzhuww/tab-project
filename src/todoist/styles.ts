@@ -1,0 +1,18 @@
+import { ensureViewStyles } from "../core/view-styles";
+import { ensureIntegrationPanelsStyles } from "../styles/lazy-loaders";
+
+let stylesPromise: Promise<void> | null = null;
+
+export function ensureTodoistWorkspaceStyles(): Promise<void> {
+  if (!stylesPromise) {
+    stylesPromise = Promise.all([
+      import("../styles/todoist-workspace.css?inline"),
+      import("../styles/newtab-calendar.css?inline"),
+      ensureIntegrationPanelsStyles()
+    ]).then(([workspace, calendar]) => {
+      ensureViewStyles("logicweaver-todoist-styles", workspace.default, "components");
+      ensureViewStyles("logicweaver-todoist-calendar-styles", calendar.default, "components");
+    });
+  }
+  return stylesPromise;
+}

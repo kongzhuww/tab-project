@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { t } from '../i18n';
 import { parseRss, rssUrl, type RssArticle } from './rss';
 import { ensureOriginPermission } from '../core/origin-permissions';
+import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
 
 const props = defineProps<{ active: boolean }>();
 const emit = defineEmits<{ (event: 'custom-selected', selected: boolean): void }>();
@@ -30,6 +31,9 @@ let request: AbortController | null = null;
 function select(url: string) {
   selected.value = url;
   try { localStorage.setItem(SELECTED_KEY, url); } catch { /* selection is still usable for this session */ }
+  if (hasExtensionLocalStorage()) {
+    void writeExtensionStorage({ [SELECTED_KEY]: url }).catch(() => {});
+  }
 }
 async function addChannel() {
   const url = rssUrl(address.value.trim());
@@ -41,6 +45,9 @@ async function addChannel() {
   const next = [...channels.value, channel];
   try { localStorage.setItem(CHANNELS_KEY, JSON.stringify(next)); }
   catch { error.value = t('rss.saveError'); return; }
+  if (hasExtensionLocalStorage()) {
+    void writeExtensionStorage({ [CHANNELS_KEY]: next }).catch(() => {});
+  }
   channels.value = next;
   name.value = ''; address.value = ''; adding.value = false; error.value = '';
   select(url);
@@ -50,6 +57,9 @@ function removeChannel() {
   const next = channels.value.filter(channel => channel.url !== selected.value);
   try { localStorage.setItem(CHANNELS_KEY, JSON.stringify(next)); }
   catch { error.value = t('rss.saveError'); return; }
+  if (hasExtensionLocalStorage()) {
+    void writeExtensionStorage({ [CHANNELS_KEY]: next }).catch(() => {});
+  }
   channels.value = next;
   select('');
 }
@@ -94,7 +104,33 @@ function onSyncRestored(event: Event) {
   const settings = (event as CustomEvent).detail;
   if (settings && (Object.hasOwn(settings, CHANNELS_KEY) || Object.hasOwn(settings, SELECTED_KEY))) refreshSavedChannels();
 }
-onMounted(() => { window.addEventListener('storage', onStorage); window.addEventListener('logicweaver:sync-restored', onSyncRestored); });
+async function hydrateChannelsFromExtensionStorage() {
+  if (!hasExtensionLocalStorage()) return;
+  try {
+    const stored = await readExtensionStorage([CHANNELS_KEY, SELECTED_KEY]);
+    const extChannels = Array.isArray(stored[CHANNELS_KEY])
+      ? (stored[CHANNELS_KEY] as any[]).filter((entry) => typeof entry?.name === 'string' && rssUrl(entry.url) === entry.url)
+      : null;
+    const extSelected = typeof stored[SELECTED_KEY] === 'string' ? stored[SELECTED_KEY] : null;
+    if (extChannels && extChannels.length > 0 && channels.value.length === 0) {
+      channels.value = extChannels;
+      try { localStorage.setItem(CHANNELS_KEY, JSON.stringify(extChannels)); } catch {}
+    } else if (stored[CHANNELS_KEY] === undefined && channels.value.length > 0) {
+      await writeExtensionStorage({ [CHANNELS_KEY]: channels.value });
+    }
+    if (extSelected !== null && !selected.value && channels.value.some((c) => c.url === extSelected)) {
+      selected.value = extSelected;
+      try { localStorage.setItem(SELECTED_KEY, extSelected); } catch {}
+    } else if (stored[SELECTED_KEY] === undefined && selected.value) {
+      await writeExtensionStorage({ [SELECTED_KEY]: selected.value });
+    }
+  } catch {}
+}
+onMounted(() => {
+  window.addEventListener('storage', onStorage);
+  window.addEventListener('logicweaver:sync-restored', onSyncRestored);
+  void hydrateChannelsFromExtensionStorage();
+});
 onBeforeUnmount(() => {
   request?.abort();
   window.removeEventListener('storage', onStorage);

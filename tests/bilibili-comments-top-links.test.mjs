@@ -1,16 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { stripTypeScriptTypes } from 'node:module';
-import vm from 'node:vm';
+import { loadTsModule } from './helpers/load-ts.mjs';
 
-const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
-const code = source => stripTypeScriptTypes(source).replace(/^import\s[\s\S]*?;\s*$/gm, '').replace(/^export /gm, '');
+const { parseBiliRichText } = await loadTsModule('src/bilibili/rich-text.ts');
+const { BilibiliService } = await loadTsModule('src/services/bilibili.service.ts');
 
-test('rich-text parser extracts bare domain links and preserves standard protocols', async () => {
-  const context = vm.createContext({ URL, RegExp });
-  vm.runInContext(code(await read('src/bilibili/rich-text.ts')), context);
-  const parse = context.parseBiliRichText;
+test('rich-text parser extracts bare domain links and preserves standard protocols', () => {
+  const parse = parseBiliRichText;
 
   // 1. 标准带协议链接
   const r1 = parse('欢迎访问 https://github.com/kongzhuww 仓库！');
@@ -55,62 +51,55 @@ test('rich-text parser extracts bare domain links and preserves standard protoco
 });
 
 test('B站评论解析注入置顶评论并排在第一项', async () => {
-  const context = vm.createContext({
-    URL,
-    fetch: async () => ({
-      ok: true,
-      json: async () => ({
-        code: 0,
-        data: {
-          top: {
-            rpid: 9999,
-            mid: 1001,
-            member: { uname: 'UP主置顶人', avatar: 'http://face.png' },
-            content: {
-              message: '这是置顶留言 @晚秋Wan-chiu [Neuro sama动态表情包_比心]',
-              emote: {
-                '[Neuro sama动态表情包_比心]': { url: 'http://i0.hdslb.com/bfs/emote/neuro.png' }
-              },
-              members: [{ mid: 556677, uname: '晚秋Wan-chiu' }]
-            },
-            replies: [
-              {
-                rpid: 8888,
-                mid: 3003,
-                member: { uname: '楼中楼路人', avatar: 'http://face3.png' },
-                content: {
-                  message: '回复 @UP主置顶人 : [doge]',
-                  emote: { '[doge]': { url: 'http://i0.hdslb.com/bfs/emote/doge.png' } },
-                  at_name_to_mid: { 'UP主置顶人': 1001 }
-                },
-                ctime: 1700000005,
-                like: 5
-              }
-            ],
-            ctime: 1700000000,
-            like: 50
+  const payload = {
+    code: 0,
+    data: {
+      top: {
+        rpid: 9999,
+        mid: 1001,
+        member: { uname: 'UP主置顶人', avatar: 'http://face.png' },
+        content: {
+          message: '这是置顶留言 @晚秋Wan-chiu [Neuro sama动态表情包_比心]',
+          emote: {
+            '[Neuro sama动态表情包_比心]': { url: 'http://i0.hdslb.com/bfs/emote/neuro.png' }
           },
-          replies: [
-            {
-              rpid: 1001,
-              mid: 2002,
-              member: { uname: '普通热评人', avatar: 'http://face2.png' },
-              content: { message: '普通留言' },
-              ctime: 1700000010,
-              like: 20
-            }
-          ],
-          page: { count: 2 }
+          members: [{ mid: 556677, uname: '晚秋Wan-chiu' }]
+        },
+        replies: [
+          {
+            rpid: 8888,
+            mid: 3003,
+            member: { uname: '楼中楼路人', avatar: 'http://face3.png' },
+            content: {
+              message: '回复 @UP主置顶人 : [doge]',
+              emote: { '[doge]': { url: 'http://i0.hdslb.com/bfs/emote/doge.png' } },
+              at_name_to_mid: { 'UP主置顶人': 1001 }
+            },
+            ctime: 1700000005,
+            like: 5
+          }
+        ],
+        ctime: 1700000000,
+        like: 50
+      },
+      replies: [
+        {
+          rpid: 1001,
+          mid: 2002,
+          member: { uname: '普通热评人', avatar: 'http://face2.png' },
+          content: { message: '普通留言' },
+          ctime: 1700000010,
+          like: 20
         }
-      })
-    })
-  });
+      ],
+      page: { count: 2 }
+    }
+  };
 
-  const svcCode = code(await read('src/services/bilibili.service.ts')).replace(/^const bilibiliService = BilibiliService.getInstance\(\);\s*$/m, '');
-  vm.runInContext(svcCode + '\nglobalThis.api = Object.create(BilibiliService.prototype);', context);
-  context.api.api = async (url) => (await context.fetch(url)).json().then(r => r.data);
+  const api = Object.create(BilibiliService.prototype);
+  api.api = async () => payload.data;
 
-  const res = await context.api.getVideoComments('123456', 1, 20);
+  const res = await api.getVideoComments('123456', 1, 20);
   assert.equal(res.comments.length, 2);
   assert.equal(res.comments[0].rpid, 9999);
   assert.equal(res.comments[0].isTop, true);

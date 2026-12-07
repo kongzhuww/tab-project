@@ -19,6 +19,8 @@ async function loadDockStore() {
         name: 'stub-vue',
         setup(b) {
           b.onLoad({ filter: /\.vue$/ }, () => ({ contents: 'export default {};', loader: 'js' }));
+          b.onResolve({ filter: /\.css(?:\?.*)?$/ }, (args) => ({ path: args.path, namespace: 'stub-css' }));
+          b.onLoad({ filter: /.*/, namespace: 'stub-css' }, () => ({ contents: 'export default "";', loader: 'js' }));
         }
       }
     ]

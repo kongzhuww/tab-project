@@ -15,6 +15,7 @@ import { fullscreenCardState } from "../core/fullscreen-card-state";
 import { notifications } from "../sdk/notifications";
 import { t, currentLanguage } from "../i18n";
 import RssChannels from "./RssChannels.vue";
+import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, writeExtensionStorage } from "../core/storage-repo";
 
 const state = aihotFeedState;
 
@@ -34,6 +35,21 @@ watch(active, visible => {
       if (category && ["ai-models", "ai-products", "industry", "paper", "tip"].includes(category)) state.feedCategory = category;
       if (localStorage.getItem("lw-aihot-feed-window") === "7d") state.feedWindow = "7d";
     } catch {}
+    if (hasExtensionLocalStorage()) {
+      void readExtensionStorage(["lw-info-feed-view", "lw-aihot-feed-cat", "lw-aihot-feed-window"]).then((stored) => {
+        const backfill: Record<string, unknown> = {};
+        const extView = stored["lw-info-feed-view"];
+        if (extView === "leaderboard" || extView === "feed" || extView === "daily") state.currentView = extView;
+        else backfill["lw-info-feed-view"] = state.currentView;
+        const extCat = stored["lw-aihot-feed-cat"];
+        if (typeof extCat === "string" && ["ai-models", "ai-products", "industry", "paper", "tip"].includes(extCat)) state.feedCategory = extCat;
+        else if (state.feedCategory) backfill["lw-aihot-feed-cat"] = state.feedCategory;
+        const extWin = stored["lw-aihot-feed-window"];
+        if (extWin === "24h" || extWin === "7d") state.feedWindow = extWin;
+        else backfill["lw-aihot-feed-window"] = state.feedWindow;
+        if (Object.keys(backfill).length) void writeExtensionStorage(backfill);
+      }).catch(() => {});
+    }
   }
   if (state.currentView !== 'feed' || !rssActive.value) aiHotService.activate(owner);
 }, { immediate: true, flush: "sync" });
@@ -184,13 +200,13 @@ function handleSelectProvider(provider: string) {
 function handleSelectCategory(cat: string) {
   state.feedCategory = cat;
   aihotFeedController.dispatch("change-category", cat);
-  try { localStorage.setItem("lw-aihot-feed-cat", cat); } catch {}
+  void syncMirroredValue("lw-aihot-feed-cat", cat, { rawString: true });
 }
 
 function handleSelectWindow(win: "24h" | "7d") {
   state.feedWindow = win;
   aihotFeedController.dispatch("change-window", win);
-  try { localStorage.setItem("lw-aihot-feed-window", win); } catch {}
+  void syncMirroredValue("lw-aihot-feed-window", win, { rawString: true });
 }
 
 function handleSelectDailyDate(date: string) {

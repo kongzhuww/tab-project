@@ -1,3 +1,50 @@
+/* 在非全屏卡片模式下返回首页时，隐藏工作区容器并禁用过渡。 */
+body:not(.has-card-fullscreen)[data-page="home"] .wrap,
+body:not(.has-card-fullscreen)[data-page="home"] #daily-section,
+body:not(.has-card-fullscreen):not([data-page="daily"]) #daily-section,
+body:not(.has-card-fullscreen):not([data-page="daily"]) .wrap {
+  display: none !important;
+  transform: translateY(100%) !important;
+  transition: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.card {
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: var(--daily-card-pad-y) var(--daily-card-pad-x);
+}
+.card.wide { grid-column: span 2; }
+
+/* section header with a little gradient bar */
+.card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.card-head h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--heading); }
+.card-head .grow { flex: 1; }
+.bar { width: 4px; height: 18px; border-radius: 999px; flex: none; }
+.bar.sky { background: linear-gradient(180deg, #38bdf8, #6366f1); }
+.bar.pink { background: linear-gradient(180deg, #fb7185, #f472b6); }
+.bar.amber { background: linear-gradient(180deg, #fbbf24, #fb923c); }
+
+.muted { color: var(--muted); }
+.dim { color: var(--dim); }
+.small { font-size: 12px; }
+
+/* buttons */
+.btn, .icon-btn {
+  cursor: pointer; border: 1px solid var(--border); background: var(--surface);
+  color: var(--text); border-radius: 999px; font-size: 12px; text-decoration: none;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.btn { padding: 7px 15px; display: inline-block; }
+.icon-btn { width: 30px; height: 30px; display: grid; place-items: center; font-size: 14px; }
+.btn:hover, .icon-btn:hover { border-color: var(--border-strong); color: var(--heading); }
+
+.truncate { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notice { font-size: 13px; color: var(--muted); line-height: 1.6; }
+.notice a { color: #7dd3fc; }
+
 /* ---------- 全屏沉浸卡片模式 (Alt+E Fullscreen Mode) ---------- */
 body.has-card-fullscreen {
   overflow: hidden !important;

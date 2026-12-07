@@ -1,7 +1,6 @@
 import { introController } from "../intro/controller";
 import { notificationController } from "../notifications/store";
 import { commandPaletteController } from "../commands/command-palette-store";
-import { todoistMainWorkspaceController } from "../todoist/main-workspace-store";
 import type { CommandRegistry } from "./commands";
 
 export function registerUiCommands(commands: CommandRegistry): void {
@@ -87,21 +86,23 @@ export function registerUiCommands(commands: CommandRegistry): void {
   commands.register({
     id: "todoist.open", title: "打开 Todoist", category: "Todoist", keywords: ["任务", "待办", "todo"], concurrency: "drop",
     enabled: () => Boolean(document.getElementById("vue-spa-root")),
-    run: () => todoistMainWorkspaceController.open()
+    run: () => void import("../todoist/main-workspace-store").then(({ todoistMainWorkspaceController }) => todoistMainWorkspaceController.open())
   });
   commands.register({
     id: "todoist.refresh", title: "刷新 Todoist", category: "Todoist", keywords: ["任务", "同步", "待办"], concurrency: "drop",
     enabled: () => Boolean(document.getElementById("vue-spa-root")),
-    run: () => todoistMainWorkspaceController.refresh()
+    run: () => void import("../todoist/main-workspace-store").then(({ todoistMainWorkspaceController }) => todoistMainWorkspaceController.refresh())
   });
   commands.register({
     id: "todoist.quick-add", title: "快速添加 Todoist 任务", category: "Todoist", keywords: ["新建", "任务", "quick add"], concurrency: "drop",
     enabled: () => Boolean(document.getElementById("vue-spa-root")),
     run: () => {
-      todoistMainWorkspaceController.open();
-      window.setTimeout(() => {
-        (document.querySelector(".todoist-column-add") as HTMLElement | null)?.click();
-      }, 80);
+      void import("../todoist/main-workspace-store").then(({ todoistMainWorkspaceController }) => {
+        todoistMainWorkspaceController.open();
+        window.setTimeout(() => {
+          (document.querySelector(".todoist-column-add") as HTMLElement | null)?.click();
+        }, 80);
+      });
     }
   });
   commands.register({

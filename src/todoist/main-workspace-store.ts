@@ -40,3 +40,7 @@ export const todoistMainWorkspaceController = {
     for (const handler of actionHandlers) handler(action, payload);
   }
 };
+
+if (typeof window !== "undefined") {
+  (window as any).LogicWeaverTodoistMainWorkspace = todoistMainWorkspaceController;
+}

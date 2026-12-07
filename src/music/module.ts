@@ -1,12 +1,19 @@
 import type { DockModuleDefinition } from "../modules/registry";
 import { MUSIC_SETTINGS_KEYS } from "./settings-keys";
 import { musicModuleState, pauseMusicReads } from "./module-state";
+import { ensureMusicWorkspaceStyles } from "./styles";
 
 export const musicDockModule = {
   schemaVersion: 1, id: "music", title: "网易云模块", icon: "assets/netease.svg",
   rootId: "vue-music-workspace-root", settingsKeys: MUSIC_SETTINGS_KEYS,
   capabilities: ["catalog:read", "settings:endpoint", "account:explicit-login-logout", "playback:shared-home-controls"],
-  loadView: () => import("./MusicWorkspaceDialog.vue").then(module => module.default),
+  loadView: async () => {
+    const [module] = await Promise.all([
+      import("./MusicWorkspaceDialog.vue"),
+      ensureMusicWorkspaceStyles(),
+    ]);
+    return module.default;
+  },
   lifecycle: {
     isVisible: () => musicModuleState.visible,
     open: () => { musicModuleState.visible = true; },

@@ -10,30 +10,27 @@ import { homeMusicController } from "../music/store";
 import { profileMenuController } from "../profile/store";
 import { workspaceLaunchersController } from "../workspaces/store";
 import { macDockController } from "../dock/store";
-import { todoistTaskListController } from "../todoist/task-list-store";
-import { wallpaperLibraryController } from "../wallpaper/store";
 import { notificationHistoryController } from "../notifications/history-store";
 import { bookmarkMenuController } from "../bookmarks/menu-store";
 import { settingsController } from "../settings/store";
 import { clockSettingsController } from "../clock/settings-store";
-import { biliTheaterController } from "../bilibili/theater-store";
-import { bilibiliService } from "../services/bilibili.service";
 import { biliMiniPlayerController } from "../bilibili/mini-player-store";
 import { radioTapeController } from "../bilibili/radio-tape-store";
-import { todoistMainWorkspaceController } from "../todoist/main-workspace-store";
-import { profileService } from "../services/profile.service";
-import { bookmarksService, BookmarksService } from "../services/bookmarks.service";
-import { biliFavoritesController } from "../bilibili/bili-favorites-store";
-import { biliOrganizerDialogController } from "../bilibili/organizer-dialog-store";
-import { biliUpGroupManagerController } from "../bilibili/up-group-manager-store";
-import { biliUpPreviewController } from "../bilibili/up-preview-store";
 import { getDiagnosticsMachines, registerMachineForDiagnostics } from "./state-machine";
-import { aihotFeedController } from "../aihot/aihot-feed-store";
 import { shortcutService } from "../services/shortcut.service";
 import { kineticDragEngine } from "../utils/kinetic-drag";
 import { windowManagerController, LogicWeaverDomFreezer } from "./window-manager.store";
 import { fullscreenCardsController } from "./fullscreen-cards.store";
-import { WallpaperService, backgroundDbClear } from "../services/wallpaper.service";
+import type { todoistTaskListController } from "../todoist/task-list-store";
+import type { wallpaperLibraryController } from "../wallpaper/store";
+import type { biliTheaterController } from "../bilibili/theater-store";
+import type { todoistMainWorkspaceController } from "../todoist/main-workspace-store";
+import type { BookmarksService } from "../services/bookmarks.service";
+import type { biliFavoritesController } from "../bilibili/bili-favorites-store";
+import type { biliOrganizerDialogController } from "../bilibili/organizer-dialog-store";
+import type { biliUpGroupManagerController } from "../bilibili/up-group-manager-store";
+import type { biliUpPreviewController } from "../bilibili/up-preview-store";
+import type { aihotFeedController } from "../aihot/aihot-feed-store";
 import type { CommandRegistry } from "./commands";
 import type { FeatureRegistry } from "./features";
 
@@ -76,8 +73,24 @@ export function installGlobalControllers(_commands: CommandRegistry, _features: 
   window.LogicWeaverWindowManager = windowManagerController;
   window.LogicWeaverWindowTabs = windowManagerController as unknown as typeof window.LogicWeaverWindowTabs;
   window.LogicWeaverDomFreezer = LogicWeaverDomFreezer as unknown as typeof window.LogicWeaverDomFreezer;
-  try { profileService.init(); } catch (err) { console.error("[ProfileService] init failed:", err); }
-  window.LogicWeaverBookmarksService = bookmarksService;
+  setTimeout(() => {
+    void import("../services/profile.service")
+      .then(({ profileService }) => { profileService.init(); })
+      .catch((err) => console.error("[ProfileService] init failed:", err));
+  }, 0);
+  Object.defineProperty(window, "LogicWeaverBookmarksService", {
+    configurable: true,
+    get: () => {
+      void import("../services/bookmarks.service").then(({ bookmarksService }) => {
+        Object.defineProperty(window, "LogicWeaverBookmarksService", {
+          value: bookmarksService,
+          writable: true,
+          configurable: true,
+        });
+      });
+      return undefined;
+    }
+  });
   window.LogicWeaverWeather = weatherController;
   window.LogicWeaverClock = clockController;
   window.LogicWeaverSearch = searchController;
@@ -100,22 +113,32 @@ export function installGlobalControllers(_commands: CommandRegistry, _features: 
   window.LogicWeaverMacDock = macDockController;
   (window as any).enterFullscreenCard = (id: string) => fullscreenCardsController.enter(id);
   (window as any).exitFullscreenCard = () => fullscreenCardsController.exit();
-  window.LogicWeaverBackgroundLibrary = wallpaperLibraryController;
+  window.LogicWeaverBackgroundLibrary ??= {
+    openDialog: () => { void import("../wallpaper/store").then((m) => m.wallpaperLibraryController.openDialog()); },
+    closeDialog: () => { void import("../wallpaper/store").then((m) => m.wallpaperLibraryController.closeDialog()); },
+    resetDefault: () => import("../wallpaper/store").then((m) => m.wallpaperLibraryController.resetDefault()),
+  } as typeof wallpaperLibraryController;
   window.LogicWeaverNotificationCenter = notificationHistoryController;
   window.LogicWeaverBookmarkMenu = bookmarkMenuController;
   window.LogicWeaverSettings = settingsController;
   window.LogicWeaverClockSettings = clockSettingsController;
-  window.LogicWeaverBiliTheater = biliTheaterController;
-  (window as any).getBiliJct = () => bilibiliService.getBiliJct();
+  window.LogicWeaverBiliTheater ??= {
+    open: (...args: any[]) => import("../bilibili/theater-store").then((m) => (m.biliTheaterController.open as any)(...args)),
+    close: () => { void import("../bilibili/theater-store").then((m) => m.biliTheaterController.close()); },
+  } as unknown as typeof biliTheaterController;
+  (window as any).getBiliJct = () => import("../services/bilibili.service").then(({ bilibiliService }) => bilibiliService.getBiliJct());
   (window as any).triggerToolShortcut = (id: string) => shortcutService.triggerToolShortcut(id);
-  window.LogicWeaverTodoistTaskList = todoistTaskListController;
-  window.LogicWeaverBiliFavorites = biliFavoritesController;
+  window.LogicWeaverBiliFavorites ??= {
+    loadOrganizer: (...args: any[]) => import("../bilibili/bili-favorites-store").then((m) => (m.biliFavoritesController.loadOrganizer as any)(...args)),
+  } as unknown as typeof biliFavoritesController;
   window.LogicWeaverBiliRadioTape = radioTapeController;
-  window.LogicWeaverBiliOrganizerDialogs = biliOrganizerDialogController;
-  window.LogicWeaverBiliUpGroupManager = biliUpGroupManagerController;
-  window.LogicWeaverBiliUpPreview = biliUpPreviewController;
-  window.LogicWeaverAihotFeed = aihotFeedController;
-  window.LogicWeaverTodoistMainWorkspace = todoistMainWorkspaceController;
+  window.LogicWeaverTodoistMainWorkspace ??= {
+    open: () => { void import("../todoist/main-workspace-store").then((m) => m.todoistMainWorkspaceController.open()); },
+    close: () => import("../todoist/main-workspace-store").then((m) => m.todoistMainWorkspaceController.close()),
+    minimize: () => { void import("../todoist/main-workspace-store").then((m) => m.todoistMainWorkspaceController.minimize()); },
+    refresh: () => { void import("../todoist/main-workspace-store").then((m) => m.todoistMainWorkspaceController.refresh()); },
+    updateState: (partial: any) => { void import("../todoist/main-workspace-store").then((m) => m.todoistMainWorkspaceController.updateState(partial)); },
+  } as unknown as typeof todoistMainWorkspaceController;
 
   // 1. 全局 Windows 10/11 亚克力浮窗通知门面
   (window as any).showWindowsToast = (opts: any) => {
@@ -187,9 +210,9 @@ export function installGlobalControllers(_commands: CommandRegistry, _features: 
     });
   };
   (window as any).LogicWeaverKineticDrag = kineticDragEngine;
-  (window as any).setLauncherBackground = (val: any) => WallpaperService.setWallpaper(val);
-  (window as any).backgroundDbClear = (key?: string) => backgroundDbClear(key);
-  (window as any).openBackgroundHistory = () => wallpaperLibraryController.openDialog();
+  (window as any).setLauncherBackground = (val: any) => import("../services/wallpaper.service").then(({ WallpaperService }) => WallpaperService.setWallpaper(val));
+  (window as any).backgroundDbClear = (key?: string) => import("../services/wallpaper.service").then(({ backgroundDbClear }) => backgroundDbClear(key));
+  (window as any).openBackgroundHistory = () => window.LogicWeaverBackgroundLibrary?.openDialog();
 
   // 5. 显式状态机运行时诊断注册桥 (AX / DevTools)
   registerMachineForDiagnostics("biliMiniPlayer", biliMiniPlayerController.machine);

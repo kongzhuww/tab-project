@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -14,17 +14,6 @@ test('legal documents and local viewer are included in release inputs', async ()
   assert.match(html, /legal\.js/);
   const settings = await read('src/settings/SettingsAboutSection.vue');
   for (const key of ['licenses', 'services', 'privacy']) assert.ok(settings.includes(`legal.html?doc=${key}`));
-});
-
-test('locked Rust dependencies have preserved upstream license files', async () => {
-  const lock = await read('crates/fast-search/Cargo.lock');
-  for (const block of lock.split('[[package]]').slice(1)) {
-    const name = block.match(/^name = "([^"]+)"/m)?.[1];
-    const version = block.match(/^version = "([^"]+)"/m)?.[1];
-    if (!name || name === 'fast-search') continue;
-    const files = await readdir(new URL(`../third_party/rust/${name}-${version}/`, import.meta.url));
-    assert.ok(files.some(file => /^license/i.test(file)), `Missing license for ${name} ${version}`);
-  }
 });
 
 test('viewer loads local notices and turns license references into links', async () => {

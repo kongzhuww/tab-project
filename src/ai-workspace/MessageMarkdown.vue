@@ -2,6 +2,7 @@
 import { onMounted, ref, watch } from 'vue';
 import { renderMessageMarkdown, safeMarkdownFragment } from './message-markdown';
 import { imageViewerController } from '../viewers/image-viewer-store';
+import { ensureMarkdownContentStyles } from '../styles/lazy-loaders';
 const props = defineProps<{ content: string }>();
 const container = ref<HTMLElement | null>(null);
 function render() {
@@ -19,7 +20,10 @@ function onMarkdownClick(e: MouseEvent) {
   e.stopPropagation();
   imageViewerController.open(src, target.alt || '图片预览');
 }
-onMounted(render);
+onMounted(() => {
+  void ensureMarkdownContentStyles();
+  render();
+});
 watch(() => props.content, render, { flush: 'post' });
 </script>
 <template><div ref="container" class="message-markdown" @click="onMarkdownClick" /></template>

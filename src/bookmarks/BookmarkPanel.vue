@@ -148,6 +148,7 @@
 import { computed, ref } from "vue";
 import { bookmarkPanelState, bookmarkPanelController, type BookmarkItem } from "./panel-store";
 import { bookmarkMenuController } from "./menu-store";
+import { bookmarksService } from "../services/bookmarks.service";
 
 const state = bookmarkPanelState;
 
@@ -165,9 +166,7 @@ let flyoutTimer: ReturnType<typeof setTimeout> | undefined;
 
 function showFlyoutAtLevel(targetLevel: number, item: BookmarkItem, event: MouseEvent) {
   if (flyoutTimer) clearTimeout(flyoutTimer);
-  const win = typeof window !== "undefined" ? (window as any) : null;
-  const svc = win?.LogicWeaverBookmarksService;
-  const children = svc?.getChildrenOfFolder ? svc.getChildrenOfFolder(item.id) : [];
+  const children = bookmarksService.getChildrenOfFolder ? bookmarksService.getChildrenOfFolder(item.id) : [];
   const target = event.currentTarget as HTMLElement | null;
   const panelEl = document.getElementById("bookmark-panel");
   const panelRect = panelEl?.getBoundingClientRect();

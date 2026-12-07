@@ -7,7 +7,14 @@ export const aihotDockModule = {
   // Existing localStorage preferences; registration neither reads nor migrates them.
   settingsKeys: ["lw-info-feed-view", "lw-aihot-feed-cat", "lw-aihot-feed-window"],
   capabilities: ["workspace:fullscreen", "view:retained", "aihot:aggregate"],
-  loadView: () => import("./AihotFeed.vue").then(module => module.default),
+  loadView: async () => {
+    const [{ ensureAihotFeedStyles }, module] = await Promise.all([
+      import("../styles/lazy-loaders"),
+      import("./AihotFeed.vue")
+    ]);
+    await ensureAihotFeedStyles();
+    return module.default;
+  },
   lifecycle: {
     isVisible: () => fullscreenCardState.activeId === "daily-aihot",
     open: () => openRegisteredCard("daily-aihot"),

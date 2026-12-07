@@ -3,12 +3,14 @@ import { ensureImeDocumentTracker } from "../core/ime-keyboard";
 ensureImeDocumentTracker();
 import SidePanelApp from "./SidePanelApp.vue";
 import "../assets/styles.css";
+import { ensureMarkdownContentStyles } from "../styles/lazy-loaders";
 
 declare const chrome: any;
 
 async function mountSidePanel(): Promise<void> {
   const root = document.getElementById("vue-sidepanel-root");
   if (!root) return;
+  void ensureMarkdownContentStyles();
   if (window.parent === window) {
     createApp(SidePanelApp).mount(root);
     return;

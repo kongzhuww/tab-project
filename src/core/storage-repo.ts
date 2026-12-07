@@ -93,3 +93,41 @@ export function writeLocalMirrorJson(key: string, value: unknown): void {
     /* Quota errors on secondary mirrors must not fail authoritative writes. */
   }
 }
+
+export async function syncMirroredValue(
+  key: string,
+  value: unknown,
+  options: { rawString?: boolean } = {}
+): Promise<void> {
+  if (typeof localStorage !== "undefined") {
+    try {
+      const serialized = options.rawString && typeof value === "string" ? value : JSON.stringify(value);
+      localStorage.setItem(key, serialized);
+    } catch {
+      /* Mirror write failure must not block authoritative extension storage. */
+    }
+  }
+  if (hasExtensionLocalStorage()) {
+    await writeExtensionStorage({ [key]: value });
+  }
+}
+
+export function collectLegacyLocalValues(
+  keys: readonly string[],
+  existing: Record<string, unknown>
+): Record<string, unknown> {
+  if (typeof localStorage === "undefined") return {};
+  const migrated: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (existing[key] !== undefined) continue;
+    const raw = localStorage.getItem(key) ??
+      (key === "biliRadioSeriesV1" ? localStorage.getItem("lw_backup_bili_radio_series") : null);
+    if (raw === null) continue;
+    try {
+      migrated[key] = JSON.parse(raw);
+    } catch {
+      migrated[key] = raw;
+    }
+  }
+  return migrated;
+}

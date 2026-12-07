@@ -27,71 +27,40 @@ import { patchRemark, readRemarks, isRemarkStorageBusy, GH_REMARKS_KEY } from ".
 import {
   getGitHubSearchRule,
   onGitHubSearchRuleChange,
-  setGitHubSearchRule as setSharedSearchRule,
-  type GitHubSearchRule
+  setGitHubSearchRule as setSharedSearchRule
 } from "../github/search-rule";
+import {
+  GH_USED_CATEGORY,
+  GH_REPO_REMARKS_KEY,
+  GH_SEARCH_SYNONYMS,
+  GH_AI_CONFIG_KEY,
+  USER_GEMINI_MODEL,
+  DEFAULT_GH_AI_CONFIG,
+  type GitHubSearchRule,
+  type GitHubAiConfig,
+  type GitHubRawRepo
+} from "../github/constants";
+import {
+  parseStarTotalFromLink,
+  compactRepoForCache,
+  filterStarredRepos,
+  formatStarCount,
+  formatRepoUpdatedDate
+} from "../github/star-repo-filters";
 type StarWriteOutcome = "saved" | "local-failed" | "rejected" | "unknown";
 type GitHubReadSession = { signal: AbortSignal; controller: AbortController; detach: () => void };
 
 declare const chrome: any;
 
-export const GH_USED_CATEGORY = "正在使用";
-export const GH_REPO_REMARKS_KEY = GH_REMARKS_KEY;
-export type { GitHubSearchRule };
-
-export const GH_SEARCH_SYNONYMS: Record<string, string[]> = {
-  ai: ["llm", "gpt", "agent", "model", "intelligence", "artificial", "大模型", "智能"],
-  大模型: ["llm", "ai", "gpt", "model", "agent"],
-  前端: ["frontend", "web", "vue", "react", "html", "css", "ui"],
-  web: ["frontend", "vue", "react", "html", "css", "网页"],
-  后端: ["backend", "server", "api", "node", "go", "python", "java"],
-  cli: ["command", "terminal", "tool", "命令行"],
-  工具: ["tool", "utility", "cli", "helper", "toolkit"],
-  视频: ["video", "bilibili", "bili", "youtube", "media", "player"],
-  音乐: ["music", "audio", "player", "sound", "song"],
-  知识库: ["obsidian", "note", "wiki", "knowledge", "markdown", "笔记"],
-  笔记: ["note", "obsidian", "memo", "wiki", "markdown"],
-  数据库: ["db", "database", "sql", "sqlite", "mysql", "redis", "postgres"],
-  爬虫: ["scraper", "crawler", "spider", "scrape"]
+export {
+  GH_USED_CATEGORY,
+  GH_REPO_REMARKS_KEY,
+  GH_SEARCH_SYNONYMS,
+  GH_AI_CONFIG_KEY,
+  USER_GEMINI_MODEL,
+  DEFAULT_GH_AI_CONFIG
 };
-export const GH_AI_CONFIG_KEY = "ghAiServiceConfigV1";
-export const USER_GEMINI_MODEL = "gemini-3.6-flash";
-
-export interface GitHubAiConfig {
-  provider: string;
-  apiKey: string;
-  baseUrl: string;
-  model: string;
-  customPrompt: string;
-  useCustomPrompt: boolean;
-}
-
-export const DEFAULT_GH_AI_CONFIG: GitHubAiConfig = {
-  provider: "gemini",
-  apiKey: "",
-  baseUrl: "https://generativelanguage.googleapis.com/v1beta",
-  model: USER_GEMINI_MODEL,
-  customPrompt: "",
-  useCustomPrompt: false
-};
-
-export interface GitHubRawRepo {
-  id: number | string;
-  node_id?: string;
-  name: string;
-  full_name: string;
-  html_url: string;
-  description: string | null;
-  language: string | null;
-  stargazers_count: number;
-  forks_count: number;
-  updated_at: string;
-  topics?: string[];
-  owner?: {
-    login: string;
-    avatar_url: string;
-  };
-}
+export type { GitHubSearchRule, GitHubAiConfig, GitHubRawRepo };
 
 export class GitHubService {
   private static instance: GitHubService;
@@ -652,35 +621,7 @@ export class GitHubService {
   }
 
   private parseStarTotal(linkHeader: string, firstPageCount: number): number {
-    const last = String(linkHeader || "").split(",").find((part) => /rel="last"/.test(part));
-    const p = last?.match(/[?&]page=(\d+)/)?.[1];
-    if (p) {
-      // 提取 per_page
-      const perPageMatch = last?.match(/[?&]per_page=(\d+)/)?.[1];
-      const perPage = perPageMatch ? Number(perPageMatch) : 20;
-      return Number(p) * perPage;
-    }
-    return Number(firstPageCount || 0);
-  }
-
-  private compactRepoForCache(repo: GitHubRawRepo) {
-    return {
-      id: repo.id,
-      node_id: repo.node_id,
-      name: repo.name,
-      full_name: repo.full_name,
-      html_url: repo.html_url,
-      description: repo.description,
-      language: repo.language,
-      stargazers_count: repo.stargazers_count,
-      forks_count: repo.forks_count,
-      updated_at: repo.updated_at,
-      topics: Array.isArray(repo.topics) ? repo.topics.slice(0, 10) : [],
-      owner: {
-        login: repo.owner?.login || "",
-        avatar_url: repo.owner?.avatar_url || ""
-      }
-    };
+    return parseStarTotalFromLink(linkHeader, firstPageCount);
   }
 
   private rebuildLoadedRepos(): void {
@@ -704,7 +645,7 @@ export class GitHubService {
     const recent = entries.slice(0, 100);
     const pages = Object.fromEntries(recent.map(([p, items]) => [
       String(p),
-      (items || []).map((repo) => this.compactRepoForCache(repo))
+      (items || []).map((repo) => compactRepoForCache(repo))
     ]));
 
     if (typeof chrome !== "undefined" && chrome.storage?.local) {
@@ -822,7 +763,7 @@ export class GitHubService {
       await chrome.storage.local.set({
         [`ghStarRepoPoolV1:${this.cacheKey}`]: {
           owner: this.cacheKey,
-          repos: this.repos.map((repo) => this.compactRepoForCache(repo))
+          repos: this.repos.map((repo) => compactRepoForCache(repo))
         }
       });
     }
@@ -1528,89 +1469,23 @@ ${repoInfo}`;
   }
 
   private getFilteredRepositories(): GitHubRawRepo[] {
-    let list: GitHubRawRepo[] = [];
-    if (this.active === "全部") {
-      list = this.repos;
-    } else if (this.active === this.UNCAT) {
-      list = this.repos.filter((r) => this.getRepoFolders(r.full_name).length === 0);
-    } else {
-      list = this.repos.filter((r) => this.getRepoFolders(r.full_name).includes(this.active));
-    }
-
-    if (this.searchQuery.trim()) {
-      const q = this.searchQuery.trim().toLowerCase();
-      const rule = this.searchRule || "exact";
-      const tokens = rule === "fuzzy" ? q.split(/\s+/).filter(Boolean) : [];
-
-      list = list.filter((r) => {
-        const fn = r.full_name.toLowerCase();
-        const desc = (r.description || "").toLowerCase();
-        const remark = this.remarks[r.full_name];
-        const summary = (remark?.summary || "").toLowerCase();
-        const lang = (r.language || "").toLowerCase();
-        const topics = Array.isArray(r.topics) ? r.topics.map((t: string) => t.toLowerCase()) : [];
-        const folders = this.getRepoFolders(r.full_name).map(f => f.toLowerCase());
-
-        if (rule === "exact") {
-          return fn.includes(q) || desc.includes(q) || summary.includes(q);
-        }
-
-        if (rule === "fuzzy") {
-          if (!tokens.length) return true;
-          return tokens.every((token) =>
-            fn.includes(token) ||
-            desc.includes(token) ||
-            summary.includes(token) ||
-            lang.includes(token) ||
-            folders.some(f => f.includes(token)) ||
-            topics.some((t) => t.includes(token))
-          );
-        }
-
-        if (rule === "topic") {
-          return (
-            topics.some((t) => t.includes(q)) ||
-            folders.some(f => f.includes(q)) ||
-            lang.includes(q) ||
-            fn.includes(q)
-          );
-        }
-
-        if (rule === "smart") {
-          if (fn.includes(q) || desc.includes(q) || summary.includes(q) || lang.includes(q) || folders.some(f => f.includes(q))) {
-            return true;
-          }
-          const synonyms = GH_SEARCH_SYNONYMS[q] || [];
-          return synonyms.some((syn) =>
-            fn.includes(syn) ||
-            desc.includes(syn) ||
-            summary.includes(syn) ||
-            lang.includes(syn) ||
-            topics.some((t) => t.includes(syn))
-          );
-        }
-
-        return fn.includes(q) || desc.includes(q) || summary.includes(q);
-      });
-    }
-
-    return list;
+    return filterStarredRepos({
+      repos: this.repos,
+      active: this.active,
+      uncatLabel: this.UNCAT,
+      searchQuery: this.searchQuery,
+      searchRule: this.searchRule,
+      remarks: this.remarks,
+      getRepoFolders: (fullName) => this.getRepoFolders(fullName)
+    });
   }
 
   private formatStars(count: number): string {
-    if (!count) return "0";
-    if (count >= 1000) return `${(count / 1000).toFixed(1)}k`;
-    return String(count);
+    return formatStarCount(count);
   }
 
   private formatUpdated(iso: string): string {
-    if (!iso) return "";
-    try {
-      const d = new Date(iso);
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    } catch {
-      return "";
-    }
+    return formatRepoUpdatedDate(iso);
   }
 
 }

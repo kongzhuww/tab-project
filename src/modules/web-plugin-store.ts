@@ -1,5 +1,5 @@
 import { reactive, readonly } from "vue";
-import { hasExtensionLocalStorage, removeExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
+import { hasExtensionLocalStorage, readExtensionStorage, removeExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 import { registerWindowActions, windowManagerController } from "../core/window-manager.store";
 import { getWebPluginStorageKey, parseWebPluginManifest, type WebPluginManifest } from "./web-plugin-bridge";
 import { resolveWebPluginFromInput } from "./web-plugin-resolver";
@@ -14,31 +14,34 @@ export interface InstalledWebPlugin {
 
 const WEB_PLUGINS_STORAGE_KEY = "tab_project_installed_web_plugins_v1";
 
+function parseStoredWebPlugins(rawList: unknown): InstalledWebPlugin[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: InstalledWebPlugin[] = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    try {
+      const manifest = parseWebPluginManifest(rec.manifest, { allowLocalhost: true });
+      out.push({
+        manifest,
+        sourceInput: typeof rec.sourceInput === "string" ? rec.sourceInput : manifest.entry,
+        repoSlug: typeof rec.repoSlug === "string" ? rec.repoSlug : undefined,
+        enabled: rec.enabled !== false,
+        addedAt: Number(rec.addedAt) || Date.now(),
+      });
+    } catch {
+      // Ignore corrupted entries individually
+    }
+  }
+  return out;
+}
+
 function loadStoredWebPlugins(): InstalledWebPlugin[] {
   try {
     if (typeof localStorage === "undefined") return [];
     const raw = localStorage.getItem(WEB_PLUGINS_STORAGE_KEY);
     if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const out: InstalledWebPlugin[] = [];
-    for (const item of parsed) {
-      if (!item || typeof item !== "object") continue;
-      const rec = item as Record<string, unknown>;
-      try {
-        const manifest = parseWebPluginManifest(rec.manifest, { allowLocalhost: true });
-        out.push({
-          manifest,
-          sourceInput: typeof rec.sourceInput === "string" ? rec.sourceInput : manifest.entry,
-          repoSlug: typeof rec.repoSlug === "string" ? rec.repoSlug : undefined,
-          enabled: rec.enabled !== false,
-          addedAt: Number(rec.addedAt) || Date.now(),
-        });
-      } catch {
-        // Ignore corrupted entries individually
-      }
-    }
-    return out;
+    return parseStoredWebPlugins(JSON.parse(raw));
   } catch {
     return [];
   }
@@ -105,6 +108,31 @@ function notifyDockUpdated(): void {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("logicweaver:dock-modules-changed"));
   }
+}
+
+async function hydrateWebPluginsFromExtensionStorage(): Promise<void> {
+  if (!hasExtensionLocalStorage()) return;
+  try {
+    const stored = await readExtensionStorage(WEB_PLUGINS_STORAGE_KEY);
+    const raw = stored[WEB_PLUGINS_STORAGE_KEY];
+    if (Array.isArray(raw)) {
+      const parsed = parseStoredWebPlugins(raw);
+      if (JSON.stringify(parsed) !== JSON.stringify(webPluginState.plugins)) {
+        webPluginState.plugins = parsed;
+        if (typeof localStorage !== "undefined") {
+          try { localStorage.setItem(WEB_PLUGINS_STORAGE_KEY, JSON.stringify(parsed)); } catch {}
+        }
+        syncWindowRegistrations();
+        notifyDockUpdated();
+      }
+    } else if (raw === undefined && webPluginState.plugins.length > 0) {
+      await writeExtensionStorage({ [WEB_PLUGINS_STORAGE_KEY]: webPluginState.plugins });
+    }
+  } catch {}
+}
+
+if (hasExtensionLocalStorage()) {
+  void hydrateWebPluginsFromExtensionStorage();
 }
 
 if (typeof window !== "undefined") {

@@ -682,3 +682,7 @@ export const todoistTaskListController = {
     }
   }
 };
+
+if (typeof window !== "undefined") {
+  (window as any).LogicWeaverTodoistTaskList = todoistTaskListController;
+}

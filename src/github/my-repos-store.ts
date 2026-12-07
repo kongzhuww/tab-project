@@ -13,6 +13,13 @@ import { inferGroupsForRepo } from "./repo-group-inference";
 import { loadGitHubAccountSettings } from "./account-settings";
 import { createGitHubReadHeaders } from "./api-client";
 import { storageCache } from "../services/storage-cache.service";
+import {
+  hasExtensionLocalStorage,
+  readExtensionStorage,
+  readLocalMirrorJson,
+  syncMirroredValue,
+  writeExtensionStorage
+} from "../core/storage-repo";
 
 declare const chrome: any;
 
@@ -389,21 +396,28 @@ export class MyReposController {
     try {
       let groups: any = null;
       let mapping: any = null;
+      let needsBackfill = false;
 
-      if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        const stored = await chrome.storage.local.get([GROUPS_KEY, REPO_GROUPS_MAPPING_KEY]);
+      if (hasExtensionLocalStorage()) {
+        const stored = await readExtensionStorage([GROUPS_KEY, REPO_GROUPS_MAPPING_KEY]);
         groups = stored?.[GROUPS_KEY];
         mapping = stored?.[REPO_GROUPS_MAPPING_KEY];
       }
 
       if (!groups || !Array.isArray(groups)) {
-        const rawGroups = localStorage.getItem(GROUPS_KEY);
-        if (rawGroups) groups = JSON.parse(rawGroups);
+        const localGroups = readLocalMirrorJson(GROUPS_KEY);
+        if (Array.isArray(localGroups)) {
+          groups = localGroups;
+          needsBackfill = true;
+        }
       }
 
       if (!mapping || typeof mapping !== "object") {
-        const rawMap = localStorage.getItem(REPO_GROUPS_MAPPING_KEY);
-        if (rawMap) mapping = JSON.parse(rawMap);
+        const localMap = readLocalMirrorJson(REPO_GROUPS_MAPPING_KEY);
+        if (localMap && typeof localMap === "object" && !Array.isArray(localMap)) {
+          mapping = localMap;
+          needsBackfill = true;
+        }
       }
 
       if (Array.isArray(groups)) {
@@ -412,26 +426,25 @@ export class MyReposController {
       if (mapping && typeof mapping === "object") {
         myReposState.repoGroupsMap = mapping;
       }
+      if (needsBackfill && hasExtensionLocalStorage()) {
+        const patch: Record<string, unknown> = {};
+        if (Array.isArray(groups)) patch[GROUPS_KEY] = myReposState.customGroups;
+        if (mapping && typeof mapping === "object") patch[REPO_GROUPS_MAPPING_KEY] = mapping;
+        if (Object.keys(patch).length) void writeExtensionStorage(patch);
+      }
     } catch {}
   }
 
   private async persistGroupsMap(): Promise<void> {
     try {
-      const data = { ...myReposState.repoGroupsMap };
-      if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        await chrome.storage.local.set({ [REPO_GROUPS_MAPPING_KEY]: data });
-      }
-      localStorage.setItem(REPO_GROUPS_MAPPING_KEY, JSON.stringify(data));
+      await syncMirroredValue(REPO_GROUPS_MAPPING_KEY, { ...myReposState.repoGroupsMap });
     } catch {}
   }
 
   private async persistGroups(): Promise<void> {
     const list = Array.from(new Set(myReposState.customGroups.map(sanitizeGroupName).filter(Boolean)));
     try {
-      if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        await chrome.storage.local.set({ [GROUPS_KEY]: list });
-      }
-      localStorage.setItem(GROUPS_KEY, JSON.stringify(list));
+      await syncMirroredValue(GROUPS_KEY, list);
     } catch {}
   }
 }

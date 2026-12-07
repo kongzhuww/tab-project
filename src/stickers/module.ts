@@ -1,4 +1,5 @@
 import type { DockModuleDefinition } from "../modules/registry";
+import { ensureViewStyles } from "../core/view-styles";
 import { STICKER_SETTINGS_KEYS } from "./settings-keys";
 import { stickersModuleState, pauseStickersReads } from "./module-state";
 export const stickersDockModule = {
@@ -9,7 +10,14 @@ export const stickersDockModule = {
   rootId: "vue-stickers-dialog-root",
   settingsKeys: STICKER_SETTINGS_KEYS,
   capabilities: ["folder:explicit-permission", "image:explicit-save-delete", "image:local-preview", "image:clipboard"],
-  loadView: () => import("./StickersDialog.vue").then(module => module.default),
+  loadView: async () => {
+    const [view, styles] = await Promise.all([
+      import("./StickersDialog.vue"),
+      import("../styles/stickers-workspace.css?inline"),
+    ]);
+    ensureViewStyles("logicweaver-stickers-styles", styles.default, "components");
+    return view.default;
+  },
   lifecycle: {
     isVisible: () => stickersModuleState.visible,
     open: () => { stickersModuleState.visible = true; },

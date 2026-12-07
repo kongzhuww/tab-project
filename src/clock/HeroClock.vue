@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from "vue";
 import { clockState, clockController } from "./store";
 import { clockSettingsController } from "./settings-store";
-import ClockSettingsMenu from "./ClockSettingsMenu.vue";
+const ClockSettingsMenu = defineAsyncComponent(() => import("./ClockSettingsMenu.vue"));
 import { fullscreenCardState } from "../core/fullscreen-cards.store";
 import { t, currentLanguage } from "../i18n";
 import { getGlassSurfaceProps } from "../toolkit";
@@ -208,7 +208,7 @@ onUnmounted(() => {
           {{ clockState.dateText }}
         </p>
       </div>
-      <ClockSettingsMenu />
+      <ClockSettingsMenu v-if="isSettingsOpen" />
     </div>
   </div>
 </template>

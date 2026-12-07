@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { loadTsModule } from './helpers/load-ts.mjs';
 
-const { rankWebCandidates } = await loadTsModule('src/search/web-ranking.ts');
+const { rankWebCandidates, webMatchScore } = await loadTsModule('src/search/web-ranking.ts');
 const contract = await loadTsModule('src/agents/employee-contract.ts');
 const byok = await loadTsModule('src/services/byok.service.ts');
 const wmBundle = await build({
@@ -31,6 +31,13 @@ test('rankWebCandidates merges bookmarkId without mutating caller input items', 
   assert.equal(ranked.length, 1);
   assert.equal(ranked[0].bookmarkId, 'bm-42');
   assert.equal(historyItem.bookmarkId, undefined);
+});
+
+test('webMatchScore supports fullwidth NFKC normalization and subsequence fuzzy scoring', () => {
+  assert.equal(webMatchScore('　ＧｉｔＨｕｂ　', 'GitHub', 'https://github.com'), 100);
+  const sub = webMatchScore('ghb', 'GitHub', 'https://github.com');
+  assert.ok(sub >= 30 && sub < 60, `expected subsequence score in [30, 60), got ${sub}`);
+  assert.equal(webMatchScore('xyz', 'GitHub', 'https://github.com'), 0);
 });
 
 test('employee-contract preserves site-finder across normalizeEmployee and exportEmployeeBlueprint', () => {

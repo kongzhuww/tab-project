@@ -9,22 +9,44 @@ import SearchBox from "../search/SearchBox.vue";
 import HomeMusicCard from "../music/HomeMusicCard.vue";
 import { homeMusicController } from "../music/store";
 import HomeBookmarksSection from "../bookmarks/HomeBookmarksSection.vue";
-import ProfileMenu from "../profile/ProfileMenu.vue";
+const ProfileMenu = defineAsyncComponent(() => import("../profile/ProfileMenu.vue"));
 import { profileMenuController } from "../profile/store";
 import MacDock from "../dock/MacDock.vue";
 import { macDockController } from "../dock/store";
-const GitHubWorkspaceCard = defineAsyncComponent(() => import("../github/GitHubWorkspaceCard.vue"));
-import GitHubStatus from "../github/GitHubStatus.vue";
-import { githubStatusController } from "../github/store";
-import GitHubFolders from "../github/GitHubFolders.vue";
-import { githubFolderController } from "../github/folders";
-import GitHubHero from "../github/GitHubHero.vue";
-import { githubHeroController } from "../github/hero";
-import GitHubRepositories from "../github/GitHubRepositories.vue";
-import { githubRepositoryController } from "../github/repositories";
-import GitHubBatchBar from "../github/GitHubBatchBar.vue";
-import { githubBatchBarController } from "../github/batch-bar";
-const TabManagerPanel = defineAsyncComponent(() => import("../profile/TabManagerPanel.vue"));
+const asyncGitHubView = (loader: () => Promise<{ default: Component }>) =>
+  defineAsyncComponent(async () => {
+    const [{ ensureGitHubWorkspaceStyles }, view] = await Promise.all([
+      import("../github/styles"),
+      loader(),
+    ]);
+    await ensureGitHubWorkspaceStyles();
+    return view.default;
+  });
+
+const asyncBiliView = (loader: () => Promise<{ default: Component }>) =>
+  defineAsyncComponent(async () => {
+    const [{ ensureBilibiliWorkspaceStyles }, view] = await Promise.all([
+      import("../bilibili/styles"),
+      loader(),
+    ]);
+    await ensureBilibiliWorkspaceStyles();
+    return view.default;
+  });
+
+const asyncWithStyles = (
+  ensureStyles: () => Promise<void>,
+  loader: () => Promise<{ default: Component }>
+) =>
+  defineAsyncComponent(async () => {
+    const [, view] = await Promise.all([ensureStyles(), loader()]);
+    return view.default;
+  });
+
+const GitHubWorkspaceCard = asyncGitHubView(() => import("../github/GitHubWorkspaceCard.vue"));
+const TabManagerPanel = asyncWithStyles(
+  () => import("../styles/lazy-loaders").then((m) => m.ensureIntegrationPanelsStyles()),
+  () => import("../profile/TabManagerPanel.vue")
+);
 import { tabManagerController } from "../profile/tab-manager-store";
 const BookmarkNoteMenu = defineAsyncComponent(() => import("../bookmarks/BookmarkNoteMenu.vue"));
 import { bookmarkMenuController } from "../bookmarks/menu-store";
@@ -35,31 +57,36 @@ const SettingsView = defineAsyncComponent(() => import("../settings/SettingsView
 import { settingsController } from "../settings/store";
 const ClockSettingsMenu = defineAsyncComponent(() => import("../clock/ClockSettingsMenu.vue"));
 import { clockSettingsController } from "../clock/settings-store";
-const BiliTheaterDialog = defineAsyncComponent(() => import("../bilibili/BiliTheaterDialog.vue"));
-const BiliMiniPlayer = defineAsyncComponent(() => import("../bilibili/BiliMiniPlayerHost.vue"));
-import { biliTheaterController } from "../bilibili/theater-store";
-const BiliMessagePanel = defineAsyncComponent(() => import("../bilibili/BiliMessagePanel.vue"));
-import { biliMessagePanelController } from "../bilibili/message-panel-store";
-const BilibiliWorkspace = defineAsyncComponent(() => import("../bilibili/BilibiliWorkspace.vue"));
-import { biliFavoritesController } from "../bilibili/bili-favorites-store";
-const AihotFeed = defineAsyncComponent(() => import("../aihot/AihotFeed.vue"));
-import { aihotFeedController } from "../aihot/aihot-feed-store";
-const GitHubTrending = defineAsyncComponent(() => import("../github/GitHubTrending.vue"));
-import { gitHubTrendingController } from "../github/trending-store";
-const AihotViewer = defineAsyncComponent(() => import("../viewers/AihotViewer.vue"));
+const BiliTheaterDialog = asyncBiliView(() => import("../bilibili/BiliTheaterDialog.vue"));
+const BiliMiniPlayer = asyncBiliView(() => import("../bilibili/BiliMiniPlayerHost.vue"));
+const BiliMessagePanel = asyncBiliView(() => import("../bilibili/BiliMessagePanel.vue"));
+const BilibiliWorkspace = asyncBiliView(() => import("../bilibili/BilibiliWorkspace.vue"));
+const AihotFeed = asyncWithStyles(
+  () => import("../styles/lazy-loaders").then((m) => m.ensureAihotFeedStyles()),
+  () => import("../aihot/AihotFeed.vue")
+);
+const GitHubTrending = asyncGitHubView(() => import("../github/GitHubTrending.vue"));
+const AihotViewer = asyncWithStyles(
+  () => import("../styles/lazy-loaders").then((m) => m.ensureAihotViewerStyles()),
+  () => import("../viewers/AihotViewer.vue")
+);
 import { aihotViewerController } from "../viewers/store";
-const NavWheelOverlay = defineAsyncComponent(() => import("../nav-wheel/NavWheelOverlay.vue"));
+const NavWheelOverlay = asyncWithStyles(
+  () => import("../styles/lazy-loaders").then((m) => m.ensureNavWheelStyles()),
+  () => import("../nav-wheel/NavWheelOverlay.vue")
+);
 const StandaloneHost = defineAsyncComponent(() => import("../modules/StandaloneHost.vue"));
 import { navWheelController } from "../nav-wheel/store";
 import type { FeatureRegistry } from "./features";
 
 interface MountStateController { setMounted(mounted: boolean): void }
+type ControllerInput = MountStateController | (() => Promise<MountStateController>);
 
 function registerIsland(
   features: FeatureRegistry,
   definition: { id: string; title: string; order: number; root: string; capabilities: readonly string[]; spaOwned?: boolean },
   component: Component,
-  controller?: MountStateController
+  controller?: ControllerInput
 ): void {
   // These components are owned by conditional SPA layouts, not the legacy registry.
   // Keep standalone-page islands, but never mark an unloaded SPA view as mounted.
@@ -77,11 +104,26 @@ function registerIsland(
       const root = getRoot(definition.root);
       if (!root) return;
 
+      let resolvedController: MountStateController | undefined =
+        typeof controller === "function" ? undefined : controller;
+      const syncMounted = (mounted: boolean) => {
+        if (resolvedController) {
+          resolvedController.setMounted?.(mounted);
+          return;
+        }
+        if (typeof controller === "function") {
+          void controller().then((ctrl) => {
+            resolvedController = ctrl;
+            ctrl?.setMounted?.(mounted);
+          }).catch(() => {});
+        }
+      };
+
       // 若单根 SPA 调度容器存在，核心布局组件已由 <App.vue> 及其布局子树声明式挂载，直接驱动控制器生命周期
       if (document.getElementById("vue-spa-root") && definition.id !== "spa-app") {
-        controller?.setMounted?.(true);
+        syncMounted(true);
         return () => {
-          controller?.setMounted?.(false);
+          syncMounted(false);
         };
       }
 
@@ -94,14 +136,14 @@ function registerIsland(
       };
       try {
         app.mount(root);
-        controller?.setMounted?.(true);
+        syncMounted(true);
       } catch (error) {
-        controller?.setMounted?.(false);
+        syncMounted(false);
         root.innerHTML = fallback;
         throw error;
       }
       return () => {
-        controller?.setMounted?.(false);
+        syncMounted(false);
         app.unmount();
       };
     }
@@ -160,23 +202,18 @@ export function registerUiFeatures(features: FeatureRegistry): void {
   registerIsland(features, { id: "launcher-groups", title: "首页书签看板", order: 29, root: "launcher-groups", capabilities: ["ui:launcher-groups", "launcher:navigate"] }, HomeBookmarksSection);
   registerIsland(features, { id: "weather-widget", title: "首屏天气小部件", order: 39, root: "weather-body", capabilities: ["ui:weather-widget", "weather:read"] }, WeatherWidget);
   registerIsland(features, { id: "github-workspace", title: "GitHub 独立页 Vue 工作台", order: 49, root: "vue-github-workspace-root", capabilities: ["ui:github-workspace"] }, GitHubWorkspaceCard);
-  registerIsland(features, { id: "github-status", title: "GitHub 同步状态", order: 50, root: "vue-github-status-root", capabilities: ["ui:github-status", "github:sync-read"] }, GitHubStatus, githubStatusController);
-  registerIsland(features, { id: "github-folders", title: "GitHub 文件夹导航", order: 55, root: "gh-folder-list", capabilities: ["ui:github-folders", "github:categorize-drop"] }, GitHubFolders, githubFolderController);
-  registerIsland(features, { id: "github-hero", title: "GitHub 分类摘要", order: 56, root: "gh-hero", capabilities: ["ui:github-summary", "github:actions"] }, GitHubHero, githubHeroController);
-  registerIsland(features, { id: "github-repositories", title: "GitHub 仓库列表", order: 57, root: "vue-github-repositories-root", capabilities: ["ui:github-repositories", "github:repository-actions", "github:paging"] }, GitHubRepositories, githubRepositoryController);
-  registerIsland(features, { id: "github-batch-bar", title: "GitHub Star 批量操作工具栏", order: 58, root: "gh-batch-bar", capabilities: ["ui:github-batch-bar", "github:batch-actions"] }, GitHubBatchBar, githubBatchBarController);
   registerIsland(features, { id: "tab-manager", spaOwned: true, title: "独立标签页管理", order: 71, root: "vue-tab-manager-root", capabilities: ["ui:tab-manager", "tabs:explicit"] }, TabManagerPanel, tabManagerController as any);
   registerIsland(features, { id: "bookmark-menu", title: "书签上下文操作与备注菜单", order: 72, root: "vue-bookmark-menu-root", capabilities: ["ui:bookmark-menu", "bookmark:edit"] }, BookmarkNoteMenu, bookmarkMenuController as any);
   registerIsland(features, { id: "bookmark-panel", title: "浏览器书签侧边滑动视窗", order: 77, root: "vue-bookmark-panel-root", capabilities: ["ui:bookmark-panel", "bookmarks:panel"] }, BookmarkPanel, bookmarkPanelController as any);
   registerIsland(features, { id: "settings-page", title: "独立设置页 Vue 工作台", order: 79, root: "vue-options-root", capabilities: ["ui:settings-page"] }, SettingsView);
   registerIsland(features, { id: "settings-dialog", title: "全局设置中心视窗", order: 80, root: "vue-settings-dialog-root", capabilities: ["ui:settings-dialog", "settings:manage"] }, SettingsDialog, settingsController as any);
   registerIsland(features, { id: "clock-settings-menu", spaOwned: true, title: "中央时钟偏好配置菜单", order: 82, root: "vue-clock-settings-root", capabilities: ["ui:clock-settings", "clock:preference-edit"] }, ClockSettingsMenu, clockSettingsController as any);
-  registerIsland(features, { id: "bili-theater-dialog", title: "Bilibili 沉浸剧场与评论区弹窗", order: 85, root: "vue-bili-theater-root", capabilities: ["ui:bili-theater", "bili:playback"] }, BiliTheaterDialog, biliTheaterController as any);
+  registerIsland(features, { id: "bili-theater-dialog", title: "Bilibili 沉浸剧场与评论区弹窗", order: 85, root: "vue-bili-theater-root", capabilities: ["ui:bili-theater", "bili:playback"] }, BiliTheaterDialog, () => import("../bilibili/theater-store").then((m) => m.biliTheaterController));
   registerIsland(features, { id: "bili-mini-player", title: "Bilibili 悬浮迷你播放器", order: 85, root: "vue-bili-mini-player-root", capabilities: ["ui:bili-mini-player", "bili:playback"] }, BiliMiniPlayer);
   registerIsland(features, { id: "aihot-viewer", spaOwned: true, title: "AI HOT 资讯文章阅读器", order: 88, root: "vue-aihot-viewer-root", capabilities: ["ui:aihot-viewer", "viewer:aihot"] }, AihotViewer, aihotViewerController as any);
   registerIsland(features, { id: "nav-wheel", title: "辐射状快捷动作轮盘与悬浮球", order: 95, root: "vue-nav-wheel-root", capabilities: ["ui:nav-wheel", "nav:radial-menu"] }, NavWheelOverlay, navWheelController as any);
-  registerIsland(features, { id: "bili-message-panel", spaOwned: true, title: "Bilibili 消息与互动通知中心", order: 102, root: "vue-bili-message-panel-root", capabilities: ["ui:bili-message-panel", "bili:messages"] }, BiliMessagePanel, biliMessagePanelController as any);
-  registerIsland(features, { id: "bili-favorites", spaOwned: true, title: "b站插件 Vue 外壳", order: 110, root: "vue-bili-favorites-root", capabilities: ["ui:bili-favorites-shell", "bilibili:favorites"] }, BilibiliWorkspace, biliFavoritesController as any);
-  registerIsland(features, { id: "aihot-feed", spaOwned: true, title: "AI HOT 资讯流全功能聚合看板", order: 112, root: "vue-aihot-root", capabilities: ["ui:aihot-feed", "aihot:aggregate"] }, AihotFeed, aihotFeedController as any);
-  registerIsland(features, { id: "github-trending", spaOwned: true, title: "GitHub 趋势榜与热门流", order: 114, root: "vue-github-trending-root", capabilities: ["ui:github-trending", "github:trending"] }, GitHubTrending, gitHubTrendingController as any);
+  registerIsland(features, { id: "bili-message-panel", spaOwned: true, title: "Bilibili 消息与互动通知中心", order: 102, root: "vue-bili-message-panel-root", capabilities: ["ui:bili-message-panel", "bili:messages"] }, BiliMessagePanel);
+  registerIsland(features, { id: "bili-favorites", spaOwned: true, title: "b站插件 Vue 外壳", order: 110, root: "vue-bili-favorites-root", capabilities: ["ui:bili-favorites-shell", "bilibili:favorites"] }, BilibiliWorkspace, () => import("../bilibili/bili-favorites-store").then((m) => m.biliFavoritesController));
+  registerIsland(features, { id: "aihot-feed", spaOwned: true, title: "AI HOT 资讯流全功能聚合看板", order: 112, root: "vue-aihot-root", capabilities: ["ui:aihot-feed", "aihot:aggregate"] }, AihotFeed);
+  registerIsland(features, { id: "github-trending", spaOwned: true, title: "GitHub 趋势榜与热门流", order: 114, root: "vue-github-trending-root", capabilities: ["ui:github-trending", "github:trending"] }, GitHubTrending);
 }

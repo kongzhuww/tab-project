@@ -3,6 +3,13 @@ import { defineAsyncComponent, onMounted, onUnmounted } from "vue";
 import { getGlassSurfaceProps } from "../toolkit";
 import { defineResilientAsyncComponent } from "../core/resilient-async-component";
 import { ensureViewStyles } from "../core/view-styles";
+import { ensureBilibiliWorkspaceStyles } from "../bilibili/styles";
+import { ensureGitHubWorkspaceStyles } from "../github/styles";
+import {
+  ensureAihotViewerStyles,
+  ensureIntegrationPanelsStyles,
+  ensureNavWheelStyles
+} from "../styles/lazy-loaders";
 import { pluginMarketController } from "../modules/market-store";
 import NotificationHost from "../notifications/NotificationHost.vue";
 import DockModuleHost from "../modules/DockModuleHost.vue";
@@ -59,23 +66,32 @@ const ProfileMenu = defineAsyncComponent(() => import("../profile/ProfileMenu.vu
 const BookmarkNoteMenu = defineAsyncComponent(() => import("../bookmarks/BookmarkNoteMenu.vue"));
 const BookmarkPanel = defineResilientAsyncComponent(() => import("../bookmarks/BookmarkPanel.vue"));
 
-const TabManagerPanel = defineResilientAsyncComponent(() => import("../profile/TabManagerPanel.vue"));
+const withStyles = <T extends () => Promise<{ default: any }>>(
+  ensureStyles: () => Promise<void>,
+  loader: T
+) => async () => {
+  const [view] = await Promise.all([loader(), ensureStyles()]);
+  return view.default;
+};
+
+const TabManagerPanel = defineResilientAsyncComponent(withStyles(ensureIntegrationPanelsStyles, () => import("../profile/TabManagerPanel.vue")));
 const SettingsDialog = defineResilientAsyncComponent(() => import("../settings/SettingsDialog.vue"));
-const BiliMiniPlayer = defineAsyncComponent(() => import("../bilibili/BiliMiniPlayerHost.vue"));
-const BiliTheaterDialog = defineResilientAsyncComponent(() => import("../bilibili/BiliTheaterDialog.vue"));
-const BiliMessagePanel = defineAsyncComponent(() => import("../bilibili/BiliMessagePanel.vue"));
-const AihotViewer = defineResilientAsyncComponent(() => import("../viewers/AihotViewer.vue"));
-const NavWheelOverlay = defineAsyncComponent(() => import("../nav-wheel/NavWheelOverlay.vue"));
-const GitHubRepoDetailDrawer = defineResilientAsyncComponent(() => import("../github/GitHubRepoDetailDrawer.vue"));
+
+const BiliMiniPlayer = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliMiniPlayerHost.vue")));
+const BiliTheaterDialog = defineResilientAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliTheaterDialog.vue")));
+const BiliMessagePanel = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliMessagePanel.vue")));
+const AihotViewer = defineResilientAsyncComponent(withStyles(ensureAihotViewerStyles, () => import("../viewers/AihotViewer.vue")));
+const NavWheelOverlay = defineAsyncComponent(withStyles(ensureNavWheelStyles, () => import("../nav-wheel/NavWheelOverlay.vue")));
+const GitHubRepoDetailDrawer = defineResilientAsyncComponent(withStyles(ensureGitHubWorkspaceStyles, () => import("../github/GitHubRepoDetailDrawer.vue")));
 const InPageSideDrawer = defineResilientAsyncComponent(() => import("../sidepanel/InPageSideDrawer.vue"));
-const BiliSubtitleModal = defineAsyncComponent(() => import("../bilibili/BiliSubtitleModal.vue"));
-const BiliVideoTaskModal = defineAsyncComponent(() => import("../bilibili/BiliVideoTaskModal.vue"));
-const GitHubTaskModal = defineAsyncComponent(() => import("../github/GitHubTaskModal.vue"));
+const BiliSubtitleModal = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliSubtitleModal.vue")));
+const BiliVideoTaskModal = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliVideoTaskModal.vue")));
+const GitHubTaskModal = defineAsyncComponent(withStyles(ensureGitHubWorkspaceStyles, () => import("../github/GitHubTaskModal.vue")));
 const WebSiteTaskModal = defineAsyncComponent(() => import("../launcher/WebSiteTaskModal.vue"));
 const WebSitePreviewModal = defineAsyncComponent(() => import("../launcher/WebSitePreviewModal.vue"));
 const FloatingImageViewer = defineAsyncComponent(() => import("../viewers/FloatingImageViewer.vue"));
 const CommandPalette = defineResilientAsyncComponent(() => import("../commands/CommandPalette.vue"));
-const BiliUpPreview = defineAsyncComponent(() => import("../bilibili/BiliUpPreview.vue"));
+const BiliUpPreview = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliUpPreview.vue")));
 const AppPromptModal = defineAsyncComponent(() => import("../core/AppPromptModal.vue"));
 // Library mode does not automatically load split CSS. Load shop-only CSS text
 // on first open before rendering, and retain it for subsequent openings.

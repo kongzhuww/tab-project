@@ -148,7 +148,6 @@ npm run release:build # 生成纯净的隔离发布产物目录与压缩包
 
 ```text
 src/                 前端组件、SDK、工作区与后台服务源码
-crates/fast-search/  Rust / WebAssembly 本地快速检索模块
 native-host/         可选本机 AI CLI Native Messaging 宿主脚本
 tests/               自动化单元测试与策略回归集
 docs/                架构设计、模块索引与历史归档

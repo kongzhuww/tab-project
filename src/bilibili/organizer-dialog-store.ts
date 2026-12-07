@@ -65,3 +65,7 @@ export const biliOrganizerDialogController = {
     }
   }
 };
+
+if (typeof window !== "undefined") {
+  (window as any).LogicWeaverBiliOrganizerDialogs = biliOrganizerDialogController;
+}

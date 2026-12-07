@@ -23,3 +23,7 @@ export const biliUpPreviewController = {
     } finally { biliUpPreviewState.submitting = false; }
   }
 };
+
+if (typeof window !== "undefined") {
+  (window as any).LogicWeaverBiliUpPreview = biliUpPreviewController;
+}

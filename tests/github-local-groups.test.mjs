@@ -1,40 +1,142 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { stripTypeScriptTypes } from 'node:module';
-import vm from 'node:vm';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { computed, reactive, shallowReactive } from 'vue';
 import { readModuleBundle } from './helpers/scan-source.mjs';
+globalThis.__ghTestVue = { computed, reactive, shallowReactive };
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
-const code = source => stripTypeScriptTypes(source).replace(/^import\s[\s\S]*?;\s*$/gm, '').replace(/^export /gm, '');
-async function fixture() {
-  const records = new Map(), locks = new Map(), writes = []; let serial = 0, fail = false, calls = 0;
+let fixtureSeq = 0;
+
+async function fixture(t) {
+  const id = ++fixtureSeq;
+  const records = new Map(), locks = new Map(), writes = [];
+  let serial = 0, fail = false, calls = 0;
   const copy = value => structuredClone(value);
-  const context = vm.createContext({ AbortController, GH_REMARKS_KEY: 'fixture-remarks',
-    crypto: { randomUUID: () => `fixture-${++serial}` },
-    navigator: { locks: { request: (name, _options, run) => {
-      const job = (locks.get(name) || Promise.resolve()).then(run);
-      locks.set(name, job.catch(() => {})); return job;
-    } } },
-    chrome: { storage: { local: {
-      get: async keys => Object.fromEntries((Array.isArray(keys) ? keys : [keys]).filter(key => records.has(key)).map(key => [key, copy(records.get(key))])),
-      set: async data => { if (fail) throw Error('fixture write failure'); for (const [key, value] of Object.entries(data)) { records.set(key, copy(value)); writes.push(key); } }
-    } } },
-    fetch: async () => { calls++; throw Error('Network must not be used for local groups'); },
-    categoryFeedback: { busy: false, message: '' }, starBoardData: {},
-    appDialog: { prompt: async () => 'local group', confirm: async () => true }
+
+  const oldChrome = globalThis.chrome;
+  const oldFetch = globalThis.fetch;
+  const oldNavigator = globalThis.navigator;
+  const oldCrypto = globalThis.crypto;
+
+  const hooks = {
+    categoryFeedback: { busy: false, message: '' },
+    appDialog: { prompt: async () => 'local group', confirm: async () => true, alert: async () => {} },
+  };
+  globalThis.__ghLocalGroupHooks = globalThis.__ghLocalGroupHooks || {};
+  globalThis.__ghLocalGroupHooks[id] = hooks;
+
+  Object.defineProperty(globalThis, 'crypto', {
+    configurable: true,
+    writable: true,
+    value: { randomUUID: () => `fixture-${++serial}` },
   });
-  vm.runInContext(code(await read('src/github/local-star-groups.ts')), context);
-  vm.runInContext(code(await read('src/services/github.service.ts')).replace(/^const gitHubService = GitHubService.getInstance\(\);\s*$/m, '') + '\nglobalThis.api = Object.create(GitHubService.prototype);', context);
-  const api = context.api;
-  Object.assign(api, { cacheKey: 'github-id:42', token: '', starWrites: 0, listsRevision: 0, lists: [],
-    repoListNames: new Map(), repoListIds: new Map(), active: '全部', UNCAT: '未分类', selectedRepos: new Set(), repos: [] });
-  api.publishAll = () => {}; api.publishStatus = () => {};
-  return { context, api, records, writes, failWrites: value => { fail = value; }, networkCalls: () => calls };
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    writable: true,
+    value: {
+      locks: {
+        request: (name, _options, run) => {
+          const job = (locks.get(name) || Promise.resolve()).then(run);
+          locks.set(name, job.catch(() => {}));
+          return job;
+        },
+      },
+    },
+  });
+  globalThis.chrome = {
+    storage: {
+      local: {
+        get: async keys => Object.fromEntries((Array.isArray(keys) ? keys : [keys]).filter(key => records.has(key)).map(key => [key, copy(records.get(key))])),
+        set: async data => { if (fail) throw Error('fixture write failure'); for (const [key, value] of Object.entries(data)) { records.set(key, copy(value)); writes.push(key); } },
+      },
+    },
+  };
+  globalThis.fetch = async () => { calls++; throw Error('Network must not be used for local groups'); };
+
+  t.after(() => {
+    delete globalThis.__ghLocalGroupHooks[id];
+    if (oldChrome === undefined) delete globalThis.chrome; else globalThis.chrome = oldChrome;
+    if (oldFetch === undefined) delete globalThis.fetch; else globalThis.fetch = oldFetch;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, writable: true, value: oldNavigator });
+    Object.defineProperty(globalThis, 'crypto', { configurable: true, writable: true, value: oldCrypto });
+  });
+
+  const hooksExpr = `globalThis.__ghLocalGroupHooks[${id}]`;
+  const mocks = {
+    vue: `export const { computed, reactive, shallowReactive } = globalThis.__ghTestVue;`,
+    '../github/store': `export const githubStatusController = { update() {} };`,
+    '../github/folders': `export const githubFolderController = { update() {}, setActions() {} };`,
+    '../github/hero': `export const githubHeroController = { update() {}, setActions() {} };`,
+    '../github/repositories': `export const githubRepositoryController = { update() {}, setActions() {} };`,
+    '../github/batch-bar': `export const githubBatchBarController = { update() {}, setActions() {} };`,
+    '../github/repo-detail-store': `export const githubRepoDetailController = { open() {} };`,
+    './storage-cache.service': `export const storageCache = { async get() { return null; }, async set() {} };`,
+    '../github/category-storage': `export const categoryFeedback = ${hooksExpr}.categoryFeedback;`,
+    '../github/ai-job': `export const githubAiJob = { run() {}, cancel() {} };`,
+    '../github/repository-drag': `export const REPOSITORY_DRAG_TYPE = 'application/x-gh-repo';`,
+    '../github/ai-request': `export const readAiReadme = async () => ''; export const requestGitHubAi = async () => ''; export const parseGitHubAiOutput = () => ({});`,
+    '../core/app-dialog.store': `export const appDialog = ${hooksExpr}.appDialog;`,
+    '../github/api-client': `export const createGitHubReadHeaders = () => ({}); export class GitHubReadError extends Error {}`,
+    '../github/read-request': `export const readGitHubResponse = async () => ({ data: {} }); export const waitGitHubRead = async () => {};`,
+    '../github/star-request': `export const inspectGitHubStar = async () => false; export const submitGitHubStar = async () => ({ ok: true });`,
+    '../github/remark-storage': `export const GH_REMARKS_KEY = 'fixture-remarks'; export const patchRemark = async () => {}; export const readRemarks = async () => ({}); export const isRemarkStorageBusy = () => false;`,
+    '../github/search-rule': `export const getGitHubSearchRule = () => 'exact'; export const onGitHubSearchRuleChange = () => () => {}; export const setGitHubSearchRule = () => {};`,
+  };
+
+  const result = await build({
+    stdin: {
+      contents: `
+        export { GitHubService } from './src/services/github.service.ts';
+        export { changeLocalStarGroups, addLocalGroup } from './src/github/local-star-groups.ts';
+      `,
+      resolveDir: projectRoot,
+      loader: 'ts',
+    },
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    target: 'node20',
+    write: false,
+    external: ['vue', 'node:*'],
+    banner: { js: `/* gh-local-groups-fixture:${id} */` },
+    plugins: [{
+      name: 'mocks',
+      setup(b) {
+        b.onResolve({ filter: /.*/ }, args => (Object.hasOwn(mocks, args.path) ? { path: args.path, namespace: 'mock' } : null));
+        b.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({ contents: mocks[args.path], loader: 'js' }));
+      },
+    }],
+  });
+
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`);
+  const api = Object.create(mod.GitHubService.prototype);
+  Object.assign(api, {
+    cacheKey: 'github-id:42', token: '', starWrites: 0, listsRevision: 0, lists: [],
+    repoListNames: new Map(), repoListIds: new Map(), active: '全部', UNCAT: '未分类', selectedRepos: new Set(), repos: [],
+  });
+  api.publishAll = () => {};
+  api.publishStatus = () => {};
+  return {
+    hooks,
+    changeLocalStarGroups: mod.changeLocalStarGroups,
+    addLocalGroup: mod.addLocalGroup,
+    api,
+    records,
+    writes,
+    failWrites: value => { fail = value; },
+    networkCalls: () => calls,
+  };
 }
+
 const legacy = { lists: [{ id: 'old-list-id', name: 'tools', description: '', isPrivate: false, totalCount: 1 }], repoListNames: { 'fixture/one': ['tools'] } };
 
-test('one-time account-scoped import keeps existing group IDs and does not touch legacy/cloud data', async () => {
-  const f = await fixture(); f.records.set('ghListsCache_github-id:42', legacy);
+test('one-time account-scoped import keeps existing group IDs and does not touch legacy/cloud data', async t => {
+  const f = await fixture(t); f.records.set('ghListsCache_github-id:42', legacy);
   await f.api.loadLists();
   assert.equal(f.api.lists[0].id, 'old-list-id'); assert.equal(f.api.getRepoFolders('fixture/one')[0], 'tools');
   assert.ok(f.records.has('ghLocalStarGroupsV1:github-id:42'));
@@ -45,8 +147,8 @@ test('one-time account-scoped import keeps existing group IDs and does not touch
   assert.equal(f.networkCalls(), 0);
 });
 
-test('create, classify, toggle, batch, clear and delete all work without a Token or any network', async () => {
-  const f = await fixture(); f.records.set('ghListsCache_github-id:42', legacy);
+test('create, classify, toggle, batch, clear and delete all work without a Token or any network', async t => {
+  const f = await fixture(t); f.records.set('ghListsCache_github-id:42', legacy);
   await f.api.loadLists(); await f.api.promptCreateFolder();
   assert.equal(f.api.lists.length, 2);
   await f.api.dropRepositoryIntoFolder('fixture/one', 'local group');
@@ -63,8 +165,8 @@ test('create, classify, toggle, batch, clear and delete all work without a Token
   assert.ok(f.writes.every(key => key.startsWith('ghLocalStarGroupsV1:')));
 });
 
-test('rename, pin and reorder local groups work without touching cloud or other accounts', async () => {
-  const f = await fixture();
+test('rename, pin and reorder local groups work without touching cloud or other accounts', async t => {
+  const f = await fixture(t);
   f.records.set('ghLocalStarGroupsV1:github-id:42', {
     version: 1, owner: 'github-id:42',
     groups: [{ id: 'g1', name: 'Group 1' }, { id: 'g2', name: 'Group 2' }, { id: 'g3', name: 'Group 3' }],
@@ -74,7 +176,7 @@ test('rename, pin and reorder local groups work without touching cloud or other 
   assert.equal(f.api.lists.length, 3);
 
   // 重命名
-  f.context.appDialog.prompt = async () => 'New Group 2';
+  f.hooks.appDialog.prompt = async () => 'New Group 2';
   await f.api.renameFolder('g2', 'Group 2');
   assert.equal(f.api.lists.find(l => l.id === 'g2').name, 'New Group 2');
 
@@ -93,8 +195,8 @@ test('rename, pin and reorder local groups work without touching cloud or other 
   assert.equal(f.networkCalls(), 0);
 });
 
-test('create, switch and remove local sections/tabs without network', async () => {
-  const f = await fixture();
+test('create, switch and remove local sections/tabs without network', async t => {
+  const f = await fixture(t);
   f.records.set('ghLocalStarGroupsV1:github-id:42', {
     version: 1, owner: 'github-id:42',
     groups: [{ id: 'g1', name: 'Folder 1', section: '默认' }],
@@ -121,8 +223,8 @@ test('create, switch and remove local sections/tabs without network', async () =
   assert.equal(f.networkCalls(), 0);
 });
 
-test('account isolation and stale batch confirmation cannot move repositories in another account', async () => {
-  const f = await fixture(); f.records.set('ghListsCache_github-id:42', legacy);
+test('account isolation and stale batch confirmation cannot move repositories in another account', async t => {
+  const f = await fixture(t); f.records.set('ghListsCache_github-id:42', legacy);
   await f.api.loadLists(); f.api.selectedRepos = new Set(['fixture/one']);
   const prepared = f.api.prepareBatchMove();
   f.api.cacheKey = 'user:another'; f.api.lists = []; f.api.repoListNames = new Map();
@@ -131,10 +233,10 @@ test('account isolation and stale batch confirmation cannot move repositories in
   assert.equal(f.records.get('ghLocalStarGroupsV1:github-id:42').memberships['fixture/one'][0], 'old-list-id');
 });
 
-test('malformed storage and failed saves never replace the last visible groups', async () => {
-  const f = await fixture(); f.records.set('ghListsCache_github-id:42', legacy); await f.api.loadLists();
+test('malformed storage and failed saves never replace the last visible groups', async t => {
+  const f = await fixture(t); f.records.set('ghListsCache_github-id:42', legacy); await f.api.loadLists();
   f.failWrites(true); await f.api.promptCreateFolder();
-  assert.equal(f.api.lists.length, 1); assert.equal(f.api.actionError, true); assert.equal(f.context.categoryFeedback.busy, false);
+  assert.equal(f.api.lists.length, 1); assert.equal(f.api.actionError, true); assert.equal(f.hooks.categoryFeedback.busy, false);
   f.failWrites(false);
   f.records.set('ghLocalStarGroupsV1:github-id:42', { version: 1, owner: 'wrong-owner', groups: [], memberships: {} });
   const count = f.writes.length;
@@ -142,18 +244,18 @@ test('malformed storage and failed saves never replace the last visible groups',
   assert.equal(f.api.actionError, true);
 });
 
-test('cross-page transactions re-read current local data instead of losing another edit', async () => {
-  const f = await fixture();
+test('cross-page transactions re-read current local data instead of losing another edit', async t => {
+  const f = await fixture(t);
   await Promise.all([
-    f.context.changeLocalStarGroups('user:fixture', data => f.context.addLocalGroup(data, 'one')),
-    f.context.changeLocalStarGroups('user:fixture', data => f.context.addLocalGroup(data, 'two'))
+    f.changeLocalStarGroups('user:fixture', data => f.addLocalGroup(data, 'one')),
+    f.changeLocalStarGroups('user:fixture', data => f.addLocalGroup(data, 'two'))
   ]);
   assert.equal(f.records.get('ghLocalStarGroupsV1:user:fixture').groups.length, 2);
   assert.equal(f.networkCalls(), 0);
 });
 
-test('rapid consecutive dropRepositoryIntoFolder calls serialize cleanly without dropping repos', async () => {
-  const f = await fixture();
+test('rapid consecutive dropRepositoryIntoFolder calls serialize cleanly without dropping repos', async t => {
+  const f = await fixture(t);
   f.records.set('ghListsCache_github-id:42', legacy);
   await f.api.loadLists();
   await Promise.all([
@@ -164,7 +266,7 @@ test('rapid consecutive dropRepositoryIntoFolder calls serialize cleanly without
   assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/one')), ['tools']);
   assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/two')), ['tools']);
   assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/three')), ['tools']);
-  assert.equal(f.context.categoryFeedback.busy, false);
+  assert.equal(f.hooks.categoryFeedback.busy, false);
 });
 
 test('active classification paths contain no GitHub Lists mutation/query calls', async () => {

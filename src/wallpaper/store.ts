@@ -8,3 +8,7 @@ export const wallpaperLibraryController = {
   closeDialog() { void windowManagerController.close("wallpaper"); },
   resetDefault() { return withWallpaperWrite(() => WallpaperService.clearWallpaper()); }
 };
+
+if (typeof window !== "undefined") {
+  (window as any).LogicWeaverBackgroundLibrary = wallpaperLibraryController;
+}

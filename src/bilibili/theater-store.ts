@@ -530,3 +530,7 @@ export const biliTheaterController = {
     this.dispatch("seekSrt", { from });
   }
 };
+
+if (typeof window !== "undefined") {
+  (window as any).LogicWeaverBiliTheater = biliTheaterController;
+}

@@ -18,7 +18,7 @@ import {
   SENSITIVE_SYNC_KEYS,
   type BackupModuleId
 } from "./sync-schema";
-import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
+import { collectLegacyLocalValues, hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 
 export { MAX_SAFE_SYNC_PAYLOAD_BYTES } from "./sync-payload";
 export type { SyncPayloadResult } from "./sync-payload";
@@ -94,17 +94,11 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
       if (clean) data.byokProviderPrefsV1 = clean;
       else delete data.byokProviderPrefsV1;
     }
-    // Include localStorage items if not present in chrome.storage.local
+    // Include localStorage items if not present in chrome.storage.local, and self-heal into extension storage.
     if (typeof localStorage !== "undefined") {
       const extraKeys = ["ghUser", "ghToken", "todoistToken", "googleCalendarSessionTokenV1", "biliRadioSeriesV1", "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2", "tab_project_installed_web_plugins_v1", ...BACKPACK_SYNC_KEYS];
-      for (const k of extraKeys) {
-        if (data[k] === undefined) {
-          const val = localStorage.getItem(k) ?? (k === "biliRadioSeriesV1" ? localStorage.getItem("lw_backup_bili_radio_series") : null);
-          if (val !== null) {
-            try { data[k] = JSON.parse(val); } catch { data[k] = val; }
-          }
-        }
-      }
+      const backfilled = collectLegacyLocalValues(extraKeys, data);
+      Object.assign(data, backfilled);
       // 聚合备份所有以 ghLocalStarGroupsV1: 为前缀的账号分组，确保多账号与切换账号时完整持久化与云同步
       const localStarGroupKeys = Object.keys(localStorage).filter(k => k.startsWith("ghLocalStarGroupsV1:"));
       if (localStarGroupKeys.length && !data["ghLocalStarGroupsV1"]) {
@@ -117,7 +111,11 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
         }
         if (Object.keys(groupsMap).length) {
           data["ghLocalStarGroupsV1"] = groupsMap;
+          Object.assign(backfilled, groupsMap);
         }
+      }
+      if (Object.keys(backfilled).length) {
+        void writeExtensionStorage(backfilled).catch(() => {});
       }
       // RSS is currently owned by localStorage; it must override a stale chrome-storage restore.
       for (const key of ['lw-rss-channels-v1', 'lw-rss-selected-v1']) {

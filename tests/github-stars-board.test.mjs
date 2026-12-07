@@ -1,33 +1,137 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { stripTypeScriptTypes } from 'node:module';
-import vm from 'node:vm';
-import { shallowReactive, reactive, computed } from 'vue';
-import { readModuleBundle } from './helpers/scan-source.mjs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { computed, reactive, shallowReactive } from 'vue';
+globalThis.__ghTestVue = { computed, reactive, shallowReactive };
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
-const code = async path => stripTypeScriptTypes(await read(path))
-  .replace(/^import\s[\s\S]*?;\s*$/gm, '').replace(/^export /gm, '');
+let fixtureSeq = 0;
+
 function deferred() {
-  let resolve, reject;
-  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
-  return { promise, resolve, reject };
+  let resolvePromise, rejectPromise;
+  const promise = new Promise((yes, no) => { resolvePromise = yes; rejectPromise = no; });
+  return { promise, resolve: resolvePromise, reject: rejectPromise };
 }
+
 const repo = { id: 1, name: 'one', full_name: 'fixture/one' };
-async function fixture() {
-  const context = vm.createContext({ shallowReactive, reactive, computed, AbortController,
-    GH_REMARKS_KEY: 'fixture-remarks',
+
+async function fixture(t) {
+  const id = ++fixtureSeq;
+  const oldChrome = globalThis.chrome;
+  const hooks = {
+    loadLocalStarGroups: async (owner) => ({ version: 1, owner, groups: [], memberships: {} }),
+    createGitHubReadHeaders: () => ({}),
+    isRemarkStorageBusy: () => false,
+    readGitHubResponse: async () => ({ data: {} }),
     categoryFeedback: { busy: false },
-    githubStatusController: { update() {} }, githubFolderController: { update() {} },
-    console: { warn() {} }
+  };
+  globalThis.__ghBoardHooks = globalThis.__ghBoardHooks || {};
+  globalThis.__ghBoardHooks[id] = hooks;
+  t.after(() => {
+    delete globalThis.__ghBoardHooks[id];
+    if (oldChrome === undefined) delete globalThis.chrome;
+    else globalThis.chrome = oldChrome;
   });
-  vm.runInContext(await code('src/github/stars-board-data.ts'), context);
-  vm.runInContext(await code('src/github/local-star-groups.ts'), context);
-  context.loadLocalStarGroups = async owner => ({ version: 1, owner, groups: [], memberships: {} });
-  const service = (await code('src/services/github.service.ts'))
-    .replace(/^const gitHubService = GitHubService.getInstance\(\);\s*$/m, '');
-  vm.runInContext(service + '\nglobalThis.api = Object.create(GitHubService.prototype);', context);
-  const api = context.api;
+
+  const hooksExpr = `globalThis.__ghBoardHooks[${id}]`;
+  const mocks = {
+    vue: `export const { computed, reactive, shallowReactive } = globalThis.__ghTestVue;`,
+    '../github/store': `export const githubStatusController = { update() {} };`,
+    '../github/folders': `export const githubFolderController = { update() {}, setActions() {} };`,
+    '../github/hero': `export const githubHeroController = { update() {}, setActions() {} };`,
+    '../github/repositories': `export const githubRepositoryController = { update() {}, setActions() {} };`,
+    '../github/batch-bar': `export const githubBatchBarController = { update() {}, setActions() {} };`,
+    '../github/repo-detail-store': `export const githubRepoDetailController = { open() {} };`,
+    './storage-cache.service': `export const storageCache = { async get() { return null; }, async set() {} };`,
+    '../github/category-storage': `export const categoryFeedback = ${hooksExpr}.categoryFeedback;`,
+    '../github/local-star-groups': `
+      export const loadLocalStarGroups = (...a) => ${hooksExpr}.loadLocalStarGroups(...a);
+      export const changeLocalStarGroups = async () => ({ version: 1, owner: '', groups: [], memberships: {} });
+      export const projectLocalStarGroups = (data) => {
+        const groups = Array.isArray(data?.groups) ? data.groups : [];
+        const memberships = data?.memberships || {};
+        const counts = new Map();
+        const repoListNames = new Map();
+        const repoListIds = new Map();
+        const nameById = new Map(groups.map(g => [g.id, g.name]));
+        for (const [fullName, ids] of Object.entries(memberships)) {
+          const names = [];
+          const validIds = [];
+          for (const gid of ids || []) {
+            const gName = nameById.get(gid);
+            if (gName) {
+              names.push(gName);
+              validIds.push(gid);
+              counts.set(gid, (counts.get(gid) || 0) + 1);
+            }
+          }
+          if (names.length) {
+            repoListNames.set(fullName.toLowerCase(), names);
+            repoListIds.set(fullName.toLowerCase(), validIds);
+          }
+        }
+        return {
+          lists: groups.map(g => ({ ...g, totalCount: counts.get(g.id) || 0 })),
+          repoListNames,
+          repoListIds,
+          sections: data?.sections || ['默认'],
+          activeSection: data?.activeSection || '默认',
+        };
+      };
+      export const addLocalGroup = d => d;
+      export const removeLocalGroup = d => d;
+      export const renameLocalGroup = d => d;
+      export const pinLocalGroup = d => d;
+      export const togglePinLocalGroup = d => d;
+      export const reorderLocalGroups = d => d;
+      export const assignLocalGroup = d => d;
+      export const addSection = d => d;
+      export const removeSection = d => d;
+      export const setActiveSection = d => d;
+    `,
+    '../github/ai-job': `export const githubAiJob = { run() {}, cancel() {} };`,
+    '../github/repository-drag': `export const REPOSITORY_DRAG_TYPE = 'application/x-gh-repo';`,
+    '../github/ai-request': `export const readAiReadme = async () => ''; export const requestGitHubAi = async () => ''; export const parseGitHubAiOutput = () => ({});`,
+    '../core/app-dialog.store': `export const appDialog = { prompt: async () => '', confirm: async () => true, alert: async () => {} };`,
+    '../github/api-client': `export const createGitHubReadHeaders = (...a) => ${hooksExpr}.createGitHubReadHeaders(...a); export class GitHubReadError extends Error {}`,
+    '../github/read-request': `export const readGitHubResponse = (...a) => ${hooksExpr}.readGitHubResponse(...a); export const waitGitHubRead = async () => {};`,
+    '../github/star-request': `export const inspectGitHubStar = async () => false; export const submitGitHubStar = async () => ({ ok: true });`,
+    '../github/remark-storage': `export const GH_REMARKS_KEY = 'fixture-remarks'; export const patchRemark = async () => {}; export const readRemarks = async () => ({}); export const isRemarkStorageBusy = (...a) => ${hooksExpr}.isRemarkStorageBusy(...a);`,
+    '../github/search-rule': `export const getGitHubSearchRule = () => 'exact'; export const onGitHubSearchRuleChange = () => () => {}; export const setGitHubSearchRule = () => {};`,
+  };
+
+  const result = await build({
+    stdin: {
+      contents: `
+        export { GitHubService } from './src/services/github.service.ts';
+        export { starBoardController } from './src/github/stars-board-store.ts';
+        export { starBoardData } from './src/github/stars-board-data.ts';
+      `,
+      resolveDir: projectRoot,
+      loader: 'ts'
+    },
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    target: 'node20',
+    write: false,
+    external: ['vue', 'node:*'],
+    banner: { js: `/* gh-stars-board-fixture:${id} */` },
+    plugins: [{
+      name: 'mocks',
+      setup(b) {
+        b.onResolve({ filter: /.*/ }, args => (Object.hasOwn(mocks, args.path) ? { path: args.path, namespace: 'mock' } : null));
+        b.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({ contents: mocks[args.path], loader: 'js' }));
+      }
+    }]
+  });
+
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`);
+  const api = Object.create(mod.GitHubService.prototype);
   Object.assign(api, {
     starWrites: 0, initializing: false, loadingPage: 0, loadingAllStars: false, listsLoading: false,
     allStarsLoaded: false, total: 1, baseUrl: 'https://api.github.com/users/fixture/starred',
@@ -39,14 +143,11 @@ async function fixture() {
   });
   // Other workspace projections are outside this fixture; keep the real board/status publishers.
   api.publishAll = () => { api.publishStatus(); api.publishFolders(); };
-  context.gitHubService = api;
-  vm.runInContext(await code('src/github/stars-board-store.ts') + '\nglobalThis.board = starBoardController;', context);
-  vm.runInContext('globalThis.view = starBoardData;', context);
-  return { api, context, board: context.board, view: context.view };
+  return { api, hooks, board: mod.starBoardController, view: mod.starBoardData };
 }
 
-test('mounted board observes repository, list and in-place membership updates without navigation', async () => {
-  const { api, board } = await fixture();
+test('mounted board observes repository, list and in-place membership updates without navigation', async t => {
+  const { api, board } = await fixture(t);
   const count = computed(() => board.filteredUncatRepos.length);
   const inList = computed(() => board.getReposForList('tools').length);
   assert.equal(count.value, 0); assert.equal(inList.value, 0);
@@ -60,8 +161,8 @@ test('mounted board observes repository, list and in-place membership updates wi
   assert.equal(count.value, 1); assert.equal(inList.value, 0);
 });
 
-test('full Star read stops the spinner on success and commits a complete snapshot', async () => {
-  const { api, view, board } = await fixture();
+test('full Star read stops the spinner on success and commits a complete snapshot', async t => {
+  const { api, view, board } = await fixture(t);
   const pending = deferred(); api.fetchStarredWithRetry = () => pending.promise;
   const busy = computed(() => view.loading);
   assert.equal(busy.value, false);
@@ -72,9 +173,9 @@ test('full Star read stops the spinner on success and commits a complete snapsho
   assert.equal(board.filteredUncatRepos.length, 1);
 });
 
-test('failed and genuinely empty reads finish loading, rather than looping skeletons', async () => {
+test('failed and genuinely empty reads finish loading, rather than looping skeletons', async t => {
   for (const fail of [false, true]) {
-    const { api, view } = await fixture();
+    const { api, view } = await fixture(t);
     const pending = deferred(); api.fetchStarredWithRetry = () => pending.promise;
     const job = api.ensureAllStarsLoaded(); assert.equal(view.loading, true);
     if (fail) pending.reject(Error('fixture network failure')); else pending.resolve({ items: [] });
@@ -84,16 +185,16 @@ test('failed and genuinely empty reads finish loading, rather than looping skele
   }
 });
 
-test('page reads publish both starting and settled states', async () => {
-  const { api, view } = await fixture();
+test('page reads publish both starting and settled states', async t => {
+  const { api, view } = await fixture(t);
   const pending = deferred(); api.fetchStarredWithRetry = () => pending.promise;
   const job = api.loadPage(1); assert.equal(view.loading, true);
   pending.resolve({ items: [repo] }); await job;
   assert.equal(view.loading, false); assert.equal(view.repos.length, 1);
 });
 
-test('late completion after cancellation cannot stop a newer read spinner', async () => {
-  const { api, view } = await fixture();
+test('late completion after cancellation cannot stop a newer read spinner', async t => {
+  const { api, view } = await fixture(t);
   const old = deferred(), next = deferred();
   api.fetchStarredWithRetry = () => old.promise;
   const first = api.ensureAllStarsLoaded();
@@ -106,26 +207,26 @@ test('late completion after cancellation cannot stop a newer read spinner', asyn
   assert.equal(view.loading, false);
 });
 
-test('local groups read loading settles independently from Star pages', async () => {
-  const { api, view, context } = await fixture();
+test('local groups read loading settles independently from Star pages', async t => {
+  const { api, view, hooks } = await fixture(t);
   api.token = 'fixture-not-a-credential';
-  const pending = deferred(); context.loadLocalStarGroups = () => pending.promise;
+  const pending = deferred(); hooks.loadLocalStarGroups = () => pending.promise;
   const job = api.loadLists(); assert.equal(view.loading, true);
   pending.resolve({ version: 1, owner: 'user:fixture', groups: [], memberships: {} });
   await job; assert.equal(view.loading, false);
 });
 
-test('empty or failed initialization releases loading without a page remount', async () => {
+test('empty or failed initialization releases loading without a page remount', async t => {
   for (const fail of [false, true]) {
-    const { api, view, context } = await fixture();
+    const { api, view, hooks } = await fixture(t);
     Object.assign(api, { selectedRepos: new Set(), accountRevision: 0, remarksRevision: 0,
       configuredUser: 'previous-fixture', cacheKey: 'previous-owner',
       lists: [{ id: 'old-list', name: 'old-account-list', totalCount: 1 }],
       repoListNames: new Map([['fixture/one', ['old-account-list']]]) });
     api.stopAiAnalysis = () => {};
     api.restoreListsCache = async () => {};
-    context.createGitHubReadHeaders = () => ({});
-    context.isRemarkStorageBusy = () => false;
+    hooks.createGitHubReadHeaders = () => ({});
+    hooks.isRemarkStorageBusy = () => false;
     const pending = deferred(); api.fetchStarredWithRetry = () => pending.promise;
     const job = api.loadGitHub('fixture', '');
     assert.equal(view.loading, true);
@@ -141,19 +242,19 @@ test('empty or failed initialization releases loading without a page remount', a
   }
 });
 
-async function refreshingFixture() {
-  const f = await fixture();
+async function refreshingFixture(t) {
+  const f = await fixture(t);
   const old = [repo, { id: 2, name: 'two', full_name: 'fixture/two' }];
   Object.assign(f.api, { cacheKey: 'github-id:42', configuredUser: 'fixture', token: 'fixture-token',
     repos: old, categoryRepos: [...old], pages: new Map([[1, [...old]]]), total: 2, allStarsLoaded: true,
     active: 'tools', selectedRepos: new Set(), accountRevision: 0, remarksRevision: 0,
     lists: [{ id: 'tools-list', name: 'tools', totalCount: 2 }],
-    repoListNames: new Map(old.map(repo => [repo.full_name, ['tools']])) });
+    repoListNames: new Map(old.map(item => [item.full_name, ['tools']])) });
   f.api.stopAiAnalysis = () => {};
-  f.context.createGitHubReadHeaders = () => ({});
-  f.context.isRemarkStorageBusy = () => false;
-  f.context.readGitHubResponse = async () => ({ data: { id: 42, login: 'fixture' } });
-  f.context.chrome = { storage: { local: {
+  f.hooks.createGitHubReadHeaders = () => ({});
+  f.hooks.isRemarkStorageBusy = () => false;
+  f.hooks.readGitHubResponse = async () => ({ data: { id: 42, login: 'fixture' } });
+  globalThis.chrome = { storage: { local: {
     get: async () => ({ ghStarredCache: { format: 3, owner: 'github-id:42', total: 1, pages: { 1: [repo] } } }),
     set: async () => {}
   } } };
@@ -164,10 +265,10 @@ async function refreshingFixture() {
   return { ...f, old, listReads: () => listReads, cacheRestores: () => cacheRestores };
 }
 const batch = Array.from({ length: 100 }, (_, i) => ({ id: i + 10, name: `new-${i}`, full_name: `fixture/new-${i}` }));
-const tick = () => new Promise(resolve => setImmediate(resolve));
+const tick = () => new Promise(resolvePromise => setImmediate(resolvePromise));
 
-test('same-account refresh preserves open-folder data and selection until all pages commit', async () => {
-  const f = await refreshingFixture();
+test('same-account refresh preserves open-folder data and selection until all pages commit', async t => {
+  const f = await refreshingFixture(t);
   const first = deferred(), second = deferred(); let calls = 0;
   f.api.fetchStarredWithRetry = () => ++calls === 1 ? first.promise : second.promise;
   const job = f.api.refreshRepositories(); await tick();
@@ -187,8 +288,8 @@ test('same-account refresh preserves open-folder data and selection until all pa
   assert.equal(f.view.loading, false);
 });
 
-test('failed later refresh page retains previous complete view and reports stale data', async () => {
-  const f = await refreshingFixture();
+test('failed later refresh page retains previous complete view and reports stale data', async t => {
+  const f = await refreshingFixture(t);
   const first = deferred(), second = deferred(); let calls = 0;
   f.api.fetchStarredWithRetry = () => ++calls === 1 ? first.promise : second.promise;
   const job = f.api.refreshRepositories(); await tick();
@@ -200,9 +301,9 @@ test('failed later refresh page retains previous complete view and reports stale
   assert.equal(f.api.pendingInitialization, undefined); assert.equal(f.view.loading, false);
 });
 
-test('cache write failure does not misreport a completed network refresh as old content', async () => {
-  const f = await refreshingFixture();
-  f.context.chrome.storage.local.set = async () => { throw Error('fixture storage failure'); };
+test('cache write failure does not misreport a completed network refresh as old content', async t => {
+  const f = await refreshingFixture(t);
+  globalThis.chrome.storage.local.set = async () => { throw Error('fixture storage failure'); };
   f.api.fetchStarredWithRetry = async () => ({ items: [batch[0]], link: '' });
   await f.api.refreshRepositories();
   assert.equal(f.view.repos.length, 1); assert.equal(f.view.repos[0].full_name, batch[0].full_name);
@@ -210,8 +311,8 @@ test('cache write failure does not misreport a completed network refresh as old 
   assert.equal(f.view.loading, false);
 });
 
-test('successful empty refresh clears stale cards only after response confirmation', async () => {
-  const f = await refreshingFixture(); const pending = deferred();
+test('successful empty refresh clears stale cards only after response confirmation', async t => {
+  const f = await refreshingFixture(t); const pending = deferred();
   f.api.fetchStarredWithRetry = () => pending.promise;
   const job = f.api.refreshRepositories(); await tick();
   assert.equal(f.view.repos.length, 2);
@@ -220,8 +321,8 @@ test('successful empty refresh clears stale cards only after response confirmati
   assert.equal(f.api.total, 0); assert.equal(f.view.loading, false);
 });
 
-test('background full-Star completion cannot shrink existing group cards mid-read', async () => {
-  const f = await refreshingFixture(); f.api.allStarsLoaded = false;
+test('background full-Star completion cannot shrink existing group cards mid-read', async t => {
+  const f = await refreshingFixture(t); f.api.allStarsLoaded = false;
   const first = deferred(), second = deferred(); let calls = 0;
   f.api.fetchStarredWithRetry = () => ++calls === 1 ? first.promise : second.promise;
   const job = f.api.ensureAllStarsLoaded();
@@ -233,8 +334,8 @@ test('background full-Star completion cannot shrink existing group cards mid-rea
   assert.equal(f.view.loading, false);
 });
 
-test('account switch clears retained view and late refresh cannot overwrite the new account', async () => {
-  const f = await refreshingFixture();
+test('account switch clears retained view and late refresh cannot overwrite the new account', async t => {
+  const f = await refreshingFixture(t);
   const old = deferred(), next = deferred(); let calls = 0;
   f.api.fetchStarredWithRetry = () => ++calls === 1 ? old.promise : next.promise;
   const refresh = f.api.refreshRepositories(); await tick();
@@ -247,10 +348,10 @@ test('account switch clears retained view and late refresh cannot overwrite the 
   assert.equal(f.view.repos[0].full_name, 'new-fixture/current'); assert.equal(f.view.loading, false);
 });
 
-test('late Lists cache hydration cannot overwrite a changed account', async () => {
-  const { api, context } = await fixture(); const pending = deferred();
+test('late Lists cache hydration cannot overwrite a changed account', async t => {
+  const { api } = await fixture(t); const pending = deferred();
   api.cacheKey = 'old-owner';
-  context.chrome = { storage: { local: { get: () => pending.promise } } };
+  globalThis.chrome = { storage: { local: { get: () => pending.promise } } };
   const job = api.restoreListsCache('old-owner');
   api.cacheKey = 'new-owner';
   pending.resolve({ 'ghListsCache_old-owner': { lists: [{ id: 'old', name: 'old' }], cachedRepos: [repo] } });
@@ -258,10 +359,10 @@ test('late Lists cache hydration cannot overwrite a changed account', async () =
   assert.equal(api.lists.length, 0); assert.equal(api.repos.length, 0);
 });
 
-test('savePageCache retains intermediate pages beyond 12 pages without creating page-2 holes', async () => {
-  const { api, context } = await fixture();
+test('savePageCache retains intermediate pages beyond 12 pages without creating page-2 holes', async t => {
+  const { api } = await fixture(t);
   const writes = {};
-  context.chrome = { storage: { local: { set: async (obj) => Object.assign(writes, obj) } } };
+  globalThis.chrome = { storage: { local: { set: async (obj) => Object.assign(writes, obj) } } };
   api.cacheKey = 'github-id:42';
   const repos = Array.from({ length: 276 }, (_, i) => ({
     id: i + 1, name: `r-${i}`, full_name: `fixture/r-${i}`, html_url: '', description: null,

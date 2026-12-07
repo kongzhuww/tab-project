@@ -148,7 +148,6 @@ Key directories:
 
 ```text
 src/                 Frontend modules, SDK, workspaces, and background worker
-crates/fast-search/  Rust / WebAssembly local search engine
 native-host/         Optional local AI CLI Native Messaging host script
 tests/               Unit & policy regression tests
 docs/                Architecture docs, module index, and historical archives

@@ -1,5 +1,6 @@
 import type { DockModuleDefinition } from "../modules/registry";
 import { fullscreenCardState, openRegisteredCard, hideRegisteredCard } from "../core/fullscreen-card-state";
+import { ensureBilibiliWorkspaceStyles } from "./styles";
 
 export const bilibiliDockModule = {
   schemaVersion: 1, id: "daily-bilibili", title: "b站插件", icon: "assets/bilibili.svg",
@@ -9,7 +10,13 @@ export const bilibiliDockModule = {
   // Cache directory handles remain in the existing IndexedDB service, not chrome settings.
   settingsKeys: [],
   capabilities: ["workspace:fullscreen", "view:retained", "bilibili:favorites"],
-  loadView: () => import("./BilibiliWorkspace.vue").then(module => module.default),
+  loadView: async () => {
+    const [module] = await Promise.all([
+      import("./BilibiliWorkspace.vue"),
+      ensureBilibiliWorkspaceStyles(),
+    ]);
+    return module.default;
+  },
   lifecycle: {
     isVisible: () => fullscreenCardState.activeId === "daily-bilibili",
     open: () => openRegisteredCard("daily-bilibili"),

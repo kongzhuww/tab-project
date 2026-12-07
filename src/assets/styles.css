@@ -14,23 +14,11 @@
 
 @import "../styles/newtab-themes.css" layer(themes);
 
-@import "../bilibili/BiliFavorites.css" layer(components);
-@import "../bilibili/bili-subscription.css" layer(components);
-@import "../bilibili/bili-modals.css" layer(components);
 @import "../styles/workspace-menus.css" layer(components);
-@import "../styles/nav-wheel.css" layer(components);
 @import "../styles/fullscreen-cards.css" layer(components);
 @import "../styles/settings-and-drawer.css" layer(components);
-@import "../styles/aihot-feed.css" layer(components);
-@import "../styles/github-workspace.css" layer(components);
-@import "../styles/stickers-workspace.css" layer(components);
-@import "../styles/music-and-fullscreen.css" layer(components);
-@import "../styles/todoist-workspace.css" layer(components);
+@import "../styles/toast-notifications.css" layer(components);
 @import "../styles/launcher-drag.css" layer(components);
-@import "../styles/aihot-viewer.css" layer(components);
-@import "../styles/newtab-calendar.css" layer(components);
-@import "../styles/newtab-workspaces.css" layer(components);
-@import "../styles/newtab-integrations.css" layer(components);
 
 @import "../styles/newtab-layout.css" layer(layout);
 

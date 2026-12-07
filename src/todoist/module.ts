@@ -2,13 +2,20 @@ import type { DockModuleDefinition } from "../modules/registry";
 import { fullscreenCardState, openRegisteredCard, hideRegisteredCard } from "../core/fullscreen-card-state";
 import { todoistModuleState, pauseTodoistReads } from "./module-state";
 import { TODOIST_SETTINGS_KEYS } from "./settings-keys";
+import { ensureTodoistWorkspaceStyles } from "./styles";
 
 export const todoistDockModule = {
   schemaVersion: 1, id: "todoist", title: "todoist", icon: "assets/nav-todoist.svg",
   dockBefore: "stickers", rootId: "todoist",
   settingsKeys: TODOIST_SETTINGS_KEYS,
   capabilities: ["view:retained", "tasks:read-write", "attachments:explicit-upload", "settings:account-rules", "calendar:shared"],
-  loadView: () => import("./TodoistWorkspace.vue").then(module => module.default),
+  loadView: async () => {
+    const [module] = await Promise.all([
+      import("./TodoistWorkspace.vue"),
+      ensureTodoistWorkspaceStyles(),
+    ]);
+    return module.default;
+  },
   lifecycle: {
     isVisible: () => todoistModuleState.visible,
     open: () => { todoistModuleState.visible = true; },

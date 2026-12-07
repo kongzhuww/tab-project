@@ -7,7 +7,9 @@
  * 3. 为前端准备缓存，减少打开工作区时的等待；数据新鲜度取决于同步结果
  */
 
-import { todoistService } from "../services/todoist.service";
+import { TodoistService } from "../services/todoist-core";
+
+const todoistService = TodoistService.getInstance();
 
 declare const chrome: any;
 

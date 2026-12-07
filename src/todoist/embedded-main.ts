@@ -4,6 +4,7 @@ ensureImeDocumentTracker();
 import TodoistWorkspace from './TodoistWorkspace.vue';
 import { todoistModuleState } from './module-state';
 import { todoistMainWorkspaceState } from './main-workspace-store';
+import { ensureTodoistWorkspaceStyles } from './styles';
 
 // This extension-owned frame isolates the existing workspace's singleton state,
 // window registration and DOM IDs from the main Todoist window.
@@ -14,4 +15,8 @@ window.addEventListener('message', event => {
   if (event.data?.type !== 'tab-todoist-embedded-visibility' || typeof event.data.visible !== 'boolean') return;
   todoistModuleState.visible = event.data.visible;
 });
-createApp(TodoistWorkspace, { embedded:true }).mount('#todoist-embedded-root');
+void ensureTodoistWorkspaceStyles()
+  .catch(() => {})
+  .finally(() => {
+    createApp(TodoistWorkspace, { embedded:true }).mount('#todoist-embedded-root');
+  });

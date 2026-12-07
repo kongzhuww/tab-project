@@ -94,7 +94,6 @@
 * **`src/core/runtime-protocol.ts`**：强类型后台消息协议、`sendRuntimeMessage` 与表驱动 `createRuntimeMessageRouter` 分发器。
 * **`src/backpack/BackpackDialog.vue` / `BackpackArticleReaderDrawer.vue` / `backpack-helpers.ts` / `backpack-dialog.css`**：提示词与文章资料库，已拆分异步 Markdown 阅读抽屉与纯辅助函数。
 * **`src/assets/styles.css`**：通过 `@layer base, themes, components, layout, utilities;` 管理全站 CSS 层叠顺序；拆分的全局样式位于 `src/styles/`（如 `dock.css`、`hero.css`、`search.css`、`bookmarks.css`、`core-overlays.css`、`music-dialog.css`、`notes-dialog.css`、`quick-add-dialog.css` 等）。
-* **`packages/`**：独立无框架辅助包（`ime-submit-guard` 输入法回车防误触、`kinetic-drag` 拖拽物理、`markdown-mathml-ast` Markdown/MathML AST 转换）。
 * **`src/core/origin-permissions.ts`**：运行时自定义域名权限按需申请与校验（`optional_host_permissions`）。
 * **`src/bookmarks/board-data.ts` / `folder-size.ts`**：渐进式书签目录扫描、书签视图投影与大文件夹显示尺寸管理。
 * **`bookmarks.service.ts`**：Chrome 原生书签树遍历与 Web Worker 拼音/模糊全文分流搜索。
