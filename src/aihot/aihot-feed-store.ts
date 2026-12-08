@@ -52,6 +52,9 @@ export interface AiHotFeedState {
   feedArticles: AiHotFeedArticle[];
   feedCategory: string;
   feedWindow: "24h" | "7d";
+  feedHasMore: boolean;
+  feedNextCursor: string;
+  feedLoadingMore: boolean;
   // 3. 官方日报
   dailyReport: AiHotDailyReport | null;
   dailyArchives: AiHotDailyArchive[];
@@ -68,6 +71,7 @@ export const aihotFeedState = shallowReactive<AiHotFeedState>({
   currentView: "feed",
   leaderboard: [], leaderboardSearch: "", leaderboardProvider: "",
   feedArticles: [], feedCategory: "", feedWindow: "24h",
+  feedHasMore: false, feedNextCursor: "", feedLoadingMore: false,
   dailyReport: null, dailyArchives: [], dailyArchiveWarning: "", activeDailyDate: "",
   isLoading: false, errorMessage: "", statusMessage: ""
 });

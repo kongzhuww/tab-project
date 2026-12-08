@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
 import type { GitHubRawRepo } from '../services/github.service';
+import MoveMenuTree from '../launcher/MoveMenuTree.vue';
+import { buildGitHubRepoMoveTree } from './github-move-tree';
 
-defineProps<{
+const props = defineProps<{
   contextMenuState: {
     visible: boolean;
     x: number;
@@ -17,6 +20,8 @@ defineProps<{
     list: any;
   };
   lists: any[];
+  allLists?: any[];
+  sections?: string[];
   activeSubMenu: string | null;
   isFlyoutLeft: boolean;
   getRepoFolders: (fullName: string) => string[];
@@ -32,6 +37,21 @@ const emit = defineEmits<{
   'pin-list': [];
   'delete-list': [];
 }>();
+
+const moveTreeNodes = computed(() => {
+  const repo = props.contextMenuState.repo;
+  if (!repo) return [];
+  const existing = props.getRepoFolders(repo.full_name);
+  const currentNames = props.contextMenuState.fromList
+    ? [...existing, props.contextMenuState.fromList]
+    : existing;
+  return buildGitHubRepoMoveTree({
+    lists: props.allLists ?? props.lists,
+    sections: props.sections || [],
+    currentNames,
+    idOf: (list) => list.name,
+  });
+});
 </script>
 
 <template>
@@ -59,40 +79,26 @@ const emit = defineEmits<{
         </button>
 
         <div
-          class="gh-sub-flyout"
+          class="gh-sub-flyout gh-sub-flyout-sections"
           :class="{ 'flyout-left': isFlyoutLeft }"
           @click.stop
         >
           <button
+            v-if="getRepoFolders(contextMenuState.repo.full_name).length > 0"
             class="fo-cover-menu-item"
             type="button"
-            :disabled="getRepoFolders(contextMenuState.repo.full_name).length === 0"
             @click="emit('move-to-default')"
           >
             <span>移出分组（未分类）</span>
           </button>
-          <button
-            v-for="l in lists"
-            :key="l.id"
-            class="fo-cover-menu-item gh-move-option"
-            :class="{
-              primary: getRepoFolders(contextMenuState.repo.full_name).includes(l.name),
-              'is-current': contextMenuState.fromList === l.name || (getRepoFolders(contextMenuState.repo.full_name).length === 1 && getRepoFolders(contextMenuState.repo.full_name)[0] === l.name)
-            }"
-            type="button"
-            :disabled="contextMenuState.fromList === l.name || (getRepoFolders(contextMenuState.repo.full_name).length === 1 && getRepoFolders(contextMenuState.repo.full_name)[0] === l.name)"
-            @click="emit('move-to-list', l.name)"
-          >
-            <AppIcon
-              :name="getRepoFolders(contextMenuState.repo.full_name).includes(l.name) ? 'check' : 'folder'"
-              :size="13"
-            />
-            <span class="gh-move-label">{{ l.name }}</span>
-            <small
-              v-if="contextMenuState.fromList === l.name || (getRepoFolders(contextMenuState.repo.full_name).length === 1 && getRepoFolders(contextMenuState.repo.full_name)[0] === l.name)"
-              class="gh-move-current"
-            >当前</small>
-          </button>
+          <MoveMenuTree
+            v-if="moveTreeNodes.length"
+            :nodes="moveTreeNodes"
+            @select="emit('move-to-list', $event)"
+          />
+          <p v-else-if="getRepoFolders(contextMenuState.repo.full_name).length === 0" class="gh-move-empty">
+            暂无可移动分组
+          </p>
         </div>
       </div>
 
@@ -232,5 +238,16 @@ const emit = defineEmits<{
 .gh-sub-flyout.flyout-left {
   left: auto;
   right: 100%;
+}
+.gh-sub-flyout-sections {
+  overflow: visible;
+  padding: 4px;
+  min-width: 190px;
+}
+.gh-move-empty {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 11px;
+  color: var(--muted, #94a3b8);
 }
 </style>

@@ -10,7 +10,7 @@ test('AI Hot navigation stays to the left of its main content', async () => {
   const workspace = component.split('<div class="aihot-workspace">')[1].split('</section>')[0];
   assert.ok(workspace.indexOf('<nav id="aihot-tabs"') < workspace.indexOf('<main class="aihot-main">'));
   assert.ok(workspace.indexOf('<main class="aihot-main">') < workspace.indexOf('id="aihot-body"'));
-  assert.equal((workspace.match(/class="aihot-nav-card /g) || []).length, 3);
+  assert.equal((workspace.match(/class="aihot-nav-card /g) || []).length, 1);
   assert.match(css, /\.aihot-workspace\s*\{[^}]*grid-template-columns:var\(--workspace-sidebar-width,210px\)/);
   assert.match(css, /\.aihot-tabs\s*\{[^}]*flex-direction:column/);
   assert.match(css, /@container \(max-width: 740px\)/);

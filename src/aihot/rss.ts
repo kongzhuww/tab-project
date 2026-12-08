@@ -1,15 +1,11 @@
+import { rssUrl } from '../core/rss-url';
+export { rssUrl };
+
 export interface RssArticle {
   title: string;
   url: string;
   summary: string;
   published: string;
-}
-
-export function rssUrl(value: string, base?: string): string {
-  try {
-    const url = new URL(value, base);
-    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password ? url.href : '';
-  } catch { return ''; }
 }
 
 function child(element: Element, name: string): Element | undefined {

@@ -12,6 +12,7 @@ import {
   type HomeGitHubFolderNode,
 } from "./home-stars-tree";
 import { UNGROUPED_SECTION_NAME } from "./local-star-groups";
+import { buildGitHubRepoMoveTree } from "./github-move-tree";
 import { validateSidebarOrder } from "./sidebar-tiles";
 import {
   getGitHubFolderRepoOrderKey,
@@ -243,21 +244,22 @@ const menuDestinations = computed(() => {
       .filter((sec) => sec !== UNGROUPED_SECTION_NAME && sec !== currentSec)
       .map((sec) => ({ id: sec, name: sec, disabled: false }));
   }
-  if (current.repo) {
-    const repoKey = current.repo.full_name.toLowerCase();
-    const listNames = starBoardData.repoListNames.get(repoKey) || [];
-    return [
-      { id: UNGROUPED_SECTION_NAME, name: "未分组", disabled: listNames.length === 0 },
-      ...starBoardData.lists.map((list) => ({
-        id: list.id,
-        name: list.name,
-        disabled:
-          current.fromListId === list.id ||
-          (listNames.length === 1 && listNames[0] === list.name),
-      })),
-    ];
-  }
   return [];
+});
+
+// 仓库「移动到」：分区 → 文件夹 → 子文件夹（名称含 / 的只挂在父文件夹下）
+const menuMoveTree = computed(() => {
+  const current = menuState.value;
+  if (!current?.repo) return [];
+  const listNames = starBoardData.repoListNames.get(current.repo.full_name.toLowerCase()) || [];
+  const fromName = current.fromListId
+    ? starBoardData.lists.find((l) => l.id === current.fromListId)?.name
+    : undefined;
+  return buildGitHubRepoMoveTree({
+    lists: starBoardData.lists,
+    sections: sections.value,
+    currentNames: fromName ? [...listNames, fromName] : listNames,
+  });
 });
 
 function resolveFolderNode(folderId: string): HomeGitHubFolderNode | undefined {
@@ -546,6 +548,7 @@ onBeforeUnmount(() => {
         ref="menuRef"
         :target="menuState"
         :destinations="menuDestinations"
+        :move-tree="menuMoveTree"
         :has-groups="menuHasGroups"
         :folder-size="menuState.folder ? (folderSizes[menuState.folder.list.id] || 'small') : 'small'"
         :can-delete-section="canDeleteSection"

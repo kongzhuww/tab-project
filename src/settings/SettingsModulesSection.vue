@@ -157,6 +157,8 @@
       </div>
     </div>
 
+    <SettingsRssSection />
+
     <SettingsSearchSlots />
   </section>
 </template>
@@ -166,6 +168,7 @@ import { computed, onUnmounted, ref } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
 import SettingsSearchSlots from "./SettingsSearchSlots.vue";
+import SettingsRssSection from "./SettingsRssSection.vue";
 import { pluginMarketController } from "../modules/market-store";
 import { normalizeHomeBottomOrder, type HomeBottomModuleId } from "../launcher/home-prefs-state";
 import { macDockController, isValidDockPosition } from "../dock/store";

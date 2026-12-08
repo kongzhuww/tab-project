@@ -2,6 +2,7 @@
 import { ref, watch, nextTick, onBeforeUnmount } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { attachNestedWheelScroll, getGlassSurfaceProps } from "../toolkit";
+import { useWindowDraggable } from "../sdk/ui";
 import {
   aihotViewerState,
   aihotViewerController
@@ -10,49 +11,62 @@ import {
 const modalGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 16 });
 const bodyRef = ref<HTMLElement | null>(null);
 const articleRef = ref<HTMLDivElement | null>(null);
-const dialogRef = ref<HTMLDialogElement | null>(null);
 let detachWheel: (() => void) | null = null;
+
+const {
+  panelRef,
+  headerRef,
+  initialStyle,
+  onHeaderPointerDown,
+  onHeaderClickCapture,
+  bringToFront,
+  restoreSavedPosition,
+  stopInteractions,
+} = useWindowDraggable({
+  windowId: "aihot-viewer",
+  defaultWidth: 820,
+  defaultHeight: 680,
+  minWidth: 420,
+  minHeight: 360,
+  managed: false,
+  active: () => aihotViewerState.open,
+});
+
+function onGlobalKeyDown(event: KeyboardEvent) {
+  if (!aihotViewerState.open) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    handleClose();
+  }
+}
 
 watch(
   () => aihotViewerState.open,
   (isOpen) => {
     detachWheel?.();
     detachWheel = null;
-    void nextTick(() => {
-      const dialog = dialogRef.value;
-      if (!dialog) return;
-      if (isOpen) {
-        if (!dialog.open) {
-          try {
-            dialog.showModal();
-          } catch {
-            dialog.setAttribute("open", "");
-          }
-        }
+    if (isOpen) {
+      window.addEventListener("keydown", onGlobalKeyDown);
+      void nextTick(() => {
+        restoreSavedPosition();
+        bringToFront();
         if (bodyRef.value) {
           detachWheel = attachNestedWheelScroll(bodyRef.value);
         }
-        const win = window as any;
-        if (win.LogicWeaverWindowTabs?.activate) {
-          win.LogicWeaverWindowTabs.activate("aihot-viewer");
-        }
-      } else {
-        if (dialog.open) {
-          try {
-            dialog.close();
-          } catch {
-            dialog.removeAttribute("open");
-          }
-        }
-      }
-    });
+      });
+    } else {
+      window.removeEventListener("keydown", onGlobalKeyDown);
+      stopInteractions();
+    }
   },
   { immediate: true }
 );
 
 onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onGlobalKeyDown);
   detachWheel?.();
   detachWheel = null;
+  stopInteractions();
 });
 
 watch(
@@ -82,12 +96,6 @@ function handleClose() {
   aihotViewerController.close();
 }
 
-function handleOverlayClick(e: MouseEvent) {
-  if (e.target === dialogRef.value) {
-    handleClose();
-  }
-}
-
 async function handleCopy() {
   const articleText = articleRef.value?.innerText || "";
   const title = aihotViewerState.title;
@@ -109,17 +117,24 @@ async function handleCopy() {
 </script>
 
 <template>
-  <dialog
+  <section
+    v-if="aihotViewerState.open"
     id="aihot-viewer"
-    ref="dialogRef"
-    class="aihot-viewer"
+    ref="panelRef"
+    class="aihot-viewer aihot-viewer-modeless"
     :class="modalGlass.class"
-    :style="modalGlass.style"
-    @click="handleOverlayClick"
-    @close="handleClose"
-    @cancel="handleClose"
+    :style="[modalGlass.style, initialStyle]"
+    role="dialog"
+    aria-modal="false"
+    :aria-label="aihotViewerState.title || 'AI HOT 资讯阅读'"
+    @pointerdown="bringToFront"
   >
-    <header class="aihot-viewer-head">
+    <header
+      ref="headerRef"
+      class="aihot-viewer-head"
+      @pointerdown="onHeaderPointerDown"
+      @click.capture="onHeaderClickCapture"
+    >
       <div class="aihot-viewer-brand">
         <span class="aihot-viewer-badge">{{ aihotViewerState.isAiHot ? "AI HOT" : (aihotViewerState.platformBadge || "资讯") }}</span>
         <span id="aihot-viewer-header-source" class="aihot-viewer-source">{{ aihotViewerState.sourceName }}</span>
@@ -187,5 +202,5 @@ async function handleCopy() {
         <div ref="articleRef" class="aihot-article-content" v-show="!aihotViewerState.loading"></div>
       </div>
     </div>
-  </dialog>
+  </section>
 </template>

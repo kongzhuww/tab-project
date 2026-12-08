@@ -153,6 +153,29 @@ export class AiHotService {
     }
   }
 
+  private mapFeedItems(list: any[]): AiHotFeedArticle[] {
+    return list.map((it: any) => {
+      if (!it || typeof it !== "object") throw new Error("资讯条目格式不匹配");
+      let published = it.published || "最新";
+      if (it.publishedAt) {
+        const d = new Date(it.publishedAt);
+        if (Number.isFinite(d.getTime())) published = `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      }
+      const itemUrl = it.links?.aihot || it.links?.original || it.url || it.link || "#";
+      const itemTitle = it.title || it.headline || "无标题";
+      const stableFallbackId = `aihot-${encodeURIComponent(String(itemUrl !== "#" ? itemUrl : itemTitle)).slice(0, 64)}`;
+      return {
+        id: String(it.id || it.externalId || stableFallbackId),
+        title: itemTitle,
+        originalTitle: it.originalTitle || undefined,
+        summary: it.summary || it.description || "",
+        sourceName: it.source?.name || it.sourceName || it.site || "AI 资讯",
+        published, category: it.category || "综合",
+        url: itemUrl, raw: it
+      };
+    });
+  }
+
   public async loadFeed(force = false): Promise<void> {
     const s = aihotFeedController.state;
     const cat = s.feedCategory || "", win = s.feedWindow || "24h";
@@ -161,35 +184,56 @@ export class AiHotService {
         typeof item.sourceName === "string" && typeof item.published === "string" &&
         (item.category === undefined || typeof item.category === "string")),
       async signal => {
-        const params = new URLSearchParams({ mode: "selected", window: win, limit: "30" });
+        const limit = win === "7d" ? "100" : "50";
+        const params = new URLSearchParams({ mode: "selected", window: win, limit });
         if (cat) params.set("category", cat);
         const res = await fetch(`${DEFAULT_AIHOT_API}/items?${params}`, { headers: { Accept: "application/json" }, signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         const list = Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : null;
         if (!list) throw new Error("资讯响应格式不匹配");
-        return list.map((it: any) => {
-          if (!it || typeof it !== "object") throw new Error("资讯条目格式不匹配");
-          let published = it.published || "最新";
-          if (it.publishedAt) {
-            const d = new Date(it.publishedAt);
-            if (Number.isFinite(d.getTime())) published = `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-          }
-          const itemUrl = it.links?.aihot || it.links?.original || it.url || it.link || "#";
-          const itemTitle = it.title || it.headline || "无标题";
-          const stableFallbackId = `aihot-${encodeURIComponent(String(itemUrl !== "#" ? itemUrl : itemTitle)).slice(0, 64)}`;
-          return {
-            id: String(it.id || it.externalId || stableFallbackId),
-            title: itemTitle,
-            originalTitle: it.originalTitle || undefined,
-            summary: it.summary || it.description || "",
-            sourceName: it.source?.name || it.sourceName || it.site || "AI 资讯",
-            published, category: it.category || "综合",
-            url: itemUrl, raw: it
-          };
-        });
+        const nextCursor = typeof data?.page?.nextCursor === "string" ? data.page.nextCursor : "";
+        const hasMore = Boolean(data?.page?.hasMore && nextCursor);
+        aihotFeedController.updateState({ feedHasMore: hasMore, feedNextCursor: nextCursor });
+        return this.mapFeedItems(list);
       },
       feedArticles => aihotFeedController.updateState({ feedArticles }));
+  }
+
+  public async loadMoreFeed(): Promise<boolean> {
+    const s = aihotFeedController.state;
+    if (s.feedLoadingMore || !s.feedHasMore || !s.feedNextCursor) return false;
+    aihotFeedController.updateState({ feedLoadingMore: true, errorMessage: "" });
+    try {
+      const params = new URLSearchParams({
+        mode: "selected",
+        window: s.feedWindow || "24h",
+        limit: "100",
+        cursor: s.feedNextCursor,
+      });
+      if (s.feedCategory) params.set("category", s.feedCategory);
+      const res = await fetch(`${DEFAULT_AIHOT_API}/items?${params}`, { headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const list = Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : null;
+      if (!list) throw new Error("资讯响应格式不匹配");
+      const mapped = this.mapFeedItems(list);
+      const seen = new Set(s.feedArticles.map((a) => `${a.id || ""}|${a.url}`));
+      const appended = mapped.filter((a) => !seen.has(`${a.id || ""}|${a.url}`));
+      const nextCursor = typeof data?.page?.nextCursor === "string" ? data.page.nextCursor : "";
+      const hasMore = Boolean(data?.page?.hasMore && nextCursor && appended.length > 0);
+      aihotFeedController.updateState({
+        feedArticles: [...s.feedArticles, ...appended],
+        feedHasMore: hasMore,
+        feedNextCursor: nextCursor,
+      });
+      return appended.length > 0;
+    } catch (err) {
+      aihotFeedController.updateState({ errorMessage: err instanceof Error ? err.message : "加载更多资讯失败" });
+      return false;
+    } finally {
+      aihotFeedController.updateState({ feedLoadingMore: false });
+    }
   }
 
   public async fetchQuickSelectedItems(limit = 24, signal?: AbortSignal): Promise<any[]> {

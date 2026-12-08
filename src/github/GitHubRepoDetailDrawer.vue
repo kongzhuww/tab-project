@@ -349,13 +349,6 @@ onUnmounted(() => {
         <p v-if="state.description" class="gh-modal-desc">
           {{ state.description }}
         </p>
-
-        <!-- Topics 标签列表 -->
-        <div v-if="state.topics.length" class="gh-modal-topics">
-          <span v-for="t in state.topics" :key="t" class="gh-topic-tag">
-            #{{ t }}
-          </span>
-        </div>
       </div>
 
       <!-- 3. 主体内容区域：目录导航与 README 渲染 -->
@@ -645,22 +638,6 @@ onUnmounted(() => {
   line-height: 1.45;
   color: var(--text);
   opacity: 0.95;
-}
-
-.gh-modal-topics {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.gh-topic-tag {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(56, 189, 248, 0.12);
-  color: #38bdf8;
-  border: 1px solid rgba(56, 189, 248, 0.25);
 }
 
 /* 主体与 TOC */

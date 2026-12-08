@@ -303,6 +303,13 @@ function closeFolder(folderId?: string) {
   }
 }
 
+function canGoUpFolder(folderId: string): boolean {
+  const current = props.folders.get(folderId);
+  const parentId = current?.parentId;
+  const parent = parentId ? props.folders.get(parentId) : undefined;
+  return Boolean(parent && parent.id !== props.activeSectionId && parent.id !== props.rootDropId);
+}
+
 function goUp(folderId: string) {
   const current = props.folders.get(folderId);
   const parentId = current?.parentId;
@@ -519,6 +526,7 @@ defineExpose({
       :busy="busy || sourceSelectDisabled"
       :status="statusText"
       :can-refresh="canRefresh && !loading"
+      :can-go-up="canGoUpFolder(df.id)"
       :stack-index="idx"
       :drop-active="overFolder === df.id"
       :is-top-most="idx === dialogFolders.length - 1"

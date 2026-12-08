@@ -19,9 +19,6 @@ function readChannels(): Channel[] {
 const channels = ref<Channel[]>(readChannels());
 const selected = ref(localStorage.getItem(SELECTED_KEY) || '');
 if (!channels.value.some(channel => channel.url === selected.value)) selected.value = '';
-const name = ref('');
-const address = ref('');
-const adding = ref(false);
 const error = ref('');
 const loading = ref(false);
 const articles = ref<RssArticle[]>([]);
@@ -34,34 +31,6 @@ function select(url: string) {
   if (hasExtensionLocalStorage()) {
     void writeExtensionStorage({ [SELECTED_KEY]: url }).catch(() => {});
   }
-}
-async function addChannel() {
-  const url = rssUrl(address.value.trim());
-  if (!url) { error.value = t('rss.invalidUrl'); return; }
-  if (channels.value.some(channel => channel.url === url)) { error.value = t('rss.duplicate'); return; }
-  const granted = await ensureOriginPermission(url, { request: true, label: 'RSS 订阅地址' });
-  if (!granted) { error.value = '未授予该 RSS 站点访问权限，已取消添加'; return; }
-  const channel = { name: name.value.trim() || new URL(url).hostname, url };
-  const next = [...channels.value, channel];
-  try { localStorage.setItem(CHANNELS_KEY, JSON.stringify(next)); }
-  catch { error.value = t('rss.saveError'); return; }
-  if (hasExtensionLocalStorage()) {
-    void writeExtensionStorage({ [CHANNELS_KEY]: next }).catch(() => {});
-  }
-  channels.value = next;
-  name.value = ''; address.value = ''; adding.value = false; error.value = '';
-  select(url);
-}
-function removeChannel() {
-  if (!current.value) return;
-  const next = channels.value.filter(channel => channel.url !== selected.value);
-  try { localStorage.setItem(CHANNELS_KEY, JSON.stringify(next)); }
-  catch { error.value = t('rss.saveError'); return; }
-  if (hasExtensionLocalStorage()) {
-    void writeExtensionStorage({ [CHANNELS_KEY]: next }).catch(() => {});
-  }
-  channels.value = next;
-  select('');
 }
 async function refresh(requestPermission = false) {
   request?.abort();
@@ -129,32 +98,27 @@ async function hydrateChannelsFromExtensionStorage() {
 onMounted(() => {
   window.addEventListener('storage', onStorage);
   window.addEventListener('logicweaver:sync-restored', onSyncRestored);
+  window.addEventListener('logicweaver:rss-channels-updated', refreshSavedChannels);
   void hydrateChannelsFromExtensionStorage();
 });
 onBeforeUnmount(() => {
   request?.abort();
   window.removeEventListener('storage', onStorage);
   window.removeEventListener('logicweaver:sync-restored', onSyncRestored);
+  window.removeEventListener('logicweaver:rss-channels-updated', refreshSavedChannels);
 });
 </script>
 
 <template>
-  <section class="rss-channels" :aria-label="t('rss.channels')">
+  <section v-if="channels.length > 0" class="rss-channels" :aria-label="t('rss.channels')">
     <div class="rss-toolbar">
       <label for="rss-channel-select">{{ t('rss.channels') }}</label>
       <select id="rss-channel-select" :value="selected" @change="select(($event.target as HTMLSelectElement).value)">
         <option value="">AI HOT</option>
         <option v-for="channel in channels" :key="channel.url" :value="channel.url">{{ channel.name }}</option>
       </select>
-      <button type="button" @click="adding = !adding">{{ t('rss.add') }}</button>
-      <button v-if="current" type="button" @click="removeChannel">{{ t('rss.remove') }}</button>
       <button v-if="current" type="button" :disabled="loading || !active" @click="() => void refresh(true)">{{ t('rss.refresh') }}</button>
     </div>
-    <form v-if="adding" class="rss-form" @submit.prevent="addChannel">
-      <input v-model="name" :placeholder="t('rss.name')" :aria-label="t('rss.name')">
-      <input v-model="address" type="url" required :placeholder="t('rss.url')" :aria-label="t('rss.url')">
-      <button type="submit">{{ t('rss.save') }}</button>
-    </form>
     <p v-if="error" class="notice" role="alert">{{ error }}</p>
     <template v-if="current">
       <p v-if="loading" class="muted small" role="status">{{ t('rss.loading') }}</p>

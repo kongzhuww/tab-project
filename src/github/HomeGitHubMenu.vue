@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import BoardContextMenuShell from "../launcher/BoardContextMenuShell.vue";
 import LauncherMoveMenu from "../launcher/LauncherMoveMenu.vue";
+import type { MoveTreeNode } from "../launcher/move-tree";
 import { InlineEditStatus, InlineTitleInput, useInlineTitleEdit } from "../sdk/interactions";
 import { notifications } from "../sdk/notifications";
 import { gitHubService, type GitHubRawRepo } from "../services/github.service";
@@ -24,12 +25,15 @@ const props = withDefaults(
       y: number;
     };
     destinations?: { id: string; name: string; disabled?: boolean }[];
+    /** 仓库移动：分区 → 文件夹 → 子文件夹 */
+    moveTree?: MoveTreeNode[];
     hasGroups?: boolean;
     folderSize?: GitHubFolderSize;
     canDeleteSection?: boolean;
   }>(),
   {
     destinations: () => [],
+    moveTree: () => [],
     hasGroups: false,
     folderSize: "small",
     canDeleteSection: true,
@@ -313,7 +317,7 @@ async function removeSection() {
           v-model:open="flyout"
           :visible="true"
           :disabled="actionsBlocked || !destinations.length"
-          label="移动到其他分区"
+          label="移动到分区"
           :items="destinations"
           :x="menuLeft"
           :y="menuTop"
@@ -336,13 +340,13 @@ async function removeSection() {
         <LauncherMoveMenu
           v-model:open="flyout"
           :visible="true"
-          :disabled="actionsBlocked || !destinations.length"
-          label="移动到分区"
-          :items="destinations"
+          :disabled="actionsBlocked || !moveTree.length"
+          label="移动到"
+          :tree="moveTree"
           :x="menuLeft"
           :y="menuTop"
           :vertical-budget="280"
-          empty-text="暂无可移动分区"
+          empty-text="暂无可移动的文件夹"
           @select="moveTo"
         />
         <button type="button" :disabled="actionsBlocked" @click="openExternal">在 GitHub 打开</button>

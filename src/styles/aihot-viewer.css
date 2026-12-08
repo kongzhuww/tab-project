@@ -1,28 +1,17 @@
-/* 🤖 AI HOT 本地沉浸式阅读弹窗 */
+/* 🤖 AI HOT 本地沉浸式阅读浮窗（非模态可拖拽） */
 .aihot-viewer {
   position: fixed;
-  inset: 0;
-  margin: auto;
   z-index: 100010;
-  width: min(840px, 94vw);
-  height: min(86vh, 840px);
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 16px;
   background: var(--panel);
   color: var(--text);
-  box-shadow: 0 32px 80px -24px rgba(0, 0, 0, 0.65);
-}
-.aihot-viewer:not([open]) {
-  display: none !important;
-  pointer-events: none !important;
-}
-.aihot-viewer::backdrop {
-  background: rgba(0, 0, 0, 0.65);
-}
-.aihot-viewer[open] {
-  display: flex;
-  flex-direction: column;
+  box-shadow: 0 24px 64px -18px rgba(15, 23, 42, 0.28);
   animation: aihotModalIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform, opacity;
 }
@@ -41,6 +30,11 @@
   border-top-left-radius: 15px;
   border-top-right-radius: 15px;
   flex-shrink: 0;
+  cursor: grab;
+  user-select: none;
+}
+.aihot-viewer-head:active {
+  cursor: grabbing;
 }
 .aihot-viewer-actions {
   display: inline-flex;
