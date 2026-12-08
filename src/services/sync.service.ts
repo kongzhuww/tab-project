@@ -36,15 +36,98 @@ export const LEGACY_AVATAR_KEY = "customAvatar";
 export const SYNC_WHITELIST_KEYS: readonly string[] = [
   ...BASE_SYNC_KEYS, SHORTCUT_KEY, SEARCH_IGNORED_BOOKMARK_FOLDERS_KEY,
   BOOKMARK_FOLDER_SIZES_SYNC_KEY, "byokProviderPrefsV1",
+  "app_language", "logicweaver_installed_dock_modules", "logicweaver_dock_custom_order",
+  "heroCustomMottoV1",
+  "lw_clock_font", "lw_clock_color", "lw_clock_tz",
+  "lw_side_font", "lw_side_color", "lw_bottom_font", "lw_bottom_color",
+  "tab_project_search_slots", "logicweaverLauncherSearchMode",
   "foTree", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1",
+  "bili_radio_mode", "bili_radio_active_folder_id",
+  "biliEmbeddedPlaybackPositionsV1", "bili_upg_only_ungrouped_pref",
   "ghRepoRemarksV1", "ghLocalStarGroupsV1", "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2",
+  "ghSidebarTileOrderV1", "ghFolderRepoOrderV1", "ghFolderSizesV1",
+  "ghAiServiceConfigV1", "ghArchifyWebhookUrl",
   "ghUser", "ghToken", "todoistToken", "todoistActiveProjectIdV1", "googleCalendarSessionTokenV1",
+  "todoistDefaultSectionName", "todoistTimerDurationV1",
+  "todoist_task_start_dates", "todoist_github_task_target_v1",
+  "googleTodoistCalendarLinksV1", "todoist_last_active_view", "todoist_reminder_v2",
   "heroBackground", "heroBackgroundHistory", "lw-rss-channels-v1", "lw-rss-selected-v1", "msFavoriteSongs", "digitalEmployeesV1",
   "tab_project_installed_web_plugins_v1",
   "logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1",
   "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1",
   CUSTOM_AVATAR_KEY, LEGACY_AVATAR_KEY
 ];
+
+const PREFIX_GROUP_SYNC_KEYS = [
+  "ghLocalStarGroupsV1",
+  "ghSidebarTileOrderV1",
+  "ghFolderRepoOrderV1",
+  "ghFolderSizesV1",
+  "todoist_reminder_v2"
+] as const;
+
+const RAW_LOCAL_STRING_KEYS = new Set<string>([
+  "theme",
+  "app_language",
+  "windowFocusColor",
+  "startupAnimationStyle",
+  "dockPosition",
+  "city",
+  "lw_clock_font",
+  "lw_clock_color",
+  "lw_clock_tz",
+  "lw_side_font",
+  "lw_side_color",
+  "lw_bottom_font",
+  "lw_bottom_color",
+  "logicweaverLauncherSearchMode",
+  "bili_radio_mode",
+  "bili_radio_active_folder_id",
+  "bili_upg_only_ungrouped_pref",
+  "todoistDefaultSectionName",
+  "todoist_last_active_view",
+  "ghUser",
+  "ghToken",
+  "ghArchifyWebhookUrl",
+  "todoistToken",
+  "todoistActiveProjectIdV1"
+]);
+
+function formatLocalMirrorValue(key: string, value: unknown): string {
+  if ((key === 'lw-rss-selected-v1' || RAW_LOCAL_STRING_KEYS.has(key)) && typeof value === 'string') {
+    return value;
+  }
+  if (key === 'bili_radio_active_folder_id' && typeof value === 'number') {
+    return String(value);
+  }
+  if ((key === 'showStartupAnimation' || key === 'dockAutoHide') && typeof value === 'boolean') {
+    return value ? "1" : "0";
+  }
+  return JSON.stringify(value);
+}
+
+function mirrorSyncAliasesToLocalStorage(settings: Record<string, unknown>): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    if (typeof settings.showStartupAnimation === "boolean") {
+      const val = settings.showStartupAnimation ? "1" : "0";
+      localStorage.setItem("showStartupAnimation", val);
+      localStorage.setItem("logicweaverEndfieldLoader", val);
+    }
+    if (typeof settings.startupAnimationStyle === "string" && settings.startupAnimationStyle) {
+      localStorage.setItem("logicweaverStartupStyle", settings.startupAnimationStyle);
+    }
+    if (typeof settings.dockPosition === "string" && settings.dockPosition) {
+      localStorage.setItem("logicweaver_dock_position", settings.dockPosition);
+    }
+    if (typeof settings.dockAutoHide === "boolean") {
+      localStorage.setItem("logicweaver_dock_auto_hide", settings.dockAutoHide ? "1" : "0");
+    }
+    if (typeof settings.city === "string" && settings.city) {
+      localStorage.setItem("weatherCity", settings.city);
+    }
+  } catch {}
+}
 
 export interface SyncOperationResult {
   ok: boolean;
@@ -74,12 +157,22 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
     for (const k of SYNC_WHITELIST_KEYS) {
       if (all[k] !== undefined) data[k] = all[k];
     }
-    // 自动汇聚所有按账号划分的 ghLocalStarGroupsV1: 前缀配置
+    // 自动汇聚所有按账号划分的 ghLocalStarGroupsV1: 及其他前缀配置映射
     const starGroupKeys = Object.keys(all).filter(k => k.startsWith("ghLocalStarGroupsV1:"));
     if (starGroupKeys.length) {
       const map: Record<string, unknown> = {};
       for (const gk of starGroupKeys) map[gk] = all[gk];
       data["ghLocalStarGroupsV1"] = map;
+    }
+    for (const prefixKey of PREFIX_GROUP_SYNC_KEYS) {
+      if (prefixKey === "ghLocalStarGroupsV1") continue;
+      const prefix = `${prefixKey}:`;
+      const matchedKeys = Object.keys(all).filter(k => k.startsWith(prefix));
+      if (matchedKeys.length) {
+        const map: Record<string, unknown> = {};
+        for (const gk of matchedKeys) map[gk] = all[gk];
+        data[prefixKey] = map;
+      }
     }
     if (data.digitalEmployeesV1 !== undefined) data.digitalEmployeesV1 = employeeBackup(data.digitalEmployeesV1);
     if (data.byokProviderPrefsV1 === undefined) {
@@ -96,22 +189,56 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
     }
     // Include localStorage items if not present in chrome.storage.local, and self-heal into extension storage.
     if (typeof localStorage !== "undefined") {
-      const extraKeys = ["ghUser", "ghToken", "todoistToken", "googleCalendarSessionTokenV1", "biliRadioSeriesV1", "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2", "tab_project_installed_web_plugins_v1", ...BACKPACK_SYNC_KEYS];
+      const extraKeys = [
+        "ghUser", "ghToken", "ghAiServiceConfigV1", "ghArchifyWebhookUrl",
+        "todoistToken", "googleCalendarSessionTokenV1",
+        "todoistDefaultSectionName", "todoist_task_start_dates", "todoist_github_task_target_v1", "todoist_last_active_view",
+        "biliRadioSeriesV1", "bili_radio_mode", "bili_radio_active_folder_id", "bili_upg_only_ungrouped_pref",
+        "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2", "tab_project_installed_web_plugins_v1",
+        "app_language", "logicweaver_installed_dock_modules", "logicweaver_dock_custom_order",
+        "heroCustomMottoV1",
+        "lw_clock_font", "lw_clock_color", "lw_clock_tz",
+        "lw_side_font", "lw_side_color", "lw_bottom_font", "lw_bottom_color",
+        "tab_project_search_slots", "logicweaverLauncherSearchMode",
+        ...BACKPACK_SYNC_KEYS
+      ];
       const backfilled = collectLegacyLocalValues(extraKeys, data);
-      Object.assign(data, backfilled);
-      // 聚合备份所有以 ghLocalStarGroupsV1: 为前缀的账号分组，确保多账号与切换账号时完整持久化与云同步
-      const localStarGroupKeys = Object.keys(localStorage).filter(k => k.startsWith("ghLocalStarGroupsV1:"));
-      if (localStarGroupKeys.length && !data["ghLocalStarGroupsV1"]) {
-        const groupsMap: Record<string, unknown> = {};
-        for (const gk of localStarGroupKeys) {
-          const raw = localStorage.getItem(gk);
-          if (raw) {
-            try { groupsMap[gk] = JSON.parse(raw); } catch { groupsMap[gk] = raw; }
-          }
+      if (typeof backfilled.bili_radio_active_folder_id === "number") {
+        backfilled.bili_radio_active_folder_id = String(backfilled.bili_radio_active_folder_id);
+      }
+      if (data.dockPosition === undefined) {
+        const dockPos = localStorage.getItem("logicweaver_dock_position");
+        if (dockPos === "bottom" || dockPos === "left" || dockPos === "right" || dockPos === "top") {
+          backfilled.dockPosition = dockPos;
         }
-        if (Object.keys(groupsMap).length) {
-          data["ghLocalStarGroupsV1"] = groupsMap;
-          Object.assign(backfilled, groupsMap);
+      }
+      if (data.dockAutoHide === undefined) {
+        const dockHide = localStorage.getItem("logicweaver_dock_auto_hide");
+        if (dockHide !== null) {
+          backfilled.dockAutoHide = dockHide === "1" || dockHide === "true";
+        }
+      }
+      if (data.city === undefined) {
+        const weatherCity = localStorage.getItem("weatherCity");
+        if (weatherCity) backfilled.city = weatherCity;
+      }
+      Object.assign(data, backfilled);
+      // 聚合备份所有按前缀划分的配置（GitHub Star 分组/排序/尺寸），确保多账号完整云同步
+      for (const prefixKey of ["ghLocalStarGroupsV1", "ghSidebarTileOrderV1", "ghFolderRepoOrderV1", "ghFolderSizesV1"] as const) {
+        const prefix = `${prefixKey}:`;
+        const localPrefixKeys = Object.keys(localStorage).filter(k => k.startsWith(prefix));
+        if (localPrefixKeys.length && !data[prefixKey]) {
+          const groupsMap: Record<string, unknown> = {};
+          for (const gk of localPrefixKeys) {
+            const raw = localStorage.getItem(gk);
+            if (raw) {
+              try { groupsMap[gk] = JSON.parse(raw); } catch { groupsMap[gk] = raw; }
+            }
+          }
+          if (Object.keys(groupsMap).length) {
+            data[prefixKey] = groupsMap;
+            Object.assign(backfilled, groupsMap);
+          }
         }
       }
       if (Object.keys(backfilled).length) {
@@ -214,7 +341,7 @@ export async function restoreSyncBackup(
       };
       await runLocked(0);
     } else await commit();
-    // 恢复 ghLocalStarGroupsV1 复合分组映射或按 key 还原到存储
+    // 恢复 ghLocalStarGroupsV1 及其他按前缀划分的复合映射（GitHub 排序/尺寸、Todoist 本地提醒）
     if (settings["ghLocalStarGroupsV1"] && typeof settings["ghLocalStarGroupsV1"] === "object") {
       const gMap = settings["ghLocalStarGroupsV1"] as Record<string, unknown>;
       const toSet: Record<string, unknown> = {};
@@ -238,13 +365,32 @@ export async function restoreSyncBackup(
         await writeExtensionStorage(toSet).catch(() => {});
       }
     }
+    for (const prefixKey of PREFIX_GROUP_SYNC_KEYS) {
+      if (prefixKey === "ghLocalStarGroupsV1") continue;
+      const rawMap = settings[prefixKey];
+      if (!rawMap || typeof rawMap !== "object" || Array.isArray(rawMap)) continue;
+      const gMap = rawMap as Record<string, unknown>;
+      const prefix = `${prefixKey}:`;
+      const toSet: Record<string, unknown> = {};
+      for (const [gk, gVal] of Object.entries(gMap)) {
+        if (gk.startsWith(prefix)) {
+          toSet[gk] = gVal;
+          if (typeof localStorage !== "undefined" && prefixKey !== "todoist_reminder_v2") {
+            try { localStorage.setItem(gk, JSON.stringify(gVal)); } catch {}
+          }
+        }
+      }
+      if (Object.keys(toSet).length) {
+        await writeExtensionStorage(toSet).catch(() => {});
+      }
+    }
     if (typeof localStorage !== "undefined") {
       for (const [key, value] of Object.entries(settings)) {
         try {
-          const json = JSON.stringify(value);
-          localStorage.setItem(key, (key === 'theme' || key === 'lw-rss-selected-v1') && typeof value === 'string' ? value : json);
+          localStorage.setItem(key, formatLocalMirrorValue(key, value));
         } catch {}
       }
+      mirrorSyncAliasesToLocalStorage(settings);
     }
   } else {
     if (lockNames.length) throw new SyncBackupError('当前环境无法安全恢复背包，未修改数据');
@@ -252,11 +398,12 @@ export async function restoreSyncBackup(
     if (typeof localStorage === "undefined") throw new Error("本地存储不可用");
     const writes: [string, string][] = Object.entries(settings).map(([key, value]) => [
       key,
-      (key === 'theme' || key === 'lw-rss-selected-v1') && typeof value === 'string' ? value : JSON.stringify(value)
+      formatLocalMirrorValue(key, value)
     ]);
     const previous = new Map(writes.map(([key]) => [key, localStorage.getItem(key)]));
     try {
       for (const [key, value] of writes) localStorage.setItem(key, value);
+      mirrorSyncAliasesToLocalStorage(settings);
     } catch {
       let rolledBack = true;
       for (const [key, value] of previous) {

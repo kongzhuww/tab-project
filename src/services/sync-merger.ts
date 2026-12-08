@@ -141,5 +141,35 @@ export function mergeSyncSettings(
     merged.tab_project_installed_web_plugins_v1 = Array.from(pluginMap.values());
   }
 
+  // 7. 搜索引擎槽位 (tab_project_search_slots) 按槽位 ID 融合
+  if (loc.tab_project_search_slots || rem.tab_project_search_slots) {
+    const lSlots = Array.isArray(loc.tab_project_search_slots) ? loc.tab_project_search_slots : [];
+    const rSlots = Array.isArray(rem.tab_project_search_slots) ? rem.tab_project_search_slots : [];
+    const slotMap = new Map<string, any>();
+    for (const item of [...lSlots, ...rSlots]) {
+      if (item && typeof item === "object" && typeof item.id === "string" && item.id.trim()) {
+        slotMap.set(item.id, item);
+      }
+    }
+    merged.tab_project_search_slots = Array.from(slotMap.values());
+  }
+
+  // 8. 字典映射类补充合并（GitHub 排序/尺寸、Todoist 日期/日历关联/本地提醒）
+  for (const mapKey of [
+    "ghSidebarTileOrderV1",
+    "ghFolderRepoOrderV1",
+    "ghFolderSizesV1",
+    "biliEmbeddedPlaybackPositionsV1",
+    "todoist_task_start_dates",
+    "googleTodoistCalendarLinksV1",
+    "todoist_reminder_v2"
+  ]) {
+    if (loc[mapKey] || rem[mapKey]) {
+      const lMap = loc[mapKey] && typeof loc[mapKey] === "object" && !Array.isArray(loc[mapKey]) ? loc[mapKey] : {};
+      const rMap = rem[mapKey] && typeof rem[mapKey] === "object" && !Array.isArray(rem[mapKey]) ? rem[mapKey] : {};
+      merged[mapKey] = { ...lMap, ...rMap };
+    }
+  }
+
   return merged;
 }

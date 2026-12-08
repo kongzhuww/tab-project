@@ -9,7 +9,7 @@ import { categoryFeedback } from "./category-storage";
 import { githubFolderController as controller, githubFolderState as state } from "./folders";
 import { starBoardData } from "./stars-board-data";
 import { githubRepoDetailController } from "./repo-detail-store";
-import { buildSidebarTiles, repositoryShortcut, reorderSidebarTiles, validateSidebarOrder, type GitHubSidebarTile } from "./sidebar-tiles";
+import { buildSidebarTiles, findSidebarFolderNode, repositoryShortcut, reorderSidebarTiles, validateSidebarOrder, type GitHubSidebarTile } from "./sidebar-tiles";
 import {
   getGitHubFolderRepoOrderKey,
   getGitHubSidebarOrderKey,
@@ -57,7 +57,9 @@ function openMenuRepo() {
 let layoutRevision = 0, storageGeneration = 0;
 let writes = Promise.resolve();
 const tiles = computed(() => buildSidebarTiles(starBoardData.repos, starBoardData.lists, starBoardData.repoListNames, localOrder.value, starBoardData.activeSection));
-const openFolder = computed(() => tiles.value.find(tile => tile.kind === "folder" && tile.list.id === openListId.value));
+const openFolderMatch = computed(() => findSidebarFolderNode(tiles.value, openListId.value));
+const openFolder = computed(() => openFolderMatch.value?.folder);
+const openParentFolder = computed(() => openFolderMatch.value?.parent || null);
 const openRepos = computed(() => {
   const folder = openFolder.value;
   if (!folder || folder.kind !== "folder") return [];
@@ -65,7 +67,9 @@ const openRepos = computed(() => {
   return sortItemsByOrderKey(folder.repos, order, repo => repo.full_name.toLowerCase());
 });
 function folderPreview(tile: GitHubSidebarTile) {
-  return tile.kind === "folder" ? { title: tile.title, preview: tile.repos.slice(0, 4).map(repositoryShortcut), count: Math.max(tile.repos.length, tile.list.totalCount) } : undefined;
+  if (tile.kind !== "folder") return undefined;
+  const previewList = (tile.previewRepos.length ? tile.previewRepos : tile.repos).slice(0, 4).map(repositoryShortcut);
+  return { title: tile.title, preview: previewList, count: Math.max(tile.totalCount, tile.repos.length, tile.list.totalCount) };
 }
 const storageKey = () => getGitHubSidebarOrderKey(starBoardData.ownerKey, starBoardData.activeSection || "default");
 const folderStorageKey = (listId: string) => getGitHubFolderRepoOrderKey(starBoardData.ownerKey, listId);
@@ -93,7 +97,14 @@ function openTile(tile: GitHubSidebarTile) {
   if (tile.kind === "repo") { openRepo(tile.repo); return; }
   closeContextMenu();
   openListId.value = openListId.value === tile.list.id ? "" : tile.list.id;
-  controller.select(tile.title); emit("select");
+  controller.select(tile.fullTitle); emit("select");
+}
+function openChildFolder(child: GitHubSidebarTile) {
+  if (!props.active || child.kind !== "folder") return;
+  closeContextMenu();
+  openListId.value = child.list.id;
+  controller.select(child.fullTitle);
+  emit("select");
 }
 function canDrop(title: string) {
   return props.active && !categoryFeedback.busy && state.folders.some(folder => folder.title === title && (folder.kind === "custom" || folder.kind === "uncategorized"));
@@ -342,29 +353,50 @@ onBeforeUnmount(() => {
     <p v-if="categoryFeedback.message || layoutError" class="gh-shortcut-status" role="status">{{ categoryFeedback.message || layoutError }}</p>
     <TransitionGroup name="gh-shortcut" tag="div" class="gh-shortcut-grid">
       <div v-for="tile in tiles" :key="tile.key" class="gh-shortcut-cell" :data-gh-tile="tile.key"
-        :data-gh-list-drop="tile.kind === 'folder' ? tile.title : undefined"
-        :class="{ 'is-dragging': ghost.visible && ghost.tile?.key === tile.key, 'drop-into': tile.kind === 'folder' && dropTarget === tile.title }"
-        @dragover="tile.kind === 'folder' && nativeDragOver($event, tile.title)" @dragleave="nativeLeave" @drop="tile.kind === 'folder' && nativeDrop($event, tile.title)">
-        <button type="button" class="gh-shortcut-tile" :aria-label="tile.kind === 'folder' ? `打开本地分组 ${tile.title}` : `查看仓库 ${tile.repo.full_name}`"
-          :title="tile.kind === 'folder' ? `${tile.title}（拖入将加入本地分组，保留其他归属）` : tile.repo.full_name"
+        :data-gh-list-drop="tile.kind === 'folder' ? tile.fullTitle : undefined"
+        :class="{ 'is-dragging': ghost.visible && ghost.tile?.key === tile.key, 'drop-into': tile.kind === 'folder' && dropTarget === tile.fullTitle }"
+        @dragover="tile.kind === 'folder' && nativeDragOver($event, tile.fullTitle)" @dragleave="nativeLeave" @drop="tile.kind === 'folder' && nativeDrop($event, tile.fullTitle)">
+        <button type="button" class="gh-shortcut-tile" :aria-label="tile.kind === 'folder' ? `打开本地分组 ${tile.fullTitle}` : `查看仓库 ${tile.repo.full_name}`"
+          :title="tile.kind === 'folder' ? `${tile.fullTitle}（拖入将加入本地分组，保留其他归属）` : tile.repo.full_name"
           @contextmenu="tile.kind === 'repo' && openContextMenu($event, tile.repo)"
           @click="openTile(tile)" @pointerdown="pointerDown($event, tile)" @dragstart.prevent @keydown="keyboardReorder($event, tile)">
           <LauncherTileContent :link="tile.kind === 'repo' ? repositoryShortcut(tile.repo) : undefined" :folder="folderPreview(tile)" />
         </button>
       </div>
     </TransitionGroup>
-    <p v-if="!tiles.length" class="gh-shortcut-help">{{ starBoardData.loading ? '正在读取仓库与列表…' : '暂无本地分组或未分类仓库' }}</p>
+    <p v-if="!tiles.length" class="gh-shortcut-help">{{ starBoardData.loading ? '正在读取仓库与列表…' : (starBoardData.activeSection === '未分组' ? '暂无未分组仓库' : '暂无本地分组，点击右上角 + 新建') }}</p>
     <Teleport to="body">
-      <AppWindowFrame v-if="openFolder && active" id="gh-list-shortcut-window" window-id="gh-list-shortcut" :title="openFolder.title" icon="📁"
+      <AppWindowFrame v-if="openFolder && active" id="gh-list-shortcut-window" window-id="gh-list-shortcut" :title="openFolder.fullTitle" icon="📁"
         :default-width="420" :default-height="420" :min-width="300" :min-height="260" :show-minimize="false" :show-maximize="false"
         custom-class="gh-shortcut-folder-window" :custom-style="{ background: 'var(--panel)' }" @close="openListId = ''; closeContextMenu()">
         <template #header-actions>
-          <button type="button" class="gh-folder-delete-action" :disabled="categoryFeedback.busy" title="删除本地分组（不会取消 Star）" @click="controller.delete(openFolder.title)">删除分组</button>
+          <button v-if="openParentFolder" type="button" class="gh-folder-back-action" title="返回上级分组" @click="openChildFolder(openParentFolder)">← 返回</button>
+          <button type="button" class="gh-folder-delete-action" :disabled="categoryFeedback.busy" title="删除本地分组（不会取消 Star）" @click="controller.delete(openFolder.fullTitle)">删除分组</button>
         </template>
-        <div class="gh-shortcut-window-content" :class="{ 'drop-into': dropTarget === openFolder.title }" :data-gh-list-drop="openFolder.title"
-          @dragover="nativeDragOver($event, openFolder.title)" @dragleave="nativeLeave" @drop="nativeDrop($event, openFolder.title)">
-          <p class="gh-shortcut-help">{{ openRepos.length }} 个已加载仓库 · 窗口内拖动排序，拖到其他文件夹可加入</p>
+        <div class="gh-shortcut-window-content" :class="{ 'drop-into': dropTarget === openFolder.fullTitle }" :data-gh-list-drop="openFolder.fullTitle"
+          @dragover="nativeDragOver($event, openFolder.fullTitle)" @dragleave="nativeLeave" @drop="nativeDrop($event, openFolder.fullTitle)">
+          <p class="gh-shortcut-help">{{ openFolder.children.length ? `${openFolder.children.length} 个子分组 · ` : '' }}{{ openRepos.length }} 个已加载仓库 · 窗口内拖动排序，拖到其他文件夹可加入</p>
           <TransitionGroup name="gh-shortcut" tag="div" class="gh-folder-repo-grid">
+            <div
+              v-for="child in openFolder.children"
+              :key="child.key"
+              class="gh-folder-repo-cell"
+              :data-gh-list-drop="child.fullTitle"
+              :class="{ 'drop-into': dropTarget === child.fullTitle }"
+              @dragover="nativeDragOver($event, child.fullTitle)"
+              @dragleave="nativeLeave"
+              @drop="nativeDrop($event, child.fullTitle)"
+            >
+              <button
+                type="button"
+                class="gh-shortcut-tile"
+                :title="`${child.fullTitle}（点击打开子分组）`"
+                @click="openChildFolder(child)"
+                @dragstart.prevent
+              >
+                <LauncherTileContent :folder="folderPreview(child)" />
+              </button>
+            </div>
             <div
               v-for="repo in openRepos"
               :key="repo.full_name"
@@ -377,7 +409,7 @@ onBeforeUnmount(() => {
               </button>
             </div>
           </TransitionGroup>
-          <p v-if="!openRepos.length" class="gh-shortcut-help">{{ starBoardData.loading ? '正在读取…' : '空文件夹，可拖入仓库' }}</p>
+          <p v-if="!openFolder.children.length && !openRepos.length" class="gh-shortcut-help">{{ starBoardData.loading ? '正在读取…' : '空文件夹，可拖入仓库' }}</p>
         </div>
       </AppWindowFrame>
       <div v-if="menuRepo && active" ref="menuRef" class="gh-shortcut-context-menu" :style="menuStyle" role="menu" :aria-label="menuRepo.full_name + ' 操作'" @pointerdown.stop @click.stop @contextmenu.prevent>
@@ -428,7 +460,9 @@ onBeforeUnmount(() => {
 .gh-shortcut-context-menu button { display: block; width: 100%; padding: 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; text-align: left; cursor: pointer; }
 .gh-shortcut-context-menu button:hover:not(:disabled), .gh-shortcut-context-menu button:focus-visible { background: var(--surface); }
 .gh-shortcut-context-menu button:disabled { opacity: 0.45; cursor: default; }
-.gh-folder-delete-action { border: 1px solid var(--border); border-radius: 5px; background: var(--panel); color: var(--muted); font-size: 10px; padding: 3px 5px; cursor: pointer; }
+.gh-folder-back-action,
+.gh-folder-delete-action { border: 1px solid var(--border); border-radius: 5px; background: var(--panel); color: var(--muted); font-size: 10px; padding: 3px 6px; cursor: pointer; }
+.gh-folder-back-action:hover { color: var(--window-focus-color, #0ea5e9); border-color: var(--window-focus-color, #0ea5e9); }
 .gh-folder-delete-action:hover { color: var(--danger, #ef4444); }
 @media (prefers-reduced-motion: reduce) { .gh-shortcut-move, .gh-shortcut-enter-active, .gh-shortcut-leave-active { transition: none; } }
 </style>

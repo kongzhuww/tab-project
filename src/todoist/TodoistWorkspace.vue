@@ -18,9 +18,10 @@ import TodoistInspectorDrawer from "./TodoistInspectorDrawer.vue";
 import { todoistInspectorState, todoistInspectorController } from "./inspector-store";
 import { todoistLabelController } from "./labels";
 import { todoistService } from "../services/todoist.service";
-import { ref, defineAsyncComponent } from "vue";
+import { ref } from "vue";
 import { pendingTodoistTask } from "./task-navigation";
 import { notificationController } from "../notifications/store";
+import { settingsController } from "../settings/store";
 import { getDockModuleTransition } from "../modules/registry";
 import { fullscreenCardState } from "../core/fullscreen-card-state";
 import { useWorkspaceWallpaper } from "../wallpaper/workspace-wallpaper";
@@ -31,9 +32,6 @@ import { useTaskInvalidation } from "./use-task-invalidation";
 import { t } from "../i18n";
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
 const taskNavigationMounted = ref(false);
-const TodoistAccountSettings = defineAsyncComponent(() => import("./TodoistAccountSettings.vue"));
-const accountSettingsOpen = ref(false);
-const accountSettingsMounted = ref(false);
 const pageVisible = ref(!document.hidden);
 const isFullscreen = ref(false);
 const active = computed(() => todoistModuleState.visible && pageVisible.value);
@@ -42,7 +40,6 @@ todoistModuleState.active = active.value;
 useTaskInvalidation(() => active.value && !todoistTaskListState.movingTaskId,
   cancelTodoistWorkspaceReads, () => todoistTaskListController.loadWorkspace(undefined, undefined, true));
 let firstRequested = false;
-const accountSettingsButton = ref<HTMLElement | null>(null);
 
 const state = todoistMainWorkspaceState;
 
@@ -119,7 +116,6 @@ watch(active, visible => {
     nextTick(() => { if (active.value) bringToFront(); });
   }
 }, { flush: "sync" });
-watch(accountSettingsOpen, open => { if (open) accountSettingsMounted.value = true; });
 watch([active, taskNavigationMounted, pendingTodoistTask], ([visible, mounted, request]) => {
   if (!visible || !mounted || !request) return;
   pendingTodoistTask.value = null;
@@ -136,6 +132,7 @@ onMounted(() => {
   if (isFullscreen.value) nextTick(clearInlineStyles);
   windowManagerController.register({ id: "todoist", title: "Todoist", icon: "✅", getElement: getWindowElement });
   document.addEventListener("visibilitychange", visibility);
+  window.addEventListener("todoist:account-updated", handleAccountSaved);
   if (active.value) {
     window.addEventListener("keydown", onKeydown);
     if (!firstRequested) { firstRequested = true; void todoistTaskListController.loadWorkspace(); }
@@ -145,6 +142,7 @@ onMounted(() => {
 onUnmounted(() => {
   pauseTodoistReads(); detachPause();
   document.removeEventListener("visibilitychange", visibility);
+  window.removeEventListener("todoist:account-updated", handleAccountSaved);
   windowManagerController.unregister("todoist", getWindowElement);
   todoistInspectorController.close();
   Object.assign(todoistInspectorState, { title: "", description: "", taskId: "", comments: [], availableLabels: [], labels: [], error: "" });
@@ -212,20 +210,6 @@ function handleClose() {
         <span class="muted small" role="status">{{ todoistModuleState.pendingWrites ? t('todoist.pendingWrites') : t('todoist.idleStatus') }}</span>
 
         <button
-          id="todoist-settings-open"
-          ref="accountSettingsButton"
-          type="button"
-          class="no-drag"
-          :title="t('todoist.settingsTitle')"
-          :aria-expanded="accountSettingsOpen"
-          @click.stop="accountSettingsOpen = !accountSettingsOpen"
-        >
-          ⚙️
-        </button>
-        <TodoistAccountSettings v-if="accountSettingsMounted" :visible="active && accountSettingsOpen" :anchor="accountSettingsButton" @close="accountSettingsOpen = false" @account-saved="handleAccountSaved" />
-
-
-        <button
           id="todoist-workspace-minimize"
           v-if="!props.embedded"
           class="no-drag"
@@ -257,7 +241,7 @@ function handleClose() {
         :description="t('todoist.tokenMissingDesc')"
         secondary-url="https://app.todoist.com/app/settings/integrations/developer"
         :secondary-label="t('todoist.getToken')"
-        @configure="accountSettingsOpen = true"
+        @configure="settingsController.open('accounts')"
       />
       <div v-else class="todoist-workspace-main-wrap">
         <div v-show="state.isCalendarOpen" class="todoist-workspace-cal-area">

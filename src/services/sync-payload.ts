@@ -7,21 +7,28 @@ export class SyncBackupError extends Error {}
 const booleanKeys = new Set([
   "showWeather", "showSites", "showHomeGitHub", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
-  "showStartupAnimation", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "experimentalHome"
+  "showStartupAnimation", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "experimentalHome",
+  "dockAutoHide"
 ]);
 const arrayKeys = new Set([
   "bottomOrder", "searchIgnoredBookmarkFolders", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1",
   "gh_my_repo_groups_v2", "heroBackgroundHistory",
   "logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1",
   "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1",
-  "lw-rss-channels-v1", "digitalEmployeesV1", "tab_project_installed_web_plugins_v1"
+  "lw-rss-channels-v1", "digitalEmployeesV1", "tab_project_installed_web_plugins_v1",
+  "tab_project_search_slots", "logicweaver_installed_dock_modules"
 ]);
 const objectKeys = new Set([
   "customShortcuts",
   "bookmarkFolderSizesV1", "byokProviderPrefsV1",
   "foTree", "ghRepoRemarksV1", "ghLocalStarGroupsV1",
   "googleCalendarSessionTokenV1",
-  "gh_my_repo_groups_map_v2", "msFavoriteSongs"
+  "gh_my_repo_groups_map_v2", "msFavoriteSongs",
+  "logicweaver_dock_custom_order", "heroCustomMottoV1",
+  "ghSidebarTileOrderV1", "ghFolderRepoOrderV1", "ghFolderSizesV1",
+  "ghAiServiceConfigV1", "biliEmbeddedPlaybackPositionsV1",
+  "todoist_task_start_dates", "todoist_github_task_target_v1",
+  "googleTodoistCalendarLinksV1", "todoist_reminder_v2"
 ]);
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

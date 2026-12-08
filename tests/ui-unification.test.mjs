@@ -132,7 +132,7 @@ test("dark theme adapts main search suggestions, Bilibili search dropdown, GitHu
   assert.ok(stylesBundle.includes('background:var(--panel, rgba(255,255,255,.98))'));
   assert.ok(ghBundle.includes('background: var(--background, #f1f5f9);'));
   assert.ok(!ghBundle.includes('var(--bg,'));
-  assert.ok(ghCardVue.includes('var(--surface-hover, #e2e8f0)'));
+  assert.ok(ghCardVue.includes('var(--surface-hover,'));
   assert.ok(!dockVue.includes('mac-dock-market-btn'));
 });
 

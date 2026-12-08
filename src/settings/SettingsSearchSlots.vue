@@ -1,8 +1,7 @@
 <template>
   <div class="settings-subgroup">
     <div class="settings-subgroup-title">
-      <span>🔍 搜索栏位与引擎管理</span>
-      <small>SEARCH MODES & ENGINES</small>
+      <span>搜索栏位与引擎管理</span>
     </div>
     <p class="hint" style="margin: 0 0 10px;">
       管理主搜索框可切换的搜索栏位。点击搜索框左侧图标可循环切换，支持自定义添加任意网站搜索直达（低代码免开发）。

@@ -9,6 +9,17 @@ import { pluginMarketController } from "../modules/market-store";
 import { getDockModule } from "../modules/registry";
 import { listEnabledWebPluginDockTools } from "../modules/web-plugin-store";
 
+declare const chrome: any;
+
+function writeDockExtensionStorage(values: Record<string, unknown>): void {
+  try {
+    if (typeof chrome !== "undefined" && chrome.storage?.local?.set) {
+      const maybePromise = chrome.storage.local.set(values, () => { void chrome.runtime?.lastError; });
+      if (maybePromise && typeof maybePromise.catch === "function") maybePromise.catch(() => {});
+    }
+  } catch {}
+}
+
 export interface DockCardItem {
   id: string;
   title: string;
@@ -86,6 +97,7 @@ export function saveDockAutoHide(enabled: boolean): void {
       localStorage.setItem(DOCK_AUTO_HIDE_KEY, enabled ? "1" : "0");
     }
   } catch {}
+  writeDockExtensionStorage({ dockAutoHide: enabled });
 }
 
 export function loadDockPosition(): DockPosition {
@@ -104,6 +116,7 @@ export function saveDockPosition(position: DockPosition): void {
       localStorage.setItem(DOCK_POSITION_KEY, position);
     }
   } catch {}
+  writeDockExtensionStorage({ dockPosition: position });
 }
 
 function loadCustomOrder(): { cards?: string[]; tools?: string[] } {
@@ -122,6 +135,7 @@ function saveCustomOrder(order: { cards?: string[]; tools?: string[] }) {
       localStorage.setItem(DOCK_ORDER_KEY, JSON.stringify(order));
     }
   } catch {}
+  writeDockExtensionStorage({ [DOCK_ORDER_KEY]: order });
 }
 
 export function getVisibleDockTools(): DockToolItem[] {
@@ -200,7 +214,47 @@ if (typeof window !== "undefined") {
     if (e.key === DOCK_AUTO_HIDE_KEY && e.newValue !== null) {
       macDockState.autoHide = e.newValue === "1" || e.newValue === "true";
     }
+    if (e.key === DOCK_ORDER_KEY) {
+      macDockState.tools = getVisibleDockTools();
+      macDockState.cards = getVisibleDockCards();
+    }
   });
+  const applyDockSyncedValues = (data: Record<string, unknown>) => {
+    if (isValidDockPosition(data.dockPosition)) {
+      macDockState.position = data.dockPosition;
+      try { localStorage.setItem(DOCK_POSITION_KEY, data.dockPosition); } catch {}
+    }
+    if (typeof data.dockAutoHide === "boolean") {
+      macDockState.autoHide = data.dockAutoHide;
+      try { localStorage.setItem(DOCK_AUTO_HIDE_KEY, data.dockAutoHide ? "1" : "0"); } catch {}
+    }
+    if (data[DOCK_ORDER_KEY] && typeof data[DOCK_ORDER_KEY] === "object") {
+      try { localStorage.setItem(DOCK_ORDER_KEY, JSON.stringify(data[DOCK_ORDER_KEY])); } catch {}
+      macDockState.tools = getVisibleDockTools();
+      macDockState.cards = getVisibleDockCards();
+    }
+  };
+  window.addEventListener("logicweaver:sync-restored", (ev: any) => {
+    const detail = ev?.detail;
+    if (detail && typeof detail === "object") applyDockSyncedValues(detail);
+  });
+  if (typeof chrome !== "undefined" && chrome.storage?.local?.get) {
+    try {
+      chrome.storage.local.get(["dockPosition", "dockAutoHide", DOCK_ORDER_KEY], (stored: Record<string, unknown>) => {
+        if (!chrome.runtime?.lastError && stored && typeof stored === "object") {
+          applyDockSyncedValues(stored);
+        }
+      });
+    } catch {}
+    chrome.storage?.onChanged?.addListener?.((changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area !== "local") return;
+      const patch: Record<string, unknown> = {};
+      if (changes.dockPosition) patch.dockPosition = changes.dockPosition.newValue;
+      if (changes.dockAutoHide) patch.dockAutoHide = changes.dockAutoHide.newValue;
+      if (changes[DOCK_ORDER_KEY]) patch[DOCK_ORDER_KEY] = changes[DOCK_ORDER_KEY].newValue;
+      if (Object.keys(patch).length) applyDockSyncedValues(patch);
+    });
+  }
 }
 
 // 响应式监听全局 Window Manager 的激活工具列表，单一真相源驱动 Dock 栏指示灯

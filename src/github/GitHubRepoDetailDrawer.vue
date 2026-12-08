@@ -289,6 +289,18 @@ onUnmounted(() => {
           <span v-if="copyStatus" class="gh-status-tip">{{ copyStatus }}</span>
 
           <button
+            v-if="state.htmlUrl"
+            type="button"
+            class="gh-btn gh-btn-copy-link"
+            title="复制仓库链接"
+            aria-label="复制仓库链接"
+            @click="void copyText(state.htmlUrl, '仓库链接')"
+          >
+            <AppIcon name="copy" :size="13" />
+            <span>复制仓库链接</span>
+          </button>
+
+          <button
             type="button"
             class="gh-btn gh-btn-close"
             :disabled="githubTaskCreation.saving"
@@ -561,7 +573,7 @@ onUnmounted(() => {
 .gh-btn:hover {
   background: var(--surface-hover, rgba(255, 255, 255, 0.1));
   color: var(--heading);
-  border-color: rgba(255, 255, 255, 0.25);
+  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 42%, var(--border));
 }
 
 .gh-btn-close {

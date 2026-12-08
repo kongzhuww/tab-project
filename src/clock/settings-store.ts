@@ -1,5 +1,8 @@
 import { reactive } from "vue";
 import { clockController, type HomeStyleTarget } from "./store";
+import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue } from "../core/storage-repo";
+
+declare const chrome: any;
 
 export interface ClockFontItem {
   id: string;
@@ -151,9 +154,7 @@ export const clockSettingsController = {
     else if (target === "side") state.sideFont = fontId;
     else state.bottomFont = fontId;
     applyFontToTarget(target, fontId);
-    try {
-      localStorage.setItem(STORAGE_KEYS[target].font, fontId);
-    } catch (_) {}
+    void syncMirroredValue(STORAGE_KEYS[target].font, fontId, { rawString: true }).catch(() => {});
     this.dispatch("change", { font: state.font, color: state.color, timezone: state.timezone });
   },
 
@@ -162,9 +163,7 @@ export const clockSettingsController = {
     else if (target === "side") state.sideColor = colorId;
     else state.bottomColor = colorId;
     applyColorToTarget(target, colorId);
-    try {
-      localStorage.setItem(STORAGE_KEYS[target].color, colorId);
-    } catch (_) {}
+    void syncMirroredValue(STORAGE_KEYS[target].color, colorId, { rawString: true }).catch(() => {});
     this.dispatch("change", { font: state.font, color: state.color, timezone: state.timezone });
   },
 
@@ -178,10 +177,25 @@ export const clockSettingsController = {
 
   setTimezone(tzId: string) {
     state.timezone = tzId;
-    try {
-      localStorage.setItem("lw_clock_tz", tzId);
-    } catch (_) {}
+    void syncMirroredValue("lw_clock_tz", tzId, { rawString: true }).catch(() => {});
     this.dispatch("change", { font: state.font, color: state.color, timezone: tzId });
+  },
+
+  applyStoredPreferences(data: Record<string, unknown>) {
+    const applyStr = (key: string, fn: (val: string) => void) => {
+      const val = data[key];
+      if (typeof val === "string" && val) {
+        try { localStorage.setItem(key, val); } catch {}
+        fn(val);
+      }
+    };
+    applyStr(STORAGE_KEYS.clock.font, (v) => { state.font = v; applyFontToTarget("clock", v); });
+    applyStr(STORAGE_KEYS.clock.color, (v) => { state.color = v; applyColorToTarget("clock", v); });
+    applyStr(STORAGE_KEYS.side.font, (v) => { state.sideFont = v; applyFontToTarget("side", v); });
+    applyStr(STORAGE_KEYS.side.color, (v) => { state.sideColor = v; applyColorToTarget("side", v); });
+    applyStr(STORAGE_KEYS.bottom.font, (v) => { state.bottomFont = v; applyFontToTarget("bottom", v); });
+    applyStr(STORAGE_KEYS.bottom.color, (v) => { state.bottomColor = v; applyColorToTarget("bottom", v); });
+    applyStr("lw_clock_tz", (v) => { state.timezone = v; });
   },
 
   initPreferences() {
@@ -196,7 +210,7 @@ export const clockSettingsController = {
         localStorage.setItem("lw_clock_color_v2_migrated", "1");
         if (savedClockColor === "white") {
           savedClockColor = "auto";
-          localStorage.setItem(STORAGE_KEYS.clock.color, "auto");
+          void syncMirroredValue(STORAGE_KEYS.clock.color, "auto", { rawString: true }).catch(() => {});
         }
       }
       if (savedClockColor) {
@@ -231,6 +245,18 @@ export const clockSettingsController = {
         state.timezone = savedTz;
       }
     } catch (_) {}
+
+    const allKeys = [
+      STORAGE_KEYS.clock.font, STORAGE_KEYS.clock.color,
+      STORAGE_KEYS.side.font, STORAGE_KEYS.side.color,
+      STORAGE_KEYS.bottom.font, STORAGE_KEYS.bottom.color,
+      "lw_clock_tz"
+    ];
+    if (hasExtensionLocalStorage()) {
+      void readExtensionStorage(allKeys).then((stored) => {
+        this.applyStoredPreferences(stored);
+      }).catch(() => {});
+    }
   },
 
   syncConfig(config: { font?: string; color?: string; timezone?: string }) {
@@ -239,3 +265,30 @@ export const clockSettingsController = {
     if (config.timezone) state.timezone = config.timezone;
   }
 };
+
+if (typeof window !== "undefined") {
+  window.addEventListener("logicweaver:sync-restored", (ev: any) => {
+    const detail = ev?.detail;
+    if (detail && typeof detail === "object") {
+      clockSettingsController.applyStoredPreferences(detail);
+    }
+  });
+  if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
+    const watchKeys = new Set([
+      STORAGE_KEYS.clock.font, STORAGE_KEYS.clock.color,
+      STORAGE_KEYS.side.font, STORAGE_KEYS.side.color,
+      STORAGE_KEYS.bottom.font, STORAGE_KEYS.bottom.color,
+      "lw_clock_tz"
+    ]);
+    chrome.storage.onChanged.addListener((changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area !== "local") return;
+      const patch: Record<string, unknown> = {};
+      for (const key of watchKeys) {
+        if (changes[key]) patch[key] = changes[key].newValue;
+      }
+      if (Object.keys(patch).length) {
+        clockSettingsController.applyStoredPreferences(patch);
+      }
+    });
+  }
+}

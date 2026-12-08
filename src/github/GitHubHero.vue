@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import { githubHeroController as controller, githubHeroState as state } from "./hero";
 import { githubStatusState as status, githubStatusController } from "./store";
+import { notifications } from "../sdk/notifications";
 import { starBoardData } from "./stars-board-data";
 import { UNGROUPED_SECTION_NAME } from "./local-star-groups";
 import { useSectionTabDrag, type SectionTabLike } from "../bookmarks/section-tab-drag";
@@ -79,6 +80,24 @@ function handleSelectSection(secId: string) {
   if (tabDrag.suppressClick()) return;
   void gitHubService.switchSection(secId);
 }
+
+watch(
+  () => [status.actionText, status.actionError] as const,
+  ([text, isError]) => {
+    if (!text) return;
+    notifications.show({
+      appType: "github",
+      appName: "GitHub 收藏",
+      title: isError ? "操作提示" : "已完成",
+      message: text,
+      level: isError ? "error" : "info",
+      duration: isError ? 4200 : 2400,
+      history: false
+    });
+    githubStatusController.update({ actionText: "", actionError: false });
+  },
+  { immediate: true }
+);
 </script>
 
 <template>
@@ -125,11 +144,6 @@ function handleSelectSection(secId: string) {
             ＋
           </button>
         </div>
-
-        <div v-if="status.actionText" class="gh-hero-inline-status" :class="{ 'is-error': status.actionError }" :role="status.actionError ? 'alert' : 'status'" :aria-live="status.actionError ? 'assertive' : 'polite'" aria-atomic="true">
-          <span class="gh-hero-status-text" :title="status.actionText">{{ status.actionText }}</span>
-          <button type="button" :title="t('github.hero.closeTip')" :aria-label="t('github.hero.closeTip')" @click="githubStatusController.update({ actionText: '', actionError: false })">×</button>
-        </div>
       </div>
       <p id="gh-hero-desc">{{ state.description }}</p>
     </div>
@@ -154,7 +168,6 @@ function handleSelectSection(secId: string) {
       <span class="gh-batch-btn-icon">☑</span>
       <span class="gh-batch-btn-text">{{ state.batchMode ? t('github.hero.batchBack') : t('github.hero.batch') }}</span>
     </button>
-    <button id="gh-refresh-btn" type="button" class="gh-hero-btn" :title="t('github.hero.refreshTitle')" @click="controller.refresh()">{{ t('github.hero.refresh') }}</button>
     <button id="gh-hero-add-folder-btn" type="button" class="gh-hero-btn primary" :title="t('github.hero.addFolderTitle')" @click="controller.createFolder()">{{ t('github.hero.addFolder') }}</button>
   </div>
 

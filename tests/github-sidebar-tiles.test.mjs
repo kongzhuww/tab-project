@@ -8,8 +8,8 @@ import { loadTsModule } from './helpers/load-ts.mjs';
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const transform = source => stripTypeScriptTypes(source).replace(/^import\s[\s\S]*?;\s*$/gm, '').replace(/^export /gm, '');
 const pure = vm.createContext({});
-vm.runInContext(transform(await read('src/github/sidebar-tiles.ts')) + '\nglobalThis.pure = { buildSidebarTiles, reorderSidebarTiles, validateSidebarOrder, repositoryShortcut };', pure);
-const { buildSidebarTiles, reorderSidebarTiles, validateSidebarOrder, repositoryShortcut } = pure.pure;
+vm.runInContext(transform(await read('src/github/sidebar-tiles.ts')) + '\nglobalThis.pure = { buildSidebarTiles, findSidebarFolderNode, reorderSidebarTiles, validateSidebarOrder, repositoryShortcut };', pure);
+const { buildSidebarTiles, findSidebarFolderNode, reorderSidebarTiles, validateSidebarOrder, repositoryShortcut } = pure.pure;
 const first = { id: 1, full_name: 'fixture/one', name: 'one', html_url: 'https://github.com/fixture/one', owner: { avatar_url: 'https://avatars.githubusercontent.com/u/1' } };
 const second = { id: 2, full_name: 'fixture/two', name: 'two' };
 const lists = [{ id: 'list-a', name: 'AI', totalCount: 0 }, { id: 'list-b', name: 'tools', totalCount: 0 }];
@@ -52,19 +52,25 @@ test('star-order-store persists and normalizes GitHub folder sizes', async (t) =
   assert.deepEqual(loaded, { f1: 'large', f2: 'small' });
 });
 
-test('sidebar uses stable folder IDs and only shows unclassified repositories at root', () => {
+test('sidebar uses stable folder IDs and separates ungrouped repos into 未分组 section', () => {
 
   const membership = new Map([['fixture/one', ['AI', 'tools']]]);
-  const tiles = buildSidebarTiles([first, second], lists, membership, []);
-  assert.deepEqual(Array.from(tiles, tile => tile.key), ['list:list-a', 'list:list-b', 'repo:fixture/two']);
-  assert.equal(tiles[0].repos[0], first); assert.equal(tiles[1].repos[0], first);
+  const defaultTiles = buildSidebarTiles([first, second], lists, membership, [], '默认');
+  assert.deepEqual(Array.from(defaultTiles, tile => tile.key), ['list:list-a', 'list:list-b']);
+  assert.equal(defaultTiles[0].repos[0], first); assert.equal(defaultTiles[1].repos[0], first);
+
+  const ungroupedTiles = buildSidebarTiles([first, second], lists, membership, [], '未分组');
+  assert.deepEqual(Array.from(ungroupedTiles, tile => tile.key), ['repo:fixture/two']);
+
   const renamed = [{ ...lists[0], name: 'renamed' }, lists[1]];
-  assert.equal(buildSidebarTiles([], renamed, new Map(), ['list:list-a'])[0].key, 'list:list-a');
+  assert.equal(buildSidebarTiles([], renamed, new Map(), ['list:list-a'], '默认')[0].key, 'list:list-a');
 });
 test('local ordering tolerates removed keys, missing keys and malformed storage', () => {
   const order = validateSidebarOrder(['list:list-b', null, 'unsafe', 'list:list-b', 'repo:deleted/old']);
-  const tiles = buildSidebarTiles([first, second], lists, new Map(), order);
-  assert.equal(tiles[0].key, 'list:list-b'); assert.equal(tiles.length, 4);
+  const folderTiles = buildSidebarTiles([first, second], lists, new Map(), order, '默认');
+  assert.equal(folderTiles[0].key, 'list:list-b'); assert.equal(folderTiles.length, 2);
+  const ungroupedTiles = buildSidebarTiles([first, second], lists, new Map(), ['repo:fixture/two'], '未分组');
+  assert.deepEqual(Array.from(ungroupedTiles, tile => tile.key), ['repo:fixture/two', 'repo:fixture/one']);
   assert.deepEqual(Array.from(reorderSidebarTiles(['a', 'b', 'c'], 'a', 'c')), ['b', 'c', 'a']);
   assert.deepEqual(Array.from(reorderSidebarTiles(['a', 'b'], 'missing', 'b')), ['a', 'b']);
 });
@@ -73,16 +79,43 @@ test('sidebar tiles filter by activeSection', () => {
     { id: 'l1', name: 'Folder 1', section: '默认', totalCount: 0 },
     { id: 'l2', name: 'Folder 2', section: '工作区', totalCount: 0 }
   ];
-  const defaultTiles = buildSidebarTiles([], customLists, new Map(), [], '默认');
+  const defaultTiles = buildSidebarTiles([first], customLists, new Map(), [], '默认');
   assert.equal(defaultTiles.length, 1);
   assert.equal(defaultTiles[0].key, 'list:l1');
 
-  const workTiles = buildSidebarTiles([], customLists, new Map(), [], '工作区');
+  const workTiles = buildSidebarTiles([first], customLists, new Map(), [], '工作区');
   assert.equal(workTiles.length, 1);
   assert.equal(workTiles[0].key, 'list:l2');
+
+  const ungroupedTiles = buildSidebarTiles([first], customLists, new Map(), [], '未分组');
+  assert.equal(ungroupedTiles.length, 1);
+  assert.equal(ungroupedTiles[0].key, 'repo:fixture/one');
 });
 
-async function sidebar() {
+test('sidebar nests slash subfolders under matching parent folder and aggregates previews/counts', () => {
+  const nestedLists = [
+    { id: 'l-ai', name: 'AI', section: '默认', totalCount: 0 },
+    { id: 'l-ai-dsh', name: 'AI/dsh', section: '默认', totalCount: 1 },
+    { id: 'l-ai-skills', name: 'AI/skills工具', section: '默认', totalCount: 0 },
+    { id: 'l-orphan', name: '嵌入式/具身智能', section: '默认', totalCount: 1 },
+  ];
+  const membership = new Map([
+    ['fixture/one', ['AI/dsh']],
+    ['fixture/two', ['嵌入式/具身智能']],
+  ]);
+  const tiles = buildSidebarTiles([first, second], nestedLists, membership, [], '默认');
+  assert.deepEqual(Array.from(tiles, t => t.key), ['list:l-ai', 'list:l-orphan']);
+  assert.deepEqual(Array.from(tiles[0].children, c => c.title), ['dsh', 'skills工具']);
+  assert.deepEqual(Array.from(tiles[0].children, c => c.fullTitle), ['AI/dsh', 'AI/skills工具']);
+  assert.equal(tiles[0].totalCount, 1);
+  assert.deepEqual(Array.from(tiles[0].previewRepos, r => r.full_name), ['fixture/one']);
+
+  const found = findSidebarFolderNode(tiles, 'l-ai-dsh');
+  assert.equal(found?.folder.fullTitle, 'AI/dsh');
+  assert.equal(found?.parent?.list.id, 'l-ai');
+});
+
+async function sidebar(activeSection = '默认') {
   const scope = effectScope(), actions = [], storage = new Map(), handlers = new Map();
   const cleanup = [];
   let hit = null, timerActive = false, completionCalls = 0;
@@ -92,7 +125,7 @@ async function sidebar() {
     useContextMenu: () => ({ menuRef: ref(null), style: computed(() => ({})) }),
     categoryFeedback: reactive({ busy: false, message: '' }),
     state: reactive({ folders: [{ title: '全部', kind: 'all' }, { title: '未分类', kind: 'uncategorized' }, ...lists.map(list => ({ title: list.name, kind: 'custom' }))] }),
-    starBoardData: shallowReactive({ ownerKey: 'fixture-owner', activeSection: '默认', repos: [first, second], lists, repoListNames: new Map(), loading: false }),
+    starBoardData: shallowReactive({ ownerKey: 'fixture-owner', activeSection, repos: [first, second], lists, repoListNames: new Map(), loading: false }),
     controller: { select: title => actions.push(['select', title]), delete: title => actions.push(['delete', title]), dropRepository: (name, title) => actions.push(['drop', name, title]) },
     githubRepoDetailController: { open: name => actions.push(['open', name]) },
     gitHubService: { ensureAllStarsLoaded: async () => { completionCalls++; } },
@@ -124,7 +157,7 @@ async function sidebar() {
 }
 
 test('short pointer movement remains a click and never submits membership changes', async () => {
-  const f = await sidebar();
+  const f = await sidebar('未分组');
   try {
     const tile = f.ui.tiles.find(tile => tile.kind === 'repo');
     f.ui.pointerDown(f.event(1, 1), tile); f.ui.pointerMove(f.event(3, 2));
@@ -134,7 +167,7 @@ test('short pointer movement remains a click and never submits membership change
   } finally { f.dispose(); }
 });
 test('folder-center drop submits once, suppresses accidental click and keeps ordering local', async () => {
-  const f = await sidebar();
+  const f = await sidebar('未分组');
   try {
     const tile = f.ui.tiles.find(tile => tile.kind === 'repo');
     f.hit(f.element('list:list-a', 'AI'));
@@ -147,7 +180,7 @@ test('folder-center drop submits once, suppresses accidental click and keeps ord
   } finally { f.dispose(); }
 });
 test('drag sorting persists only local tile order; cancellation restores preview and listeners', async () => {
-  const f = await sidebar();
+  const f = await sidebar('未分组');
   try {
     const tile = f.ui.tiles.find(tile => tile.kind === 'repo');
     f.hit(f.element('repo:fixture/two'));
@@ -157,12 +190,12 @@ test('drag sorting persists only local tile order; cancellation restores preview
     assert.equal(f.handlers.get('pointermove').size, 0);
     f.ui.pointerDown(f.event(1, 1), tile); f.ui.pointerMove(f.event(50, 50)); f.ui.pointerUp(f.event(50, 50));
     await Promise.resolve(); await Promise.resolve();
-    assert.ok(f.storage.has('ghSidebarTileOrderV1:fixture-owner:默认'));
+    assert.ok(f.storage.has('ghSidebarTileOrderV1:fixture-owner:未分组'));
     assert.equal(f.actions.length, 0);
   } finally { f.dispose(); }
 });
 test('account/view changes cancel pointer state and automatic completion does not retry-loop', async () => {
-  const f = await sidebar();
+  const f = await sidebar('未分组');
   try {
     assert.equal(f.completionCalls(), 1);
     f.context.starBoardData.loading = true; await nextTick();

@@ -1,4 +1,7 @@
 import { reactive, readonly } from "vue";
+import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
+
+declare const chrome: any;
 
 export type PluginCategory =
   | "all"
@@ -182,6 +185,9 @@ function persistInstalledIds(ids: string[]): boolean {
   try {
     const serialized = JSON.stringify(ids);
     localStorage.setItem(STORAGE_KEY, serialized);
+    if (hasExtensionLocalStorage()) {
+      void writeExtensionStorage({ [STORAGE_KEY]: ids }).catch(() => {});
+    }
     return localStorage.getItem(STORAGE_KEY) === serialized;
   } catch {
     return false;
@@ -270,6 +276,31 @@ if (typeof window !== "undefined") {
     }
     if (event.key === DEV_STORAGE_KEY || event.key === null) state.isDevMode = loadDevMode();
   });
+  const applySyncedInstalledIds = (incoming: unknown) => {
+    if (!Array.isArray(incoming) || !incoming.every(id => typeof id === "string")) return;
+    const next = Array.from(new Set(incoming)).filter(id => id !== "daily-youtube" && id !== "chat");
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
+    installedReadFailed = false;
+    state.installedIds = next;
+    state.errorMessage = "";
+    window.dispatchEvent(new CustomEvent("logicweaver:dock-modules-changed"));
+  };
+  window.addEventListener("logicweaver:sync-restored", (ev: any) => {
+    const detail = ev?.detail;
+    if (detail && typeof detail === "object" && detail[STORAGE_KEY]) {
+      applySyncedInstalledIds(detail[STORAGE_KEY]);
+    }
+  });
+  if (hasExtensionLocalStorage()) {
+    void readExtensionStorage([STORAGE_KEY]).then((res) => {
+      if (Array.isArray(res?.[STORAGE_KEY])) applySyncedInstalledIds(res[STORAGE_KEY]);
+    }).catch(() => {});
+    chrome.storage?.onChanged?.addListener?.((changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area === "local" && changes[STORAGE_KEY]?.newValue) {
+        applySyncedInstalledIds(changes[STORAGE_KEY].newValue);
+      }
+    });
+  }
 }
 
 export const pluginMarketController = {

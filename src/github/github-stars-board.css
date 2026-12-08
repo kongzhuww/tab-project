@@ -350,10 +350,12 @@
 }
 
 .board-column.drop-active {
-  background: rgba(2, 132, 199, 0.05);
-  border-color: #0284c7;
-  outline: 2px dashed #0284c7;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 6%, var(--panel, #ffffff));
+  border-color: var(--window-focus-color, #0ea5e9);
+  outline: 2px dashed var(--window-focus-color, #0ea5e9);
   outline-offset: -2px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 16%, transparent), 0 10px 24px rgba(15, 23, 42, 0.08);
+  transform: translateY(-2px);
 }
 
 .column-header {
@@ -457,11 +459,91 @@
   min-height: 0;
 }
 
+.column-cards-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+}
+
+.column-drop-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px dashed var(--window-focus-color, #0ea5e9);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 10%, var(--panel, #ffffff));
+  color: var(--window-focus-color, #0ea5e9);
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+  animation: ghDropSlotIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ghDropSlotIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.board-card-move {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.board-card-enter-active {
+  transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.board-card-leave-active {
+  transition: opacity 0.16s ease, transform 0.18s ease;
+}
+
+.board-card-enter-from {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.96);
+}
+
+.board-card-leave-to {
+  opacity: 0;
+  transform: scale(0.95);
+}
+
 /* 看板内的卡片 */
 .column-cards-scroll .repo.gh-card {
   width: 100% !important;
   box-sizing: border-box !important;
   margin-bottom: 0 !important;
+}
+
+.repo.gh-card.is-dragging {
+  opacity: 0.42 !important;
+  transform: scale(0.97);
+  border-style: dashed !important;
+  border-color: var(--window-focus-color, #0ea5e9) !important;
+}
+
+.repo.gh-card.card-just-moved {
+  border-color: var(--window-focus-color, #0ea5e9) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 24%, transparent), 0 6px 16px rgba(15, 23, 42, 0.08) !important;
+  animation: ghCardLand 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ghCardLand {
+  0% {
+    transform: scale(0.95);
+  }
+  55% {
+    transform: scale(1.018);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .empty-column-dropzone {

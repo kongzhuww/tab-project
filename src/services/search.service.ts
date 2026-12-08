@@ -25,6 +25,7 @@ import {
   buildSlotSearchUrl,
   type SearchSlotDef
 } from "../search/search-slots.store";
+import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue } from "../core/storage-repo";
 
 declare const chrome: any;
 
@@ -152,6 +153,34 @@ export class SearchService {
       }
     }
     searchController.setMode(this.currentMode);
+    if (hasExtensionLocalStorage()) {
+      void readExtensionStorage([SEARCH_MODE_KEY]).then((res) => {
+        const saved = res?.[SEARCH_MODE_KEY];
+        if (typeof saved === "string" && saved && saved !== this.currentMode) {
+          this.currentMode = saved;
+          try { localStorage.setItem(SEARCH_MODE_KEY, saved); } catch {}
+          searchController.setMode(saved);
+        }
+      }).catch(() => {});
+      chrome.storage?.onChanged?.addListener?.((changes: Record<string, { newValue?: unknown }>, area: string) => {
+        const next = changes?.[SEARCH_MODE_KEY]?.newValue;
+        if (area === "local" && typeof next === "string" && next && next !== this.currentMode) {
+          this.currentMode = next;
+          try { localStorage.setItem(SEARCH_MODE_KEY, next); } catch {}
+          searchController.setMode(next);
+        }
+      });
+    }
+    if (typeof window !== "undefined") {
+      window.addEventListener("logicweaver:sync-restored", (ev: any) => {
+        const next = ev?.detail?.[SEARCH_MODE_KEY];
+        if (typeof next === "string" && next) {
+          this.currentMode = next;
+          try { localStorage.setItem(SEARCH_MODE_KEY, next); } catch {}
+          searchController.setMode(next);
+        }
+      });
+    }
   }
 
   private bindController(): void {
@@ -173,9 +202,7 @@ export class SearchService {
       mode = enabledSearchSlots.value[0]?.id || "web";
     }
     this.currentMode = mode;
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem(SEARCH_MODE_KEY, mode);
-    }
+    void syncMirroredValue(SEARCH_MODE_KEY, mode, { rawString: true }).catch(() => {});
     searchController.setMode(mode);
 
     if (searchState.query.trim()) {

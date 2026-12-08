@@ -38,7 +38,6 @@ const emit = defineEmits<{
 }>();
 
 const filterTab = ref<ConversationFilterTab>('active');
-const searchQuery = ref('');
 const confirming = ref('');
 const confirmingClear = ref(false);
 const hoveredCard = ref<{
@@ -71,14 +70,12 @@ const activeQuotaLabel = computed(() => {
 const visibleNativeConversations = computed(() =>
   sortAndFilterConversations(props.nativeConversations || [], {
     filter: filterTab.value,
-    query: searchQuery.value,
   })
 );
 
 const visibleLocalConversations = computed(() =>
   sortAndFilterConversations(props.conversations || [], {
     filter: filterTab.value,
-    query: searchQuery.value,
   })
 );
 
@@ -193,10 +190,12 @@ onBeforeUnmount(() => {
 <template>
   <aside class="side-panel" aria-label="AI 工作区导航">
     <div class="sidebar-brand">
-      <span class="sidebar-brand-mark" aria-hidden="true">✦</span>
+      <span class="sidebar-brand-mark" aria-hidden="true">
+        <AppIcon name="sparkles" :size="16" />
+      </span>
       <div class="sidebar-brand-copy">
         <strong>AI 工作区</strong>
-        <small>对话、自动化与资源中心</small>
+        <small>智能对话与自动化</small>
       </div>
     </div>
 
@@ -221,23 +220,20 @@ onBeforeUnmount(() => {
 
     <div class="section-heading">
       <span class="heading-title">
-        <span>对话</span>
+        <span>历史对话</span>
         <span v-if="hasAnyConversations" class="quota-pill" title="常规活跃配额（星标置顶不占配额，超出自动归档）">{{ activeQuotaLabel }}</span>
       </span>
-      <span class="heading-actions">
-        <button
-          v-if="clearableCount > 0"
-          type="button"
-          class="heading-clear"
-          :class="{ confirming: confirmingClear }"
-          :disabled="disabled"
-          :title="confirmingClear ? '再次点击确认清理（星标对话不受影响）' : `清理常规对话（保留全部 ${totalStarredCount} 条星标）`"
-          @click="triggerClearRegular"
-        >
-          {{ confirmingClear ? `确认(${clearableCount})` : '清理' }}
-        </button>
-        <button type="button" class="heading-add" :disabled="disabled" title="新建对话" aria-label="新建对话" @click="emit('new')">+</button>
-      </span>
+      <button
+        v-if="clearableCount > 0"
+        type="button"
+        class="heading-clear"
+        :class="{ confirming: confirmingClear }"
+        :disabled="disabled"
+        :title="confirmingClear ? '再次点击确认清理（星标对话不受影响）' : `清理常规对话（保留全部 ${totalStarredCount} 条星标）`"
+        @click="triggerClearRegular"
+      >
+        {{ confirmingClear ? `确认清理(${clearableCount})` : '清理' }}
+      </button>
     </div>
 
     <div v-if="hasAnyConversations" class="filter-bar">
@@ -257,7 +253,7 @@ onBeforeUnmount(() => {
           :class="{ active: filterTab === 'starred' }"
           :aria-selected="filterTab === 'starred'"
           @click="switchTab('starred')"
-        >★ {{ totalStarredCount }}</button>
+        >星标 {{ totalStarredCount }}</button>
         <button
           type="button"
           role="tab"
@@ -267,18 +263,14 @@ onBeforeUnmount(() => {
           @click="switchTab('archived')"
         >归档 {{ totalArchivedCount }}</button>
       </div>
-      <input
-        v-model="searchQuery"
-        type="search"
-        class="filter-search"
-        placeholder="检索标题、标签或网址…"
-        aria-label="检索对话"
-      />
     </div>
 
     <div class="session-list" @scroll="hidePreview">
       <template v-if="visibleNativeConversations.length">
-        <div class="group-label">本机 Agent <small>零端口</small></div>
+        <div class="group-label">
+          <span>本机 Agent</span>
+          <small>零端口</small>
+        </div>
         <div
           v-for="chat in visibleNativeConversations"
           :key="chat.id"
@@ -292,7 +284,9 @@ onBeforeUnmount(() => {
           @mouseleave="hidePreview"
         >
           <button class="session-item local-item" type="button" :disabled="disabled" @click="emit('selectNativeConversation', chat.id)">
-            <span v-if="isConversationProtected(chat)" class="star-badge" aria-hidden="true">★</span>
+            <span v-if="isConversationProtected(chat)" class="star-badge" aria-hidden="true">
+              <AppIcon name="star" :size="11" />
+            </span>
             <span class="session-title">{{ chat.title }}</span>
             <span class="session-age">{{ shortAge(chat.updatedAt) }}</span>
           </button>
@@ -305,7 +299,9 @@ onBeforeUnmount(() => {
               :title="isConversationProtected(chat) ? '取消星标置顶' : '星标置顶（免清理且不占配额）'"
               :aria-label="isConversationProtected(chat) ? '取消星标置顶' : '星标置顶'"
               @click.stop="emit('toggleStarNativeConversation', chat.id)"
-            >{{ isConversationProtected(chat) ? '★' : '☆' }}</button>
+            >
+              <AppIcon name="star" :size="12" />
+            </button>
             <button
               class="row-btn archive-btn"
               type="button"
@@ -313,20 +309,28 @@ onBeforeUnmount(() => {
               :title="chat.archived ? '恢复到活跃列表' : '归档（保留记录）'"
               :aria-label="chat.archived ? '恢复对话' : '归档对话'"
               @click.stop="emit('toggleArchiveNativeConversation', chat.id)"
-            >{{ chat.archived ? '↩' : '归' }}</button>
+            >
+              <AppIcon :name="chat.archived ? 'restore' : 'inbox'" :size="12" />
+            </button>
             <button
               class="row-btn delete"
               type="button"
               :disabled="disabled"
               :aria-label="confirming === `native:${chat.id}` ? '确认删除会话' : '删除会话'"
               @click.stop="remove(chat.id, 'native')"
-            >{{ confirming === `native:${chat.id}` ? '确认' : '×' }}</button>
+            >
+              <span v-if="confirming === `native:${chat.id}`" class="delete-confirm-text">确认</span>
+              <AppIcon v-else name="close" :size="12" />
+            </button>
           </div>
         </div>
       </template>
 
       <template v-if="visibleLocalConversations.length">
-        <div class="group-label">DeepSeek <small>API</small></div>
+        <div class="group-label">
+          <span>DeepSeek</span>
+          <small>API</small>
+        </div>
         <div
           v-for="chat in visibleLocalConversations"
           :key="chat.id"
@@ -340,7 +344,9 @@ onBeforeUnmount(() => {
           @mouseleave="hidePreview"
         >
           <button class="session-item local-item" type="button" :disabled="disabled" @click="emit('selectConversation', chat.id)">
-            <span v-if="isConversationProtected(chat)" class="star-badge" aria-hidden="true">★</span>
+            <span v-if="isConversationProtected(chat)" class="star-badge" aria-hidden="true">
+              <AppIcon name="star" :size="11" />
+            </span>
             <span class="session-title">{{ chat.title }}</span>
             <span class="session-age">{{ shortAge(chat.updatedAt) }}</span>
           </button>
@@ -353,7 +359,9 @@ onBeforeUnmount(() => {
               :title="isConversationProtected(chat) ? '取消星标置顶' : '星标置顶（免清理且不占配额）'"
               :aria-label="isConversationProtected(chat) ? '取消星标置顶' : '星标置顶'"
               @click.stop="emit('toggleStarConversation', chat.id)"
-            >{{ isConversationProtected(chat) ? '★' : '☆' }}</button>
+            >
+              <AppIcon name="star" :size="12" />
+            </button>
             <button
               class="row-btn archive-btn"
               type="button"
@@ -361,24 +369,28 @@ onBeforeUnmount(() => {
               :title="chat.archived ? '恢复到活跃列表' : '归档（保留记录）'"
               :aria-label="chat.archived ? '恢复对话' : '归档对话'"
               @click.stop="emit('toggleArchiveConversation', chat.id)"
-            >{{ chat.archived ? '↩' : '归' }}</button>
+            >
+              <AppIcon :name="chat.archived ? 'restore' : 'inbox'" :size="12" />
+            </button>
             <button
               class="row-btn delete"
               type="button"
               :disabled="disabled"
               :aria-label="confirming === `deepseek:${chat.id}` ? '确认删除会话' : '删除会话'"
               @click.stop="remove(chat.id, 'deepseek')"
-            >{{ confirming === `deepseek:${chat.id}` ? '确认' : '×' }}</button>
+            >
+              <span v-if="confirming === `deepseek:${chat.id}`" class="delete-confirm-text">确认</span>
+              <AppIcon v-else name="close" :size="12" />
+            </button>
           </div>
         </div>
       </template>
 
       <p v-if="!hasAnyConversations" class="empty">
-        暂无对话，点击上方 + 新建
+        暂无对话，点击上方「新对话」开始
       </p>
       <p v-else-if="!visibleNativeConversations.length && !visibleLocalConversations.length" class="empty">
-        <template v-if="searchQuery.trim()">未找到匹配的对话</template>
-        <template v-else-if="filterTab === 'starred'">暂无星标对话，悬停条目点击 ☆ 即可星标保护</template>
+        <template v-if="filterTab === 'starred'">暂无星标对话，悬停条目点击星标即可置顶保护</template>
         <template v-else-if="filterTab === 'archived'">暂无已归档对话</template>
         <template v-else>暂无活跃对话，可切换上方标签查看星标或归档</template>
       </p>
@@ -407,62 +419,60 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.side-panel{width:244px;flex:none;min-height:0;padding:14px 10px 12px;display:flex;flex-direction:column;border-right:1px solid var(--border,#e5e8ef);background:color-mix(in srgb,var(--surface,#f7f8fb) 82%,var(--panel,#ffffff));backdrop-filter:blur(22px) saturate(1.18);-webkit-backdrop-filter:blur(22px) saturate(1.18);box-sizing:border-box;color:var(--text,#26334b)}
-.sidebar-brand{display:flex;align-items:center;gap:10px;padding:2px 6px 12px;margin-bottom:8px;border-bottom:1px solid var(--border,#e5e8ef)}
-.sidebar-brand-mark{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:10px;background:linear-gradient(135deg,color-mix(in srgb,var(--window-focus-color,#0ea5e9) 88%,#6366f1),var(--window-focus-color,#0ea5e9));color:#fff;font-size:16px;box-shadow:0 4px 12px color-mix(in srgb,var(--window-focus-color,#0ea5e9) 28%,transparent)}
+.side-panel{width:240px;flex:none;min-height:0;padding:16px 12px 12px;display:flex;flex-direction:column;border-right:1px solid var(--border,#e5e8ef);background:color-mix(in srgb,var(--surface,#f7f8fb) 86%,var(--panel,#ffffff));box-sizing:border-box;color:var(--text,#26334b)}
+.sidebar-brand{display:flex;align-items:center;gap:10px;padding:2px 4px 14px;margin-bottom:10px;border-bottom:1px solid var(--border,#e5e8ef)}
+.sidebar-brand-mark{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:9px;border:1px solid color-mix(in srgb,var(--window-focus-color,#0ea5e9) 28%,var(--border,#e5e8ef));background:color-mix(in srgb,var(--window-focus-color,#0ea5e9) 12%,var(--panel,#ffffff));color:var(--window-focus-color,#0ea5e9)}
 .sidebar-brand-copy{min-width:0;display:flex;flex-direction:column}
-.sidebar-brand-copy strong{font-size:13.5px;font-weight:700;color:var(--heading,#0f172a);line-height:1.2}
-.sidebar-brand-copy small{font-size:10.5px;color:var(--muted,#64748b);line-height:1.3;margin-top:1px}
+.sidebar-brand-copy strong{font-size:13.5px;font-weight:700;color:var(--heading,#0f172a);line-height:1.25}
+.sidebar-brand-copy small{font-size:11px;color:var(--muted,#64748b);line-height:1.3;margin-top:1px}
 .navigation{display:grid;gap:3px}
-.nav-item{display:flex;align-items:center;gap:9px;width:100%;min-height:34px;border:0;border-radius:9px;text-align:left;padding:0 10px;background:transparent;color:var(--text,#334155);font:inherit;font-size:13px;cursor:pointer;transition:background-color .14s ease,color .14s ease}
-.nav-item svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.78}
-.nav-item:hover{background:var(--surface-hover,color-mix(in srgb,var(--text,#1e293b) 6%,transparent))}
-.nav-item.active{background:color-mix(in srgb,var(--window-focus-color,#0ea5e9) 13%,transparent);color:var(--window-focus-color,#0ea5e9);font-weight:600}
-.nav-item.active svg{opacity:1;color:var(--window-focus-color,#0ea5e9)}
-.new-button{font-weight:600}
-.section-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:14px 10px 4px;color:var(--muted,#8b95a5);font-size:11px;font-weight:500}
-.heading-title{display:inline-flex;align-items:center;gap:5px;min-width:0}
-.quota-pill{padding:1px 5px;border-radius:999px;background:color-mix(in srgb,var(--text,#1e293b) 6%,transparent);font-size:10px;font-variant-numeric:tabular-nums;color:var(--muted,#64748b)}
-.heading-actions{display:inline-flex;align-items:center;gap:4px}
-.heading-clear{border:0;border-radius:5px;background:transparent;color:var(--muted,#8492a8);font-size:10.5px;padding:2px 5px;cursor:pointer}
-.heading-clear:hover:not(:disabled){background:color-mix(in srgb,var(--text,#1e293b) 6%,transparent);color:var(--text,#26334b)}
-.heading-clear.confirming{background:rgba(211,69,69,.12);color:#d34545;font-weight:550}
-.heading-add{width:20px;height:20px;border:0;border-radius:6px;background:transparent;color:var(--muted,#8492a8);font-size:15px;line-height:1;display:grid;place-items:center;cursor:pointer}
-.heading-add:hover{background:color-mix(in srgb,var(--text,#1e293b) 6%,transparent);color:var(--text,#26334b)}
-.filter-bar{display:flex;flex-direction:column;gap:5px;margin:2px 6px 6px}
-.filter-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px;border-radius:7px;background:color-mix(in srgb,var(--text,#1e293b) 5%,transparent)}
-.filter-tab{border:0;border-radius:5px;background:transparent;color:var(--muted,#64748b);font:inherit;font-size:10.5px;padding:3px 4px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease}
-.filter-tab.active{background:var(--panel,#ffffff);color:var(--text,#26334b);font-weight:550;box-shadow:0 1px 2px rgba(15,23,42,.06)}
-.filter-search{width:100%;box-sizing:border-box;border:1px solid var(--border,#dce3ec);border-radius:6px;background:var(--panel,#ffffff);color:var(--text,#26334b);font:inherit;font-size:11px;padding:4px 8px;outline:none}
-.filter-search:focus{border-color:var(--window-focus-color,#0ea5e9)}
-.session-list{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
-.group-label{display:flex;justify-content:space-between;margin:8px 10px 2px;font-size:10px;font-weight:550;color:var(--muted,#9aa7ba)}
-.group-label small{font-size:10px;font-weight:400;opacity:.85}
-.local-row{position:relative;display:flex;align-items:center;border-radius:8px;border:0}
-.local-row.archived{opacity:.78}
-.session-item{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:0;text-align:left;border:0;border-radius:8px;padding:6px 10px;background:transparent;color:inherit;font:inherit;cursor:pointer}
-.local-row:hover{background:var(--surface-hover,color-mix(in srgb,var(--text,#1e293b) 4.5%,transparent))}
+.nav-item{display:flex;align-items:center;gap:9px;width:100%;min-height:34px;border:1px solid transparent;border-radius:9px;text-align:left;padding:0 10px;background:transparent;color:var(--text,#334155);font:inherit;font-size:13px;font-weight:500;cursor:pointer;transition:background-color .14s ease,color .14s ease,border-color .14s ease}
+.nav-item:hover:not(:disabled){background:var(--surface-hover,color-mix(in srgb,var(--heading,#1e293b) 5%,transparent));color:var(--heading,#0f172a)}
+.nav-item.active{background:color-mix(in srgb,var(--window-focus-color,#0ea5e9) 12%,transparent);border-color:color-mix(in srgb,var(--window-focus-color,#0ea5e9) 24%,transparent);color:var(--heading,#0f172a);font-weight:650}
+.nav-item.active :deep(svg){color:var(--window-focus-color,#0ea5e9)}
+.new-button{margin-bottom:4px;background:color-mix(in srgb,var(--window-focus-color,#0ea5e9) 10%,var(--panel,#ffffff));border-color:color-mix(in srgb,var(--window-focus-color,#0ea5e9) 24%,var(--border,#dce3ec));color:var(--window-focus-color,#0ea5e9);font-weight:650}
+.new-button:hover:not(:disabled){background:var(--window-focus-color,#0ea5e9);border-color:var(--window-focus-color,#0ea5e9);color:#ffffff}
+.section-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 4px 6px;color:var(--muted,#64748b);font-size:11.5px;font-weight:600}
+.heading-title{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.quota-pill{padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--heading,#1e293b) 6%,transparent);font-size:10.5px;font-weight:550;font-variant-numeric:tabular-nums;color:var(--muted,#64748b)}
+.heading-clear{border:0;border-radius:6px;background:transparent;color:var(--muted,#64748b);font-size:11px;font-weight:500;padding:2px 6px;cursor:pointer;transition:background-color .14s ease,color .14s ease}
+.heading-clear:hover:not(:disabled){background:color-mix(in srgb,var(--heading,#1e293b) 6%,transparent);color:var(--heading,#0f172a)}
+.heading-clear.confirming{background:rgba(239,68,68,.12);color:#ef4444;font-weight:600}
+.filter-bar{margin:0 0 8px}
+.filter-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:3px;border-radius:9px;background:color-mix(in srgb,var(--heading,#1e293b) 5%,transparent)}
+.filter-tab{border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted,#64748b);font:inherit;font-size:11.5px;font-weight:500;padding:4px 4px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease,border-color .14s ease}
+.filter-tab:hover:not(.active){color:var(--heading,#0f172a)}
+.filter-tab.active{background:var(--panel,#ffffff);border-color:var(--border,#e2e8f0);color:var(--heading,#0f172a);font-weight:600;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+.session-list{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding-bottom:6px}
+.group-label{display:flex;align-items:center;justify-content:space-between;margin:10px 6px 3px;font-size:11px;font-weight:600;color:var(--muted,#64748b)}
+.group-label small{font-size:10px;font-weight:500;opacity:.78}
+.local-row{position:relative;display:flex;align-items:center;border-radius:8px;transition:background-color .14s ease}
+.local-row.archived{opacity:.75}
+.session-item{display:flex;align-items:center;justify-content:space-between;gap:7px;width:100%;min-width:0;text-align:left;border:0;border-radius:8px;padding:7px 9px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.local-row:hover{background:var(--surface-hover,color-mix(in srgb,var(--heading,#1e293b) 4.5%,transparent))}
 .local-row.chosen{background:color-mix(in srgb,var(--window-focus-color,#0ea5e9) 12%,transparent)}
-.local-row.chosen .session-title{font-weight:600;color:var(--heading,#0f172a)}
-.star-badge{flex:none;font-size:11px;line-height:1;color:#d97706}
+.local-row.chosen .session-title{font-weight:650;color:var(--heading,#0f172a)}
+.star-badge{flex:none;display:inline-flex;align-items:center;color:#d97706}
 .session-title{min-width:0;flex:1;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.session-age{flex:none;font-size:11px;color:var(--muted,#94a3b8);white-space:nowrap}
+.session-age{flex:none;font-size:11px;color:var(--muted,#94a3b8);white-space:nowrap;font-variant-numeric:tabular-nums}
 .local-row:hover:has(.row-btn:enabled) .session-age{opacity:0}
-.row-actions{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;gap:2px;opacity:0;pointer-events:none;padding:1px 2px;border-radius:6px;background:var(--panel,#ffffff);box-shadow:0 1px 4px rgba(15,23,42,.08)}
+.row-actions{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;gap:2px;opacity:0;pointer-events:none;padding:2px;border-radius:7px;border:1px solid var(--border,#e2e8f0);background:var(--panel,#ffffff);box-shadow:0 2px 6px rgba(15,23,42,.08);transition:opacity .12s ease}
 .local-row:hover .row-actions,.row-actions:focus-within{opacity:1;pointer-events:auto}
-.row-btn{border:0;border-radius:4px;background:transparent;color:var(--muted,#64748b);padding:1px 4px;cursor:pointer;font-size:11px;line-height:1.2}
+.row-btn{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border:0;border-radius:5px;background:transparent;color:var(--muted,#64748b);padding:0 4px;cursor:pointer;font-size:11px;line-height:1;transition:background-color .12s ease,color .12s ease}
+.row-btn:hover:not(:disabled){background:color-mix(in srgb,var(--heading,#1e293b) 6%,transparent)}
 .row-btn:disabled{opacity:.4;pointer-events:none}
-.star-btn.active,.star-btn:hover{color:#d97706}
-.archive-btn:hover{color:var(--text,#26334b)}
-.delete:hover{color:#d34545}
-.empty{padding:8px 10px;font-size:11px;line-height:1.5;margin:0;color:var(--muted,#94a3b8)}
-.side-bottom{padding-top:6px;border-top:1px solid var(--border,#eceef3)}
+.star-btn.active,.star-btn:hover:not(:disabled){color:#d97706}
+.archive-btn:hover:not(:disabled){color:var(--heading,#0f172a)}
+.delete:hover:not(:disabled){color:#ef4444;background:rgba(239,68,68,.1)}
+.delete-confirm-text{font-size:10.5px;font-weight:600;padding:0 2px}
+.empty{padding:12px 8px;font-size:11.5px;line-height:1.55;margin:0;color:var(--muted,#94a3b8)}
+.side-bottom{padding-top:8px;border-top:1px solid var(--border,#eceef3)}
 .settings-item{color:var(--muted,#64748b);font-size:12.5px}
-.settings-item:hover{color:var(--text,#26334b)}
+.settings-item:hover:not(:disabled){color:var(--heading,#0f172a)}
 .session-popover{position:fixed;z-index:80;width:270px;max-width:42vw;padding:11px 13px;pointer-events:none;display:flex;flex-direction:column;gap:4px}
-.session-popover strong{font-size:12.5px;color:var(--text,#26334b);line-height:1.4;overflow-wrap:anywhere}
+.session-popover strong{font-size:12.5px;color:var(--heading,#26334b);line-height:1.4;overflow-wrap:anywhere}
 .session-popover small{font-size:11px;color:var(--muted,#64748b);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .session-popover small.popover-meta{color:#b45309;white-space:normal;overflow-wrap:anywhere}
 button:disabled{cursor:not-allowed}
-@media(max-width:850px){.side-panel{width:190px}}
+@media(max-width:850px){.side-panel{width:196px}}
 </style>

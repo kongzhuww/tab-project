@@ -1629,6 +1629,67 @@ ${repoInfo}`;
     });
   }
 
+  public async loadAccountCredentials(): Promise<{ ghUser: string; ghToken: string }> {
+    const stored = typeof chrome !== "undefined" && chrome.storage?.local
+      ? await chrome.storage.local.get(["ghUser", "ghToken"])
+      : { ghUser: localStorage.getItem("ghUser"), ghToken: localStorage.getItem("ghToken") };
+    return {
+      ghUser: typeof stored.ghUser === "string" ? stored.ghUser : "",
+      ghToken: typeof stored.ghToken === "string" ? stored.ghToken : ""
+    };
+  }
+
+  public async verifyAccountCredentials(
+    rawUser: string,
+    rawToken: string,
+    signal: AbortSignal
+  ): Promise<{ login: string; rateLimit?: { remaining?: number; limit?: number } }> {
+    const user = rawUser.trim();
+    const token = rawToken.trim();
+    const headers = createGitHubReadHeaders(token);
+    const path = token ? "https://api.github.com/user" : `https://api.github.com/users/${encodeURIComponent(user)}`;
+    const res: any = await readGitHubResponse(path, headers, signal);
+    const data = res?.data;
+    if (!data || typeof data.login !== "string" || !data.login || data.login.length > 100 || typeof data.id !== "number") {
+      throw new GitHubReadError("format", "GitHub 身份响应格式无效。");
+    }
+    return {
+      login: data.login,
+      rateLimit: res?.rateLimit
+        ? { remaining: res.rateLimit.remaining ?? 0, limit: res.rateLimit.limit ?? 0 }
+        : undefined
+    };
+  }
+
+  public async saveAccountCredentials(
+    draft: { ghUser: string; ghToken: string },
+    initial: { ghUser: string; ghToken: string }
+  ): Promise<{ accountChanged: boolean; credentials: { ghUser: string; ghToken: string } }> {
+    const latest = await this.loadAccountCredentials();
+    const payload: Record<string, string> = {};
+    for (const key of ["ghUser", "ghToken"] as const) {
+      if (draft[key] !== initial[key]) {
+        if (latest[key] !== initial[key]) {
+          throw new Error("账号配置已在其他页面被修改，请重试读取后再保存。");
+        }
+        latest[key] = draft[key].trim();
+        payload[key] = latest[key];
+      }
+    }
+    if (Object.keys(payload).length) {
+      if (typeof chrome !== "undefined" && chrome.storage?.local) {
+        await chrome.storage.local.set(payload);
+      } else {
+        for (const [key, value] of Object.entries(payload)) localStorage.setItem(key, value);
+      }
+    }
+    const accountChanged = "ghUser" in payload || "ghToken" in payload;
+    if (accountChanged) {
+      await this.loadGitHub(latest.ghUser, latest.ghToken);
+    }
+    return { accountChanged, credentials: latest };
+  }
+
   private formatStars(count: number): string {
     return formatStarCount(count);
   }

@@ -2,13 +2,103 @@ import type { GitHubRawRepo } from "../services/github.service";
 import type { GitHubUserList } from "./lists-client";
 import type { LauncherLink } from "../launcher/icon-source-cache";
 
+export type GitHubSidebarFolderTile = {
+  key: string;
+  kind: "folder";
+  title: string;
+  fullTitle: string;
+  list: GitHubUserList;
+  repos: GitHubRawRepo[];
+  children: GitHubSidebarFolderTile[];
+  previewRepos: GitHubRawRepo[];
+  totalCount: number;
+};
+
 export type GitHubSidebarTile =
-  | { key: string; kind: "folder"; title: string; list: GitHubUserList; repos: GitHubRawRepo[] }
+  | GitHubSidebarFolderTile
   | { key: string; kind: "repo"; title: string; repo: GitHubRawRepo };
 
 export function repositoryShortcut(repo: GitHubRawRepo): LauncherLink {
   return { id: repo.full_name, title: repo.name, url: repo.html_url || `https://github.com/${repo.full_name}`,
     customIcon: repo.owner?.avatar_url || "assets/github-star.svg" };
+}
+
+const UNGROUPED_SECTION = "未分组";
+
+function parseSidebarHierarchy(name: string): { parentPrefix: string; childName: string } | null {
+  if (!name) return null;
+  const match = name.match(/^(.+)[/／]([^/／]+)$/);
+  if (!match) return null;
+  const parentPrefix = match[1].trim();
+  const childName = match[2].trim();
+  if (!parentPrefix || !childName) return null;
+  return { parentPrefix, childName };
+}
+
+function createsCycle(
+  candidateParentId: string,
+  childId: string,
+  parentById: ReadonlyMap<string, string>
+): boolean {
+  let cursor: string | undefined = candidateParentId;
+  while (cursor) {
+    if (cursor === childId) return true;
+    cursor = parentById.get(cursor);
+  }
+  return false;
+}
+
+function populateFolderSummary(
+  node: GitHubSidebarFolderTile,
+  rank: ReadonlyMap<string, number>,
+  fallbackOrder: number
+): void {
+  if (node.children.length > 1) {
+    node.children.sort((a, b) => (rank.get(a.key) ?? fallbackOrder) - (rank.get(b.key) ?? fallbackOrder));
+  }
+  const seen = new Set<string>();
+  const previewRepos: GitHubRawRepo[] = [];
+  for (const repo of node.repos) {
+    const id = repo.full_name.toLowerCase();
+    if (!seen.has(id) && previewRepos.length < 4) {
+      seen.add(id);
+      previewRepos.push(repo);
+    }
+  }
+  let childTotalCount = 0;
+  for (const child of node.children) {
+    populateFolderSummary(child, rank, fallbackOrder);
+    childTotalCount += child.totalCount;
+    for (const repo of child.previewRepos) {
+      const id = repo.full_name.toLowerCase();
+      if (!seen.has(id) && previewRepos.length < 4) {
+        seen.add(id);
+        previewRepos.push(repo);
+      }
+    }
+  }
+  node.previewRepos = previewRepos;
+  node.totalCount = Math.max(node.repos.length, node.list.totalCount) + childTotalCount;
+}
+
+export function findSidebarFolderNode(
+  tiles: readonly GitHubSidebarTile[],
+  listId: string
+): { folder: GitHubSidebarFolderTile; parent: GitHubSidebarFolderTile | null } | null {
+  if (!listId) return null;
+  function walk(
+    nodes: readonly GitHubSidebarTile[],
+    parent: GitHubSidebarFolderTile | null
+  ): { folder: GitHubSidebarFolderTile; parent: GitHubSidebarFolderTile | null } | null {
+    for (const item of nodes) {
+      if (item.kind !== "folder") continue;
+      if (item.list.id === listId) return { folder: item, parent };
+      const nested = walk(item.children, item);
+      if (nested) return nested;
+    }
+    return null;
+  }
+  return walk(tiles, null);
 }
 
 export function buildSidebarTiles(
@@ -19,18 +109,58 @@ export function buildSidebarTiles(
   activeSection?: string
 ): GitHubSidebarTile[] {
   const currentSec = activeSection || "默认";
+  const isUngrouped = currentSec === UNGROUPED_SECTION;
+  const rank = new Map(order.map((key, index) => [key, index]));
+
+  if (isUngrouped) {
+    const repoTiles: GitHubSidebarTile[] = [];
+    for (const repo of repos) {
+      if (!memberships.get(repo.full_name.toLowerCase())?.length) {
+        repoTiles.push({ key: `repo:${repo.full_name.toLowerCase()}`, kind: "repo", title: repo.name, repo });
+      }
+    }
+    return repoTiles.sort((a, b) => (rank.get(a.key) ?? order.length) - (rank.get(b.key) ?? order.length));
+  }
+
   const filteredLists = lists.filter(list => (list.section || "默认") === currentSec);
-  const tiles: GitHubSidebarTile[] = filteredLists.map(list => ({
-    key: `list:${list.id}`, kind: "folder", title: list.name, list,
-    repos: repos.filter(repo => memberships.get(repo.full_name.toLowerCase())?.includes(list.name))
-  }));
-  for (const repo of repos) {
-    if (!memberships.get(repo.full_name.toLowerCase())?.length) {
-      tiles.push({ key: `repo:${repo.full_name.toLowerCase()}`, kind: "repo", title: repo.name, repo });
+  const byNameLower = new Map<string, GitHubSidebarFolderTile>();
+  const nodes: GitHubSidebarFolderTile[] = filteredLists.map(list => {
+    const directRepos = repos.filter(repo => memberships.get(repo.full_name.toLowerCase())?.includes(list.name));
+    const node: GitHubSidebarFolderTile = {
+      key: `list:${list.id}`,
+      kind: "folder",
+      title: list.name,
+      fullTitle: list.name,
+      list,
+      repos: directRepos,
+      children: [],
+      previewRepos: [],
+      totalCount: 0
+    };
+    const nameKey = list.name.trim().toLowerCase();
+    if (!byNameLower.has(nameKey)) byNameLower.set(nameKey, node);
+    return node;
+  });
+
+  const parentById = new Map<string, string>();
+  const rootFolders: GitHubSidebarFolderTile[] = [];
+  for (const node of nodes) {
+    const parsed = parseSidebarHierarchy(node.fullTitle);
+    const parent = parsed ? byNameLower.get(parsed.parentPrefix.toLowerCase()) : undefined;
+    if (parent && parent !== node && !createsCycle(parent.list.id, node.list.id, parentById)) {
+      node.title = parsed!.childName;
+      parent.children.push(node);
+      parentById.set(node.list.id, parent.list.id);
+    } else {
+      rootFolders.push(node);
     }
   }
-  const rank = new Map(order.map((key, index) => [key, index]));
-  return tiles.sort((a, b) => (rank.get(a.key) ?? order.length) - (rank.get(b.key) ?? order.length));
+
+  for (const root of rootFolders) {
+    populateFolderSummary(root, rank, order.length);
+  }
+
+  return rootFolders.sort((a, b) => (rank.get(a.key) ?? order.length) - (rank.get(b.key) ?? order.length));
 }
 
 /** Reordering is local presentation only, never a membership change. */

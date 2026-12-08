@@ -1,25 +1,48 @@
 import { extractSyncPayload, readSyncSettings } from './sync.service';
-import { SYNC_CONNECTION_GROUPS, canonicalJson } from './sync-schema';
+import { SENSITIVE_SYNC_KEYS, SYNC_CONNECTION_GROUPS, canonicalJson, stripCredentialSettings } from './sync-schema';
+import { pruneTombstones, type TombstoneMap } from './sync-three-way';
 import { credentialForEncryptedBackup } from './webdav-legacy-credential';
+import { webdavVault } from './webdav-vault';
 import type { WebDavConfig } from './webdav.service';
 declare const chrome: any;
 const BASELINE_KEY = 'webdavAutoBaselineV1';
+const BASE_STATE_V2_KEY = 'webdavSyncBaseV2';
 export const AUTO_ENABLED_KEY = 'webdavAutoEnabledV1';
 export const AUTO_SESSION_KEY = 'webdavAutoAttemptedV1';
 export interface SyncBaseline { configHash: string; localHash: string; etag: string; fileUrl: string }
+export interface SyncBaseStateV2 {
+  configHash: string;
+  fileUrl: string;
+  etag?: string;
+  manifestRevision?: number;
+  baseSettings: Record<string, unknown>;
+  sensitiveHashes?: Record<string, string>;
+  tombstones: TombstoneMap;
+  shardHashes?: Record<string, string>;
+  updatedAt: number;
+}
 async function digest(value: unknown): Promise<string> {
   const data = new TextEncoder().encode(canonicalJson(value));
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   return Array.from(bytes, byte => byte.toString(16).padStart(2,'0')).join('');
 }
 export async function configFingerprint(config: WebDavConfig): Promise<string> { return digest({url:config.url,username:config.username,filename:config.filename || ''}); }
-export async function snapshotFingerprint(settings: Record<string, unknown>, credential: unknown): Promise<string> {
-  return digest({ settings:extractSyncPayload(settings).sanitized, multicaCredential:credential || null });
+export async function snapshotFingerprint(
+  settings: Record<string, unknown>,
+  credential: unknown,
+  options: { includeCredentials?: boolean } = {}
+): Promise<string> {
+  const raw = extractSyncPayload(settings).sanitized;
+  const scoped = options.includeCredentials === false ? stripCredentialSettings(raw) : raw;
+  const scopedCred = options.includeCredentials === false ? null : (credential || null);
+  return digest({ settings: scoped, multicaCredential: scopedCred });
 }
-export async function currentSnapshot(): Promise<{ settings: Record<string, unknown>; credential: Awaited<ReturnType<typeof credentialForEncryptedBackup>>; hash: string }> {
-  const settings = await readSyncSettings();
-  const credential = await credentialForEncryptedBackup();
-  return { settings, credential, hash:await snapshotFingerprint(settings,credential) };
+export async function currentSnapshot(options: { includeCredentials?: boolean } = {}): Promise<{ settings: Record<string, unknown>; credential: Awaited<ReturnType<typeof credentialForEncryptedBackup>>; hash: string }> {
+  const includeCredentials = options.includeCredentials ?? await webdavVault.isCredentialsSyncEnabled().catch(() => false);
+  const rawSettings = await readSyncSettings();
+  const settings = includeCredentials ? rawSettings : stripCredentialSettings(rawSettings);
+  const credential = includeCredentials ? await credentialForEncryptedBackup() : null;
+  return { settings, credential, hash: await snapshotFingerprint(settings, credential, { includeCredentials }) };
 }
 function area() { if (typeof chrome === 'undefined' || !chrome.storage?.local) throw new Error('本地存储不可用'); return chrome.storage.local; }
 export async function readBaseline(config: WebDavConfig): Promise<SyncBaseline | null> {
@@ -30,6 +53,62 @@ export async function readBaseline(config: WebDavConfig): Promise<SyncBaseline |
 export async function writeBaseline(config: WebDavConfig, localHash: string, etag: string, fileUrl: string): Promise<void> {
   if (!/^[a-f0-9]{64}$/.test(localHash) || !etag || !fileUrl) throw new Error('同步基准无效');
   await area().set({ [BASELINE_KEY]:{ configHash:await configFingerprint(config), localHash, etag, fileUrl } });
+}
+export async function readSyncBase(config: WebDavConfig): Promise<SyncBaseStateV2 | null> {
+  try {
+    const raw = (await area().get(BASE_STATE_V2_KEY))[BASE_STATE_V2_KEY];
+    if (!raw || typeof raw !== 'object' || typeof raw.fileUrl !== 'string' || !raw.fileUrl) return null;
+    if (raw.configHash !== await configFingerprint(config)) return null;
+    if (!raw.baseSettings || typeof raw.baseSettings !== 'object' || Array.isArray(raw.baseSettings)) return null;
+    return {
+      configHash: raw.configHash,
+      fileUrl: raw.fileUrl,
+      etag: typeof raw.etag === 'string' ? raw.etag : undefined,
+      manifestRevision: typeof raw.manifestRevision === 'number' ? raw.manifestRevision : undefined,
+      baseSettings: raw.baseSettings as Record<string, unknown>,
+      sensitiveHashes: raw.sensitiveHashes && typeof raw.sensitiveHashes === 'object' ? raw.sensitiveHashes as Record<string, string> : undefined,
+      tombstones: pruneTombstones(raw.tombstones as TombstoneMap | undefined),
+      shardHashes: raw.shardHashes && typeof raw.shardHashes === 'object' ? raw.shardHashes as Record<string, string> : undefined,
+      updatedAt: Number(raw.updatedAt) || Date.now()
+    };
+  } catch {
+    return null;
+  }
+}
+export async function writeSyncBase(
+  config: WebDavConfig,
+  settings: Record<string, unknown>,
+  options: {
+    fileUrl: string;
+    etag?: string;
+    manifestRevision?: number;
+    tombstones?: TombstoneMap;
+    shardHashes?: Record<string, string>;
+  }
+): Promise<void> {
+  if (!options.fileUrl) throw new Error('同步基准路径无效');
+  const sanitized = extractSyncPayload(settings).sanitized;
+  const safeBase: Record<string, unknown> = {};
+  const sensitiveHashes: Record<string, string> = {};
+  for (const [k, v] of Object.entries(sanitized)) {
+    if (SENSITIVE_SYNC_KEYS.has(k)) {
+      sensitiveHashes[k] = await digest(v);
+    } else {
+      safeBase[k] = v;
+    }
+  }
+  const state: SyncBaseStateV2 = {
+    configHash: await configFingerprint(config),
+    fileUrl: options.fileUrl,
+    ...(options.etag ? { etag: options.etag } : {}),
+    ...(options.manifestRevision !== undefined ? { manifestRevision: options.manifestRevision } : {}),
+    baseSettings: safeBase,
+    ...(Object.keys(sensitiveHashes).length ? { sensitiveHashes } : {}),
+    tombstones: pruneTombstones(options.tombstones),
+    ...(options.shardHashes ? { shardHashes: { ...options.shardHashes } } : {}),
+    updatedAt: Date.now()
+  };
+  await area().set({ [BASE_STATE_V2_KEY]: state });
 }
 export async function autoSyncEnabled(): Promise<boolean> { return (await area().get(AUTO_ENABLED_KEY))[AUTO_ENABLED_KEY] === true; }
 export async function setAutoSyncEnabled(enabled: boolean): Promise<void> {

@@ -61,7 +61,7 @@ async function toggle(entry: typeof entries[number], event: Event) {
 
 <template>
   <div class="workspace-wallpapers">
-    <label>工作区背景 <em>WORKSPACE BACKGROUNDS</em></label>
+    <label>工作区背景</label>
     <p class="field-hint">从壁纸库或已连接的 Steam 工坊中选择，三个工作区各自独立，默认关闭；更换主界面壁纸不会影响这里。</p>
     <div v-for="entry in entries" :key="entry.id" class="workspace-wallpaper-row">
       <strong>{{ entry.label }}</strong>

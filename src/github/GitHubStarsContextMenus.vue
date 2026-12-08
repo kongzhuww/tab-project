@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '../components/AppIcon.vue';
 import type { GitHubRawRepo } from '../services/github.service';
 
 defineProps<{
@@ -7,6 +8,7 @@ defineProps<{
     x: number;
     y: number;
     repo: GitHubRawRepo | null;
+    fromList?: string | null;
   };
   listMenuState: {
     visible: boolean;
@@ -24,11 +26,7 @@ const emit = defineEmits<{
   'update:activeSubMenu': [val: string | null];
   'move-to-default': [];
   'move-to-list': [listName: string];
-  'open-detail': [repo: GitHubRawRepo];
-  'copy-url': [];
-  'copy-clone': [];
   'create-task': [];
-  'open-github': [];
   'create-sub-list': [];
   'rename-list': [];
   'pin-list': [];
@@ -45,7 +43,7 @@ const emit = defineEmits<{
       @click.stop
       @contextmenu.prevent
     >
-      <!-- 移动到列表 -->
+      <!-- 移动到 -->
       <div
         class="gh-menu-has-sub"
         :class="{ 'is-active': activeSubMenu === 'folder' }"
@@ -56,7 +54,7 @@ const emit = defineEmits<{
           type="button"
           @click.stop="emit('update:activeSubMenu', activeSubMenu === 'folder' ? null : 'folder')"
         >
-          <span>移动/加入本地分组</span>
+          <span>移动到</span>
           <span class="sub-arrow">›</span>
         </button>
 
@@ -68,19 +66,32 @@ const emit = defineEmits<{
           <button
             class="fo-cover-menu-item"
             type="button"
+            :disabled="getRepoFolders(contextMenuState.repo.full_name).length === 0"
             @click="emit('move-to-default')"
           >
-            设为未分类
+            <span>移出分组（未分类）</span>
           </button>
           <button
             v-for="l in lists"
             :key="l.id"
-            class="fo-cover-menu-item"
-            :class="{ primary: getRepoFolders(contextMenuState.repo.full_name).includes(l.name) }"
+            class="fo-cover-menu-item gh-move-option"
+            :class="{
+              primary: getRepoFolders(contextMenuState.repo.full_name).includes(l.name),
+              'is-current': contextMenuState.fromList === l.name || (getRepoFolders(contextMenuState.repo.full_name).length === 1 && getRepoFolders(contextMenuState.repo.full_name)[0] === l.name)
+            }"
             type="button"
+            :disabled="contextMenuState.fromList === l.name || (getRepoFolders(contextMenuState.repo.full_name).length === 1 && getRepoFolders(contextMenuState.repo.full_name)[0] === l.name)"
             @click="emit('move-to-list', l.name)"
           >
-            {{ getRepoFolders(contextMenuState.repo.full_name).includes(l.name) ? "✓ " : "  " }}📁 {{ l.name }}
+            <AppIcon
+              :name="getRepoFolders(contextMenuState.repo.full_name).includes(l.name) ? 'check' : 'folder'"
+              :size="13"
+            />
+            <span class="gh-move-label">{{ l.name }}</span>
+            <small
+              v-if="contextMenuState.fromList === l.name || (getRepoFolders(contextMenuState.repo.full_name).length === 1 && getRepoFolders(contextMenuState.repo.full_name)[0] === l.name)"
+              class="gh-move-current"
+            >当前</small>
           </button>
         </div>
       </div>
@@ -89,45 +100,9 @@ const emit = defineEmits<{
         class="fo-cover-menu-item"
         type="button"
         @mouseenter="emit('update:activeSubMenu', null)"
-        @click="emit('open-detail', contextMenuState.repo!)"
-      >
-        查看仓库详情
-      </button>
-
-      <button
-        class="fo-cover-menu-item"
-        type="button"
-        @mouseenter="emit('update:activeSubMenu', null)"
-        @click="emit('copy-url')"
-      >
-        复制仓库链接
-      </button>
-
-      <button
-        class="fo-cover-menu-item"
-        type="button"
-        @mouseenter="emit('update:activeSubMenu', null)"
-        @click="emit('copy-clone')"
-      >
-        复制克隆命令 (git clone)
-      </button>
-
-      <button
-        class="fo-cover-menu-item"
-        type="button"
-        @mouseenter="emit('update:activeSubMenu', null)"
         @click="emit('create-task')"
       >
         创建任务
-      </button>
-
-      <button
-        class="fo-cover-menu-item"
-        type="button"
-        @mouseenter="emit('update:activeSubMenu', null)"
-        @click="emit('open-github')"
-      >
-        在 GitHub 打开
       </button>
     </div>
 
@@ -209,8 +184,29 @@ const emit = defineEmits<{
   background: var(--surface, #f1f5f9);
 }
 .fo-cover-menu-item.primary {
-  color: #0284c7;
+  color: var(--window-focus-color, #0ea5e9);
   font-weight: 600;
+}
+.fo-cover-menu-item:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.gh-move-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.gh-move-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gh-move-current {
+  font-size: 10px;
+  color: var(--muted, #94a3b8);
+  font-weight: 500;
 }
 .gh-menu-has-sub {
   position: relative;

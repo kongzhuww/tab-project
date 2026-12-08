@@ -1,13 +1,5 @@
 <template>
   <section class="settings-panel">
-    <header class="panel-head">
-      <span class="panel-index">03</span>
-      <div>
-        <h2>{{ t('settings.shortcuts.title') }}</h2>
-        <p>{{ t('settings.shortcuts.desc') }}</p>
-      </div>
-    </header>
-
     <div v-for="group in shortcutGroups" :key="group.id" class="shortcut-group">
       <h3 class="shortcut-group-title">{{ group.title }}</h3>
       <div class="shortcuts-grid">

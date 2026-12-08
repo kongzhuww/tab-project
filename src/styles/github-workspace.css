@@ -588,6 +588,7 @@ body.has-card-fullscreen #calendar-modal,
 body.has-card-fullscreen .wallpaper-library-modal,
 body.has-card-fullscreen .bili-theater-dialog,
 body.has-card-fullscreen #bili-notification-center,
+body.has-card-fullscreen #gh-notification-center,
 body.has-card-fullscreen .ms-panel,
 body.has-card-fullscreen .ms-tv {
   z-index: 1050 !important;

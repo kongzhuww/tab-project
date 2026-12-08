@@ -1,5 +1,8 @@
 // Todoist 任务开始时间与区间时间管理辅助工具 (支持精确具体时间，如 12:00)
 
+import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue } from "../core/storage-repo";
+
+declare const chrome: any;
 const START_DATE_STORAGE_KEY = "todoist_task_start_dates";
 
 function getStorageMap(): Record<string, string> {
@@ -13,10 +16,25 @@ function getStorageMap(): Record<string, string> {
 }
 
 function saveStorageMap(map: Record<string, string>) {
-  if (typeof window === "undefined" || !window.localStorage) return;
-  try {
-    localStorage.setItem(START_DATE_STORAGE_KEY, JSON.stringify(map));
-  } catch {}
+  void syncMirroredValue(START_DATE_STORAGE_KEY, map).catch(() => {});
+}
+
+if (typeof window !== "undefined") {
+  const applySyncedDates = (val: unknown) => {
+    if (!val || typeof val !== "object" || Array.isArray(val)) return;
+    try { localStorage.setItem(START_DATE_STORAGE_KEY, JSON.stringify(val)); } catch {}
+  };
+  if (hasExtensionLocalStorage()) {
+    void readExtensionStorage([START_DATE_STORAGE_KEY]).then((res) => applySyncedDates(res?.[START_DATE_STORAGE_KEY])).catch(() => {});
+    chrome.storage?.onChanged?.addListener?.((changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area === "local" && changes[START_DATE_STORAGE_KEY]?.newValue) {
+        applySyncedDates(changes[START_DATE_STORAGE_KEY].newValue);
+      }
+    });
+  }
+  window.addEventListener("logicweaver:sync-restored", (ev: any) => {
+    if (ev?.detail?.[START_DATE_STORAGE_KEY]) applySyncedDates(ev.detail[START_DATE_STORAGE_KEY]);
+  });
 }
 
 /**

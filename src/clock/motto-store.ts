@@ -86,6 +86,34 @@ function formatDate(d: Date): { date: string; time: string } {
   return { date, time };
 }
 
+if (typeof window !== "undefined") {
+  const applySyncedMotto = (data: unknown) => {
+    if (!data || typeof data !== "object") return;
+    const item = data as { customText?: unknown; history?: unknown };
+    const nextHistory = Array.isArray(item.history) ? item.history : mottoState.history;
+    const nextText = typeof item.customText === "string" ? item.customText : (item.customText === null ? null : mottoState.customText);
+    mottoState.history = nextHistory;
+    mottoState.customText = nextText;
+    mottoState.currentIndex = nextText && nextHistory.length ? nextHistory.findIndex((h) => h.text === nextText) : -1;
+    try {
+      localStorage.setItem(MOTTO_STORAGE_KEY, JSON.stringify({ customText: nextText, history: nextHistory }));
+    } catch {}
+  };
+  window.addEventListener("logicweaver:sync-restored", (ev: any) => {
+    const detail = ev?.detail;
+    if (detail && typeof detail === "object" && detail[MOTTO_STORAGE_KEY]) {
+      applySyncedMotto(detail[MOTTO_STORAGE_KEY]);
+    }
+  });
+  if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area === "local" && changes[MOTTO_STORAGE_KEY]?.newValue) {
+        applySyncedMotto(changes[MOTTO_STORAGE_KEY].newValue);
+      }
+    });
+  }
+}
+
 export const mottoController = {
   async init(): Promise<void> {
     try {

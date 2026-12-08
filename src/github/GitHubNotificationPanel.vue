@@ -1,157 +1,171 @@
 <template>
-  <div class="vue-gh-notification-panel-wrapper">
-    <section
-      v-if="state.isOpen"
-      ref="panelRef"
-      class="gh-notification-panel"
-      role="dialog"
-      aria-label="GitHub 消息通知中心"
-      @click.stop
+  <Teleport to="body">
+    <AppWindowFrame
+      id="gh-notification-center"
+      window-id="github-messages"
+      storage-key="lw_gh_messages_pos_v1"
+      title="消息中心"
+      icon="github"
+      :visible="state.isOpen"
+      :default-width="820"
+      :default-height="580"
+      :min-width="600"
+      :min-height="420"
+      :show-minimize="false"
+      :show-maximize="true"
+      :show-close="true"
+      custom-class="gh-msg-center-window lw-window-allow-select"
+      @close="close"
     >
-      <!-- 头部：标题、通知统计与快捷操作 -->
-      <header class="gh-msg-header">
-        <div class="gh-msg-account">
-          <div class="gh-msg-octo-avatar">
-            <AppIcon name="github" :size="18" />
-          </div>
-          <div>
-            <h2 class="gh-msg-title">GitHub 消息通知</h2>
-            <p class="gh-msg-subtitle">
-              共 {{ state.items.length }} 条通知 · {{ state.unreadCount }} 条未读（完整保留不标记）
-            </p>
-          </div>
-        </div>
-        <span class="grow"></span>
-        <button
-          type="button"
-          class="gh-panel-btn"
-          title="在 GitHub 网页版查看通知列表"
-          @click="openWebNotifications"
-        >
-          <AppIcon name="external-link" :size="14" />
-        </button>
-        <button
-          type="button"
-          class="gh-panel-btn"
-          title="重新拉取最新 GitHub 消息通知"
-          @click="refresh"
-        >
-          <AppIcon name="refresh" :size="14" :spin="state.loading" />
-        </button>
-        <button
-          type="button"
-          class="gh-panel-btn close-btn"
-          title="关闭通知中心"
-          @click="close"
-        >
-          <AppIcon name="close" :size="14" />
-        </button>
-      </header>
-
-      <!-- 选项卡：对齐 GitHub 官方「所有 / 未读 / 提及 / 作者 / CI」分类 -->
-      <nav class="gh-msg-tabs" role="tablist">
-        <button
-          v-for="tab in tabs"
-          :key="tab.kind"
-          type="button"
-          class="gh-msg-tab"
-          :class="{ active: state.activeKind === tab.kind }"
-          @click="state.activeKind = tab.kind"
-        >
-          {{ tab.label }}
-          <span v-if="tab.count > 0" class="gh-tab-pill" :class="{ 'is-unread-pill': tab.kind === 'unread' }">
-            {{ tab.count }}
+      <template #header-left>
+        <div class="gh-mc-status-pill">
+          <span class="gh-mc-account-name">GitHub 通知</span>
+          <span v-if="state.unreadCount > 0" class="gh-mc-header-unread">
+            未读 {{ state.unreadCount }}
           </span>
-        </button>
-      </nav>
-
-      <!-- 消息列表主体 -->
-      <div class="gh-msg-list">
-        <div v-if="state.loading && !state.items.length" class="gh-msg-loading">
-          <div class="gh-msg-spinner"></div>
-          <span>正在拉取 GitHub 全量消息通知…</span>
+          <span class="gh-mc-header-note">完整保留不标记</span>
         </div>
+      </template>
 
-        <div v-else-if="state.error" class="gh-msg-error">
-          <span class="error-icon">⚠️</span>
-          <p>{{ state.error }}</p>
-          <button type="button" class="gh-retry-btn" @click="refresh">重试</button>
-        </div>
+      <div class="gh-mc-layout">
+        <!-- 左侧导航栏（对齐 B 站消息中心结构） -->
+        <aside class="gh-mc-sidebar" aria-label="GitHub 消息中心导航">
+          <div class="gh-mc-sidebar-head">
+            <AppIcon name="bell" :size="15" class="gh-mc-sidebar-icon" />
+            <span>消息中心</span>
+          </div>
 
-        <div v-else-if="filteredItems.length === 0" class="gh-msg-empty">
-          <span class="empty-emoji">☕</span>
-          <strong>当前分类下暂无相关通知</strong>
-          <small>你参与或关注的项目在 GitHub 上产生动态时会汇聚在此</small>
-        </div>
-
-        <template v-else>
-          <article
-            v-for="item in filteredItems"
-            :key="item.id"
-            class="gh-notification-card"
-            :class="{ 'is-unread': item.unread }"
-            title="点击打开通知详情预览抽屉"
-            @click="openItem(item)"
-          >
-            <!-- 1. 未读指示蓝点 (对标 GitHub 官方样式) -->
-            <div class="gh-card-indicator-col">
-              <span v-if="item.unread" class="gh-unread-dot" title="未读通知"></span>
-              <span v-else class="gh-read-dot-placeholder"></span>
-            </div>
-
-            <!-- 2. 类型图标 -->
-            <div class="gh-card-type-col">
-              <span class="gh-type-badge" :title="item.subject.type">
-                {{ getTypeIcon(item.subject.type, item.reason) }}
+          <nav class="gh-mc-nav" role="tablist" aria-orientation="vertical">
+            <button
+              v-for="tab in tabs"
+              :key="tab.kind"
+              type="button"
+              role="tab"
+              class="gh-mc-nav-item"
+              :class="{ 'is-active': state.activeKind === tab.kind }"
+              :aria-selected="state.activeKind === tab.kind"
+              @click="state.activeKind = tab.kind"
+            >
+              <span class="gh-mc-nav-dot" aria-hidden="true"></span>
+              <span class="gh-mc-nav-label">{{ tab.label }}</span>
+              <span
+                v-if="tab.count > 0"
+                class="gh-mc-count-badge"
+                :class="{ 'is-unread': tab.kind === 'unread' }"
+                :title="`${tab.label}：${tab.count} 条`"
+              >
+                {{ tab.count > 99 ? "99+" : tab.count }}
               </span>
-            </div>
+            </button>
+          </nav>
 
-            <!-- 3. 卡片主要信息 -->
-            <div class="gh-card-main-col">
-              <div class="gh-card-repo-row">
-                <span class="gh-card-repo-name" :title="item.repository.fullName">
+          <div class="gh-mc-sidebar-foot">
+            <span class="gh-mc-foot-note">点击条目打开详情预览，支持直接跳转网页</span>
+          </div>
+        </aside>
+
+        <!-- 右侧内容区 -->
+        <main class="gh-mc-main">
+          <div class="gh-mc-topbar-card">
+            <strong class="gh-mc-section-title">{{ currentTabLabel }}</strong>
+            <span class="gh-mc-section-meta">
+              {{ state.loading ? "正在同步 GitHub 通知…" : `共 ${filteredItems.length} 条通知 · ${state.unreadCount} 条未读` }}
+            </span>
+          </div>
+
+          <div v-if="state.loading && !state.items.length" class="gh-mc-content-card">
+            <div class="gh-mc-state">
+              <div class="gh-msg-spinner"></div>
+              <span>正在拉取 GitHub 全量消息通知…</span>
+            </div>
+          </div>
+
+          <div v-else-if="state.error" class="gh-mc-content-card">
+            <div class="gh-mc-state is-error">
+              <span class="state-emoji">⚠️</span>
+              <p>{{ state.error }}</p>
+              <button type="button" class="gh-retry-btn" @click="refresh">重试</button>
+            </div>
+          </div>
+
+          <div v-else-if="filteredItems.length === 0" class="gh-mc-content-card">
+            <div class="gh-mc-state">
+              <span class="state-emoji">☕</span>
+              <strong>当前分类下暂无相关通知</strong>
+              <small>你参与或关注的项目在 GitHub 上产生动态时会汇聚在此</small>
+            </div>
+          </div>
+
+          <div v-else class="gh-mc-card-list">
+            <article
+              v-for="item in filteredItems"
+              :key="item.id"
+              class="gh-mc-card"
+              :class="{ 'is-unread': item.unread }"
+              title="点击打开通知详情预览抽屉"
+              @click="openItem(item)"
+            >
+              <div class="gh-mc-card-head">
+                <img
+                  v-if="item.repository.owner.avatarUrl"
+                  class="gh-mc-repo-avatar"
+                  :src="item.repository.owner.avatarUrl"
+                  alt=""
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                />
+                <span class="gh-mc-type-badge" :title="item.subject.type">
+                  {{ getTypeIcon(item.subject.type, item.reason) }}
+                </span>
+                <span class="gh-mc-repo-name" :title="item.repository.fullName">
                   {{ item.repository.fullName }}
                 </span>
-                <span class="gh-card-reason-tag">{{ getReasonLabel(item.reason) }}</span>
-                <time class="gh-card-time">{{ item.formattedTime }}</time>
+                <span class="gh-mc-reason-tag">{{ getReasonLabel(item.reason) }}</span>
+                <time class="gh-mc-card-time">{{ item.formattedTime }}</time>
+                <span v-if="item.unread" class="gh-mc-unread-dot" title="未读通知"></span>
               </div>
 
-              <h4 class="gh-card-subject-title" :title="item.subject.title">
+              <h3 class="gh-mc-card-title" :title="item.subject.title">
                 {{ item.subject.title }}
-              </h4>
+              </h3>
 
-              <div class="gh-card-footer-row">
-                <span class="gh-card-type-label">{{ item.subject.type }}</span>
-                <span class="gh-card-jump-hint" title="直接在 GitHub 网页打开" @click.stop="openExternal(item)">在网页打开 ↗</span>
+              <div class="gh-mc-card-foot">
+                <span class="gh-mc-type-label">{{ item.subject.type }}</span>
               </div>
-            </div>
-          </article>
-        </template>
+            </article>
+          </div>
+        </main>
       </div>
-    </section>
-  </div>
+    </AppWindowFrame>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted } from "vue";
 import AppIcon from "../components/AppIcon.vue";
+import { AppWindowFrame } from "../sdk/ui";
 import {
   gitHubNotificationsState as state,
   gitHubNotificationsController as controller,
   type GitHubNotificationItem,
   type GitHubNotificationTabKind,
 } from "./github-notifications-store";
-import { gitHubNotificationDetailController } from "./github-notification-detail-store";
-
-const panelRef = ref<HTMLElement | null>(null);
+import {
+  gitHubNotificationDetailController,
+  gitHubNotificationDetailState,
+} from "./github-notification-detail-store";
 
 const tabs = computed(() => [
-  { kind: "all" as GitHubNotificationTabKind, label: "所有", count: state.items.length },
-  { kind: "unread" as GitHubNotificationTabKind, label: "未读", count: state.items.filter((i) => i.unread).length },
-  { kind: "mention" as GitHubNotificationTabKind, label: "提及", count: state.items.filter((i) => i.reason === "mention").length },
-  { kind: "author" as GitHubNotificationTabKind, label: "作者", count: state.items.filter((i) => i.reason === "author").length },
+  { kind: "all" as GitHubNotificationTabKind, label: "所有通知", count: state.items.length },
+  { kind: "unread" as GitHubNotificationTabKind, label: "未读消息", count: state.items.filter((i) => i.unread).length },
+  { kind: "mention" as GitHubNotificationTabKind, label: "@ 提及我的", count: state.items.filter((i) => i.reason === "mention").length },
+  { kind: "author" as GitHubNotificationTabKind, label: "我参与的", count: state.items.filter((i) => i.reason === "author").length },
   { kind: "ci" as GitHubNotificationTabKind, label: "CI 活动", count: state.items.filter((i) => i.reason === "ci_activity" || i.subject.type === "CheckSuite").length },
 ]);
+
+const currentTabLabel = computed(
+  () => tabs.value.find((tab) => tab.kind === state.activeKind)?.label || "所有通知"
+);
 
 const filteredItems = computed(() => {
   const list = state.items;
@@ -208,12 +222,6 @@ function getReasonLabel(reason: string): string {
   }
 }
 
-function openWebNotifications() {
-  if (typeof window !== "undefined") {
-    window.open("https://github.com/notifications", "_blank", "noopener,noreferrer");
-  }
-}
-
 function refresh() {
   void controller.refresh();
 }
@@ -226,141 +234,275 @@ function openItem(item: GitHubNotificationItem) {
   void gitHubNotificationDetailController.open(item);
 }
 
-function openExternal(item: GitHubNotificationItem) {
-  controller.openTarget(item);
-}
-
-function onGlobalPointerDown(e: PointerEvent) {
-  if (!state.isOpen) return;
-  const target = e.target as HTMLElement | null;
-  if (!panelRef.value?.contains(target) && !target?.closest("#gh-header-msg-center-btn")) {
-    controller.close();
-  }
-}
-
 function onGlobalKeyDown(e: KeyboardEvent) {
-  if (e.key === "Escape" && state.isOpen) {
+  if (e.key === "Escape" && state.isOpen && !gitHubNotificationDetailState.isOpen) {
     controller.close();
   }
 }
 
 onMounted(() => {
   if (typeof window !== "undefined") {
-    window.addEventListener("pointerdown", onGlobalPointerDown);
     window.addEventListener("keydown", onGlobalKeyDown);
   }
 });
 
 onUnmounted(() => {
   if (typeof window !== "undefined") {
-    window.removeEventListener("pointerdown", onGlobalPointerDown);
     window.removeEventListener("keydown", onGlobalKeyDown);
   }
 });
 </script>
 
 <style scoped>
-.vue-gh-notification-panel-wrapper {
-  position: relative;
-  z-index: 1000;
+.gh-mc-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-left: 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
 
-.gh-notification-panel {
-  position: fixed;
-  top: 76px;
-  right: 28px;
-  width: 420px;
-  max-width: calc(100vw - 32px);
-  max-height: min(80vh, 680px);
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border-strong, var(--border, rgba(0, 0, 0, 0.12)));
-  border-radius: 12px;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22), 0 2px 10px rgba(0, 0, 0, 0.08);
+.gh-mc-account-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--heading);
+  white-space: nowrap;
+}
+
+.gh-mc-header-unread {
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--window-focus-color, #0ea5e9);
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.gh-mc-header-note {
+  font-size: 10.5px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.gh-mc-layout {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--panel);
+}
+
+/* 左侧导航栏（对齐 B 站消息中心） */
+.gh-mc-sidebar {
+  width: 176px;
+  flex: none;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  z-index: 1005;
-  animation: ghPanelFadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  background: color-mix(in srgb, var(--surface) 70%, var(--panel));
+  border-right: 1px solid var(--border);
+  user-select: none;
 }
 
-@keyframes ghPanelFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-8px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.gh-msg-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  background: color-mix(in srgb, var(--panel, #ffffff) 94%, var(--text, #000000) 6%);
-}
-
-.gh-msg-account {
+.gh-mc-sidebar-head {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding: 16px 18px 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--heading);
 }
 
-.gh-msg-octo-avatar {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: var(--surface, rgba(0, 0, 0, 0.06));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+.gh-mc-sidebar-icon {
+  color: var(--heading);
+  flex: none;
+}
+
+.gh-mc-nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gh-mc-nav-item {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
   display: flex;
   align-items: center;
-  justify-content: center;
-  color: var(--heading, #0f172a);
-}
-
-.gh-msg-title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--heading, #0f172a);
-  line-height: 1.2;
-}
-
-.gh-msg-subtitle {
-  margin: 2px 0 0;
-  font-size: 10px;
-  color: var(--muted, #64748b);
-  line-height: 1.2;
-}
-
-.grow {
-  flex: 1;
-}
-
-.gh-panel-btn {
-  background: transparent;
-  border: none;
-  font-size: 12px;
-  color: var(--muted, #64748b);
+  gap: 10px;
   cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 6px;
-  transition: all 0.15s ease;
+  text-align: left;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 
-.gh-panel-btn:hover {
-  background: var(--panel-hover, rgba(0, 0, 0, 0.06));
-  color: var(--heading, #0f172a);
+.gh-mc-nav-item:hover {
+  background: var(--surface-hover);
+  color: var(--window-focus-color, #0ea5e9);
 }
 
-.gh-panel-btn.close-btn:hover {
-  color: #ef4444;
+.gh-mc-nav-item.is-active {
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
+  font-weight: 600;
 }
 
-.gh-panel-btn.is-spinning {
+.gh-mc-nav-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--dim);
+  flex: none;
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+
+.gh-mc-nav-item.is-active .gh-mc-nav-dot {
+  background: var(--window-focus-color, #0ea5e9);
+  transform: scale(1.2);
+}
+
+.gh-mc-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gh-mc-count-badge {
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  flex: none;
+}
+
+.gh-mc-count-badge.is-unread {
+  background: var(--window-focus-color, #0ea5e9);
+  color: #ffffff;
+}
+
+.gh-mc-sidebar-foot {
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+}
+
+.gh-mc-foot-note {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* 右侧内容主区域 */
+.gh-mc-main {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--surface) 55%, var(--panel));
+}
+
+.gh-mc-topbar-card {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+
+.gh-mc-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--heading);
+}
+
+.gh-mc-section-meta {
+  font-size: 11.5px;
+  color: var(--dim);
+}
+
+.gh-mc-content-card {
+  flex: 1 1 0;
+  min-height: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.gh-mc-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 28px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.gh-mc-state strong {
+  font-size: 13.5px;
+  color: var(--heading);
+}
+
+.gh-mc-state small {
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.gh-mc-state.is-error p {
+  margin: 0;
+  color: var(--danger, #ef4444);
+  font-size: 12.5px;
+}
+
+.state-emoji {
+  font-size: 26px;
+}
+
+.gh-msg-spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2.5px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 20%, transparent);
+  border-top-color: var(--window-focus-color, #0ea5e9);
   animation: ghSpin 0.8s linear infinite;
 }
 
@@ -370,250 +512,141 @@ onUnmounted(() => {
   }
 }
 
-/* 分类选项卡 */
-.gh-msg-tabs {
-  display: flex;
-  padding: 6px 10px;
-  gap: 4px;
-  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.06));
-  background: var(--panel, #ffffff);
-  overflow-x: auto;
-}
-
-.gh-msg-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 9px;
-  border: none;
-  background: transparent;
-  color: var(--muted, #64748b);
-  font-size: 11px;
-  font-weight: 600;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  white-space: nowrap;
-}
-
-.gh-msg-tab:hover {
-  background: var(--panel-hover, rgba(0, 0, 0, 0.04));
-  color: var(--heading, #0f172a);
-}
-
-.gh-msg-tab.active {
-  background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
-}
-
-.gh-tab-pill {
-  font-size: 9px;
-  font-weight: 600;
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: var(--surface, rgba(0, 0, 0, 0.08));
-  color: var(--text, #334155);
-}
-
-.gh-tab-pill.is-unread-pill {
-  background: #0284c7;
-  color: #fff;
-}
-
-/* 消息列表主体 */
-.gh-msg-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-height: 200px;
-}
-
-.gh-msg-loading,
-.gh-msg-empty,
-.gh-msg-error {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 36px 16px;
-  color: var(--muted, #64748b);
-  gap: 8px;
-}
-
-.gh-msg-spinner {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 2.5px solid rgba(2, 132, 199, 0.15);
-  border-top-color: #0284c7;
-  animation: ghSpin 0.8s linear infinite;
-}
-
-.empty-emoji,
-.error-icon {
-  font-size: 26px;
-}
-
-.gh-msg-empty strong {
-  font-size: 13px;
-  color: var(--heading, #0f172a);
-}
-
-.gh-msg-empty small {
-  font-size: 10px;
-  line-height: 1.4;
-}
-
-.gh-msg-error p {
-  margin: 0;
-  font-size: 12px;
-  color: #ef4444;
-  line-height: 1.4;
-}
-
 .gh-retry-btn {
   margin-top: 4px;
-  padding: 4px 12px;
+  padding: 5px 14px;
   border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
-/* 通知卡片 */
-.gh-notification-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  border-radius: 8px;
-  background: var(--panel, #ffffff);
-  cursor: pointer;
-  transition: all 0.15s ease;
+.gh-retry-btn:hover {
+  border-color: var(--window-focus-color, #0ea5e9);
+  color: var(--window-focus-color, #0ea5e9);
 }
 
-.gh-notification-card:hover {
-  background: var(--panel-hover, rgba(0, 0, 0, 0.03));
-  border-color: var(--border-strong, rgba(0, 0, 0, 0.2));
-  transform: translateY(-1px);
-}
-
-.gh-notification-card.is-unread {
-  background: color-mix(in srgb, var(--panel, #ffffff) 96%, #0284c7 4%);
-  border-left: 3px solid #0284c7;
-}
-
-.gh-card-indicator-col {
-  width: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding-top: 5px;
-}
-
-.gh-unread-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #0284c7;
-  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
-}
-
-.gh-read-dot-placeholder {
-  width: 7px;
-  height: 7px;
-}
-
-.gh-card-type-col {
-  padding-top: 1px;
-}
-
-.gh-type-badge {
-  font-size: 13px;
-}
-
-.gh-card-main-col {
-  flex: 1;
-  min-width: 0;
+/* 独立分离卡片流（对齐 B 站系统通知） */
+.gh-mc-card-list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 10px;
+  padding-right: 2px;
 }
 
-.gh-card-repo-row {
+.gh-mc-card {
+  padding: 14px 18px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.gh-mc-card:hover {
+  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 45%, var(--border));
+  background: color-mix(in srgb, var(--panel) 96%, var(--window-focus-color, #0ea5e9) 4%);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+}
+
+.gh-mc-card.is-unread {
+  border-left: 3px solid var(--window-focus-color, #0ea5e9);
+}
+
+.gh-mc-card-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 10px;
+  gap: 7px;
+  min-width: 0;
 }
 
-.gh-card-repo-name {
+.gh-mc-repo-avatar {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+  border: 1px solid var(--border);
+}
+
+.gh-mc-type-badge {
+  font-size: 13px;
+  line-height: 1;
+  flex: none;
+}
+
+.gh-mc-repo-name {
+  font-size: 12px;
   font-weight: 600;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.gh-card-reason-tag {
-  font-size: 9px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--surface, rgba(0, 0, 0, 0.05));
-  color: var(--text, #334155);
-  font-weight: 500;
-  flex-shrink: 0;
-}
-
-.gh-card-time {
-  margin-left: auto;
-  color: var(--dim, #94a3b8);
-  white-space: nowrap;
-  font-size: 9.5px;
-}
-
-.gh-card-subject-title {
-  margin: 1px 0 0;
-  font-size: 12px;
+.gh-mc-reason-tag {
+  font-size: 10.5px;
   font-weight: 600;
-  color: var(--heading, #0f172a);
-  line-height: 1.35;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  flex: none;
 }
 
-.gh-card-footer-row {
+.gh-mc-card-time {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+  flex: none;
+}
+
+.gh-mc-unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--window-focus-color, #0ea5e9);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 22%, transparent);
+  flex: none;
+}
+
+.gh-mc-card-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--heading);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.gh-mc-card-foot {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 2px;
+  gap: 8px;
 }
 
-.gh-card-type-label {
-  font-size: 9px;
-  font-weight: 500;
-  color: var(--dim, #94a3b8);
+.gh-mc-type-label {
+  font-size: 11px;
+  color: var(--dim);
 }
 
-.gh-card-jump-hint {
-  margin-left: auto;
-  font-size: 9.5px;
-  color: var(--muted, #64748b);
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-
-.gh-notification-card:hover .gh-card-jump-hint {
-  opacity: 1;
-  color: #0284c7;
+@media (max-width: 660px) {
+  .gh-mc-sidebar {
+    width: 138px;
+  }
+  .gh-mc-header-note {
+    display: none;
+  }
 }
 </style>

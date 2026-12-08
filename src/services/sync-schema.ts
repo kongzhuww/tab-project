@@ -11,6 +11,7 @@ export const SYNC_CONNECTION_GROUPS: readonly (readonly string[])[] = [
 
 export const SENSITIVE_SYNC_KEYS = new Set<string>([
   "ghToken",
+  "ghAiServiceConfigV1",
   "todoistToken",
   "googleCalendarSessionTokenV1"
 ]);
@@ -30,6 +31,7 @@ export type BackupModuleId =
   | "backpack"
   | "github"
   | "bilibili"
+  | "todoist"
   | "rss"
   | "employees"
   | "plugins"
@@ -47,10 +49,11 @@ export interface BackupModuleDefinition {
 export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
   {
     id: "launcher",
-    label: "快捷导航与书签设置",
-    description: "自定义快捷键、书签搜索排除目录与大文件夹布局",
+    label: "快捷导航、搜索与书签设置",
+    description: "自定义快捷键、搜索引擎槽位、书签搜索排除目录与大文件夹布局",
     keys: [
-      "customShortcuts", "searchIgnoredBookmarkFolders", "bookmarkFolderSizesV1"
+      "customShortcuts", "searchIgnoredBookmarkFolders", "bookmarkFolderSizesV1",
+      "tab_project_search_slots", "logicweaverLauncherSearchMode"
     ],
     sensitive: false
   },
@@ -76,19 +79,35 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
   {
     id: "github",
     label: "GitHub 工作区",
-    description: "Star 仓库本地分组、仓库备注与我的仓库分组",
+    description: "Star 仓库本地分组、排序布局、仓库备注、我的仓库分组与 Archify Webhook",
     keys: [
       "ghRepoRemarksV1", "ghLocalStarGroupsV1",
-      "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2"
+      "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2",
+      "ghSidebarTileOrderV1", "ghFolderRepoOrderV1", "ghFolderSizesV1",
+      "ghArchifyWebhookUrl"
     ],
     sensitive: false
   },
   {
     id: "bilibili",
     label: "B 站工作台与电台",
-    description: "收藏夹目录树、关注分组、自定义订阅频道与电台系列",
+    description: "收藏夹目录树、关注分组、自定义订阅频道、电台系列与播放偏好",
     keys: [
-      "foTree", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1"
+      "foTree", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1",
+      "bili_radio_mode", "bili_radio_active_folder_id",
+      "biliEmbeddedPlaybackPositionsV1", "bili_upg_only_ungrouped_pref"
+    ],
+    sensitive: false
+  },
+  {
+    id: "todoist",
+    label: "Todoist 与日历配置",
+    description: "默认分组、番茄钟时长、任务开始日期、本地提醒、GitHub 投递目标与日历关联",
+    keys: [
+      "todoistDefaultSectionName", "todoistTimerDurationV1",
+      "todoist_task_start_dates", "todoist_github_task_target_v1",
+      "googleTodoistCalendarLinksV1", "todoist_last_active_view",
+      "todoist_reminder_v2"
     ],
     sensitive: false
   },
@@ -117,10 +136,14 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
   },
   {
     id: "appearance",
-    label: "界面外观与基础设置",
-    description: "主题、壁纸、头像、卡片开关、透明度与播放器收藏",
+    label: "界面外观、Dock 与基础设置",
+    description: "主题、壁纸、时钟样式、标语、Dock 布局与启用模块、语言及播放器收藏",
     keys: [
       ...BASE_SYNC_KEYS,
+      "app_language", "logicweaver_installed_dock_modules", "logicweaver_dock_custom_order",
+      "heroCustomMottoV1",
+      "lw_clock_font", "lw_clock_color", "lw_clock_tz",
+      "lw_side_font", "lw_side_color", "lw_bottom_font", "lw_bottom_color",
       "heroBackground", "heroBackgroundHistory",
       "customNewtabAvatar", "customAvatar",
       "msFavoriteSongs"
@@ -130,9 +153,9 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
   {
     id: "credentials",
     label: "账号连接与凭据（敏感）",
-    description: "GitHub、Todoist 与 Google 日历连接配置（含明文 Token）",
+    description: "GitHub、Todoist、Google 日历与 GitHub AI 配置（含明文 Token / Key）",
     keys: [
-      "ghUser", "ghToken", "todoistToken", "todoistActiveProjectIdV1",
+      "ghUser", "ghToken", "ghAiServiceConfigV1", "todoistToken", "todoistActiveProjectIdV1",
       "googleCalendarSessionTokenV1"
     ],
     sensitive: true
@@ -142,6 +165,17 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
 export const BACKUP_MODULE_MAP: Record<BackupModuleId, BackupModuleDefinition> = Object.fromEntries(
   BACKUP_MODULES.map((m) => [m.id, m])
 ) as Record<BackupModuleId, BackupModuleDefinition>;
+
+export const CREDENTIAL_SYNC_KEYS = new Set<string>(BACKUP_MODULE_MAP.credentials.keys);
+
+export function stripCredentialSettings(settings: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(settings)) {
+    if (CREDENTIAL_SYNC_KEYS.has(key) || SENSITIVE_SYNC_KEYS.has(key)) continue;
+    result[key] = value;
+  }
+  return result;
+}
 
 export const NON_SENSITIVE_BACKUP_MODULE_IDS: readonly BackupModuleId[] = BACKUP_MODULES
   .filter((m) => !m.sensitive)
@@ -166,10 +200,17 @@ export function getKeysForBackupModules(moduleIds: readonly BackupModuleId[]): s
 export const SYNC_DIFF_SETTING_LABELS: Record<string, string> = {
   enableQuickSearch: "极速搜索",
   theme: "界面主题",
+  app_language: "界面语言",
   windowFocusColor: "窗口聚焦颜色",
   homeSkin: "主页皮肤",
   experimentalHome: "实验性主页",
   bottomOrder: "主页底部布局顺序",
+  dockPosition: "Dock 停靠方位",
+  dockAutoHide: "Dock 自动隐藏",
+  lw_clock_font: "时钟字体",
+  lw_clock_color: "时钟颜色",
+  lw_clock_tz: "时钟时区",
+  logicweaverLauncherSearchMode: "默认搜索模式",
   showWeather: "天气挂件",
   showSites: "书签看板",
   showHomeGitHub: "首页 GitHub 收藏夹",
@@ -180,7 +221,79 @@ export const SYNC_DIFF_SETTING_LABELS: Record<string, string> = {
   showBookmarkPanel: "书签栏",
   singleNewTab: "极速搜索（旧设置）",
   autoOpenSideDrawerOnAiNav: "AI 跳转自动展开侧栏",
-  city: "天气城市"
+  city: "天气城市",
+  todoistDefaultSectionName: "Todoist 默认分组名",
+  todoistTimerDurationV1: "Todoist 番茄钟时长",
+  ghArchifyWebhookUrl: "GitHub Archify Webhook",
+  bili_radio_mode: "B站电台播放模式"
+};
+
+export const SYNC_ALL_FIELD_LABELS: Record<string, string> = {
+  ...SYNC_DIFF_SETTING_LABELS,
+  displaySize: "界面缩放尺寸",
+  showQuickSearchWallpaper: "极速搜索壁纸",
+  showLeftNavigation: "左侧导航栏",
+  showNavBall: "悬浮导航球",
+  showBookmarkFoldersTop: "书签文件夹置顶",
+  showStartupAnimation: "开屏动画开关",
+  startupAnimationStyle: "开屏动画风格",
+  sitesTransparency: "书签看板透明度",
+  weatherTransparency: "天气卡片透明度",
+  newsTransparency: "资讯卡片透明度",
+  playerTransparency: "音乐播放器透明度",
+  showHomeMusicVisualizer: "首页音乐律动效果",
+  heroBackground: "当前壁纸",
+  heroBackgroundHistory: "壁纸历史记录",
+  customNewtabAvatar: "自定义头像",
+  customAvatar: "自定义头像",
+  msFavoriteSongs: "塞壬唱片收藏",
+  logicweaver_installed_dock_modules: "Dock 启用组件",
+  logicweaver_dock_custom_order: "Dock 图标排序",
+  heroCustomMottoV1: "首页自定义标语",
+  lw_side_font: "侧边时钟字体",
+  lw_side_color: "侧边时钟颜色",
+  lw_bottom_font: "底部文字字体",
+  lw_bottom_color: "底部文字颜色",
+  customShortcuts: "自定义快捷键",
+  searchIgnoredBookmarkFolders: "搜索排除的书签目录",
+  bookmarkFolderSizesV1: "书签文件夹卡片尺寸",
+  tab_project_search_slots: "搜索引擎列表",
+  byokProviderPrefsV1: "AI 模型偏好设置",
+  logicweaver_prompt_backpack_v1: "提示词背包",
+  logicweaver_prompt_backpack_categories_v1: "提示词分类",
+  logicweaver_saved_articles_v1: "收藏文章",
+  logicweaver_saved_article_categories_v1: "收藏文章分类",
+  ghRepoRemarksV1: "GitHub 仓库备注",
+  ghLocalStarGroupsV1: "GitHub Star 本地分组",
+  gh_my_repo_groups_v2: "我的仓库分组",
+  gh_my_repo_groups_map_v2: "我的仓库归属",
+  ghSidebarTileOrderV1: "GitHub 侧栏排序",
+  ghFolderRepoOrderV1: "GitHub 分组仓库排序",
+  ghFolderSizesV1: "GitHub 分组卡片大小",
+  foTree: "B 站收藏夹目录树",
+  biliFollowingGroupsV1: "B 站关注分组",
+  biliSubCustomChannelsV1: "B 站自定义订阅频道",
+  biliRadioSeriesV1: "B 站电台合集",
+  bili_radio_active_folder_id: "B 站电台默认目录",
+  biliEmbeddedPlaybackPositionsV1: "B 站小窗播放进度",
+  bili_upg_only_ungrouped_pref: "B 站仅看未分组",
+  todoist_task_start_dates: "Todoist 任务开始日期",
+  todoist_github_task_target_v1: "GitHub 任务投递目标",
+  googleTodoistCalendarLinksV1: "Google 日历关联",
+  todoist_last_active_view: "Todoist 默认视图",
+  todoist_reminder_v2: "Todoist 本地提醒",
+  "lw-rss-channels-v1": "RSS 订阅频道",
+  "lw-rss-selected-v1": "当前选中的 RSS 频道",
+  digitalEmployeesV1: "数字员工",
+  tab_project_installed_web_plugins_v1: "外部网页插件",
+  ghUser: "GitHub 账号",
+  ghToken: "GitHub 登录凭据",
+  ghAiServiceConfigV1: "GitHub AI 密钥设置",
+  todoistToken: "Todoist 登录凭据",
+  todoistActiveProjectIdV1: "Todoist 默认项目",
+  googleCalendarSessionTokenV1: "Google 日历凭据",
+  multicaCredentialV1: "Multica 账号连接",
+  credentials: "账号与凭据"
 };
 
 export function canonicalJson(value: unknown, depth = 0): string {

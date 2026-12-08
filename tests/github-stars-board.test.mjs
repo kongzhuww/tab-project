@@ -383,18 +383,81 @@ test('savePageCache retains intermediate pages beyond 12 pages without creating 
   assert.equal(cachedPages['2']?.length, 20, 'page 2 must not be dropped when total > 240');
 });
 
-test('shelf skeleton uses the same non-shrinking width class as real cards', async () => {
-  const [boardSrc, cardSrc, boardCss] = await Promise.all([
+test('sidebar uncategorized panel replaces top shelf and keeps board store boundaries', async () => {
+  const [boardSrc, cardSrc, boardCss, workspaceSrc, sidebarUncatSrc] = await Promise.all([
     read('src/github/GitHubStarsBoard.vue'),
     read('src/github/GitHubStarsRepoCard.vue'),
     read('src/github/github-stars-board.css'),
+    read('src/github/GitHubWorkspaceCard.vue'),
+    read('src/github/GitHubSidebarUncat.vue'),
   ]);
   const bundle = `${boardSrc}\n${cardSrc}\n${boardCss}`;
-  assert.match(bundle, /class="repo gh-card shelf-card skel-card"/);
-  assert.match(bundle, /\.shelf-card\s*\{[^}]*flex:\s*0 0 270px/s);
+  assert.doesNotMatch(boardSrc, /class="default-shelf-area"/);
+  assert.match(workspaceSrc, /<GitHubSidebarUncat/);
+  assert.match(sidebarUncatSrc, /setData\(REPOSITORY_DRAG_TYPE/);
   assert.doesNotMatch(bundle, /gitHubService\.(loadingAllStars|repos|lists|getRepoFolders)/);
   assert.match(boardSrc, /const isLoading = computed\(\(\) => starBoardData\.loading\)/);
   assert.match(boardSrc, /v-if="isUngroupedSection"\s+class="ungrouped-grid-view"/);
   assert.match(boardSrc, /<BiliPaginationBar/);
   assert.match(boardSrc, /:lists="isUngroupedSection \? starBoardData\.lists : controller\.lists"/);
+});
+
+test('stars board sorts uncategorized and grouped columns by updated_at descending and cuts on menu move', async t => {
+  const { api, board } = await fixture(t);
+  api.repos = [
+    { ...repo, id: 1, name: 'older', full_name: 'fixture/older', updated_at: '2026-12-07T10:00:00Z' },
+    { ...repo, id: 2, name: 'no-date', full_name: 'fixture/no-date', updated_at: '' },
+    { ...repo, id: 3, name: 'newest', full_name: 'fixture/newest', updated_at: '2026-12-08T12:00:00Z' },
+  ];
+  api.lists = [{ id: 'ai-id', name: 'AI', totalCount: 2 }];
+  api.repoListNames.set('fixture/older', ['AI']);
+  api.repoListNames.set('fixture/newest', ['AI']);
+  api.publishAll();
+
+  assert.deepEqual(board.filteredUncatRepos.map(r => r.full_name), ['fixture/no-date']);
+  assert.deepEqual(board.getReposForList('AI').map(r => r.full_name), ['fixture/newest', 'fixture/older']);
+
+  api.repoListNames.clear();
+  api.publishAll();
+  assert.deepEqual(board.filteredUncatRepos.map(r => r.full_name), ['fixture/newest', 'fixture/older', 'fixture/no-date']);
+
+  const [boardSrc, cardSrc] = await Promise.all([
+    read('src/github/GitHubStarsBoard.vue'),
+    read('src/github/GitHubStarsRepoCard.vue'),
+  ]);
+  assert.match(boardSrc, /const fromList = contextMenuState\.fromList;\s*closeContextMenu\(\);\s*if \(!repo\) return;\s*await controller\.moveRepoToList\(repo\.full_name, targetList, fromList\)/);
+  assert.match(boardSrc, /focusMovedCard\(/);
+  assert.match(cardSrc, /card-just-moved/);
+});
+
+test('GitHub notification center uses AppWindowFrame two-column layout aligned with Bilibili message center', async () => {
+  const [panelSrc, workspaceCss, workspaceSrc, heroSrc, todoistSrc, settingsViewSrc, settingsStoreSrc, settingsAccountsSrc] = await Promise.all([
+    read('src/github/GitHubNotificationPanel.vue'),
+    read('src/styles/github-workspace.css'),
+    read('src/github/GitHubWorkspaceCard.vue'),
+    read('src/github/GitHubHero.vue'),
+    read('src/todoist/TodoistWorkspace.vue'),
+    read('src/settings/SettingsView.vue'),
+    read('src/settings/store.ts'),
+    read('src/settings/SettingsAccountsSection.vue'),
+  ]);
+  assert.match(panelSrc, /<AppWindowFrame[\s\S]*id="gh-notification-center"[\s\S]*window-id="github-messages"/);
+  assert.match(panelSrc, /class="gh-mc-layout"/);
+  assert.match(panelSrc, /class="gh-mc-sidebar"/);
+  assert.match(panelSrc, /class="gh-mc-main"/);
+  assert.match(panelSrc, /class="gh-mc-topbar-card"/);
+  assert.match(panelSrc, /var\(--window-focus-color/);
+  assert.doesNotMatch(panelSrc, /#header-actions|openWebNotifications|gh-mc-jump-btn|在网页打开/);
+  assert.match(workspaceCss, /#gh-notification-center/);
+
+  assert.doesNotMatch(heroSrc, /id="gh-refresh-btn"|controller\.refresh\(\)/);
+  assert.doesNotMatch(workspaceSrc, /GitHubSettingsModal|gh-head-settings-btn/);
+  assert.match(workspaceSrc, /settingsController\.open\("accounts"\)/);
+  assert.doesNotMatch(todoistSrc, /TodoistAccountSettings|todoist-settings-open/);
+  assert.match(todoistSrc, /settingsController\.open\('accounts'\)/);
+  assert.match(settingsStoreSrc, /"accounts"/);
+  assert.match(settingsViewSrc, /SettingsAccountsSection/);
+  assert.match(settingsAccountsSrc, /saveAccountCredentials/);
+  assert.match(settingsAccountsSrc, /testConnection/);
+  assert.match(settingsAccountsSrc, /saveAccountToken/);
 });

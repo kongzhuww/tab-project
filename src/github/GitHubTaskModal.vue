@@ -31,17 +31,17 @@
 
         <div class="gh-task-body">
           <div class="repository-reference">
-            <span>◇</span>
-            <div>
+            <span class="repo-ref-icon"><AppIcon name="github" :size="15" /></span>
+            <div class="repo-ref-copy">
               <strong>{{ repository.fullName }}</strong>
               <small>{{ repository.description || '创建后自动关联此仓库' }}</small>
             </div>
           </div>
 
-          <!-- 项目与分组选择器 (采用现代化自定义下拉菜单) -->
-          <div class="task-destination-selector">
+          <!-- 项目与分组选择器 -->
+          <div class="task-destination-grid">
             <div class="selector-field">
-              <span class="selector-title">📁 目标项目</span>
+              <span class="selector-title">目标项目</span>
               <CustomSelect
                 v-model="selectedProjectId"
                 :options="projectOptions"
@@ -52,12 +52,12 @@
             </div>
 
             <div class="selector-field">
-              <span class="selector-title">📑 目标分组 (板块)</span>
+              <span class="selector-title">目标分组</span>
               <CustomSelect
                 v-model="selectedSectionId"
                 :options="sectionOptions"
                 :disabled="githubTaskCreation.saving || loadingSections"
-                :placeholder="loadingSections ? '正在加载板块…' : '(无分组 / 默认项目根)'"
+                :placeholder="loadingSections ? '正在加载板块…' : '无分组（项目根）'"
                 @change="onSectionChange"
               />
             </div>
@@ -125,7 +125,10 @@
                 type="button"
                 class="task-date-button"
                 @click="dateOpen = !dateOpen"
-              >▦ {{ dueDate ? dueDate + (dueTime ? ' ' + dueTime : '') : '添加日期与时间' }}</button>
+              >
+                <AppIcon name="calendar" :size="14" />
+                <span>{{ dueDate ? dueDate + (dueTime ? ' ' + dueTime : '') : '添加日期与时间' }}</span>
+              </button>
               <TodoistDatePickerPopover
                 v-if="dateOpen"
                 v-model="dueDate"
@@ -229,20 +232,18 @@ const selectedSectionName = computed(() => {
 const projectOptions = computed<CustomSelectOption[]>(() => {
   return projects.value.map(p => ({
     value: String(p.id),
-    label: getProjectDisplayName(p),
-    icon: isInboxProject(p) ? '📥' : '📁'
+    label: getProjectDisplayName(p)
   }));
 });
 
 const sectionOptions = computed<CustomSelectOption[]>(() => {
   const list: CustomSelectOption[] = [
-    { value: '', label: '(无分组 / 默认项目根)', icon: '📑' }
+    { value: '', label: '无分组（项目根）' }
   ];
   sections.value.forEach(s => {
     list.push({
       value: String(s.id),
-      label: s.name,
-      icon: '📑'
+      label: s.name
     });
   });
   return list;
@@ -535,8 +536,8 @@ onUnmounted(() => {
 
 .gh-task-window {
   pointer-events: auto;
-  width: min(380px, 92vw);
-  max-height: min(680px, 88vh);
+  width: min(420px, 92vw);
+  max-height: min(700px, 88vh);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -549,7 +550,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
+  padding: 12px 16px;
   background: transparent;
   border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
   cursor: grab;
@@ -602,11 +603,11 @@ onUnmounted(() => {
 }
 
 .gh-task-body {
-  padding: 14px;
+  padding: 16px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   background: transparent;
 }
 
@@ -620,24 +621,38 @@ onUnmounted(() => {
 .repository-reference {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 8px 10px;
-  background: var(--surface, rgba(0, 0, 0, 0.03));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  border-radius: 8px;
+  gap: 10px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 6%, var(--surface, rgba(0, 0, 0, 0.03)));
+  border: 1px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 22%, var(--border, rgba(0, 0, 0, 0.08)));
+  border-radius: 10px;
   font-size: 12px;
 }
 
-.repository-reference span {
-  color: #0284c7;
-  font-weight: bold;
+.repo-ref-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: var(--panel, #ffffff);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  color: var(--window-focus-color, #0ea5e9);
+}
+
+.repo-ref-copy {
+  min-width: 0;
+  flex: 1;
 }
 
 .repository-reference strong {
   display: block;
   overflow-wrap: anywhere;
   color: var(--heading, #0f172a);
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 650;
 }
 
 .repository-reference small {
@@ -648,30 +663,27 @@ onUnmounted(() => {
   margin-top: 2px;
   line-height: 1.45;
   color: var(--muted, #64748b);
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
 /* 目标项目与分组选择器 */
-.task-destination-selector {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px 10px;
-  background: var(--surface, rgba(0, 0, 0, 0.03));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  border-radius: 8px;
+.task-destination-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .selector-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
+  min-width: 0;
 }
 
 .selector-title {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  color: var(--muted, #64748b);
+  color: var(--heading, #0f172a);
 }
 
 .task-feedback {
@@ -697,8 +709,9 @@ fieldset {
 
 label {
   display: block;
-  color: var(--muted, #64748b);
-  font-size: 11.5px;
+  color: var(--heading, #0f172a);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 textarea {
@@ -706,64 +719,69 @@ textarea {
   box-sizing: border-box;
   width: 100%;
   resize: vertical;
-  margin-top: 4px;
-  padding: 8px 10px;
+  margin-top: 5px;
+  padding: 8px 11px;
   border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  border-radius: 6px;
-  background: var(--panel, #ffffff);
+  border-radius: 9px;
+  background: var(--surface, #ffffff);
   color: var(--heading, #0f172a);
   font: inherit;
   font-size: 12.5px;
-  line-height: 1.45;
+  font-weight: 400;
+  line-height: 1.5;
   outline: none;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 textarea:focus {
-  border-color: #0284c7;
+  border-color: var(--window-focus-color, #0ea5e9);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent);
 }
 
 .task-date-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   width: 100%;
   text-align: left;
-  padding: 7px 10px;
-  background: var(--panel, #ffffff);
+  padding: 8px 11px;
+  background: var(--surface, #ffffff);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  border-radius: 6px;
+  border-radius: 9px;
   color: var(--heading, #0f172a);
-  font-size: 12px;
+  font-size: 12.5px;
   cursor: pointer;
-  margin-top: 4px;
-  transition: all 0.15s;
+  margin-top: 5px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .task-date-button:hover {
   background: var(--surface-hover, rgba(0, 0, 0, 0.04));
-  border-color: var(--border, rgba(0, 0, 0, 0.2));
+  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 40%, var(--border));
 }
 
 .task-local-note {
   font-size: 11px;
-  line-height: 1.4;
+  line-height: 1.45;
   color: var(--muted, #64748b);
   margin: 0;
 }
 
 .create-task {
-  padding: 8px 12px;
-  border-radius: 6px;
+  min-height: 36px;
+  padding: 8px 14px;
+  border-radius: 9px;
   border: none;
-  background: #0284c7;
+  background: var(--window-focus-color, #0ea5e9);
   color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 650;
   cursor: pointer;
-  transition: background-color 0.15s;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  transition: filter 0.15s ease, transform 0.15s ease;
 }
 
 .create-task:hover:not(:disabled) {
-  background: #0369a1;
+  filter: brightness(1.06);
 }
 
 .create-task:disabled {

@@ -1,5 +1,7 @@
 import { ref, computed } from "vue";
 
+declare const chrome: any;
+
 export interface SearchSlotDef {
   id: string;
   name: string;
@@ -165,34 +167,65 @@ function loadInitialSlots(): SearchSlotDef[] {
   return JSON.parse(JSON.stringify(DEFAULT_BUILTIN_SLOTS));
 }
 
-// 异步从 chrome.storage.local 同步
-if (typeof chrome !== "undefined" && chrome.storage?.local) {
-  chrome.storage.local.get([STORAGE_KEY], (res: any) => {
-    if (res?.[STORAGE_KEY] && Array.isArray(res[STORAGE_KEY])) {
-      const parsed = res[STORAGE_KEY];
-      if (parsed.length > 0) {
-        const result = parsed.map((item: any) => {
-          const builtin = DEFAULT_BUILTIN_SLOTS.find((b) => b.id === item.id);
-          if (builtin) {
-            return {
-              ...builtin,
-              ...item,
-              isBuiltin: true
-            };
-          }
-          return {
-            ...item,
-            isBuiltin: false
-          };
-        });
-        if (!result.some((s: SearchSlotDef) => s.enabled)) {
-          for (const s of result) {
-            if (s.isBuiltin) s.enabled = true;
-          }
-        }
-        if (!result.some((s: SearchSlotDef) => s.id === 'netease')) result.push({ ...DEFAULT_BUILTIN_SLOTS.find(s => s.id === 'netease')! });
-        searchSlots.value = result.length ? result : JSON.parse(JSON.stringify(DEFAULT_BUILTIN_SLOTS));
+function normalizeStoredSlots(parsed: unknown): SearchSlotDef[] | null {
+  if (!Array.isArray(parsed) || parsed.length === 0) return null;
+  const result: SearchSlotDef[] = parsed.map((item: any) => {
+    const builtin = DEFAULT_BUILTIN_SLOTS.find((b) => b.id === item.id);
+    if (builtin) {
+      return {
+        ...builtin,
+        ...item,
+        isBuiltin: true
+      };
+    }
+    return {
+      ...item,
+      isBuiltin: false
+    };
+  });
+  if (!result.some((s: SearchSlotDef) => s.enabled)) {
+    for (const s of result) {
+      if (s.isBuiltin) s.enabled = true;
+    }
+  }
+  if (!result.some((s: SearchSlotDef) => s.id === 'netease')) {
+    result.push({ ...DEFAULT_BUILTIN_SLOTS.find(s => s.id === 'netease')! });
+  }
+  return result.length ? result : JSON.parse(JSON.stringify(DEFAULT_BUILTIN_SLOTS));
+}
+
+function applySyncedSlots(rawSlots: unknown, mirrorToLocal = true): void {
+  const normalized = normalizeStoredSlots(rawSlots);
+  if (!normalized) return;
+  const changed = JSON.stringify(normalized) !== JSON.stringify(searchSlots.value);
+  searchSlots.value = normalized;
+  if (mirrorToLocal && changed) {
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
       }
+    } catch {}
+  }
+}
+
+// 异步从 chrome.storage.local 同步，并监听跨页及云同步更新
+if (typeof chrome !== "undefined" && chrome.storage?.local?.get) {
+  try {
+    chrome.storage.local.get([STORAGE_KEY], (res: any) => {
+      applySyncedSlots(res?.[STORAGE_KEY], false);
+    });
+  } catch {}
+  chrome.storage?.onChanged?.addListener?.((changes: Record<string, { newValue?: unknown }>, area: string) => {
+    if (area === "local" && changes[STORAGE_KEY]?.newValue) {
+      applySyncedSlots(changes[STORAGE_KEY].newValue, true);
+    }
+  });
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("logicweaver:sync-restored", (ev: any) => {
+    const detail = ev?.detail;
+    if (detail && typeof detail === "object" && detail[STORAGE_KEY]) {
+      applySyncedSlots(detail[STORAGE_KEY], true);
     }
   });
 }

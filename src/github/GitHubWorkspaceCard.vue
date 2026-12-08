@@ -5,7 +5,7 @@ import { loadGitHubAccountSettings } from "./settings";
 import GitHubStatus from "./GitHubStatus.vue";
 import AccountSetupGuide from "../core/AccountSetupGuide.vue";
 import { githubStatusState } from "./store";
-import GitHubFolders from "./GitHubFolders.vue";
+import GitHubSidebarUncat from "./GitHubSidebarUncat.vue";
 import GitHubHero from "./GitHubHero.vue";
 import GitHubTrending from "./GitHubTrending.vue";
 import GitHubAwesome from "./GitHubAwesome.vue";
@@ -21,7 +21,6 @@ import {
   gitHubNotificationsState,
   gitHubNotificationsController
 } from "./github-notifications-store";
-const GitHubSettingsModal = defineAsyncComponent(() => import("./GitHubSettingsModal.vue"));
 const GitHubBookGuide = defineAsyncComponent(() => import("../launcher/LauncherBookGuideDialog.vue"));
 import { githubGuideSpreads } from "./guide-content";
 import { gitHubService, type GitHubSearchRule } from "../services/github.service";
@@ -32,6 +31,7 @@ import WorkspaceWallpaperLayer from "../wallpaper/WorkspaceWallpaperLayer.vue";
 const { style: githubWallpaperStyle, media: githubWallpaperMedia } = useWorkspaceWallpaper('github');
 import { gitHubTrendingController } from "./trending-store";
 import { t } from "../i18n";
+import { settingsController } from "../settings/store";
 
 
 const { active, standalone } = useCardActivity("card-github", "/github.html");
@@ -62,22 +62,15 @@ const globalSearchQuery = ref("");
 const globalSearchRequestId = ref(0);
 const globalSearchRule = ref<GitHubSearchRule>("fuzzy");
 const dashboardSearchMode = ref<"local" | "global" | null>(null);
-const isSettingsOpen = ref(false);
 const isGuideOpen = ref(false);
 watch(active, visible => { if (!visible) isGuideOpen.value = false; });
-const aiSettingsRequest = ref(0);
 function openAiSettings() {
   if (!active.value) return;
-  isSettingsOpen.value = true;
-  ++aiSettingsRequest.value;
+  settingsController.open("accounts");
 }
-const settingsMounted = ref(false);
-watch(isSettingsOpen, open => { if (open) settingsMounted.value = true; });
-const settingsButton = ref<HTMLElement | null>(null);
 const accountRevision = ref(0);
-function openAccountSettings(anchor?: HTMLElement | null): void {
-  settingsButton.value = anchor || document.getElementById("gh-sidebar-stars-btn");
-  isSettingsOpen.value = true;
+function openAccountSettings(): void {
+  settingsController.open("accounts");
 }
 let searchTimer = 0;
 
@@ -94,10 +87,11 @@ function switchChannel(channel: GitHubChannel) {
   }
 }
 
-function handleSelectFolder() {
-  activeChannel.value = "stars";
-  try { sessionStorage.setItem(GITHUB_CHANNEL_SESSION_KEY, "stars"); } catch {}
-}
+const uncatCount = computed(() =>
+  starBoardData.repos.filter(
+    (repo) => (starBoardData.repoListNames.get(repo.full_name.toLowerCase()) || []).length === 0
+  ).length
+);
 
 const SEARCH_RULES = computed(() => [
   { id: "exact", icon: "🎯", name: t("search.rule.exact"), desc: t("search.rule.exactDesc") },
@@ -184,12 +178,9 @@ function submitDashboardSearch(): void {
   }
 }
 
-function onAccountReload() {
+watch(() => starBoardData.ownerKey, () => {
   ++accountRevision.value;
-  ++initialVersion;
-  initialized = true;
-  initialError.value = "";
-}
+});
 watch(active, async visible => {
   clearTimeout(searchTimer);
   if (!visible) return;
@@ -358,16 +349,19 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
             </div>
           </div>
 
-          <!-- 2. 文件夹列表 -->
+          <!-- 2. 未分组仓库列表（可直接拖入右侧分类） -->
           <header class="gh-bili-sidebar-head">
             <div>
-              <b style="font-size: 13px; display: flex; align-items: center; gap: 6px;"><i class="fo-folder-icon"></i> {{ t('github.lists.title') }}</b>
-              <small style="color: var(--dim); font-size: 9.5px;">{{ t('github.lists.sub') }}</small>
+              <b style="font-size: 13px; display: flex; align-items: center; gap: 6px;">
+                <i class="fo-folder-icon"></i> 未分组
+                <span style="font-size: 11px; font-weight: 600; color: var(--muted); background: var(--surface); border: 1px solid var(--border); padding: 0 6px; border-radius: 999px;">{{ uncatCount }}</span>
+              </b>
+              <small style="color: var(--dim); font-size: 10px;">拖到右侧分类 · 拖回此处取消分组</small>
             </div>
             <button class="fo-sidebar-add" id="gh-folder-add-btn" type="button" :title="t('github.lists.new')" :aria-label="t('github.lists.new')" @click="gitHubService.promptCreateFolder()">＋</button>
           </header>
           <nav class="gh-bili-folder-list" id="gh-folder-list">
-            <GitHubFolders :active="active" @select="handleSelectFolder" />
+            <GitHubSidebarUncat :active="active" />
           </nav>
         </aside>
 
@@ -451,22 +445,6 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
                       {{ gitHubNotificationsState.unreadCount > 99 ? '99+' : gitHubNotificationsState.unreadCount }}
                     </span>
                   </button>
-
-                  <!-- ⚙️ 独立模组自包含设置按钮 -->
-                  <div class="gh-settings-anchor">
-                    <button
-                      type="button"
-                      ref="settingsButton"
-                      :aria-expanded="isSettingsOpen"
-                      :aria-label="t('github.settings')"
-                      class="gh-head-settings-btn"
-                      :title="t('github.header.settings')"
-                      @click="isSettingsOpen = !isSettingsOpen"
-                    >
-                      ⚙️
-                    </button>
-                    <!-- 设置面板挂载在工作台根部，首页和未配置账号时也可打开。 -->
-                  </div>
                 </template>
               </GitHubHero>
             </header>
@@ -492,7 +470,6 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
         </section>
       </div>
     </div>
-    <GitHubSettingsModal v-if="settingsMounted" :visible="active && isSettingsOpen" :anchor="settingsButton" :ai-request="aiSettingsRequest" @account-reload="onAccountReload" @close="isSettingsOpen = false" />
     <GitHubBookGuide v-if="isGuideOpen" :open="isGuideOpen" title="GitHub 使用手册" :spreads="githubGuideSpreads" help-selector=".gh-github-help-btn" @close="isGuideOpen = false" />
     <!-- GitHub 消息与通知中心弹窗 -->
     <GitHubNotificationPanel />
@@ -502,33 +479,6 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
 </template>
 
 <style scoped>
-.gh-settings-anchor {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-.gh-head-settings-btn {
-  background: var(--surface, rgba(241, 245, 249, 0.7));
-  border: 1px solid var(--border, rgba(226, 232, 240, 0.8));
-  border-radius: 8px;
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  cursor: pointer;
-  margin-left: 0;
-  transition: all 0.15s ease;
-  color: var(--text, #334155);
-}
-
-.gh-head-settings-btn:hover {
-  background: var(--surface-hover, #e2e8f0);
-  /* Keep the settings control stationary. */
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
-}
-
 /* 🔔 GitHub 顶栏消息通知按钮（契合系统主题变量，对标 B站 消息按钮） */
 .gh-header-msg-btn {
   position: relative !important;

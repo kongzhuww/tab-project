@@ -58,9 +58,11 @@ test('Web Crypto encrypts and authenticates the entire backup', async () => {
 
 test('encrypted WebDAV upload, wrong-password protection, restore and remembered password', async () => {
   reset();
+  await webdavVault.setEncryptionEnabled(true);
   assert.equal((await webDavService.pushCurrentConfig(config)).ok,false);
   assert.equal(requests.length,0);
   await webdavVault.remember('independent-password',true);
+  await webdavVault.setCredentialsSyncEnabled(true);
   const pushed = await webDavService.pushCurrentConfig(config);
   assert.equal(pushed.ok,true, pushed.error);
   const body = [...files.values()][0].body;
@@ -75,7 +77,7 @@ test('encrypted WebDAV upload, wrong-password protection, restore and remembered
   assert.equal(wrong.ok,false); assert.match(wrong.error,/口令错误|损坏/);
   assert.equal(requests.filter(r=>r.method==='PUT').length,putCount);
   await webdavVault.remember('independent-password',true);
-  local = { webdavBackupPassphraseV1:'independent-password' }; session = {};
+  local = { webdavBackupPassphraseV1:'independent-password', webdavEncryptionEnabledV1: true, webdavSyncCredentialsV1: true }; session = {};
   const restored = await webDavService.pullCurrentConfig(config,{merge:true});
   assert.equal(restored.ok,true,restored.error);
   assert.equal(local.multicaCredentialV1.token,'multica-secret');
@@ -147,7 +149,7 @@ test('malformed encrypted Multica credential is rejected before restoring settin
   reset(); await webdavVault.remember('independent-password',true);
   const encrypted = await encryptBackup({formatVersion:2,credentialsIncluded:false,settings:{showWeather:true},multicaCredential:{token:42,workspaceId:'workspace-a'}},'independent-password');
   files.set('https://dav.example.test/folder/backup.json',{body:JSON.stringify(encrypted),etag:'"invalid"'});
-  local = {webdavBackupPassphraseV1:'independent-password',showWeather:false};
+  local = {webdavBackupPassphraseV1:'independent-password',webdavEncryptionEnabledV1:true,webdavSyncCredentialsV1:true,showWeather:false};
   const result = await webDavService.pullCurrentConfig(config,{merge:true});
   assert.equal(result.ok,false); assert.match(result.error,/格式无效/);
   assert.equal(local.showWeather,false); assert.equal(local.multicaCredentialV1,undefined);
@@ -155,6 +157,7 @@ test('malformed encrypted Multica credential is rejected before restoring settin
 
 test('a different Multica account cannot silently replace the cloud connection', async () => {
   reset(); await webdavVault.remember('independent-password',true);
+  await webdavVault.setCredentialsSyncEnabled(true);
   assert.equal((await webDavService.pushCurrentConfig(config)).ok,true);
   const url = 'https://dav.example.test/folder/backup.json';
   const original = files.get(url).body;
@@ -309,6 +312,7 @@ test('automatic sync pauses when both sides changed', async () => withBrowserLoc
 
 test('automatic sync pauses when cloud account credentials changed', async () => withBrowserLocks(async () => {
   reset(); enableAuto(); await webdavVault.remember('independent-password',true);
+  await webdavVault.setCredentialsSyncEnabled(true);
   assert.equal((await webDavService.pushCurrentConfig(config)).baselineRecorded,true);
   const url = 'https://dav.example.test/folder/backup.json';
   const cloud = await decryptBackup(JSON.parse(files.get(url).body),'independent-password');
@@ -338,11 +342,50 @@ test('automatic upload stops if local settings change during preflight', async (
 
 test('restore keeps existing local accounts and Multica connection', async () => {
   reset(); await webdavVault.remember('independent-password',true);
+  await webdavVault.setCredentialsSyncEnabled(true);
   assert.equal((await webDavService.pushCurrentConfig(config)).ok,true);
-  local = { webdavBackupPassphraseV1:'independent-password', ghUser:'bob', ghToken:'bob-secret', todoistToken:'local-todo', multicaCredentialV1:{token:'local-multica',workspaceId:'workspace-b'} };
+  local = { webdavBackupPassphraseV1:'independent-password', webdavEncryptionEnabledV1:true, webdavSyncCredentialsV1:true, ghUser:'bob', ghToken:'bob-secret', todoistToken:'local-todo', multicaCredentialV1:{token:'local-multica',workspaceId:'workspace-b'} };
   const result = await webDavService.pullCurrentConfig(config,{merge:true});
   assert.equal(result.ok,true,result.error); assert.equal(result.credentialResult,'kept');
   assert.equal(local.ghUser,'bob'); assert.equal(local.ghToken,'bob-secret'); assert.equal(local.todoistToken,'local-todo'); assert.equal(local.multicaCredentialV1.token,'local-multica');
+});
+
+test('encryption disabled by default syncs plain JSON without passphrase and never uploads API credentials', async () => withBrowserLocks(async () => {
+  reset();
+  assert.equal(await webdavVault.isEncryptionEnabled(), false);
+  assert.equal(await webdavVault.isCredentialsSyncEnabled(), false);
+  local.ghAiServiceConfigV1 = { apiKey: 'gh-ai-secret' };
+  const res = await webDavService.syncSharded(config);
+  assert.equal(res.ok, true, res.error);
+  assert.ok(!res.uploadedShards.includes('credentials'));
+  const serializedAll = [...files.values()].map((v) => v.body).join('\n');
+  assert.doesNotMatch(serializedAll, /gh-secret|todo-secret|multica-secret|gh-ai-secret/);
+  const manifest = JSON.parse(files.get('https://dav.example.test/folder/backup.json').body);
+  assert.equal(manifest.kind, 'tab-project-webdav-manifest');
+  assert.equal(manifest.credentialsIncluded, false);
+  assert.equal(manifest.shards.credentials, undefined);
+
+  // Toggling encryption on and off automatically clears credential sync arming
+  await webdavVault.remember('independent-password', true);
+  await webdavVault.setCredentialsSyncEnabled(true);
+  assert.equal(await webdavVault.isEncryptionEnabled(), true);
+  assert.equal(await webdavVault.isCredentialsSyncEnabled(), true);
+  await webdavVault.setEncryptionEnabled(false);
+  assert.equal(await webdavVault.isEncryptionEnabled(), false);
+  assert.equal(await webdavVault.isCredentialsSyncEnabled(), false);
+}));
+
+test('encrypted mode keeps API credentials local-only by default unless explicitly opted in', async () => {
+  reset();
+  await webdavVault.remember('independent-password', true);
+  assert.equal(await webdavVault.isEncryptionEnabled(), true);
+  assert.equal(await webdavVault.isCredentialsSyncEnabled(), false);
+  const res = await webDavService.syncSharded(config);
+  assert.equal(res.ok, true, res.error);
+  assert.ok(!res.uploadedShards.includes('credentials'));
+  const manifest = await decryptBackup(JSON.parse(files.get('https://dav.example.test/folder/backup.json').body), 'independent-password');
+  assert.equal(manifest.credentialsIncluded, false);
+  assert.equal(manifest.shards.credentials, undefined);
 });
 
 test('multi-megabyte encrypted backup roundtrips without RegExp stack overflow', async () => {

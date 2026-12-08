@@ -1,7 +1,7 @@
 <template>
   <!-- 快捷导入与工具栏 -->
   <div class="field full-width">
-    <label>{{ t('settings.wallpaper.actions') }} <em>IMPORT & ACTIONS</em></label>
+    <label>{{ t('settings.wallpaper.actions') }}</label>
     <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
       <button
         type="button"
@@ -25,7 +25,7 @@
 
   <!-- 1. 精选风格与内置预设 -->
   <div class="field full-width">
-    <label>{{ t('settings.wallpaper.builtinTitle') }} <em>BUILTIN PRESETS</em></label>
+    <label>{{ t('settings.wallpaper.builtinTitle') }}</label>
     <div class="wallpaper-presets-grid">
       <div
         v-for="item in BUILTIN_WALLPAPERS"
@@ -51,7 +51,7 @@
   <!-- 2. Steam 创意工坊本地壁纸库 -->
   <div class="field full-width">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-      <label style="margin-bottom: 0;">⚡ Steam 创意工坊壁纸 <em>STEAM WORKSHOP ({{ settingsWorkshopItems.length }})</em></label>
+      <label style="margin-bottom: 0;">Steam 创意工坊壁纸 <span style="font-weight: 500; color: var(--muted);">({{ settingsWorkshopItems.length }})</span></label>
       <div v-if="settingsWorkshopItems.length" style="display: flex; gap: 8px; align-items: center;">
         <input
           v-model="settingsWorkshopSearchQuery"

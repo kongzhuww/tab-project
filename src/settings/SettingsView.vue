@@ -33,15 +33,16 @@
 
       <aside class="settings-view-nav" @pointerdown="onDragPointerDown">
         <div class="settings-brand" @pointerdown="onDragPointerDown">
-          <span class="settings-brand-mark">TP</span>
+          <span class="settings-brand-mark">
+            <AppIcon name="settings" :size="16" />
+          </span>
           <div>
             <strong>tab-project</strong>
-            <small>CONTROL CENTER</small>
+            <small>{{ t('common.settings') }}</small>
           </div>
         </div>
 
-        <p class="settings-nav-label">{{ t('settings.navCategory') }}</p>
-        <nav class="settings-nav-links">
+        <nav class="settings-nav-links" :aria-label="t('settings.navCategory')">
           <button
             v-for="tab in tabs"
             :key="tab.id"
@@ -50,8 +51,10 @@
             :class="{ active: currentTab === tab.id }"
             @click="currentTab = tab.id"
           >
-            <span>{{ tab.index }}</span>
-            {{ tab.name }}
+            <span class="nav-tab-icon">
+              <AppIcon :name="tab.icon" :size="15" />
+            </span>
+            <span class="nav-tab-text">{{ tab.name }}</span>
           </button>
         </nav>
       </aside>
@@ -63,7 +66,6 @@
           @dblclick="onHeroDblClick"
         >
           <div class="settings-hero-copy">
-            <p class="settings-kicker">CONTROL CENTER / PERSONAL SETTINGS</p>
             <h1>{{ currentTabTitle }}</h1>
             <p>{{ currentTabDesc }}</p>
           </div>
@@ -80,26 +82,18 @@
           <SettingsPrivacySection v-show="currentTab === 'privacy'" />
           <SettingsAppearanceSection v-show="currentTab === 'wallpaper'" />
 
-          <section v-show="currentTab === 'sync'" class="settings-panel">
-            <header class="panel-head">
-              <span class="panel-index">06</span>
-              <div>
-                <h2>数据备份与多端云同步</h2>
-                <p>管理新标签页的 WebDAV 云端同步与本地 JSON 配置快照导出导入。</p>
-              </div>
-            </header>
-
-            <div class="fields-grid">
-              <WebDavSyncCard @notify="notify" />
-            </div>
+          <section v-show="currentTab === 'sync'" class="settings-panel settings-sync-panel">
+            <WebDavSyncCard @notify="notify" />
           </section>
+
+          <SettingsAccountsSection v-show="currentTab === 'accounts'" :active="Boolean(props.active) && currentTab === 'accounts'" />
 
           <SettingsAboutSection v-show="currentTab === 'about'" />
         </fieldset>
       </main>
     </div>
 
-    <div v-show="currentTab !== 'market' && currentTab !== 'about'" class="save-dock">
+    <div v-show="currentTab !== 'market' && currentTab !== 'accounts' && currentTab !== 'about'" class="save-dock">
       <span v-if="saveMessage" class="save-status-msg" :class="{ error: isSaveError }">
         {{ saveMessage }}
       </span>
@@ -113,6 +107,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import AppIcon from "../components/AppIcon.vue";
+import type { IconName } from "../icons";
 import settingsCss from "./settings-view.css?inline";
 import { ensureViewStyles } from "../core/view-styles";
 ensureViewStyles("logicweaver-settings-styles", settingsCss);
@@ -127,6 +122,7 @@ import SettingsModulesSection from "./SettingsModulesSection.vue";
 import SettingsShortcutsSection from "./SettingsShortcutsSection.vue";
 import SettingsPrivacySection from "./SettingsPrivacySection.vue";
 import SettingsAppearanceSection from "./SettingsAppearanceSection.vue";
+import SettingsAccountsSection from "./SettingsAccountsSection.vue";
 import SettingsAboutSection from "./SettingsAboutSection.vue";
 
 const WebDavSyncCard = defineResilientAsyncComponent(() => import("../sync/WebDavSyncCard.vue"));
@@ -142,14 +138,15 @@ watch(
   { immediate: true }
 );
 
-const tabs = computed<{ id: SettingsSection; index: string; name: string; desc: string }[]>(() => [
-  { id: "modules", index: "01", name: t("settings.tab.modules"), desc: t("settings.modules.desc") },
-  { id: "market", index: "02", name: t("settings.tab.market"), desc: t("settings.market.desc") },
-  { id: "shortcuts", index: "03", name: t("settings.tab.shortcuts"), desc: t("settings.shortcuts.desc") },
-  { id: "privacy", index: "04", name: t("settings.tab.privacy"), desc: t("settings.privacy.desc") },
-  { id: "wallpaper", index: "05", name: t("settings.tab.appearance"), desc: t("theme.sectionDesc") },
-  { id: "sync", index: "06", name: t("settings.tab.sync"), desc: "管理新标签页的 WebDAV 云端同步与本地 JSON 配置快照导出导入。" },
-  { id: "about", index: "07", name: t("settings.about.title"), desc: t("settings.about.desc") },
+const tabs = computed<{ id: SettingsSection; icon: IconName; name: string; desc: string }[]>(() => [
+  { id: "modules", icon: "sliders", name: t("settings.tab.modules"), desc: t("settings.modules.desc") },
+  { id: "market", icon: "sparkles", name: t("settings.tab.market"), desc: t("settings.market.desc") },
+  { id: "shortcuts", icon: "zap", name: t("settings.tab.shortcuts"), desc: t("settings.shortcuts.desc") },
+  { id: "privacy", icon: "shield-check", name: t("settings.tab.privacy"), desc: t("settings.privacy.desc") },
+  { id: "wallpaper", icon: "sun", name: t("settings.tab.appearance"), desc: t("theme.sectionDesc") },
+  { id: "sync", icon: "cloud", name: t("settings.tab.sync"), desc: "通过 WebDAV 在多台设备间同步配置，也可导出或恢复本地快照。" },
+  { id: "accounts", icon: "user-check", name: "账号与连接", desc: "集中管理 GitHub 与 Todoist 账号凭据，全部仅保存于本地浏览器。" },
+  { id: "about", icon: "book-open", name: t("settings.about.title"), desc: t("settings.about.desc") },
 ]);
 
 const currentTab = ref<SettingsSection>("modules");
@@ -198,7 +195,7 @@ watch(currentTab, (tab) => {
 
 const currentTabTitle = computed(() => {
   const item = tabs.value.find((x) => x.id === currentTab.value);
-  return item ? `${item.index} ${item.name}` : t("common.settings");
+  return item ? item.name : t("common.settings");
 });
 const currentTabDesc = computed(() => {
   const item = tabs.value.find((x) => x.id === currentTab.value);

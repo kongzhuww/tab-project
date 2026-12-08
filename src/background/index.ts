@@ -23,6 +23,7 @@ import {
 } from "./tab-manager";
 import { acquireImageSlot, fetchImageBytes, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, validateImagePixels } from "./media-fetch";
 import { initTodoistBackgroundSync, syncTodoistInBackground } from "./todoist-sync";
+import { initWebDavBackgroundSync, triggerWebDavBackgroundSync } from "./webdav-sync-worker";
 import { initWebSideDrawer, toggleWebSideDrawer } from "./web-side-drawer";
 import { initAiScheduler } from "./ai-scheduler";
 import { initEmployeeWorker } from "./employee-worker";
@@ -44,6 +45,7 @@ declare const chrome: any;
 initBilibiliNetRules();
 initNotificationListeners();
 initTodoistBackgroundSync();
+initWebDavBackgroundSync();
 initAiScheduler();
 initEmployeeWorker();
 // Retire persisted alarms from the removed mail/social feeds. Never clear other modules.
@@ -477,6 +479,7 @@ chrome.runtime.onInstalled?.addListener?.(() => {
   setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 200);
   setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 1000);
   setTimeout(() => void syncTodoistInBackground(), 3000);
+  setTimeout(() => void triggerWebDavBackgroundSync("startup"), 5000);
 });
 
 chrome.runtime.onStartup?.addListener?.(() => {
@@ -484,4 +487,5 @@ chrome.runtime.onStartup?.addListener?.(() => {
   setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 200);
   setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 1000);
   setTimeout(() => void syncTodoistInBackground(), 3000);
+  setTimeout(() => void triggerWebDavBackgroundSync("startup"), 5000);
 });

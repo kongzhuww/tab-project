@@ -87,7 +87,8 @@ test('SettingsView delegates WebDAV section cleanly to WebDavSyncCard without se
   ]);
   assert.match(settings, /<WebDavSyncCard\s+@notify="notify"\s*\/>/);
   assert.doesNotMatch(settings, /SettingsReleaseSection/);
-  assert.match(webdavCard, /formatBackpackOverwritePrompt/);
+  assert.match(webdavCard, /forceOverwriteMode/);
+  assert.match(webdavCard, /appDialog\.confirm/);
   assert.match(webdavCard, /id="local-export-filename"/);
   assert.match(webdavCard, /resolveLocalExportFilename/);
 });

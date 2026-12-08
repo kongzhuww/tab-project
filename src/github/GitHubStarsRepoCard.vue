@@ -7,6 +7,7 @@ defineProps<{
   listName: string | null;
   shelfCard?: boolean;
   isDragging?: boolean;
+  isJustMoved?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -21,7 +22,8 @@ const emit = defineEmits<{
 <template>
   <article
     class="repo gh-card"
-    :class="{ 'shelf-card': shelfCard, 'card-dragging': isDragging }"
+    :class="{ 'shelf-card': shelfCard, 'card-dragging': isDragging, 'card-just-moved': isJustMoved }"
+    :data-repo-full-name="repo.full_name"
     draggable="true"
     @click="emit('open-detail', repo)"
     @dragstart="emit('drag-start', $event, repo, listName)"

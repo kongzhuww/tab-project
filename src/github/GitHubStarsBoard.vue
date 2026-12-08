@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, reactive, watch } from "vue";
+import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick } from "vue";
 import { gitHubService, type GitHubRawRepo } from "../services/github.service";
 import { starBoardController as controller, starBoardState as state } from "./stars-board-store";
 import { starBoardData, getStarBoardRepoFolders } from "./stars-board-data";
@@ -20,7 +20,6 @@ const props = defineProps<{
 
 // 看板横向滚动容器引用
 const boardViewportRef = ref<HTMLElement | null>(null);
-const shelfScrollRef = ref<HTMLElement | null>(null);
 const ungroupedGridRef = ref<HTMLElement | null>(null);
 
 // 「未分组」独立卡片网格分页状态
@@ -46,26 +45,8 @@ function goToUngroupedPage(page: number): void {
   }
 }
 
-// 顶部托盘是否折叠
-const isDefaultShelfCollapsed = ref(false);
-function toggleShelfCollapse() {
-  isDefaultShelfCollapsed.value = !isDefaultShelfCollapsed.value;
-}
-
-// 托盘滚轮横向滚动映射
-function onShelfWheel(event: WheelEvent) {
-  const el = shelfScrollRef.value;
-  if (!el) return;
-  if (Math.abs(event.deltaX) > Math.abs(event.deltaY) && event.deltaX !== 0) return;
-  if (event.deltaY !== 0) {
-    event.preventDefault();
-    el.scrollLeft += event.deltaY;
-  }
-}
-
 // 是否正在加载
 const isLoading = computed(() => starBoardData.loading);
-const showShelfSkeleton = computed(() => isLoading.value && !starBoardData.repos.length);
 
 // 当前处于下钻模式的父文件夹名称（null 为全部视图）
 const activeDrilldownParent = ref<string | null>(null);
@@ -133,7 +114,6 @@ const visibleLists = computed(() => {
 watch(() => starBoardData.activeSection, (sec) => {
   activeDrilldownParent.value = null;
   if (sec === UNGROUPED_SECTION_NAME) {
-    isDefaultShelfCollapsed.value = false;
     ungroupedGridPage.value = 1;
   }
 });
@@ -161,8 +141,17 @@ let autoScrollVelocity = 0;
 function startAutoScroll() {
   if (autoScrollTimer !== null) return;
   autoScrollTimer = window.setInterval(() => {
-    if (!boardViewportRef.value || autoScrollVelocity === 0) return;
-    boardViewportRef.value.scrollLeft += autoScrollVelocity;
+    const vp = boardViewportRef.value;
+    if (!vp || autoScrollVelocity === 0) {
+      stopAutoScroll();
+      return;
+    }
+    const maxScrollLeft = Math.max(0, vp.scrollWidth - vp.clientWidth);
+    if ((autoScrollVelocity < 0 && vp.scrollLeft <= 0) || (autoScrollVelocity > 0 && vp.scrollLeft >= maxScrollLeft)) {
+      stopAutoScroll();
+      return;
+    }
+    vp.scrollLeft += autoScrollVelocity;
   }, 16);
 }
 
@@ -313,10 +302,12 @@ function handleOpenContextMenu(e: MouseEvent, repo: GitHubRawRepo, fromList: str
   e.preventDefault();
   e.stopPropagation();
 
-  const menuWidth = 190;
-  const menuHeight = 270;
+  const menuWidth = 180;
+  const menuHeight = 110;
   const x = Math.min(e.clientX, window.innerWidth - menuWidth - 10);
   const y = Math.min(e.clientY, window.innerHeight - menuHeight - 10);
+  const existingFolders = getStarBoardRepoFolders(repo.full_name);
+  const resolvedFromList = fromList || (existingFolders.length === 1 ? existingFolders[0] : null);
 
   boardMachine.send({
     type: "OPEN_REPO_MENU",
@@ -324,11 +315,38 @@ function handleOpenContextMenu(e: MouseEvent, repo: GitHubRawRepo, fromList: str
       x,
       y,
       repo,
-      fromList,
+      fromList: resolvedFromList,
       activeSubMenu: "folder",
       isFlyoutLeft: x > window.innerWidth - 380
     }
   });
+}
+
+const justMovedRepo = ref<string | null>(null);
+let justMovedTimer: number | null = null;
+
+async function focusMovedCard(targetList: string, fullName: string): Promise<void> {
+  if (justMovedTimer !== null) {
+    clearTimeout(justMovedTimer);
+    justMovedTimer = null;
+  }
+  justMovedRepo.value = fullName;
+  justMovedTimer = window.setTimeout(() => {
+    if (justMovedRepo.value === fullName) {
+      justMovedRepo.value = null;
+    }
+    justMovedTimer = null;
+  }, 2400);
+
+  await nextTick();
+  const root = boardViewportRef.value;
+  if (!root || typeof CSS === "undefined") return;
+  const escapedRepo = CSS.escape(fullName);
+  const scope = targetList && targetList !== gitHubService.UNCAT && targetList !== "uncategorized"
+    ? root.querySelector(`[data-gh-list-drop="${CSS.escape(targetList)}"]`)
+    : root;
+  const cardEl = (scope || root).querySelector<HTMLElement>(`[data-repo-full-name="${escapedRepo}"]`);
+  cardEl?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
 }
 
 async function handleMoveToDefault() {
@@ -336,31 +354,16 @@ async function handleMoveToDefault() {
   closeContextMenu();
   if (!repo) return;
   await controller.moveRepoToList(repo.full_name, gitHubService.UNCAT);
+  void focusMovedCard(gitHubService.UNCAT, repo.full_name);
 }
 
 async function handleMoveToList(targetList: string) {
   const repo = contextMenuState.repo;
+  const fromList = contextMenuState.fromList;
   closeContextMenu();
   if (!repo) return;
-  await controller.moveRepoToList(repo.full_name, targetList);
-}
-
-async function handleCopyRepoUrl() {
-  const repo = contextMenuState.repo;
-  closeContextMenu();
-  if (!repo?.html_url) return;
-  try {
-    await navigator.clipboard.writeText(repo.html_url);
-  } catch {}
-}
-
-async function handleCopyCloneCommand() {
-  const repo = contextMenuState.repo;
-  closeContextMenu();
-  if (!repo?.full_name) return;
-  try {
-    await navigator.clipboard.writeText(`git clone https://github.com/${repo.full_name}.git`);
-  } catch {}
+  await controller.moveRepoToList(repo.full_name, targetList, fromList);
+  void focusMovedCard(targetList, repo.full_name);
 }
 
 function handleCreateTask() {
@@ -374,13 +377,6 @@ function handleCreateTask() {
     language: repo.language || undefined,
     updated: repo.updated_at
   });
-}
-
-function handleOpenInGitHub() {
-  const repo = contextMenuState.repo;
-  closeContextMenu();
-  if (!repo?.html_url) return;
-  openRepoUrl(repo.html_url);
 }
 
 function onGlobalPointerDown(event: PointerEvent): void {
@@ -405,17 +401,15 @@ function onViewportWheel(event: WheelEvent) {
   const vp = boardViewportRef.value;
   if (!vp) return;
 
-  const target = event.target as HTMLElement | null;
-  const colScroll = target?.closest(".column-cards-scroll");
-  if (colScroll && colScroll.scrollHeight > colScroll.clientHeight && !event.shiftKey && event.deltaX === 0) {
-    const isAtTop = colScroll.scrollTop === 0 && event.deltaY < 0;
-    const isAtBottom = Math.ceil(colScroll.scrollTop + colScroll.clientHeight) >= colScroll.scrollHeight && event.deltaY > 0;
-    if (!isAtTop && !isAtBottom) {
-      return;
-    }
+  // 触控板原生横向滑动优先
+  if (Math.abs(event.deltaX) > Math.abs(event.deltaY) && event.deltaX !== 0) {
+    return;
   }
 
-  if (Math.abs(event.deltaX) > Math.abs(event.deltaY) && event.deltaX !== 0) {
+  const target = event.target as HTMLElement | null;
+  const colScroll = target?.closest(".column-cards-scroll");
+  if (colScroll && colScroll.scrollHeight > colScroll.clientHeight && !event.shiftKey) {
+    // 指针位于可纵向滚动的列内时，保留列的纵向滚动与边界自然阻尼，不强行劫持为横向滚动
     return;
   }
 
@@ -437,15 +431,18 @@ function checkEdgeAutoScroll(clientX: number) {
   if (!vp) return;
 
   const rect = vp.getBoundingClientRect();
-  const threshold = 100;
+  const rightThreshold = 84;
+  // 从左侧未分组边栏拖入时，避免刚进入看板左边缘就立刻触发向左自动滚动
+  const leftThreshold = activeDragRepo.value ? 84 : 44;
+  const maxScrollLeft = Math.max(0, vp.scrollWidth - vp.clientWidth);
 
-  if (clientX > rect.right - threshold) {
-    const ratio = Math.min(1, Math.max(0.1, (clientX - (rect.right - threshold)) / threshold));
-    autoScrollVelocity = Math.round(ratio * 20);
+  if (clientX > rect.right - rightThreshold && vp.scrollLeft < maxScrollLeft) {
+    const ratio = Math.min(1, Math.max(0.15, (clientX - (rect.right - rightThreshold)) / rightThreshold));
+    autoScrollVelocity = Math.round(ratio * 16);
     startAutoScroll();
-  } else if (clientX < rect.left + threshold) {
-    const ratio = Math.min(1, Math.max(0.1, ((rect.left + threshold) - clientX) / threshold));
-    autoScrollVelocity = -Math.round(ratio * 20);
+  } else if (clientX < rect.left + leftThreshold && vp.scrollLeft > 0) {
+    const ratio = Math.min(1, Math.max(0.15, ((rect.left + leftThreshold) - clientX) / leftThreshold));
+    autoScrollVelocity = -Math.round(ratio * 16);
     startAutoScroll();
   } else {
     stopAutoScroll();
@@ -453,7 +450,19 @@ function checkEdgeAutoScroll(clientX: number) {
 }
 
 function onViewportDragOver(event: DragEvent) {
+  if (!props.active || !isRepoDragEvent(event)) {
+    stopAutoScroll();
+    return;
+  }
   checkEdgeAutoScroll(event.clientX);
+}
+
+function onViewportDragLeave(event: DragEvent) {
+  const current = event.currentTarget as HTMLElement | null;
+  if (current && event.relatedTarget instanceof Node && current.contains(event.relatedTarget)) {
+    return;
+  }
+  stopAutoScroll();
 }
 
 function onDragStart(event: DragEvent, repo: GitHubRawRepo, fromList: string | null) {
@@ -472,8 +481,12 @@ function onDragEnd() {
   window.removeEventListener("wheel", onWindowWheelWhileDragging);
 }
 
+function isRepoDragEvent(event: DragEvent): boolean {
+  return Boolean(activeDragRepo.value) || Array.from(event.dataTransfer?.types || []).includes(REPOSITORY_DRAG_TYPE);
+}
+
 function onDragOver(event: DragEvent, columnId: string) {
-  if (!props.active || (!activeDragRepo.value && !Array.from(event.dataTransfer?.types || []).includes(REPOSITORY_DRAG_TYPE))) return;
+  if (!props.active || !isRepoDragEvent(event)) return;
   const isSameColumn =
     (columnId === "uncategorized" && activeDragFromList.value === null) ||
     (activeDragFromList.value !== null && activeDragFromList.value === columnId);
@@ -501,15 +514,13 @@ async function onDropToColumn(event: DragEvent, targetList: string) {
   const fromList = activeDragFromList.value;
   onDragEnd();
   if (!props.active || !fullName) return;
-  await controller.moveRepoToList(fullName, targetList === "uncategorized" ? gitHubService.UNCAT : targetList, fromList);
+  const resolvedTarget = targetList === "uncategorized" ? gitHubService.UNCAT : targetList;
+  await controller.moveRepoToList(fullName, resolvedTarget, fromList);
+  void focusMovedCard(resolvedTarget, fullName);
 }
 
 function openRepoDetail(repo: GitHubRawRepo) {
   githubRepoDetailController.open(repo.full_name, undefined, repo);
-}
-
-function openRepoUrl(url: string) {
-  window.open(url, "_blank", "noopener,noreferrer");
 }
 
 function getListBadgeText(list: any): string {
@@ -532,18 +543,33 @@ function getListBadgeTitle(list: any): string {
   return `共 ${visible} 个仓库`;
 }
 
+function onGlobalDragFinish() {
+  stopAutoScroll();
+  if (hoverTargetColumn.value) {
+    boardMachine.send({ type: "HOVER_TARGET_COLUMN", columnId: null });
+  }
+}
+
 onMounted(() => {
   window.addEventListener("pointerdown", onGlobalPointerDown);
   window.addEventListener("keydown", onGlobalKeyDown);
+  window.addEventListener("dragend", onGlobalDragFinish);
+  window.addEventListener("drop", onGlobalDragFinish);
 });
 
 onUnmounted(() => {
   unsubBoardMachine();
   boardMachine.send({ type: "RESET_IDLE" });
   stopAutoScroll();
+  if (justMovedTimer !== null) {
+    clearTimeout(justMovedTimer);
+    justMovedTimer = null;
+  }
   window.removeEventListener("wheel", onWindowWheelWhileDragging);
   window.removeEventListener("pointerdown", onGlobalPointerDown);
   window.removeEventListener("keydown", onGlobalKeyDown);
+  window.removeEventListener("dragend", onGlobalDragFinish);
+  window.removeEventListener("drop", onGlobalDragFinish);
 });
 </script>
 
@@ -576,6 +602,7 @@ onUnmounted(() => {
             :repo="repo"
             :list-name="null"
             :is-dragging="activeDragRepo?.full_name === repo.full_name"
+            :is-just-moved="justMovedRepo === repo.full_name"
             @open-detail="openRepoDetail"
             @drag-start="onDragStart"
             @drag-end="onDragEnd"
@@ -602,112 +629,8 @@ onUnmounted(() => {
       </footer>
     </section>
 
-    <!-- 1. 其他分区：上方未分类托盘 + 下方多列看板 -->
+    <!-- 1. 多列本地分组看板（左侧边栏直接拖入对应分类） -->
     <template v-else>
-    <!-- 1. 上方：未分类 Star 仓库全宽长方形单排托盘 -->
-    <section
-      class="default-shelf-area"
-      :data-gh-list-drop="gitHubService.UNCAT"
-      :class="{ 'is-collapsed': isDefaultShelfCollapsed, 'drop-active': hoverTargetColumn === 'uncategorized' }"
-      @dragover="onDragOver($event, 'uncategorized')"
-      @dragleave="onDragLeave($event, 'uncategorized')"
-      @drop="onDropToColumn($event, 'uncategorized')"
-    >
-      <header class="shelf-header">
-        <div class="shelf-left">
-          <span class="shelf-icon">📁</span>
-          <span class="shelf-title">未分类 Star 收藏</span>
-          <span class="shelf-badge">{{ controller.filteredUncatRepos.length }}</span>
-          <span class="shelf-sub-tip">（拖入此处即可取消本地分组归属；单排 10 个一页）</span>
-        </div>
-
-        <div class="shelf-right">
-          <!-- 顶栏分页器：[ < 1/5页 > ] -->
-          <div v-if="controller.filteredUncatRepos.length > state.pageSize" class="shelf-pager">
-            <button
-              type="button"
-              class="pager-btn"
-              :disabled="controller.uncatPage <= 1"
-              title="上一页"
-              @click="controller.prevUncatPage"
-            >‹</button>
-            <span class="pager-text">{{ controller.uncatPage }} / {{ controller.uncatTotalPages }} 页</span>
-            <button
-              type="button"
-              class="pager-btn"
-              :disabled="controller.uncatPage >= controller.uncatTotalPages"
-              title="下一页"
-              @click="controller.nextUncatPage"
-            >›</button>
-          </div>
-
-          <!-- 折叠切换 -->
-          <button
-            v-if="controller.filteredUncatRepos.length"
-            type="button"
-            class="shelf-toggle-btn"
-            :title="isDefaultShelfCollapsed ? '展开托盘' : '收起托盘'"
-            @click="toggleShelfCollapse"
-          >
-            {{ isDefaultShelfCollapsed ? '展开 ▼' : '收起 ▲' }}
-          </button>
-        </div>
-      </header>
-
-      <!-- 骨架屏占位（当加载中且暂无卡片时展示） -->
-      <div
-        v-if="showShelfSkeleton"
-        v-show="!isDefaultShelfCollapsed"
-        class="shelf-cards-scroll"
-      >
-        <div v-for="i in 6" :key="'skel-shelf-' + i" class="repo gh-card shelf-card skel-card">
-          <div class="skel-line skel-title"></div>
-          <div class="skel-line skel-desc"></div>
-          <div class="skel-line skel-meta"></div>
-        </div>
-      </div>
-
-      <!-- 单排横向切片容器：严格标准 126px 高度卡片 -->
-      <div
-        v-else-if="controller.filteredUncatRepos.length"
-        v-show="!isDefaultShelfCollapsed"
-        ref="shelfScrollRef"
-        class="shelf-cards-scroll"
-        @wheel="onShelfWheel"
-      >
-        <GitHubStarsRepoCard
-          v-for="repo in controller.pagedUncatRepos"
-          :key="repo.full_name"
-          :repo="repo"
-          :list-name="null"
-          :shelf-card="true"
-          :is-dragging="activeDragRepo?.full_name === repo.full_name"
-          @open-detail="openRepoDetail"
-          @drag-start="onDragStart"
-          @drag-end="onDragEnd"
-          @context-menu="handleOpenContextMenu"
-        />
-
-        <!-- 末尾快捷翻页卡片：直接点击翻到下一页，高度严格与标准卡片对齐 -->
-        <div
-          v-if="controller.uncatPage < controller.uncatTotalPages"
-          class="repo gh-card shelf-card shelf-next-card"
-          title="点击翻到下一页"
-          @click="controller.nextUncatPage"
-        >
-          <div class="shelf-next-content">
-            <span class="shelf-next-icon">➔</span>
-            <span class="shelf-next-title">下一页</span>
-            <span class="shelf-next-sub">{{ controller.uncatPage + 1 }} / {{ controller.uncatTotalPages }} 页</span>
-          </div>
-        </div>
-      </div>
-      <p v-else-if="!isDefaultShelfCollapsed" class="shelf-empty" role="status">
-        {{ starBoardData.searchQuery ? "没有匹配的未分类仓库" : "暂无未分类 Star 仓库" }}
-      </p>
-    </section>
-
-    <!-- 2. 下方：各个 GitHub 原生 Lists 看板横向多列滚动区 -->
     <!-- 🌟 子分组下钻面包屑导航栏 -->
     <div v-if="activeDrilldownParent" class="gh-drilldown-header">
       <button
@@ -738,6 +661,7 @@ onUnmounted(() => {
       class="board-viewport"
       @wheel="onViewportWheel"
       @dragover="onViewportDragOver"
+      @dragleave="onViewportDragLeave"
     >
       <!-- 骨架屏占位（当加载中且暂无 Lists 时展示） -->
       <div v-if="isLoading && !visibleLists.length" class="board-columns-track">
@@ -767,9 +691,9 @@ onUnmounted(() => {
             'col-dragging': draggingColumnId === list.id,
             'col-hover-target': hoverColumnId === list.id
           }"
-          @dragover="activeDragRepo ? onDragOver($event, list.name) : onColDragOver($event, list.id)"
-          @dragleave="activeDragRepo ? onDragLeave($event, list.name) : onColDragLeave($event, list.id)"
-          @drop="activeDragRepo ? onDropToColumn($event, list.name) : onColDrop($event, list.id)"
+          @dragover="isRepoDragEvent($event) ? onDragOver($event, list.name) : onColDragOver($event, list.id)"
+          @dragleave="isRepoDragEvent($event) ? onDragLeave($event, list.name) : onColDragLeave($event, list.id)"
+          @drop="isRepoDragEvent($event) ? onDropToColumn($event, list.name) : onColDrop($event, list.id)"
         >
           <header
             class="column-header"
@@ -816,21 +740,28 @@ onUnmounted(() => {
           </header>
 
           <div class="column-cards-scroll">
-            <GitHubStarsRepoCard
-              v-for="repo in controller.getReposForList(list.name)"
-              :key="repo.full_name"
-              :repo="repo"
-              :list-name="list.name"
-              :is-dragging="activeDragRepo?.full_name === repo.full_name"
-              @open-detail="openRepoDetail"
-              @drag-start="onDragStart"
-              @drag-end="onDragEnd"
-              @context-menu="handleOpenContextMenu"
-              @remove-from-list="controller.removeRepoFromList"
-            />
+            <div v-if="hoverTargetColumn === list.name" class="column-drop-placeholder" aria-hidden="true">
+              <span>释放放入「{{ list.name }}」</span>
+            </div>
 
-            <div v-if="!controller.getReposForList(list.name).length" class="empty-column-dropzone">
-              <span>暂无仓库，可从上方或其它列拖入</span>
+            <TransitionGroup name="board-card" tag="div" class="column-cards-group">
+              <GitHubStarsRepoCard
+                v-for="repo in controller.getReposForList(list.name)"
+                :key="repo.full_name"
+                :repo="repo"
+                :list-name="list.name"
+                :is-dragging="activeDragRepo?.full_name === repo.full_name"
+                :is-just-moved="justMovedRepo === repo.full_name"
+                @open-detail="openRepoDetail"
+                @drag-start="onDragStart"
+                @drag-end="onDragEnd"
+                @context-menu="handleOpenContextMenu"
+                @remove-from-list="controller.removeRepoFromList"
+              />
+            </TransitionGroup>
+
+            <div v-if="!controller.getReposForList(list.name).length && hoverTargetColumn !== list.name" class="empty-column-dropzone">
+              <span>暂无仓库，可从左侧未分组或其它列拖入</span>
             </div>
           </div>
         </section>
@@ -860,11 +791,7 @@ onUnmounted(() => {
       :get-repo-folders="getStarBoardRepoFolders"
       @move-to-default="handleMoveToDefault"
       @move-to-list="handleMoveToList"
-      @open-detail="openRepoDetail"
-      @copy-url="handleCopyRepoUrl"
-      @copy-clone="handleCopyCloneCommand"
       @create-task="handleCreateTask"
-      @open-github="handleOpenInGitHub"
       @create-sub-list="handleCreateSubList"
       @rename-list="handleRenameList"
       @pin-list="handlePinList"

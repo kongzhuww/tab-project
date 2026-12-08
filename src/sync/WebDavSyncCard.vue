@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
+import AppIcon from "../components/AppIcon.vue";
+import { appDialog } from "../core/app-dialog.store";
 import BackupEncryptionSettings from "./BackupEncryptionSettings.vue";
-import { compareLocalAndRemote } from "../services/sync-diff";
+import {
+  compareShardsForUi,
+  type ShardSyncStatusRow
+} from "../services/sync-diff";
 import {
   BACKUP_MODULES,
   NON_SENSITIVE_BACKUP_MODULE_IDS,
@@ -14,7 +19,11 @@ import {
   restoreSyncBackup,
   type SyncBackupPreview
 } from "../services/sync.service";
-import { formatBackpackOverwritePrompt, webDavService } from "../services/webdav.service";
+import { webDavService } from "../services/webdav.service";
+import { readSyncBase } from "../services/webdav-baseline";
+import { credentialForEncryptedBackup } from "../services/webdav-legacy-credential";
+import { webdavVault } from "../services/webdav-vault";
+import type { SyncShardId } from "../services/webdav-shards";
 import { loadWebDavSettings, saveWebDavSettings, toWebDavConfig, WEBDAV_DEFAULTS, type WebDavSettings } from "./settings";
 import { ensureOriginPermission } from "../core/origin-permissions";
 
@@ -22,16 +31,18 @@ const emit = defineEmits<{
   notify: [message: string, isError?: boolean];
 }>();
 
-const webdavDraft = reactive<WebDavSettings>({
-  ...WEBDAV_DEFAULTS
-});
+const webdavDraft = reactive<WebDavSettings>({ ...WEBDAV_DEFAULTS });
 const webdavInitial = ref<WebDavSettings>({ ...webdavDraft });
+const showConnectionEditor = ref(false);
+const showAlignedModules = ref(false);
+const forceOverwriteMode = ref(false);
 const webdavStatusMsg = ref("");
 const webdavBusy = ref(false);
 const localBackupMsg = ref("");
 const localBackupError = ref(false);
 const localExportFilename = ref("");
 const remoteSyncMeta = ref<any>(null);
+const shardRows = ref<ShardSyncStatusRow[]>([]);
 
 const showModularExport = ref(false);
 const selectedExportModules = ref<BackupModuleId[]>([...NON_SENSITIVE_BACKUP_MODULE_IDS]);
@@ -44,6 +55,14 @@ interface PendingImportState {
 }
 const pendingImport = ref<PendingImportState | null>(null);
 const importBusy = ref(false);
+
+const isConnectionConfigured = computed(() =>
+  Boolean(webdavInitial.value.webdavUsername.trim() && webdavInitial.value.webdavPassword)
+);
+
+const pendingRows = computed(() => shardRows.value.filter((r) => r.state !== "aligned"));
+const alignedCount = computed(() => shardRows.value.filter((r) => r.state === "aligned").length);
+const visibleRows = computed(() => (showAlignedModules.value ? shardRows.value : pendingRows.value));
 
 function formatTimeAgo(dateStr: string): string {
   try {
@@ -67,10 +86,10 @@ async function ensureWebDavOrigin(request = true): Promise<boolean> {
 }
 
 async function handleInspectRemoteSync(silent = false) {
-  if (webdavBusy.value) return;
+  if (webdavBusy.value && !silent) return;
   if (!silent) {
     webdavBusy.value = true;
-    webdavStatusMsg.value = "正在读取云端最新修改动态…";
+    webdavStatusMsg.value = "正在检查云端同步状态…";
   }
   try {
     if (!(await ensureWebDavOrigin(!silent))) return;
@@ -79,19 +98,39 @@ async function handleInspectRemoteSync(silent = false) {
     if (res.ok && res.data) {
       const data = res.data;
       const remoteSettings = data.settings || data;
-      const localSettings = await readSyncSettings();
-      const summaries = compareLocalAndRemote(localSettings, remoteSettings);
-
+      const [localSettings, baseState, localCred, includeCreds] = await Promise.all([
+        readSyncSettings(),
+        readSyncBase(config),
+        credentialForEncryptedBackup().catch(() => null),
+        webdavVault.isCredentialsSyncEnabled().catch(() => false)
+      ]);
+      shardRows.value = compareShardsForUi(
+        baseState?.baseSettings ?? null,
+        localSettings,
+        remoteSettings,
+        Boolean(localCred),
+        Boolean(data.multicaCredential),
+        { includeCredentials: includeCreds }
+      );
       remoteSyncMeta.value = {
         deviceName: data.deviceName || (data.clientDevice === "macOS" ? "Mac" : "Windows PC"),
         clientDevice: data.clientDevice || "PC",
         exportedAt: data.exportedAt,
         timeAgo: data.exportedAt ? formatTimeAgo(data.exportedAt) : "未知时间",
-        changeSummary: summaries
+        isSharded: Boolean(res.isManifest),
+        shardCount: res.isManifest && data.shardedManifest?.shards ? Object.keys(data.shardedManifest.shards).length : 0,
+        manifestRevision: res.isManifest && data.shardedManifest?.revision ? data.shardedManifest.revision : undefined
       };
       if (!silent) {
-        webdavStatusMsg.value = `✓ 已获取云端设备动态（来自 ${remoteSyncMeta.value.deviceName}，${remoteSyncMeta.value.timeAgo}）`;
+        const pCount = pendingRows.value.length;
+        webdavStatusMsg.value = pCount
+          ? `✓ 已检查云端（来自 ${remoteSyncMeta.value.deviceName} · ${remoteSyncMeta.value.timeAgo}）：发现 ${pCount} 个模块有待处理差异`
+          : `✓ 已检查云端（来自 ${remoteSyncMeta.value.deviceName} · ${remoteSyncMeta.value.timeAgo}）：全部模块已一致`;
       }
+    } else if (res.notFound) {
+      shardRows.value = [];
+      remoteSyncMeta.value = null;
+      if (!silent) webdavStatusMsg.value = "云端尚无备份文件，可直接点击「上传到云端」创建首次备份。";
     } else if (!silent) {
       webdavStatusMsg.value = `✕ 读取失败: ${res.error || "云端无有效记录"}`;
     }
@@ -107,7 +146,8 @@ async function initWebDav() {
     const s = await loadWebDavSettings();
     webdavInitial.value = { ...s };
     Object.assign(webdavDraft, s);
-    if (webdavDraft.webdavUrl && webdavDraft.webdavUsername && webdavDraft.webdavPassword) {
+    showConnectionEditor.value = !(s.webdavUsername.trim() && s.webdavPassword);
+    if (s.webdavUrl && s.webdavUsername && s.webdavPassword) {
       void handleInspectRemoteSync(true);
     }
   } catch {}
@@ -121,8 +161,10 @@ async function handleSaveWebDav() {
     if (!(await ensureWebDavOrigin(true))) return;
     await saveWebDavSettings(webdavDraft, webdavInitial.value);
     webdavInitial.value = { ...webdavDraft };
+    showConnectionEditor.value = !(webdavDraft.webdavUsername.trim() && webdavDraft.webdavPassword);
     webdavStatusMsg.value = "✓ WebDAV 连接设置已保存";
     emit("notify", "WebDAV 连接设置已保存");
+    if (!showConnectionEditor.value) void handleInspectRemoteSync(true);
   } catch (e: any) {
     webdavStatusMsg.value = `保存失败: ${e.message || "请检查URL格式"}`;
   } finally {
@@ -133,13 +175,13 @@ async function handleSaveWebDav() {
 async function handleTestWebDav() {
   if (webdavBusy.value) return;
   webdavBusy.value = true;
-  webdavStatusMsg.value = "正在连接 WebDAV 服务器…";
+  webdavStatusMsg.value = "正在测试 WebDAV 连接…";
   try {
     if (!(await ensureWebDavOrigin(true))) return;
     const config = toWebDavConfig(webdavDraft);
     const res = await webDavService.testConnection(config);
     if (res.ok) {
-      webdavStatusMsg.value = "✓ WebDAV 连接成功！服务器响应正常。";
+      webdavStatusMsg.value = "✓ 连接成功！WebDAV 服务响应正常。";
       emit("notify", "WebDAV 连通性测试通过！");
     } else {
       webdavStatusMsg.value = `✕ 连接失败: ${res.message || "请检查服务器地址与密码"}`;
@@ -151,29 +193,159 @@ async function handleTestWebDav() {
   }
 }
 
-async function handlePushWebDav(mergeMode = false) {
+async function handlePrimaryUpload() {
   if (webdavBusy.value) return;
-  if (mergeMode && !confirm("当前合并会对 GitHub 分组等集合做并集融合（不会识别旧设备上的删除操作），背包、RSS、音乐或数字员工存在差异时将提示拦截。请先备份两端数据；确定继续合并上传吗？")) return;
+  if (forceOverwriteMode.value) {
+    const ok = await appDialog.confirm({
+      title: "强制覆盖云端",
+      message: "已开启「强制覆盖模式」，将直接以这台电脑的全部配置覆盖云端备份（云端独有改动将被替换）。确认继续吗？",
+      confirmText: "强制上传覆盖",
+      danger: true
+    });
+    if (!ok) return;
+  }
   webdavBusy.value = true;
-  webdavStatusMsg.value = mergeMode ? "正在与云端合并并上传…" : "正在上传本地配置到云端…";
+  webdavStatusMsg.value = forceOverwriteMode.value ? "正在以本机强制覆盖云端…" : "正在上传本地变更到云端…";
   let shouldRefreshRemote = false;
   try {
     if (!(await ensureWebDavOrigin(true))) return;
     const config = toWebDavConfig(webdavDraft);
-    let res = await webDavService.pushCurrentConfig(config, { mergeRemote: mergeMode });
-    if (!mergeMode && !res.ok && res.missingCloudBackpack) {
-      if (confirm(formatBackpackOverwritePrompt(res.backpackDiff))) {
-        webdavStatusMsg.value = "正在按本机当前背包状态覆盖上传到云端…";
-        res = await webDavService.pushCurrentConfig(config, { mergeRemote: false, allowBackpackOverwrite: true });
-      }
+    const localEncrypted = await webdavVault.isEncryptionEnabled().catch(() => false);
+    const includeCreds = localEncrypted ? await webdavVault.isCredentialsSyncEnabled().catch(() => false) : false;
+    const probe = await webDavService.probeRemote(config);
+    const canForceResetLockedCloud = Boolean(forceOverwriteMode.value && !localEncrypted && probe.encryptedLocked);
+    if (!probe.ok && !probe.notFound && !canForceResetLockedCloud) {
+      webdavStatusMsg.value = `✕ 无法连接云端: ${probe.error || "请检查连接设置与口令"}`;
+      return;
     }
+
+    if (probe.ok && !probe.isManifest && !probe.encrypted && localEncrypted && !forceOverwriteMode.value) {
+      const confirmUpgrade = await appDialog.confirm({
+        title: "升级云端旧版明文备份",
+        message: "云端目前是旧版未加密备份，而本机已开启「备份加密」。是否将其合并并升级为加密的分域格式？（如果想直接以本机覆盖，请取消后勾选「强行覆盖」）",
+        confirmText: "升级并加密",
+        danger: false
+      });
+      if (!confirmUpgrade) {
+        webdavStatusMsg.value = "已取消升级；可勾选「强行覆盖」直接以本机替换云端。";
+        return;
+      }
+      const upgraded = await webDavService.syncSharded(config, {
+        forceOverwrite: "local",
+        upgradeLegacyV2: true
+      });
+      if (upgraded.ok) {
+        webdavStatusMsg.value = "✓ 已升级并加密上传到云端。";
+        emit("notify", "已升级并加密上传至云端");
+        shouldRefreshRemote = true;
+      } else {
+        webdavStatusMsg.value = `✕ 升级上传失败: ${upgraded.error || "请检查写入权限"}`;
+      }
+      return;
+    }
+    if (probe.ok && probe.encrypted && !localEncrypted && !forceOverwriteMode.value) {
+      webdavStatusMsg.value = "✕ 云端是加密备份，请先开启上方「备份加密」并输入口令（或勾选强行覆盖重建）。";
+      return;
+    }
+
+    if (forceOverwriteMode.value) {
+      const forced = await webDavService.syncSharded(config, {
+        forceOverwrite: "local",
+        upgradeLegacyV2: true
+      });
+      if (forced.ok) {
+        webdavStatusMsg.value = "✓ 已用这台电脑的配置覆盖并同步到云端。";
+        emit("notify", "已强制覆盖上传至云端");
+        shouldRefreshRemote = true;
+      } else {
+        webdavStatusMsg.value = `✕ 覆盖上传失败: ${forced.error || "请检查写入权限"}`;
+      }
+      return;
+    }
+
+    if (probe.ok && !probe.isManifest) {
+      const smartTry = await webDavService.syncSharded(config, {
+        prefer: "fail-on-conflict",
+        upgradeLegacyV2: true
+      });
+      if (smartTry.ok) {
+        webdavStatusMsg.value = "✓ 已完成升级并上传到云端！";
+        emit("notify", "已升级并上传至云端");
+        shouldRefreshRemote = true;
+        return;
+      }
+      const confirmOverwrite = await appDialog.confirm({
+        title: "云端已有旧版备份",
+        message: "云端已有不同的内容，智能合并发现差异。是否直接用这台电脑的当前配置覆盖云端？（也可以点取消后点「检查差异」逐项处理）",
+        confirmText: "用本机覆盖云端",
+        danger: true
+      });
+      if (!confirmOverwrite) {
+        webdavStatusMsg.value = "已取消覆盖，可点「检查差异」查看各个模块的差异。";
+        return;
+      }
+      const forced = await webDavService.syncSharded(config, {
+        forceOverwrite: "local",
+        upgradeLegacyV2: true
+      });
+      if (forced.ok) {
+        webdavStatusMsg.value = "✓ 已用本机配置覆盖云端！";
+        emit("notify", "已覆盖上传至云端");
+        shouldRefreshRemote = true;
+      } else {
+        webdavStatusMsg.value = `✕ 上传失败: ${forced.error || "请重试"}`;
+      }
+      return;
+    }
+
+    // Fresh upload (404) or selective upload of non-aligned local shards
+    let onlyShards: SyncShardId[] | undefined;
+    if (probe.ok && probe.isManifest && shardRows.value.length) {
+      const target = shardRows.value
+        .filter((r) => (r.shardId !== "credentials" || includeCreds) && (r.state === "local-ahead" || r.state === "both-changed" || r.state === "conflict"))
+        .map((r) => r.shardId);
+      if (!target.length) {
+        webdavStatusMsg.value = "✓ 本机没有需要上传的改动。";
+        return;
+      }
+      onlyShards = target;
+    }
+
+    const res = await webDavService.syncSharded(config, {
+      prefer: "fail-on-conflict",
+      ...(onlyShards ? { onlyShards } : {})
+    });
+
     if (res.ok) {
-      webdavStatusMsg.value = mergeMode
-        ? `✓ 已合并并上传云端（${res.byteLength || 0} 字节）；本机未自动覆盖，可选择合并云端到本地。`
-        : `✓ 上传成功！已将当前本地配置保存至云端 (${res.byteLength || 0} 字节)`;
-      if (!res.baselineRecorded) webdavStatusMsg.value += " 但两端未完全一致或服务器未提供 ETag，自动同步基准未建立；请手动核对。";
-      emit("notify", mergeMode ? "已合并上传至云端，本机未自动覆盖。" : "已成功上传至云端备份！");
+      const up = res.uploadedShards?.length || 0;
+      const down = res.downloadedShards?.length || 0;
+      webdavStatusMsg.value = up || down
+        ? `✓ 上传完成（已同步 ${up} 个模块${down ? `，并合并 ${down} 个模块` : ""}）。`
+        : "✓ 云端与本地已一致，无需重复上传。";
+      emit("notify", "已同步上传至云端");
       shouldRefreshRemote = true;
+    } else if (res.conflicts?.length) {
+      shouldRefreshRemote = true;
+      const confirmOverwrite = await appDialog.confirm({
+        title: "发现与云端冲突的设置",
+        message: `这台电脑和云端有 ${res.conflicts.length} 项内容同时改动了。是否直接用这台电脑覆盖这些冲突项？你也可以点「取消」，然后在下方列表里逐个处理。`,
+        confirmText: "用本机覆盖冲突项",
+        danger: true
+      });
+      if (confirmOverwrite) {
+        const forced = await webDavService.syncSharded(config, {
+          forceOverwrite: "local",
+          ...(onlyShards ? { onlyShards } : {})
+        });
+        if (forced.ok) {
+          webdavStatusMsg.value = "✓ 已按这台电脑的配置覆盖并上传完成。";
+          emit("notify", "已覆盖上传至云端");
+        } else {
+          webdavStatusMsg.value = `✕ 覆盖上传失败: ${forced.error || "请重试"}`;
+        }
+      } else {
+        webdavStatusMsg.value = `⚠️ 有 ${res.conflicts.length} 处冲突待处理，请在下方列表选择保留本机或采用云端。`;
+      }
     } else {
       webdavStatusMsg.value = `✕ 上传失败: ${res.error || "请检查写入权限"}`;
     }
@@ -185,54 +357,176 @@ async function handlePushWebDav(mergeMode = false) {
   if (shouldRefreshRemote) void handleInspectRemoteSync(true);
 }
 
-async function handleMigrateWebDav() {
+async function handlePrimaryDownload() {
   if (webdavBusy.value) return;
-  if (!confirm("这会读取并合并旧版明文备份，然后将同名云端文件替换为加密备份。请先在 WebDAV 保存旧文件的副本；服务器历史版本可能仍保留明文。合并不会识别旧设备上的删除操作，确认迁移吗？")) return;
+  if (forceOverwriteMode.value) {
+    const ok = await appDialog.confirm({
+      title: "强制用云端覆盖本机",
+      message: "已开启「强制覆盖模式」，将直接用云端数据替换这台电脑上的配置（本机未上传的修改会被覆盖）。确认继续吗？",
+      confirmText: "强制下载覆盖",
+      danger: true
+    });
+    if (!ok) return;
+  }
   webdavBusy.value = true;
-  webdavStatusMsg.value = "正在合并旧备份并加密…";
+  webdavStatusMsg.value = forceOverwriteMode.value ? "正在用云端强制覆盖本机…" : "正在从云端拉取更新…";
   let shouldRefreshRemote = false;
   try {
     if (!(await ensureWebDavOrigin(true))) return;
-    const result = await webDavService.pushCurrentConfig(toWebDavConfig(webdavDraft), { mergeRemote: true, migrateLegacy: true });
-    webdavStatusMsg.value = result.ok
-      ? `✓ 已迁移并加密；请检查云端历史版本是否仍含明文。${result.baselineRecorded ? "" : " 两端未完全一致，自动同步基准未建立，请手动核对。"}`
-      : `✕ 迁移失败：${result.error || "未确认上传"}`;
-    shouldRefreshRemote = result.ok;
-  } catch {
-    webdavStatusMsg.value = "✕ 迁移未确认，请先检查云端状态，不要重复上传。";
+    const config = toWebDavConfig(webdavDraft);
+    const probe = await webDavService.probeRemote(config);
+    if (!probe.ok) {
+      webdavStatusMsg.value = `✕ 读取失败: ${probe.error || "云端暂无备份"}`;
+      return;
+    }
+
+    if (forceOverwriteMode.value) {
+      if (!probe.isManifest) {
+        const res = await webDavService.pullCurrentConfig(config, { merge: false });
+        if (res.ok) {
+          webdavStatusMsg.value = `✓ 已用云端全量覆盖本地（恢复 ${res.restoredCount || 0} 项配置）。`;
+          emit("notify", "已用云端覆盖本机配置");
+          shouldRefreshRemote = true;
+        } else {
+          webdavStatusMsg.value = `✕ 覆盖失败: ${res.error || "请核对口令"}`;
+        }
+        return;
+      }
+      const forced = await webDavService.syncSharded(config, { forceOverwrite: "remote" });
+      if (forced.ok) {
+        webdavStatusMsg.value = "✓ 已用云端配置覆盖并更新到这台电脑。";
+        emit("notify", "已用云端覆盖本机配置");
+        shouldRefreshRemote = true;
+      } else {
+        webdavStatusMsg.value = `✕ 下载覆盖失败: ${forced.error || "请核对口令"}`;
+      }
+      return;
+    }
+
+    if (!probe.isManifest) {
+      const res = await webDavService.pullCurrentConfig(config, { merge: true });
+      if (res.ok) {
+        webdavStatusMsg.value = `✓ 已从云端同步到本地（处理 ${res.restoredCount || 0} 项配置）。`;
+        emit("notify", "已从云端恢复配置");
+        shouldRefreshRemote = true;
+      } else {
+        const confirmOverwrite = await appDialog.confirm({
+          title: "无法自动合并云端配置",
+          message: `${res.error || "云端与本机存在冲突"}。是否直接用云端数据覆盖本地对应配置？`,
+          confirmText: "用云端覆盖本机",
+          danger: true
+        });
+        if (confirmOverwrite) {
+          const forcedPull = await webDavService.pullCurrentConfig(config, { merge: false });
+          if (forcedPull.ok) {
+            webdavStatusMsg.value = `✓ 已用云端覆盖恢复（${forcedPull.restoredCount || 0} 项配置）。`;
+            emit("notify", "已用云端覆盖本机配置");
+            shouldRefreshRemote = true;
+          } else {
+            webdavStatusMsg.value = `✕ 覆盖失败: ${forcedPull.error || "请核对口令"}`;
+          }
+        } else {
+          webdavStatusMsg.value = `✕ 下载已暂停: ${res.error || "请核对差异"}`;
+        }
+      }
+      return;
+    }
+
+    const includeCreds = await webdavVault.isCredentialsSyncEnabled().catch(() => false);
+    let onlyShards: SyncShardId[] | undefined;
+    if (shardRows.value.length) {
+      const target = shardRows.value
+        .filter((r) => (r.shardId !== "credentials" || includeCreds) && (r.state === "remote-ahead" || r.state === "both-changed" || r.state === "conflict"))
+        .map((r) => r.shardId);
+      if (!target.length) {
+        webdavStatusMsg.value = "✓ 云端没有需要拉取的新更新。";
+        return;
+      }
+      onlyShards = target;
+    }
+
+    const res = await webDavService.syncSharded(config, {
+      prefer: "fail-on-conflict",
+      ...(onlyShards ? { onlyShards } : {})
+    });
+
+    if (res.ok) {
+      const down = res.downloadedShards?.length || 0;
+      const up = res.uploadedShards?.length || 0;
+      webdavStatusMsg.value = down || up
+        ? `✓ 下载完成（已更新本机 ${down} 个模块${up ? `，并回传 ${up} 个合并模块` : ""}）。`
+        : "✓ 本机与云端已一致，无需下载。";
+      emit("notify", "已从云端下载最新配置");
+      shouldRefreshRemote = true;
+    } else if (res.conflicts?.length) {
+      shouldRefreshRemote = true;
+      const confirmOverwrite = await appDialog.confirm({
+        title: "发现与云端冲突的设置",
+        message: `云端与这台电脑有 ${res.conflicts.length} 项同时修改了。是否直接以云端为准覆盖本机这些冲突项？你也可以点「取消」在下方列表里逐个处理。`,
+        confirmText: "用云端覆盖冲突项",
+        danger: true
+      });
+      if (confirmOverwrite) {
+        const forced = await webDavService.syncSharded(config, {
+          forceOverwrite: "remote",
+          ...(onlyShards ? { onlyShards } : {})
+        });
+        if (forced.ok) {
+          webdavStatusMsg.value = "✓ 已用云端配置覆盖并更新完成。";
+          emit("notify", "已用云端覆盖冲突项");
+        } else {
+          webdavStatusMsg.value = `✕ 覆盖下载失败: ${forced.error || "请重试"}`;
+        }
+      } else {
+        webdavStatusMsg.value = `⚠️ 有 ${res.conflicts.length} 处冲突待处理，请在下方列表选择保留本机或采用云端。`;
+      }
+    } else {
+      webdavStatusMsg.value = `✕ 下载失败: ${res.error || "请核对口令"}`;
+    }
+  } catch (e: any) {
+    webdavStatusMsg.value = `✕ 下载异常: ${e.message}`;
   } finally {
     webdavBusy.value = false;
   }
   if (shouldRefreshRemote) void handleInspectRemoteSync(true);
 }
 
-async function handlePullWebDav(mergeMode = true) {
+async function handleSyncSingleShard(shardId: SyncShardId, mode: "local" | "remote" | "merge") {
   if (webdavBusy.value) return;
-  const promptText = mergeMode
-    ? "确定合并云端到本地吗？GitHub 分组与通用偏好将与云端合并（不会识别旧设备的删除操作），背包、RSS、音乐或数字员工若存在差异会提示保护。请先备份两端数据。"
-    : "确定用云端覆盖本地配置吗？云端包含的提示词和文章也会覆盖本地对应数据；本机已有账号连接会保留。请先备份当前数据。";
-  if (!confirm(promptText)) return;
+  const label = shardRows.value.find((r) => r.shardId === shardId)?.label || shardId;
   webdavBusy.value = true;
-  webdavStatusMsg.value = mergeMode ? "正在合并云端到本地…" : "正在用云端全量覆盖本地…";
+  webdavStatusMsg.value = `正在同步「${label}」…`;
   let shouldRefreshRemote = false;
   try {
     if (!(await ensureWebDavOrigin(true))) return;
     const config = toWebDavConfig(webdavDraft);
-    const res = await webDavService.pullCurrentConfig(config, { merge: mergeMode });
+    const probe = await webDavService.probeRemote(config);
+    if (probe.ok && !probe.isManifest) {
+      const ok = await appDialog.confirm({
+        title: "升级为分域格式",
+        message: `单独处理「${label}」需要将云端单文件升级为分域格式（不会丢失其他模块）。确认继续吗？`,
+        confirmText: "确认并同步",
+        danger: false
+      });
+      if (!ok) return;
+    }
+
+    const syncOpts = mode === "merge"
+      ? { onlyShards: [shardId], prefer: "local" as const, shardPrefer: { [shardId]: "local" as const }, upgradeLegacyV2: true }
+      : { onlyShards: [shardId], forceOverwrite: mode, upgradeLegacyV2: true };
+
+    const res = await webDavService.syncSharded(config, syncOpts);
     if (res.ok) {
-      webdavStatusMsg.value = mergeMode
-        ? "✓ 合并成功！已无损融合云端配置。请刷新页面查看。"
-        : `✓ 覆盖成功！已还原 ${res.restoredCount || 0} 项配置。请刷新页面查看。`;
-      if (res.credentialResult === "restored") webdavStatusMsg.value += " 历史备份凭据已恢复。";
-      if (res.credentialResult === "kept") webdavStatusMsg.value += " 已保留本机原有凭据。";
-      if (!res.baselineRecorded) webdavStatusMsg.value += " 两端未完全一致或服务器未提供 ETag，自动同步基准未建立；请手动核对。";
-      emit("notify", mergeMode ? "已成功合并云端配置！" : `覆盖成功！已还原 ${res.restoredCount || 0} 项配置`);
+      webdavStatusMsg.value = mode === "merge"
+        ? `✓ 「${label}」已合并同步完成。`
+        : `✓ 「${label}」已按${mode === "local" ? "本机" : "云端"}覆盖同步完成。`;
+      emit("notify", `已完成「${label}」同步`);
       shouldRefreshRemote = true;
     } else {
-      webdavStatusMsg.value = `✕ ${mergeMode ? "合并失败" : "覆盖失败"}: ${res.error || "未在服务器找到对应备份文件"}`;
+      webdavStatusMsg.value = `✕ 「${label}」同步失败: ${res.error || "请重试"}`;
     }
   } catch (e: any) {
-    webdavStatusMsg.value = `✕ 操作异常: ${e.message}`;
+    webdavStatusMsg.value = `✕ 异常: ${e.message}`;
   } finally {
     webdavBusy.value = false;
   }
@@ -259,7 +553,13 @@ function triggerJsonDownload(data: unknown, fileName: string) {
 }
 
 async function handleExportLocalJson() {
-  if (!confirm("完整本地 JSON 不加密，可能包含 GitHub、Todoist 等凭据。请只保存到可信位置，不要分享。确认导出吗？")) return;
+  const confirmed = await appDialog.confirm({
+    title: "导出完整配置快照",
+    message: "完整本地 JSON 不加密，可能包含 GitHub、Todoist 等账号凭据。请妥善保存，不要分享给他人。",
+    confirmText: "确认导出",
+    danger: false
+  });
+  if (!confirmed) return;
   localBackupError.value = false;
   try {
     const rawSettings = await readSyncSettings();
@@ -267,8 +567,8 @@ async function handleExportLocalJson() {
     const defaultName = `tab-project-backup-${new Date().toISOString().slice(0, 10)}.json`;
     const fileName = resolveLocalExportFilename(defaultName);
     triggerJsonDownload(backup, fileName);
-    localBackupMsg.value = `✓ 完整本地备份已导出（${fileName}）！`;
-    emit("notify", "本地配置快照已成功导出");
+    localBackupMsg.value = `✓ 完整备份已导出（${fileName}）`;
+    emit("notify", "本地配置快照已导出");
   } catch (e: any) {
     localBackupError.value = true;
     localBackupMsg.value = `导出失败: ${e.message}`;
@@ -294,7 +594,12 @@ async function handleExportModularJson() {
     return;
   }
   const includesCredentials = selectedExportModules.value.includes("credentials");
-  if (includesCredentials && !confirm("已勾选「账号连接与凭据」，导出文件将包含明文 Token，请勿分享给他人。确认导出吗？")) {
+  if (includesCredentials && !(await appDialog.confirm({
+    title: "包含明文凭据导出",
+    message: "已勾选「账号连接与凭据」，导出的文件将包含明文 Token，请勿分享给他人。确认导出吗？",
+    confirmText: "确认导出",
+    danger: true
+  }))) {
     return;
   }
   localBackupError.value = false;
@@ -310,8 +615,8 @@ async function handleExportModularJson() {
     const defaultName = `tab-project-${tag}-${new Date().toISOString().slice(0, 10)}.json`;
     const fileName = resolveLocalExportFilename(defaultName);
     triggerJsonDownload(backup, fileName);
-    localBackupMsg.value = `✓ 已按模块导出 ${fileName}（${selectedExportModules.value.length} 个模块，${Object.keys(backup.settings).length} 项配置）！`;
-    emit("notify", "分模块备份已成功导出");
+    localBackupMsg.value = `✓ 已导出 ${fileName}（${Object.keys(backup.settings).length} 项）`;
+    emit("notify", "分模块备份已导出");
   } catch (e: any) {
     localBackupError.value = true;
     localBackupMsg.value = `分模块导出失败: ${e.message}`;
@@ -363,7 +668,12 @@ async function confirmImportBackup(mergeMode: boolean) {
     return;
   }
   const allowCredentials = pending.selectedModules.includes("credentials");
-  if (!mergeMode && !confirm(`确定用「${pending.fileName}」覆盖所选 ${pending.selectedModules.length} 个模块吗？（未选中的其他模块不受影响）`)) {
+  if (!mergeMode && !(await appDialog.confirm({
+    title: "确认覆盖所选模块",
+    message: `确定用「${pending.fileName}」覆盖所选 ${pending.selectedModules.length} 个模块吗？`,
+    confirmText: "确认覆盖",
+    danger: true
+  }))) {
     return;
   }
   importBusy.value = true;
@@ -374,8 +684,8 @@ async function confirmImportBackup(mergeMode: boolean) {
       allowCredentials,
       modules: pending.selectedModules
     });
-    localBackupMsg.value = `✓ ${mergeMode ? "合并导入" : "覆盖恢复"}成功！已处理 ${res.restoredCount || 0} 项配置。`;
-    emit("notify", `成功导入 ${res.restoredCount || 0} 项配置！建议刷新页面。`);
+    localBackupMsg.value = `✓ ${mergeMode ? "合并导入" : "覆盖恢复"}成功（${res.restoredCount || 0} 项）。`;
+    emit("notify", `成功导入 ${res.restoredCount || 0} 项配置！`);
     pendingImport.value = null;
   } catch (e: any) {
     localBackupError.value = true;
@@ -385,246 +695,780 @@ async function confirmImportBackup(mergeMode: boolean) {
   }
 }
 
+function stateBadge(state: ShardSyncStatusRow["state"]) {
+  if (state === "aligned") return { text: "已同步", color: "#10b981", bg: "rgba(16, 185, 129, 0.14)" };
+  if (state === "local-ahead") return { text: "待上传", color: "#0ea5e9", bg: "rgba(14, 165, 233, 0.14)" };
+  if (state === "remote-ahead") return { text: "可下载", color: "#10b981", bg: "rgba(16, 185, 129, 0.14)" };
+  if (state === "both-changed") return { text: "可合并", color: "#6366f1", bg: "rgba(99, 102, 241, 0.14)" };
+  return { text: "有冲突", color: "#f59e0b", bg: "rgba(245, 158, 11, 0.16)" };
+}
+
 onMounted(() => {
   void initWebDav();
 });
 </script>
 
 <template>
-  <!-- 1. WebDAV 云端备份与漫游 -->
-  <div class="field full-width">
-    <label>☁️ WebDAV 多端云端漫游 <em>WEBDAV CLOUD SYNC</em></label>
-    <p class="hint" style="margin: 0 0 10px;">
-      支持坚果云、Nextcloud、私有 NAS 或 VPS 搭建的 WebDAV 服务。配置后可实现不同电脑间配置一键漫游同步。
-    </p>
-
-    <div style="display: flex; flex-direction: column; gap: 10px; background: color-mix(in srgb, var(--panel) 92%, var(--text) 8%); padding: 14px; border-radius: 10px; border: 1px solid var(--border);">
-      <div>
-        <label style="font-size: 11.5px; color: var(--text);">WebDAV 服务器地址</label>
-        <input
-          v-model="webdavDraft.webdavUrl"
-          type="url"
-          :placeholder="WEBDAV_DEFAULTS.webdavUrl"
-          style="width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text); font-size: 12px;"
-        />
-        <small style="font-size: 10px; color: var(--muted); margin-top: 2px; display: block;">坚果云用户推荐在应用管理生成应用密码，地址填写根目录或子文件夹。</small>
-      </div>
-
-      <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-        <div style="flex: 1; min-width: 180px;">
-          <label style="font-size: 11.5px; color: var(--text);">账号 / 邮箱</label>
-          <input
-            v-model="webdavDraft.webdavUsername"
-            type="text"
-            placeholder="account@example.com"
-            style="width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text); font-size: 12px;"
-          />
+  <div class="sync-workspace">
+    <!-- 1. 云端连接与安全卡片（两行清单 + 分割线，去套娃） -->
+    <section class="sync-card">
+      <div v-if="isConnectionConfigured && !showConnectionEditor" class="sync-row">
+        <div class="sync-row-lead">
+          <span class="sync-icon-badge is-accent">
+            <AppIcon name="cloud" :size="16" />
+          </span>
+          <div class="sync-row-copy">
+            <strong>已连接 WebDAV 云端</strong>
+            <span class="sync-row-sub">
+              {{ webdavDraft.webdavUsername }} · 文件：{{ webdavDraft.webdavFilename }}
+            </span>
+          </div>
         </div>
-        <div style="flex: 1; min-width: 180px;">
-          <label style="font-size: 11.5px; color: var(--text);">应用专用密码</label>
-          <input
-            v-model="webdavDraft.webdavPassword"
-            type="password"
-            placeholder="••••••••••••"
-            style="width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text); font-size: 12px;"
-          />
-        </div>
-        <div style="flex: 1; min-width: 160px;">
-          <label style="font-size: 11.5px; color: var(--text);">备份文件名</label>
-          <input
-            v-model="webdavDraft.webdavFilename"
-            type="text"
-            :placeholder="WEBDAV_DEFAULTS.webdavFilename"
-            style="width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text); font-size: 12px;"
-          />
+        <div class="sync-row-actions">
+          <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="showConnectionEditor = true">
+            编辑连接
+          </button>
+          <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="handleTestWebDav">
+            测试连接
+          </button>
         </div>
       </div>
+
+      <div v-else class="sync-connection-form">
+        <div class="sync-row">
+          <div class="sync-row-lead">
+            <span class="sync-icon-badge is-accent">
+              <AppIcon name="cloud" :size="16" />
+            </span>
+            <div class="sync-row-copy">
+              <strong>WebDAV 云端账号</strong>
+              <span class="sync-row-sub">支持坚果云、Nextcloud 与私有 NAS（需应用专用密码）</span>
+            </div>
+          </div>
+          <button v-if="isConnectionConfigured" type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="showConnectionEditor = false">
+            收起
+          </button>
+        </div>
+
+        <div class="sync-form-fields">
+          <div class="sync-field-item">
+            <label class="sync-input-label" for="webdav-url-input">WebDAV 服务器地址</label>
+            <input
+              id="webdav-url-input"
+              v-model="webdavDraft.webdavUrl"
+              type="url"
+              :placeholder="WEBDAV_DEFAULTS.webdavUrl"
+              class="sync-input"
+            />
+          </div>
+          <div class="sync-grid-3">
+            <div class="sync-field-item">
+              <label class="sync-input-label" for="webdav-user-input">账号 / 邮箱</label>
+              <input id="webdav-user-input" v-model="webdavDraft.webdavUsername" type="text" placeholder="account@example.com" class="sync-input" />
+            </div>
+            <div class="sync-field-item">
+              <label class="sync-input-label" for="webdav-pass-input">应用专用密码</label>
+              <input id="webdav-pass-input" v-model="webdavDraft.webdavPassword" type="password" placeholder="••••••••••••" class="sync-input" />
+            </div>
+            <div class="sync-field-item">
+              <label class="sync-input-label" for="webdav-file-input">备份文件名</label>
+              <input id="webdav-file-input" v-model="webdavDraft.webdavFilename" type="text" :placeholder="WEBDAV_DEFAULTS.webdavFilename" class="sync-input" />
+            </div>
+          </div>
+          <div class="sync-form-actions">
+            <button type="button" class="btn-primary sync-sm-btn" :disabled="webdavBusy" @click="handleSaveWebDav">保存连接设置</button>
+            <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="handleTestWebDav">测试连接</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sync-divider" />
 
       <BackupEncryptionSettings :webdav-password="webdavDraft.webdavPassword" :disabled="webdavBusy" @changed="() => handleInspectRemoteSync(true)" />
+    </section>
 
-      <!-- WebDAV 连接配置操作栏 -->
-      <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px;">
-        <button type="button" class="btn-primary" :disabled="webdavBusy" @click="handleSaveWebDav">
-          保存连接设置
-        </button>
-        <button type="button" class="btn-save-green" :disabled="webdavBusy" title="将当前本地配置（含添加与删除）上传至云端保存" @click="() => handlePushWebDav(false)">
-          ⬆️ 上传到云端
-        </button>
-        <button type="button" class="btn-secondary" :disabled="webdavBusy" @click="handleTestWebDav">
-          测试连接
+    <!-- 2. 同步控制台与分模块差异 -->
+    <section class="sync-card">
+      <div class="sync-row">
+        <div class="sync-row-copy">
+          <strong>云端同步与差异检查</strong>
+          <span class="sync-row-sub" v-if="remoteSyncMeta">
+            云端最新来自 {{ remoteSyncMeta.deviceName }} · {{ remoteSyncMeta.timeAgo }}
+            <template v-if="!remoteSyncMeta.isSharded"> · 旧版单文件格式</template>
+          </span>
+          <span class="sync-row-sub" v-else>点击右侧检查云端状态，或直接上传 / 下载配置</span>
+        </div>
+        <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleInspectRemoteSync(false)">
+          <AppIcon name="refresh" :size="13" :spin="webdavBusy" />
+          <span>检查差异</span>
         </button>
       </div>
 
-      <!-- 提示反馈 -->
-      <div v-if="webdavStatusMsg" style="font-size: 11px; padding: 6px 10px; border-radius: 6px; background: var(--panel); border: 1px solid var(--border); color: var(--text);">
+      <div class="sync-primary-bar">
+        <div class="sync-primary-buttons">
+          <button type="button" class="btn-save-green" :disabled="webdavBusy" @click="handlePrimaryUpload">
+            <AppIcon name="upload" :size="14" />
+            <span>上传到云端</span>
+          </button>
+          <button type="button" class="btn-primary" :disabled="webdavBusy" @click="handlePrimaryDownload">
+            <AppIcon name="download" :size="14" />
+            <span>从云端下载</span>
+          </button>
+        </div>
+
+        <label class="sync-force-toggle" title="忽略两端差异：上传时直接以本机覆盖云端，下载时直接以云端覆盖本机">
+          <input v-model="forceOverwriteMode" type="checkbox" :disabled="webdavBusy" />
+          <span class="sync-force-copy">
+            <strong>强行覆盖</strong>
+            <small>忽略冲突直接覆盖对端</small>
+          </span>
+        </label>
+      </div>
+
+      <div
+        v-if="webdavStatusMsg"
+        class="sync-status-line"
+        :class="webdavStatusMsg.startsWith('✕') ? 'is-error' : (webdavStatusMsg.startsWith('✓') ? 'is-ok' : '')"
+      >
         {{ webdavStatusMsg }}
       </div>
 
-      <!-- 云端最新设备与改动动态看板 -->
-      <div v-if="remoteSyncMeta" style="margin-top: 6px; padding: 12px 14px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px;">
-        <div style="display: flex; justify-content: space-between; align-items: center;">
-          <div style="display: flex; align-items: center; gap: 6px;">
-            <span style="font-size: 14px;">{{ remoteSyncMeta.clientDevice === 'macOS' ? '💻' : '🖥️' }}</span>
-            <strong style="font-size: 12px; color: var(--heading);">{{ remoteSyncMeta.deviceName || remoteSyncMeta.clientDevice }}</strong>
-            <span style="font-size: 10px; color: var(--muted); background: var(--surface); padding: 2px 6px; border-radius: 4px;">{{ remoteSyncMeta.timeAgo }}</span>
-          </div>
-          <span style="font-size: 10px; color: var(--muted);">云端最新版本</span>
-        </div>
+      <template v-if="remoteSyncMeta">
+        <div class="sync-divider" />
 
-        <div v-if="remoteSyncMeta.changeSummary && remoteSyncMeta.changeSummary.length" style="display: flex; flex-direction: column; gap: 6px;">
-          <span style="font-size: 10.5px; color: var(--muted);">两端数据对比明细：</span>
-          <ul style="margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--text);">
-            <li
-              v-for="(item, idx) in remoteSyncMeta.changeSummary"
-              :key="idx"
-              style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; background: var(--surface); border-radius: 6px;"
-            >
-              <div style="display: flex; align-items: center; gap: 6px;">
-                <strong style="color: var(--heading);">[{{ item.categoryLabel }}]</strong>
-                <span>{{ item.text }}</span>
-              </div>
-              <span
-                v-if="item.badge"
-                :style="{
-                  fontSize: '10px',
-                  fontWeight: '700',
-                  padding: '1px 6px',
-                  borderRadius: '4px',
-                  whiteSpace: 'nowrap',
-                  fontFamily: 'monospace',
-                  backgroundColor: item.badge.type === 'plus' ? 'rgba(16, 185, 129, 0.15)' : item.badge.type === 'minus' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(59, 130, 246, 0.15)',
-                  color: item.badge.type === 'plus' ? '#10b981' : item.badge.type === 'minus' ? '#ef4444' : '#3b82f6',
-                  border: `1px solid ${item.badge.type === 'plus' ? 'rgba(16, 185, 129, 0.3)' : item.badge.type === 'minus' ? 'rgba(239, 68, 68, 0.3)' : 'rgba(59, 130, 246, 0.3)'}`
-                }"
-              >
-                {{ item.badge.text }}
-              </span>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 2. 本地数据快照文件 -->
-  <div class="field full-width">
-    <label>📦 本地数据快照文件 <em>LOCAL BACKUP & RESTORE</em></label>
-    <div style="display: flex; flex-direction: column; gap: 10px; background: color-mix(in srgb, var(--panel) 92%, var(--text) 8%); padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border);">
-      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-        <label for="local-export-filename" style="font-size: 11.5px; color: var(--text); white-space: nowrap;">自定义导出文件名</label>
-        <input
-          id="local-export-filename"
-          v-model="localExportFilename"
-          type="text"
-          :placeholder="`留空默认 tab-project-backup-${new Date().toISOString().slice(0, 10)}.json`"
-          style="flex: 1; min-width: 210px; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text); font-size: 12px;"
-        />
-      </div>
-      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-        <button type="button" class="btn-secondary" @click="handleExportLocalJson">
-          💾 导出全部配置
-        </button>
-        <button type="button" class="btn-secondary" @click="showModularExport = !showModularExport">
-          🧩 {{ showModularExport ? "收起分模块导出" : "按模块分开导出" }}
-        </button>
-        <label class="btn-secondary" style="cursor: pointer; margin: 0; display: inline-flex; align-items: center;">
-          📂 导入本地 JSON 恢复
-          <input type="file" accept=".json,application/json" style="display: none;" @change="handleImportLocalJson" />
-        </label>
-        <span v-if="localBackupMsg" :style="{ fontSize: '11px', color: localBackupError ? '#ef4444' : '#10b981', fontWeight: 'bold' }">
-          {{ localBackupMsg }}
-        </span>
-      </div>
-
-      <!-- 分模块选择导出面板 -->
-      <div v-if="showModularExport" style="padding: 10px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-          <strong style="font-size: 11.5px; color: var(--heading);">选择要打包导出的模块（凭据默认不勾选，可安全分享）</strong>
-          <div style="display: flex; gap: 6px; font-size: 11px;">
-            <button type="button" class="btn-secondary" style="padding: 2px 8px; font-size: 11px;" @click="selectExportPreset('non-sensitive')">全选非敏感</button>
-            <button type="button" class="btn-secondary" style="padding: 2px 8px; font-size: 11px;" @click="selectExportPreset('all')">全选含凭据</button>
-            <button type="button" class="btn-secondary" style="padding: 2px 8px; font-size: 11px;" @click="selectExportPreset('none')">清空</button>
-          </div>
-        </div>
-        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px;">
-          <label
-            v-for="mod in BACKUP_MODULES"
-            :key="mod.id"
-            style="display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); cursor: pointer; font-size: 11px;"
-          >
-            <input
-              type="checkbox"
-              :checked="selectedExportModules.includes(mod.id)"
-              style="margin-top: 2px;"
-              @change="toggleExportModule(mod.id)"
-            />
-            <span style="display: flex; flex-direction: column; gap: 2px;">
-              <strong style="color: var(--heading);">
-                {{ mod.label }}
-                <span v-if="mod.sensitive" style="color: #ef4444; font-size: 10px; font-weight: 600;">[明文]</span>
-              </strong>
-              <span style="color: var(--muted); font-size: 10px; line-height: 1.3;">{{ mod.description }}</span>
-            </span>
-          </label>
-        </div>
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <button type="button" class="btn-primary" @click="handleExportModularJson">
-            导出所选模块（{{ selectedExportModules.length }}）
-          </button>
-        </div>
-      </div>
-
-      <!-- 导入预检面板 -->
-      <div v-if="pendingImport" style="padding: 10px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-          <strong style="font-size: 12px; color: var(--heading);">
-            🔍 导入预检：{{ pendingImport.fileName }}
-          </strong>
-          <span style="font-size: 10.5px; color: var(--muted);">
-            {{ pendingImport.preview.scope === 'modules' ? '分模块备份' : '完整备份' }} ·
-            来源 {{ pendingImport.preview.deviceName || pendingImport.preview.clientDevice }} ·
-            共 {{ pendingImport.preview.totalKeys }} 项（{{ (pendingImport.preview.byteLength / 1024).toFixed(1) }} KB）
+        <div class="sync-modules-head">
+          <span class="sync-modules-summary">
+            <AppIcon v-if="!pendingRows.length" name="check" :size="14" class="sync-ok-icon" />
+            <span v-if="!pendingRows.length">全部 {{ shardRows.length }} 个模块均已与云端一致</span>
+            <span v-else>{{ pendingRows.length }} 个模块存在差异或冲突</span>
           </span>
-        </div>
-        <div v-if="pendingImport.preview.credentialsIncluded" style="font-size: 11px; color: #f59e0b; padding: 4px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border);">
-          ⚠️ 该文件包含账号连接与凭据（Token），默认未勾选恢复；如需同步请手动勾选。
-        </div>
-        <div style="display: flex; flex-direction: column; gap: 4px;">
-          <label
-            v-for="mod in pendingImport.preview.modules"
-            :key="mod.id"
-            style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); cursor: pointer; font-size: 11px;"
+          <button
+            v-if="alignedCount > 0"
+            type="button"
+            class="sync-text-btn"
+            @click="showAlignedModules = !showAlignedModules"
           >
-            <span style="display: flex; align-items: center; gap: 6px;">
-              <input
-                type="checkbox"
-                :checked="pendingImport.selectedModules.includes(mod.id)"
-                @change="toggleImportModule(mod.id)"
-              />
-              <strong style="color: var(--heading);">{{ mod.label }}</strong>
-              <span v-if="mod.sensitive" style="color: #ef4444; font-size: 10px;">[敏感凭据]</span>
-            </span>
-            <span style="color: var(--muted); font-size: 10.5px;">
-              包内 {{ mod.itemCount }} 条 / 本机现有 {{ mod.existingItemCount }} 条
-            </span>
-          </label>
+            {{ showAlignedModules ? `隐藏已同步 (${alignedCount})` : `查看全部模块 (${shardRows.length})` }}
+          </button>
         </div>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-          <button type="button" class="btn-save-green" :disabled="importBusy" @click="confirmImportBackup(true)">
-            智能合并导入所选
-          </button>
-          <button type="button" class="btn-secondary" :disabled="importBusy" @click="confirmImportBackup(false)">
-            覆盖所选模块
-          </button>
-          <button type="button" class="btn-secondary" :disabled="importBusy" @click="pendingImport = null">
-            取消
-          </button>
+
+        <div v-if="visibleRows.length" class="sync-module-list">
+          <div
+            v-for="row in visibleRows"
+            :key="row.shardId"
+            class="sync-module-item"
+            :class="{ 'is-conflict': row.state === 'conflict' }"
+          >
+            <div class="sync-module-head">
+              <div class="sync-module-title">
+                <span
+                  class="sync-state-badge"
+                  :style="{ color: stateBadge(row.state).color, backgroundColor: stateBadge(row.state).bg }"
+                >
+                  {{ stateBadge(row.state).text }}
+                </span>
+                <strong>{{ row.label }}</strong>
+              </div>
+              <div class="sync-module-actions">
+                <template v-if="row.state === 'local-ahead'">
+                  <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'local')">
+                    <AppIcon name="upload" :size="12" />
+                    <span>上传此项</span>
+                  </button>
+                </template>
+                <template v-else-if="row.state === 'remote-ahead'">
+                  <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'remote')">
+                    <AppIcon name="download" :size="12" />
+                    <span>下载此项</span>
+                  </button>
+                </template>
+                <template v-else-if="row.state === 'both-changed'">
+                  <button type="button" class="btn-primary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'merge')">
+                    <AppIcon name="refresh" :size="12" />
+                    <span>智能合并</span>
+                  </button>
+                  <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'local')">
+                    <span>留本机</span>
+                  </button>
+                  <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'remote')">
+                    <span>用云端</span>
+                  </button>
+                </template>
+                <template v-else-if="row.state === 'conflict'">
+                  <button type="button" class="btn-primary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'local')">
+                    <span>保留本机</span>
+                  </button>
+                  <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'remote')">
+                    <span>采用云端</span>
+                  </button>
+                </template>
+              </div>
+            </div>
+
+            <p class="sync-module-summary">{{ row.summary }}</p>
+
+            <ul v-if="row.conflictItems.length" class="sync-conflict-list">
+              <li v-for="(c, idx) in row.conflictItems.slice(0, 6)" :key="idx">
+                <strong>{{ c.title }}</strong>：{{ c.detail }}
+              </li>
+              <li v-if="row.conflictItems.length > 6" class="sync-conflict-more">其余 {{ row.conflictItems.length - 6 }} 项已省略…</li>
+            </ul>
+          </div>
+        </div>
+      </template>
+    </section>
+
+    <!-- 3. 本地 JSON 快照备份与恢复 -->
+    <details class="sync-advanced-drawer">
+      <summary>
+        <span>本地快照备份与恢复</span>
+        <AppIcon name="chevron-down" :size="14" class="sync-drawer-chevron" />
+      </summary>
+
+      <div class="sync-advanced-body">
+        <div class="sync-advanced-section">
+          <div class="sync-local-row">
+            <label for="local-export-filename" class="sync-local-label">导出文件名</label>
+            <input
+              id="local-export-filename"
+              v-model="localExportFilename"
+              type="text"
+              :placeholder="`留空默认 tab-project-backup-${new Date().toISOString().slice(0, 10)}.json`"
+              class="sync-input sync-local-input"
+            />
+          </div>
+          <div class="sync-advanced-actions">
+            <button type="button" class="btn-secondary sync-sm-btn" @click="handleExportLocalJson">
+              <AppIcon name="download" :size="13" />
+              <span>导出全部配置</span>
+            </button>
+            <button type="button" class="btn-secondary sync-sm-btn" @click="showModularExport = !showModularExport">
+              <AppIcon name="sliders" :size="13" />
+              <span>{{ showModularExport ? "收起分模块导出" : "按模块导出" }}</span>
+            </button>
+            <label class="btn-secondary sync-sm-btn sync-file-label">
+              <AppIcon name="folder" :size="13" />
+              <span>导入 JSON 恢复</span>
+              <input type="file" accept=".json,application/json" style="display: none;" @change="handleImportLocalJson" />
+            </label>
+            <span v-if="localBackupMsg" class="sync-local-msg" :class="{ 'is-error': localBackupError }">
+              {{ localBackupMsg }}
+            </span>
+          </div>
+
+          <div v-if="showModularExport" class="sync-subpanel">
+            <div class="sync-subpanel-head">
+              <strong>选择导出模块（默认不含凭据）</strong>
+              <div class="sync-subpanel-presets">
+                <button type="button" class="sync-text-btn" @click="selectExportPreset('non-sensitive')">全选非敏感</button>
+                <button type="button" class="sync-text-btn" @click="selectExportPreset('all')">全选含凭据</button>
+                <button type="button" class="sync-text-btn" @click="selectExportPreset('none')">清空</button>
+              </div>
+            </div>
+            <div class="sync-mod-grid">
+              <label
+                v-for="mod in BACKUP_MODULES"
+                :key="mod.id"
+                class="sync-mod-check"
+              >
+                <input type="checkbox" :checked="selectedExportModules.includes(mod.id)" @change="toggleExportModule(mod.id)" />
+                <span>
+                  <strong>{{ mod.label }}</strong>
+                  <span v-if="mod.sensitive" class="sync-sensitive-tag">明文</span>
+                </span>
+              </label>
+            </div>
+            <div>
+              <button type="button" class="btn-primary sync-sm-btn" @click="handleExportModularJson">导出所选（{{ selectedExportModules.length }}）</button>
+            </div>
+          </div>
+
+          <div v-if="pendingImport" class="sync-subpanel">
+            <div class="sync-subpanel-head">
+              <strong>导入预检：{{ pendingImport.fileName }}</strong>
+              <span class="sync-row-sub">
+                {{ pendingImport.preview.totalKeys }} 项（{{ (pendingImport.preview.byteLength / 1024).toFixed(1) }} KB）
+              </span>
+            </div>
+            <div class="sync-import-list">
+              <label
+                v-for="mod in pendingImport.preview.modules"
+                :key="mod.id"
+                class="sync-import-row"
+              >
+                <span class="sync-import-left">
+                  <input type="checkbox" :checked="pendingImport.selectedModules.includes(mod.id)" @change="toggleImportModule(mod.id)" />
+                  <strong>{{ mod.label }}</strong>
+                </span>
+                <span class="sync-row-sub">包内 {{ mod.itemCount }} / 本机 {{ mod.existingItemCount }}</span>
+              </label>
+            </div>
+            <div class="sync-advanced-actions">
+              <button type="button" class="btn-save-green sync-sm-btn" :disabled="importBusy" @click="confirmImportBackup(true)">智能合并导入</button>
+              <button type="button" class="btn-secondary sync-sm-btn" :disabled="importBusy" @click="confirmImportBackup(false)">覆盖所选模块</button>
+              <button type="button" class="btn-secondary sync-sm-btn" :disabled="importBusy" @click="pendingImport = null">取消</button>
+            </div>
+          </div>
         </div>
       </div>
-
-      <small style="color: var(--muted); font-size: 10.5px;">
-        提示：分模块导出默认不包含 GitHub、Todoist、WebDAV 等凭据，适合跨设备同步特定板块或安全分享；导入时会先预检明细，不会误覆盖未选中的模块。
-      </small>
-    </div>
+    </details>
   </div>
 </template>
+
+<style scoped>
+.sync-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sync-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 84%, var(--surface) 16%);
+}
+.sync-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 0;
+}
+.sync-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sync-row-lead {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.sync-icon-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--heading);
+}
+.sync-icon-badge.is-accent {
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 28%, var(--border));
+  color: var(--window-focus-color, #0ea5e9);
+}
+.sync-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sync-row-copy strong {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--heading);
+}
+.sync-row-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.sync-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.sync-connection-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sync-form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sync-field-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sync-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.sync-input-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sync-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 35px;
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--heading);
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.sync-input:focus {
+  border-color: var(--window-focus-color, #0ea5e9);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent);
+}
+.sync-form-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sync-primary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.sync-primary-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sync-force-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s ease;
+}
+.sync-force-toggle:hover {
+  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, var(--border));
+}
+.sync-force-toggle input {
+  flex: none;
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--window-focus-color, #0ea5e9);
+  cursor: pointer;
+}
+.sync-force-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.sync-force-copy strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--heading);
+}
+.sync-force-copy small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.sync-sm-btn {
+  padding: 5px 11px !important;
+  min-height: 30px !important;
+  font-size: 12px !important;
+  border-radius: 8px !important;
+}
+.sync-status-line {
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border-left: 3px solid var(--window-focus-color, #0ea5e9);
+  background: var(--surface);
+  color: var(--text);
+}
+.sync-status-line.is-ok {
+  border-left-color: #10b981;
+}
+.sync-status-line.is-error {
+  border-left-color: #ef4444;
+  color: #ef4444;
+}
+.sync-modules-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sync-modules-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--heading);
+}
+.sync-ok-icon {
+  color: #10b981;
+}
+.sync-text-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--window-focus-color, #0ea5e9);
+  cursor: pointer;
+}
+.sync-text-btn:hover {
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 10%, transparent);
+}
+.sync-module-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.sync-module-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+}
+.sync-module-item + .sync-module-item {
+  border-top: 1px solid var(--border);
+}
+.sync-module-item.is-conflict {
+  background: color-mix(in srgb, #f59e0b 5%, var(--surface));
+}
+.sync-module-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sync-module-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sync-module-title strong {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--heading);
+}
+.sync-module-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sync-state-badge {
+  font-size: 11px;
+  font-weight: 650;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.sync-module-summary {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.sync-conflict-list {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  font-size: 11.5px;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sync-conflict-list strong {
+  color: var(--heading);
+  font-weight: 600;
+}
+.sync-conflict-more {
+  color: var(--muted);
+}
+.sync-advanced-drawer {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 84%, var(--surface) 16%);
+  overflow: hidden;
+}
+.sync-advanced-drawer summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--heading);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.sync-advanced-drawer summary::-webkit-details-marker {
+  display: none;
+}
+.sync-drawer-chevron {
+  color: var(--muted);
+  transition: transform 0.16s ease;
+}
+.sync-advanced-drawer[open] .sync-drawer-chevron {
+  transform: rotate(180deg);
+}
+.sync-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 16px 16px;
+  border-top: 1px solid var(--border);
+}
+.sync-advanced-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+}
+.sync-advanced-title {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--heading);
+}
+.sync-local-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sync-local-label {
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.sync-local-input {
+  flex: 1;
+  min-width: 200px;
+}
+.sync-advanced-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sync-file-label {
+  cursor: pointer;
+  margin: 0;
+}
+.sync-local-msg {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #10b981;
+}
+.sync-local-msg.is-error {
+  color: #ef4444;
+}
+.sync-subpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.sync-subpanel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--heading);
+}
+.sync-subpanel-presets {
+  display: flex;
+  gap: 8px;
+}
+.sync-mod-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+}
+.sync-mod-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font-size: 11.5px;
+}
+.sync-mod-check input {
+  margin: 0;
+  accent-color: var(--window-focus-color, #0ea5e9);
+}
+.sync-mod-check strong {
+  color: var(--heading);
+  font-weight: 600;
+}
+.sync-sensitive-tag {
+  margin-left: 4px;
+  color: #ef4444;
+  font-size: 10.5px;
+}
+.sync-import-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sync-import-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font-size: 12px;
+}
+.sync-import-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--heading);
+}
+.sync-import-left input {
+  margin: 0;
+  accent-color: var(--window-focus-color, #0ea5e9);
+}
+@media (max-width: 720px) {
+  .sync-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

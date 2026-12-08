@@ -64,6 +64,9 @@ export function setDefaultSectionName(name: string): void {
   try {
     localStorage.setItem(DEFAULT_SECTION_NAME_KEY, clean);
   } catch {}
+  if (typeof chrome !== "undefined" && chrome.storage?.local) {
+    try { void chrome.storage.local.set({ [DEFAULT_SECTION_NAME_KEY]: clean }); } catch {}
+  }
 }
 
 export interface TodoistWorkspaceData {
@@ -171,6 +174,14 @@ export class TodoistService {
     }
   }
 
+  public async loadAccountToken(): Promise<string> {
+    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+      const data = await chrome.storage.local.get(TODOIST_TOKEN_KEY);
+      return typeof data[TODOIST_TOKEN_KEY] === "string" ? data[TODOIST_TOKEN_KEY] : "";
+    }
+    return typeof localStorage !== "undefined" ? (localStorage.getItem(TODOIST_TOKEN_KEY) || "") : "";
+  }
+
   /** Module settings await persistence before switching the active credential. */
   public async saveAccountToken(token: string): Promise<void> {
     const value = token.trim();
@@ -197,6 +208,9 @@ export class TodoistService {
       if (value !== this.token) this.workspaceMemoryCache.clear();
     }
     this.token = value;
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("todoist:account-updated"));
+    }
   }
 
   public getToken(): string {

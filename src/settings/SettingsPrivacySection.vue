@@ -1,16 +1,8 @@
 <template>
   <section class="settings-panel">
-    <header class="panel-head">
-      <span class="panel-index">04</span>
-      <div>
-        <h2>{{ t('settings.privacy.title') }}</h2>
-        <p>{{ t('settings.privacy.desc') }}</p>
-      </div>
-    </header>
-
     <div class="fields-grid">
       <div class="field full-width">
-        <label>{{ t('settings.privacy.filterLabel') }} <em>SEARCH FILTER</em></label>
+        <label>{{ t('settings.privacy.filterLabel') }}</label>
         <div style="display:flex;gap:10px;align-items:center;">
           <CustomSelect
             v-model="selectedFolderToAdd"

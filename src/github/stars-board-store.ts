@@ -20,6 +20,17 @@ export const starBoardState = reactive<StarBoardState>({
   pageSize: 10
 });
 
+function parseRepoUpdatedAt(raw: unknown): number {
+  if (typeof raw !== "string" || !raw) return Number.NEGATIVE_INFINITY;
+  const ts = Date.parse(raw);
+  return Number.isFinite(ts) ? ts : Number.NEGATIVE_INFINITY;
+}
+
+function sortReposByUpdatedAt(repos: readonly GitHubRawRepo[]): GitHubRawRepo[] {
+  if (repos.length <= 1) return [...repos];
+  return [...repos].sort((a, b) => parseRepoUpdatedAt(b.updated_at) - parseRepoUpdatedAt(a.updated_at));
+}
+
 export class StarBoardController {
   private static instance: StarBoardController;
 
@@ -57,18 +68,20 @@ export class StarBoardController {
   }
 
   /**
-   * 未分类的所有 Star 仓库（带搜索过滤）
+   * 未分类的所有 Star 仓库（带搜索过滤，按更新时间倒序）
    */
   public get filteredUncatRepos(): GitHubRawRepo[] {
     const q = starBoardData.searchQuery.trim().toLowerCase();
     const list = starBoardData.repos.filter(r => getStarBoardRepoFolders(r.full_name).length === 0);
-    if (!q) return list;
-    return list.filter(r =>
-      r.full_name.toLowerCase().includes(q) ||
-      (r.description && r.description.toLowerCase().includes(q)) ||
-      (r.language && r.language.toLowerCase().includes(q)) ||
-      (r.topics && r.topics.some(t => t.toLowerCase().includes(q)))
-    );
+    const filtered = !q
+      ? list
+      : list.filter(r =>
+          r.full_name.toLowerCase().includes(q) ||
+          (r.description && r.description.toLowerCase().includes(q)) ||
+          (r.language && r.language.toLowerCase().includes(q)) ||
+          (r.topics && r.topics.some(t => t.toLowerCase().includes(q)))
+        );
+    return sortReposByUpdatedAt(filtered);
   }
 
   /**
@@ -90,18 +103,20 @@ export class StarBoardController {
   }
 
   /**
-   * 获取归属于指定 GitHub List 的 Star 仓库（带搜索过滤）
+   * 获取归属于指定 GitHub List 的 Star 仓库（带搜索过滤，按更新时间倒序）
    */
   public getReposForList(listName: string): GitHubRawRepo[] {
     const q = starBoardData.searchQuery.trim().toLowerCase();
     const list = starBoardData.repos.filter(r => getStarBoardRepoFolders(r.full_name).includes(listName));
-    if (!q) return list;
-    return list.filter(r =>
-      r.full_name.toLowerCase().includes(q) ||
-      (r.description && r.description.toLowerCase().includes(q)) ||
-      (r.language && r.language.toLowerCase().includes(q)) ||
-      (r.topics && r.topics.some(t => t.toLowerCase().includes(q)))
-    );
+    const filtered = !q
+      ? list
+      : list.filter(r =>
+          r.full_name.toLowerCase().includes(q) ||
+          (r.description && r.description.toLowerCase().includes(q)) ||
+          (r.language && r.language.toLowerCase().includes(q)) ||
+          (r.topics && r.topics.some(t => t.toLowerCase().includes(q)))
+        );
+    return sortReposByUpdatedAt(filtered);
   }
 
   /**

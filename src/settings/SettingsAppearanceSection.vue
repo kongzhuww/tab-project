@@ -1,17 +1,9 @@
 <template>
   <section class="settings-panel">
-    <header class="panel-head">
-      <span class="panel-index">05</span>
-      <div>
-        <h2>{{ t("theme.sectionTitle") }}</h2>
-        <p>{{ t("theme.sectionDesc") }}</p>
-      </div>
-    </header>
-
     <div class="fields-grid">
-      <!-- 界面语言选择 (INTERFACE LANGUAGE) -->
+      <!-- 界面语言选择 -->
       <div class="field full-width">
-        <label>{{ t("language.title") }} <em>INTERFACE LANGUAGE</em></label>
+        <label>{{ t("language.title") }}</label>
         <div class="lang-selector-row">
           <button
             v-for="opt in SUPPORTED_LANGUAGES"
@@ -31,9 +23,9 @@
         </p>
       </div>
 
-      <!-- 系统主题风格 (SYSTEM THEMES) -->
+      <!-- 系统主题风格 -->
       <div class="field full-width">
-        <label>{{ t("theme.systemThemes") }} <em>SYSTEM THEMES</em></label>
+        <label>{{ t("theme.systemThemes") }}</label>
         <div class="theme-presets-grid">
           <div
             v-for="item in SYSTEM_THEMES"
@@ -62,9 +54,9 @@
         </div>
       </div>
 
-      <!-- 窗口与插件聚焦颜色 (FOCUS ACCENT COLOR) -->
+      <!-- 窗口与插件聚焦颜色 -->
       <div class="field full-width">
-        <label>{{ t("theme.focusColor.title") }} <em>FOCUS ACCENT COLOR</em></label>
+        <label>{{ t("theme.focusColor.title") }}</label>
         <div class="focus-color-panel">
           <div class="focus-color-top">
             <div class="focus-color-presets" role="radiogroup" :aria-label="t('theme.focusColor.title')">

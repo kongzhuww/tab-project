@@ -1,17 +1,8 @@
 <template>
   <section class="settings-panel">
-    <header class="panel-head">
-      <span class="panel-index">01</span>
-      <div>
-        <h2>{{ t('settings.modules.title') }}</h2>
-        <p>{{ t('settings.modules.desc') }}</p>
-      </div>
-    </header>
-
     <div class="settings-subgroup">
       <div class="settings-subgroup-title">
         <span>{{ t('settings.layout.title') }}</span>
-        <small>LAYOUT & BEHAVIOR</small>
       </div>
 
       <div class="module-toggles" style="margin-bottom: 12px;">
@@ -33,7 +24,7 @@
       </div>
       <div class="settings-subgroup-title">
         <span>主页底部布局</span>
-        <small>HOME BOTTOM LAYOUT · 可拖动排序</small>
+        <small>可拖动排序</small>
       </div>
       <div class="module-toggles" style="margin-bottom: 12px;">
         <label
@@ -58,7 +49,6 @@
       </div>
       <div class="settings-subgroup-title transparency-subgroup-head">
         <span>背景透明度</span>
-        <small>BACKGROUND OPACITY</small>
         <div class="transparency-actions">
           <button type="button" class="btn-secondary btn-compact" :disabled="!settingsReady || settingsSaving" @click="openTransparencyBatch">批量设置</button>
           <button type="button" class="btn-secondary btn-compact" :disabled="!settingsReady || settingsSaving" @click="resetHomeTransparency">恢复默认</button>
@@ -104,7 +94,7 @@
         </div>
       </div>
       <div class="field full-width">
-        <label>{{ t('settings.dockPos.label') }} <em>DOCK POSITION</em></label>
+        <label>{{ t('settings.dockPos.label') }}</label>
         <CustomSelect
           :model-value="form.dockPosition || 'bottom'"
           :options="dockPositionOptions"
@@ -127,7 +117,7 @@
       </div>
 
       <div class="field full-width" style="margin-top: 8px;">
-        <label>{{ t('settings.startupStyle.label') }} <em>STARTUP STYLE</em></label>
+        <label>{{ t('settings.startupStyle.label') }}</label>
         <div style="display:flex;gap:10px;align-items:center;">
           <CustomSelect
             :model-value="form.startupAnimationStyle || 'endfield'"
