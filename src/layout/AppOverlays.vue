@@ -64,7 +64,6 @@ const mountWebSitePreview = useRetainedMount(() => webSitePreviewState.isOpen);
 
 const ProfileMenu = defineAsyncComponent(() => import("../profile/ProfileMenu.vue"));
 const BookmarkNoteMenu = defineAsyncComponent(() => import("../bookmarks/BookmarkNoteMenu.vue"));
-const BookmarkPanel = defineResilientAsyncComponent(() => import("../bookmarks/BookmarkPanel.vue"));
 
 const withStyles = <T extends () => Promise<{ default: any }>>(
   ensureStyles: () => Promise<void>,
@@ -128,11 +127,6 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
     <!-- 书签上下文操作与备注菜单 -->
     <div id="vue-bookmark-menu-root">
       <BookmarkNoteMenu v-if="mountBookmarkNoteMenu" />
-    </div>
-
-    <!-- 浏览器书签侧边滑动视窗 -->
-    <div id="vue-bookmark-panel-root">
-      <BookmarkPanel />
     </div>
 
     <!-- 全局设置中心视窗 -->

@@ -25,6 +25,11 @@
           <input v-model="form.showQuickSearchWallpaper" type="checkbox" @change="saveImmediate('showQuickSearchWallpaper')" />
           <i class="switch"></i>
         </label>
+        <label v-if="githubInstalled" class="toggle-card">
+          <span class="toggle-copy"><b>GitHub 收藏夹</b><small>允许在首页书签看板切换 GitHub 星标</small></span>
+          <input v-model="form.showHomeGitHub" type="checkbox" @change="saveImmediate('showHomeGitHub')" />
+          <i class="switch"></i>
+        </label>
       </div>
       <div class="settings-subgroup-title">
         <span>主页底部布局</span>
@@ -34,16 +39,14 @@
         <label
           v-for="item in homeBottomModuleOptions"
           :key="item.key"
+          :data-bottom-id="item.id"
           class="toggle-card bottom-order-card"
           :class="{
             'is-dragging': draggingBottomId === item.id,
             'is-drag-over': dragOverBottomId === item.id && draggingBottomId !== item.id,
           }"
-          draggable="true"
-          @dragstart="onBottomDragStart(item.id, $event)"
-          @dragover="onBottomDragOver(item.id, $event)"
-          @drop="onBottomDrop(item.id, $event)"
-          @dragend="onBottomDragEnd"
+          @pointerdown="onBottomPointerDown(item.id, $event)"
+          @click.capture="onBottomClickCapture"
         >
           <span class="bottom-drag-handle" aria-hidden="true">
             <AppIcon name="grip" :size="14" />
@@ -53,11 +56,12 @@
           <i class="switch"></i>
         </label>
       </div>
-      <div class="settings-subgroup-title">
+      <div class="settings-subgroup-title transparency-subgroup-head">
         <span>背景透明度</span>
+        <small>BACKGROUND OPACITY</small>
         <div class="transparency-actions">
-          <button type="button" class="btn-secondary" :disabled="!settingsReady || settingsSaving" @click="openTransparencyBatch">批量设置</button>
-          <button type="button" class="btn-secondary" :disabled="!settingsReady || settingsSaving" @click="resetHomeTransparency">恢复默认</button>
+          <button type="button" class="btn-secondary btn-compact" :disabled="!settingsReady || settingsSaving" @click="openTransparencyBatch">批量设置</button>
+          <button type="button" class="btn-secondary btn-compact" :disabled="!settingsReady || settingsSaving" @click="resetHomeTransparency">恢复默认</button>
         </div>
       </div>
       <div v-if="transparencyBatchOpen" class="transparency-batch">
@@ -65,15 +69,39 @@
           <label v-for="item in homeCardTransparencyOptions" :key="item.key"><input v-model="transparencyBatchSelected" type="checkbox" :value="item.key" /> {{ item.label }}</label>
         </div>
         <div class="transparency-batch-controls">
-          <input v-model.number="transparencyBatchValue" type="range" min="0" max="80" step="1" aria-label="批量背景透明度" />
+          <input
+            v-model.number="transparencyBatchValue"
+            class="transparency-range"
+            :style="{ '--range-pct': `${(clampTransparencyRatio(transparencyBatchValue) * 100).toFixed(2)}%` }"
+            type="range"
+            min="0"
+            max="80"
+            step="1"
+            aria-label="批量背景透明度"
+          />
           <input v-model.number="transparencyBatchValue" type="number" min="0" max="80" step="1" aria-label="批量背景透明度数值" /><span>%</span>
-          <button type="button" class="btn-secondary" @click="transparencyBatchOpen = false">取消</button>
-          <button type="button" class="btn-secondary" :disabled="!transparencyBatchSelected.length || settingsSaving" @click="applyTransparencyBatch">应用</button>
+          <button type="button" class="btn-secondary btn-compact" @click="transparencyBatchOpen = false">取消</button>
+          <button type="button" class="btn-secondary btn-compact" :disabled="!transparencyBatchSelected.length || settingsSaving" @click="applyTransparencyBatch">应用</button>
         </div>
       </div>
-      <div class="field full-width" v-for="item in homeCardTransparencyOptions" :key="item.key">
-        <label :for="item.key">{{ item.label }}背景透明度 <span class="transparency-value"><input type="number" min="0" max="80" step="1" :value="form[item.key]" :aria-label="`${item.label}背景透明度百分比`" @change="setTransparency(item.key, $event)" />%</span></label>
-        <input :id="item.key" v-model.number="form[item.key]" type="range" min="0" max="80" step="1" @change="saveImmediate(item.key)" />
+      <div class="transparency-grid">
+        <div class="field transparency-card" v-for="item in homeCardTransparencyOptions" :key="item.key">
+          <div class="transparency-card-head">
+            <label :for="item.key">{{ item.label }}</label>
+            <span class="transparency-value"><input type="number" min="0" max="80" step="1" :value="form[item.key]" :aria-label="`${item.label}背景透明度百分比`" @change="setTransparency(item.key, $event)" />%</span>
+          </div>
+          <input
+            :id="item.key"
+            v-model.number="form[item.key]"
+            class="transparency-range"
+            :style="{ '--range-pct': `${(clampTransparencyRatio(form[item.key]) * 100).toFixed(2)}%` }"
+            type="range"
+            min="0"
+            max="80"
+            step="1"
+            @change="saveImmediate(item.key)"
+          />
+        </div>
       </div>
       <div class="field full-width">
         <label>{{ t('settings.dockPos.label') }} <em>DOCK POSITION</em></label>
@@ -144,7 +172,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onUnmounted, ref } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
 import SettingsSearchSlots from "./SettingsSearchSlots.vue";
@@ -189,6 +217,8 @@ const BOTTOM_MODULE_META: Record<HomeBottomModuleId, { id: HomeBottomModuleId; k
   todo: { id: "todo", key: "showTodo", label: "Todoist" },
 };
 
+const githubInstalled = computed(() => pluginMarketController.isInstalled("card-github"));
+
 const homeBottomModuleOptions = computed(() => {
   const order = normalizeHomeBottomOrder(form.bottomOrder);
   const aihotEnabled = pluginMarketController.isInstalled("daily-aihot");
@@ -200,27 +230,19 @@ const homeBottomModuleOptions = computed(() => {
 
 const draggingBottomId = ref<HomeBottomModuleId | null>(null);
 const dragOverBottomId = ref<HomeBottomModuleId | null>(null);
+let bottomDragCleanup: (() => void) | undefined;
+let suppressBottomClickUntil = 0;
 
-function onBottomDragStart(id: HomeBottomModuleId, event: DragEvent) {
-  draggingBottomId.value = id;
-  if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", id);
-  }
-}
-
-function onBottomDragOver(id: HomeBottomModuleId, event: DragEvent) {
-  if (!draggingBottomId.value || draggingBottomId.value === id) return;
-  event.preventDefault();
-  dragOverBottomId.value = id;
-}
-
-function onBottomDrop(targetId: HomeBottomModuleId, event: DragEvent) {
-  event.preventDefault();
-  const sourceId = draggingBottomId.value;
+function stopBottomDrag() {
+  const cleanup = bottomDragCleanup;
+  bottomDragCleanup = undefined;
+  cleanup?.();
   draggingBottomId.value = null;
   dragOverBottomId.value = null;
-  if (!sourceId || sourceId === targetId) return;
+}
+
+function commitBottomReorder(sourceId: HomeBottomModuleId, targetId: HomeBottomModuleId) {
+  if (sourceId === targetId) return;
   const next = normalizeHomeBottomOrder(form.bottomOrder);
   const fromIdx = next.indexOf(sourceId);
   const toIdx = next.indexOf(targetId);
@@ -231,10 +253,66 @@ function onBottomDrop(targetId: HomeBottomModuleId, event: DragEvent) {
   void saveImmediate("bottomOrder");
 }
 
-function onBottomDragEnd() {
-  draggingBottomId.value = null;
-  dragOverBottomId.value = null;
+function onBottomClickCapture(event: MouseEvent) {
+  if (Date.now() < suppressBottomClickUntil) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
 }
+
+function onBottomPointerDown(id: HomeBottomModuleId, event: PointerEvent) {
+  if (event.button !== 0 || !event.isPrimary) return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest("input, .switch")) return;
+  stopBottomDrag();
+
+  const pointerId = event.pointerId;
+  const startX = event.clientX;
+  const startY = event.clientY;
+  let moved = false;
+
+  const onMove = (e: PointerEvent) => {
+    if (e.pointerId !== pointerId) return;
+    if (!moved) {
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) <= 5) return;
+      moved = true;
+      draggingBottomId.value = id;
+    }
+    e.preventDefault();
+    const hitEl = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+    const card = hitEl?.closest<HTMLElement>("[data-bottom-id]");
+    const overId = card?.dataset.bottomId as HomeBottomModuleId | undefined;
+    dragOverBottomId.value = overId && overId !== id ? overId : null;
+  };
+
+  const onEnd = (e: PointerEvent) => {
+    if (e.pointerId !== pointerId) return;
+    const sourceId = draggingBottomId.value;
+    const targetId = dragOverBottomId.value;
+    const didMove = moved;
+    stopBottomDrag();
+    if (didMove) {
+      suppressBottomClickUntil = Date.now() + 300;
+      if (sourceId && targetId && sourceId !== targetId) {
+        commitBottomReorder(sourceId, targetId);
+      }
+    }
+  };
+
+  bottomDragCleanup = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onEnd);
+    window.removeEventListener("pointercancel", stopBottomDrag);
+    window.removeEventListener("blur", stopBottomDrag);
+  };
+
+  window.addEventListener("pointermove", onMove, { passive: false });
+  window.addEventListener("pointerup", onEnd);
+  window.addEventListener("pointercancel", stopBottomDrag);
+  window.addEventListener("blur", stopBottomDrag);
+}
+
+onUnmounted(stopBottomDrag);
 
 const homeCardTransparencyOptions = [
   { key: "sitesTransparency", label: "书签看板" },
@@ -265,6 +343,12 @@ async function resetHomeTransparency() {
   const keys = homeCardTransparencyOptions.map(item => item.key);
   for (const key of keys) form[key] = defaultForm[key];
   await handleSave(false, true, keys);
+}
+
+function clampTransparencyRatio(raw: unknown): number {
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(80, value)) / 80;
 }
 
 function setTransparency(key: typeof homeCardTransparencyOptions[number]["key"], event: Event) {

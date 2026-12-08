@@ -11,6 +11,10 @@ import BiliSubscriptionDanmaku from "./BiliSubscriptionDanmaku.vue";
 import { parseCommentEmotePackages, type CommentEmotePackage } from "./comment-emotes";
 import { imageViewerController } from "../viewers/image-viewer-store";
 import BiliSubscriptionTranscript from "./BiliSubscriptionTranscript.vue";
+import { biliMiniPlayerSessions, biliMiniPlayerState } from "./mini-player-store";
+import { biliTheaterController } from "./theater-store";
+import { useVideoHoldSpeed } from "./video-hold-speed";
+import BiliVideoBoostHud from "./BiliVideoBoostHud.vue";
 
 interface CommentEntry {
   id: string | number;
@@ -40,11 +44,29 @@ interface CommentEntry {
 const current = computed(() => biliFavoritesState.organizer.subscriptionCurrent);
 
 // 播放器状态
+const layoutRef = ref<HTMLElement | null>(null);
 const videoRef = ref<HTMLVideoElement | null>(null);
 const videoLoading = ref(false);
 const useIframe = ref(false);
 const iframeSrc = ref("");
 const videoCid = ref<string | number | null>(null);
+const { hud: holdSpeedHud } = useVideoHoldSpeed({
+  videoRef,
+  containerRef: layoutRef,
+  isEnabled: () =>
+    Boolean(current.value) &&
+    !useIframe.value &&
+    !videoLoading.value &&
+    Boolean(videoRef.value?.currentSrc || videoRef.value?.src),
+  isFallbackActive: () => {
+    if (biliTheaterController.state.isOpen) return false;
+    const hasOpenMiniPlayer =
+      biliMiniPlayerSessions.some((s) => s.isOpen && !s.collapsed && !s.useIframe) ||
+      (biliMiniPlayerState.isOpen && !biliMiniPlayerState.collapsed && !biliMiniPlayerState.useIframe);
+    if (hasOpenMiniPlayer) return false;
+    return Boolean(videoRef.value && videoRef.value.offsetParent !== null);
+  }
+});
 
 // 评论区状态
 const currentAid = ref<string | number>("");
@@ -519,7 +541,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="current" class="bili-sub-layout bili-sub-vue-layout">
+  <div v-if="current" ref="layoutRef" class="bili-sub-layout bili-sub-vue-layout">
     <!-- 左栏：视频播放器 + 简介 + 滚动字幕 -->
     <aside class="bili-sub-player-column">
       <div class="bili-sub-sticky-player">
@@ -543,6 +565,7 @@ onUnmounted(() => {
               @play="onPlay"
             ></video>
             <BiliSubscriptionDanmaku v-if="!useIframe && !videoLoading" :bvid="current.bvid" :cid="videoCid" :video="videoRef" />
+            <BiliVideoBoostHud v-if="!useIframe && !videoLoading" :hud="holdSpeedHud" />
             <iframe
               v-if="useIframe"
               class="bili-sub-native-iframe"

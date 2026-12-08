@@ -1,41 +1,83 @@
 <script setup lang="ts">
+import { computed, ref, shallowRef } from "vue";
 import { githubHeroController as controller, githubHeroState as state } from "./hero";
 import { githubStatusState as status, githubStatusController } from "./store";
 import { starBoardData } from "./stars-board-data";
+import { UNGROUPED_SECTION_NAME } from "./local-star-groups";
+import { useSectionTabDrag, type SectionTabLike } from "../bookmarks/section-tab-drag";
 import { gitHubService } from "../services/github.service";
-import { appDialog } from "../core/app-dialog.store";
+import SectionCreatePopover from "../launcher/SectionCreatePopover.vue";
+import HomeGitHubMenu from "./HomeGitHubMenu.vue";
 import { t } from "../i18n";
 const emit = defineEmits<{
   "open-ai-settings": [];
   "open-guide": [];
 }>();
 
-async function handleAddSection() {
-  let name: string | null;
-  try {
-    name = await appDialog.prompt({
-      title: "新建分组标签",
-      message: "创建一个新的顶层分组标签（类似常用网站的分区）：",
-      placeholder: "分组名称（如：工作区、AI、工具）…"
-    });
-  } catch { return; }
-  const trimmed = name?.trim();
-  if (!trimmed) return;
-  await gitHubService.createSection(trimmed);
+const createSectionAnchor = ref<{ x: number; y: number } | null>(null);
+const sectionMenuTarget = shallowRef<{ sectionName: string; x: number; y: number } | null>(null);
+const canDeleteSection = computed(
+  () => starBoardData.sections.filter((s) => s !== UNGROUPED_SECTION_NAME).length > 1
+);
+
+function handleAddSection(event: MouseEvent) {
+  sectionMenuTarget.value = null;
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  createSectionAnchor.value = { x: rect.left, y: rect.bottom + 6 };
 }
 
-async function handleSectionContextMenu(event: MouseEvent, sectionName: string) {
+async function saveNewSection(rawName: string) {
+  const trimmed = rawName.trim();
+  if (!trimmed || trimmed.length > 30 || ["全部", "未分类", UNGROUPED_SECTION_NAME].includes(trimmed)) {
+    throw new Error("请输入 1-30 字的板块名称，不能使用系统保留名称。");
+  }
+  const res = await gitHubService.createSectionDirect(trimmed);
+  if (!res.ok) throw new Error(res.error || "新建板块失败。");
+}
+
+function handleSectionContextMenu(event: MouseEvent, sectionName: string) {
   event.preventDefault();
   event.stopPropagation();
-  if (sectionName === "默认" && starBoardData.sections.length === 1) return;
-  const confirmed = await appDialog.confirm({
-    title: "删除分组标签",
-    message: `确定删除分组标签「${sectionName}」吗？里面的文件夹会自动合并至默认分组，仓库不会丢失。`,
-    danger: true
-  });
-  if (confirmed) {
-    await gitHubService.deleteSection(sectionName);
-  }
+  if (sectionName === UNGROUPED_SECTION_NAME) return;
+  createSectionAnchor.value = null;
+  sectionMenuTarget.value = { sectionName, x: event.clientX, y: event.clientY };
+}
+
+const sectionTabsRef = ref<HTMLElement | null>(null);
+const sectionTabItems = computed<SectionTabLike[]>(() =>
+  starBoardData.sections.map((sec) => ({
+    id: sec,
+    title: sec,
+    movable: sec !== UNGROUPED_SECTION_NAME,
+  }))
+);
+
+const tabDrag = useSectionTabDrag<SectionTabLike>({
+  enabled: () => !starBoardData.loading,
+  sections: () => sectionTabItems.value,
+  container: () => sectionTabsRef.value,
+  commit: async (move) => {
+    const userSections = starBoardData.sections.filter((s) => s !== UNGROUPED_SECTION_NAME);
+    const fromIdx = userSections.indexOf(move.item.id);
+    if (fromIdx < 0) return;
+    const next = [...userSections];
+    next.splice(fromIdx, 1);
+    if (move.atEnd || !move.beforeId) next.push(move.item.id);
+    else {
+      const toIdx = next.indexOf(move.beforeId);
+      if (toIdx < 0) next.push(move.item.id);
+      else next.splice(toIdx, 0, move.item.id);
+    }
+    await gitHubService.reorderSectionsDirect(next);
+  },
+});
+
+const tabDragId = tabDrag.activeId;
+const displayedSectionTabs = computed(() => tabDrag.previews.value || sectionTabItems.value);
+
+function handleSelectSection(secId: string) {
+  if (tabDrag.suppressClick()) return;
+  void gitHubService.switchSection(secId);
 }
 </script>
 
@@ -52,25 +94,33 @@ async function handleSectionContextMenu(event: MouseEvent, sectionName: string) 
         <h3 id="gh-hero-title" :title="state.title">{{ state.title }}</h3>
 
         <!-- 🌟 常用网站同款：大分组标签栏 (Tabs) -->
-        <div class="gh-hero-sections-tabs" role="tablist" aria-label="收藏大分组标签">
+        <div
+          ref="sectionTabsRef"
+          class="gh-hero-sections-tabs"
+          :class="{ 'is-tab-reordering': Boolean(tabDragId) }"
+          role="tablist"
+          aria-label="收藏大分组标签"
+        >
           <button
-            v-for="sec in starBoardData.sections"
-            :key="sec"
+            v-for="sec in displayedSectionTabs"
+            :key="sec.id"
+            :data-board-section="sec.id"
             type="button"
             class="gh-section-tab"
-            :class="{ active: sec === starBoardData.activeSection }"
-            :title="`切换到分组「${sec}」；右键可删除此标签`"
-            @click="gitHubService.switchSection(sec)"
-            @contextmenu="handleSectionContextMenu($event, sec)"
+            :class="{ active: sec.id === starBoardData.activeSection, 'is-dragging-tab': tabDragId === sec.id }"
+            :title="sec.id === UNGROUPED_SECTION_NAME ? '默认分区：查看未分类 GitHub 收藏' : `切换到分组「${sec.title}」；可拖动换位，右键可删除此标签`"
+            @pointerdown="tabDrag.start(sec, $event)"
+            @click="handleSelectSection(sec.id)"
+            @contextmenu="handleSectionContextMenu($event, sec.id)"
           >
-            {{ sec }}
+            {{ sec.title }}
           </button>
           <button
             type="button"
             class="gh-section-add-btn"
-            title="添加新分组标签"
-            aria-label="添加新分组标签"
-            @click="handleAddSection"
+            title="新建板块"
+            aria-label="新建板块"
+            @click.stop="handleAddSection($event)"
           >
             ＋
           </button>
@@ -107,6 +157,24 @@ async function handleSectionContextMenu(event: MouseEvent, sectionName: string) 
     <button id="gh-refresh-btn" type="button" class="gh-hero-btn" :title="t('github.hero.refreshTitle')" @click="controller.refresh()">{{ t('github.hero.refresh') }}</button>
     <button id="gh-hero-add-folder-btn" type="button" class="gh-hero-btn primary" :title="t('github.hero.addFolderTitle')" @click="controller.createFolder()">{{ t('github.hero.addFolder') }}</button>
   </div>
+
+  <SectionCreatePopover
+    v-if="createSectionAnchor"
+    :anchor="createSectionAnchor"
+    title="新建板块"
+    placeholder="输入板块名称回车创建"
+    :maxlength="30"
+    :save="saveNewSection"
+    @close="createSectionAnchor = null"
+  />
+
+  <HomeGitHubMenu
+    v-if="sectionMenuTarget"
+    :key="`${sectionMenuTarget.sectionName}:${sectionMenuTarget.x}:${sectionMenuTarget.y}`"
+    :target="sectionMenuTarget"
+    :can-delete-section="canDeleteSection"
+    @close="sectionMenuTarget = null"
+  />
 </template>
 
 <style scoped>
@@ -164,6 +232,26 @@ async function handleSectionContextMenu(event: MouseEvent, sectionName: string) 
   align-items: center;
   justify-content: center;
   white-space: nowrap;
+}
+.gh-section-tab {
+  touch-action: none;
+  cursor: grab;
+}
+.gh-section-tab[data-board-section="未分组"] {
+  cursor: pointer;
+}
+.gh-hero-sections-tabs.is-tab-reordering .gh-section-tab:not(.is-dragging-tab) {
+  pointer-events: none;
+  transition: transform 0.16s cubic-bezier(0.2, 0, 0, 1);
+  will-change: transform;
+}
+.gh-section-tab.is-dragging-tab {
+  position: relative;
+  z-index: 3;
+  cursor: grabbing;
+  transition: none !important;
+  will-change: transform;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
 }
 
 .gh-section-tab:hover,

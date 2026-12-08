@@ -19,6 +19,7 @@ export interface BiliRadioTapeState {
   formattedDuration: string;
   progressPercent: number;
   lyric: string;
+  cues: Array<{ from: number; to: number; content: string }>;
 }
 
 function fmtTime(s: number): string {
@@ -48,6 +49,7 @@ const initialState = (): BiliRadioTapeState => ({
   formattedDuration: "00:00",
   progressPercent: 0,
   lyric: "B站电台 · 点击磁带或下方队列开始播放",
+  cues: [],
 });
 
 export const radioTapeState = reactive<BiliRadioTapeState>(initialState());
@@ -59,6 +61,7 @@ export interface RadioTapeController {
   togglePlay(): void;
   toggleMode(): void;
   seek(percent: number): void;
+  seekTime(seconds: number, autoplay?: boolean): void;
   prev(): void;
   next(): void;
   insertAndPlay(track: { bvid: string; title: string; cover?: string; author?: string; duration?: number }): void;
@@ -145,6 +148,18 @@ export const radioTapeController: RadioTapeController = {
       return;
     }
     window.dispatchEvent(new CustomEvent("logicweaver:bili-radio-seek", { detail: { percent } }));
+  },
+  seekTime(seconds, autoplay = true) {
+    const player = (window as any).LogicWeaverBiliRadioPlayer;
+    if (typeof player?.seekTime === "function") {
+      player.seekTime(seconds, autoplay);
+      return;
+    }
+    const dur = radioTapeState.duration;
+    if (dur > 0) {
+      const percent = Math.max(0, Math.min(100, (seconds / dur) * 100));
+      radioTapeController.seek(percent);
+    }
   },
   prev() {
     if (typeof (window as any).LogicWeaverBiliRadioPlayer?.prev === "function") {

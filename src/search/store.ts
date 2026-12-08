@@ -19,7 +19,6 @@ export interface SearchSuggestionItem {
   badge?: SearchSuggestionBadge;
   type?: string;
   rawQuery?: string;
-  rawCommand?: string;
   rawSong?: any;
   sources?: string[];
   bookmarkId?: string;

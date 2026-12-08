@@ -39,6 +39,7 @@ async function handleAddExternal() {
       <div class="pm-ext-title-row">
         <AppIcon name="external-link" :size="14" />
         <strong>外部网页插件（沙箱 iframe）</strong>
+        <span class="pm-ext-beta-badge">测试中</span>
       </div>
       <span class="pm-ext-hint">合规隔离运行，不注入主扩展上下文；支持读取仓库 `tab-project-plugin.json` 或托管网页</span>
     </header>
@@ -156,6 +157,22 @@ async function handleAddExternal() {
   gap: 6px;
   font-size: 13px;
   color: var(--heading);
+}
+.pm-ext-beta-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #f59e0b 38%, transparent);
+  background: color-mix(in srgb, #f59e0b 14%, var(--panel));
+  color: #d97706;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+:global(html[data-theme="dark"]) .pm-ext-beta-badge {
+  color: #fbbf24;
 }
 .pm-ext-hint {
   font-size: 11px;

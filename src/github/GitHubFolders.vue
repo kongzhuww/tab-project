@@ -10,6 +10,13 @@ import { githubFolderController as controller, githubFolderState as state } from
 import { starBoardData } from "./stars-board-data";
 import { githubRepoDetailController } from "./repo-detail-store";
 import { buildSidebarTiles, repositoryShortcut, reorderSidebarTiles, validateSidebarOrder, type GitHubSidebarTile } from "./sidebar-tiles";
+import {
+  getGitHubFolderRepoOrderKey,
+  getGitHubSidebarOrderKey,
+  readGitHubOrderArray,
+  sortItemsByOrderKey,
+  writeGitHubOrderArray,
+} from "./star-order-store";
 import { gitHubService, type GitHubRawRepo } from "../services/github.service";
 
 declare const chrome: any;
@@ -19,6 +26,7 @@ const root = ref<HTMLElement | null>(null);
 const openListId = ref("");
 const dropTarget = ref("");
 const localOrder = ref<string[]>([]);
+const folderOrders = ref<Record<string, string[]>>({});
 const layoutError = ref("");
 const contextTarget = ref<{ fullName: string; ownerKey: string; x: number; y: number } | null>(null);
 const menuRepo = computed(() => contextTarget.value?.ownerKey === starBoardData.ownerKey
@@ -50,22 +58,30 @@ let layoutRevision = 0, storageGeneration = 0;
 let writes = Promise.resolve();
 const tiles = computed(() => buildSidebarTiles(starBoardData.repos, starBoardData.lists, starBoardData.repoListNames, localOrder.value, starBoardData.activeSection));
 const openFolder = computed(() => tiles.value.find(tile => tile.kind === "folder" && tile.list.id === openListId.value));
-const openRepos = computed(() => openFolder.value?.kind === "folder" ? openFolder.value.repos : []);
+const openRepos = computed(() => {
+  const folder = openFolder.value;
+  if (!folder || folder.kind !== "folder") return [];
+  const order = folderOrders.value[folder.list.id] || [];
+  return sortItemsByOrderKey(folder.repos, order, repo => repo.full_name.toLowerCase());
+});
 function folderPreview(tile: GitHubSidebarTile) {
   return tile.kind === "folder" ? { title: tile.title, preview: tile.repos.slice(0, 4).map(repositoryShortcut), count: Math.max(tile.repos.length, tile.list.totalCount) } : undefined;
 }
-const storageKey = () => starBoardData.ownerKey ? `ghSidebarTileOrderV1:${starBoardData.ownerKey}:${starBoardData.activeSection || 'default'}` : "";
+const storageKey = () => getGitHubSidebarOrderKey(starBoardData.ownerKey, starBoardData.activeSection || "default");
+const folderStorageKey = (listId: string) => getGitHubFolderRepoOrderKey(starBoardData.ownerKey, listId);
 function saveOrder() {
   ++layoutRevision;
   const key = storageKey(), order = [...localOrder.value];
   if (!key) return;
-  writes = writes.catch(() => {}).then(async () => {
-    try {
-      if (typeof chrome !== "undefined" && chrome.storage?.local) await chrome.storage.local.set({ [key]: order });
-      else localStorage.setItem(key, JSON.stringify(order));
-      if (key === storageKey()) layoutError.value = "";
-    } catch { if (key === storageKey()) layoutError.value = "顺序暂未保存，本页仍可使用。"; }
-  });
+  writes = writeGitHubOrderArray(key, order).then(
+    () => { if (key === storageKey()) layoutError.value = ""; },
+    () => { if (key === storageKey()) layoutError.value = "顺序暂未保存，本页仍可使用。"; }
+  );
+}
+function saveFolderOrder(listId: string, order: string[]) {
+  const key = folderStorageKey(listId);
+  if (!key) return;
+  writes = writeGitHubOrderArray(key, order).catch(() => {});
 }
 function openRepo(repo: GitHubRawRepo) {
   if (!props.active || Date.now() < suppressClickUntil) return;
@@ -105,18 +121,42 @@ function nativeLeave(event: DragEvent) {
 
 // Same pointer threshold, center/edge classification and animated swaps as Favorite Sites.
 const ghost = reactive({ visible: false, x: 0, y: 0, offsetX: 0, offsetY: 0, tile: null as GitHubSidebarTile | null });
-let drag: { pointer: number; x: number; y: number; owner: string; tile: GitHubSidebarTile; original: string[] } | null = null;
+let drag: {
+  pointer: number;
+  x: number;
+  y: number;
+  owner: string;
+  tile: GitHubSidebarTile;
+  original: string[];
+  sourceListId?: string;
+  sourceListTitle?: string;
+  originalFolderOrder?: string[];
+} | null = null;
 let suppressClickUntil = 0, lastSwap = 0, lastTarget = "";
 let autoScroll: ReturnType<typeof setInterval> | undefined;
 let pointerDropElement: HTMLElement | null = null;
 function clearPointerDrop() {
   pointerDropElement?.classList.remove("gh-sidebar-pointer-drop"); pointerDropElement = null;
 }
-function pointerDown(event: PointerEvent, tile: GitHubSidebarTile) {
+function pointerDown(
+  event: PointerEvent,
+  tile: GitHubSidebarTile,
+  sourceList?: { id: string; title: string }
+) {
   if (event.button !== 0 || !props.active || categoryFeedback.busy) return;
   cancelDrag(); closeContextMenu();
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-  drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, owner: starBoardData.ownerKey, tile, original: [...localOrder.value] };
+  drag = {
+    pointer: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    owner: starBoardData.ownerKey,
+    tile,
+    original: [...localOrder.value],
+    sourceListId: sourceList?.id,
+    sourceListTitle: sourceList?.title,
+    originalFolderOrder: sourceList?.id ? [...(folderOrders.value[sourceList.id] || [])] : undefined
+  };
   ghost.x = event.clientX; ghost.y = event.clientY;
   ghost.offsetX = event.clientX - rect.left; ghost.offsetY = event.clientY - rect.top; ghost.tile = tile;
   window.addEventListener("pointermove", pointerMove, { passive: false });
@@ -124,22 +164,49 @@ function pointerDown(event: PointerEvent, tile: GitHubSidebarTile) {
   window.addEventListener("pointercancel", cancelDrag);
 }
 function pointerRepo(event: PointerEvent, repo: GitHubRawRepo) {
-  pointerDown(event, { key: `repo:${repo.full_name.toLowerCase()}`, kind: "repo", title: repo.name, repo });
+  const folder = openFolder.value?.kind === "folder" ? openFolder.value.list : undefined;
+  pointerDown(
+    event,
+    { key: `repo:${repo.full_name.toLowerCase()}`, kind: "repo", title: repo.name, repo },
+    folder ? { id: folder.id, title: folder.name } : undefined
+  );
 }
 function updateTarget() {
   clearPointerDrop();
   dropTarget.value = "";
   if (!drag || !ghost.visible) return;
   const target = document.elementFromPoint(ghost.x, ghost.y) as HTMLElement | null;
+
+  // Reuse Hero folder UX: reorder tiles smoothly inside the opened folder without self-highlighting its border.
+  if (drag.sourceListId) {
+    const folderCell = target?.closest<HTMLElement>("[data-gh-folder-repo]");
+    const targetRepoKey = folderCell?.dataset.ghFolderRepo;
+    const dragRepoKey = drag.tile.kind === "repo" ? drag.tile.repo.full_name.toLowerCase() : "";
+    if (folderCell && targetRepoKey && dragRepoKey && targetRepoKey !== dragRepoKey && inTileSwapCore(folderCell.getBoundingClientRect(), ghost.x, ghost.y)) {
+      if (targetRepoKey === lastTarget || Date.now() - lastSwap < TILE_SWAP_COOLDOWN) return;
+      const keys = openRepos.value.map(repo => repo.full_name.toLowerCase());
+      if (keys.includes(dragRepoKey) && keys.includes(targetRepoKey)) {
+        folderOrders.value = {
+          ...folderOrders.value,
+          [drag.sourceListId]: reorderSidebarTiles(keys, dragRepoKey, targetRepoKey)
+        };
+        lastTarget = targetRepoKey;
+        lastSwap = Date.now();
+      }
+      return;
+    }
+  }
+
   const drop = target?.closest<HTMLElement>("[data-gh-list-drop]");
   const title = drop?.dataset.ghListDrop;
-  // In the center of a folder, add membership; at tile edges, reorder locally.
-  if (drag.tile.kind === "repo" && title && canDrop(title) && drop &&
+  // In the center of another folder, add membership; never treat the source folder itself as a drop ring.
+  if (drag.tile.kind === "repo" && title && title !== drag.sourceListTitle && canDrop(title) && drop &&
       (!drop.hasAttribute("data-gh-tile") || inFolderDropCore(drop.getBoundingClientRect(), ghost.x, ghost.y))) {
     dropTarget.value = title;
     pointerDropElement = drop; drop.classList.add("gh-sidebar-pointer-drop");
     return;
   }
+  if (drag.sourceListId) return;
   const tile = target?.closest<HTMLElement>("[data-gh-tile]");
   const key = tile?.dataset.ghTile;
   if (!key || !tile || key === drag.tile.key || !inTileSwapCore(tile.getBoundingClientRect(), ghost.x, ghost.y)) return;
@@ -178,10 +245,21 @@ function pointerUp(event: PointerEvent) {
     event.preventDefault(); suppressClickUntil = Date.now() + 300;
     if (source.owner === starBoardData.ownerKey && title && source.tile.kind === "repo") applyDrop(source.tile.repo.full_name, title);
     const reordered = source.original.length !== localOrder.value.length || source.original.some((key, index) => localOrder.value[index] !== key);
-    if (source.owner === starBoardData.ownerKey && !title && reordered) saveOrder();
+    if (source.owner === starBoardData.ownerKey && !title && !source.sourceListId && reordered) saveOrder();
+    if (source.owner === starBoardData.ownerKey && !title && source.sourceListId) {
+      const nextFolderOrder = folderOrders.value[source.sourceListId] || [];
+      const prevFolderOrder = source.originalFolderOrder || [];
+      const folderReordered = prevFolderOrder.length !== nextFolderOrder.length || prevFolderOrder.some((key, index) => nextFolderOrder[index] !== key);
+      if (folderReordered) saveFolderOrder(source.sourceListId, nextFolderOrder);
+    }
   }
   // Folder drops must not accidentally persist a hover-only reorder preview.
-  if (title) localOrder.value = source.original;
+  if (title) {
+    localOrder.value = source.original;
+    if (source.sourceListId && source.originalFolderOrder) {
+      folderOrders.value = { ...folderOrders.value, [source.sourceListId]: source.originalFolderOrder };
+    }
+  }
   cleanupDrag();
 }
 function cleanupDrag() {
@@ -195,6 +273,9 @@ function cleanupDrag() {
 function cancelDrag() {
   if (drag) {
     localOrder.value = drag.original;
+    if (drag.sourceListId && drag.originalFolderOrder) {
+      folderOrders.value = { ...folderOrders.value, [drag.sourceListId]: drag.originalFolderOrder };
+    }
     if (ghost.visible) suppressClickUntil = Date.now() + 300;
   }
   cleanupDrag();
@@ -214,14 +295,22 @@ function outside(event: PointerEvent) {
 function keydown(event: KeyboardEvent) { if (event.key === "Escape") { cancelDrag(); closeContextMenu(); openListId.value = ""; } }
 function visibility() { if (document.hidden) { cancelDrag(); closeContextMenu(); openListId.value = ""; } }
 function clearNativeDrop() { dropTarget.value = ""; }
+watch(() => [starBoardData.ownerKey, openListId.value] as const, async ([owner, listId]) => {
+  if (!owner || !listId || folderOrders.value[listId]) return;
+  const key = folderStorageKey(listId);
+  if (!key) return;
+  const raw = await readGitHubOrderArray(key);
+  if (starBoardData.ownerKey === owner && openListId.value === listId && raw.length) {
+    folderOrders.value = { ...folderOrders.value, [listId]: raw };
+  }
+}, { immediate: true });
 watch(() => [starBoardData.ownerKey, starBoardData.activeSection] as const, async () => {
   const generation = ++storageGeneration;
-  cancelDrag(); closeContextMenu(); openListId.value = ""; localOrder.value = []; layoutError.value = "";
+  cancelDrag(); closeContextMenu(); openListId.value = ""; localOrder.value = []; folderOrders.value = {}; layoutError.value = "";
   const key = storageKey(), revision = ++layoutRevision;
   if (!key) return;
   try {
-    const order = typeof chrome !== "undefined" && chrome.storage?.local
-      ? (await chrome.storage.local.get(key))[key] : JSON.parse(localStorage.getItem(key) || "[]");
+    const order = await readGitHubOrderArray(key);
     if (generation === storageGeneration && revision === layoutRevision) localOrder.value = validateSidebarOrder(order);
   } catch { if (generation === storageGeneration) layoutError.value = "图标顺序读取失败，可继续操作。"; }
 }, { immediate: true });
@@ -274,14 +363,20 @@ onBeforeUnmount(() => {
         </template>
         <div class="gh-shortcut-window-content" :class="{ 'drop-into': dropTarget === openFolder.title }" :data-gh-list-drop="openFolder.title"
           @dragover="nativeDragOver($event, openFolder.title)" @dragleave="nativeLeave" @drop="nativeDrop($event, openFolder.title)">
-          <p class="gh-shortcut-help">{{ openRepos.length }} 个已加载仓库 · 可拖到其他文件夹以加入本地分组</p>
-          <div class="gh-folder-repo-grid">
-            <div v-for="repo in openRepos" :key="repo.full_name" class="gh-folder-repo-cell">
+          <p class="gh-shortcut-help">{{ openRepos.length }} 个已加载仓库 · 窗口内拖动排序，拖到其他文件夹可加入</p>
+          <TransitionGroup name="gh-shortcut" tag="div" class="gh-folder-repo-grid">
+            <div
+              v-for="repo in openRepos"
+              :key="repo.full_name"
+              class="gh-folder-repo-cell"
+              :data-gh-folder-repo="repo.full_name.toLowerCase()"
+              :class="{ 'is-dragging': ghost.visible && ghost.tile?.kind === 'repo' && ghost.tile.repo.full_name.toLowerCase() === repo.full_name.toLowerCase() }"
+            >
               <button type="button" class="gh-shortcut-tile" :title="repo.full_name" @contextmenu="openContextMenu($event, repo)" @click="openRepo(repo)" @pointerdown="pointerRepo($event, repo)" @dragstart.prevent>
                 <LauncherTileContent :link="repositoryShortcut(repo)" />
               </button>
             </div>
-          </div>
+          </TransitionGroup>
           <p v-if="!openRepos.length" class="gh-shortcut-help">{{ starBoardData.loading ? '正在读取…' : '空文件夹，可拖入仓库' }}</p>
         </div>
       </AppWindowFrame>
@@ -315,9 +410,11 @@ onBeforeUnmount(() => {
 .gh-shortcut-tile :deep(.launcher-folder-more) { font-size: 8px; border-radius: 3px; display: grid; place-items: center; }
 .gh-shortcut-help { margin: 8px 4px; color: var(--muted); font-size: 10px; line-height: 1.6; }
 .gh-shortcut-status { margin: 4px; font-size: 11px; color: var(--danger, #ef4444); }
-:global([data-gh-list-drop].gh-sidebar-pointer-drop) { outline: 2px solid var(--accent, #0284c7); outline-offset: -2px; }
-.drop-into { outline: 2px solid var(--accent, #0284c7); outline-offset: -2px; background: var(--surface); }
+:global([data-gh-list-drop].gh-sidebar-pointer-drop) { outline: 2px solid var(--window-focus-color, #0284c7); outline-offset: -2px; }
+.drop-into { outline: 2px solid var(--window-focus-color, #0284c7); outline-offset: -2px; background: var(--surface); }
+.gh-shortcut-window-content.drop-into { outline: 0; background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 7%, var(--panel)); box-shadow: inset 0 0 0 2px var(--window-focus-color, #0ea5e9); border-radius: 0 0 12px 12px; }
 .gh-shortcut-cell.is-dragging { opacity: 0.25; }
+.gh-folder-repo-cell.is-dragging { opacity: 0.25; }
 :global(.gh-shortcut-folder-window.lw-window-frame) { opacity: 1 !important; background: var(--panel) !important; }
 .gh-shortcut-move { transition: transform 180ms ease; }
 .gh-shortcut-enter-active, .gh-shortcut-leave-active { transition: opacity 150ms ease; }

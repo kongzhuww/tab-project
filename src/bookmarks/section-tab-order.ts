@@ -1,4 +1,9 @@
-import type { BookmarkBoardFolder } from "./board-data";
+export interface SectionTabLike {
+  id: string;
+  parentId?: string;
+  title?: string;
+  movable?: boolean;
+}
 
 export interface TabSlotGeometry {
   id: string;
@@ -9,21 +14,23 @@ export interface TabSlotGeometry {
   movable: boolean;
 }
 
-export interface SectionMoveCommit {
-  item: BookmarkBoardFolder;
+export interface SectionMoveCommit<T extends SectionTabLike = SectionTabLike> {
+  item: T;
   parentId: string;
   beforeId?: string;
   atEnd: boolean;
 }
 
 /**
- * 仅允许真实书签目录参与顶部板块排序；“未分组书签”是根容器合成视图，没有独立 folder 节点。
+ * 仅允许真实可编辑分区参与顶部板块排序；合成根/默认分区（如“未分组”）不可移动。
  */
 export function isMovableSection(
-  section: Pick<BookmarkBoardFolder, "id" | "parentId"> | undefined,
-  sourceId: string | undefined,
+  section: Pick<SectionTabLike, "id" | "parentId" | "movable"> | undefined,
+  sourceId?: string,
 ): boolean {
-  return Boolean(section?.parentId && section.parentId !== "0" && section.id !== sourceId);
+  if (!section) return false;
+  if (typeof section.movable === "boolean") return section.movable;
+  return Boolean(section.parentId && section.parentId !== "0" && section.id !== sourceId);
 }
 
 /**
@@ -81,16 +88,17 @@ export function computeDraggedStride(slots: readonly TabSlotGeometry[], baseInde
 /**
  * 按下标移动板块顺序，仅在位置真正变化且目标可移动时返回新数组。
  */
-export function reorderSectionsByIndex<T extends Pick<BookmarkBoardFolder, "id" | "parentId">>(
+export function reorderSectionsByIndex<T extends SectionTabLike>(
   list: readonly T[],
   fromIndex: number,
   toIndex: number,
-  sourceId: string | undefined,
+  sourceId?: string,
+  canMove: (item: T) => boolean = (item) => isMovableSection(item, sourceId),
 ): T[] | null {
   if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length) {
     return null;
   }
-  if (!isMovableSection(list[fromIndex], sourceId) || !isMovableSection(list[toIndex], sourceId)) {
+  if (!canMove(list[fromIndex]) || !canMove(list[toIndex])) {
     return null;
   }
   const next = [...list];
@@ -100,21 +108,21 @@ export function reorderSectionsByIndex<T extends Pick<BookmarkBoardFolder, "id" 
 }
 
 /**
- * 计算松手后实际需要提交给 chrome.bookmarks.move 的位置；未发生位置变化返回 null。
+ * 计算松手后实际需要提交的分区移动意图；未发生位置变化返回 null。
  */
-export function resolveSectionMoveCommit(
-  originalSections: readonly BookmarkBoardFolder[],
-  previewSections: readonly BookmarkBoardFolder[] | null,
+export function resolveSectionMoveCommit<T extends SectionTabLike>(
+  originalSections: readonly T[],
+  previewSections: readonly T[] | null,
   movedId: string,
-): SectionMoveCommit | null {
+): SectionMoveCommit<T> | null {
   if (!previewSections || !movedId) return null;
   const oldIndex = originalSections.findIndex((item) => item.id === movedId);
   const newIndex = previewSections.findIndex((item) => item.id === movedId);
   if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return null;
   const item = previewSections[newIndex];
-  const parentId = item.parentId;
-  if (!parentId || parentId === "0") return null;
+  const parentId = item.parentId ?? "";
+  if (item.movable === undefined && (!parentId || parentId === "0")) return null;
   const nextSibling = previewSections[newIndex + 1];
-  const beforeId = nextSibling && nextSibling.parentId === parentId ? nextSibling.id : undefined;
+  const beforeId = nextSibling && (nextSibling.parentId ?? "") === parentId ? nextSibling.id : undefined;
   return { item, parentId, beforeId, atEnd: !beforeId };
 }

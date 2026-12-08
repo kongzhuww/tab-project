@@ -11,7 +11,7 @@
               <span>{{ radioTapeState.playing ? '正在播' : '已暂停' }} · {{ radioTapeState.title }}</span>
             </span>
           </div>
-          <p>直接选择左侧 B 站收藏夹与视频播放音频，支持封面舞台上下曲切换与跨刷新不断声</p>
+          <p>直接选择左侧 B 站收藏夹与视频播放音频，右侧同步展示 AI 字幕稿并支持跨刷新不断声</p>
         </div>
       </div>
       <div class="fo-bili-actions">
@@ -39,14 +39,9 @@
       <section class="bili-radio-library">
         <div class="bili-radio-library-head">
           <p id="bili-radio-library-title" class="sw-title">收藏夹视频</p>
-          <div v-if="radioTotalPages > 1" class="bili-radio-lib-pager">
-            <button type="button" :disabled="radioLibraryPage <= 1" aria-label="上一页" @click="radioLibraryPage--">‹</button>
-            <span>{{ radioLibraryPage }} / {{ radioTotalPages }}</span>
-            <button type="button" :disabled="radioLibraryPage >= radioTotalPages" aria-label="下一页" @click="radioLibraryPage++">›</button>
-          </div>
         </div>
         <p v-if="biliFavoritesState.radioError" role="alert" class="muted small">{{ biliFavoritesState.radioError }}</p>
-        <div id="bili-radio-videos" class="bili-radio-videos two-col bili-radio-card-grid">
+        <div id="bili-radio-videos" ref="radioVideosRef" class="bili-radio-videos two-col bili-radio-card-grid">
           <article
             v-for="video in pagedRadioVideos"
             :key="video.bvid"
@@ -83,6 +78,18 @@
           </article>
           <p v-if="!biliFavoritesState.radioVideos.length" class="muted small">{{ biliFavoritesState.radioLoading ? '读取视频中…' : '此收藏夹暂无可播放视频' }}</p>
         </div>
+        <BiliPaginationBar
+          v-if="radioTotalPages > 1"
+          class="bili-radio-pagination"
+          aria-label="电台收藏夹分页"
+          :current-page="radioLibraryPage"
+          :total-pages="radioTotalPages"
+          :loading="biliFavoritesState.radioLoading"
+          show-jumper
+          :jumper-prefix="`第 ${radioLibraryPage} 页，跳至`"
+          jumper-aria-label="跳转电台页码"
+          @page="goToRadioPage"
+        />
       </section>
       <section class="bili-radio-editor">
         <div class="bili-radio-name-row">
@@ -101,127 +108,114 @@
             📂 {{ activeRadioSourceLabel }}（{{ radioCoverTrackList.length }}）
           </span>
         </div>
-        <div class="bili-radio-cover-stage" aria-label="电台封面播放器">
-          <template v-if="featuredRadioTrack">
-            <div
-              v-if="featuredRadioTrack.cover"
-              class="bili-radio-stage-backdrop"
-              :style="{ backgroundImage: `url('${featuredRadioTrack.cover}')` }"
-            />
-            <div class="bili-radio-stage-body">
-              <button
-                type="button"
-                class="bili-radio-stage-cover-btn"
-                :class="{ playing: isFeaturedTrackPlaying }"
-                :title="isFeaturedTrackPlaying ? '暂停播放' : '点击播放当前封面曲目'"
-                @click="togglePlayFeaturedRadioTrack"
-              >
-                <img
-                  v-if="featuredRadioTrack.cover"
-                  :src="featuredRadioTrack.cover"
-                  :alt="featuredRadioTrack.title"
-                  referrerpolicy="no-referrer"
-                />
-                <span v-else class="bili-radio-cover-ph bili-radio-stage-ph">📻</span>
-                <span class="bili-radio-stage-cover-overlay">
-                  <span class="bili-radio-stage-play-pill">
-                    {{ isFeaturedTrackCurrent && radioTapeState.loading ? '读取音轨…' : isFeaturedTrackPlaying ? '⏸ 暂停' : '▶ 播放' }}
-                  </span>
-                </span>
-                <span v-if="isFeaturedTrackPlaying" class="bili-radio-stage-live-badge">♪ 播放中</span>
-                <span v-else-if="formatRadioDuration(featuredRadioTrack.duration)" class="fo-bili-duration">{{ formatRadioDuration(featuredRadioTrack.duration) }}</span>
-              </button>
 
-              <div class="bili-radio-stage-meta">
-                <h4 class="bili-radio-stage-title" :title="featuredRadioTrack.title">{{ featuredRadioTrack.title }}</h4>
-                <div class="bili-radio-stage-sub">
-                  <span>{{ featuredRadioTrack.author || 'Bilibili' }}</span>
-                  <span class="dot">·</span>
-                  <span>{{ activeRadioSourceLabel }}</span>
-                  <span v-if="featuredTrackPositionText" class="count-pill">{{ featuredTrackPositionText }}</span>
-                </div>
-                <div v-if="isFeaturedTrackCurrent" class="bili-radio-stage-progress">
-                  <div class="bili-radio-stage-bar">
-                    <span :style="{ width: `${radioTapeState.progressPercent || 0}%` }" />
-                  </div>
-                  <div class="bili-radio-stage-time">
-                    <span>{{ radioTapeState.formattedCurrent }}</span>
-                    <span>{{ radioTapeState.formattedDuration }}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="bili-radio-stage-controls" role="group" aria-label="封面播放器控制">
-                <button
-                  type="button"
-                  class="bili-radio-ctrl-btn"
-                  :disabled="radioCoverTrackList.length <= 1"
-                  title="文件夹上一首"
-                  aria-label="文件夹上一首"
-                  @click="stepRadioFolderTrack(-1)"
-                >
-                  ⏮
-                </button>
-                <button
-                  type="button"
-                  class="bili-radio-ctrl-btn primary"
-                  :title="isFeaturedTrackPlaying ? '暂停' : '播放'"
-                  :aria-label="isFeaturedTrackPlaying ? '暂停' : '播放'"
-                  @click="togglePlayFeaturedRadioTrack"
-                >
-                  {{ isFeaturedTrackPlaying ? '⏸' : '▶' }}
-                </button>
-                <button
-                  type="button"
-                  class="bili-radio-ctrl-btn"
-                  :disabled="radioCoverTrackList.length <= 1"
-                  title="文件夹下一首"
-                  aria-label="文件夹下一首"
-                  @click="stepRadioFolderTrack(1)"
-                >
-                  ⏭
-                </button>
-                <button
-                  type="button"
-                  class="bili-radio-ctrl-btn like"
-                  :class="{ liked: biliRadioController.isLiked(featuredRadioTrack.bvid) }"
-                  :title="biliRadioController.isLiked(featuredRadioTrack.bvid) ? '取消喜欢' : '添加到我喜欢的电台'"
-                  :aria-label="biliRadioController.isLiked(featuredRadioTrack.bvid) ? '取消喜欢' : '喜欢'"
-                  @click="void biliRadioController.toggleLike(featuredRadioTrack)"
-                >
-                  {{ biliRadioController.isLiked(featuredRadioTrack.bvid) ? '♥' : '♡' }}
-                </button>
-              </div>
+        <div class="bili-radio-subtitle-panel" aria-label="电台 AI 字幕工具">
+          <div class="bili-radio-subtitle-head">
+            <div class="bili-radio-subtitle-title">
+              <span>AI 字幕</span>
+              <span v-if="activeSubtitleCues.length" class="bili-radio-subtitle-count">({{ activeSubtitleCues.length }} 句)</span>
+              <span v-else-if="featuredTrackPositionText" class="bili-radio-subtitle-count">{{ featuredTrackPositionText }}</span>
             </div>
-          </template>
-          <p v-else class="muted small bili-radio-queue-empty">
-            {{ biliFavoritesState.radioLoading ? '正在读取收藏夹封面…' : '选择左侧 B 站收藏夹，即可显示封面并直接连播。' }}
-          </p>
+            <div class="bili-radio-subtitle-tools">
+              <button
+                v-if="featuredRadioTrack"
+                type="button"
+                class="bili-radio-sub-tool-btn like"
+                :class="{ liked: biliRadioController.isLiked(featuredRadioTrack.bvid) }"
+                :title="biliRadioController.isLiked(featuredRadioTrack.bvid) ? '取消喜欢' : '添加到我喜欢的电台'"
+                :aria-label="biliRadioController.isLiked(featuredRadioTrack.bvid) ? '取消喜欢' : '喜欢'"
+                @click="void biliRadioController.toggleLike(featuredRadioTrack)"
+              >
+                {{ biliRadioController.isLiked(featuredRadioTrack.bvid) ? '♥ 已喜欢' : '♡ 喜欢' }}
+              </button>
+              <button
+                v-if="activeSubtitleFullText"
+                type="button"
+                class="bili-radio-sub-tool-btn"
+                title="复制全部字幕文本"
+                @click="copyRadioSubtitles"
+              >
+                {{ subtitleCopied ? '✓ 已复制' : '📋 复制' }}
+              </button>
+              <button
+                v-if="activeSubtitleFullText"
+                type="button"
+                class="bili-radio-sub-tool-btn"
+                title="下载为 .txt 纯文本文件"
+                @click="downloadRadioSubtitles"
+              >
+                💾 TXT
+              </button>
+            </div>
+          </div>
+          <BiliSubtitleCuesView
+            :cues="activeSubtitleCues"
+            :current-time="isFeaturedTrackCurrent ? radioTapeState.currentTime : 0"
+            :loading="activeSubtitleLoading"
+            :error="activeSubtitleError"
+            :full-text="activeSubtitleFullText"
+            :empty-text="featuredRadioTrack ? '当前视频暂无可用字幕轨道' : (biliFavoritesState.radioLoading ? '正在读取收藏夹…' : '选择左侧视频即可加载字幕并播放')"
+            loading-text="正在提取字幕轨道…"
+            @seek="seekRadioSubtitleCue"
+          />
         </div>
-        <div class="bili-radio-actions">
-          <button id="bili-radio-play" type="button" :disabled="!radioCoverTrackList.length" @click="handleRadioPlayAction(false)">▶ 顺序播放</button>
-          <button id="bili-radio-shuffle" type="button" :disabled="!radioCoverTrackList.length" @click="handleRadioPlayAction(true)">🔀 随机播放</button>
-        </div>
+
+        <MusicPlayerFooter
+          class="bili-radio-player-footer"
+          :title="featuredRadioTrack?.title || (biliFavoritesState.radioLoading ? '读取中…' : '点击左侧视频播放')"
+          :artist="featuredRadioTrack ? `${featuredRadioTrack.author || 'Bilibili'} · ${activeRadioSourceLabel}` : activeRadioSourceLabel"
+          :cover-url="featuredRadioTrack?.cover || radioTapeState.coverUrl || ''"
+          :default-cover="RADIO_DEFAULT_COVER"
+          :formatted-current="isFeaturedTrackCurrent ? radioTapeState.formattedCurrent : '00:00'"
+          :formatted-duration="isFeaturedTrackCurrent ? radioTapeState.formattedDuration : (formatRadioDuration(featuredRadioTrack?.duration) || '00:00')"
+          :progress-percent="isFeaturedTrackCurrent ? radioTapeState.progressPercent : 0"
+          :playing="isFeaturedTrackPlaying"
+          :mode="radioTapeState.mode === 'order' ? 'list' : radioTapeState.mode"
+          accent-color="#00aeec"
+          @prev="stepRadioFolderTrack(-1)"
+          @toggle-play="togglePlayFeaturedRadioTrack"
+          @next="stepRadioFolderTrack(1)"
+          @cycle-mode="radioTapeController.toggleMode()"
+          @seek="seekRadioByPercent"
+        />
       </section>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onUnmounted, reactive, ref, watch } from "vue";
+import BiliPaginationBar from "./BiliPaginationBar.vue";
+import BiliSubtitleCuesView, { type SubtitleCueItem } from "./BiliSubtitleCuesView.vue";
+import MusicPlayerFooter from "../music/MusicPlayerFooter.vue";
 import { biliFavoritesState } from "./bili-favorites-store";
 import { radioTapeController, radioTapeState } from "./radio-tape-store";
 import { biliRadioPlayer } from "./radio-player";
 import { biliRadioController, LIKED_SERIES_ID, LIKED_SERIES_NAME } from "./radio-store";
+import { bilibiliService } from "../services/bilibili.service";
 import { notifications } from "../sdk/notifications";
 import { useBiliWorkspaceSession } from "./bili-workspace-session";
 
 const { dispatch } = useBiliWorkspaceSession();
 
+const RADIO_DEFAULT_COVER =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#00aeec"/><circle cx="32" cy="32" r="14" fill="none" stroke="#fff" stroke-width="3" opacity="0.9"/><circle cx="32" cy="32" r="4" fill="#fff"/></svg>'
+  );
+
 const RADIO_PAGE_SIZE = 14;
 const radioLibraryPage = ref(1);
+const radioVideosRef = ref<HTMLElement | null>(null);
 const selectedRadioStageBvid = ref("");
 const activeRadioSourceMode = ref<"folder" | "liked">("folder");
+const subtitleCopied = ref(false);
+const pendingCueSeek = ref<{ bvid: string; seconds: number } | null>(null);
+const radioSubtitleCache = reactive<
+  Record<string, { loading: boolean; cues: SubtitleCueItem[]; fullText: string; error: string }>
+>({});
+let subtitleFetchController: AbortController | null = null;
+let subtitleCopyTimer: ReturnType<typeof setTimeout> | null = null;
 
 const radioTotalPages = computed(() =>
   Math.max(1, Math.ceil(biliFavoritesState.radioVideos.length / RADIO_PAGE_SIZE))
@@ -366,11 +360,120 @@ function togglePlayFeaturedRadioTrack(): void {
   playFromList([target], 0, false, activeRadioSourceLabel.value);
 }
 
-function handleRadioPlayAction(shuffle = false): void {
+function normalizeSubtitleCues(rawCues: Array<{ from: number; to: number; content: string }>): SubtitleCueItem[] {
+  return rawCues
+    .map((c) => ({ from: Number(c.from) || 0, to: Number(c.to) || 0, content: String(c.content || "").trim() }))
+    .filter((c) => Boolean(c.content));
+}
+
+const activeSubtitleEntry = computed(() => {
+  const bvid = featuredRadioTrack.value?.bvid;
+  if (!bvid) return null;
+  if (isFeaturedTrackCurrent.value && Array.isArray(radioTapeState.cues) && radioTapeState.cues.length > 0) {
+    const cues = normalizeSubtitleCues(radioTapeState.cues);
+    return {
+      loading: false,
+      cues,
+      fullText: cues.map((c) => c.content).join("\n"),
+      error: "",
+    };
+  }
+  return radioSubtitleCache[bvid] || null;
+});
+
+const activeSubtitleCues = computed<SubtitleCueItem[]>(() => activeSubtitleEntry.value?.cues || []);
+const activeSubtitleFullText = computed(() => activeSubtitleEntry.value?.fullText || "");
+const activeSubtitleLoading = computed(() => Boolean(activeSubtitleEntry.value?.loading));
+const activeSubtitleError = computed(() => activeSubtitleEntry.value?.error || "");
+
+async function loadSubtitlesForBvid(bvid: string): Promise<void> {
+  if (!bvid) return;
+  const cached = radioSubtitleCache[bvid];
+  if (cached && !cached.loading && (cached.cues.length > 0 || cached.error)) return;
+  if (subtitleFetchController) {
+    subtitleFetchController.abort();
+    subtitleFetchController = null;
+  }
+  const controller = new AbortController();
+  subtitleFetchController = controller;
+  radioSubtitleCache[bvid] = { loading: true, cues: [], fullText: "", error: "" };
+  try {
+    const res = await bilibiliService.fetchVideoSubtitleDetails(bvid, undefined, controller.signal);
+    if (controller.signal.aborted) return;
+    const cues = res.ok && Array.isArray(res.cues) ? normalizeSubtitleCues(res.cues) : [];
+    const fullText = cues.map((c) => c.content).join("\n");
+    radioSubtitleCache[bvid] = {
+      loading: false,
+      cues,
+      fullText,
+      error: cues.length ? "" : (res.reason || "当前视频暂无可用字幕轨道"),
+    };
+  } catch (err: any) {
+    if (controller.signal.aborted) {
+      delete radioSubtitleCache[bvid];
+      return;
+    }
+    radioSubtitleCache[bvid] = {
+      loading: false,
+      cues: [],
+      fullText: "",
+      error: err?.message || "提取字幕失败，请检查网络",
+    };
+  } finally {
+    if (subtitleFetchController === controller) {
+      subtitleFetchController = null;
+    }
+  }
+}
+
+async function copyRadioSubtitles(): Promise<void> {
+  const text = activeSubtitleFullText.value;
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    subtitleCopied.value = true;
+    if (subtitleCopyTimer) clearTimeout(subtitleCopyTimer);
+    subtitleCopyTimer = setTimeout(() => {
+      subtitleCopied.value = false;
+      subtitleCopyTimer = null;
+    }, 2000);
+  } catch {}
+}
+
+function downloadRadioSubtitles(): void {
+  const text = activeSubtitleFullText.value;
+  if (!text) return;
+  const name = (featuredRadioTrack.value?.title || featuredRadioTrack.value?.bvid || "电台字幕").replace(/[\\/:*?"<>|]/g, "_");
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${name}_字幕.txt`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function seekRadioSubtitleCue(seconds: number): void {
+  const target = featuredRadioTrack.value;
+  if (!target) return;
+  if (isFeaturedTrackCurrent.value) {
+    radioTapeController.seekTime(seconds, true);
+    return;
+  }
+  pendingCueSeek.value = { bvid: target.bvid, seconds };
   const list = radioCoverTrackList.value;
-  if (!list.length) return;
-  const idx = featuredFolderIndex.value >= 0 ? featuredFolderIndex.value : 0;
-  playFromList(list, idx, shuffle, shuffle ? `${activeRadioSourceLabel.value} · 随机` : activeRadioSourceLabel.value);
+  const idx = list.findIndex((item) => item.bvid === target.bvid);
+  playFromList(list.length ? list : [target], idx >= 0 ? idx : 0, false, activeRadioSourceLabel.value);
+}
+
+function seekRadioByPercent(percent: number): void {
+  if (isFeaturedTrackCurrent.value) {
+    radioTapeController.seek(percent);
+    return;
+  }
+  togglePlayFeaturedRadioTrack();
 }
 
 function formatRadioDuration(sec?: number): string {
@@ -381,6 +484,12 @@ function formatRadioDuration(sec?: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+function goToRadioPage(targetPage: number): void {
+  const safePage = Math.max(1, Math.min(radioTotalPages.value, Math.floor(Number(targetPage) || 1)));
+  radioLibraryPage.value = safePage;
+  radioVideosRef.value?.scrollTo({ top: 0, behavior: "smooth" });
+}
+
 watch(
   () => biliFavoritesState.radioActiveFolderId,
   (folderId, prevFolderId) => {
@@ -388,6 +497,70 @@ watch(
     else if (radioLibraryPage.value > radioTotalPages.value) radioLibraryPage.value = radioTotalPages.value;
   }
 );
+
+watch(radioTotalPages, (total) => {
+  if (radioLibraryPage.value > total) {
+    radioLibraryPage.value = total;
+  }
+});
+
+watch(
+  () => featuredRadioTrack.value?.bvid || "",
+  (bvid) => {
+    subtitleCopied.value = false;
+    if (!bvid) return;
+    if (isFeaturedTrackCurrent.value && radioTapeState.cues.length > 0) {
+      const cues = normalizeSubtitleCues(radioTapeState.cues);
+      radioSubtitleCache[bvid] = {
+        loading: false,
+        cues,
+        fullText: cues.map((c) => c.content).join("\n"),
+        error: "",
+      };
+      return;
+    }
+    void loadSubtitlesForBvid(bvid);
+  },
+  { immediate: true }
+);
+
+watch(
+  () => radioTapeState.cues,
+  (rawCues) => {
+    const bvid = radioTapeState.bvid;
+    if (!bvid || !Array.isArray(rawCues) || !rawCues.length) return;
+    const cues = normalizeSubtitleCues(rawCues);
+    if (!cues.length) return;
+    radioSubtitleCache[bvid] = {
+      loading: false,
+      cues,
+      fullText: cues.map((c) => c.content).join("\n"),
+      error: "",
+    };
+  },
+  { deep: false }
+);
+
+watch(
+  () => [radioTapeState.bvid, radioTapeState.loading, radioTapeState.duration] as const,
+  ([bvid, isLoading, duration]) => {
+    const pending = pendingCueSeek.value;
+    if (!pending || bvid !== pending.bvid || isLoading || duration <= 0) return;
+    pendingCueSeek.value = null;
+    radioTapeController.seekTime(pending.seconds, true);
+  }
+);
+
+onUnmounted(() => {
+  if (subtitleFetchController) {
+    subtitleFetchController.abort();
+    subtitleFetchController = null;
+  }
+  if (subtitleCopyTimer) {
+    clearTimeout(subtitleCopyTimer);
+    subtitleCopyTimer = null;
+  }
+});
 </script>
 
 <style scoped src="./bili-radio-pane.css"></style>

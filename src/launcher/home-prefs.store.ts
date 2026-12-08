@@ -8,7 +8,6 @@ export {
   type HomeBottomModuleId,
   type HomeSkinId,
 } from "./home-prefs-state";
-import { bookmarkPanelController } from "../bookmarks/panel-store";
 
 type Key = keyof typeof homePrefsState;
 const keys = Object.keys(homePrefsState) as Key[];
@@ -43,7 +42,6 @@ function syncView(): void {
   document.body.classList.toggle("hide-bili", !prefs.showBili);
   document.body.classList.toggle("hide-todo", !prefs.showTodo);
   document.body.classList.toggle("hide-bookmarks", !prefs.showBookmarkPanel);
-  if (!prefs.showBookmarkPanel) bookmarkPanelController.close();
 }
 
 export const homePrefsRuntime = {

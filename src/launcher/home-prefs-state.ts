@@ -34,6 +34,7 @@ export const homePrefsState = reactive({
   experimentalHome: true,
   showWeather: true,
   showSites: true,
+  showHomeGitHub: true,
   showHomeNews: true,
   showHomePlayer: true,
   showBili: true,

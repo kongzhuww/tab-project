@@ -279,28 +279,6 @@ html[data-startup-style="rhinelab"] .rhinelab-stage { display:block!important; }
 .bili-profile-menu[hidden] { display: none; }
 .bili-profile-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text); text-align: left; cursor: default; font-size: 12px; }
 .bili-profile-menu button:hover { background: var(--surface-hover); color: var(--heading); }
-.bili-message-panel { position: fixed; z-index: 90; top: calc(var(--topbar-height) + 8px); left: 12px; display: flex; width: min(320px,calc(100vw - 24px)); max-height: min(82vh,740px); flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); box-shadow: 0 24px 70px -24px rgba(0,0,0,.66); }
-.bili-message-panel[hidden] { display: none; }
-.bili-message-panel > header { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-bottom: 1px solid var(--border); }
-.bili-message-account { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.bili-message-account img { width: 34px; height: 34px; flex: none; border-radius: 50%; object-fit: cover; }
-.bili-message-account h2 { margin: 0; color: var(--heading); font-size: 14px; }
-.bili-message-account p { margin: 2px 0 0; color: var(--muted); font-size: 10px; }
-.bili-message-panel .grow { flex: 1; }
-.bili-message-panel > header > button { width: 30px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: default; }
-.bili-message-panel > header > button:hover { background: var(--surface-hover); color: var(--heading); }
-.bili-message-tabs { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 4px; padding: 7px 10px; overflow: visible; border-bottom: 1px solid var(--border); }
-.bili-message-tabs button { min-width: 0; height: 30px; padding: 0 5px; overflow: hidden; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: default; font-size: 11px; line-height: 30px; text-overflow: ellipsis; white-space: nowrap; }
-.bili-message-tabs button.on { background: var(--surface-hover); color: var(--heading); font-weight: 700; }
-.bili-message-list { min-height: 180px; overflow-y: auto; padding: 8px 10px 12px; }
-.bili-message-item { display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 9px; padding: 10px 5px; border-bottom: 1px solid var(--border); color: var(--text); text-decoration: none; }
-.bili-message-item:last-child { border-bottom: 0; }
-.bili-message-item:hover { background: var(--surface); }
-.bili-message-item > img,
-.bili-message-item .bili-message-avatar { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: var(--surface); }
-.bili-message-item h3 { margin: 0; color: var(--heading); font-size: 12px; line-height: 1.4; }
-.bili-message-item p { margin: 4px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
-.bili-message-item time { display: block; margin-top: 4px; color: var(--dim); font-size: 9px; }
 
 .ms-top-player {
   position: relative;

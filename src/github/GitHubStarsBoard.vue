@@ -10,7 +10,9 @@ import { t } from "../i18n";
 import { BoardInteractionMachine } from "./stars-board-machine";
 import GitHubStarsRepoCard from "./GitHubStarsRepoCard.vue";
 import GitHubStarsContextMenus from "./GitHubStarsContextMenus.vue";
+import BiliPaginationBar from "../bilibili/BiliPaginationBar.vue";
 import { parseFolderHierarchy } from "./github-stars-helpers";
+import { UNGROUPED_SECTION_NAME } from "./local-star-groups";
 
 const props = defineProps<{
   active?: boolean;
@@ -19,6 +21,30 @@ const props = defineProps<{
 // 看板横向滚动容器引用
 const boardViewportRef = ref<HTMLElement | null>(null);
 const shelfScrollRef = ref<HTMLElement | null>(null);
+const ungroupedGridRef = ref<HTMLElement | null>(null);
+
+// 「未分组」独立卡片网格分页状态
+const UNGROUPED_GRID_PAGE_SIZE = 20;
+const ungroupedGridPage = ref(1);
+const isUngroupedSection = computed(() => starBoardData.activeSection === UNGROUPED_SECTION_NAME);
+const ungroupedTotalCount = computed(() => controller.filteredUncatRepos.length);
+const ungroupedTotalPages = computed(() =>
+  Math.max(1, Math.ceil(ungroupedTotalCount.value / UNGROUPED_GRID_PAGE_SIZE))
+);
+const currentUngroupedPage = computed(() =>
+  Math.min(ungroupedGridPage.value, ungroupedTotalPages.value)
+);
+const pagedUngroupedGridRepos = computed(() => {
+  const start = (currentUngroupedPage.value - 1) * UNGROUPED_GRID_PAGE_SIZE;
+  return controller.filteredUncatRepos.slice(start, start + UNGROUPED_GRID_PAGE_SIZE);
+});
+
+function goToUngroupedPage(page: number): void {
+  ungroupedGridPage.value = Math.max(1, Math.min(page, ungroupedTotalPages.value));
+  if (ungroupedGridRef.value) {
+    ungroupedGridRef.value.scrollTop = 0;
+  }
+}
 
 // 顶部托盘是否折叠
 const isDefaultShelfCollapsed = ref(false);
@@ -104,8 +130,16 @@ const visibleLists = computed(() => {
   return parentList ? [parentList, ...children] : children;
 });
 
-watch(() => starBoardData.activeSection, () => {
+watch(() => starBoardData.activeSection, (sec) => {
   activeDrilldownParent.value = null;
+  if (sec === UNGROUPED_SECTION_NAME) {
+    isDefaultShelfCollapsed.value = false;
+    ungroupedGridPage.value = 1;
+  }
+});
+
+watch(() => starBoardData.searchQuery, () => {
+  ungroupedGridPage.value = 1;
 });
 
 function handleCreateFolderInBoard(): void {
@@ -440,6 +474,10 @@ function onDragEnd() {
 
 function onDragOver(event: DragEvent, columnId: string) {
   if (!props.active || (!activeDragRepo.value && !Array.from(event.dataTransfer?.types || []).includes(REPOSITORY_DRAG_TYPE))) return;
+  const isSameColumn =
+    (columnId === "uncategorized" && activeDragFromList.value === null) ||
+    (activeDragFromList.value !== null && activeDragFromList.value === columnId);
+  if (isSameColumn) return;
   event.preventDefault();
   if (event.dataTransfer) {
     event.dataTransfer.dropEffect = "move";
@@ -460,9 +498,10 @@ function onDragLeave(event: DragEvent, columnId: string) {
 async function onDropToColumn(event: DragEvent, targetList: string) {
   event.preventDefault();
   const fullName = activeDragRepo.value?.full_name || readRepositoryDrag(event.dataTransfer);
+  const fromList = activeDragFromList.value;
   onDragEnd();
   if (!props.active || !fullName) return;
-  await controller.moveRepoToList(fullName, targetList === "uncategorized" ? gitHubService.UNCAT : targetList);
+  await controller.moveRepoToList(fullName, targetList === "uncategorized" ? gitHubService.UNCAT : targetList, fromList);
 }
 
 function openRepoDetail(repo: GitHubRawRepo) {
@@ -510,6 +549,61 @@ onUnmounted(() => {
 
 <template>
   <div class="stars-board-workspace">
+    <!-- 0. 「未分组」专属视图：纯卡片网格 + 分页栏，不显示创建分组区域 -->
+    <section v-if="isUngroupedSection" class="ungrouped-grid-view">
+      <header class="ungrouped-grid-head">
+        <div class="shelf-left">
+          <span class="shelf-icon">📁</span>
+          <span class="shelf-title">未分组 Star 收藏</span>
+          <span class="shelf-badge">{{ ungroupedTotalCount }}</span>
+          <span class="shelf-sub-tip">尚未归入任何本地分组 · 点击查看详情，右键可分配到其他分区</span>
+        </div>
+      </header>
+
+      <div ref="ungroupedGridRef" class="ungrouped-grid-scroll">
+        <div v-if="isLoading && !ungroupedTotalCount" class="ungrouped-cards-grid">
+          <div v-for="i in 12" :key="'skel-ungrouped-' + i" class="repo gh-card skel-card">
+            <div class="skel-line skel-title"></div>
+            <div class="skel-line skel-desc"></div>
+            <div class="skel-line skel-meta"></div>
+          </div>
+        </div>
+
+        <div v-else-if="pagedUngroupedGridRepos.length" class="ungrouped-cards-grid">
+          <GitHubStarsRepoCard
+            v-for="repo in pagedUngroupedGridRepos"
+            :key="repo.full_name"
+            :repo="repo"
+            :list-name="null"
+            :is-dragging="activeDragRepo?.full_name === repo.full_name"
+            @open-detail="openRepoDetail"
+            @drag-start="onDragStart"
+            @drag-end="onDragEnd"
+            @context-menu="handleOpenContextMenu"
+          />
+        </div>
+
+        <p v-else class="ungrouped-grid-empty" role="status">
+          {{ starBoardData.searchQuery ? "没有匹配的未分组仓库" : "暂无未分组 Star 仓库，所有收藏已归入本地分组" }}
+        </p>
+      </div>
+
+      <footer v-if="ungroupedTotalPages > 1" class="ungrouped-grid-foot">
+        <BiliPaginationBar
+          aria-label="未分组 Star 仓库分页"
+          :current-page="currentUngroupedPage"
+          :total-pages="ungroupedTotalPages"
+          :loading="isLoading"
+          show-jumper
+          :jumper-prefix="`共 ${ungroupedTotalPages} 页 / ${ungroupedTotalCount} 个，跳至`"
+          jumper-aria-label="跳转页码"
+          @page="goToUngroupedPage"
+        />
+      </footer>
+    </section>
+
+    <!-- 1. 其他分区：上方未分类托盘 + 下方多列看板 -->
+    <template v-else>
     <!-- 1. 上方：未分类 Star 仓库全宽长方形单排托盘 -->
     <section
       class="default-shelf-area"
@@ -755,12 +849,13 @@ onUnmounted(() => {
         </section>
       </div>
     </div>
+    </template>
 
     <GitHubStarsContextMenus
       v-model:active-sub-menu="activeSubMenu"
       :context-menu-state="contextMenuState"
       :list-menu-state="listMenuState"
-      :lists="controller.lists"
+      :lists="isUngroupedSection ? starBoardData.lists : controller.lists"
       :is-flyout-left="isFlyoutLeft"
       :get-repo-folders="getStarBoardRepoFolders"
       @move-to-default="handleMoveToDefault"

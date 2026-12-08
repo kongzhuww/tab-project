@@ -1,6 +1,7 @@
 <template>
   <dialog
     id="bili-theater-dialog"
+    ref="dialogRef"
     class="bili-theater-dialog"
     :open="state.isOpen || undefined"
   >
@@ -75,6 +76,7 @@
             :poster="state.cover || undefined"
             :hidden="state.useIframe"
           ></video>
+          <BiliVideoBoostHud v-if="state.isOpen && !state.useIframe && state.videoSrc" :hud="holdSpeedHud" />
           <iframe
             id="bili-theater-iframe"
             class="bili-theater-iframe"
@@ -253,14 +255,23 @@
 import { ref, computed } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { useVideoFailover } from "./use-video-failover";
+import { useVideoHoldSpeed } from "./video-hold-speed";
+import BiliVideoBoostHud from "./BiliVideoBoostHud.vue";
 import { biliTheaterController } from "./theater-store";
 import BiliRichText from "./BiliRichText.vue";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
 
 // B站剧场响应式状态
 const state = biliTheaterController.state;
+const dialogRef = ref<HTMLElement | null>(null);
 const videoRef = ref<HTMLVideoElement | null>(null);
 useVideoFailover(state, videoRef, () => biliTheaterController.playbackFailed());
+const { hud: holdSpeedHud } = useVideoHoldSpeed({
+  videoRef,
+  containerRef: dialogRef,
+  isEnabled: () => state.isOpen && !state.useIframe && Boolean(state.videoSrc),
+  isFallbackActive: () => true
+});
 
 const qualityOptions = computed<CustomSelectOption[]>(() => {
   return state.acceptQualities.map(q => ({

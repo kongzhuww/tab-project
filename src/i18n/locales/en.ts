@@ -271,7 +271,7 @@ const en: Record<TranslationKey, string> = {
   "search.netease.placeholder": "Search songs & artists on Netease…",
   "search.qcc.placeholder": "Search companies, representatives, tax IDs…",
   "search.webStatus.idle": "Click to view recent clicks; Type to search all sources",
-  "search.webStatus.query": "Sorted by relevance; matches history & bookmarks; use /bm to search bookmarks only",
+  "search.webStatus.query": "Sorted by relevance; matches history & bookmarks",
   "search.historyBtn": "History",
   "search.historyBtnTip": "History (Click to load or collapse recent tracks)",
   "search.biliRecBtn": "Recommended",
@@ -536,7 +536,7 @@ const en: Record<TranslationKey, string> = {
   "todoist.prop.addReminder": "Add reminder",
 
   "settings.shortcuts.title": "Shortcuts",
-  "settings.shortcuts.desc": "Manage shortcuts by usage. Only active features are shown. Click to record, Esc to cancel; × unbinds, ↺ restores default.",
+  "settings.shortcuts.desc": "Manage shortcuts by usage. Click blank space on a row to preview what it does; click the key slot to record, Esc to cancel.",
   "settings.shortcuts.recording": "Press a key…",
   "settings.shortcuts.unassigned": "Unassigned",
   "settings.shortcuts.clearTitle": "Clear shortcut for {label}",

@@ -100,6 +100,8 @@ html[data-theme="dark"] .repo.gh-card.selected {
 }
 
 .gh-search-options { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 9px; }
+.gh-search-options[hidden],
+.gh-search-suggest[hidden] { display: none !important; }
 .gh-search-options label {
   display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px;
   border: 1px solid var(--border-strong); border-radius: 999px; background: rgba(15, 23, 42, 0.04);
@@ -508,21 +510,6 @@ html[data-theme="light"] .card-fullscreen-gh-search .gh-search-box {
   background: rgba(16, 185, 129, 0.12);
   color: #10b981;
 }
-.card-fullscreen-gh-search .gh-search-options,
-.card-fullscreen-gh-search .gh-search-suggest {
-  position: absolute;
-  z-index: 60;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  max-height: min(380px, calc(100vh - 120px));
-  overflow-y: auto;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 8px 10px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
-}
 .gh-main-subbar {
   display: flex;
   align-items: center;
@@ -600,6 +587,7 @@ body.has-card-fullscreen .task-shelf-workspace,
 body.has-card-fullscreen #calendar-modal,
 body.has-card-fullscreen .wallpaper-library-modal,
 body.has-card-fullscreen .bili-theater-dialog,
+body.has-card-fullscreen #bili-notification-center,
 body.has-card-fullscreen .ms-panel,
 body.has-card-fullscreen .ms-tv {
   z-index: 1050 !important;

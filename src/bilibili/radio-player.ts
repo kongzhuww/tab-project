@@ -232,7 +232,8 @@ function syncTape(): void {
     totalTracks: items.length || 1,
     currentTime,
     duration,
-    lyric: currentLyricText
+    lyric: currentLyricText,
+    cues: Array.isArray(track?.cues) ? track.cues : [],
   });
   if (active && track && (playing || homeMusicController.getSnapshot().isBiliRadio)) {
     homeMusicController.syncFromBiliRadio({
@@ -293,7 +294,10 @@ async function playIndex(nextIndex: number): Promise<void> {
     if (playback.autoplay !== false) void getAudio().play().catch((error: unknown) => console.warn("[BiliRadio] 播放失败", error));
     if (next.bvid && !next.cues?.length) {
       void bilibiliService.fetchVideoSubtitleDetails(next.bvid, next.cid).then((subtitle) => {
-        if (current === generation && subtitle.ok && track) track.cues = subtitle.cues;
+        if (current === generation && subtitle.ok && track) {
+          track.cues = subtitle.cues;
+          syncTape();
+        }
       }).catch(() => {});
     }
   } catch (error) {
@@ -399,6 +403,18 @@ export const biliRadioPlayer = {
     const media = getAudio();
     if (Number.isFinite(media.duration) && media.duration > 0) {
       media.currentTime = Math.min(100, Math.max(0, percent)) / 100 * media.duration;
+      syncTape();
+    }
+  },
+  seekTime(seconds: number, autoplay = true): void {
+    if (canUseOffscreenAudio() && !resolver) {
+      void sendAudioCommand("bili", "seek", { seconds, autoplay });
+      return;
+    }
+    const media = getAudio();
+    if (Number.isFinite(media.duration) && media.duration > 0) {
+      media.currentTime = Math.min(media.duration, Math.max(0, Number(seconds) || 0));
+      if (autoplay && media.paused) void media.play().catch(() => {});
       syncTape();
     }
   },

@@ -28,21 +28,8 @@ import {
 
 declare const chrome: any;
 
-export type WebSearchScope = "all" | "bookmarks";
-
 export const SEARCH_MODE_KEY = "logicweaverLauncherSearchMode";
 export const SEARCH_MODES: SearchMode[] = ["web", "bilibili", "github", "netease", "qcc"];
-
-export const SLASH_COMMANDS: SearchSuggestionItem[] = [
-  {
-    id: "slash_bm",
-    title: "/bm [关键词]",
-    meta: "限定范围：仅在浏览器书签中快速查找",
-    type: "slash-command",
-    rawCommand: "/bm ",
-    badge: { className: "badge-bookmark", text: "书签限定", icon: "🔖" }
-  }
-];
 
 export interface SearchHistoryItem {
   url: string;
@@ -57,10 +44,6 @@ const SEARCH_HISTORY_STORAGE_KEY = "logicweaver_search_click_history";
 export class SearchService {
   private static instance: SearchService;
   private currentMode: SearchMode = "web";
-  public get webScope(): WebSearchScope {
-    const query = searchState.query.trim();
-    return /^\/bm[\s:]/i.test(query) ? "bookmarks" : "all";
-  }
   private suggestionEpoch = 0;
   private suggestTimer: number = 0;
   private abortController: AbortController | null = null;
@@ -315,21 +298,7 @@ export class SearchService {
     const signal = this.abortController.signal;
 
     try {
-      const trimmed = query.trim();
-
-      // 🌟 Slash 快捷指令识别与气泡联想
-      if (trimmed.startsWith("/") && !trimmed.includes(" ")) {
-        const prefix = trimmed.toLowerCase();
-        const matched = SLASH_COMMANDS.filter(cmd => cmd.rawCommand?.toLowerCase().startsWith(prefix) || cmd.title.toLowerCase().startsWith(prefix));
-        searchController.setSuggestions(matched.length > 0 ? matched : SLASH_COMMANDS);
-        searchController.setSuggestionsVisible(true);
-        return;
-      }
-
-      if (trimmed.startsWith("/bm ") || trimmed.startsWith("/bm:")) {
-        const kw = trimmed.replace(/^\/bm[\s:]*/i, "");
-        await this.fetchWebSuggestions(kw, signal, "bookmarks");
-      } else if (this.currentMode === "bilibili") {
+      if (this.currentMode === "bilibili") {
         await this.fetchBilibiliSuggestions(query, signal);
       } else if (this.currentMode === "github") {
         await this.fetchGithubSuggestions(query, signal);
@@ -620,7 +589,7 @@ export class SearchService {
     } catch {}
   }
 
-  private async fetchWebSuggestions(keyword: string, signal: AbortSignal, scope: WebSearchScope = "all"): Promise<void> {
+  private async fetchWebSuggestions(keyword: string, signal: AbortSignal): Promise<void> {
     if (!keyword.trim() || signal.aborted) return;
     const candidates: WebCandidate[] = [];
     const iconFor = (url: string) => {
@@ -629,29 +598,25 @@ export class SearchService {
     const publish = () => {
       if (signal.aborted) return;
       const suggestions = rankWebCandidates(keyword, candidates);
-      if (scope === "all") {
-        suggestions.push({
-          id: `browser-search-${keyword}`,
-          title: `网页搜索 “${keyword}”`,
-          meta: "按 Enter 使用浏览器默认搜索引擎检索",
-          type: "browser-search",
-          rawQuery: keyword,
-          badge: { className: "badge-bing", text: "网页搜索", icon: "⌕" }
-        });
-      }
+      suggestions.push({
+        id: `browser-search-${keyword}`,
+        title: `网页搜索 “${keyword}”`,
+        meta: "按 Enter 使用浏览器默认搜索引擎检索",
+        type: "browser-search",
+        rawQuery: keyword,
+        badge: { className: "badge-bing", text: "网页搜索", icon: "⌕" }
+      });
       searchController.setSuggestions(suggestions);
     };
-    if (scope === "all") {
-      this.initHistory();
-      for (const h of this.clickHistory) candidates.push({
-        source: "history", visitedAt: h.visitedAt,
-        item: { id: `hist_${encodeURIComponent(h.url)}`, title: h.title, meta: h.url, url: h.url,
-          iconSrc: typeof h.iconSrc === "string" ? h.iconSrc : iconFor(h.url),
-          badge: { className: "badge-bing", text: "历史", icon: "🕒" } }
-      });
-    }
+    this.initHistory();
+    for (const h of this.clickHistory) candidates.push({
+      source: "history", visitedAt: h.visitedAt,
+      item: { id: `hist_${encodeURIComponent(h.url)}`, title: h.title, meta: h.url, url: h.url,
+        iconSrc: typeof h.iconSrc === "string" ? h.iconSrc : iconFor(h.url),
+        badge: { className: "badge-bing", text: "历史", icon: "🕒" } }
+    });
     publish(); // History suggestions are usable while the bookmark worker runs.
-    if ((scope === "all" || scope === "bookmarks") && typeof chrome !== "undefined" && chrome.bookmarks?.search) {
+    if (typeof chrome !== "undefined" && chrome.bookmarks?.search) {
       try {
         let bookmarks = await bookmarksService.searchBookmarksViaWorker(keyword, 100, signal);
         if (signal.aborted) return;
@@ -673,7 +638,6 @@ export class SearchService {
     }
     if (signal.aborted) return;
     publish();
-    if (scope !== "all") return;
     const extra = await pluginSlots.querySearchProviders(keyword, signal);
     if (signal.aborted) return;
     for (const item of extra) candidates.push({ item, source: "plugin", fuzzyMatch: true });
@@ -811,11 +775,6 @@ export class SearchService {
     const q = (query !== undefined ? query : searchState.query).trim();
     if (!q) return;
 
-    if (searchState.suggestions.length > 0 && searchState.suggestions[0]?.type === "slash-command") {
-      this.handleSuggestionClick(searchState.suggestions[0]);
-      return;
-    }
-
     if (this.currentMode === "bilibili" || this.currentMode === "github" || this.currentMode === "netease") {
       void this.openWorkspaceSearch(this.currentMode, q);
     } else if (this.currentMode === "qcc") {
@@ -828,11 +787,6 @@ export class SearchService {
         return;
       }
 
-      // 在“书签”或“常用网站”专属模式下，若已有匹配项，回车优先直接打开第一个匹配结果
-      if (this.webScope !== "all" && searchState.suggestions.length > 0 && searchState.suggestions[0]?.url) {
-        this.openUrl(searchState.suggestions[0].url);
-        return;
-      }
       // 网址直接打开，否则通过 Chrome Search API 使用浏览器默认搜索引擎
       if (/^(https?:\/\/|[a-z0-9-]+\.[a-z]{2,})/i.test(q)) {
         const url = /^https?:\/\//i.test(q) ? q : `https://${q}`;
@@ -844,12 +798,6 @@ export class SearchService {
   }
 
   public handleSuggestionClick(item: any): void {
-    if (item.type === "slash-command" && item.rawCommand) {
-      searchController.setQuery(item.rawCommand);
-      searchController.focus();
-      void this.fetchSuggestions(item.rawCommand);
-      return;
-    }
     if (item.type === "browser-search" && item.rawQuery) {
       runBrowserSearch(item.rawQuery);
       return;

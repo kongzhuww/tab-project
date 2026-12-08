@@ -8,40 +8,6 @@
 .obs-table-add-row { position:absolute;right:0;bottom:0;display:grid;place-items:center;width:25px;height:25px;padding:0;border:1px solid rgba(168,85,247,.4);border-radius:7px;background:color-mix(in srgb,var(--panel) 88%,#8b5cf6 12%);color:#c084fc;font-size:17px;line-height:1;cursor:pointer;box-shadow:0 5px 15px -10px #8b5cf6; }
 .obs-table-add-row:hover { border-color:#a855f7;background:rgba(168,85,247,.18);transform:translateY(-1px); }
 
-.bili-message-panel>:first-child { cursor:default;user-select:none; }
-.bili-message-panel {
-  width: min(340px, calc(100vw - 24px)) !important;
-  max-width: 340px !important;
-  height: calc(100vh - var(--topbar-height) - 24px) !important;
-  max-height: calc(100vh - var(--topbar-height) - 24px) !important;
-  display: flex !important;
-  flex-direction: column !important;
-  position: fixed !important;
-  left: 12px !important;
-  top: calc(var(--topbar-height) + 8px) !important;
-  right: auto !important;
-  border-radius: 14px;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  overflow: hidden !important;
-}
-.bili-message-panel > header {
-  cursor: default !important;
-  user-select: none;
-  display: flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  padding: 10px 12px !important;
-}
-.bili-message-panel > header > .bili-message-account {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.bili-message-panel > header > .bili-message-account h2 {
-  font-size: 13px !important;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 /* Todoist workspace uses the dashboard accent; red remains reserved for overdue dates/errors. */
 .todoist-mark { background:linear-gradient(135deg,#14b8a6,#38bdf8); }
 .todoist-view-tabs button.on { color:#0f9f91; }
@@ -49,13 +15,13 @@
 .todoist-board-check.checked,.todoist-inline-actions button.primary { border-color:#14b8a6;background:#14b8a6; }
 .todoist-column-add:hover { color:#0f9f91; }
 
-/* GitHub 和 B 站通知列表的共享样式。 */
-.github-update-toolbar, .bili-message-toolbar { position:sticky;z-index:2;top:0;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-8px -10px 3px;padding:10px 13px;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--panel) 98%,transparent); }
-.github-update-toolbar>div, .bili-message-toolbar>div { display:flex;align-items:baseline;gap:8px;min-width:0; }
-.github-update-toolbar strong, .bili-message-toolbar strong { color:var(--heading);font-size:11px; }
-.github-update-toolbar span, .bili-message-toolbar span { color:var(--dim);font-size:8.5px; }
-.github-update-toolbar button, .bili-message-toolbar button { min-height:28px;padding:0 10px;border:1px solid rgba(34,197,94,.28);border-radius:7px;background:rgba(34,197,94,.08);color:#34d399;font-size:9px;font-weight:750;cursor:pointer; }
-.github-update-toolbar button:disabled, .bili-message-toolbar button:disabled { cursor:default;opacity:.35; }
+/* GitHub 通知列表样式。 */
+.github-update-toolbar { position:sticky;z-index:2;top:0;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-8px -10px 3px;padding:10px 13px;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--panel) 98%,transparent); }
+.github-update-toolbar>div { display:flex;align-items:baseline;gap:8px;min-width:0; }
+.github-update-toolbar strong { color:var(--heading);font-size:11px; }
+.github-update-toolbar span { color:var(--dim);font-size:8.5px; }
+.github-update-toolbar button { min-height:28px;padding:0 10px;border:1px solid rgba(34,197,94,.28);border-radius:7px;background:rgba(34,197,94,.08);color:#34d399;font-size:9px;font-weight:750;cursor:pointer; }
+.github-update-toolbar button:disabled { cursor:default;opacity:.35; }
 .github-update-list { display:flex;flex-direction:column; }
 .github-update-item { display:grid;grid-template-columns:34px minmax(0,1fr) auto 14px;align-items:center;gap:10px;min-height:72px;padding:10px 13px;border-bottom:1px solid var(--border);color:var(--text);text-decoration:none;transition:background .14s; }
 .github-update-item:hover { background:var(--surface-hover); }

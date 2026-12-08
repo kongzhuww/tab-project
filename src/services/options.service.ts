@@ -24,6 +24,7 @@ export interface GlobalSettingsConfig {
   city: string;
   showWeather: boolean;
   showSites: boolean;
+  showHomeGitHub?: boolean;
   showHomeNews: boolean;
   showHomePlayer: boolean;
   showQuickSearchWallpaper: boolean;
@@ -60,14 +61,14 @@ export interface IgnoredBookmarkFolder {
 
 // Explicit allowlist: global UI must never read or overwrite module credentials.
 export const GLOBAL_SETTINGS_KEYS: (keyof GlobalSettingsConfig)[] = [
-  "homeSkin", "experimentalHome", "displaySize", "city", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency", "showBili", "showTodo",
+  "homeSkin", "experimentalHome", "displaySize", "city", "showWeather", "showSites", "showHomeGitHub", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
   "showStartupAnimation", "startupAnimationStyle", "singleNewTab", "enableQuickSearch",
   "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockPosition", "dockAutoHide", "bottomOrder", "windowFocusColor"
 ];
 
 export const SETTINGS_TOGGLE_KEYS: (keyof GlobalSettingsConfig)[] = [
-  "experimentalHome", "showStartupAnimation", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
+  "experimentalHome", "showStartupAnimation", "showWeather", "showSites", "showHomeGitHub", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
   "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
   "showBookmarkFoldersTop", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockAutoHide"
 ];

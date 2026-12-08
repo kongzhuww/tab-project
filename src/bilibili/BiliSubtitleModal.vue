@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
+import { ref, watch, onMounted, onUnmounted } from "vue";
 import AppIcon from "../components/AppIcon.vue";
+import BiliSubtitleCuesView from "./BiliSubtitleCuesView.vue";
 import { subtitleModalState as state, subtitleModalController as controller } from "./subtitle-modal-store";
 import { biliMiniPlayerState, biliMiniPlayerSessions } from "./mini-player-store";
-import { createSubtitleFollow } from "./subtitle-follow";
 
 const windowRef = ref<HTMLElement | null>(null);
+const cuesViewRef = ref<InstanceType<typeof BiliSubtitleCuesView> | null>(null);
 const pos = ref<{ x: number; y: number } | null>(null);
 let isDragging = false;
 let startMouseX = 0;
@@ -34,36 +35,6 @@ function updateCurrentPlayTime() {
   }
 }
 
-// 计算当前播放进度所对应的字幕行 (如 0:20)
-const activeCueIndex = computed(() => {
-  const time = currentPlayTime.value;
-  if (!state.cues || !state.cues.length) return -1;
-  const exact = state.cues.findIndex(c => time >= c.from && time <= c.to);
-  if (exact !== -1) return exact;
-  for (let i = state.cues.length - 1; i >= 0; i--) {
-    if (time >= state.cues[i].from) return i;
-  }
-  return 0;
-});
-
-function formatTime(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
-
-const activeCueEl = ref<HTMLElement | null>(null);
-const cuesList = ref<HTMLElement | null>(null);
-const subtitleFollow = createSubtitleFollow(() => cuesList.value, () => activeCueEl.value);
-
-function scrollToActiveCue(smooth = true) {
-  void nextTick(() => subtitleFollow.follow(smooth));
-}
-
-watch(activeCueIndex, () => {
-  if (state.isOpen) scrollToActiveCue();
-});
-
 function seekVideo(seconds: number) {
   const video = document.querySelector(".bili-mini-screen video, .bili-sub-screen video") as HTMLVideoElement | null;
   if (video) {
@@ -77,25 +48,14 @@ watch(() => state.isOpen, (open) => {
   if (open) {
     updateCurrentPlayTime();
     timeTrackerTimer = setInterval(updateCurrentPlayTime, 300);
-    setTimeout(() => {
-      scrollToActiveCue(false);
-    }, 120);
   } else {
-    subtitleFollow.reset();
+    cuesViewRef.value?.resetFollow();
     if (timeTrackerTimer) {
       clearInterval(timeTrackerTimer);
       timeTrackerTimer = null;
     }
   }
 }, { immediate: true });
-
-watch(() => state.loading, (loading) => {
-  if (!loading && state.cues.length) {
-    setTimeout(() => {
-      scrollToActiveCue(false);
-    }, 120);
-  }
-});
 
 function onHeaderMouseDown(e: MouseEvent) {
   if ((e.target as HTMLElement).closest("button, a, input")) return;
@@ -150,7 +110,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  subtitleFollow.reset();
+  cuesViewRef.value?.resetFollow();
   if (timeTrackerTimer) clearInterval(timeTrackerTimer);
   window.removeEventListener("keydown", handleKeydown);
   window.removeEventListener("pointerdown", handleGlobalPointerDown, true);
@@ -205,37 +165,16 @@ onUnmounted(() => {
         </header>
 
         <div class="bili-sub-modal-body">
-          <div v-if="state.loading" class="bili-sub-loading">
-            <div class="bili-sub-spinner"></div>
-            <span>正在提取并解析完整字幕流…</span>
-          </div>
-          <div v-else-if="state.error" class="bili-sub-error">
-            <AppIcon name="alert-triangle" :size="24" />
-            <p>{{ state.error }}</p>
-          </div>
-          <!-- 🌟 结构化时间轴字幕列表：当前 0:20 等台词突出高亮（蓝色背景 + 黑色加粗） -->
-          <div v-else-if="state.cues.length" ref="cuesList" class="bili-sub-cues-list" tabindex="0"
-            @wheel.passive="subtitleFollow.interact" @pointerdown="subtitleFollow.pointerDown" @keydown="subtitleFollow.keyDown">
-            <div
-              v-for="(cue, idx) in state.cues"
-              :key="idx"
-              :ref="el => { if (idx === activeCueIndex) activeCueEl = el as HTMLElement }"
-              class="bili-sub-cue-row"
-              :class="{ 'is-active': idx === activeCueIndex }"
-              :title="`点击跳转到 ${formatTime(cue.from)} 播放`"
-              @click="seekVideo(cue.from)"
-            >
-              <span class="bili-sub-cue-time">{{ formatTime(cue.from) }}</span>
-              <span class="bili-sub-cue-text">{{ cue.content }}</span>
-            </div>
-          </div>
-          <textarea
-            v-else
-            readonly
-            class="bili-sub-textarea"
-            :value="state.fullText"
-            placeholder="暂无字幕内容"
-          ></textarea>
+          <BiliSubtitleCuesView
+            ref="cuesViewRef"
+            :cues="state.cues"
+            :current-time="currentPlayTime"
+            :loading="state.loading"
+            :error="state.error"
+            :full-text="state.fullText"
+            :active="state.isOpen"
+            @seek="seekVideo"
+          />
         </div>
       </div>
     </div>
@@ -274,6 +213,13 @@ onUnmounted(() => {
   color: #111827 !important;
   contain: paint;
   will-change: transform;
+  --panel: #ffffff;
+  --surface: #f8fafc;
+  --surface-hover: #f1f5f9;
+  --heading: #000000;
+  --text: #334155;
+  --muted: #64748b;
+  --border: #cbd5e1;
 }
 
 /* 顶栏：浅灰白清爽底座，纯黑标题，整行不可复制 */
@@ -381,123 +327,19 @@ onUnmounted(() => {
   background-color: #ffffff !important;
 }
 
-.bili-sub-cues-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 4px 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.bili-sub-cue-row {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  cursor: pointer;
-  border-left: 3px solid transparent;
-  transition: all 0.15s ease;
-  user-select: text;
-}
-
-.bili-sub-cue-row:hover {
-  background: #f1f5f9;
-}
-
-.bili-sub-cue-time {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
-  color: #94a3b8;
-  flex: none;
-  width: 36px;
-}
-
-.bili-sub-cue-text {
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: #334155;
-  word-break: break-word;
-}
-
-/* 🌟 用户要求的 0:20 等台词突出效果：蓝色背景 + 黑色加粗 */
-.bili-sub-cue-row.is-active {
-  background: rgba(0, 174, 236, 0.15) !important;
-  border-left-color: #00aeec !important;
-}
-
-.bili-sub-cue-row.is-active .bili-sub-cue-time {
-  color: #00aeec !important;
-  font-weight: 700 !important;
-}
-
-.bili-sub-cue-row.is-active .bili-sub-cue-text {
-  color: #000000 !important;
-  font-weight: 700 !important;
-}
-
-/* 🌟 正文文案区：纯正白底黑字、100% 实体绝不透光、极度清晰舒适 */
-.bili-sub-textarea {
-  flex: 1;
-  width: 100%;
-  box-sizing: border-box;
-  background-color: #ffffff !important;
-  color: #0f172a !important;
-  border: 1px solid #cbd5e1 !important;
-  border-radius: 8px;
-  padding: 10px 12px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
-  font-size: 13px;
-  line-height: 1.8;
-  resize: none;
-  outline: none;
-  overflow-y: auto;
-  user-select: text !important;
-  -webkit-user-select: text !important;
-}
-
-.bili-sub-textarea:focus {
-  border-color: #0284c7 !important;
-  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15) !important;
-}
-
-/* 适配莱茵生命等浅色主题：实体米白温暖底座 + 实体纯白文案框 + 纯黑清晰字，同样 100% 实体白底黑字！ */
-
-.bili-sub-loading,
-.bili-sub-error {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  color: #475569 !important;
-  font-size: 12px;
-  text-align: center;
-}
-
-.bili-sub-spinner {
-  width: 24px;
-  height: 24px;
-  border: 2px solid rgba(56, 189, 248, 0.2);
-  border-top-color: #38bdf8;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
 /* 暖纸色主题 */
 :global(html[data-theme="lonetrail"]) .bili-sub-modal-window {
   background-color: #fcfaf7 !important;
   border-color: rgba(38, 34, 26, 0.28) !important;
   color: #18181b !important;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25) !important;
+  --panel: #ffffff;
+  --surface: #f4efe4;
+  --surface-hover: rgba(201, 153, 63, 0.14);
+  --heading: #111827;
+  --text: #27272a;
+  --muted: #64748b;
+  --border: rgba(38, 34, 26, 0.22);
 }
 :global(html[data-theme="lonetrail"]) .bili-sub-modal-header {
   background-color: #f4efe4 !important;
@@ -506,11 +348,6 @@ onUnmounted(() => {
 }
 :global(html[data-theme="lonetrail"]) .bili-sub-modal-body {
   background-color: #fcfaf7 !important;
-}
-:global(html[data-theme="lonetrail"]) .bili-sub-textarea {
-  background-color: #ffffff !important;
-  color: #111827 !important;
-  border-color: rgba(38, 34, 26, 0.22) !important;
 }
 :global(html[data-theme="lonetrail"]) .bili-sub-action-btn {
   background-color: #f4efe4 !important;

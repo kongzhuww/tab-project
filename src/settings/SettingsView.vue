@@ -1,6 +1,13 @@
 <template>
   <div class="settings-view-root" :aria-busy="settingsSaving || settingsLoading">
     <div class="settings-view-shell">
+      <div
+        v-if="!isStandalonePage"
+        class="settings-window-drag-strip"
+        aria-hidden="true"
+        @pointerdown="onDragPointerDown"
+        @dblclick="onHeroDblClick"
+      />
       <div v-if="!isStandalonePage" class="settings-window-actions">
         <button
           id="settings-minimize"
@@ -24,7 +31,7 @@
         </button>
       </div>
 
-      <aside class="settings-view-nav">
+      <aside class="settings-view-nav" @pointerdown="onDragPointerDown">
         <div class="settings-brand" @pointerdown="onDragPointerDown">
           <span class="settings-brand-mark">TP</span>
           <div>

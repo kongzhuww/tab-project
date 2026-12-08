@@ -269,7 +269,7 @@ export default {
   "search.netease.placeholder": "搜索网易云音乐歌曲、歌手…（回车在插件内搜索）",
   "search.qcc.placeholder": "搜索企业、法定代表人、统一信用代码…（回车企查查直达）",
   "search.webStatus.idle": "点击搜索栏显示最近点击记录；输入后搜索全部来源",
-  "search.webStatus.query": "按匹配度排序；普通关键词同时匹配历史与书签，输入 /bm 可仅搜索书签",
+  "search.webStatus.query": "按匹配度排序；同时匹配浏览器历史与书签",
   "search.historyBtn": "历史记录",
   "search.historyBtnTip": "历史记录（点击加载或收起最近播放）",
   "search.biliRecBtn": "推荐",
@@ -534,7 +534,7 @@ export default {
   "todoist.prop.addReminder": "添加提醒",
 
   "settings.shortcuts.title": "快捷键",
-  "settings.shortcuts.desc": "按用途管理，仅显示可用功能。点击按键槽录入，Esc 取消；× 取消绑定，↺ 恢复默认。",
+  "settings.shortcuts.desc": "按用途管理，仅显示可用功能。点击整行空白处展开功能预览；点击按键槽录入，Esc 取消；× 取消绑定，↺ 恢复默认。",
   "settings.shortcuts.recording": "请按下按键…",
   "settings.shortcuts.unassigned": "未分配",
   "settings.shortcuts.clearTitle": "取消{label}的快捷键",

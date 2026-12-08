@@ -1,12 +1,19 @@
 <script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import LauncherMoveMenu from "../launcher/LauncherMoveMenu.vue";
 import { useContextMenu } from "../sdk/interactions";
 import { clockState } from "../clock/store";
 import { safeHref } from "./dawn-launcher-utils";
 import { useDawnLauncherSession } from "./useDawnLauncherBoard";
 
 const {
+  labels,
+  capabilities,
+  getLinkMoveDestinations,
+  moveLinkToDestination,
   board,
   activeSource,
+  topCategories,
   activeTopCategory,
   currentViewFolder,
   ctxTarget,
@@ -20,11 +27,29 @@ const {
   startCreateRootCategory,
 } = useDawnLauncherSession();
 
+const flyout = ref(false);
+const moveItems = computed(() =>
+  capabilities.supportsLinkMoveMenu && ctxTarget.value?.kind === "link"
+    ? getLinkMoveDestinations(ctxTarget.value.link)
+    : []
+);
+
 const { menuRef: ctxMenuRef, style: ctxMenuStyle } = useContextMenu({
   visible: () => Boolean(ctxTarget.value),
   anchor: () => ctxTarget.value || { x: 0, y: 0 },
   dismiss: dismissCtxMenu,
 });
+
+watch(ctxTarget, () => {
+  flyout.value = false;
+});
+
+async function handleMoveLink(destId: string) {
+  if (ctxTarget.value?.kind !== "link") return;
+  const link = ctxTarget.value.link;
+  dismissCtxMenu();
+  await moveLinkToDestination(link, destId);
+}
 </script>
 
 <template>
@@ -34,11 +59,31 @@ const { menuRef: ctxMenuRef, style: ctxMenuStyle } = useContextMenu({
     ref="ctxMenuRef"
     class="folder-menu dl-ctx-menu"
     role="menu"
-    :style="[ctxMenuStyle, { fontFamily: clockState.bottom.fontFamily }]"
+    :style="[
+      ctxMenuStyle,
+      {
+        fontFamily: clockState.bottom.fontFamily,
+        overflowX: flyout ? 'visible' : 'hidden',
+        overflowY: flyout ? 'visible' : 'auto',
+      },
+    ]"
     @pointerdown.stop
     @contextmenu.prevent.stop
   >
     <template v-if="ctxTarget.kind === 'link'">
+      <LauncherMoveMenu
+        v-if="capabilities.supportsLinkMoveMenu"
+        v-model:open="flyout"
+        :visible="true"
+        :disabled="!moveItems.length"
+        label="移动到分区"
+        :items="moveItems"
+        :x="Number.parseFloat(String(ctxMenuStyle.left || 0))"
+        :y="Number.parseFloat(String(ctxMenuStyle.top || 0))"
+        :vertical-budget="260"
+        empty-text="暂无可移动分区"
+        @select="handleMoveLink"
+      />
       <a
         class="dl-ctx-item"
         :href="safeHref(ctxTarget.link.url)"
@@ -46,15 +91,16 @@ const { menuRef: ctxMenuRef, style: ctxMenuStyle } = useContextMenu({
         rel="noopener noreferrer"
         @click="dismissCtxMenu"
       >
-        打开网站
+        {{ labels.openLinkText }}
       </a>
       <button
+        v-if="!capabilities.isLooseRoot(ctxTarget.link.parentId)"
         type="button"
         class="dl-ctx-item danger"
         :class="{ 'is-confirming': ctxConfirmDelete }"
         @click="confirmAndDeleteLink(ctxTarget.link)"
       >
-        {{ ctxConfirmDelete ? "确定删除此网站？" : "删除网站" }}
+        {{ ctxConfirmDelete ? labels.deleteLinkConfirmText : labels.deleteLinkText }}
       </button>
     </template>
 
@@ -84,14 +130,14 @@ const { menuRef: ctxMenuRef, style: ctxMenuStyle } = useContextMenu({
 
     <template v-else-if="ctxTarget.kind === 'section'">
       <button
-        v-if="(ctxTarget.group.isRootGroup ? (currentViewFolder || activeTopCategory) : (board.folders.get(ctxTarget.group.id) || currentViewFolder || activeTopCategory)) && (ctxTarget.group.isRootGroup ? (currentViewFolder || activeTopCategory) : (board.folders.get(ctxTarget.group.id) || currentViewFolder || activeTopCategory))!.id !== activeSource?.id"
+        v-if="(ctxTarget.group.isRootGroup ? (currentViewFolder || activeTopCategory) : (board.folders.get(ctxTarget.group.id) || currentViewFolder || activeTopCategory)) && !capabilities.isImmutableRoot((ctxTarget.group.isRootGroup ? (currentViewFolder || activeTopCategory) : (board.folders.get(ctxTarget.group.id) || currentViewFolder || activeTopCategory))!.id) && !capabilities.isLooseRoot((ctxTarget.group.isRootGroup ? (currentViewFolder || activeTopCategory) : (board.folders.get(ctxTarget.group.id) || currentViewFolder || activeTopCategory))!.id)"
         type="button"
         class="dl-ctx-item"
         @click="startCreateSubCategory(ctxTarget.group.isRootGroup ? (currentViewFolder || activeTopCategory) : (board.folders.get(ctxTarget.group.id) || currentViewFolder || activeTopCategory))"
       >
         创建文件夹
       </button>
-      <template v-if="!ctxTarget.group.isRootGroup && board.folders.get(ctxTarget.group.id)">
+      <template v-if="!ctxTarget.group.isRootGroup && board.folders.get(ctxTarget.group.id) && !capabilities.isLooseRoot(ctxTarget.group.id)">
         <button
           type="button"
           class="dl-ctx-item"
@@ -111,7 +157,7 @@ const { menuRef: ctxMenuRef, style: ctxMenuStyle } = useContextMenu({
 
     <template v-else-if="ctxTarget.kind === 'main-blank'">
       <button
-        v-if="(currentViewFolder || activeTopCategory) && (currentViewFolder || activeTopCategory)!.id !== activeSource?.id"
+        v-if="(currentViewFolder || activeTopCategory) && !capabilities.isImmutableRoot((currentViewFolder || activeTopCategory)!.id) && !capabilities.isLooseRoot((currentViewFolder || activeTopCategory)!.id)"
         type="button"
         class="dl-ctx-item"
         @click="startCreateSubCategory(currentViewFolder || activeTopCategory)"
@@ -127,7 +173,7 @@ const { menuRef: ctxMenuRef, style: ctxMenuStyle } = useContextMenu({
         class="dl-ctx-item"
         @click="startCreateSubCategory(ctxTarget.folder)"
       >
-        创建文件夹
+        {{ labels.createChildActionText }}
       </button>
       <button
         v-if="!ctxTarget.isLooseRoot"
@@ -135,21 +181,21 @@ const { menuRef: ctxMenuRef, style: ctxMenuStyle } = useContextMenu({
         class="dl-ctx-item"
         @click="startRenameFolder(ctxTarget.folder, 'sidebar')"
       >
-        重命名文件夹
+        {{ labels.renameCategoryActionText }}
       </button>
       <button
-        v-if="!ctxTarget.isLooseRoot"
+        v-if="!ctxTarget.isLooseRoot && capabilities.canDeleteCategory(ctxTarget.folder, topCategories)"
         type="button"
         class="dl-ctx-item danger"
         @click="requestDeleteFolder(ctxTarget.folder)"
       >
-        删除文件夹
+        {{ labels.deleteCategoryActionText }}
       </button>
     </template>
 
     <template v-else-if="ctxTarget.kind === 'sidebar-blank'">
       <button type="button" class="dl-ctx-item" @click="startCreateRootCategory()">
-        创建文件夹
+        {{ labels.rootCreateTitle }}
       </button>
     </template>
   </div>

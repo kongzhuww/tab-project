@@ -153,6 +153,12 @@ test('create, classify, toggle, batch, clear and delete all work without a Token
   assert.equal(f.api.lists.length, 2);
   await f.api.dropRepositoryIntoFolder('fixture/one', 'local group');
   assert.equal(f.api.getRepoFolders('fixture/one').length, 2);
+  await f.api.dropRepositoryIntoFolder('fixture/one', 'tools', 'local group');
+  assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/one')), ['tools']);
+  await f.api.dropRepositoryIntoFolder('fixture/one', 'local group', 'tools');
+  assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/one')), ['local group']);
+  await f.api.dropRepositoryIntoFolder('fixture/one', 'tools');
+  assert.equal(f.api.getRepoFolders('fixture/one').length, 2);
   await f.api.toggleRepoList('fixture/one', 'tools');
   assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/one')), ['local group']);
   f.api.selectedRepos = new Set(['fixture/one', 'fixture/two']);
@@ -205,20 +211,31 @@ test('create, switch and remove local sections/tabs without network', async t =>
     activeSection: '默认'
   });
   await f.api.loadLists();
-  assert.deepEqual(Array.from(f.api.sections), ['默认']);
+  assert.deepEqual(Array.from(f.api.sections), ['未分组', '默认']);
 
   // 新建大分组
   await f.api.createSection('工作区');
-  assert.deepEqual(Array.from(f.api.sections), ['默认', '工作区']);
+  assert.deepEqual(Array.from(f.api.sections), ['未分组', '默认', '工作区']);
   assert.equal(f.api.activeSection, '工作区');
 
-  // 切换大分组
+  // 切换大分组（含内置未分组分区）
+  await f.api.switchSection('未分组');
+  assert.equal(f.api.activeSection, '未分组');
+  await f.api.deleteSection('未分组');
+  assert.deepEqual(Array.from(f.api.sections), ['未分组', '默认', '工作区']);
+
+  // 拖动大分区换位与移动分组到目标大分区
+  await f.api.reorderSectionsDirect(['工作区', '默认']);
+  assert.deepEqual(Array.from(f.api.sections), ['未分组', '工作区', '默认']);
+  assert.equal((await f.api.moveFolderToSectionDirect('g1', '工作区')).ok, true);
+  assert.equal(f.api.lists.find(l => l.id === 'g1')?.section, '工作区');
+
   await f.api.switchSection('默认');
   assert.equal(f.api.activeSection, '默认');
 
   // 删除大分组（内容自动归并）
   await f.api.deleteSection('工作区');
-  assert.deepEqual(Array.from(f.api.sections), ['默认']);
+  assert.deepEqual(Array.from(f.api.sections), ['未分组', '默认']);
   assert.equal(f.api.activeSection, '默认');
   assert.equal(f.networkCalls(), 0);
 });

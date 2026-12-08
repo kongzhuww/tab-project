@@ -88,15 +88,16 @@ test('readBookmarkBoardWithProgress falls back cleanly when getChildren is unava
 });
 
 test('BookmarkBoard renders centered progress bar with detailed folder info and coalesces refreshes', async () => {
-  const [board, workspaces] = await Promise.all([
+  const [board, collectionBoard, workspaces] = await Promise.all([
     readFile(new URL('../src/bookmarks/BookmarkBoard.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/launcher/HomeCollectionBoard.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/layout/AppWorkspaces.vue', import.meta.url), 'utf8'),
   ]);
-  assert.match(board, /class="bookmark-board-progress-center"/);
+  assert.match(collectionBoard, /class="bookmark-board-progress-center"/);
   assert.match(board, /role="progressbar"/);
   assert.match(board, /loadProgress\.currentFolder/);
   assert.match(board, /readQuickLinkGroupSizesFast/);
   assert.match(board, /queuedRefresh/);
-  assert.match(board, /<Teleport v-if="headerTargetEl" :to="headerTargetEl">/);
+  assert.match(collectionBoard, /<Teleport v-if="headerTargetEl" :to="headerTargetEl">/);
   assert.doesNotMatch(workspaces, /<DockCardModuleHost id="todoist"\s*\/>/);
 });

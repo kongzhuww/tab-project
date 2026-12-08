@@ -12,11 +12,14 @@ import { getGlassSurfaceProps } from "../toolkit";
 const sitesGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 18 });
 const sitesTypographyStyle = computed(() => ({
   ...sitesGlass.style,
+  "--lw-glass-opacity-scale": "calc(var(--sites-opacity, 0.94) / 0.94)",
   fontFamily: clockState.bottom.fontFamily,
   ...(clockState.bottom.isCustomColor ? { color: clockState.bottom.colorHex } : {}),
 }));
 
 const BookmarkLauncherDialog = defineAsyncComponent(() => import("./BookmarkLauncherDialog.vue"));
+const GitHubStarsLauncherDialog = defineAsyncComponent(() => import("../github/GitHubStarsLauncherDialog.vue"));
+const HomeGitHubStarsBoard = defineAsyncComponent(() => import("../github/HomeGitHubStarsBoard.vue"));
 const HomeTodoistCard = defineAsyncComponent(() => import("../todoist/HomeTodoistCard.vue"));
 
 const showBottomMedia = computed(() => pluginMarketController.isInstalled("daily-aihot") && homePrefsState.showHomeNews);
@@ -38,6 +41,35 @@ const sitesMergedStyle = computed(() => ({
   ...sitesTypographyStyle.value,
   ...bottomColumnStyle("sites"),
 }));
+
+const HOME_SITES_BOARD_MODE_KEY = "lw_home_sites_board_mode";
+type HomeSitesBoardMode = "bookmarks" | "github";
+
+function readInitialSitesBoardMode(): HomeSitesBoardMode {
+  try {
+    return localStorage.getItem(HOME_SITES_BOARD_MODE_KEY) === "github" ? "github" : "bookmarks";
+  } catch {
+    return "bookmarks";
+  }
+}
+
+const sitesBoardMode = ref<HomeSitesBoardMode>(readInitialSitesBoardMode());
+const canSwitchToGitHub = computed(
+  () => pluginMarketController.isInstalled("card-github") && homePrefsState.showHomeGitHub
+);
+const effectiveBoardMode = computed<HomeSitesBoardMode>(() =>
+  canSwitchToGitHub.value ? sitesBoardMode.value : "bookmarks"
+);
+
+function toggleSitesBoardMode() {
+  const next: HomeSitesBoardMode = effectiveBoardMode.value === "github" ? "bookmarks" : "github";
+  sitesBoardMode.value = next;
+  try {
+    localStorage.setItem(HOME_SITES_BOARD_MODE_KEY, next);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const isGuideOpen = ref(false);
 const isLauncherOpen = ref(false);
@@ -67,13 +99,27 @@ function closeLauncher() {
       <div id="bookmark-board-header" class="launcher-page-tabs"></div>
 
       <div class="launcher-sites-actions">
+        <!-- 启动台左侧：在书签视图与 GitHub Star 收藏夹视图之间切换 -->
+        <button
+          v-if="canSwitchToGitHub"
+          class="launcher-page-switch"
+          :class="{ active: effectiveBoardMode === 'github' }"
+          type="button"
+          :title="effectiveBoardMode === 'github' ? '切换回首页书签' : '切换到 GitHub 收藏夹'"
+          :aria-label="effectiveBoardMode === 'github' ? '切换回首页书签' : '切换到 GitHub 收藏夹'"
+          :aria-pressed="effectiveBoardMode === 'github'"
+          @click="toggleSitesBoardMode"
+        >
+          <AppIcon name="github" :size="13" />
+        </button>
+
         <!-- 问号左侧：Dawn 风格分类与网站添加启动台入口 -->
         <button
           class="launcher-page-launch"
           :class="{ active: isLauncherOpen }"
           type="button"
-          title="书签启动台：文件夹管理与添加网站"
-          aria-label="打开文件夹启动台"
+          :title="effectiveBoardMode === 'github' ? '星标启动台：分组管理与整理仓库' : '书签启动台：文件夹管理与添加网站'"
+          :aria-label="effectiveBoardMode === 'github' ? '打开星标管理启动台' : '打开文件夹启动台'"
           :aria-expanded="isLauncherOpen"
           @click="toggleLauncher"
         >
@@ -93,7 +139,8 @@ function closeLauncher() {
       </div>
     </header>
 
-    <BookmarkBoard header-target="#bookmark-board-header" />
+    <BookmarkBoard v-if="effectiveBoardMode === 'bookmarks'" header-target="#bookmark-board-header" />
+    <HomeGitHubStarsBoard v-else header-target="#bookmark-board-header" />
   </section>
 
   <!-- 媒体卡片宿主区 -->
@@ -107,14 +154,24 @@ function closeLauncher() {
   <!-- 书签看板使用手册（双页立体翻页书本） -->
   <LauncherBookGuideDialog :open="isGuideOpen" @close="closeGuide" />
 
-  <!-- Dawn 风格分类启动台窗口（懒加载、无遮罩） -->
-  <BookmarkLauncherDialog v-if="isLauncherOpen" :open="isLauncherOpen" @close="closeLauncher" />
+  <!-- Dawn 风格分类启动台窗口（懒加载、无遮罩；GitHub 模式下切换为星标管理） -->
+  <GitHubStarsLauncherDialog
+    v-if="isLauncherOpen && effectiveBoardMode === 'github'"
+    :open="isLauncherOpen"
+    @close="closeLauncher"
+  />
+  <BookmarkLauncherDialog
+    v-else-if="isLauncherOpen"
+    :open="isLauncherOpen"
+    @close="closeLauncher"
+  />
 </template>
 
 <style scoped>
 .launcher-sites-head { flex-wrap: wrap; border-color: var(--border); }
 .launcher-sites-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
 .launcher-sites-actions .launcher-page-help { margin-left: 0; }
+.launcher-page-switch,
 .launcher-page-launch {
   width: 26px;
   height: 26px;
@@ -129,11 +186,13 @@ function closeLauncher() {
   transition: all 0.15s ease;
   flex: none;
 }
+.launcher-page-switch:hover,
+.launcher-page-switch.active,
 .launcher-page-launch:hover,
 .launcher-page-launch.active {
-  background: var(--primary, #0284c7);
+  background: var(--window-focus-color, var(--primary, #0284c7));
   color: #ffffff;
-  border-color: var(--primary, #0284c7);
+  border-color: var(--window-focus-color, var(--primary, #0284c7));
   box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25);
   transform: translateY(-1px);
 }

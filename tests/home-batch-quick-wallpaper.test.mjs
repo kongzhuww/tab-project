@@ -28,3 +28,29 @@ test('Bilibili video menu adds the selected video to the default radio series', 
   assert.match(view, /biliRadioController\.addToDefaultSeries/);
   assert.match(view, /parseDurationToSeconds\(video\.duration\)/);
 });
+
+test('transparency settings align to 2-column theme UI and wire homepage glass cards', async () => {
+  const [modules, settingsCss, glassCss, sites, news, weather, music] = await Promise.all([
+    read('src/settings/SettingsModulesSection.vue'),
+    read('src/settings/settings-view.css'),
+    read('src/toolkit/glass-surface.css'),
+    read('src/bookmarks/HomeBookmarksSection.vue'),
+    read('src/launcher/LauncherAiHotCard.vue'),
+    read('src/weather/WeatherWidget.vue'),
+    read('src/music/HomeMusicCard.vue'),
+  ]);
+
+  assert.match(modules, /class="transparency-grid"/);
+  assert.match(modules, /class="field transparency-card"/);
+  assert.match(modules, /class="transparency-range"/);
+  assert.match(settingsCss, /\.settings-view-root \.transparency-grid\s*\{[^}]*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(settingsCss, /\.settings-view-root \.transparency-value\s*\{[^}]*var\(--window-focus-color/);
+  assert.doesNotMatch(settingsCss, /\.settings-view-root \.transparency-value\s*\{[^}]*#8b5cf6/);
+  assert.doesNotMatch(settingsCss, /\.settings-view-root \.field label em\s*\{[^}]*#c4b5fd/);
+
+  assert.match(glassCss, /--lw-glass-opacity-scale/);
+  assert.match(sites, /--lw-glass-opacity-scale[\s\S]*--sites-opacity/);
+  assert.match(news, /--lw-glass-opacity-scale[\s\S]*--news-opacity/);
+  assert.match(weather, /--lw-glass-opacity-scale[\s\S]*--weather-opacity/);
+  assert.match(music, /--lw-glass-opacity-scale[\s\S]*--player-opacity/);
+});

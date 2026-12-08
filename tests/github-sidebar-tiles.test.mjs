@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import vm from 'node:vm';
 import { ref, computed, reactive, shallowReactive, watch, effectScope, nextTick } from 'vue';
+import { loadTsModule } from './helpers/load-ts.mjs';
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const transform = source => stripTypeScriptTypes(source).replace(/^import\s[\s\S]*?;\s*$/gm, '').replace(/^export /gm, '');
 const pure = vm.createContext({});
@@ -13,7 +14,46 @@ const first = { id: 1, full_name: 'fixture/one', name: 'one', html_url: 'https:/
 const second = { id: 2, full_name: 'fixture/two', name: 'two' };
 const lists = [{ id: 'list-a', name: 'AI', totalCount: 0 }, { id: 'list-b', name: 'tools', totalCount: 0 }];
 
+const {
+  getGitHubSidebarOrderKey,
+  getGitHubFolderRepoOrderKey,
+  getGitHubFolderSizesKey,
+  readGitHubFolderSizes,
+  writeGitHubFolderSizes,
+  sortItemsByOrderKey,
+} = await loadTsModule('src/github/star-order-store.ts');
+
+test('star-order-store builds owner-scoped keys and preserves unknown items at tail', () => {
+  assert.equal(getGitHubSidebarOrderKey('alice', '默认'), 'ghSidebarTileOrderV1:alice:默认');
+  assert.equal(getGitHubFolderRepoOrderKey('alice', 'list-1'), 'ghFolderRepoOrderV1:alice:list-1');
+  const sorted = sortItemsByOrderKey(
+    [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+    ['c', 'a'],
+    (item) => item.id
+  );
+  assert.deepEqual(sorted.map((x) => x.id), ['c', 'a', 'b']);
+});
+
+test('star-order-store persists and normalizes GitHub folder sizes', async (t) => {
+  const oldStorage = globalThis.localStorage;
+  const map = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+  };
+  t.after(() => {
+    if (oldStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = oldStorage;
+  });
+
+  assert.equal(getGitHubFolderSizesKey('alice'), 'ghFolderSizesV1:alice');
+  await writeGitHubFolderSizes('alice', { f1: 'large', f2: 'small', bad: 'huge' });
+  const loaded = await readGitHubFolderSizes('alice');
+  assert.deepEqual(loaded, { f1: 'large', f2: 'small' });
+});
+
 test('sidebar uses stable folder IDs and only shows unclassified repositories at root', () => {
+
   const membership = new Map([['fixture/one', ['AI', 'tools']]]);
   const tiles = buildSidebarTiles([first, second], lists, membership, []);
   assert.deepEqual(Array.from(tiles, tile => tile.key), ['list:list-a', 'list:list-b', 'repo:fixture/two']);
@@ -64,13 +104,14 @@ async function sidebar() {
   });
   const geometry = transform(await read('src/launcher/tile-drag-geometry.ts'));
   const helpers = transform(await read('src/github/sidebar-tiles.ts'));
+  const orderStore = transform(await read('src/github/star-order-store.ts'));
   const drag = transform(await read('src/github/repository-drag.ts'));
   const sfc = await read('src/github/GitHubFolders.vue');
   const script = transform(sfc.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)[1]);
-  scope.run(() => vm.runInContext(geometry + '\n' + helpers + '\n' + drag + '\n' + script + `
-    globalThis.ui = { pointerDown, pointerMove, pointerUp, cancelDrag, openTile, nativeDrop, ghost, openListId,
+  scope.run(() => vm.runInContext(geometry + '\n' + helpers + '\n' + orderStore + '\n' + drag + '\n' + script + `
+    globalThis.ui = { pointerDown, pointerRepo, pointerMove, pointerUp, cancelDrag, openTile, nativeDrop, ghost, openListId,
       openContextMenu, closeContextMenu, moveMenuRepoToUnclassified, contextTarget,
-      get tiles() { return tiles.value }, get order() { return localOrder.value }, get dropTarget() { return dropTarget.value } };`, context));
+      get tiles() { return tiles.value }, get order() { return localOrder.value }, get openRepos() { return openRepos.value }, get dropTarget() { return dropTarget.value } };`, context));
   const event = (x, y) => ({ button: 0, pointerId: 1, clientX: x, clientY: y, preventDefault() {},
     target: { closest: () => null }, currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) } });
   const element = (key, title) => ({ dataset: { ghTile: key, ghListDrop: title },
@@ -192,4 +233,85 @@ test('folder window stays opaque and inline unclassified buttons are replaced by
   assert.match(sfc, /@click="moveMenuRepoToUnclassified">移到未分组/);
   assert.match(sfc, /\.gh-shortcut-context-menu\s*\{[^}]*background: var\(--panel\)/);
   assert.doesNotMatch(sfc, /class="gh-shortcut-navigation"|拖进文件夹归类 · 拖到边缘排序/);
+});
+
+test('dragging inside an open folder reorders locally without lighting up its own drop ring, and removes dead search options overlay', async () => {
+  const f = await sidebar();
+  try {
+    f.context.starBoardData.repoListNames = new Map([
+      [first.full_name.toLowerCase(), ['AI']],
+      [second.full_name.toLowerCase(), ['AI']],
+    ]);
+    f.ui.openListId.value = 'list-a';
+    await nextTick();
+    assert.deepEqual(Array.from(f.ui.openRepos, r => r.full_name), [first.full_name, second.full_name]);
+
+    // Hovering own folder container must not trigger self blue dropTarget ring
+    f.hit(f.element(undefined, 'AI'));
+    f.ui.pointerRepo(f.event(1, 1), first);
+    f.ui.pointerMove(f.event(50, 50));
+    assert.equal(f.ui.dropTarget, '');
+
+    // Hovering second tile swaps locally inside the folder and saves folder order
+    const folderCellHit = {
+      dataset: { ghFolderRepo: second.full_name.toLowerCase() },
+      hasAttribute: () => false,
+      closest: selector => selector === '[data-gh-folder-repo]' ? folderCellHit : null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+      classList: { add() {}, remove() {} }
+    };
+    f.hit(folderCellHit);
+    f.ui.pointerMove(f.event(50, 50));
+    assert.deepEqual(Array.from(f.ui.openRepos, r => r.full_name), [second.full_name, first.full_name]);
+    f.ui.pointerUp(f.event(50, 50));
+    await Promise.resolve(); await Promise.resolve();
+    assert.ok(f.storage.has('ghFolderRepoOrderV1:fixture-owner:list-a'));
+    assert.equal(f.actions.length, 0);
+  } finally { f.dispose(); }
+
+  const workspaceCard = await read('src/github/GitHubWorkspaceCard.vue');
+  assert.doesNotMatch(workspaceCard, /id="gh-search-options"|id="gh-search-suggest"/);
+});
+
+test('home stars tree nests slash subfolders under matching parent folder', async () => {
+  const treeCtx = vm.createContext({});
+  const helpersSrc = transform(await read('src/github/github-stars-helpers.ts'));
+  const sidebarSrc = transform(await read('src/github/sidebar-tiles.ts'));
+  const treeSrc = transform(await read('src/github/home-stars-tree.ts'));
+  vm.runInContext(
+    helpersSrc + '\n' + sidebarSrc + '\n' + treeSrc + '\nglobalThis.treeMod = { buildHomeGitHubFolderTree, buildGitHubDawnProjection };',
+    treeCtx
+  );
+  const { buildHomeGitHubFolderTree, buildGitHubDawnProjection } = treeCtx.treeMod;
+  const third = { id: 3, full_name: 'fixture/three', name: 'three' };
+  const nestedLists = [
+    { id: 'l-parent', name: '工具', totalCount: 1, section: '默认' },
+    { id: 'l-child', name: '工具/声音', totalCount: 1, section: '默认' },
+    { id: 'l-orphan', name: '孤立/子项', totalCount: 0, section: '默认' },
+    { id: 'l-work', name: '工作项目', totalCount: 0, section: '工作区' },
+  ];
+  const membership = new Map([
+    ['fixture/one', ['工具']],
+    ['fixture/two', ['工具/声音']],
+  ]);
+  const tree = buildHomeGitHubFolderTree([first, second, third], nestedLists, membership, [], '默认');
+  assert.deepEqual(
+    Array.from(tree.rootTiles, t => t.key),
+    ['list:l-parent', 'list:l-orphan', 'repo:fixture/three']
+  );
+  const parent = tree.foldersById.get('l-parent');
+  assert.equal(parent.children.length, 1);
+  assert.equal(parent.children[0].title, '声音');
+  assert.equal(parent.children[0].fullTitle, '工具/声音');
+  assert.equal(parent.count, 2);
+  assert.deepEqual(Array.from(parent.preview, p => p.id), ['fixture/one', 'fixture/two']);
+  assert.equal(tree.parentById.get('l-child'), 'l-parent');
+
+  const dawn = buildGitHubDawnProjection([first, second, third], nestedLists, membership, ['默认', '工作区']);
+  const partitions = dawn.projection.sources[0].sections;
+  assert.deepEqual(Array.from(partitions, p => p.title), ['未分组', '默认', '工作区']);
+  assert.equal(partitions[0].items.length, 1);
+  assert.equal(partitions[0].items[0].title, 'three');
+  assert.deepEqual(Array.from(partitions[1].items, f => f.title), ['工具', '孤立/子项']);
+  assert.deepEqual(Array.from(partitions[2].items, f => f.title), ['工作项目']);
 });

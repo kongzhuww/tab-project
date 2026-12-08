@@ -15,6 +15,9 @@ import BiliRichText from "./BiliRichText.vue";
 import { biliFavoritesState } from "./bili-favorites-store";
 import { images } from "../sdk/images";
 import { useVideoFailover } from "./use-video-failover";
+import { useVideoHoldSpeed } from "./video-hold-speed";
+import BiliVideoBoostHud from "./BiliVideoBoostHud.vue";
+import { biliTheaterController } from "./theater-store";
 import { t } from "../i18n";
 
 const props = defineProps<{ session?: BiliMiniPlayerState }>();
@@ -49,6 +52,14 @@ useVideoFailover(state, videoRef, () => {
   state.isPlaying = false;
 });
 const playerRef = ref<HTMLElement | null>(null);
+const { hud: holdSpeedHud } = useVideoHoldSpeed({
+  videoRef,
+  containerRef: playerRef,
+  isEnabled: () => state.isOpen && !state.collapsed && !state.useIframe && Boolean(state.videoSrc),
+  isFallbackActive: () =>
+    !biliTheaterController.state.isOpen && (!state.id || state.id === biliActiveMiniPlayerId.value),
+  getBaseRate: () => state.playbackRate
+});
 
 // UP 主粉丝数与关注状态管理
 const upFansCount = ref<number | null>(null);
@@ -954,41 +965,6 @@ onUnmounted(() => {
               {{ t('bili.player.openInBili') }}
             </button>
 
-            <!-- 字幕纯文本提取按钮 -->
-            <button
-              class="bili-mini-speed-btn bili-mini-sub-btn"
-              type="button"
-              title="提取当前视频全部字幕 TXT"
-              @click.stop="openSubtitleWindow"
-            >
-              字幕
-            </button>
-
-            <!-- 倍速切换 -->
-            <div class="bili-mini-speed-wrap">
-              <button
-                class="bili-mini-speed-btn"
-                :class="{ active: state.speedMenuOpen }"
-                type="button"
-                title="点击切换播放倍速"
-                @click.stop="toggleSpeedMenu"
-              >
-                {{ state.playbackRate }}x
-              </button>
-              <div v-if="state.speedMenuOpen" class="bili-mini-speed-menu">
-                <button
-                  v-for="s in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]"
-                  :key="s"
-                  type="button"
-                  class="bili-mini-speed-item"
-                  :class="{ active: s === state.playbackRate }"
-                  @click.stop="controller.setPlaybackRate(s)"
-                >
-                  <span>{{ s }}x</span>
-                </button>
-              </div>
-            </div>
-
             <!-- 简介抽屉开关 -->
             <button
               class="bili-mini-desc-toggle"
@@ -1057,6 +1033,7 @@ onUnmounted(() => {
               @pause="onPause"
               @ended="onEnded"
             ></video>
+            <BiliVideoBoostHud v-if="!state.useIframe && state.videoSrc" :hud="holdSpeedHud" />
 
             <!-- 原版飞屏弹幕层 (覆盖在视频上，pointer-events: none) -->
             <div
@@ -1102,7 +1079,45 @@ onUnmounted(() => {
               <button type="button" style="padding: 5px 14px; background: #00aeec; color: #fff; border: 0; border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: 600;" @click.stop="controller.retryCurrentVideo()">重新获取视频流</button>
             </div>
           </div>
-          <div class="bili-mini-lyric" :title="biliFavoritesState.organizer.heroLyricText">{{ biliFavoritesState.organizer.heroLyricText || '暂无台词' }}</div>
+          <div class="bili-mini-bottom-bar">
+            <!-- 最左下：倍速切换 -->
+            <div class="bili-mini-speed-wrap">
+              <button
+                class="bili-mini-speed-btn"
+                :class="{ active: state.speedMenuOpen }"
+                type="button"
+                title="点击切换播放倍速"
+                @click.stop="toggleSpeedMenu"
+              >
+                {{ state.playbackRate }}x
+              </button>
+              <div v-if="state.speedMenuOpen" class="bili-mini-speed-menu">
+                <button
+                  v-for="s in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]"
+                  :key="s"
+                  type="button"
+                  class="bili-mini-speed-item"
+                  :class="{ active: s === state.playbackRate }"
+                  @click.stop="controller.setPlaybackRate(s)"
+                >
+                  <span>{{ s }}x</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 中间：实时字幕台词 -->
+            <div class="bili-mini-lyric" :title="biliFavoritesState.organizer.heroLyricText">{{ biliFavoritesState.organizer.heroLyricText || '暂无台词' }}</div>
+
+            <!-- 最右下：字幕纯文本提取按钮 -->
+            <button
+              class="bili-mini-speed-btn bili-mini-sub-btn"
+              type="button"
+              title="提取当前视频全部字幕 TXT"
+              @click.stop="openSubtitleWindow"
+            >
+              字幕
+            </button>
+          </div>
         </div>
 
         <!-- 4. 右侧评论区抽屉 (其顶部控制栏与视频顶部高度完全对齐，评论内容在正下方) -->

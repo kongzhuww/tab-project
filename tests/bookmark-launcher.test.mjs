@@ -240,8 +240,14 @@ test('Dawn Launcher utility helpers enforce URL safety, preview cap, and descend
 });
 
 test('HomeBookmarksSection places launcher entry button and keeps Dawn Launcher module invariants', async () => {
-  const [sectionSrc, bookmarkFiles] = await Promise.all([
+  const [sectionSrc, ghBoardSrc, ghMenuSrc, ghLauncherSrc, collectionBoardSrc, sessionSrc, menuShellSrc, bookmarkFiles] = await Promise.all([
     readFile(new URL('../src/bookmarks/HomeBookmarksSection.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/github/HomeGitHubStarsBoard.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/github/HomeGitHubMenu.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/github/GitHubStarsLauncherDialog.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/launcher/HomeCollectionBoard.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/launcher/useDawnLauncherSession.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/launcher/BoardContextMenuShell.vue', import.meta.url), 'utf8'),
     readModuleFiles('src/bookmarks', ['.vue', '.ts']),
   ]);
   const dawnBundle = bookmarkFiles
@@ -249,14 +255,51 @@ test('HomeBookmarksSection places launcher entry button and keeps Dawn Launcher 
     .map((f) => f.content)
     .join('\n');
 
+  const switchPos = sectionSrc.indexOf('class="launcher-page-switch"');
   const launchPos = sectionSrc.indexOf('class="launcher-page-launch"');
   const helpPos = sectionSrc.indexOf('class="launcher-page-help"');
+  assert.ok(switchPos > 0 && launchPos > switchPos, 'github switch button must appear to the left of launcher button');
   assert.ok(launchPos > 0 && helpPos > launchPos, 'launcher button must appear before help button');
   assert.match(sectionSrc, /defineAsyncComponent\(\(\) => import\("\.\/BookmarkLauncherDialog\.vue"\)\)/);
+  assert.match(sectionSrc, /defineAsyncComponent\(\(\) => import\("\.\.\/github\/GitHubStarsLauncherDialog\.vue"\)\)/);
+  assert.match(sectionSrc, /defineAsyncComponent\(\(\) => import\("\.\.\/github\/HomeGitHubStarsBoard\.vue"\)\)/);
+  assert.match(ghLauncherSrc, /Dawn Launch 星标管理/);
+  assert.match(ghLauncherSrc, /DawnLauncherShell/);
+  assert.match(ghBoardSrc, /HomeCollectionBoard/);
+  assert.match(ghBoardSrc, /buildGitHubDawnProjection/);
+  assert.match(ghBoardSrc, /UNGROUPED_SECTION_NAME/);
+  assert.match(ghBoardSrc, /starBoardData\.sections/);
+  assert.doesNotMatch(ghBoardSrc, /lw_home_gh_tab/);
+  assert.match(ghBoardSrc, /HomeGitHubMenu/);
+  assert.match(ghMenuSrc, /BoardContextMenuShell/);
+  assert.match(ghMenuSrc, /LauncherMoveMenu/);
+  assert.match(ghMenuSrc, /移动到分区/);
+  assert.match(ghMenuSrc, /target\.sectionName/);
+  assert.match(ghMenuSrc, /target\.blankSectionName/);
+  assert.match(ghMenuSrc, /重命名板块/);
+  assert.match(ghMenuSrc, /删除板块/);
+  assert.match(ghMenuSrc, /创建大文件夹/);
+  assert.match(ghMenuSrc, /创建中文件夹/);
+  assert.match(ghMenuSrc, /扩大为大收藏夹/);
+  assert.match(ghMenuSrc, /收缩为中收藏夹/);
+  assert.match(ghBoardSrc, /@tab-menu="onTabMenu"/);
+  assert.match(ghBoardSrc, /@blank-menu="onBlankMenu"/);
+  assert.match(ghBoardSrc, /:sizes="folderSizes"/);
+  assert.match(ghBoardSrc, /:create-section=/);
+  assert.match(menuShellSrc, /useContextMenu/);
+  assert.match(collectionBoardSrc, /useSectionTabDrag/);
+  assert.match(collectionBoardSrc, /useLauncherPointerDrag/);
+  assert.match(collectionBoardSrc, /BoardFolderDialog/);
+  assert.match(collectionBoardSrc, /BoardTiles/);
+  assert.match(collectionBoardSrc, /class="launcher-page-add"/);
+  assert.match(collectionBoardSrc, /SectionCreatePopover/);
+  assert.doesNotMatch(ghBoardSrc, /home-gh-open-btn|工作台 ↗|>↗<\/button>/);
 
   assert.equal(existsSync(new URL('../src/bookmarks/DawnItemDialog.vue', import.meta.url)), false);
+  assert.doesNotMatch(dawnBundle, /\bisGitHub\b/);
+  assert.doesNotMatch(sessionSrc, /\bisGitHub\b/);
   assert.match(dawnBundle, /<AppWindowFrame/);
-  assert.match(dawnBundle, /Dawn Launcher/);
+  assert.match(dawnBundle, /Dawn Launch 书签管理/);
   assert.match(dawnBundle, /:show-maximize="false"/);
   assert.doesNotMatch(dawnBundle, /dl-section-hover-actions|dl-sec-act/);
   assert.doesNotMatch(dawnBundle, /新建子分类|添加网站到|删除此子分类|DawnItemDialog|dl-search-bar|刷新浏览器书签/);
@@ -267,23 +310,27 @@ test('HomeBookmarksSection places launcher entry button and keeps Dawn Launcher 
   assert.doesNotMatch(dawnBundle, /#0f172a|#121212/i);
 });
 
-test('BookmarkBoard section tab drag helpers reorder movable folders cleanly without moving synthetic root', async () => {
-  const [boardSrc, dialogSrc, pointerDragSrc] = await Promise.all([
+test('HomeCollectionBoard section tab drag helpers reorder movable folders cleanly without moving synthetic root', async () => {
+  const [boardSrc, collectionBoardSrc, dialogSrc, pointerDragSrc] = await Promise.all([
     readFile(new URL('../src/bookmarks/BookmarkBoard.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../src/bookmarks/BookmarkFolderDialog.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/launcher/HomeCollectionBoard.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/launcher/BoardFolderDialog.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/launcher/useLauncherPointerDrag.ts', import.meta.url), 'utf8'),
   ]);
-  assert.match(boardSrc, /useSectionTabDrag\(/);
-  assert.match(boardSrc, /displayedSections/);
-  assert.match(boardSrc, /@pointerdown="tabDrag\.start\(item, \$event\)"/);
-  assert.match(boardSrc, /is-tab-reordering/);
-  assert.match(boardSrc, /openedFolderIds/);
-  assert.match(boardSrc, /v-for="\(df, idx\) in dialogFolders"/);
-  assert.match(boardSrc, /hasOpenedContainer:\s*\(\)\s*=>\s*openedFolderIds\.value\.length > 0/);
-  assert.match(dialogSrc, /data-bookmark-folder-dialog/);
+  assert.match(boardSrc, /HomeCollectionBoard/);
+  assert.match(collectionBoardSrc, /useSectionTabDrag/);
+  assert.match(collectionBoardSrc, /displayedSections/);
+  assert.match(collectionBoardSrc, /@pointerdown="tabDrag\.start\(item, \$event\)"/);
+  assert.match(collectionBoardSrc, /is-tab-reordering/);
+  assert.match(collectionBoardSrc, /openedFolderIds/);
+  assert.match(collectionBoardSrc, /v-for="\(df, idx\) in dialogFolders"/);
+  assert.match(collectionBoardSrc, /hasOpenedContainer:\s*\(\)\s*=>\s*openedFolderIds\.value\.length > 0/);
+  assert.match(dialogSrc, /data-board-folder-dialog/);
   assert.match(dialogSrc, /drop-hover-valid/);
   assert.match(pointerDragSrc, /hit\.openedDialog && sourceParent !== hit\.parentId/);
   assert.match(pointerDragSrc, /hasOpenDialog && !hit\.openedDialog && !hit\.container/);
+  assert.match(pointerDragSrc, /\[data-board-grid\], \[data-board-drop\]/);
+  assert.match(pointerDragSrc, /\[data-board-node\]/);
 
   const sections = [
     { id: '1', parentId: '0', title: '未分组书签', path: '书签栏', items: [], preview: [], count: 1 },
@@ -330,6 +377,21 @@ test('BookmarkBoard section tab drag helpers reorder movable folders cleanly wit
   assert.equal(commitEnd?.atEnd, true);
 
   assert.equal(resolveSectionMoveCommit(sections, sections, '10'), null);
+
+  // Generic section tab descriptors (e.g., GitHub sections with explicit movable flag)
+  const genericTabs = [
+    { id: '__gh_ungrouped__', title: '未分组', movable: false },
+    { id: '__gh_sec__:默认', title: '默认', movable: true },
+    { id: '__gh_sec__:AI', title: 'AI', movable: true },
+  ];
+  assert.equal(isMovableSection(genericTabs[0]), false);
+  assert.equal(isMovableSection(genericTabs[1]), true);
+  assert.equal(reorderSectionsByIndex(genericTabs, 1, 0), null);
+  const movedGeneric = reorderSectionsByIndex(genericTabs, 2, 1);
+  assert.deepEqual(movedGeneric?.map((t) => t.id), ['__gh_ungrouped__', '__gh_sec__:AI', '__gh_sec__:默认']);
+  const genericCommit = resolveSectionMoveCommit(genericTabs, movedGeneric, '__gh_sec__:AI');
+  assert.equal(genericCommit?.beforeId, '__gh_sec__:默认');
+  assert.equal(genericCommit?.atEnd, false);
 });
 
 test('moveBoardNode accepts cross-folder drops regardless of browser insertion index', async (t) => {

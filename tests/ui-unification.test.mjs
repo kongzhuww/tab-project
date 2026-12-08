@@ -25,7 +25,7 @@ test("unified AppIcon and glass surface roles cover core frames, menus, drawers,
 
   for (const menuPath of [
     "src/dock/DockContextMenu.vue",
-    "src/bookmarks/BookmarkBoardMenu.vue",
+    "src/launcher/BoardContextMenuShell.vue",
     "src/bookmarks/BookmarkNoteMenu.vue",
     "src/core/CustomSelect.vue",
     "src/ai-workspace/HomeUsageCard.vue",
@@ -78,7 +78,7 @@ test("legacy-home skin is retired and shared MusicPlayerFooter / BiliPaginationB
   assert.doesNotMatch(stylesCssBundle, /body\.legacy-home/);
   assert.match(neteaseVue, /<MusicPlayerFooter\b/);
   assert.match(rhineVue, /<MusicPlayerFooter\b/);
-  assert.equal((biliBundle.match(/<BiliPaginationBar\b/g) || []).length, 4);
+  assert.equal((biliBundle.match(/<BiliPaginationBar\b/g) || []).length, 5);
 });
 
 test("dark theme covers Bilibili comments drawer and Todoist workspace calendar/board", async () => {

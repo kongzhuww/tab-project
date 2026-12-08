@@ -49,6 +49,7 @@ async function fixture(t) {
     './storage-cache.service': `export const storageCache = { async get() { return null; }, async set() {} };`,
     '../github/category-storage': `export const categoryFeedback = ${hooksExpr}.categoryFeedback;`,
     '../github/local-star-groups': `
+      export const UNGROUPED_SECTION_NAME = '未分组';
       export const loadLocalStarGroups = (...a) => ${hooksExpr}.loadLocalStarGroups(...a);
       export const changeLocalStarGroups = async () => ({ version: 1, owner: '', groups: [], memberships: {} });
       export const projectLocalStarGroups = (data) => {
@@ -74,12 +75,15 @@ async function fixture(t) {
             repoListIds.set(fullName.toLowerCase(), validIds);
           }
         }
+        const rawSecs = Array.isArray(data?.sections) ? data.sections.filter(s => s && s !== '未分组') : [];
+        const sections = ['未分组', ...(rawSecs.length ? rawSecs : ['默认'])];
+        const activeSection = data?.activeSection && sections.includes(data.activeSection) ? data.activeSection : sections[0];
         return {
           lists: groups.map(g => ({ ...g, totalCount: counts.get(g.id) || 0 })),
           repoListNames,
           repoListIds,
-          sections: data?.sections || ['默认'],
-          activeSection: data?.activeSection || '默认',
+          sections,
+          activeSection,
         };
       };
       export const addLocalGroup = d => d;
@@ -89,9 +93,13 @@ async function fixture(t) {
       export const togglePinLocalGroup = d => d;
       export const reorderLocalGroups = d => d;
       export const assignLocalGroup = d => d;
+      export const moveLocalGroup = d => d;
       export const addSection = d => d;
+      export const renameSection = d => d;
       export const removeSection = d => d;
       export const setActiveSection = d => d;
+      export const reorderSections = d => d;
+      export const moveGroupToSection = d => d;
     `,
     '../github/ai-job': `export const githubAiJob = { run() {}, cancel() {} };`,
     '../github/repository-drag': `export const REPOSITORY_DRAG_TYPE = 'application/x-gh-repo';`,
@@ -386,4 +394,7 @@ test('shelf skeleton uses the same non-shrinking width class as real cards', asy
   assert.match(bundle, /\.shelf-card\s*\{[^}]*flex:\s*0 0 270px/s);
   assert.doesNotMatch(bundle, /gitHubService\.(loadingAllStars|repos|lists|getRepoFolders)/);
   assert.match(boardSrc, /const isLoading = computed\(\(\) => starBoardData\.loading\)/);
+  assert.match(boardSrc, /v-if="isUngroupedSection"\s+class="ungrouped-grid-view"/);
+  assert.match(boardSrc, /<BiliPaginationBar/);
+  assert.match(boardSrc, /:lists="isUngroupedSection \? starBoardData\.lists : controller\.lists"/);
 });

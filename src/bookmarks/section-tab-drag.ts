@@ -1,5 +1,4 @@
 import { onBeforeUnmount, ref, shallowRef } from "vue";
-import type { BookmarkBoardFolder } from "./board-data";
 import { TILE_DRAG_THRESHOLD } from "../launcher/tile-drag-geometry";
 import {
   computeDraggedStride,
@@ -8,28 +7,30 @@ import {
   reorderSectionsByIndex,
   resolveSectionMoveCommit,
   type SectionMoveCommit,
+  type SectionTabLike,
   type TabSlotGeometry,
 } from "./section-tab-order";
 
-export type { SectionMoveCommit };
+export type { SectionMoveCommit, SectionTabLike };
 
 interface MountedTabSlot {
   el: HTMLElement;
   geometry: TabSlotGeometry;
 }
 
-export function useSectionTabDrag(options: {
+export function useSectionTabDrag<T extends SectionTabLike = SectionTabLike>(options: {
   enabled: () => boolean;
-  sourceId: () => string | undefined;
-  sections: () => readonly BookmarkBoardFolder[];
+  sourceId?: () => string | undefined;
+  sections: () => readonly T[];
   container: () => HTMLElement | null;
+  isMovable?: (item: T) => boolean;
   beforeStart?: () => boolean;
-  commit: (move: SectionMoveCommit) => Promise<void>;
+  commit: (move: SectionMoveCommit<T>) => Promise<void>;
 }) {
   const activeId = ref("");
-  const previews = shallowRef<BookmarkBoardFolder[] | null>(null);
+  const previews = shallowRef<T[] | null>(null);
 
-  let source: BookmarkBoardFolder | null = null;
+  let source: T | null = null;
   let pointer: number | null = null;
   let captured: HTMLElement | null = null;
   let startX = 0;
@@ -72,13 +73,18 @@ export function useSectionTabDrag(options: {
     }
   }
 
-  function snapshotSlots(bar: HTMLElement, list: readonly BookmarkBoardFolder[], draggedId: string): boolean {
+  function canMoveItem(item: T | undefined): boolean {
+    if (!item) return false;
+    return options.isMovable ? options.isMovable(item) : isMovableSection(item, options.sourceId?.());
+  }
+
+  function snapshotSlots(bar: HTMLElement, list: readonly T[], draggedId: string): boolean {
     const scrollLeft = bar.scrollLeft;
     const sectionMap = new Map(list.map((s) => [s.id, s]));
-    const buttons = Array.from(bar.querySelectorAll<HTMLElement>("[data-bookmark-section]"));
+    const buttons = Array.from(bar.querySelectorAll<HTMLElement>("[data-board-section], [data-bookmark-section]"));
     slots = buttons
       .map((el) => {
-        const id = el.dataset.bookmarkSection || "";
+        const id = el.dataset.boardSection || el.dataset.bookmarkSection || "";
         const rect = el.getBoundingClientRect();
         const left = rect.left + scrollLeft;
         const right = rect.right + scrollLeft;
@@ -90,7 +96,7 @@ export function useSectionTabDrag(options: {
             right,
             width: rect.width,
             centerX: left + rect.width * 0.5,
-            movable: isMovableSection(sectionMap.get(id), options.sourceId()),
+            movable: canMoveItem(sectionMap.get(id)),
           },
         };
       })
@@ -146,9 +152,9 @@ export function useSectionTabDrag(options: {
     if (document.hidden) cancel();
   }
 
-  function start(item: BookmarkBoardFolder, event: PointerEvent) {
+  function start(item: T, event: PointerEvent) {
     if (event.button !== 0 || !event.isPrimary || !options.enabled()) return;
-    if (!isMovableSection(item, options.sourceId())) return;
+    if (!canMoveItem(item)) return;
     if (options.beforeStart?.() === false) return;
     cancel();
     const bar = options.container();
@@ -223,7 +229,7 @@ export function useSectionTabDrag(options: {
     const list = options.sections();
     const shouldCommit = moved && Boolean(pendingItem) && fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx && options.enabled();
     const nextOrder = shouldCommit
-      ? reorderSectionsByIndex(list, fromIdx, toIdx, options.sourceId())
+      ? reorderSectionsByIndex(list, fromIdx, toIdx, options.sourceId?.(), canMoveItem)
       : null;
     const moveSpec = nextOrder && pendingItem
       ? resolveSectionMoveCommit(list, nextOrder, pendingItem.id)

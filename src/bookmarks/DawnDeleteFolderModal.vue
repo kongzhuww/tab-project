@@ -4,12 +4,15 @@ import { getGlassSurfaceProps } from "../toolkit";
 import LauncherFavicon from "../launcher/LauncherFavicon.vue";
 import type { BookmarkBoardFolder, BookmarkBoardLink } from "./board-data";
 import { countFolderDescendants, getFolderPreviewLinks, safeHref } from "./dawn-launcher-utils";
+import { useDawnLauncherSession } from "./useDawnLauncherBoard";
 
 const props = defineProps<{
   folder: BookmarkBoardFolder | null;
   saving: boolean;
   fontFamily: string;
 }>();
+
+const { labels } = useDawnLauncherSession();
 
 const emit = defineEmits<{
   close: [];
@@ -89,7 +92,7 @@ function stepBackDeletePreview(toIndex?: number) {
             确认删除文件夹「{{ folder.title }}」
           </h3>
           <p class="dl-delete-subtitle">
-            {{ deletePreviewCurrent.path }} · 共 {{ deleteStats.folderCount }} 个子文件夹，{{ deleteStats.linkCount }} 个网站书签（可点击下方内容查看）
+            {{ labels.deleteModalSubtitle(deletePreviewCurrent, deleteStats) }}
           </p>
         </div>
         <button
@@ -149,7 +152,7 @@ function stepBackDeletePreview(toIndex?: number) {
                 </div>
                 <div class="dl-delete-item-meta">
                   <strong>{{ sub.title }}</strong>
-                  <span>{{ sub.count }} 个网站书签 · 点击打开查看</span>
+                  <span>{{ sub.count }} 个{{ labels.deleteModalItemNoun }} · 点击打开查看</span>
                 </div>
                 <span class="dl-delete-item-act">查看 ›</span>
               </button>
@@ -157,7 +160,7 @@ function stepBackDeletePreview(toIndex?: number) {
           </div>
 
           <div v-if="deletePreviewLinks.length" class="dl-delete-group">
-            <div class="dl-delete-group-label">文件夹内网站（{{ deletePreviewLinks.length }}）</div>
+            <div class="dl-delete-group-label">{{ labels.deleteModalListHeading }}（{{ deletePreviewLinks.length }}）</div>
             <div class="dl-delete-list">
               <a
                 v-for="link in deletePreviewLinks"
@@ -180,16 +183,12 @@ function stepBackDeletePreview(toIndex?: number) {
             </div>
           </div>
         </template>
-        <p v-else class="dl-delete-empty">该文件夹当前为空，不包含任何网站或子文件夹。</p>
+        <p v-else class="dl-delete-empty">该文件夹当前为空，不包含任何{{ labels.deleteModalEmptyNoun }}。</p>
       </div>
 
       <footer class="dl-delete-foot">
         <span class="dl-delete-warn">
-          {{
-            deleteStats.linkCount || deleteStats.folderCount
-              ? `确认后将一并删除 ${deleteStats.folderCount} 个子文件夹和 ${deleteStats.linkCount} 个网站书签`
-              : "确认后将移除此空文件夹"
-          }}
+          {{ labels.deleteModalWarning(folder, deleteStats) }}
         </span>
         <div class="dl-delete-actions">
           <button type="button" class="dl-del-btn" :disabled="saving" @click="emit('close')">

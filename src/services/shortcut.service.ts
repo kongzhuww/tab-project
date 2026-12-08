@@ -4,7 +4,6 @@
  */
 
 import { windowManagerController } from "../core/window-manager.store";
-import { bookmarkPanelController } from "../bookmarks/panel-store";
 import { settingsController } from "../settings/store";
 import { navWheelRuntime } from "../nav-wheel/runtime";
 import { fullscreenCardsController } from "../core/fullscreen-cards.store";
@@ -102,10 +101,6 @@ export class ShortcutService {
 
     // 2. 独立面板与覆盖层
     switch (toolId) {
-      case "bookmarks": {
-        bookmarkPanelController.toggle();
-        return true;
-      }
       case "settings": {
         settingsController.open();
         return true;

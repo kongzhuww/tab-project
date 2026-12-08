@@ -432,14 +432,6 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
                       <button v-show="searchText" type="button" id="gh-search-clear-btn" class="gh-search-clear-btn" :title="t('github.clearSearch')" @click="clearSearch">✕</button>
                       <button type="submit" id="gh-search-submit-btn" title="搜索">⌕</button>
                     </form>
-                    <div id="gh-search-options" class="gh-search-options" aria-label="搜索来源" hidden>
-                      <label title="精确：严格用你的原关键词搜索仓库名和描述"><input type="checkbox" value="exact" checked />精确</label>
-                      <label title="宽松匹配：把关键词拆开搜索，并按名称/描述/语言/主题的相似度本地重排"><input type="checkbox" value="loose" />宽松匹配</label>
-                      <label title="近义词：自动扩展相关英文词，例如 ai → llm / machine learning"><input type="checkbox" value="related" />近义词</label>
-                      <label title="主题标签：搜索 GitHub Topics 标签，例如 topic:llm"><input type="checkbox" value="topic" />主题标签</label>
-                      <label title="说明文档：搜索仓库 README 内容"><input type="checkbox" value="readme" />说明文档</label>
-                    </div>
-                    <div id="gh-search-suggest" class="gh-search-suggest" hidden></div>
                   </div>
                 </template>
 

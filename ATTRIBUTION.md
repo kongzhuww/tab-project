@@ -12,6 +12,7 @@
 
 - **Vue 3 / @vue**：MIT。来源：<https://github.com/vuejs/core>。运行时版权和完整许可保留于 `third_party/vue/LICENSE`。
 - **AGY Claude Style（`0DNANCY/agy-claude-style`）**：MIT（`Copyright (c) 2026 0DNANCY`）。来源：<https://github.com/0DNANCY/agy-claude-style>。本仓库 AI 工作区中的「上下文窗口与 Token 监控」浮窗结构、剩余容量圆环、遥测拆分卡片设计、首页编码矩阵波纹背景与用量热力图面板（`src/ai-workspace/ripple-core.ts`、`src/ai-workspace/CipherRippleCanvas.vue`、`src/ai-workspace/usage-analytics.ts`、`src/ai-workspace/HomeUsageCard.vue`），以及衍生自 MIT 许可 `dsh-claude-style` 的像素蟹宠状态机与精灵图（`src/ai-workspace/mascot-core.ts`、`src/ai-workspace/crab-assets.ts`、`src/ai-workspace/ClawdMascot.vue`）均致谢并遵循该 MIT 许可，未引入其 CDP 注入脚本。
+- **Dawn Launcher（`fanchenio/DawnLauncher`）**：MIT。来源：<https://github.com/fanchenio/DawnLauncher>。本仓库书签启动台「Dawn Launch 书签管理」（`src/bookmarks/BookmarkLauncherDialog.vue`、`src/bookmarks/DawnLauncherSection.vue`、`src/bookmarks/DawnLauncherSidebar.vue`、`src/bookmarks/launcher-manager.ts`、`src/bookmarks/useDawnLauncherBoard.ts`）的分组网格布局与快速启动台交互灵感借鉴自该项目；具体实现基于浏览器原生 `chrome.bookmarks` API 与 Vue 原创编写，未直接包含上游源代码。
 - Rust / WASM 依赖和其上游许可证见 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)。其余 npm 依赖与开发工具版本见 `package-lock.json`。本仓库不分发 `node_modules`；其许可证不能被本项目的 MIT 替代。
 
 ## 维护者原创素材声明

@@ -11,14 +11,72 @@
     <div v-for="group in shortcutGroups" :key="group.id" class="shortcut-group">
       <h3 class="shortcut-group-title">{{ group.title }}</h3>
       <div class="shortcuts-grid">
-        <div v-for="tool in group.tools" :key="tool.id" class="shortcut-row">
-          <span class="shortcut-label">{{ tool.label }}</span>
-          <div class="shortcut-actions">
-            <button type="button" class="shortcut-key-btn" :class="{ recording: recordingToolId === tool.id }" @click="startRecordShortcut(tool.id)">
-              {{ recordingToolId === tool.id ? t('settings.shortcuts.recording') : (effectiveShortcut(customShortcuts, tool) || t('settings.shortcuts.unassigned')) }}
-            </button>
-            <button v-if="effectiveShortcut(customShortcuts, tool)" type="button" class="shortcut-clear-btn" :title="t('settings.shortcuts.clearTitle', { label: tool.label })" :aria-label="t('settings.shortcuts.clearTitle', { label: tool.label })" @click="clearShortcut(tool.id)">×</button>
-            <button v-if="Object.prototype.hasOwnProperty.call(customShortcuts, tool.id)" type="button" class="shortcut-clear-btn" :title="t('settings.shortcuts.resetTitle', { label: tool.label })" :aria-label="t('settings.shortcuts.resetTitle', { label: tool.label })" @click="resetShortcut(tool.id)">↺</button>
+        <div
+          v-for="(columnTools, colIdx) in splitIntoColumns(group.tools)"
+          :key="`${group.id}-col-${colIdx}`"
+          class="shortcuts-col"
+        >
+          <div
+            v-for="tool in columnTools"
+            :key="tool.id"
+            class="shortcut-row"
+            :class="{ 'is-expanded': expandedToolId === tool.id }"
+          >
+            <div
+              class="shortcut-row-head"
+              role="button"
+              tabindex="0"
+              :aria-expanded="expandedToolId === tool.id"
+              :title="expandedToolId === tool.id ? '点击收起功能预览' : '点击空白处查看对应功能预览'"
+              @click="handleRowHeadClick(tool.id, $event)"
+              @keydown="handleRowHeadKeydown(tool.id, $event)"
+            >
+              <span class="shortcut-label">
+                <span>{{ tool.label }}</span>
+                <AppIcon name="chevron-down" :size="12" class="shortcut-expand-arrow" />
+              </span>
+              <div class="shortcut-actions">
+                <button
+                  type="button"
+                  class="shortcut-key-btn"
+                  :class="{ recording: recordingToolId === tool.id }"
+                  @click.stop="startRecordShortcut(tool.id)"
+                >
+                  {{ recordingToolId === tool.id ? t('settings.shortcuts.recording') : (effectiveShortcut(customShortcuts, tool) || t('settings.shortcuts.unassigned')) }}
+                </button>
+                <button
+                  v-if="effectiveShortcut(customShortcuts, tool)"
+                  type="button"
+                  class="shortcut-clear-btn"
+                  :title="t('settings.shortcuts.clearTitle', { label: tool.label })"
+                  :aria-label="t('settings.shortcuts.clearTitle', { label: tool.label })"
+                  @click.stop="clearShortcut(tool.id)"
+                >×</button>
+                <button
+                  v-if="Object.prototype.hasOwnProperty.call(customShortcuts, tool.id)"
+                  type="button"
+                  class="shortcut-clear-btn"
+                  :title="t('settings.shortcuts.resetTitle', { label: tool.label })"
+                  :aria-label="t('settings.shortcuts.resetTitle', { label: tool.label })"
+                  @click.stop="resetShortcut(tool.id)"
+                >↺</button>
+              </div>
+            </div>
+            <Transition
+              :css="false"
+              @before-enter="onAccordionBeforeEnter"
+              @enter="onAccordionEnter"
+              @after-enter="onAccordionAfterEnter"
+              @before-leave="onAccordionBeforeLeave"
+              @leave="onAccordionLeave"
+              @after-leave="onAccordionAfterLeave"
+            >
+              <ShortcutFeaturePreview
+                v-if="expandedToolId === tool.id"
+                :tool-id="tool.id"
+                :label="tool.label"
+              />
+            </Transition>
           </div>
         </div>
       </div>
@@ -30,8 +88,56 @@
         <button type="button" class="shortcut-clear-btn" style="width:auto;padding:0 8px;font-size:11px;" @click="() => refreshBrowserShortcuts(true)">↻ {{ t('settings.shortcuts.refreshBrowser') }}</button>
       </div>
       <div class="fixed-shortcuts-grid">
-        <div class="fixed-row"><span class="fs-desc">{{ t('settings.shortcuts.sidebarDesc') }}</span><button type="button" class="shortcut-key-btn" title="点击跳转到浏览器扩展快捷键设置" @click="openBrowserShortcutSettings">{{ browserShortcutLabel('open-side-panel') }}</button></div>
-        <div class="fixed-row"><span class="fs-desc">{{ t('settings.shortcuts.focusNewTab') }}</span><button type="button" class="shortcut-key-btn" title="点击跳转到浏览器扩展快捷键设置" @click="openBrowserShortcutSettings">{{ browserShortcutLabel('focus-newtab') }}</button></div>
+        <div
+          v-for="(columnItems, colIdx) in splitIntoColumns(browserShortcutItems)"
+          :key="`fixed-col-${colIdx}`"
+          class="shortcuts-col"
+        >
+          <div
+            v-for="item in columnItems"
+            :key="item.id"
+            class="fixed-row"
+            :class="{ 'is-expanded': expandedToolId === item.id }"
+          >
+            <div
+              class="shortcut-row-head fixed-row-head"
+              role="button"
+              tabindex="0"
+              :aria-expanded="expandedToolId === item.id"
+              :title="expandedToolId === item.id ? '点击收起功能预览' : '点击空白处查看对应功能预览'"
+              @click="handleRowHeadClick(item.id, $event)"
+              @keydown="handleRowHeadKeydown(item.id, $event)"
+            >
+              <span class="fs-desc">
+                <span>{{ item.label }}</span>
+                <AppIcon name="chevron-down" :size="12" class="shortcut-expand-arrow" />
+              </span>
+              <button
+                type="button"
+                class="shortcut-key-btn"
+                title="点击跳转到浏览器扩展快捷键设置"
+                @click.stop="openBrowserShortcutSettings"
+              >
+                {{ browserShortcutLabel(item.id) }}
+              </button>
+            </div>
+            <Transition
+              :css="false"
+              @before-enter="onAccordionBeforeEnter"
+              @enter="onAccordionEnter"
+              @after-enter="onAccordionAfterEnter"
+              @before-leave="onAccordionBeforeLeave"
+              @leave="onAccordionLeave"
+              @after-leave="onAccordionAfterLeave"
+            >
+              <ShortcutFeaturePreview
+                v-if="expandedToolId === item.id"
+                :tool-id="item.id"
+                :label="item.label"
+              />
+            </Transition>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -39,6 +145,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import AppIcon from "../components/AppIcon.vue";
+import ShortcutFeaturePreview from "./ShortcutFeaturePreview.vue";
 import { AVAILABLE_SHORTCUT_TOOLS, SHORTCUT_STORAGE_KEY } from "../services/options.service";
 import { effectiveShortcut, isShortcutToolAvailable, parseShortcutEvent, shortcutCaptureState } from "../services/shortcut-catalog";
 import { t } from "../i18n";
@@ -66,7 +174,107 @@ const shortcutGroups = computed(() => [
 
 const browserShortcuts = ref<Record<string, string> | null>(null);
 const browserShortcutDescriptions = ref<Record<string, string>>({});
+const expandedToolId = ref<string | null>(null);
 let browserShortcutRead = 0;
+
+const browserShortcutItems = computed(() => [
+  { id: "open-side-panel", label: t("settings.shortcuts.sidebarDesc") },
+  { id: "focus-newtab", label: t("settings.shortcuts.focusNewTab") },
+]);
+
+function splitIntoColumns<T>(items: T[]): [T[], T[]] {
+  const left: T[] = [];
+  const right: T[] = [];
+  items.forEach((item, index) => {
+    if (index % 2 === 0) left.push(item);
+    else right.push(item);
+  });
+  return [left, right];
+}
+
+function finishTransition(node: HTMLElement, done: () => void): void {
+  let completed = false;
+  const cleanup = () => {
+    if (completed) return;
+    completed = true;
+    node.removeEventListener("transitionend", onEnd);
+    window.clearTimeout(fallbackTimer);
+    done();
+  };
+  const onEnd = (event: TransitionEvent) => {
+    if (event.target === node && event.propertyName === "height") cleanup();
+  };
+  const fallbackTimer = window.setTimeout(cleanup, 280);
+  node.addEventListener("transitionend", onEnd);
+}
+
+function onAccordionBeforeEnter(el: Element): void {
+  const node = el as HTMLElement;
+  node.style.height = "0px";
+  node.style.opacity = "0";
+  node.style.overflow = "hidden";
+}
+
+function onAccordionEnter(el: Element, done: () => void): void {
+  const node = el as HTMLElement;
+  const targetHeight = node.scrollHeight;
+  void node.offsetHeight;
+  node.style.transition = "height 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease";
+  node.style.height = `${targetHeight}px`;
+  node.style.opacity = "1";
+  finishTransition(node, done);
+}
+
+function onAccordionAfterEnter(el: Element): void {
+  const node = el as HTMLElement;
+  node.style.height = "";
+  node.style.opacity = "";
+  node.style.overflow = "";
+  node.style.transition = "";
+}
+
+function onAccordionBeforeLeave(el: Element): void {
+  const node = el as HTMLElement;
+  node.style.height = `${node.scrollHeight}px`;
+  node.style.opacity = "1";
+  node.style.overflow = "hidden";
+}
+
+function onAccordionLeave(el: Element, done: () => void): void {
+  const node = el as HTMLElement;
+  void node.offsetHeight;
+  node.style.transition = "height 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.16s ease";
+  node.style.height = "0px";
+  node.style.opacity = "0";
+  finishTransition(node, done);
+}
+
+function onAccordionAfterLeave(el: Element): void {
+  const node = el as HTMLElement;
+  node.style.height = "";
+  node.style.opacity = "";
+  node.style.overflow = "";
+  node.style.transition = "";
+}
+
+function toggleExpandedRow(id: string): void {
+  expandedToolId.value = expandedToolId.value === id ? null : id;
+}
+
+function handleRowHeadClick(id: string, event: MouseEvent): void {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest("button")) return;
+  toggleExpandedRow(id);
+}
+
+function handleRowHeadKeydown(id: string, event: KeyboardEvent): void {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest("button")) return;
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    toggleExpandedRow(id);
+  }
+}
 
 function browserShortcutLabel(id: string) {
   if (!browserShortcuts.value) return "点击查看 / 修改";

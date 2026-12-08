@@ -5,7 +5,7 @@ export const MAX_SAFE_SYNC_PAYLOAD_BYTES = 58 * 1024;
 export class SyncBackupError extends Error {}
 
 const booleanKeys = new Set([
-  "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili", "showTodo",
+  "showWeather", "showSites", "showHomeGitHub", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
   "showStartupAnimation", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "experimentalHome"
 ]);

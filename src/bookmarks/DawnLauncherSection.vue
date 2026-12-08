@@ -11,6 +11,7 @@ defineProps<{
 }>();
 
 const {
+  labels,
   board,
   saving,
   dropTargetId,
@@ -139,7 +140,7 @@ const {
     </div>
 
     <p v-else class="dl-section-empty">
-      暂无网站，可从其他文件夹拖入
+      {{ labels.sectionEmptyText }}
     </p>
   </section>
 </template>

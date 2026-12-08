@@ -35,6 +35,7 @@ const weatherGlass = computed(() =>
 
 const weatherTypographyStyle = computed(() => ({
   ...weatherGlass.value.style,
+  "--lw-glass-opacity-scale": "calc(var(--weather-opacity, 0.94) / 0.94)",
   fontFamily: clockState.side.fontFamily,
   ...(clockState.side.isCustomColor ? { color: clockState.side.colorHex } : {}),
 }));

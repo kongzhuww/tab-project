@@ -3,6 +3,7 @@ import { onImeEnter } from "../core/ime-keyboard";
 import { useDawnLauncherSession } from "./useDawnLauncherBoard";
 
 const {
+  labels,
   saving,
   dropTargetId,
   topCategories,
@@ -85,8 +86,8 @@ const {
       <div class="dl-cat-form-hint">
         {{
           catFormMode === "create-child"
-            ? `创建文件夹（${catFormTarget?.title || ""}）`
-            : "创建顶级文件夹"
+            ? `${labels.childCreatePrefix}（${catFormTarget?.title || ""}）`
+            : labels.rootCreateTitle
         }}
       </div>
       <input
@@ -111,11 +112,11 @@ const {
       v-else
       type="button"
       class="dl-sidebar-add"
-      title="创建顶级文件夹"
+      :title="labels.rootCreateTitle"
       :disabled="saving"
       @click="startCreateRootCategory"
     >
-      + 创建文件夹
+      {{ labels.rootAddButton }}
     </button>
   </aside>
 </template>

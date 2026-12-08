@@ -6,8 +6,8 @@ import type { GitHubUserList } from "./lists-client";
 export const starBoardData = shallowReactive({
   ownerKey: "",
   searchQuery: "",
-  sections: ["默认"] as string[],
-  activeSection: "默认",
+  sections: ["未分组", "默认"] as string[],
+  activeSection: "未分组",
   repos: [] as GitHubRawRepo[],
   lists: [] as GitHubUserList[],
   repoListNames: new Map<string, string[]>(),

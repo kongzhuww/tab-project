@@ -54,8 +54,8 @@ html[data-theme="dark"] .bili-mini-desc-body { background: #18181b; color: #f4f4
 html[data-theme="dark"] .bili-mini-desc-meta, html[data-theme="dark"] .bili-mini-desc-title, html[data-theme="dark"] .bili-mini-desc-up-name { color: #f4f4f5; }
 html[data-theme="dark"] .bili-mini-desc-text { color: #d4d4d8; }
 html[data-theme="dark"] .bili-mini-desc-head .bili-copy-desc-btn { background: #27272a; border-color: rgba(255,255,255,.15); color: #38bdf8; }
-html[data-theme="dark"] .bili-mini-head .bili-mini-speed-btn,
-html[data-theme="dark"] .bili-mini-head .bili-mini-sub-btn,
+html[data-theme="dark"] .bili-mini-speed-btn,
+html[data-theme="dark"] .bili-mini-sub-btn,
 html[data-theme="dark"] .bili-mini-head .bili-mini-desc-toggle,
 html[data-theme="dark"] .bili-mini-head .bili-mini-comments-toggle {
   background: rgba(255, 255, 255, 0.12) !important;

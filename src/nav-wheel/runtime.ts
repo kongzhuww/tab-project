@@ -24,6 +24,9 @@ function enabledToolItems(): WheelItem[] {
     .map(item => ({ id: item.id, title: item.title, desc: item.isDev ? "已启用的实验性组件" : item.categoryLabel,
       icon: item.icon || item.emoji || "🧩", tool: item.id }));
 }
+export function getNavWheelPreviewItems(kind: "main" | "tools"): WheelItem[] {
+  return kind === "tools" ? enabledToolItems() : enabledMainItems();
+}
 function onModulesChanged(): void { if (navWheelState.isExpanded) publish(); }
 let links: WheelItem[] = [];
 let items: WheelItem[] = MAIN;

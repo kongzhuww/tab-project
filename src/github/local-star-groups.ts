@@ -1,5 +1,18 @@
 import type { GitHubUserList } from "./lists-client";
 declare const chrome: any;
+export const UNGROUPED_SECTION_NAME = "未分组";
+
+export function normalizeGitHubSections(rawSections: unknown): string[] {
+  const cleaned = Array.isArray(rawSections)
+    ? rawSections
+        .filter((s): s is string => typeof s === "string")
+        .map(s => s.trim())
+        .filter(s => Boolean(s) && s !== UNGROUPED_SECTION_NAME)
+    : [];
+  const userSections = cleaned.length ? [...new Set(cleaned)] : ["默认"];
+  return [UNGROUPED_SECTION_NAME, ...userSections];
+}
+
 export interface LocalStarGroups {
   version: 1;
   owner: string;
@@ -31,8 +44,7 @@ function decode(value: any, owner: string): LocalStarGroups {
     if (!/^[a-z0-9-]+\/[a-z0-9_.-]+$/i.test(name) || !Array.isArray(raw) || raw.some(id => typeof id !== "string" || !ids.has(id))) throw new Error("本地仓库归属格式异常。");
     memberships[name.toLowerCase()] = [...new Set(raw)].sort() as string[];
   }
-  const rawSections: string[] = Array.isArray(value.sections) ? value.sections.filter((s: any) => typeof s === "string" && s.trim()) : ["默认"];
-  const sections: string[] = [...new Set(rawSections.length ? rawSections : ["默认"])];
+  const sections = normalizeGitHubSections(value.sections);
   const activeSection = typeof value.activeSection === "string" && sections.includes(value.activeSection) ? value.activeSection : sections[0];
   return { version: 1, owner, groups, memberships, sections, activeSection };
 }
@@ -122,35 +134,70 @@ export function projectLocalStarGroups(data: LocalStarGroups) {
   const byId = new Map(data.groups.map(group => [group.id, group.name]));
   const repoListIds = new Map<string, string[]>(Object.entries(data.memberships));
   const repoListNames = new Map([...repoListIds].map(([repo, ids]) => [repo, ids.map(id => byId.get(id)!).filter(Boolean)]));
-  const activeSection = data.activeSection || (data.sections && data.sections[0]) || "默认";
-  const lists: GitHubUserList[] = data.groups.map(group => ({ ...group, description: "本地分组", isPrivate: true,
-    pinned: Boolean(group.pinned),
-    section: group.section || "默认",
-    totalCount: [...repoListIds.values()].filter(ids => ids.includes(group.id)).length }));
-  return { lists, repoListIds, repoListNames, sections: data.sections || ["默认"], activeSection };
+  const sections = normalizeGitHubSections(data.sections);
+  const firstUserSection = sections.find(s => s !== UNGROUPED_SECTION_NAME) || "默认";
+  const activeSection = data.activeSection && sections.includes(data.activeSection) ? data.activeSection : sections[0];
+  const lists: GitHubUserList[] = data.groups.map(group => {
+    const rawSec = group.section?.trim();
+    const section = rawSec && rawSec !== UNGROUPED_SECTION_NAME ? rawSec : firstUserSection;
+    return {
+      ...group,
+      description: "本地分组",
+      isPrivate: true,
+      pinned: Boolean(group.pinned),
+      section,
+      totalCount: [...repoListIds.values()].filter(ids => ids.includes(group.id)).length
+    };
+  });
+  return { lists, repoListIds, repoListNames, sections, activeSection };
 }
-export function addLocalGroup(data: LocalStarGroups, name: string): void {
+export function addLocalGroup(data: LocalStarGroups, name: string, sectionName?: string): void {
   const trimmed = name.trim();
-  if (!trimmed || trimmed.length > 100 || ["全部", "未分类"].includes(trimmed)) throw new Error("请输入 1-100 字的分组名，不能使用系统保留名称。");
+  if (!trimmed || trimmed.length > 100 || ["全部", "未分类", UNGROUPED_SECTION_NAME].includes(trimmed)) throw new Error("请输入 1-100 字的分组名，不能使用系统保留名称。");
   if (data.groups.some(group => group.name === trimmed)) throw new Error("本地分组已存在。");
-  const section = data.activeSection || "默认";
-  data.groups.push({ id: `local:${crypto.randomUUID()}`, name: trimmed, section });
+  data.sections = normalizeGitHubSections(data.sections);
+  const firstUserSection = data.sections.find(s => s !== UNGROUPED_SECTION_NAME) || "默认";
+  const candidateSection = sectionName && sectionName !== UNGROUPED_SECTION_NAME && data.sections.includes(sectionName)
+    ? sectionName
+    : data.activeSection && data.activeSection !== UNGROUPED_SECTION_NAME
+      ? data.activeSection
+      : firstUserSection;
+  data.groups.push({ id: `local:${crypto.randomUUID()}`, name: trimmed, section: candidateSection });
 }
 export function addSection(data: LocalStarGroups, sectionName: string): string {
   const trimmed = sectionName.trim();
-  if (!trimmed || trimmed.length > 30) throw new Error("请输入 1-30 字的分组标签名。");
-  if (!data.sections) data.sections = ["默认"];
-  if (data.sections.includes(trimmed)) throw new Error("该分组标签已存在。");
-  data.sections.push(trimmed);
+  if (!trimmed || trimmed.length > 30 || trimmed === UNGROUPED_SECTION_NAME) throw new Error("请输入 1-30 字的分组标签名。");
+  const normalized = normalizeGitHubSections(data.sections);
+  if (normalized.includes(trimmed)) throw new Error("该分组标签已存在。");
+  data.sections = [...normalized, trimmed];
   data.activeSection = trimmed;
   return trimmed;
 }
+export function renameSection(data: LocalStarGroups, oldName: string, newName: string): string {
+  if (oldName === UNGROUPED_SECTION_NAME) throw new Error("系统默认分区不可重命名。");
+  const trimmed = newName.trim();
+  if (!trimmed || trimmed.length > 30 || trimmed === UNGROUPED_SECTION_NAME) throw new Error("请输入 1-30 字的分区名称，不能使用保留名称。");
+  data.sections = normalizeGitHubSections(data.sections);
+  if (trimmed === oldName) return trimmed;
+  if (data.sections.includes(trimmed)) throw new Error("该分区名称已存在。");
+  const idx = data.sections.indexOf(oldName);
+  if (idx < 0) throw new Error("未找到要重命名的分区。");
+  data.sections[idx] = trimmed;
+  if (data.activeSection === oldName) data.activeSection = trimmed;
+  for (const g of data.groups) {
+    if ((g.section || "默认") === oldName) g.section = trimmed;
+  }
+  return trimmed;
+}
 export function removeSection(data: LocalStarGroups, sectionName: string): void {
-  if (!data.sections || data.sections.length <= 1) throw new Error("至少保留一个分组。");
+  if (sectionName === UNGROUPED_SECTION_NAME) throw new Error("系统默认分区不可删除。");
+  data.sections = normalizeGitHubSections(data.sections);
+  const userSections = data.sections.filter(s => s !== UNGROUPED_SECTION_NAME);
+  if (userSections.length <= 1) throw new Error("至少保留一个自定义分组。");
   const idx = data.sections.indexOf(sectionName);
   if (idx < 0) return;
   data.sections.splice(idx, 1);
-  const fallback = data.sections[0];
+  const fallback = data.sections.find(s => s !== UNGROUPED_SECTION_NAME) || "默认";
   if (data.activeSection === sectionName) {
     data.activeSection = fallback;
   }
@@ -160,8 +207,39 @@ export function removeSection(data: LocalStarGroups, sectionName: string): void 
   });
 }
 export function setActiveSection(data: LocalStarGroups, sectionName: string): void {
-  if (data.sections && data.sections.includes(sectionName)) {
+  data.sections = normalizeGitHubSections(data.sections);
+  if (data.sections.includes(sectionName)) {
     data.activeSection = sectionName;
+  }
+}
+export function reorderSections(data: LocalStarGroups, orderedUserSections: readonly string[]): void {
+  const current = normalizeGitHubSections(data.sections);
+  const existingUser = current.filter(s => s !== UNGROUPED_SECTION_NAME);
+  const nextUser = orderedUserSections.filter(s => s !== UNGROUPED_SECTION_NAME && existingUser.includes(s));
+  for (const s of existingUser) {
+    if (!nextUser.includes(s)) nextUser.push(s);
+  }
+  data.sections = [UNGROUPED_SECTION_NAME, ...nextUser];
+}
+export function moveGroupToSection(data: LocalStarGroups, groupId: string, targetSection: string): void {
+  const trimmedSection = targetSection.trim();
+  data.sections = normalizeGitHubSections(data.sections);
+  if (!trimmedSection || trimmedSection === UNGROUPED_SECTION_NAME || !data.sections.includes(trimmedSection)) {
+    throw new Error("目标大分区不存在。");
+  }
+  const target = data.groups.find(group => group.id === groupId);
+  if (!target) throw new Error("未找到要移动的本地分组。");
+  const oldSection = target.section || "默认";
+  target.section = trimmedSection;
+  const lowerSlash = `${target.name.toLowerCase()}/`;
+  const lowerFullSlash = `${target.name.toLowerCase()}／`;
+  for (const group of data.groups) {
+    if (group.id === groupId) continue;
+    if ((group.section || "默认") !== oldSection) continue;
+    const lower = group.name.toLowerCase();
+    if (lower.startsWith(lowerSlash) || lower.startsWith(lowerFullSlash)) {
+      group.section = trimmedSection;
+    }
   }
 }
 export function removeLocalGroup(data: LocalStarGroups, id: string): void {
@@ -215,5 +293,17 @@ export function assignLocalGroup(data: LocalStarGroups, names: readonly string[]
     const key = name.toLowerCase(), current = data.memberships[key] || [];
     data.memberships[key] = mode === "clear" ? [] : mode === "toggle" && current.includes(groupId!)
       ? current.filter(id => id !== groupId) : [...new Set([...current, groupId!])];
+  }
+}
+
+export function moveLocalGroup(data: LocalStarGroups, names: readonly string[], fromGroupId: string | null, toGroupId: string): void {
+  if (!data.groups.some(group => group.id === toGroupId)) throw new Error("目标本地分组已不存在，请刷新核对。");
+  for (const name of names) {
+    const key = name.toLowerCase();
+    const current = data.memberships[key] || [];
+    const withoutSource = fromGroupId && fromGroupId !== toGroupId
+      ? current.filter(id => id !== fromGroupId)
+      : current;
+    data.memberships[key] = [...new Set([...withoutSource, toGroupId])];
   }
 }

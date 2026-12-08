@@ -16,10 +16,9 @@ export function useSettingsDrag(active: () => boolean, isStandalonePage: Ref<boo
   function onDragPointerDown(e: PointerEvent) {
     if (isStandalonePage.value || !active() || document.hidden || e.button !== 0 || !e.isPrimary) return;
     const target = e.target as HTMLElement | null;
-    if (!target || target.closest("button, input, select, textarea, a, .settings-window-actions")) return;
+    if (!target || target.closest("button, input, select, textarea, a, label, .nav-tab-btn, .settings-window-actions")) return;
     const dialog = document.getElementById("settings-dialog");
-    const handle = e.currentTarget as HTMLElement | null;
-    if (!dialog || !handle) return;
+    if (!dialog) return;
     stopSettingsDrag();
 
     const rect = dialog.getBoundingClientRect();
@@ -62,10 +61,8 @@ export function useSettingsDrag(active: () => boolean, isStandalonePage: Ref<boo
         dialog.style.setProperty("--settings-drag-x", "0px");
         dialog.style.setProperty("--settings-drag-y", "0px");
         dialog.classList.add("settings-dragging");
-        try {
-          handle.setPointerCapture(pointerId);
-        } catch {}
       }
+      event.preventDefault();
       updatePosition(event);
       if (!frame) frame = requestAnimationFrame(render);
     };
@@ -95,7 +92,6 @@ export function useSettingsDrag(active: () => boolean, isStandalonePage: Ref<boo
       window.removeEventListener("blur", stopSettingsDrag);
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onVisibility);
-      handle.removeEventListener("lostpointercapture", onPointerEnd);
       if (hasDragged) {
         // Commit the final position once, before dropping the temporary translation.
         dialog.style.left = `${left}px`;
@@ -104,27 +100,23 @@ export function useSettingsDrag(active: () => boolean, isStandalonePage: Ref<boo
         dialog.style.removeProperty("--settings-drag-x");
         dialog.style.removeProperty("--settings-drag-y");
       }
-      try {
-        if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
-      } catch {}
     };
 
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointermove", onPointerMove, { passive: false });
     window.addEventListener("pointerup", onPointerEnd);
     window.addEventListener("pointercancel", onPointerEnd);
     window.addEventListener("blur", stopSettingsDrag);
     window.addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", onVisibility);
-    handle.addEventListener("lostpointercapture", onPointerEnd);
   }
 
   function onHeroDblClick(e: MouseEvent) {
     if (isStandalonePage.value) return;
     stopSettingsDrag();
-    if ((e.target as HTMLElement).closest("button, input, select, textarea, a, .settings-window-actions")) return;
+    if ((e.target as HTMLElement).closest("button, input, select, textarea, a, label, .settings-window-actions")) return;
     const dialog = document.getElementById("settings-dialog");
     if (!dialog) return;
-    dialog.classList.remove("dragged");
+    dialog.classList.remove("dragged", "settings-dragging");
     dialog.style.left = "";
     dialog.style.top = "";
     dialog.style.right = "";
@@ -133,6 +125,8 @@ export function useSettingsDrag(active: () => boolean, isStandalonePage: Ref<boo
     dialog.style.height = "";
     dialog.style.margin = "";
     dialog.style.transform = "";
+    dialog.style.removeProperty("--settings-drag-x");
+    dialog.style.removeProperty("--settings-drag-y");
   }
 
   onUnmounted(stopSettingsDrag);

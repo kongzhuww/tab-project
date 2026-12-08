@@ -1,8 +1,15 @@
 declare const chrome: any;
 
-import { bookmarkPanelController, type BookmarkItem } from "../bookmarks/panel-store";
 import { bookmarkMenuController } from "../bookmarks/menu-store";
 import { extractBookmarkPageSnippet } from "../utils/local-page-extract";
+
+export interface BookmarkItem {
+  id: string;
+  title: string;
+  url?: string;
+  isFolder?: boolean;
+  parentId?: string;
+}
 
 export interface ChromeBookmarkNode {
   id: string;
@@ -30,14 +37,8 @@ export interface BookmarkImportState {
   tree: ChromeBookmarkNode | null;
   loaded: boolean;
   remarks: Record<string, string>;
-  expandedFolders: Set<string>;
-  focusFolderId: string;
-  panelPosition: number | null;
-  panelPinned: boolean;
 }
 
-export const BOOKMARK_PANEL_POSITION_KEY = "bookmarkPanelPositionV1";
-export const BOOKMARK_PANEL_PINNED_KEY = "bookmarkPanelPinnedV1";
 export const BOOKMARK_NODE_DRAG_TYPE = "application/x-newtab-browser-bookmark-node";
 const zhCollator = typeof Intl !== "undefined" ? new Intl.Collator("zh") : null;
 
@@ -107,10 +108,6 @@ export class BookmarksService {
     tree: null,
     loaded: false,
     remarks: {},
-    expandedFolders: new Set(),
-    focusFolderId: "",
-    panelPosition: null,
-    panelPinned: false
   };
 
   private worker: Worker | null = null;
@@ -453,157 +450,6 @@ export class BookmarksService {
       this.workerReady = this.callWorker("INDEX_BOOKMARKS", { tree: tree || [] });
       void this.workerReady.catch(() => {});
     }
-    void this.renderBookmarkImports();
-  }
-
-  public toggleFolderExpand(folderId: string): void {
-    const id = String(folderId || "");
-    if (this.importState.expandedFolders.has(id)) {
-      this.importState.expandedFolders.delete(id);
-    } else {
-      this.importState.expandedFolders.add(id);
-    }
-    this.renderBookmarkImports();
-  }
-
-  public async renderBookmarkImports(query: string = ""): Promise<void> {
-    const keyword = query.trim().toLowerCase();
-    const ignored = await this.getIgnoredFolders();
-    const folderMap = this.getBookmarkFolderMap();
-
-    // 过滤掉被忽略的书签项
-    const unignoredItems = this.importState.items.filter(
-      (item) => !this.isBookmarkIgnored(item, ignored, folderMap)
-    );
-
-    if (!unignoredItems.length) {
-      bookmarkPanelController.setBookmarks([], "书签栏为空");
-    } else if (keyword) {
-      const allMatches = unignoredItems.filter((item) =>
-        `${item.title} ${item.url} ${item.folder}`.toLowerCase().includes(keyword)
-      );
-      bookmarkPanelController.setBookmarks(
-        allMatches.slice(0, 80).map((m) => ({
-          id: String(m.id),
-          title: m.title || m.url,
-          url: m.url,
-          folder: m.folder,
-          isFolder: false
-        })),
-        allMatches.length ? "" : "没有匹配的书签"
-      );
-    } else {
-      const focusFolder = this.importState.focusFolderId
-        ? this.bookmarkNodeById(this.importState.tree, this.importState.focusFolderId)
-        : null;
-      const rootChildren = focusFolder?.children || this.importState.tree?.children || [];
-
-      // 树形递归展开：支持二级及深层文件夹就地展开与折叠，杜绝替换父级
-      const buildDisplayList = (nodes: ChromeBookmarkNode[], level = 0): any[] => {
-        const result: any[] = [];
-        for (const c of nodes) {
-          if (this.isBookmarkIgnored(c, ignored, folderMap)) continue;
-          const isFolder = !c.url;
-          const isExpanded = isFolder && this.importState.expandedFolders.has(String(c.id));
-          result.push({
-            id: String(c.id),
-            title: c.title || c.url || "未命名",
-            url: c.url,
-            isFolder,
-            level,
-            expanded: isExpanded,
-            parentId: c.parentId
-          });
-          if (isFolder && isExpanded && Array.isArray(c.children)) {
-            result.push(...buildDisplayList(c.children, level + 1));
-          }
-        }
-        return result;
-      };
-
-      bookmarkPanelController.setBookmarks(buildDisplayList(rootChildren));
-    }
-  }
-
-  public async openBookmarkFolderWindow(folderId: string): Promise<void> {
-    await this.ensureBookmarkData();
-    const id = String(folderId || "");
-    const folder = this.bookmarkNodeById(this.importState.tree, id);
-    if (!folder || folder.url) {
-      bookmarkPanelController.showFeedback("这个书签页不存在", true);
-      return;
-    }
-    if (this.importState.focusFolderId === id && bookmarkPanelController.state.open) {
-      this.closeBookmarkPanel();
-      return;
-    }
-    await this.openBookmarkPanel(id);
-  }
-
-  public async openBookmarkPanel(folderId: string = "", anchorEl: HTMLElement | null = null): Promise<void> {
-    this.importState.focusFolderId = String(folderId || "");
-    this.importState.expandedFolders.clear();
-    this.applyBookmarkPanelPosition(this.importState.focusFolderId, anchorEl);
-
-    const handle = document.getElementById("bookmark-handle");
-    handle?.setAttribute("aria-expanded", "true");
-    if (handle) handle.title = "收起浏览器书签";
-    const handleIcon = document.getElementById("bookmark-handle-icon");
-    if (handleIcon) handleIcon.textContent = "📂";
-
-    await this.ensureBookmarkData();
-    const focusFolder = this.importState.focusFolderId
-      ? this.bookmarkNodeById(this.importState.tree, this.importState.focusFolderId)
-      : null;
-    if (this.importState.focusFolderId && !focusFolder) this.importState.focusFolderId = "";
-
-    const titleText = focusFolder ? `书签 · ${focusFolder.title || "文件夹"}` : "浏览器书签";
-    bookmarkPanelController.open(titleText);
-    bookmarkPanelController.setPinned(this.importState.panelPinned);
-    this.renderBookmarkImports();
-  }
-
-  public closeBookmarkPanel(): void {
-    this.importState.expandedFolders.clear();
-    const handle = document.getElementById("bookmark-handle");
-    handle?.setAttribute("aria-expanded", "false");
-    if (handle) handle.title = "展开浏览器书签";
-    const handleIcon = document.getElementById("bookmark-handle-icon");
-    if (handleIcon) handleIcon.textContent = "📁";
-    bookmarkPanelController.close();
-  }
-
-  public toggleBookmarkPanel(): void {
-    if (bookmarkPanelController.state.open) {
-      this.closeBookmarkPanel();
-    } else {
-      this.openBookmarkPanel();
-    }
-  }
-
-  public setBookmarkPanelPinned(pinned: boolean, persist = true): void {
-    this.importState.panelPinned = !!pinned;
-    if (persist) {
-      storageSetLocal({ [BOOKMARK_PANEL_PINNED_KEY]: this.importState.panelPinned });
-    }
-    bookmarkPanelController.setPinned(this.importState.panelPinned);
-  }
-
-  public applyBookmarkPanelPosition(folderId: string | null = null, anchorEl: HTMLElement | null = null): void {
-    const id = String(folderId ?? this.importState.focusFolderId ?? "");
-    const targetEl =
-      anchorEl ||
-      (id ? document.querySelector(`.bookmark-folder-chip[data-bookmark-folder-id="${id}"]`) as HTMLElement : null) ||
-      document.getElementById("bookmark-handle");
-
-    if (targetEl && targetEl.offsetParent !== null) {
-      const rect = targetEl.getBoundingClientRect();
-      const width = 310;
-      const left = Math.max(8, Math.min(window.innerWidth - width - 8, Math.round(rect.left)));
-      bookmarkPanelController.setPosition(left);
-    } else {
-      bookmarkPanelController.setPosition(null);
-    }
   }
 
   public openBookmarkNoteMenu(item: any, clientX: number, clientY: number): void {
@@ -641,7 +487,6 @@ export class BookmarksService {
       await this.bookmarkApiUpdate(item.id, { title: newTitle });
       bookmarkMenuController.closeMenu();
       await this.reloadBookmarkTree();
-      bookmarkPanelController.showFeedback(`已将${item.isFolder ? "文件夹" : "书签"}重命名为「${newTitle}」`);
     } catch (error: any) {
       bookmarkMenuController.setStatus(error.message || `重命名${item.isFolder ? "文件夹" : "书签"}失败`);
     }
@@ -658,7 +503,6 @@ export class BookmarksService {
     }
     await storageSetLocal({ bookmarkRemarks: this.importState.remarks });
     bookmarkMenuController.closeMenu();
-    this.renderBookmarkImports();
   }
 
   public async deleteBookmarkFromContextMenu(): Promise<void> {
@@ -672,7 +516,6 @@ export class BookmarksService {
       }
       bookmarkMenuController.closeMenu();
       await this.reloadBookmarkTree();
-      bookmarkPanelController.showFeedback(`已删除${item.isFolder ? "文件夹" : "书签"}「${item.title || hostOf(item.url)}」`);
     } catch (error: any) {
       bookmarkMenuController.setStatus(error.message || `删除${item.isFolder ? "文件夹" : "书签"}失败`);
     }
@@ -787,35 +630,11 @@ export class BookmarksService {
   }
 
   private wireListeners(): void {
-    bookmarkPanelController.onAction((action, payload) => {
-      if (action === "toggle-pin") {
-        this.setBookmarkPanelPinned(payload);
-      } else if (action === "close") {
-        this.closeBookmarkPanel();
-      } else if (action === "open-panel") {
-        void this.openBookmarkPanel().catch(() => {});
-      } else if (action === "open-bookmark" && payload) {
-        if (payload.isFolder) {
-          this.toggleFolderExpand(payload.id);
-        } else if (payload.url) {
-          if (typeof chrome !== "undefined" && chrome.tabs?.create) {
-            chrome.tabs.create({ url: payload.url, active: true });
-          } else {
-            window.open(payload.url, "_blank");
-          }
-        }
-      } else if (action === "context-menu" && payload?.item) {
-        this.openBookmarkNoteMenu(payload.item, payload.clientX, payload.clientY);
-      }
-    });
-
     bookmarkMenuController.onAction(async (action, payload) => {
       if (action === "open-bookmark") {
         const target = payload || this.editingItem;
         if (!target) return;
-        if (target.isFolder) {
-          this.openBookmarkPanel(target.id);
-        } else if (target.url) {
+        if (target.url) {
           if (typeof chrome !== "undefined" && chrome.tabs?.create) {
             chrome.tabs.create({ url: target.url, active: true });
           } else {

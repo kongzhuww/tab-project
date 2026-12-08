@@ -585,7 +585,15 @@ chrome.runtime.onMessage.addListener((message: any, _sender: any, sendResponse: 
     }
     if (action === "seek") {
       if (Number.isFinite(biliAudio.duration) && biliAudio.duration > 0) {
-        biliAudio.currentTime = (Math.min(100, Math.max(0, Number(payload?.percent) || 0)) / 100) * biliAudio.duration;
+        const targetTime =
+          typeof payload?.seconds === "number" && Number.isFinite(payload.seconds)
+            ? Math.min(biliAudio.duration, Math.max(0, payload.seconds))
+            : (Math.min(100, Math.max(0, Number(payload?.percent) || 0)) / 100) * biliAudio.duration;
+        biliAudio.currentTime = targetTime;
+        if (payload?.autoplay && biliAudio.paused) {
+          pauseMusicIfActive();
+          void biliAudio.play().catch(() => {});
+        }
         emitBiliState(true);
       }
       sendResponse({ ok: true });

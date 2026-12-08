@@ -37,10 +37,7 @@ test('saved home visibility and subsequent changes do not affect other switches'
   const old = { chrome: globalThis.chrome, document: globalThis.document };
   t.after(() => { globalThis.chrome = old.chrome; globalThis.document = old.document; });
   globalThis.chrome = { storage: { local: { get: async () => saved }, onChanged: { addListener(fn) { listener = fn; }, removeListener() {} } } };
-  const bundle = await build({ entryPoints: [fileURLToPath(new URL('../src/launcher/home-prefs.store.ts', import.meta.url))], bundle: true, format: 'esm', write: false, platform: 'node', plugins: [{ name: 'mock-controllers', setup(build) {
-    build.onResolve({ filter: /\.\.\/bookmarks\/panel-store$/ }, args => ({ path: args.path, namespace: 'test' }));
-    build.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export const bookmarkPanelController = { close() {} };', loader: 'js' }));
-  }}] });
+  const bundle = await build({ entryPoints: [fileURLToPath(new URL('../src/launcher/home-prefs.store.ts', import.meta.url))], bundle: true, format: 'esm', write: false, platform: 'node' });
   const { homePrefsRuntime, homePrefsState } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
   globalThis.document = { body: { dataset: {}, classList: { toggle() {} } } };
   homePrefsRuntime.start();
@@ -61,10 +58,7 @@ test('homeSkin normalizes legacy classic/experimentalHome values onto glass', as
   const old = { chrome: globalThis.chrome, document: globalThis.document };
   t.after(() => { globalThis.chrome = old.chrome; globalThis.document = old.document; });
   globalThis.chrome = { storage: { local: { get: async () => saved }, onChanged: { addListener(fn) { listener = fn; }, removeListener() {} } } };
-  const bundle = await build({ entryPoints: [fileURLToPath(new URL('../src/launcher/home-prefs.store.ts', import.meta.url))], bundle: true, format: 'esm', write: false, platform: 'node', plugins: [{ name: 'mock-controllers', setup(build) {
-    build.onResolve({ filter: /\.\.\/bookmarks\/panel-store$/ }, args => ({ path: args.path, namespace: 'test' }));
-    build.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export const bookmarkPanelController = { close() {} };', loader: 'js' }));
-  }}] });
+  const bundle = await build({ entryPoints: [fileURLToPath(new URL('../src/launcher/home-prefs.store.ts', import.meta.url))], bundle: true, format: 'esm', write: false, platform: 'node' });
   const { homePrefsRuntime, homePrefsState, normalizeHomeSkin } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
   assert.equal(normalizeHomeSkin(undefined, false), 'glass');
   assert.equal(normalizeHomeSkin('classic', false), 'glass');
@@ -85,4 +79,55 @@ test('homeSkin normalizes legacy classic/experimentalHome values onto glass', as
   assert.equal(body.dataset.homeSkin, 'glass');
   assert.equal(toggled.get('legacy-home'), false);
   homePrefsRuntime.stop();
+});
+
+test('showHomeGitHub defaults to true, Settings uses pointer drag, and external plugins show beta badge', async () => {
+  const bundle = await build({
+    entryPoints: [fileURLToPath(new URL('../src/launcher/home-prefs-state.ts', import.meta.url))],
+    bundle: true,
+    format: 'esm',
+    write: false,
+    platform: 'node',
+  });
+  const { homePrefsState } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+  assert.equal(homePrefsState.showHomeGitHub, true);
+
+  const [
+    optionsSource,
+    syncPayloadSource,
+    syncSchemaSource,
+    sessionSource,
+    homeBookmarksSource,
+    settingsModulesSource,
+    settingsViewSource,
+    settingsDragSource,
+    externalPluginsSource,
+  ] = await Promise.all([
+    read('src/services/options.service.ts'),
+    read('src/services/sync-payload.ts'),
+    read('src/services/sync-schema.ts'),
+    read('src/settings/settings-session.ts'),
+    read('src/bookmarks/HomeBookmarksSection.vue'),
+    read('src/settings/SettingsModulesSection.vue'),
+    read('src/settings/SettingsView.vue'),
+    read('src/settings/useSettingsDrag.ts'),
+    read('src/modules/ExternalWebPluginsSection.vue'),
+  ]);
+
+  assert.match(optionsSource, /showHomeGitHub\?: boolean/);
+  assert.match(optionsSource, /"showHomeGitHub"/);
+  assert.match(syncPayloadSource, /"showHomeGitHub"/);
+  assert.match(syncSchemaSource, /"showHomeGitHub"/);
+  assert.match(sessionSource, /showHomeGitHub:\s*true/);
+  assert.match(homeBookmarksSource, /homePrefsState\.showHomeGitHub/);
+  assert.match(settingsModulesSource, /v-model="form\.showHomeGitHub"/);
+
+  assert.match(settingsViewSource, /settings-window-drag-strip/);
+  assert.match(settingsViewSource, /@pointerdown="onDragPointerDown"/);
+  assert.doesNotMatch(settingsDragSource, /setPointerCapture/);
+  assert.match(settingsModulesSource, /@pointerdown="onBottomPointerDown\(item\.id, \$event\)"/);
+  assert.doesNotMatch(settingsModulesSource, /class="bottom-order-card"[^>]*draggable="true"/);
+
+  assert.match(externalPluginsSource, /pm-ext-beta-badge/);
+  assert.match(externalPluginsSource, /测试中/);
 });

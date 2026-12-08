@@ -105,10 +105,10 @@ export class StarBoardController {
   }
 
   /**
-   * 拖拽归入指定 List（若 target 为 'uncategorized' 则从所有 List 移出）
+   * 拖拽归入指定 List（若提供 fromList 则执行剪切移动，若 target 为 'uncategorized' 则从所有 List 移出）
    */
-  public async moveRepoToList(fullName: string, targetList: string): Promise<void> {
-    await gitHubService.dropRepositoryIntoFolder(fullName, targetList);
+  public async moveRepoToList(fullName: string, targetList: string, fromList?: string | null): Promise<void> {
+    await gitHubService.dropRepositoryIntoFolder(fullName, targetList, fromList);
   }
 
   /**

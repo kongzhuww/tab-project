@@ -29,6 +29,7 @@ export const defaultForm: SettingsConfig = {
   city: "",
   showWeather: true,
   showSites: true,
+  showHomeGitHub: true,
   showHomeNews: true,
   showHomePlayer: true,
   showQuickSearchWallpaper: true,

@@ -115,8 +115,8 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
       current.push(source);
     } else if (!hit.item && from >= 0 && from < current.length - 1) {
       // 拖到同目录末尾空白区域时自动补位到最后，无需精确对齐最后一个图标中心
-      const dropHost = hit.element.closest<HTMLElement>('[data-bookmark-grid], [data-bookmark-drop]') || hit.element;
-      const nodeEls = dropHost.querySelectorAll<HTMLElement>('[data-bookmark-node]');
+      const dropHost = hit.element.closest<HTMLElement>('[data-board-grid], [data-board-drop], [data-bookmark-grid], [data-bookmark-drop]') || hit.element;
+      const nodeEls = dropHost.querySelectorAll<HTMLElement>('[data-board-node], [data-bookmark-node]');
       const lastEl = nodeEls[nodeEls.length - 1];
       if (!lastEl) return;
       const lastRect = lastEl.getBoundingClientRect();

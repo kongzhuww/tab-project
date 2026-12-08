@@ -15,7 +15,7 @@ import { githubRepoDetailController } from "../github/repo-detail-store";
 import { storageCache } from "./storage-cache.service";
 import { categoryFeedback, type CategoryData } from "../github/category-storage";
 import type { GitHubUserList } from "../github/lists-client";
-import { loadLocalStarGroups, changeLocalStarGroups, projectLocalStarGroups, addLocalGroup, removeLocalGroup, renameLocalGroup, pinLocalGroup, togglePinLocalGroup, reorderLocalGroups, assignLocalGroup, addSection, removeSection, setActiveSection, type LocalStarGroups } from "../github/local-star-groups";
+import { loadLocalStarGroups, changeLocalStarGroups, projectLocalStarGroups, addLocalGroup, removeLocalGroup, renameLocalGroup, pinLocalGroup, togglePinLocalGroup, reorderLocalGroups, assignLocalGroup, moveLocalGroup, addSection, renameSection, removeSection, setActiveSection, reorderSections, moveGroupToSection, UNGROUPED_SECTION_NAME, type LocalStarGroups } from "../github/local-star-groups";
 import { githubAiJob } from "../github/ai-job";
 import { REPOSITORY_DRAG_TYPE } from "../github/repository-drag";
 import { readAiReadme, requestGitHubAi, parseGitHubAiOutput } from "../github/ai-request";
@@ -693,8 +693,8 @@ export class GitHubService {
     }
   }
 
-  public sections: string[] = ["默认"];
-  public activeSection = "默认";
+  public sections: string[] = [UNGROUPED_SECTION_NAME, "默认"];
+  public activeSection = UNGROUPED_SECTION_NAME;
 
   public async createSection(name: string): Promise<void> {
     const owner = this.cacheKey;
@@ -704,7 +704,7 @@ export class GitHubService {
 
   public async deleteSection(name: string): Promise<void> {
     const owner = this.cacheKey;
-    if (!owner) return;
+    if (!owner || name === UNGROUPED_SECTION_NAME) return;
     const confirmed = await appDialog.confirm({
       title: "删除分组标签",
       message: `确定删除分组标签「${name}」吗？里面的文件夹会自动合并至默认分组，仓库不会丢失。`,
@@ -888,13 +888,149 @@ export class GitHubService {
     await this.mutateLocalGroups(data => addLocalGroup(data, finalName), `本地分组「${finalName}」已创建。`, owner);
   }
 
+  public async createLocalFolderDirect(name: string, sectionName?: string): Promise<{ ok: boolean; id?: string; error?: string }> {
+    const owner = this.cacheKey;
+    if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
+    let createdId = "";
+    const ok = await this.mutateLocalGroups(data => {
+      addLocalGroup(data, name, sectionName);
+      createdId = data.groups[data.groups.length - 1]?.id || "";
+    }, `本地分组「${name.trim()}」已创建。`, owner);
+    return ok ? { ok: true, id: createdId } : { ok: false, error: this.actionMessage || "创建分组失败。" };
+  }
+
+  public async createSectionDirect(name: string): Promise<{ ok: boolean; name?: string; error?: string }> {
+    const owner = this.cacheKey;
+    if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
+    let created = "";
+    const ok = await this.mutateLocalGroups(data => {
+      created = addSection(data, name);
+    }, `已创建大分区「${name.trim()}」。`, owner);
+    return ok ? { ok: true, name: created } : { ok: false, error: this.actionMessage || "创建大分区失败。" };
+  }
+
+  public async renameSectionDirect(oldName: string, newName: string): Promise<{ ok: boolean; name?: string; error?: string }> {
+    const owner = this.cacheKey;
+    if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
+    let renamed = "";
+    const ok = await this.mutateLocalGroups(data => {
+      renamed = renameSection(data, oldName, newName);
+    }, `大分区已重命名为「${newName.trim()}」。`, owner);
+    return ok ? { ok: true, name: renamed } : { ok: false, error: this.actionMessage || "重命名大分区失败。" };
+  }
+
+  public async deleteSectionDirect(name: string): Promise<{ ok: boolean; error?: string }> {
+    const owner = this.cacheKey;
+    if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
+    const ok = await this.mutateLocalGroups(data => {
+      removeSection(data, name);
+    }, `已删除大分区「${name}」。`, owner);
+    return ok ? { ok: true } : { ok: false, error: this.actionMessage || "删除大分区失败。" };
+  }
+
+  public async reorderSectionsDirect(orderedUserSections: readonly string[]): Promise<boolean> {
+    const owner = this.cacheKey;
+    if (!owner) return false;
+    return this.mutateLocalGroups(data => {
+      reorderSections(data, orderedUserSections);
+    }, "", owner);
+  }
+
+  public async moveFolderToSectionDirect(folderId: string, targetSection: string): Promise<{ ok: boolean; error?: string }> {
+    const owner = this.cacheKey;
+    if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
+    const ok = await this.mutateLocalGroups(data => {
+      moveGroupToSection(data, folderId, targetSection);
+    }, `已移动到分区「${targetSection}」。`, owner);
+    return ok ? { ok: true } : { ok: false, error: this.actionMessage || "移动分组失败。" };
+  }
+
+  public async renameLocalFolderDirect(id: string, newName: string): Promise<{ ok: boolean; error?: string }> {
+    const owner = this.cacheKey;
+    if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
+    const trimmed = newName.trim();
+    const ok = await this.mutateLocalGroups(data => {
+      const target = data.groups.find(group => group.id === id);
+      const oldName = target?.name;
+      renameLocalGroup(data, id, trimmed);
+      if (oldName && oldName !== trimmed) {
+        const lowerSlash = `${oldName.toLowerCase()}/`;
+        const lowerFullSlash = `${oldName.toLowerCase()}／`;
+        for (const group of data.groups) {
+          if (group.id === id) continue;
+          const lower = group.name.toLowerCase();
+          if (lower.startsWith(lowerSlash) || lower.startsWith(lowerFullSlash)) {
+            const candidate = `${trimmed}${group.name.slice(oldName.length)}`;
+            if (!data.groups.some(other => other.id !== group.id && other.name === candidate)) {
+              group.name = candidate;
+            }
+          }
+        }
+      }
+    }, `本地分组已重命名为「${trimmed}」。`, owner);
+    return ok ? { ok: true } : { ok: false, error: this.actionMessage || "重命名分组失败。" };
+  }
+
+  public async deleteLocalFolderDirect(id: string): Promise<{ ok: boolean; error?: string }> {
+    const owner = this.cacheKey;
+    if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
+    const ok = await this.mutateLocalGroups(data => {
+      const target = data.groups.find(group => group.id === id);
+      if (!target) return;
+      const lowerSlash = `${target.name.toLowerCase()}/`;
+      const lowerFullSlash = `${target.name.toLowerCase()}／`;
+      const targetSection = target.section || "默认";
+      const idsToDelete = data.groups
+        .filter(group => {
+          if (group.id === id) return true;
+          if ((group.section || "默认") !== targetSection) return false;
+          const lower = group.name.toLowerCase();
+          return lower.startsWith(lowerSlash) || lower.startsWith(lowerFullSlash);
+        })
+        .map(group => group.id);
+      for (const removeId of idsToDelete) {
+        removeLocalGroup(data, removeId);
+      }
+    }, "本地分组已删除，GitHub 收藏未改变。", owner);
+    return ok ? { ok: true } : { ok: false, error: this.actionMessage || "删除分组失败。" };
+  }
+
+  public async removeRepoFromListDirect(fullName: string, listId: string): Promise<{ ok: boolean; error?: string }> {
+    const owner = this.cacheKey;
+    if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
+    const key = fullName.toLowerCase();
+    const ok = await this.mutateLocalGroups(data => {
+      const current = data.memberships[key] || [];
+      data.memberships[key] = current.filter(id => id !== listId);
+    }, "已从该本地分组移出，GitHub 收藏未改变。", owner);
+    return ok ? { ok: true } : { ok: false, error: this.actionMessage || "移出仓库失败。" };
+  }
+
+  public async moveRepoBetweenListsDirect(
+    fullName: string,
+    fromListId: string | null,
+    toListId: string | null
+  ): Promise<{ ok: boolean; error?: string }> {
+    const owner = this.cacheKey;
+    if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
+    if (!toListId) {
+      if (fromListId) return this.removeRepoFromListDirect(fullName, fromListId);
+      const okClear = await this.clearRepoLists(fullName);
+      return okClear ? { ok: true } : { ok: false, error: this.actionMessage || "移动仓库失败。" };
+    }
+    const ok = await this.mutateLocalGroups(data => {
+      moveLocalGroup(data, [fullName], fromListId, toListId);
+    }, "本地分组归属已保存。", owner);
+    return ok ? { ok: true } : { ok: false, error: this.actionMessage || "移动仓库失败。" };
+  }
+
   public async addRepoToList(fullName: string, listName: string): Promise<boolean> {
     const target = this.lists.find(list => list.name === listName);
     if (!target) return false;
     return this.mutateLocalGroups(data => assignLocalGroup(data, [fullName], target.id, "add"), "本地分组归属已保存。");
   }
 
-  public async dropRepositoryIntoFolder(fullName: string, folderTitle: string): Promise<void> {
+  public async dropRepositoryIntoFolder(fullName: string, folderTitle: string, fromFolderTitle?: string | null): Promise<void> {
     if (!fullName || folderTitle === "全部") return;
     if (folderTitle === this.UNCAT) {
       await this.clearRepoLists(fullName);
@@ -902,9 +1038,22 @@ export class GitHubService {
     }
     const targetList = this.lists.find(l => l.name === folderTitle);
     if (!targetList) return;
+    const sourceList = fromFolderTitle ? this.lists.find(l => l.name === fromFolderTitle) : undefined;
+    if (sourceList && sourceList.id === targetList.id) return;
+
     const key = fullName.toLowerCase();
     const currentListIds = this.repoListIds.get(key) || [];
-    if (currentListIds.includes(targetList.id)) return;
+    const alreadyInTarget = currentListIds.includes(targetList.id);
+    const needRemoveSource = Boolean(sourceList && currentListIds.includes(sourceList.id));
+    if (alreadyInTarget && !needRemoveSource) return;
+
+    if (sourceList) {
+      await this.mutateLocalGroups(
+        data => moveLocalGroup(data, [fullName], sourceList.id, targetList.id),
+        `已移动到「${targetList.name}」。`
+      );
+      return;
+    }
     await this.addRepoToList(fullName, folderTitle);
   }
 

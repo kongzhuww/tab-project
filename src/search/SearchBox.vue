@@ -19,8 +19,7 @@ const searchPlaceholder = computed(() => {
 });
 
 const currentGhRule = ref<GitHubSearchRule>(getGitHubSearchRule());
-const webStatus = computed(() => !searchState.hasQuery ? t("search.status.history") :
-  /^\/bm[\s:]/i.test(searchState.query.trim()) ? t("search.status.bookmarks") : t("search.status.all"));
+const webStatus = computed(() => (searchState.hasQuery ? t("search.status.all") : t("search.status.history")));
 const GH_SEARCH_RULES = computed(() => [
   { id: "exact", icon: "🎯", name: t("search.rule.exact"), desc: t("search.rule.exactDesc") },
   { id: "fuzzy", icon: "🔍", name: t("search.rule.fuzzy"), desc: t("search.rule.fuzzyDesc") },

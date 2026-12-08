@@ -9,6 +9,7 @@ import { t, currentLanguage } from "../i18n";
 const aihotGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 18 });
 const aihotTypographyStyle = computed(() => ({
   ...aihotGlass.style,
+  "--lw-glass-opacity-scale": "calc(var(--news-opacity, 0.94) / 0.94)",
   fontFamily: clockState.bottom.fontFamily,
   ...(clockState.bottom.isCustomColor ? { color: clockState.bottom.colorHex } : {}),
 }));

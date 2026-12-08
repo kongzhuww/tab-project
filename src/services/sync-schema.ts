@@ -16,7 +16,7 @@ export const SENSITIVE_SYNC_KEYS = new Set<string>([
 ]);
 
 export const BASE_SYNC_KEYS = [
-  "displaySize", "city", "showWeather", "showSites", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
+  "displaySize", "city", "showWeather", "showSites", "showHomeGitHub", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
   "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
   "showBookmarkFoldersTop", "showStartupAnimation", "startupAnimationStyle",
   "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer",
@@ -172,6 +172,7 @@ export const SYNC_DIFF_SETTING_LABELS: Record<string, string> = {
   bottomOrder: "主页底部布局顺序",
   showWeather: "天气挂件",
   showSites: "书签看板",
+  showHomeGitHub: "首页 GitHub 收藏夹",
   showHomeNews: "AI HOT 资讯",
   showHomePlayer: "音乐播放器",
   showBili: "B站卡片",

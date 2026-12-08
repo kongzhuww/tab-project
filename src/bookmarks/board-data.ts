@@ -1,23 +1,20 @@
 import type { ChromeBookmarkNode } from "../services/bookmarks.service";
-import type { LauncherLink } from "../launcher/icon-source-cache";
+import type {
+  BoardFolderItem,
+  BoardLinkItem,
+  BoardNodeItem,
+  BoardProjection,
+  BoardSource,
+} from "../launcher/board-types";
 import { readBookmarkIcon } from "./icon-storage";
 
 declare const chrome: any;
 
-export interface BookmarkBoardLink extends LauncherLink { id: string; kind: "link"; parentId: string; }
-export interface BookmarkBoardFolder {
-  kind: "folder";
-  id: string;
-  parentId?: string;
-  title: string;
-  path: string;
-  items: BookmarkBoardItem[];
-  preview: LauncherLink[];
-  count: number;
-}
-export type BookmarkBoardItem = BookmarkBoardFolder | BookmarkBoardLink;
-export interface BookmarkBoardSource { id: string; title: string; sections: BookmarkBoardFolder[]; }
-export interface BookmarkBoardProjection { sources: BookmarkBoardSource[]; folders: Map<string, BookmarkBoardFolder>; }
+export type BookmarkBoardLink = BoardLinkItem;
+export type BookmarkBoardFolder = BoardFolderItem;
+export type BookmarkBoardItem = BoardNodeItem;
+export type BookmarkBoardSource = BoardSource;
+export type BookmarkBoardProjection = BoardProjection;
 export interface BookmarkLoadProgress {
   phase: "roots" | "folders" | "projecting";
   currentFolder: string;
