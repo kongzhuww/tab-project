@@ -11,7 +11,9 @@
 import { reactive } from "vue";
 import { inferGroupsForRepo } from "./repo-group-inference";
 import { loadGitHubAccountSettings } from "./account-settings";
-import { createGitHubReadHeaders } from "./api-client";
+import { createGitHubReadHeaders, GitHubReadError, readGitHubJson } from "./api-client";
+import { appDialog } from "../core/app-dialog.store";
+import { notifications } from "../sdk/notifications";
 import { storageCache } from "../services/storage-cache.service";
 import {
   hasExtensionLocalStorage,
@@ -156,53 +158,50 @@ export class MyReposController {
     const headers = createGitHubReadHeaders(ghToken);
     const combinedRawList: any[] = [];
     const seenIds = new Set<number>();
+    let lastErrorMessage = "";
 
     // 1. 核心基准源：若配置了用户名，以 users/:ghUser/repos 为最高确定性基准（无论是公开还是私有，绝不丢弃）
     if (ghUser) {
       try {
-        const userReposUrl = `https://api.github.com/users/${encodeURIComponent(ghUser)}/repos?type=owner&sort=updated&per_page=100`;
-        const resp = await fetch(userReposUrl, { method: "GET", headers, signal });
-        if (resp.ok) {
-          const list = await resp.json();
-          if (Array.isArray(list)) {
-            for (const item of list) {
-              if (item && item.id && !seenIds.has(item.id)) {
-                seenIds.add(item.id);
-                combinedRawList.push(item);
-              }
+        const userReposPath = `/users/${encodeURIComponent(ghUser)}/repos?type=owner&sort=updated&per_page=100`;
+        const { data: list } = await readGitHubJson<any[]>(userReposPath, { headers, signal });
+        if (Array.isArray(list)) {
+          for (const item of list) {
+            if (item && item.id && !seenIds.has(item.id)) {
+              seenIds.add(item.id);
+              combinedRawList.push(item);
             }
           }
         }
       } catch (err: any) {
-        if (err.name === "AbortError") throw err;
+        if (err?.name === "AbortError") throw err;
+        if (err instanceof GitHubReadError) lastErrorMessage = err.message;
       }
     }
 
     // 2. 互补源：若配置了 Token，尝试请求 /user/repos 以拉取包括私有仓库在内的全量归属仓库
     if (ghToken) {
       try {
-        const authReposUrl = "https://api.github.com/user/repos?affiliation=owner&sort=updated&per_page=100";
-        const resp = await fetch(authReposUrl, { method: "GET", headers, signal });
-        if (resp.ok) {
-          const list = await resp.json();
-          if (Array.isArray(list)) {
-            for (const item of list) {
-              if (item && item.id && !seenIds.has(item.id)) {
-                seenIds.add(item.id);
-                combinedRawList.push(item);
-              }
+        const authReposPath = "/user/repos?affiliation=owner&sort=updated&per_page=100";
+        const { data: list } = await readGitHubJson<any[]>(authReposPath, { headers, signal });
+        if (Array.isArray(list)) {
+          for (const item of list) {
+            if (item && item.id && !seenIds.has(item.id)) {
+              seenIds.add(item.id);
+              combinedRawList.push(item);
             }
           }
         }
       } catch (err: any) {
-        if (err.name === "AbortError") throw err;
+        if (err?.name === "AbortError") throw err;
+        if (err instanceof GitHubReadError && !lastErrorMessage) lastErrorMessage = err.message;
       }
     }
 
     // 3. 安全防腐：若远端接口未能获取到任何仓库（例如瞬时断网），但本地已有数据，则不抹白已有仓库
     if (!combinedRawList.length) {
       if (!myReposState.repos.length) {
-        myReposState.errorMessage = "未能读取到个人仓库，请检查网络或 GitHub 设置。";
+        myReposState.errorMessage = lastErrorMessage || "未能读取到个人仓库，请检查网络或 GitHub 设置。";
       }
       return;
     }
@@ -322,11 +321,11 @@ export class MyReposController {
   public async createGroup(rawName: string): Promise<string | null> {
     const safe = sanitizeGroupName(rawName);
     if (!safe) {
-      alert("分组名称不能为空。");
+      notifications.show({ appType: "github", appName: "GitHub 仓库", title: "分组名称不能为空", level: "warning", duration: 3000 });
       return null;
     }
     if (myReposState.customGroups.includes(safe)) {
-      alert(`分组「${safe}」已存在。`);
+      notifications.show({ appType: "github", appName: "GitHub 仓库", title: `分组「${safe}」已存在`, level: "warning", duration: 3000 });
       return null;
     }
 
@@ -341,12 +340,12 @@ export class MyReposController {
   public async renameGroup(oldName: string, rawNewName: string): Promise<boolean> {
     const newName = sanitizeGroupName(rawNewName);
     if (!newName) {
-      alert("新分组名称不能为空。");
+      notifications.show({ appType: "github", appName: "GitHub 仓库", title: "新分组名称不能为空", level: "warning", duration: 3000 });
       return false;
     }
     if (oldName === newName) return true;
     if (myReposState.customGroups.includes(newName)) {
-      alert(`已存在名为「${newName}」的分组。`);
+      notifications.show({ appType: "github", appName: "GitHub 仓库", title: `已存在名为「${newName}」的分组`, level: "warning", duration: 3000 });
       return false;
     }
 
@@ -376,7 +375,14 @@ export class MyReposController {
       ? `确定删除分组「${group}」吗？\n该分组下的 ${count} 个仓库将被归入“未分类”，不会影响 GitHub 线上仓库。`
       : `确定删除空分组「${group}」吗？`;
 
-    if (!confirm(msg)) return false;
+    const confirmed = await appDialog.confirm({
+      title: "删除本地分组",
+      message: msg,
+      confirmText: "删除",
+      cancelText: "取消",
+      danger: true,
+    });
+    if (!confirmed) return false;
 
     myReposState.customGroups = myReposState.customGroups.filter(g => g !== group);
     myReposState.repos.forEach(repo => {

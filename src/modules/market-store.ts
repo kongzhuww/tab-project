@@ -44,9 +44,23 @@ export const PLUGIN_CATALOG: readonly PluginMarketItem[] = [
     categoryLabel: "全屏插件 · AI 助手",
     icon: "assets/nav-ai.svg",
     emoji: "✦",
-    desc: "本机终端 Agent（Pi / Claude Code / Codex / ACP）与 DeepSeek 对话、定时自动化及资源库工作台。",
+    desc: "本机终端 Agent（Pi / Claude Code / Codex / ACP）与多模型对话、定时自动化及数字员工工作台。",
     author: "tab-project Lab",
-    tags: ["本机 Agent", "DeepSeek", "自动化", "工作台"],
+    tags: ["本机 Agent", "多模型", "自动化", "工作台"],
+    builtIn: true
+  },
+  {
+    id: "backpack",
+    title: "资料库",
+    version: "v2.0.0",
+    kind: "module",
+    category: "productivity",
+    categoryLabel: "独立模块 · 资料库",
+    icon: "assets/nav-folder.svg",
+    emoji: "📁",
+    desc: "Windows 11 文件资源管理器风格的独立资料库，统一整理提示词、收藏文章与本地图片文件夹。",
+    author: "tab-project Lab",
+    tags: ["提示词", "文章收藏", "图片管理", "独立浮窗"],
     builtIn: true
   },
   {
@@ -72,9 +86,9 @@ export const PLUGIN_CATALOG: readonly PluginMarketItem[] = [
     categoryLabel: "独立模块 · 多媒体",
     icon: "assets/netease.svg",
     emoji: "🎵",
-    desc: "网易云音乐在线搜索、扫码安全登录、同步个人歌单与每日推荐歌曲，独立小窗便捷操控。",
+    desc: "网易云音乐在线搜索、浏览器官网会话只读连接、同步个人歌单与每日推荐歌曲，独立小窗便捷操控。",
     author: "Netease Cloud",
-    tags: ["网易云", "在线歌单", "扫码登录"],
+    tags: ["网易云", "在线歌单", "官网会话"],
     builtIn: true
   },
   {
@@ -138,7 +152,7 @@ export const PLUGIN_CATALOG: readonly PluginMarketItem[] = [
 ];
 
 export const CORE_PLUGIN_IDS: readonly string[] = [
-  "todoist", "daily-bilibili", "card-github", "daily-aihot"
+  "todoist", "backpack", "daily-bilibili", "card-github", "daily-aihot"
 ];
 
 const STORAGE_KEY = "logicweaver_installed_dock_modules";
@@ -349,10 +363,6 @@ export const pluginMarketController = {
 
   setSearchQuery(query: string) {
     state.searchQuery = query;
-  },
-
-  toggleDevMode(): boolean {
-    return false;
   },
 
   install(id: string): Promise<boolean> {

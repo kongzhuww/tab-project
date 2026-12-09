@@ -31,6 +31,11 @@ body::-webkit-scrollbar {
   --aurora2: rgba(56, 189, 248, 0.15);
   --aurora3: rgba(139, 92, 246, 0.15);
   --window-focus-color: #0ea5e9;
+  --brand-accent: #38bdf8;
+  --brand-accent-hover: #0ea5e9;
+  --brand-accent-soft: rgba(56, 189, 248, 0.16);
+  --brand-success: #10b981;
+  --brand-success-soft: rgba(16, 185, 129, 0.16);
   --topbar-height: 0px;
   /* 经典尺寸是旧电脑上的既有基准；大屏模式只覆盖这些布局变量。 */
   --launcher-content-max: 1360px;
@@ -169,6 +174,60 @@ html[data-theme="light"] {
   --aurora1: rgba(16, 185, 129, 0.12);
   --aurora2: rgba(56, 189, 248, 0.12);
   --aurora3: rgba(139, 92, 246, 0.10);
+  --brand-accent: #0284c7;
+  --brand-accent-hover: #0369a1;
+  --brand-accent-soft: rgba(2, 132, 199, 0.12);
+  --brand-success: #10b981;
+  --brand-success-soft: rgba(16, 185, 129, 0.12);
+}
+
+/* 暖纸色主题 */
+html[data-theme="lonetrail"] {
+  --background: #eae5d8;
+  --heading: #26221a;
+  --text: #38332a;
+  --muted: #7a7263;
+  --dim: #9a9284;
+  --border: rgba(38, 34, 26, 0.16);
+  --border-strong: rgba(163, 78, 60, 0.6);
+  --surface: rgba(38, 34, 26, 0.05);
+  --surface-hover: rgba(38, 34, 26, 0.09);
+  --glass: rgba(242, 238, 228, 0.86);
+  --panel: #f1ede2;
+  --grad-a: #26221a;
+  --grad-b: #c9993f;
+  --grad-c: #7d92a8;
+  --aurora1: rgba(201, 153, 63, 0.12);
+  --aurora2: rgba(125, 146, 168, 0.12);
+  --aurora3: rgba(163, 78, 60, 0.08);
+  --brand-accent: #0284c7;
+  --brand-accent-hover: #0369a1;
+  --brand-accent-soft: rgba(2, 132, 199, 0.14);
+  --brand-success: #10b981;
+  --brand-success-soft: rgba(16, 185, 129, 0.14);
+}
+html[data-theme="lonetrail"] .background-history-dialog { box-shadow:0 28px 80px rgba(15,23,42,.2); }
+html[data-theme="lonetrail"] .background-history-dialog::backdrop { background:rgba(226,232,240,.45); }
+html[data-theme="lonetrail"] .background-library-import button,
+html[data-theme="lonetrail"] .background-history-main { border-color:rgba(15,23,42,.1); }
+html[data-theme="lonetrail"] .search-history-btn {
+  border-color: rgba(180, 83, 9, 0.35);
+  background: rgba(180, 83, 9, 0.08);
+  color: #b45309;
+}
+html[data-theme="lonetrail"] .search-clear-btn {
+  background: rgba(38, 34, 26, 0.12);
+  color: #26221a;
+}
+html[data-theme="lonetrail"] .search-suggestion-badge.badge-bookmark {
+  background: rgba(163, 78, 60, 0.12);
+  color: #a34e3c;
+  border-color: rgba(163, 78, 60, 0.28);
+}
+html[data-theme="lonetrail"] .search-suggestion-badge.badge-launcher {
+  background: rgba(201, 153, 63, 0.14);
+  color: #966c16;
+  border-color: rgba(201, 153, 63, 0.32);
 }
 
 * { box-sizing: border-box; }
@@ -597,3 +656,24 @@ html[data-theme="light"] .ms-top-lyric {
 [data-theme="dark"] .workspace-tab.active {
   color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 82%, #ffffff) !important;
 }
+
+/* Global DOM freezer & per-workspace wallpaper layering (must load eagerly, not inside lazy Todoist CSS) */
+.workspace-frozen,
+[data-frozen="true"] {
+  content-visibility: hidden !important;
+  pointer-events: none !important;
+  user-select: none !important;
+}
+
+.todoist-workspace,
+.stickers-workspace,
+.bili-theater-dialog {
+  contain-intrinsic-size: 800px 600px;
+}
+
+.fo-bili-layout.has-workspace-wallpaper,
+.gh-bili-layout.has-workspace-wallpaper,
+.todoist-workspace-body.has-workspace-wallpaper { position: relative; isolation: isolate; }
+.fo-bili-layout.has-workspace-wallpaper > :not(.workspace-wallpaper-layer),
+.gh-bili-layout.has-workspace-wallpaper > :not(.workspace-wallpaper-layer),
+.todoist-workspace-body.has-workspace-wallpaper > :not(.workspace-wallpaper-layer) { position: relative; z-index: 1; }

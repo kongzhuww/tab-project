@@ -35,7 +35,7 @@ tab-project 是基于 **Chromium Manifest V3** 规范构建的现代化浏览器
 ### 运行前提与物理边界
 1. **浏览器原生扩展与可选本机 AI 桥接**：
    - 主体功能与本地文件/壁纸/表情库管理完全基于浏览器标准能力（`chrome.storage`、IndexedDB、OPFS、File System Access API）运行；
-   - 早期伴侣进程存根与内建调试桥接已彻底移除；现行 `nativeMessaging` 权限与 `native-host/tab-project-native-host.mjs` 仅在用户主动启用本机 AI CLI 桥接（Pi / Claude Code / Codex / OpenCode / ACP）时使用；
+   - 早期伴侣进程存根与内建调试桥接已彻底移除；现行 `nativeMessaging` 权限与 `native-host/tab-project-native-host.mjs`（`v1.3.0`）仅在用户主动启用本机 AI CLI 桥接（Pi / Claude Code / Codex / OpenCode / ACP）或本机 `stdio` MCP 工具宿主时使用；
    - `debugger` 作为 `optional_permissions` 仅在用户主动使用覆盖式侧栏 AI 网页操控时按需申请。
 2. **多入口构建**：
    - 主页由 `newtab-bootstrap.html` 路由至 `newtab.html` 或 `newtab-search.html`；
@@ -51,7 +51,7 @@ tab-project 是基于 **Chromium Manifest V3** 规范构建的现代化浏览器
 [视图层 (View)]
   ├── Vue 3 SFC (单文件组件，统一使用 AppIcon / CustomSelect)
   ├── 视觉工具库 (src/toolkit/: 毛玻璃表面与嵌套滚轮控制)
-  └── Scoped CSS (严格继承主题变量与 --window-focus-color)
+  └── Scoped CSS (严格继承主题变量；--window-focus-color 仅用于聚焦边框与落点高亮)
        │
        ▼
 [状态与控制器层 (Store & Controller)]
@@ -107,7 +107,7 @@ tab-project 是基于 **Chromium Manifest V3** 规范构建的现代化浏览器
 4. **主题与视觉统一铁律（严禁黑色起手与硬编码强调色）**：
    - 界面主题规范：系统支持白天模式 (`light`，默认)、夜晚模式 (`dark`) 和暖纸色 (`lonetrail`)；旧版终末地界面主题回退至夜晚模式；
    - 独立开机启动动画：由 `startupAnimationStyle` 独立控制（莱茵生命 `rhinelab` / 终末地 `endfield`），与页面界面主题互不干扰；
-   - 焦点色与毛玻璃统一：所有按钮、高亮状态、菜单、抽屉与弹窗统一继承 `var(--window-focus-color, #0ea5e9)`（由 `src/theme/focus-color.ts` 管理）及 `src/toolkit/glass-surface.css` 表面预设；
+   - 焦点色与毛玻璃统一：所有浮层与弹窗统一复用 `src/toolkit/glass-surface.css` 表面预设；`var(--window-focus-color, #0ea5e9)`（由 `src/theme/focus-color.ts` 管理）**仅用于窗口聚焦边框与拖拽落点高亮**，业务主按钮、激活态胶囊、分页与分组徽章应使用清晰的品牌高亮色（如 `#0284c7` / `#00aeec` / `#10b981`），避免被用户自定义的柔和/灰色窗口焦点色拖成灰蒙蒙的观感；
    - 变量继承原则：所有界面与组件必须继承 CSS 主题变量（`var(--panel)`、`var(--surface)`、`var(--text)`、`var(--heading)`、`var(--border)` 等），保证在各类明亮与暗黑主题下均自适应且对比度清晰，严禁硬编码纯黑或纯白背景。
 
 ---

@@ -112,68 +112,97 @@ export async function createStickerGroup(name: string, owner = "external"): Prom
   });
 }
 
-/** 删除分组，并将该分组下的表情转移到“默认”分组 */
+/** 删除分组（含子文件夹），并将下属表情转移到上一级或“默认”分组 */
 export async function deleteStickerGroup(groupName: string, owner = "external"): Promise<void> {
   if (groupName === "默认") return;
   const db = await getStickerDb();
+  const prefix = `${groupName}/`;
+  const parentPath = groupName.includes("/") ? groupName.slice(0, groupName.lastIndexOf("/")) : "";
+  const fallbackGroup = parentPath || "默认";
   return new Promise((resolve, reject) => {
     const tx = db.transaction(["groups", "stickers"], "readwrite");
     const groupStore = tx.objectStore("groups");
     const stickerStore = tx.objectStore("stickers");
     let failure: Error | undefined;
-    const existing = groupStore.get(groupName);
-    existing.onsuccess = () => {
-      if (!existing.result) {
-        failure = new Error("分类已被其他页面修改，请重新打开模块核对。"); tx.abort(); return;
+    const allGroupsReq = groupStore.getAll();
+    allGroupsReq.onsuccess = () => {
+      const records = (allGroupsReq.result as StickerGroupRecord[]) || [];
+      const toDelete = records.filter(g => g.name === groupName || g.name.startsWith(prefix));
+      if (!toDelete.length) {
+        failure = new Error("文件夹已被其他页面修改，请重新打开模块核对。"); tx.abort(); return;
       }
-      groupStore.delete(groupName);
-      const request = stickerStore.index("group").openCursor(IDBKeyRange.only(groupName));
+      const deletedSet = new Set(toDelete.map(g => g.name));
+      for (const rec of toDelete) {
+        groupStore.delete(rec.name);
+      }
+      const request = stickerStore.openCursor();
       request.onsuccess = () => {
         const cursor = request.result;
         if (!cursor) return;
-        cursor.update({ ...cursor.value, group: "默认" }); cursor.continue();
+        const row = cursor.value as StickerRecord;
+        if (deletedSet.has(row.group)) {
+          cursor.update({ ...row, group: fallbackGroup });
+        }
+        cursor.continue();
       };
     };
     tx.oncomplete = () => { changed(owner); resolve(); };
-    tx.onerror = tx.onabort = () => reject(failure || tx.error || new Error("分类删除未完成"));
+    tx.onerror = tx.onabort = () => reject(failure || tx.error || new Error("文件夹删除未完成"));
   });
 }
 
-/** Rename a sandbox category and its records atomically; never merge names implicitly. */
+/** Rename a sandbox folder (and any nested subfolders/stickers) atomically; never merge names implicitly. */
 export async function renameStickerGroup(oldName: string, newName: string, owner = "external"): Promise<void> {
-  if (oldName === "默认" || !newName.trim() || newName === "默认") throw new Error("默认分类不能重命名或覆盖");
-  if (oldName === newName) return;
+  const leaf = newName.trim();
+  if (oldName === "默认" || !leaf || leaf === "默认" || leaf.includes("/") || leaf.includes("\\")) {
+    throw new Error("默认文件夹不能重命名或覆盖，且名称不能包含路径分隔符");
+  }
+  const parentPath = oldName.includes("/") ? oldName.slice(0, oldName.lastIndexOf("/")) : "";
+  const targetPath = parentPath ? `${parentPath}/${leaf}` : leaf;
+  if (oldName === targetPath) return;
   const db = await getStickerDb();
+  const oldPrefix = `${oldName}/`;
+  const targetPrefix = `${targetPath}/`;
   return new Promise((resolve, reject) => {
     const tx = db.transaction(["groups", "stickers"], "readwrite");
     const groups = tx.objectStore("groups"), stickers = tx.objectStore("stickers");
-    const existing = groups.getAll(), destination = stickers.index("group").count(newName);
+    const existing = groups.getAll(), destination = stickers.index("group").count(targetPath);
     let failure: Error | undefined;
     let ready = 0;
     const proceed = () => {
       if (++ready !== 2) return;
       const records = existing.result as StickerGroupRecord[];
       const original = records.find(group => group.name === oldName);
-      if (!original || records.some(group => group.name === newName) || destination.result) {
-        failure = new Error("分类已不存在或新名称已被使用，请重新打开模块核对。"); tx.abort(); return;
+      if (!original || records.some(group => group.name === targetPath || group.name.startsWith(targetPrefix)) || destination.result) {
+        failure = new Error("文件夹已不存在或同级已有同名文件夹，请重新打开模块核对。"); tx.abort(); return;
       }
-      groups.delete(oldName);
-      groups.add({ ...original, name: newName });
-      const cursor = stickers.index("group").openCursor(IDBKeyRange.only(oldName));
+      const affected = records.filter(g => g.name === oldName || g.name.startsWith(oldPrefix));
+      for (const rec of affected) {
+        const nextPath = rec.name === oldName ? targetPath : `${targetPrefix}${rec.name.slice(oldPrefix.length)}`;
+        groups.delete(rec.name);
+        groups.add({ ...rec, name: nextPath });
+      }
+      const cursor = stickers.openCursor();
       cursor.onsuccess = () => {
         const current = cursor.result;
         if (!current) return;
-        current.update({ ...current.value, group: newName }); current.continue();
+        const row = current.value as StickerRecord;
+        if (row.group === oldName) {
+          current.update({ ...row, group: targetPath });
+        } else if (row.group.startsWith(oldPrefix)) {
+          current.update({ ...row, group: `${targetPrefix}${row.group.slice(oldPrefix.length)}` });
+        }
+        current.continue();
       };
     };
     existing.onsuccess = destination.onsuccess = proceed;
     tx.oncomplete = () => { changed(owner); resolve(); };
-    tx.onerror = tx.onabort = () => reject(failure || tx.error || new Error("分类重命名未完成"));
+    tx.onerror = tx.onabort = () => reject(failure || tx.error || new Error("文件夹重命名未完成"));
   });
 }
 
 /** Persist a complete same-level order, rejecting stale membership. */
-export async function reorderStickerGroups(paths: string[], owner = "external"): Promise<void> {
+export async function reorderStickerGroups(paths: string[], owner = "external", parentPath = ""): Promise<void> {
   const db = await getStickerDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction("groups", "readwrite"), store = tx.objectStore("groups");
@@ -181,9 +210,15 @@ export async function reorderStickerGroups(paths: string[], owner = "external"):
     const request = store.getAll();
     request.onsuccess = () => {
       const records = request.result as StickerGroupRecord[];
-      const names = new Set(["默认", ...records.map(group => group.name)]);
+      const siblings = records
+        .map(g => g.name)
+        .filter(name => {
+          const parent = name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "";
+          return parent === parentPath;
+        });
+      const names = new Set(parentPath === "" ? ["默认", ...siblings] : siblings);
       if (paths.length !== names.size || new Set(paths).size !== names.size || paths.some(path => !names.has(path))) {
-        failure = new Error("分类列表已变化，请重新打开模块后再排序。"); tx.abort(); return;
+        failure = new Error("文件夹列表已变化，请重新打开模块后再排序。"); tx.abort(); return;
       }
       paths.forEach((name, order) => store.put({ ...(records.find(group => group.name === name) || { createdAt: Date.now() }), name, order }));
     };
@@ -274,13 +309,51 @@ export async function readStickerPage(group: string | undefined, offset: number,
       const cursor = request.result;
       if (!cursor || rows.length >= limit) return;
       const row = cursor.value as StickerRecord;
-      if (!group || row.group === group) {
+      if (group === undefined || row.group === group) {
         if (skip) skip--; else rows.push(row);
       }
       if (rows.length < limit) cursor.continue();
     };
     tx.oncomplete = () => resolve(rows);
     tx.onerror = tx.onabort = () => reject(tx.error || new Error("图片分页读取失败"));
+  });
+}
+
+/** Recursively search sandbox stickers within groupPrefix (or all groups when empty). */
+export async function searchStickerPage(
+  groupPrefix: string,
+  query: string,
+  offset: number,
+  limit: number
+): Promise<{ rows: StickerRecord[]; total: number }> {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q || limit <= 0) return { rows: [], total: 0 };
+  const prefix = groupPrefix ? `${groupPrefix}/` : "";
+  const db = await getStickerDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("stickers", "readonly");
+    const request = tx.objectStore("stickers").index("createdAt").openCursor(null, "prev");
+    const rows: StickerRecord[] = [];
+    let total = 0;
+    const start = Math.max(0, offset);
+    const end = start + limit;
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      const row = cursor.value as StickerRecord;
+      const inScope = !groupPrefix || row.group === groupPrefix || row.group.startsWith(prefix);
+      if (inScope) {
+        const nameMatch = (row.name || "").toLowerCase().includes(q);
+        const groupMatch = (row.group || "").toLowerCase().includes(q);
+        if (nameMatch || groupMatch) {
+          if (total >= start && total < end) rows.push(row);
+          total++;
+        }
+      }
+      cursor.continue();
+    };
+    tx.oncomplete = () => resolve({ rows, total });
+    tx.onerror = tx.onabort = () => reject(tx.error || new Error("图片搜索失败"));
   });
 }
 
@@ -293,6 +366,66 @@ export async function deleteStickerRecord(id: string, owner = "external"): Promi
     store.delete(id);
     tx.oncomplete = () => { changed(owner); resolve(); };
     tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** 重命名单个表情包文件（不改文件字节内容） */
+export async function renameStickerRecord(id: string, newName: string, owner = "external"): Promise<void> {
+  const trimmed = String(newName || "").trim();
+  if (!trimmed || trimmed.length > 120 || /[<>:"/\\|?*\u0000-\u001f]/.test(trimmed) || trimmed === "." || trimmed === "..") {
+    throw new Error("文件名无效，不能包含路径分隔符或特殊字符。");
+  }
+  const db = await getStickerDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("stickers", "readwrite");
+    const store = tx.objectStore("stickers");
+    let failure: Error | undefined;
+    const req = store.get(id);
+    req.onsuccess = () => {
+      const existing = req.result as StickerRecord | undefined;
+      if (!existing) {
+        failure = new Error("文件已不存在，请刷新后重试。");
+        tx.abort();
+        return;
+      }
+      store.put({ ...existing, name: trimmed });
+    };
+    tx.oncomplete = () => { changed(owner); resolve(); };
+    tx.onerror = tx.onabort = () => reject(failure || tx.error || new Error("文件重命名未完成"));
+  });
+}
+
+/** 移动单个表情包到指定文件夹 */
+export async function moveStickerRecord(id: string, targetGroup: string, owner = "external"): Promise<void> {
+  const group = String(targetGroup || "").trim() || "默认";
+  const db = await getStickerDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(["groups", "stickers"], "readwrite");
+    const groupsStore = tx.objectStore("groups");
+    const stickersStore = tx.objectStore("stickers");
+    let failure: Error | undefined;
+    const groupCheck = group === "默认" ? null : groupsStore.get(group);
+    const stickerReq = stickersStore.get(id);
+    let ready = groupCheck ? 0 : 1;
+    const proceed = () => {
+      if (++ready !== 2) return;
+      const existing = stickerReq.result as StickerRecord | undefined;
+      if (!existing) {
+        failure = new Error("文件已不存在，请刷新后重试。");
+        tx.abort();
+        return;
+      }
+      if (groupCheck && !groupCheck.result) {
+        failure = new Error("目标文件夹已不存在，请刷新后重试。");
+        tx.abort();
+        return;
+      }
+      stickersStore.put({ ...existing, group });
+    };
+    if (groupCheck) groupCheck.onsuccess = proceed;
+    stickerReq.onsuccess = proceed;
+    tx.oncomplete = () => { changed(owner); resolve(); };
+    tx.onerror = tx.onabort = () => reject(failure || tx.error || new Error("文件移动未完成"));
   });
 }
 

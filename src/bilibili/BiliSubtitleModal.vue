@@ -36,7 +36,10 @@ function updateCurrentPlayTime() {
 }
 
 function seekVideo(seconds: number) {
-  const video = document.querySelector(".bili-mini-screen video, .bili-sub-screen video") as HTMLVideoElement | null;
+  const matchedMiniVideo = state.bvid
+    ? (document.querySelector(`.bili-mini-player[data-bvid="${state.bvid}"] video`) as HTMLVideoElement | null)
+    : null;
+  const video = matchedMiniVideo || (document.querySelector(".bili-mini-screen video, .bili-sub-screen video") as HTMLVideoElement | null);
   if (video) {
     video.currentTime = Math.max(0, seconds);
     if (video.paused) void video.play();
@@ -57,8 +60,11 @@ watch(() => state.isOpen, (open) => {
   }
 }, { immediate: true });
 
+let activeDragCleanup: (() => void) | null = null;
+
 function onHeaderMouseDown(e: MouseEvent) {
   if ((e.target as HTMLElement).closest("button, a, input")) return;
+  activeDragCleanup?.();
   isDragging = true;
   const win = windowRef.value;
   if (!win) return;
@@ -79,14 +85,18 @@ function onHeaderMouseDown(e: MouseEvent) {
     };
   };
 
-  const onMouseUp = () => {
+  const cleanup = () => {
     isDragging = false;
     window.removeEventListener("mousemove", onMouseMove);
-    window.removeEventListener("mouseup", onMouseUp);
+    window.removeEventListener("mouseup", cleanup);
+    window.removeEventListener("blur", cleanup);
+    if (activeDragCleanup === cleanup) activeDragCleanup = null;
   };
 
+  activeDragCleanup = cleanup;
   window.addEventListener("mousemove", onMouseMove);
-  window.addEventListener("mouseup", onMouseUp);
+  window.addEventListener("mouseup", cleanup);
+  window.addEventListener("blur", cleanup);
 }
 
 function handleKeydown(e: KeyboardEvent) {
@@ -110,6 +120,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  activeDragCleanup?.();
   cuesViewRef.value?.resetFollow();
   if (timeTrackerTimer) clearInterval(timeTrackerTimer);
   window.removeEventListener("keydown", handleKeydown);

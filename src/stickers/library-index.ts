@@ -10,7 +10,7 @@ async function sameEntry(left: FileSystemHandle, right: FileSystemHandle): Promi
 export interface LibraryGroup { id: string; parentId: string; name: string; order: number }
 export interface LibraryImage {
   id: string; path: string; name: string; size: number; modified: number;
-  groupId: string; hidden: boolean; handle?: FileSystemFileHandle;
+  groupId: string; hidden: boolean; customName?: boolean; handle?: FileSystemFileHandle;
 }
 export interface LibraryIndex {
   schema: 1; id: string; revision: string; root: FileSystemDirectoryHandle;
@@ -147,9 +147,10 @@ export async function reconcileLibraryIndex(db: IDBDatabase, value: LibraryIndex
     if (image && !matched.has(image.id)) {
       matched.add(image.id);
       file.id = image.id;
-      if (image.path !== file.relPath || image.size !== file.size || image.modified !== file.modified || image.name !== file.file) {
+      const nextName = image.customName ? image.name : file.file;
+      if (image.path !== file.relPath || image.size !== file.size || image.modified !== file.modified || image.name !== nextName) {
         const index = next.images.findIndex(row => row.id === image!.id);
-        next.images[index] = { ...image, path: file.relPath, name: file.file, size: file.size, modified: file.modified, handle: file.handle };
+        next.images[index] = { ...image, path: file.relPath, name: nextName, size: file.size, modified: file.modified, handle: file.handle };
         changed = true;
       }
     } else {
@@ -198,7 +199,7 @@ export function projectLibraryTree(index: LibraryIndex, source: StickerDirectory
     file.id = image.id;
     if (image.hidden) continue;
     const node = nodes.get(image.groupId) || nodes.get("")!;
-    node.directItems.push({ ...file, id: image.id, folderPath: node.path, folderName: node.name });
+    node.directItems.push({ ...file, id: image.id, file: image.name || file.file, folderPath: node.path, folderName: node.name });
   }
   const count = (node: StickerDirectoryNode): number => {
     node.directItems.sort((a, b) => b.modified - a.modified);
@@ -249,6 +250,18 @@ export function assignLibraryImage(index: LibraryIndex, id: string, path: string
   if (!image) throw new Error("图片索引已变化，请刷新");
   if (path === null) image.hidden = true;
   else { image.groupId = groupIdAtPath(next, path); image.hidden = false; }
+  return next;
+}
+
+export function renameLibraryImage(index: LibraryIndex, id: string, newName: string): LibraryIndex {
+  const trimmed = String(newName || "").trim();
+  if (!trimmed || trimmed.length > 120 || /[<>:"/\\|?*\u0000-\u001f]/.test(trimmed) || trimmed === "." || trimmed === "..") {
+    throw new Error("文件名无效，不能包含路径分隔符或特殊字符。");
+  }
+  const next = cloneLibraryIndex(index), image = next.images.find(row => row.id === id);
+  if (!image) throw new Error("图片索引已变化，请刷新");
+  image.name = trimmed;
+  image.customName = true;
   return next;
 }
 

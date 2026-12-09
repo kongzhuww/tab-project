@@ -4,5 +4,5 @@
 
 要点速览：
 - 首页为 `src/App.vue` 单根 Vue SPA，注册模块以 `src/modules/builtins.ts` 为准；B 站 / GitHub / AI HOT 独立标签页为既有正式功能。
-- 严格遵循 `src/sdk/` 与 `src/toolkit/` 统一约束（`AppWindowFrame`、`AppIcon`、`CustomSelect`、`getGlassSurfaceProps`、`--window-focus-color`）。
+- 严格遵循 `src/sdk/` 与 `src/toolkit/` 统一约束（`AppWindowFrame`、`AppIcon`、`CustomSelect`、`getGlassSurfaceProps`）；`--window-focus-color` 仅用于窗口聚焦边框与拖拽落点高亮，业务主按钮与激活胶囊使用清晰品牌高亮色。
 - 修改前后请先确认 `git status`，保持最小核心边界；允许编写并运行单元测试、静态契约与隔离无头测试，以 `npm run check && npm test && git diff --check` 作为校验门禁。

@@ -222,24 +222,37 @@ Write-Host "Return to the browser tab; it will connect automatically."
 `;
 }
 
-function encodeUtf16LeBase64(text: string): string {
-  const bytes = new Uint8Array(text.length * 2);
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    bytes[i * 2] = code & 0xff;
-    bytes[i * 2 + 1] = (code >> 8) & 0xff;
-  }
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  if (typeof btoa === 'function') return btoa(binary);
-  return Buffer.from(bytes).toString('base64');
-}
+const CMD_PS1_MARKER = ':::__TAB_PROJECT_PS1_PAYLOAD__:::';
 
-/** Generate a double-clickable Windows .cmd installer wrapping the PowerShell setup script. */
+/**
+ * Generate a double-clickable Windows .cmd installer wrapping the PowerShell setup script.
+ * Extracts the embedded UTF-8 PowerShell payload after CMD_PS1_MARKER into %TEMP% and runs it via `-File`
+ * so every command line stays well below cmd.exe's 8,191-character limit regardless of host script size.
+ */
 export function buildWindowsCmdInstaller(extensionId: string, hostSource: string): string {
-  const ps1 = buildWindowsInstaller(extensionId, hostSource);
-  const encoded = encodeUtf16LeBase64(ps1);
-  return `@echo off\r\nchcp 65001 >nul\r\npowershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded}\r\nif errorlevel 1 (\r\n  echo.\r\n  echo 安装未完成，请确认已安装 Node.js 20 或以上版本。\r\n  pause\r\n  exit /b 1\r\n)\r\necho.\r\necho 完成！现在可以直接回到浏览器查看连接状态。\r\npause\r\n`;
+  const ps1 = buildWindowsInstaller(extensionId, hostSource).replace(/\r?\n/g, '\r\n');
+  const bootstrap = [
+    '@echo off',
+    'chcp 65001 >nul',
+    'setlocal',
+    'set "TAB_SELF=%~f0"',
+    'set "TAB_PS1=%TEMP%\\tab-project-install-%RANDOM%-%RANDOM%.ps1"',
+    `powershell -NoProfile -ExecutionPolicy Bypass -Command "$raw=[IO.File]::ReadAllText($env:TAB_SELF,[Text.Encoding]::UTF8);$m='${CMD_PS1_MARKER}';$i=$raw.IndexOf($m);if($i -lt 0){exit 1};$code=$raw.Substring($i+$m.Length).TrimStart();[IO.File]::WriteAllText($env:TAB_PS1,$code,(New-Object Text.UTF8Encoding($false)))"`,
+    'if errorlevel 1 goto :fail',
+    'powershell -NoProfile -ExecutionPolicy Bypass -File "%TAB_PS1%" %*',
+    'set "TAB_EC=%ERRORLEVEL%"',
+    'del /q "%TAB_PS1%" >nul 2>&1',
+    'if not "%TAB_EC%"=="0" goto :fail',
+    'echo.',
+    'echo 完成！现在可以直接回到浏览器查看连接状态。',
+    'pause',
+    'exit /b 0',
+    ':fail',
+    'echo.',
+    'echo 安装未完成，请确认已安装 Node.js 20 或以上版本。',
+    'pause',
+    'exit /b 1',
+    CMD_PS1_MARKER,
+  ].join('\r\n');
+  return `${bootstrap}\r\n${ps1}\r\n`;
 }

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { loadTsModule } from './helpers/load-ts.mjs';
 
 const { parseBiliRichText } = await loadTsModule('src/bilibili/rich-text.ts');
@@ -43,8 +45,12 @@ test('rich-text parser extracts bare domain links and preserves standard protoco
   const mentions = r5.filter(t => t.type === 'mention');
   assert.equal(mentions.length, 2);
   assert.equal(mentions[0].text, '@晚秋Wan-chiu');
+  assert.equal(mentions[0].uname, '晚秋Wan-chiu');
+  assert.equal(mentions[0].mid, '123456');
   assert.equal(mentions[0].url, 'https://space.bilibili.com/123456');
   assert.equal(mentions[1].text, '@NeuroSama');
+  assert.equal(mentions[1].uname, 'NeuroSama');
+  assert.equal(mentions[1].mid, undefined);
   assert.equal(mentions[1].url, 'https://search.bilibili.com/upuser?keyword=NeuroSama');
   assert.equal(r5.some(t => t.type === 'emote' && t.url === emoteUrl), true);
   assert.equal(r5.some(t => t.type === 'text' && t.text.includes('test@example.com')), true);
@@ -113,4 +119,11 @@ test('B站评论解析注入置顶评论并排在第一项', async () => {
   assert.equal(res.comments[0].replies[0].mentions['UP主置顶人'], '1001');
   assert.equal(res.comments[1].rpid, 1001);
   assert.equal(res.comments[1].isTop, false);
+});
+
+test('BiliRichText intercepts @mention clicks with mid to open local UP preview', async () => {
+  const richTextVue = await fs.readFile(path.resolve('src/bilibili/BiliRichText.vue'), 'utf8');
+  assert.match(richTextVue, /bilibiliChannelService\.showUpRecentVideosPreview\(/);
+  assert.match(richTextVue, /LogicWeaverBiliUpPreview/);
+  assert.match(richTextVue, /tok\.type !== "mention" \|\| !tok\.mid/);
 });

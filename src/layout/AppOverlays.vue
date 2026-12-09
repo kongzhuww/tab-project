@@ -6,7 +6,6 @@ import { ensureViewStyles } from "../core/view-styles";
 import { ensureBilibiliWorkspaceStyles } from "../bilibili/styles";
 import { ensureGitHubWorkspaceStyles } from "../github/styles";
 import {
-  ensureAihotViewerStyles,
   ensureIntegrationPanelsStyles,
   ensureNavWheelStyles
 } from "../styles/lazy-loaders";
@@ -16,13 +15,13 @@ import DockModuleHost from "../modules/DockModuleHost.vue";
 import WebPluginHost from "../modules/WebPluginHost.vue";
 import { useRetainedMount } from "../core/useRetainedMount";
 import { tabManagerState } from "../profile/tab-manager-store";
-import { aihotViewerState } from "../viewers/store";
+import { documentViewerState } from "../viewers/document-viewer-store";
+import { ensureDocumentViewerBridges } from "../viewers/document-bridges";
 import { biliTheaterController } from "../bilibili/theater-store";
 import { biliMiniPlayerState, biliMiniPlayerSessions } from "../bilibili/mini-player-store";
 import { biliMessagePanelState } from "../bilibili/message-panel-store";
 import { commandPaletteState } from "../commands/command-palette-store";
 import { bookmarkMenuController } from "../bookmarks/menu-store";
-import { githubRepoDetailState } from "../github/repo-detail-store";
 import { webSitePreviewState } from "../launcher/web-preview-store";
 import { sideDrawerState, bindSideDrawerMessages } from "../sidepanel/drawer-store";
 import { settingsController } from "../settings/store";
@@ -33,13 +32,16 @@ import { githubTaskModalState } from "../github/github-task-modal-store";
 import { webSiteTaskState } from "../launcher/web-task-store";
 import { imageViewerState } from "../viewers/image-viewer-store";
 import { biliUpPreviewState } from "../bilibili/up-preview-store";
+import { biliCommentImageMenuState } from "../bilibili/comment-image-menu";
 import { appDialogState } from "../core/app-dialog.store";
 
 const profileMenuGlass = getGlassSurfaceProps({ role: "menu", active: true, radius: 10 });
 
+ensureDocumentViewerBridges();
+
 const mountMarket = useRetainedMount(() => pluginMarketController.state.isOpen);
 const mountTabManager = useRetainedMount(() => tabManagerState.isOpen);
-const mountAihotViewer = useRetainedMount(() => aihotViewerState.open);
+const mountDocumentViewer = useRetainedMount(() => documentViewerState.isOpen);
 const mountSettings = useRetainedMount(() => settingsController.state.isOpen);
 const mountNavWheel = useRetainedMount(() => navWheelState.isOpen || navWheelState.isExpanded);
 const mountBiliSubtitle = useRetainedMount(() => subtitleModalState.isOpen);
@@ -48,12 +50,12 @@ const mountGithubTask = useRetainedMount(() => githubTaskModalState.isOpen);
 const mountWebSiteTask = useRetainedMount(() => webSiteTaskState.isOpen);
 const mountImageViewer = useRetainedMount(() => imageViewerState.isOpen);
 const mountBiliUpPreview = useRetainedMount(() => biliUpPreviewState.open);
+const mountBiliCommentImageMenu = useRetainedMount(() => biliCommentImageMenuState.visible);
 const mountAppDialog = useRetainedMount(() => appDialogState.isOpen);
 
 const mountBiliTheater = useRetainedMount(() => biliTheaterController.state.isOpen);
 const mountBiliMiniPlayer = useRetainedMount(() => biliMiniPlayerSessions.length > 0 || biliMiniPlayerState.isOpen);
 const mountBiliMessagePanel = useRetainedMount(() => biliMessagePanelState.isOpen);
-const mountGithubDetail = useRetainedMount(() => githubRepoDetailState.isOpen);
 const mountCommandPalette = useRetainedMount(() => commandPaletteState.isOpen);
 const mountSideDrawer = useRetainedMount(() => sideDrawerState.isOpen);
 let unbindSideDrawer: (() => void) | undefined;
@@ -79,9 +81,8 @@ const SettingsDialog = defineResilientAsyncComponent(() => import("../settings/S
 const BiliMiniPlayer = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliMiniPlayerHost.vue")));
 const BiliTheaterDialog = defineResilientAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliTheaterDialog.vue")));
 const BiliMessagePanel = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliMessagePanel.vue")));
-const AihotViewer = defineResilientAsyncComponent(withStyles(ensureAihotViewerStyles, () => import("../viewers/AihotViewer.vue")));
+const FloatingDocumentViewer = defineResilientAsyncComponent(() => import("../viewers/FloatingDocumentViewer.vue"));
 const NavWheelOverlay = defineAsyncComponent(withStyles(ensureNavWheelStyles, () => import("../nav-wheel/NavWheelOverlay.vue")));
-const GitHubRepoDetailDrawer = defineResilientAsyncComponent(withStyles(ensureGitHubWorkspaceStyles, () => import("../github/GitHubRepoDetailDrawer.vue")));
 const InPageSideDrawer = defineResilientAsyncComponent(() => import("../sidepanel/InPageSideDrawer.vue"));
 const BiliSubtitleModal = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliSubtitleModal.vue")));
 const BiliVideoTaskModal = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliVideoTaskModal.vue")));
@@ -91,6 +92,7 @@ const WebSitePreviewModal = defineAsyncComponent(() => import("../launcher/WebSi
 const FloatingImageViewer = defineAsyncComponent(() => import("../viewers/FloatingImageViewer.vue"));
 const CommandPalette = defineResilientAsyncComponent(() => import("../commands/CommandPalette.vue"));
 const BiliUpPreview = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliUpPreview.vue")));
+const BiliCommentImageContextMenu = defineAsyncComponent(() => import("../bilibili/BiliCommentImageContextMenu.vue"));
 const AppPromptModal = defineAsyncComponent(() => import("../core/AppPromptModal.vue"));
 // Library mode does not automatically load split CSS. Load shop-only CSS text
 // on first open before rendering, and retain it for subsequent openings.
@@ -144,9 +146,9 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
       <BiliMiniPlayer v-if="mountBiliMiniPlayer" />
     </div>
 
-    <!-- AI HOT 资讯文章阅读器 -->
-    <div id="vue-aihot-viewer-root">
-      <AihotViewer v-if="mountAihotViewer" />
+    <!-- 📝 统一多标签 Windows 11 记事本 / 文档阅读视窗（资料库提示词 + 文章 + AI HOT + GitHub README） -->
+    <div id="vue-floating-document-viewer-root">
+      <FloatingDocumentViewer v-if="mountDocumentViewer" />
     </div>
 
     <!-- 辐射状快捷动作轮盘与悬浮球 -->
@@ -160,11 +162,6 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
     <!-- Compiled-in module views mount on first request; no account/network actions here. -->
     <DockModuleHost />
     <WebPluginHost />
-
-    <!-- 🐙 GitHub 仓库 README 预览抽屉 -->
-    <div id="vue-github-detail-root">
-      <GitHubRepoDetailDrawer v-if="mountGithubDetail" />
-    </div>
 
     <!-- 📝 B站纯文本白底黑字字幕独立视窗 -->
     <div id="vue-bili-subtitle-modal-root">
@@ -206,6 +203,9 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
 
     <!-- 👤 UP主/作者近期投稿与详情浮层预览 -->
     <BiliUpPreview v-if="mountBiliUpPreview" />
+
+    <!-- 🖼️ B站评论图片/表情右键保存菜单 -->
+    <BiliCommentImageContextMenu v-if="mountBiliCommentImageMenu" />
 
     <!-- 💬 全局自研交互弹窗 (完全替代原生 window.prompt / confirm / alert) -->
     <AppPromptModal v-if="mountAppDialog" />

@@ -311,38 +311,59 @@ export const articleService = {
     this.closeEditor();
   },
 
-  addCategory(name: string, icon = "📁"): boolean {
+  addCategory(name: string, icon = "📁", parentId?: string): boolean {
     const cleanName = name.trim();
     if (!cleanName) return false;
-    if (articleState.categories.some(c => c.name === cleanName)) return false;
+    const normalizedParent = parentId && articleState.categories.some(c => c.id === parentId && !c.isBuiltin)
+      ? parentId
+      : undefined;
+    const siblingConflict = articleState.categories.some(
+      c => !c.isBuiltin && (c.parentId || undefined) === normalizedParent && c.name === cleanName
+    );
+    if (siblingConflict) return false;
 
     const id = `cat-art-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    articleState.categories.push({ id, name: cleanName, icon, isBuiltin: false });
+    const nextCat: PromptCategory = { id, name: cleanName, icon, isBuiltin: false };
+    if (normalizedParent) nextCat.parentId = normalizedParent;
+    articleState.categories.push(nextCat);
     void this.save();
     return true;
   },
 
   renameCategory(id: string, newName: string): boolean {
     const cleanName = newName.trim();
-    if (!cleanName) return false;
+    if (!cleanName || id === "default") return false;
     const cat = articleState.categories.find(c => c.id === id);
     if (!cat || cat.isBuiltin) return false;
+    const siblingConflict = articleState.categories.some(
+      c => c.id !== id && !c.isBuiltin && (c.parentId || undefined) === (cat.parentId || undefined) && c.name === cleanName
+    );
+    if (siblingConflict) return false;
     cat.name = cleanName;
     void this.save();
     return true;
   },
 
   deleteCategory(id: string): boolean {
+    if (id === "default") return false;
     const cat = articleState.categories.find(c => c.id === id);
     if (!cat || cat.isBuiltin) return false;
 
+    const fallbackParent = cat.parentId || undefined;
+    const fallbackItemCategory = cat.parentId || "default";
     articleState.categories = articleState.categories.filter(c => c.id !== id);
+    for (const child of articleState.categories) {
+      if (child.parentId === id) {
+        if (fallbackParent) child.parentId = fallbackParent;
+        else delete child.parentId;
+      }
+    }
     if (articleState.activeCategoryId === id) {
-      articleState.activeCategoryId = "all";
+      articleState.activeCategoryId = fallbackParent || "all";
     }
     for (const a of articleState.articles) {
       if (a.category === id) {
-        a.category = "default";
+        a.category = fallbackItemCategory;
       }
     }
     void this.save();
@@ -409,13 +430,17 @@ export const articleService = {
 
       if (Array.isArray(data.categories)) {
         for (const cat of data.categories) {
-          if (cat && cat.name && !articleState.categories.some(c => c.name === cat.name)) {
-            articleState.categories.push({
+          if (cat && cat.name && !cat.isBuiltin && !articleState.categories.some(c => c.id === cat.id || (c.name === cat.name && (c.parentId || undefined) === (cat.parentId || undefined)))) {
+            const nextCat: PromptCategory = {
               id: cat.id || `cat-art-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               name: String(cat.name).trim(),
               icon: typeof cat.icon === "string" ? cat.icon : "📁",
               isBuiltin: false
-            });
+            };
+            if (typeof cat.parentId === "string" && cat.parentId.trim()) {
+              nextCat.parentId = cat.parentId.trim();
+            }
+            articleState.categories.push(nextCat);
           }
         }
       }

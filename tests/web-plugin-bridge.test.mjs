@@ -175,3 +175,45 @@ test('resolveWebPluginFromInput resolves GitHub manifests, HTTPS homepages, and 
 
   await assert.rejects(() => resolveWebPluginFromInput('http://untrusted.example.com/'));
 });
+
+test('createExtensionWebPluginKv serializes concurrent writes per plugin without lost updates', async (t) => {
+  const prevChrome = globalThis.chrome;
+  const store = new Map();
+  let reads = 0;
+  globalThis.chrome = {
+    storage: {
+      local: {
+        get: (keys, cb) => {
+          reads++;
+          const key = Array.isArray(keys) ? keys[0] : keys;
+          const snapshot = store.has(key) ? structuredClone(store.get(key)) : undefined;
+          setTimeout(() => cb({ [key]: snapshot }), 5);
+        },
+        set: (items, cb) => {
+          setTimeout(() => {
+            for (const [k, v] of Object.entries(items)) {
+              store.set(k, structuredClone(v));
+            }
+            cb?.();
+          }, 5);
+        },
+      },
+    },
+  };
+  t.after(() => {
+    globalThis.chrome = prevChrome;
+  });
+
+  const kv = createExtensionWebPluginKv('concurrent-plugin');
+  await Promise.all([
+    kv.setItem('k1', 'v1'),
+    kv.setItem('k2', 'v2'),
+    kv.setItem('k3', 'v3'),
+  ]);
+
+  assert.equal(await kv.getItem('k1'), 'v1');
+  assert.equal(await kv.getItem('k2'), 'v2');
+  assert.equal(await kv.getItem('k3'), 'v3');
+  assert.deepEqual((await kv.keys()).sort(), ['k1', 'k2', 'k3']);
+  assert.ok(reads >= 3);
+});

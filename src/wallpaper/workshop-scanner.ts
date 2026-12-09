@@ -268,13 +268,19 @@ async function parseSingleWorkshopFolder(
  * 递归扫描工坊根目录下的所有壁纸文件夹
  */
 export async function scanWorkshopDirectory(
-  rootHandle: FileSystemDirectoryHandle
+  rootHandle: FileSystemDirectoryHandle,
+  isCancelled?: () => boolean
 ): Promise<WorkshopItemInfo[]> {
   revokeWorkshopPreviews();
+  if (isCancelled?.()) return [];
   const results: WorkshopItemInfo[] = [];
 
   // 1. 若用户直接选择的是单个壁纸文件夹
   const directSingle = await parseSingleWorkshopFolder(rootHandle, rootHandle.name);
+  if (isCancelled?.()) {
+    revokeWorkshopPreviews();
+    return [];
+  }
   if (directSingle) {
     return [directSingle];
   }
@@ -283,6 +289,10 @@ export async function scanWorkshopDirectory(
   const subDirs: Array<{ name: string; handle: FileSystemDirectoryHandle }> = [];
   // @ts-ignore
   for await (const [name, handle] of (rootHandle as any).entries()) {
+    if (isCancelled?.()) {
+      revokeWorkshopPreviews();
+      return [];
+    }
     if (handle.kind === "directory") {
       subDirs.push({ name, handle: handle as FileSystemDirectoryHandle });
     }
@@ -296,6 +306,7 @@ export async function scanWorkshopDirectory(
   await Promise.all(
     Array.from({ length: concurrency }, async () => {
       while (true) {
+        if (isCancelled?.()) return;
         const index = cursor++;
         if (index >= capped.length) return;
         const dir = capped[index];
@@ -303,6 +314,10 @@ export async function scanWorkshopDirectory(
       }
     })
   );
+  if (isCancelled?.()) {
+    revokeWorkshopPreviews();
+    return [];
+  }
   for (const item of parsedList) {
     if (item) {
       results.push(item);

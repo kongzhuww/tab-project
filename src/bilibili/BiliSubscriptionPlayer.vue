@@ -5,11 +5,12 @@ import { biliFavoritesController, biliFavoritesState } from "./bili-favorites-st
 import { bilibiliService } from "../services/bilibili.service";
 import { attachBiliPlaybackSync, detachBiliPlaybackSync } from "./playback-sync";
 import BiliRichText from "./BiliRichText.vue";
+import { openBiliCommentImageMenu } from "./comment-image-menu";
 import { extractBiliCommentEmotes, extractBiliCommentMentions } from "./rich-text";
 import { subscriptionSubtitleFollow } from "./subtitle-follow";
 import BiliSubscriptionDanmaku from "./BiliSubscriptionDanmaku.vue";
 import { parseCommentEmotePackages, type CommentEmotePackage } from "./comment-emotes";
-import { imageViewerController } from "../viewers/image-viewer-store";
+import { images } from "../sdk/images";
 import BiliSubscriptionTranscript from "./BiliSubscriptionTranscript.vue";
 import { biliMiniPlayerSessions, biliMiniPlayerState } from "./mini-player-store";
 import { biliTheaterController } from "./theater-store";
@@ -137,7 +138,17 @@ function copyDesc() {
 
 function openLightbox(sources: string[], index: number) {
   const src = sources[index];
-  if (src) imageViewerController.open(src, current.value?.title ? `${current.value.title} · 评论图片` : "评论图片");
+  if (!src) return;
+  const baseTitle = current.value?.title ? `${current.value.title} · 评论图片` : "评论图片";
+  images.open({
+    source: src,
+    title: baseTitle,
+    gallery: sources.map((s, idx) => ({
+      source: s,
+      title: sources.length > 1 ? `${baseTitle} (${idx + 1}/${sources.length})` : baseTitle,
+    })),
+    index,
+  });
 }
 
 // 格式化评论时间
@@ -686,7 +697,15 @@ onUnmounted(() => {
                   <BiliRichText :text="c.message" :emotes="c.emotes" :mentions="c.mentions" />
                 </div>
                 <div v-if="c.pictures?.length" class="bili-comment-pictures">
-                  <a v-for="(pic, pIdx) in c.pictures" :key="pIdx" class="bili-comment-pic-link" :href="pic" @click.stop.prevent="openLightbox(c.pictures, pIdx)">
+                  <a
+                    v-for="(pic, pIdx) in c.pictures"
+                    :key="pIdx"
+                    class="bili-comment-pic-link"
+                    :href="pic"
+                    title="左键查看大图，右键保存到文件夹"
+                    @click.stop.prevent="openLightbox(c.pictures, pIdx)"
+                    @contextmenu.prevent.stop="openBiliCommentImageMenu($event, { url: pic, name: `${c.userName}_评论图片_${pIdx + 1}` })"
+                  >
                     <img class="bili-comment-pic" :src="pic" alt="评论图片" loading="lazy" referrerpolicy="no-referrer" />
                   </a>
                 </div>

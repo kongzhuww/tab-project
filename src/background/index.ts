@@ -27,7 +27,8 @@ import { initWebDavBackgroundSync, triggerWebDavBackgroundSync } from "./webdav-
 import { initWebSideDrawer, toggleWebSideDrawer } from "./web-side-drawer";
 import { initAiScheduler } from "./ai-scheduler";
 import { initEmployeeWorker } from "./employee-worker";
-import { saveContextSticker } from "./context-sticker";
+import { listContextStickerFolders, saveContextSticker } from "./context-sticker";
+import { LIBRARY_CHANGE_KEY } from "../stickers/library-index";
 import { createRuntimeMessageRouter } from "../core/runtime-protocol";
 import { NATIVE_HOST_NAME } from "../native-bridge/installer";
 
@@ -53,7 +54,6 @@ for (const name of ["gmail-inbox-poll", "x-account-poll"]) {
   chrome.alarms.clear(name).catch(() => console.warn("[Migration] Could not clear retired feed alarm"));
 }
 initTabWatcher();
-initContextMenu();
 initWebSideDrawer();
 
 // Extension documents receive runtime messages, not tabs.sendMessage (content scripts).
@@ -124,6 +124,8 @@ function bufferToBase64(buffer: ArrayBuffer): string {
 function cleanBiliImageUrl(rawUrl: string): string {
   let u = rawUrl.trim();
   if (u.startsWith("//")) u = "https:" + u;
+  // 升级 B 站图片旧 http 链接到 https，避免 redirect: "error" 拒绝 301 跳转
+  u = u.replace(/^http:\/\/([^/]*(?:hdslb\.com|bilibili\.com)\/)/i, "https://$1");
 
   // 1. 如果路径中包含 .gif，不管后面跟了什么 @...avif 还是 @...webp，强力还原为原始动图 .gif
   const gifMatch = u.match(/(https?:\/\/[^?#]+?\.gif)(?:@[^?#]*)?(?:\?[^#]*)?$/i);
@@ -223,55 +225,140 @@ async function saveImageToFavoritesFolder(param: { url?: string; dataUrl?: strin
   } finally { release?.(); }
 }
 
-(globalThis as any).saveImageToFavoritesFolder = saveImageToFavoritesFolder;
+const CONTEXT_MENU_STICKER_ROOT_ID = "lw-save-image-to-stickers";
+const CONTEXT_MENU_STICKER_FOLDER_PREFIX = "lw-save-image-to-folder:";
+let contextMenuRebuildQueue: Promise<void> = Promise.resolve();
 
 function initContextMenu(): void {
   if (!chrome.contextMenus) return;
+  contextMenuRebuildQueue = contextMenuRebuildQueue
+    .then(async () => {
+      const folders = await listContextStickerFolders();
+      await new Promise<void>((resolve) => {
+        try {
+          chrome.contextMenus.removeAll(() => {
+            try {
+              chrome.contextMenus.create({
+                id: CONTEXT_MENU_STICKER_ROOT_ID,
+                title: "保存到文件夹",
+                contexts: ["image"]
+              });
+              if (folders.length > 1) {
+                for (const folder of folders.slice(0, 30)) {
+                  const indent = folder.depth > 0 ? `${"　".repeat(Math.min(folder.depth, 4))}↳ ` : "";
+                  chrome.contextMenus.create({
+                    id: `${CONTEXT_MENU_STICKER_FOLDER_PREFIX}${encodeURIComponent(folder.id)}`,
+                    parentId: CONTEXT_MENU_STICKER_ROOT_ID,
+                    title: `${indent}📁 ${folder.name}`,
+                    contexts: ["image"]
+                  });
+                }
+              }
+            } catch {}
+            resolve();
+          });
+        } catch {
+          resolve();
+        }
+      });
+    })
+    .catch(() => {});
+}
+
+async function fetchValidatedImageBlob(rawUrl: string): Promise<{ blob: Blob; ext: string; mime: string; dataUrl?: string }> {
+  const url = String(rawUrl || "").trim();
+  let buffer: ArrayBuffer;
+  if (url.startsWith("data:")) {
+    if (
+      url.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 128 ||
+      !/^data:image\/(?:png|jpeg|gif|webp|avif);base64,/i.test(url)
+    ) {
+      throw new Error("不支持的图片格式");
+    }
+    const raw = atob(url.slice(url.indexOf(",") + 1));
+    if (raw.length > MAX_IMAGE_BYTES) throw new Error("图片超过 12 MiB");
+    buffer = Uint8Array.from(raw, (char) => char.charCodeAt(0)).buffer;
+  } else {
+    const cleaned = cleanBiliImageUrl(url);
+    try {
+      buffer = await fetchImageBytes(cleaned);
+    } catch (primaryErr) {
+      const normalizedRaw = url.startsWith("//")
+        ? `https:${url}`
+        : url.replace(/^http:\/\/([^/]*(?:hdslb\.com|bilibili\.com)\/)/i, "https://$1");
+      if (normalizedRaw && normalizedRaw !== cleaned) {
+        buffer = await fetchImageBytes(normalizedRaw);
+      } else {
+        throw primaryErr;
+      }
+    }
+  }
+  const format = detectImageFormatByMagic(new Uint8Array(buffer));
+  const mime = format.ext === "jpg" ? "image/jpeg" : `image/${format.ext}`;
+  await validateImagePixels(buffer, mime);
+  if (format.isAvif) {
+    const pngDataUrl = await convertAvifToPngDataUrl(buffer);
+    const blob = await (await fetch(pngDataUrl)).blob();
+    return { blob, ext: "png", mime: "image/png", dataUrl: pngDataUrl };
+  }
+  return { blob: new Blob([buffer], { type: mime }), ext: format.ext, mime };
+}
+
+async function saveImageUrlToStickerFolder(
+  rawUrl: string,
+  options?: { folder?: string; name?: string }
+): Promise<{ ok: boolean; folderName?: string; error?: string }> {
+  let release: (() => void) | undefined;
   try {
-    chrome.contextMenus.removeAll(() => {
-      chrome.contextMenus.create({
-        id: "lw-save-image-to-fav",
-        title: "📥 保存图片到「收藏夹」",
-        contexts: ["image"]
-      });
-      chrome.contextMenus.create({
-        id: "lw-save-image-to-stickers",
-        title: "保存图片到表情包",
-        contexts: ["image"]
-      });
-    });
-  } catch {}
+    release = acquireImageSlot();
+    const { blob, ext } = await fetchValidatedImageBlob(rawUrl);
+    const saved = await saveContextSticker(blob, ext, options);
+    void flashBadge("✓", "#10b981");
+    return { ok: true, folderName: saved.folderName };
+  } catch (error: any) {
+    void flashBadge("ERR", "#ef4444");
+    const message = error instanceof Error ? error.message : typeof error?.message === "string" ? error.message : String(error || "图片保存失败");
+    return { ok: false, error: message || "图片保存失败" };
+  } finally {
+    release?.();
+  }
 }
 
 chrome.contextMenus?.onClicked?.addListener?.(async (info: any) => {
-  if (info.menuItemId === "lw-save-image-to-fav") {
-    await saveImageToFavoritesFolder({ url: info.srcUrl });
-  } else if (info.menuItemId === "lw-save-image-to-stickers") {
-    let release: (() => void) | undefined;
+  const menuId = String(info.menuItemId || "");
+  let targetFolder: string | undefined;
+  if (menuId === CONTEXT_MENU_STICKER_ROOT_ID) {
+    targetFolder = undefined;
+  } else if (menuId.startsWith(CONTEXT_MENU_STICKER_FOLDER_PREFIX)) {
     try {
-      release = acquireImageSlot();
-      const url = String(info.srcUrl || '');
-      let buffer: ArrayBuffer;
-      if (url.startsWith('data:')) {
-        if (url.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 128 || !/^data:image\/(?:png|jpeg|gif|webp|avif);base64,/i.test(url)) throw new Error('不支持的图片格式');
-        const raw = atob(url.slice(url.indexOf(',') + 1));
-        if (raw.length > MAX_IMAGE_BYTES) throw new Error('图片超过 12 MiB');
-        buffer = Uint8Array.from(raw, char => char.charCodeAt(0)).buffer;
-      } else {
-        buffer = await fetchImageBytes(cleanBiliImageUrl(url));
-      }
-      const format = detectImageFormatByMagic(new Uint8Array(buffer));
-      const mime = format.ext === 'jpg' ? 'image/jpeg' : `image/${format.ext}`;
-      await validateImagePixels(buffer, mime);
-      const blob = format.isAvif ? await (await fetch(await convertAvifToPngDataUrl(buffer))).blob() : new Blob([buffer], { type: mime });
-      await saveContextSticker(blob, format.isAvif ? 'png' : format.ext);
-      void flashBadge('✓', '#10b981');
-      void chrome.notifications?.create({ type: 'basic', iconUrl: 'assets/icon-128.png', title: '表情包', message: '已保存到 Agent 资料库' });
-    } catch (error) {
-      void flashBadge('ERR', '#ef4444');
-      const message = error instanceof Error ? error.message : '图片保存失败';
-      void chrome.notifications?.create({ type: 'basic', iconUrl: 'assets/icon-128.png', title: '表情包保存失败', message });
-    } finally { release?.(); }
+      targetFolder = decodeURIComponent(menuId.slice(CONTEXT_MENU_STICKER_FOLDER_PREFIX.length));
+    } catch {
+      targetFolder = undefined;
+    }
+  } else {
+    return;
+  }
+  const res = await saveImageUrlToStickerFolder(String(info.srcUrl || ""), { folder: targetFolder });
+  if (res.ok) {
+    void chrome.notifications?.create({
+      type: "basic",
+      iconUrl: "assets/icon-128.png",
+      title: "已保存到文件夹",
+      message: `图片已保存到「${res.folderName || "默认"}」`
+    });
+  } else {
+    void chrome.notifications?.create({
+      type: "basic",
+      iconUrl: "assets/icon-128.png",
+      title: "图片保存失败",
+      message: res.error || "图片保存失败"
+    });
+  }
+});
+
+chrome.storage?.onChanged?.addListener?.((changes: Record<string, unknown>, area: string) => {
+  if (area === "local" && LIBRARY_CHANGE_KEY in changes) {
+    initContextMenu();
   }
 });
 
@@ -416,6 +503,38 @@ chrome.runtime.onMessage.addListener(
     // C. 保存图片直入「新标签页/收藏夹」
     saveToFavorites: (message) => saveImageToFavoritesFolder(message),
 
+    // C2. 表情包文件夹列表与从扩展页面（如 B 站评论区）保存/读取图片
+    "stickers:list-folders": async () => {
+      try {
+        const folders = await listContextStickerFolders();
+        return { ok: true, folders };
+      } catch (err: any) {
+        return { ok: false, folders: [], error: err?.message || "读取文件夹列表失败" };
+      }
+    },
+
+    "stickers:save-url-to-folder": async (message) => {
+      const url = typeof message?.url === "string" ? message.url : "";
+      const folder = typeof message?.folder === "string" ? message.folder : undefined;
+      const name = typeof message?.name === "string" ? message.name : undefined;
+      return saveImageUrlToStickerFolder(url, { folder, name });
+    },
+
+    "stickers:fetch-image-data-url": async (message) => {
+      let release: (() => void) | undefined;
+      try {
+        release = acquireImageSlot();
+        const url = typeof message?.url === "string" ? message.url : "";
+        const { blob, mime, dataUrl } = await fetchValidatedImageBlob(url);
+        const finalDataUrl = dataUrl || `data:${mime};base64,${bufferToBase64(await blob.arrayBuffer())}`;
+        return { ok: true, dataUrl: finalDataUrl, mime };
+      } catch (err: any) {
+        return { ok: false, error: err?.message || "图片读取失败" };
+      } finally {
+        release?.();
+      }
+    },
+
     // E. 快捷将当前页面收藏为书签
     bookmarkCurrentPage: async (message) => {
       try {
@@ -475,7 +594,8 @@ chrome.runtime.onMessage.addListener(
 // 3. 安装与启动生命周期初始化
 
 chrome.runtime.onInstalled?.addListener?.(() => {
-  initBilibiliNetRules();
+  initContextMenu();
+  void initBilibiliNetRules();
   setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 200);
   setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 1000);
   setTimeout(() => void syncTodoistInBackground(), 3000);
@@ -483,7 +603,8 @@ chrome.runtime.onInstalled?.addListener?.(() => {
 });
 
 chrome.runtime.onStartup?.addListener?.(() => {
-  initBilibiliNetRules();
+  initContextMenu();
+  void initBilibiliNetRules();
   setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 200);
   setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 1000);
   setTimeout(() => void syncTodoistInBackground(), 3000);

@@ -1045,10 +1045,10 @@
 .fo-sidebar-cache-wrap .fo-sidebar-sub-btn:hover { border-color:#10b981;background:linear-gradient(135deg,rgba(16,185,129,.2),rgba(16,185,129,.07));box-shadow:0 4px 12px rgba(16,185,129,.14); }
 .fo-sidebar-cache-wrap .fo-sidebar-sub-badge { background:#10b981; }
 .fo-sidebar-cache-wrap .fo-sidebar-sub-btn.on { border-color:#10b981!important;background:#10b981!important;box-shadow:0 4px 14px rgba(16,185,129,.3)!important; }
-.fo-sidebar-following-wrap .fo-sidebar-sub-btn { border-color:rgba(99,102,241,.32);background:linear-gradient(135deg,rgba(99,102,241,.13),rgba(99,102,241,.04)); }
-.fo-sidebar-following-wrap .fo-sidebar-sub-btn:hover { border-color:#6366f1;background:linear-gradient(135deg,rgba(99,102,241,.22),rgba(99,102,241,.07));box-shadow:0 4px 12px rgba(99,102,241,.16); }
-.fo-sidebar-following-wrap .fo-sidebar-sub-badge { background:#6366f1; }
-.fo-sidebar-following-wrap .fo-sidebar-sub-btn.on { border-color:#6366f1!important;background:#6366f1!important;box-shadow:0 4px 14px rgba(99,102,241,.3)!important; }
+.fo-sidebar-following-wrap .fo-sidebar-sub-btn { border-color:rgba(2,132,199,.32);background:linear-gradient(135deg,rgba(2,132,199,.13),rgba(2,132,199,.04)); }
+.fo-sidebar-following-wrap .fo-sidebar-sub-btn:hover { border-color:var(--brand-accent,#0284c7);background:linear-gradient(135deg,rgba(2,132,199,.22),rgba(2,132,199,.07));box-shadow:0 4px 12px rgba(2,132,199,.16); }
+.fo-sidebar-following-wrap .fo-sidebar-sub-badge { background:var(--brand-accent,#0284c7); }
+.fo-sidebar-following-wrap .fo-sidebar-sub-btn.on { border-color:var(--brand-accent,#0284c7)!important;background:var(--brand-accent,#0284c7)!important;box-shadow:0 4px 14px rgba(2,132,199,.3)!important; }
 .fo-sidebar-recommend-wrap .fo-sidebar-sub-btn { border-color:rgba(139,92,246,.32);background:linear-gradient(135deg,rgba(139,92,246,.13),rgba(139,92,246,.04)); }
 .fo-sidebar-recommend-wrap .fo-sidebar-sub-btn:hover { border-color:#8b5cf6;background:linear-gradient(135deg,rgba(139,92,246,.22),rgba(139,92,246,.07));box-shadow:0 4px 12px rgba(139,92,246,.16); }
 .fo-sidebar-recommend-wrap .fo-sidebar-sub-badge { background:#8b5cf6;font-size:7.5px; }

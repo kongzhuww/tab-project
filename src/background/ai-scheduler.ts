@@ -445,7 +445,7 @@ async function execute(item:AiSchedule):Promise<{
       };
     }
   } else {
-    const chat:LocalConversation={id:crypto.randomUUID(),provider:'deepseek',model:target.model,title:sessionTitle(item.prompt),updatedAt:Date.now(),messages:[{role:'user',content:kind==='github-trending'?`[GitHub 榜单助手] ${item.prompt}`:item.prompt,incomplete:true},{role:'assistant',content:'',incomplete:true}]};
+    const chat:LocalConversation={id:crypto.randomUUID(),provider:'deepseek',providerId:target.config.providerId||target.config.presetId,providerLabel:target.label,model:target.model,title:sessionTitle(item.prompt),updatedAt:Date.now(),messages:[{role:'user',content:kind==='github-trending'?`[GitHub 榜单助手] ${item.prompt}`:item.prompt,incomplete:true},{role:'assistant',content:'',incomplete:true}]};
     try { await saveConversation(chat); } catch {
       await emitPeek({ active: false, phase: 'error', cursorTarget: 'ai-panel', providerLabel: engineLabel, cursorLabel: '本机会话存储失败' }, true);
       return {outcome:'error',message:'会话未能保存，请求未发送。',notify:true,peekFrames};
@@ -586,17 +586,29 @@ export async function runDueAiSchedules():Promise<void> {
 }
 export async function runAiScheduleNow(id:string):Promise<{message:string;item?:AiSchedule}> {
   const prep=await serial(async()=>{
-    const all=await read();
+    const all=await read(), now=Date.now();
+    let swept=false;
+    for(const x of all) {
+      if(x.state==='running' && now-(x.startedAt||0)>WATCHDOG) {
+        x.state='unknown';
+        x.lastResult='任务超时未返回，结果未确认；未自动重试。';
+        if (x.runId) x.notificationPending={runId:x.runId,outcome:'unknown'};
+        swept=true;
+      }
+    }
+    if (swept) { await write(all); await arm(all); }
     if (all.some(x=>x.state==='running')) throw new Error('已有定时任务正在执行，请稍候完成后再试。');
     const item=all.find(x=>x.id===id);
     if (!item) throw new Error('未找到该自动化任务。');
     const runId=crypto.randomUUID();
     const prevRunAt=item.runAt;
+    const wasPaused=item.state==='paused';
     item.state='running';
-    item.startedAt=Date.now();
+    item.startedAt=now;
     item.runId=runId;
     await write(all);
-    return {snapshot:{...item},runId,prevRunAt};
+    await arm(all);
+    return {snapshot:{...item},runId,prevRunAt,wasPaused};
   });
 
   let result:Awaited<ReturnType<typeof execute>>;
@@ -613,7 +625,7 @@ export async function runAiScheduleNow(id:string):Promise<{message:string;item?:
     applyExecutionResult(live,prep.runId,result);
     if (result.outcome==='success') {
       if (live.repeat==='daily') {
-        live.state='pending';
+        live.state=prep.wasPaused?'paused':'pending';
         live.runAt=prep.prevRunAt>Date.now()?prep.prevRunAt:nextDaily(live.localHour,live.localMinute,Date.now());
       } else {
         live.state='completed';
@@ -643,7 +655,9 @@ export function initAiScheduler():void {
   // On worker restart, in-flight requests may already have reached the remote service.
   void serial(async()=>{
     const all=await read();
-    for(const item of all) if(item.state==='running') { item.state='unknown'; item.lastResult='后台已重启，结果未确认；未自动重试。'; if (item.runId) item.notificationPending={runId:item.runId,outcome:'unknown'}; }
-    await write(all); await arm(all);
+    let dirty=false;
+    for(const item of all) if(item.state==='running') { item.state='unknown'; item.lastResult='后台已重启，结果未确认；未自动重试。'; if (item.runId) item.notificationPending={runId:item.runId,outcome:'unknown'}; dirty=true; }
+    if (dirty) await write(all);
+    await arm(all);
   }).then(()=>flushNotifications()).catch(()=>console.warn('[AI schedule] Restore not confirmed.'));
 }

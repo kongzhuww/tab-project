@@ -4,13 +4,15 @@
  * 2. 自动识别 GitHub 仓库文本格式（如 `GitHub - user/repo`）
  * 3. 自动识别 B站 视频号（BV号、av号）并转化为可跳转视频链接
  * 4. 自动识别 B站 表情代号 `[xxx]`（含带空格的长名称动态/装扮表情）并转化为对应表情图标
- * 5. 自动识别 `@用户名` 提及并转化为可点击蓝色个人主页 / 搜索链接
+ * 5. 自动识别 `@用户名` 提及并生成 `mention` 分词（携带 `mid`/`uname` 供本地 UP 预览卡打开，无 `mid` 时降级搜索/个人主页链接）
  */
 
 export interface BiliRichToken {
   type: "text" | "link" | "emote" | "mention";
   text: string;
   url?: string;
+  mid?: string;
+  uname?: string;
 }
 
 // 常见标点结尾修剪
@@ -225,6 +227,8 @@ export function parseBiliRichText(
       tokens.push({
         type: "mention",
         text: `@${uname}`,
+        uname,
+        mid,
         url: mid ? `https://space.bilibili.com/${mid}` : `https://search.bilibili.com/upuser?keyword=${encodeURIComponent(uname)}`
       });
     } else if (groups.mention) {
@@ -233,6 +237,8 @@ export function parseBiliRichText(
       tokens.push({
         type: "mention",
         text: `@${uname}`,
+        uname,
+        mid,
         url: mid ? `https://space.bilibili.com/${mid}` : `https://search.bilibili.com/upuser?keyword=${encodeURIComponent(uname)}`
       });
     }

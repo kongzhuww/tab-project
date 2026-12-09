@@ -12,6 +12,7 @@ import { attachBiliPlaybackSync, detachBiliPlaybackSync } from "./playback-sync"
 import { bilibiliChannelService } from "../services/bilibili-channel.service";
 import { formatBiliCompactNumber } from "./channel-format";
 import BiliRichText from "./BiliRichText.vue";
+import { openBiliCommentImageMenu } from "./comment-image-menu";
 import { biliFavoritesState } from "./bili-favorites-store";
 import { images } from "../sdk/images";
 import { useVideoFailover } from "./use-video-failover";
@@ -1201,7 +1202,9 @@ onUnmounted(() => {
                     type="button"
                     class="bili-mini-comment-picture"
                     :aria-label="`查看 ${c.uname} 的评论图片 ${index + 1}`"
-                    @click.stop="images.open({ source: picture, title: `${c.uname} 的评论图片` })"
+                    title="左键查看大图，右键保存到文件夹"
+                    @click.stop="images.open({ source: picture, title: `${c.uname} 的评论图片`, gallery: c.pictures.map((p, i) => ({ source: p, title: `${c.uname} 的评论图片 (${i + 1}/${c.pictures.length})` })), index })"
+                    @contextmenu.prevent.stop="openBiliCommentImageMenu($event, { url: picture, name: `${c.uname}_评论图片_${index + 1}` })"
                   >
                     <img :src="picture" alt="评论图片" loading="lazy" referrerpolicy="no-referrer" />
                   </button>
@@ -1221,7 +1224,9 @@ onUnmounted(() => {
                         type="button"
                         class="bili-mini-comment-picture"
                         :aria-label="`查看 ${sub.userName} 的回复图片 ${index + 1}`"
-                        @click.stop="images.open({ source: picture, title: `${sub.userName} 的回复图片` })"
+                        title="左键查看大图，右键保存到文件夹"
+                        @click.stop="images.open({ source: picture, title: `${sub.userName} 的回复图片`, gallery: sub.pictures.map((p, i) => ({ source: p, title: `${sub.userName} 的回复图片 (${i + 1}/${sub.pictures.length})` })), index })"
+                        @contextmenu.prevent.stop="openBiliCommentImageMenu($event, { url: picture, name: `${sub.userName}_回复图片_${index + 1}` })"
                       >
                         <img :src="picture" alt="回复图片" loading="lazy" referrerpolicy="no-referrer" />
                       </button>

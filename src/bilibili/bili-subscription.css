@@ -218,8 +218,7 @@
   padding: 3px 9px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(8px);
+  background: rgba(15, 23, 42, 0.86);
   color: #e2e8f0;
   font-size: 11px;
   font-weight: 600;
@@ -386,146 +385,6 @@
 .bili-comment-pic-link:hover, .bili-comment-picture-grid a:hover { transform:scale(1.03);border-color:#00aeec; }
 .bili-comment-pic, .bili-comment-picture-grid img { display:block;max-width:130px;max-height:130px;object-fit:cover;border-radius:5px; }
 
-/* Bilibili Comment Image Lightbox */
-.bili-image-lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 999999;
-  display: flex;
-  flex-direction: column;
-  outline: none;
-  animation: biliLightboxFadeIn .16s ease-out;
-}
-.bili-image-lightbox.closing {
-  animation: biliLightboxFadeOut .16s ease-in forwards;
-}
-@keyframes biliLightboxFadeIn {
-  from { opacity: 0; transform: scale(.98); }
-  to { opacity: 1; transform: scale(1); }
-}
-@keyframes biliLightboxFadeOut {
-  from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: scale(.98); }
-}
-.bili-lightbox-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(10, 12, 16, .85);
-
-
-  z-index: 1;
-}
-.bili-lightbox-toolbar {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 24px;
-  color: #fff;
-}
-.bili-lightbox-counter {
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: .5px;
-  background: rgba(255, 255, 255, .15);
-  padding: 4px 12px;
-  border-radius: 20px;
-
-}
-.bili-lightbox-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.bili-lightbox-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(255, 255, 255, .15);
-  border: 1px solid rgba(255, 255, 255, .2);
-  color: #fff;
-  border-radius: 8px;
-  padding: 6px 12px;
-  font-size: 13px;
-  text-decoration: none;
-  cursor: pointer;
-  transition: all .15s ease;
-}
-.bili-lightbox-btn:hover {
-  background: rgba(255, 255, 255, .28);
-  border-color: rgba(255, 255, 255, .4);
-  color: #fff;
-  transform: translateY(-1px);
-}
-.bili-lightbox-close {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  justify-content: center;
-  border-radius: 50%;
-}
-.bili-lightbox-stage {
-  position: relative;
-  z-index: 2;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 12px 20px 24px;
-  min-height: 0;
-  overflow: hidden;
-}
-.bili-lightbox-img-wrap {
-  max-width: 90vw;
-  max-height: 84vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.bili-lightbox-img {
-  max-width: 90vw;
-  max-height: 84vh;
-  object-fit: contain;
-  border-radius: 8px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, .65);
-  user-select: none;
-  transition: transform .18s ease;
-}
-.bili-lightbox-nav {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, .15);
-  border: 1px solid rgba(255, 255, 255, .2);
-  color: #fff;
-  font-size: 28px;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all .15s ease;
-  z-index: 3;
-}
-.bili-lightbox-nav:hover:not(:disabled) {
-  background: rgba(255, 255, 255, .3);
-  transform: translateY(-50%) scale(1.08);
-}
-.bili-lightbox-nav:disabled {
-  opacity: .2;
-  cursor: not-allowed;
-}
-.bili-lightbox-nav.prev {
-  left: 24px;
-}
-.bili-lightbox-nav.next {
-  right: 24px;
-}
-
 .bili-sub-comments-column {
   display: flex;
   flex-direction: column;
@@ -596,7 +455,7 @@
 }
 
 .bili-sub-comments-section { display:flex;flex-direction:column;flex:1 0 auto;min-height:220px;border-top:1px solid var(--border);margin-top:8px;background:var(--surface);border-radius:10px;border:1px solid var(--border);overflow:visible !important;box-shadow:0 4px 14px rgba(0,0,0,.08); }
-.bili-sub-comments-section .bili-mini-comments-head { position:sticky;top:0;z-index:10;flex-shrink:0;background:color-mix(in srgb,var(--panel) 95%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--border);padding:8px 12px;border-radius:9px 9px 0 0; }
+.bili-sub-comments-section .bili-mini-comments-head { position:sticky;top:0;z-index:10;flex-shrink:0;background:var(--panel);border-bottom:1px solid var(--border);padding:8px 12px;border-radius:9px 9px 0 0; }
 .bili-sub-comments-section .bili-mini-comments-meta { color:var(--heading);font-size:12px;font-weight:600; }
 .bili-sub-comments-section .bili-mini-comments-count { color:var(--dim);font-size:10.5px; }
 .bili-sub-comments-section .bili-mini-comments-body { display:flex !important;flex-direction:column !important;min-height:0 !important;max-height:none !important;height:auto !important;overflow:visible !important;padding:10px 12px !important;gap:10px !important;background:var(--surface) !important;color:var(--text) !important; }
@@ -608,7 +467,7 @@
 .bili-sub-comments-section .bili-mini-comments-foot { flex-shrink:0;background:color-mix(in srgb,var(--panel) 92%,transparent);border-top:1px solid var(--border);padding:8px 12px; }
 .bili-sub-comments-section .bili-mini-load-more { background:var(--surface);border-color:var(--border);color:#00aeec;font-weight:600;padding:6px 0; }
 .bili-sub-comments-section .bili-mini-load-more:hover { background:rgba(0,174,236,.1);border-color:#00aeec; }
-.bili-sub-comment-composer { position:sticky;top:36px;z-index:9;flex-shrink:0;display:flex;align-items:center;gap:10px;padding:8px 12px;background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--border); }
+.bili-sub-comment-composer { position:sticky;top:36px;z-index:9;flex-shrink:0;display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--border); }
 .bili-sub-comment-input { flex:1;min-width:0;padding:7px 11px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--heading);font-size:12px;outline:none;transition:border-color .15s; }
 .bili-sub-comment-input:focus { border-color:#00aeec; }
 .bili-sub-emote-button { width:32px;height:32px;flex:none;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--heading);cursor:pointer;font-size:17px; }

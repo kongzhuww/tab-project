@@ -7,6 +7,7 @@ import { stickersDockModule } from "../stickers/module";
 import { musicDockModule } from "../music/module";
 import { sirenDockModule } from "../music/siren-module";
 import { todoistDockModule } from "../todoist/module";
+import { backpackDockModule } from "../backpack/module";
 import { multicaDockModule } from "../ai-workspace/module";
 
 // Registration imports only lightweight state/settings declarations, not the Vue view.
@@ -14,6 +15,7 @@ registerDockModule(multicaDockModule);
 // Register card insertion targets before their dependents to preserve the original Dock order.
 registerDockModule(todoistDockModule);
 registerDockModule(stickersDockModule);
+registerDockModule(backpackDockModule);
 registerDockModule(musicDockModule);
 registerDockModule(sirenDockModule);
 registerDockModule(aihotDockModule);

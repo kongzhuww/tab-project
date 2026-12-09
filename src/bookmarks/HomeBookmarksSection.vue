@@ -190,9 +190,9 @@ function closeLauncher() {
 .launcher-page-switch.active,
 .launcher-page-launch:hover,
 .launcher-page-launch.active {
-  background: var(--window-focus-color, var(--primary, #0284c7));
+  background: var(--brand-accent, #0284c7);
   color: #ffffff;
-  border-color: var(--window-focus-color, var(--primary, #0284c7));
+  border-color: var(--brand-accent, #0284c7);
   box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25);
   transform: translateY(-1px);
 }

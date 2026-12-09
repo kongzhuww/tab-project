@@ -1708,35 +1708,5 @@
   color: #94a3b8;
 }
 
-/* ==========================================================================
-   DOM Freezer & Reactive Hydration Engine
-   Skips rendering tree and layout computation for background/minimized windows
-   ========================================================================== */
-.workspace-frozen,
-[data-frozen="true"] {
-  content-visibility: hidden !important;
-  pointer-events: none !important;
-  user-select: none !important;
-}
-
-.todoist-workspace,
-.stickers-workspace,
-.bili-theater-dialog {
-  contain-intrinsic-size: 800px 600px;
-}
-
-
 /* 暖纸色主题 */
-html[data-theme="lonetrail"] .side-shelf { background: rgba(255,255,255,0.94); color: var(--text); }
-html[data-theme="lonetrail"] .task-shelf header { color: var(--muted); }
-html[data-theme="lonetrail"] .side-shelf.drop-hint { background: rgba(255,255,255,0.99); }
 html[data-theme="lonetrail"] .site-tag { background: rgba(15,23,42,0.035); }
-html[data-theme="lonetrail"] .site-shelf-folder-panel { background:rgba(255,255,255,.97); }
-
-/* Independent wallpaper layers stay behind each workspace's interactive content. */
-.fo-bili-layout.has-workspace-wallpaper,
-.gh-bili-layout.has-workspace-wallpaper,
-.todoist-workspace-body.has-workspace-wallpaper { position:relative; isolation:isolate; }
-.fo-bili-layout.has-workspace-wallpaper > :not(.workspace-wallpaper-layer),
-.gh-bili-layout.has-workspace-wallpaper > :not(.workspace-wallpaper-layer),
-.todoist-workspace-body.has-workspace-wallpaper > :not(.workspace-wallpaper-layer) { position:relative; z-index:1; }

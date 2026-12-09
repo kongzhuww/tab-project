@@ -42,13 +42,13 @@
 | :--- | :--- | :--- |
 | **动态壁纸与沙箱工坊** | 纯浏览器壁纸运行时（OPFS 私有缓存秒开、Steam 创意工坊目录扫描、视频 / Web / 静态图一键应用、音频频谱）、视网膜屏 DPR 限幅与帧率节流保护、**各工作区独立壁纸配置** | 默认可用；支持关联本地 Steam 工坊目录或自定义目录 |
 | **书签看板（Dawn Launch）** | 基于浏览器原生书签树展示与管理（书签栏/其他书签切换、多分区标签页、`2×2` 大文件夹、拖拽排序、内联重命名、整理专员提案预览与撤销），并由 Web Worker 提供离线拼音/模糊搜索 | 默认可用；需授予 `bookmarks` 权限 |
-| **极速搜索与首屏** | 合并检索历史与浏览器书签（支持 `/bm`、`/sites` 过滤，GitHub / B 站 / 网易云 / 企查查直达，网页搜索调用浏览器默认搜索引擎）；3D 时钟、标语滚轮切换、Open-Meteo 天气与首屏快捷播放器 | 默认可用；天气发送只读坐标/气象请求 |
-| **GitHub 工作区** | Star 仓库本地分区分组与多级文件夹（`/` 子分类三级树形移动）、左侧未分组拖拽直达分类栏、首页 Star 看板、趋势榜单、Awesome 精选、Topic 看板、Markdown README 阅读与关联 Todoist 任务 | 公开浏览免鉴权；个人仓库管理与高频请求可在设置中配置 GitHub Token |
-| **B 站工作台与电台** | 收藏夹整理与全局搜索、个性推荐、关注 UP 主与分组管理；**电台封面主舞台**（收藏夹连播、Offscreen 后台续播、刷新恢复）；多标签并行悬浮视频小窗、评论区表情包与蓝色 `@` 跳转、AI 字幕提取 | 公开浏览免登录；个人收藏、关注与评论交互需在同一浏览器登录 B 站 |
+| **极速搜索与首屏** | 合并检索历史与浏览器书签（支持 `/bm` 过滤，GitHub / B 站 / 网易云 / 企查查直达，网页搜索调用浏览器默认搜索引擎）；3D 时钟、标语滚轮切换、Open-Meteo 天气与首屏快捷播放器 | 默认可用；天气发送只读坐标/气象请求 |
+| **GitHub 工作区** | Star 仓库与我的仓库免滚轮按屏自适应 4 列分页、金黄文件夹树与多级子分类（`/` 三级树形移动）、拖拽归类、趋势榜单、Awesome 精选、Markdown README 阅读与关联 Todoist 任务 | 公开浏览免鉴权；个人仓库管理与高频请求可在设置中配置 GitHub Token |
+| **B 站工作台与电台** | 收藏夹整理与全局搜索、个性推荐、关注 UP 主与分组管理；**电台封面主舞台**（收藏夹连播、Offscreen 后台续播、刷新恢复）；多标签并行悬浮视频小窗、评论区表情包与 `@` 提及本地 UP 预览、AI 字幕提取 | 公开浏览免登录；个人收藏、关注与评论交互需在同一浏览器登录 B 站 |
 | **Todoist 任务看板** | 本地优先缓存、今日/项目看板有序排布、日历联动、附件看图与 GitHub 仓库双向关联任务 | 需在设置中填写 Todoist API Token |
 | **音乐工作区** | 网易云音乐（浏览器官网会话只读连接）与塞壬唱片（开箱即用）双队列分离、首屏 3D 唱片机、歌词联动与多标签页防重复播放 | 塞壬唱片默认可用；网易云需在同一浏览器登录官网后连接 |
 | **AIHOT 精选资讯 & RSS** | AIHOT 实时精选资讯流（支持 `24h` / `7d` 切换、游标分页续拉、非模态可拖拽正文阅读器），以及集中于设置页管理的自选 RSS / Atom 订阅频道 | 默认可用；自定义 RSS 域名按需申请站点权限 |
-| **AI 工作区与数字员工** | OpenAI 兼容多模型接入（DeepSeek / Kimi / 硅基流动 / 智谱 / 百炼 / OpenAI / OpenRouter / 本机 Ollama / LM Studio）；Native Messaging 本机 CLI 代理桥接（Pi / Claude Code / Codex / OpenCode / ACP）；数字员工与定时任务、实时「窥屏」与回放；覆盖式侧栏 (`Alt+W`) 与快速回主页 (`Alt+H`) | 按需配置对应 API Key 或本机宿主；详情见 [调度说明](docs/AI_WORKSPACE_SCHEDULING.md) |
+| **AI 工作区与数字员工** | 多提供商模型中心（DeepSeek / Kimi / 硅基流动 / 智谱 / 百炼 / OpenAI / OpenRouter / Ollama / LM Studio，支持模型拉取、能力识别与 JSON 导入）；双传输 MCP 工具中心（远程 StreamableHTTP/SSE 与本机 Stdio、`mcpServers` JSON 导入与 `allow/ask/deny` 内联审批）；Native Messaging 本机 CLI/ACP 代理桥接；精简数字员工（含 GitHub 仓库分类专员）与定时任务；覆盖式侧栏 (`Alt+W`) 与快速回主页 (`Alt+H`) | 按需配置对应 API Key 或本机宿主；详情见 [调度说明](docs/AI_WORKSPACE_SCHEDULING.md) |
 | **AI 资料库 & 表情包** | 本地管理提示词、模板与沉淀文章，正文图片支持悬浮看图器滚轮缩放；辅助表情包窗口支持本地目录挂载与紧凑分页管理 | 默认可用；支持本地存储与备份导出 |
 
 ### 可选云同步与隐私安全
@@ -56,7 +56,7 @@
 - **WebDAV 云漫游**：支持坚果云、Nextcloud 与私有 HTTPS WebDAV 服务。内置**分域三方合并（Three-Way Merge）**、冲突检测与强行覆盖弹窗（无浏览器 `prompt()`）。
 - **可选加密与凭据隔离**：支持一键开启/关闭端到端备份加密（`AES-256-GCM` + `PBKDF2-SHA-256`）；**API 凭据与账号默认仅保存在本机「账号与连接」中**，仅在显式开启加密并勾选时才随备份同步，防止明文泄露。
 
-> **主题与交互**：支持 **白天 (`light`) / 夜晚 (`dark`) / 暖纸色 (`lonetrail`)** 三套主题、全局 `--window-focus-color` 焦点色与独立启动动效（`endfield` / `rhinelab`）；全站弹窗与阅读器默认采用**无模态可拖拽**设计。
+> **主题与交互**：支持 **白天 (`light`) / 夜晚 (`dark`) / 暖纸色 (`lonetrail`)** 三套主题、独立窗口聚焦色（`--window-focus-color`）与独立启动动效（`endfield` / `rhinelab`）；全站弹窗与阅读器默认采用**无模态可拖拽**设计。
 
 ---
 
@@ -117,7 +117,7 @@ npm run check
 | `scripting` | 仅在用户主动触发（如 `Alt+W`、右键菜单或网页采图）时向普通网页注入覆盖式侧栏或采集脚本。 |
 | `alarms` / `notifications` | 支持定时任务调度、后台同步节流与本地桌面通知。 |
 | `downloads` | 用于导出配置文件备份、本地保存壁纸与用户主动触发的离线媒体下载。 |
-| `nativeMessaging`（可选） | 仅当用户在 AI 工作区主动启用本机终端代理桥接（Pi / Claude Code / Codex / OpenCode / ACP）时按需申请。 |
+| `nativeMessaging`（可选） | 仅当用户在 AI 工作区主动启用本机终端代理桥接（Pi / Claude Code / Codex / OpenCode / ACP）或本机 `stdio` MCP 工具宿主时按需申请。 |
 | `debugger`（可选） | 仅在用户主动授权网页交互调试时按需申请。 |
 | `optional_host_permissions` | 仅声明 Built-in 常用服务精确域名作为默认 `host_permissions`；自定义 AI 节点、WebDAV、RSS 订阅或网页预览等第三方域名按需向用户动态申请。 |
 | `search` | 在新标签页执行通用网页搜索时调用 Chrome Search API，严格遵循浏览器默认搜索引擎。 |

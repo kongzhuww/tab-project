@@ -28,7 +28,7 @@
    - **分层与隔离**：优先覆盖纯逻辑、模块注册、Manifest 入口、权限清单、构建产物与发布保护；浏览器测试仅使用独立临时配置和虚构数据，不复用日常浏览器资料、真实 Token、Cookie、任务或聊天历史。不得为了测试恢复已退役的调试 CLI/Broker 或任意脚本执行通道；现行可选 Native Host 不代表获准操作用户本机。
    - **外部副作用仍须授权**：测试不得擅自操作用户现有标签页、读取真实个人目录、使用真实账号、发起付费请求、写入云端、部署、发布或提交商店审核。需要此类验证时，先说明目标与影响并取得明确授权；默认使用受控 mock/fixture，不把模拟通过当作真实接口验收。
    - **质量门禁**：运行 `npm test`（`node --test tests/*.test.mjs`）；发布工作流使用 Node 22，涉及发布时也要在 Node 22 验证。保留 `npm run check`（类型检查 + 构建）与 `git diff --check`，按需执行针对性测试及语法检查。不把构建或模拟通过当作真实环境验收；
-   - **严禁黑色起手与主题/焦点色统一**：所有窗口、卡片、菜单与浮层必须继承主题系统 CSS 变量（`var(--panel)`、`var(--surface)`、`var(--text)`、`var(--heading)`、`var(--border)` 等）与统一焦点色 `var(--window-focus-color, #0ea5e9)`（由 `src/theme/focus-color.ts` 管理），在明亮（Light）、米纸（Lonetrail）及暗色模式下均自适应且对比度舒适；严禁硬编码 `#0f172a`、`#121212` 纯黑背景或旧 `#6366f1` / `#7569ec` 强调色。通用图标使用 `AppIcon.vue`，浮层使用 `src/toolkit` 毛玻璃预设，常规下拉框优先使用 `CustomSelect.vue`。
+   - **严禁黑色起手与主题/色彩边界**：所有窗口、卡片、菜单与浮层必须继承主题系统 CSS 变量（`var(--panel)`、`var(--surface)`、`var(--text)`、`var(--heading)`、`var(--border)` 等），在明亮（Light）、米纸（Lonetrail）及暗色模式下均自适应且对比度舒适；严禁硬编码 `#0f172a`、`#121212` 纯黑背景或旧 `#6366f1` / `#7569ec` 强调色。`var(--window-focus-color, #0ea5e9)`（由 `src/theme/focus-color.ts` 管理）**仅用于窗口聚焦边框与拖拽落点高亮**，业务主按钮、激活态胶囊、分页与分组徽章应使用清晰品牌高亮色（如 `#0284c7` / `#00aeec` / `#10b981`）。通用图标使用 `AppIcon.vue`，浮层使用 `src/toolkit` 毛玻璃预设，常规下拉框优先使用 `CustomSelect.vue`。
    - **默认无模态偏好（Modeless by Default）**：
      - **默认优先无模态**：项目中的常规弹窗、对话框、输入框及设置小面板默认优先采用无模态（Modeless）设计，尽量避免不必要的全屏暗化/模糊遮罩阻断页面视线；当交互确实需要强聚焦、沉浸阅读或不可误触的二次确认时，可按场景合理使用模态或原生 `<dialog>` 遮罩；
      - 主界面天气、首页书签、资讯和音乐支持用户分别调节背景透明度与毛玻璃效果，不能一律强制不透明。菜单和小型浮层仍应保持文字清晰、避免与底层内容重叠，优先使用主题面板变量。
@@ -78,7 +78,7 @@
 | **标语** | `src/clock/HeroMotto.vue` | 时钟上方的个性标语、滚轮切换与右键菜单 |
 | **天气** | `src/weather/WeatherWidget.vue` | 首屏气温与城市天气卡片 |
 | **播放器** | `src/music/HomeMusicCard.vue` | 首屏 3D 旋转唱片与歌词卡片（仅保留纯粹音乐欣赏与歌词，已移除点播） |
-| **搜索栏** | `src/search/SearchBox.vue`<br>`src/services/search.service.ts` | 首屏多引擎聚合搜索：<br>1. **Web / B站 / 网易云 / 企查查 (qcc)** 聚合直达；保留 `/bm`（书签）与 `/sites`（常用网站）快捷过滤；已按指示移除网页提炼 (`/extract`) 与 AI 语义搜索 (`/ai`)；<br>2. **GitHub 搜索模式**：按键输入仅本地检索（**零 API 消耗**）；点击首项「在 GitHub 搜索」按右侧规则在线检索并**在下拉框直接展示仓库列表**；仅按 **Enter** 跳转外部网页版。 |
+| **搜索栏** | `src/search/SearchBox.vue`<br>`src/services/search.service.ts` | 首屏多引擎聚合搜索：<br>1. **Web / B站 / 网易云 / 企查查 (qcc)** 聚合直达；保留 `/bm`（书签）快捷过滤（原「常用网站 / `/sites`」已于 v1.0.30 移除）；已按指示移除网页提炼 (`/extract`) 与 AI 语义搜索 (`/ai`)；<br>2. **GitHub 搜索模式**：按键输入仅本地检索（**零 API 消耗**）；点击首项「在 GitHub 搜索」按右侧规则在线检索并**在下拉框直接展示仓库列表**；仅按 **Enter** 跳转外部网页版。 |
 | **急速搜索** | `src/search/SearchLauncher.vue` / `newtab-search.html` | 独立极速搜索页，秒启联想直达 |
 | **首页书签** | `src/bookmarks/HomeBookmarksSection.vue`<br>`src/launcher/` | 首屏书签磁贴、大文件夹与分组视图，支持非模态内联标题与 URL 实时修改 |
 
@@ -92,8 +92,8 @@
 | 用户口令 | 对应源码文件 | 核心功能与当前状态 |
 | :--- | :--- | :--- |
 | **todoist** | `src/todoist/TodoistWorkspace.vue` | `todoist` | 独立可拖动待办看板：支持本地 0ms 离线缓存直出；支持 GitHub 任务区按关联仓库自动分层排版；未配置 Token 时显示引导卡片 |
-| **b站插件** | `src/bilibili/BilibiliWorkspace.vue` | 收藏夹整理、AI 字幕、用户自行添加的订阅视频与小窗播放；不硬编码默认 UP 主 |
-| **github插件** | `src/github/GitHubWorkspaceCard.vue` | GitHub Star 仓库深度检索、资源专区（原Awesome专区）、开阔式标准 Markdown README 阅读与一键创建关联任务 |
+| **b站插件** | `src/bilibili/BilibiliWorkspace.vue` | 收藏夹整理、AI 字幕、评论区 `@` 提及本地 UP 预览、用户自行添加的订阅视频与小窗播放；不硬编码默认 UP 主 |
+| **github插件** | `src/github/GitHubWorkspaceCard.vue` | GitHub Star / 我的仓库免滚轮按屏自适应 4 列分页与金黄文件夹树、资源专区（原Awesome专区）、开阔式标准 Markdown README 阅读与一键创建关联任务 |
 | **ai hot插件** | `src/aihot/AihotFeed.vue` / `RssChannels.vue` | AIHOT 精选、模型榜、日报及用户自选 RSS / Atom 频道；AIHOT 为默认来源 |
 | **模型插件** | *已彻底移除* | 退役 | ❌ 彻底移除模型评测与价格看板，保持专注 |
 | **youtube插件** | 已移除 | 不依据旧台账恢复 |
@@ -115,7 +115,7 @@
 | **N8N模块** | *历史模块，当前无注册入口* | `workflow` | 旧 `src/workflow/` 已不存在，不根据历史快照重建或自动连接 n8n |
 | **壁纸模块** | `src/wallpaper/WallpaperWorkspace.vue` | `wallpaper` | 动态/静态壁纸库与沙箱源码仍在；当前未在 builtins 注册，不等于壁纸渲染已移除 |
 | **表情包模块** | `src/stickers/StickersDialog.vue` / `StickerBoard.vue` / `StickerFolderCards.vue` | `stickers` | 已从 Dock 和商店独立模块列表隐藏，作为辅助窗口保留；不删除源码或图库。具体交互与存储边界见第 9 节 |
-| **AI 工作区 / Multica** | `src/ai-workspace/AiWorkspaceDialog.vue` | `multica` | 当前已注册的 AI 工作区，包含数字员工和本机 AI 接入；功能以源码为准 |
+| **AI 工作区 / Multica** | `src/ai-workspace/AiWorkspaceDialog.vue` | `multica` | 当前已注册的 AI 工作区，包含多提供商模型中心、双传输 MCP 工具中心（远程 HTTP/SSE + 本机 Stdio 与工具审批）、本机 CLI/ACP 代理与精简数字员工（含 GitHub 仓库分类专员）；功能以源码为准 |
 | ~~**同步 / 日历独立模块**~~ | *已删除* | *sync / calendar* | ❌ 独立同步与日历工作台已移除；云同步位于设置页 `WebDavSyncCard.vue` 与 `sync-bridge.html`，Todoist 日历侧栏位于 `src/todoist/TodoistCalendarSidebar.vue`。 |
 | ~~**频道模块**~~ | *已删除* | *channels* | ❌ 独立频道模块已移除，不得恢复 `src/channels/` 或注册独立模块。 |
 
@@ -157,7 +157,7 @@
    - 保留正常业务通信、快捷键、页面内控制器、聊天与同步功能；调试工具退役不等于允许清除用户存储、停止外部进程、刷新浏览器或扩大删除范围。
    - 构建后检查源码、新生成入口与隔离发布包不含退役通道。历史发布目录不覆写，已打开的旧页面不会自动更新；仍由用户另行刷新验收。
 2. **可选本机 AI 与浏览器能力**：
-   - 现行 `manifest.json` 在 `optional_permissions` 中包含 `nativeMessaging`，`src/services/native-bridge.service.ts`、`src/native-bridge/` 与 `native-host/` 支持可选本机 AI；早期伴侣进程与 `legacy-companion-stub.ts` 存根文件已彻底清理。
+   - 现行 `manifest.json` 在 `optional_permissions` 中包含 `nativeMessaging`，`src/services/native-bridge.service.ts`、`src/native-bridge/` 与 `native-host/`（`v1.3.0`）支持可选本机 AI CLI/ACP 与本机 `stdio` MCP 工具宿主（`mcp_probe` / `mcp_call` 及 ACP `mcpServers` 透传）；早期伴侣进程与 `legacy-companion-stub.ts` 存根文件已彻底清理。
    - 表情包和视频缓存使用浏览器文件系统 API；旧手机短信、电话与设备探针链路不因本机 AI 功能恢复。
    - 安装宿主、启动本机进程、执行命令或操作用户文件须遵守现有授权边界；不擅自新增提权或后台常驻依赖。
 
@@ -205,7 +205,7 @@
 
 - GitHub 与 todoist 复用 `src/core/AccountSetupGuide.vue`，参考 B站登录提示的“图标、简短标题、说明、操作按钮”居中卡片。不得退回只有红色报错条和空列表的初次使用体验。
 - **GitHub**：仅在 Star 收藏且确认用户名与 Token 均未配置时显示引导；用户名即可读取公开 Star，**Token 可选**。按钮打开现有模块设置；趋势榜单和 Awesome 不应被账号引导一起封锁。
-- **todoist**：确认缺少 Token 后显示引导，提供模块设置与获取 Token 的链接。`TodoistAccountSettings.vue` 保存 Token 后通过 `account-saved` 通知工作台加载任务；不要要求用户重开整个插件才生效。
+- **todoist**：确认缺少 Token 后显示引导，提供模块设置与获取 Token 的链接。在 `TodoistWorkspace.vue` 模块设置保存 Token 后立即通知工作台加载任务；不要要求用户重开整个插件才生效。
 - 配置状态使用显式 `accountConfigured: boolean | null`：`null` 为尚未确认，`false` 才是未配置。存储读取失败、Token 无效、401/403、网络错误和“配置完整但没有内容”不能统统归为未配置；保留原有错误反馈，绝不打印 Token 排查。
 
 ### 浏览器侧边栏与快捷键

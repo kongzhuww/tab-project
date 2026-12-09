@@ -38,13 +38,6 @@ export function ensureMarkdownContentStyles(): Promise<void> {
   );
 }
 
-export function ensureAihotViewerStyles(): Promise<void> {
-  return Promise.all([
-    loadStyleOnce("logicweaver-aihot-viewer-styles", () => import("./aihot-viewer.css?inline")),
-    ensureMarkdownContentStyles()
-  ]).then(() => undefined);
-}
-
 export function ensureNavWheelStyles(): Promise<void> {
   return loadStyleOnce("logicweaver-nav-wheel-styles", () => import("./nav-wheel.css?inline"));
 }

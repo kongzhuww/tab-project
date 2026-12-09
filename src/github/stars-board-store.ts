@@ -6,18 +6,22 @@
  * - 收藏从 GitHub 读取，拖拽归类只保存到本机
  */
 
-import { reactive, computed } from "vue";
+import { reactive } from "vue";
 import { gitHubService, type GitHubRawRepo } from "../services/github.service";
 import { starBoardData, getStarBoardRepoFolders } from "./stars-board-data";
+import { parseFolderHierarchy } from "./github-stars-helpers";
 
 interface StarBoardState {
   uncatPage: number;
   pageSize: number; // 默认 10 个一页
+  /** 当前在左侧文件夹树中选中的本地分组名；null 表示当前板块下的「全部已分组」 */
+  selectedFolder: string | null;
 }
 
 export const starBoardState = reactive<StarBoardState>({
   uncatPage: 1,
-  pageSize: 10
+  pageSize: 10,
+  selectedFolder: null
 });
 
 function parseRepoUpdatedAt(raw: unknown): number {
@@ -102,21 +106,126 @@ export class StarBoardController {
     return starBoardData.lists.filter(l => (l.section || "默认") === sec);
   }
 
+  public get selectedFolder(): string | null {
+    return starBoardState.selectedFolder;
+  }
+
+  public selectFolder(folderName: string | null): void {
+    starBoardState.selectedFolder = folderName;
+  }
+
+  private matchesSearchQuery(repo: GitHubRawRepo, query: string): boolean {
+    if (!query) return true;
+    return (
+      repo.full_name.toLowerCase().includes(query) ||
+      Boolean(repo.description && repo.description.toLowerCase().includes(query)) ||
+      Boolean(repo.language && repo.language.toLowerCase().includes(query)) ||
+      Boolean(repo.topics && repo.topics.some(t => t.toLowerCase().includes(query)))
+    );
+  }
+
+  /**
+   * 获取指定父分组在当前板块下的直接子分组
+   */
+  public getChildLists(parentName: string) {
+    const targetParentLower = parentName.trim().toLowerCase();
+    return this.lists.filter(l => {
+      const parsed = parseFolderHierarchy(l.name);
+      return parsed !== null && parsed.parentPrefix.toLowerCase() === targetParentLower;
+    });
+  }
+
+  /**
+   * 判断某分组在当前板块下是否存在父分组
+   */
+  public getParentFolderName(name: string): string | null {
+    const parsed = parseFolderHierarchy(name);
+    if (!parsed) return null;
+    const targetParentLower = parsed.parentPrefix.toLowerCase();
+    const parent = this.lists.find(l => l.name.trim().toLowerCase() === targetParentLower);
+    return parent ? parent.name : null;
+  }
+
+  /**
+   * 当前板块的顶层分组列表
+   */
+  public getTopLevelLists() {
+    return this.lists.filter(l => this.getParentFolderName(l.name) === null);
+  }
+
+  /**
+   * 收集某分组及其所有后代子分组名称（在当前板块范围内）
+   */
+  public collectFolderBranchNames(rootName: string): string[] {
+    const visited = new Set<string>();
+    const queue = [rootName];
+    const result: string[] = [];
+    while (queue.length) {
+      const current = queue.shift()!;
+      const key = current.toLowerCase();
+      if (visited.has(key)) continue;
+      visited.add(key);
+      result.push(current);
+      for (const child of this.getChildLists(current)) {
+        queue.push(child.name);
+      }
+    }
+    return result;
+  }
+
   /**
    * 获取归属于指定 GitHub List 的 Star 仓库（带搜索过滤，按更新时间倒序）
    */
   public getReposForList(listName: string): GitHubRawRepo[] {
     const q = starBoardData.searchQuery.trim().toLowerCase();
     const list = starBoardData.repos.filter(r => getStarBoardRepoFolders(r.full_name).includes(listName));
-    const filtered = !q
-      ? list
-      : list.filter(r =>
-          r.full_name.toLowerCase().includes(q) ||
-          (r.description && r.description.toLowerCase().includes(q)) ||
-          (r.language && r.language.toLowerCase().includes(q)) ||
-          (r.topics && r.topics.some(t => t.toLowerCase().includes(q)))
-        );
+    const filtered = !q ? list : list.filter(r => this.matchesSearchQuery(r, q));
     return sortReposByUpdatedAt(filtered);
+  }
+
+  /**
+   * 获取归属于指定分组（可选包含其所有后代子分组）的去重仓库列表
+   */
+  public getReposForListTree(listName: string, includeDescendants = true): GitHubRawRepo[] {
+    const names = includeDescendants ? this.collectFolderBranchNames(listName) : [listName];
+    const nameSet = new Set(names);
+    const q = starBoardData.searchQuery.trim().toLowerCase();
+    const list = starBoardData.repos.filter(r => {
+      const folders = getStarBoardRepoFolders(r.full_name);
+      return folders.some(f => nameSet.has(f));
+    });
+    const filtered = !q ? list : list.filter(r => this.matchesSearchQuery(r, q));
+    return sortReposByUpdatedAt(filtered);
+  }
+
+  /**
+   * 获取当前板块下所有已分组仓库（去重、带搜索过滤、按更新时间倒序）
+   */
+  public getReposForActiveSection(): GitHubRawRepo[] {
+    const sectionListNames = new Set(this.lists.map(l => l.name));
+    if (!sectionListNames.size) return [];
+    const q = starBoardData.searchQuery.trim().toLowerCase();
+    const list = starBoardData.repos.filter(r => {
+      const folders = getStarBoardRepoFolders(r.full_name);
+      return folders.some(f => sectionListNames.has(f));
+    });
+    const filtered = !q ? list : list.filter(r => this.matchesSearchQuery(r, q));
+    return sortReposByUpdatedAt(filtered);
+  }
+
+  /**
+   * 当查看当前板块「全部」或父分组汇总时，返回该仓库在当前板块下最合适的展示分组名
+   */
+  public getDisplayFolderForRepo(fullName: string, preferredNames?: readonly string[]): string | null {
+    const folders = getStarBoardRepoFolders(fullName);
+    if (!folders.length) return null;
+    if (preferredNames && preferredNames.length) {
+      const preferredSet = new Set(preferredNames);
+      const matched = folders.find(f => preferredSet.has(f));
+      if (matched) return matched;
+    }
+    const sectionSet = new Set(this.lists.map(l => l.name));
+    return folders.find(f => sectionSet.has(f)) || folders[0] || null;
   }
 
   /**

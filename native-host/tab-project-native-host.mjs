@@ -5,12 +5,65 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const HOST_VERSION = '1.2.0';
+export const HOST_VERSION = '1.3.1';
 export const PROTOCOL_VERSION = 1;
 export const MAX_INCOMING_BYTES = 1024 * 1024;
+export const MAX_OUTGOING_BYTES = 960 * 1024;
 export const MAX_OUTPUT_BYTES = 192 * 1024;
+export const MAX_STREAM_BUFFER_BYTES = 4 * 1024 * 1024;
 export const DEFAULT_TIMEOUT_MS = 20000;
 export const MAX_TIMEOUT_MS = 300000;
+
+const activeChildren = new Set();
+
+function trackChild(child) {
+  activeChildren.add(child);
+  const untrack = () => activeChildren.delete(child);
+  child.once('close', untrack);
+  child.once('error', untrack);
+  return child;
+}
+
+function killActiveChildren() {
+  for (const child of activeChildren) {
+    try { child.kill('SIGTERM'); } catch {}
+    setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, 400).unref();
+  }
+  activeChildren.clear();
+}
+
+function quoteWinCmdArg(arg) {
+  const str = String(arg ?? '');
+  if (!str) return '""';
+  const escaped = str.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1');
+  if (/[\s"&|<>^()%]/.test(str)) {
+    return `"${escaped}"`;
+  }
+  return escaped;
+}
+
+/**
+ * Build cross-platform spawn command/args.
+ * On Windows, Node.js >= 20.12.2 rejects direct `spawn()` of `.cmd`/`.bat` shims with EINVAL (CVE-2024-27980),
+ * so batch shims are invoked explicitly via `cmd.exe /d /s /c`.
+ */
+export function buildSpawnSpec(command, args = [], platform = process.platform) {
+  if (platform === 'win32' && /\.(cmd|bat)$/i.test(String(command || ''))) {
+    const comspec = process.env.ComSpec || 'cmd.exe';
+    const cmdLine = `"${[quoteWinCmdArg(command), ...args.map(quoteWinCmdArg)].join(' ')}"`;
+    return {
+      command: comspec,
+      args: ['/d', '/s', '/c', cmdLine],
+      extraOptions: { windowsVerbatimArguments: true },
+    };
+  }
+  return { command, args, extraOptions: {} };
+}
+
+function spawnTracked(command, args, options) {
+  const spec = buildSpawnSpec(command, args);
+  return trackChild(spawn(spec.command, spec.args, { ...options, ...spec.extraOptions }));
+}
 
 export const BUILTIN_AGENTS = [
   { id: 'pi', name: 'Pi', bin: 'pi', protocol: 'pi-json', supportsModels: true },
@@ -22,9 +75,56 @@ export const BUILTIN_AGENTS = [
   { id: 'codex-acp', name: 'Codex ACP', bin: 'codex-acp', protocol: 'acp', acpArgs: [], supportsModels: false },
 ];
 
-/** Encode a JSON payload using Chrome Native Messaging 4-byte LE framing. */
+function truncateUtf8(str, maxBytes, suffix = '\n...[内容超过 Native Messaging 1 MiB 限制已截断]') {
+  if (typeof str !== 'string') return str;
+  const buf = Buffer.from(str, 'utf8');
+  if (buf.length <= maxBytes) return str;
+  const suffixBytes = Buffer.byteLength(suffix, 'utf8');
+  const keep = Math.max(0, maxBytes - suffixBytes);
+  return `${buf.subarray(0, keep).toString('utf8')}${suffix}`;
+}
+
+function fitOutgoingPayload(payload) {
+  let json = Buffer.from(JSON.stringify(payload), 'utf8');
+  if (json.length <= MAX_OUTGOING_BYTES) return json;
+
+  if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    const shrunk = { ...payload, truncated: true };
+    const fieldCaps = [
+      ['reply', 320 * 1024],
+      ['stdout', 256 * 1024],
+      ['thinking', 128 * 1024],
+      ['stderr', 64 * 1024],
+    ];
+    for (const [key, cap] of fieldCaps) {
+      if (typeof shrunk[key] === 'string') {
+        shrunk[key] = truncateUtf8(shrunk[key], cap);
+      }
+    }
+    if (Array.isArray(shrunk.content)) {
+      const perItem = Math.max(8 * 1024, Math.floor((384 * 1024) / Math.max(1, shrunk.content.length)));
+      shrunk.content = shrunk.content.map(item =>
+        item && typeof item === 'object' && typeof item.text === 'string'
+          ? { ...item, text: truncateUtf8(item.text, perItem) }
+          : item
+      );
+    }
+    json = Buffer.from(JSON.stringify(shrunk), 'utf8');
+    if (json.length <= MAX_OUTGOING_BYTES) return json;
+  }
+
+  return Buffer.from(JSON.stringify({
+    ok: false,
+    id: payload && typeof payload === 'object' ? (payload.id ?? null) : null,
+    action: payload && typeof payload === 'object' ? payload.action : undefined,
+    truncated: true,
+    error: '返回内容超过 Chrome Native Messaging 1 MiB 上限，已安全截断。',
+  }), 'utf8');
+}
+
+/** Encode a JSON payload using Chrome Native Messaging 4-byte LE framing (enforcing Chrome's 1 MiB cap). */
 export function encodeNativeMessage(payload) {
-  const json = Buffer.from(JSON.stringify(payload), 'utf8');
+  const json = fitOutgoingPayload(payload);
   const header = Buffer.allocUnsafe(4);
   header.writeUInt32LE(json.length, 0);
   return Buffer.concat([header, json]);
@@ -189,7 +289,7 @@ export function splitCommandArgs(commandText) {
 function runProcess(command, args, options) {
   return new Promise((resolve) => {
     const startedAt = Date.now();
-    const child = spawn(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawnTracked(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
 
     let stdoutBytes = 0;
     let stderrBytes = 0;
@@ -498,12 +598,15 @@ export function runAcpPrompt(command, args, options) {
   return new Promise((resolve) => {
     const startedAt = Date.now();
     const env = buildAugmentedEnv();
-    const child = spawn(command, args, { cwd: options.cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawnTracked(command, args, { cwd: options.cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
 
     let nextRpcId = 1;
     let settled = false;
     let stdoutBuf = '';
     let stderrText = '';
+    let textBytes = 0;
+    let thoughtBytes = 0;
+    const MAX_ACP_TEXT_BYTES = 512 * 1024;
     const textChunks = [];
     const thoughtChunks = [];
     const toolSteps = [];
@@ -511,16 +614,21 @@ export function runAcpPrompt(command, args, options) {
     const pending = new Map();
     let activeSessionId = '';
 
-    const cleanup = () => {
+    const cleanup = (reason = 'ACP 连接已结束') => {
       clearTimeout(timer);
+      for (const { rej } of pending.values()) {
+        rej(new Error(reason));
+      }
+      pending.clear();
       try { child.stdin.end(); } catch {}
       setTimeout(() => { try { if (!child.killed) child.kill('SIGTERM'); } catch {} }, 100).unref();
+      setTimeout(() => { try { if (!child.killed) child.kill('SIGKILL'); } catch {} }, 600).unref();
     };
 
     const finish = (result) => {
       if (settled) return;
       settled = true;
-      cleanup();
+      cleanup(result?.error || 'ACP 连接已结束');
       resolve(result);
     };
 
@@ -540,9 +648,15 @@ export function runAcpPrompt(command, args, options) {
       if (!update || typeof update !== 'object') return;
       const kind = update.sessionUpdate || update.type || '';
       if (kind === 'agent_message_chunk' && update.content?.type === 'text' && typeof update.content.text === 'string') {
-        textChunks.push(update.content.text);
+        if (textBytes < MAX_ACP_TEXT_BYTES) {
+          textChunks.push(update.content.text);
+          textBytes += Buffer.byteLength(update.content.text, 'utf8');
+        }
       } else if (kind === 'agent_thought_chunk' && update.content?.type === 'text' && typeof update.content.text === 'string') {
-        thoughtChunks.push(update.content.text);
+        if (thoughtBytes < MAX_ACP_TEXT_BYTES) {
+          thoughtChunks.push(update.content.text);
+          thoughtBytes += Buffer.byteLength(update.content.text, 'utf8');
+        }
       } else if ((kind === 'tool_call' || kind === 'tool_call_update') && typeof update.title === 'string') {
         const key = update.toolCallId || update.title;
         if (!seenToolIds.has(key)) {
@@ -592,6 +706,10 @@ export function runAcpPrompt(command, args, options) {
 
     child.stdout.on('data', (chunk) => {
       stdoutBuf += chunk.toString('utf8');
+      if (stdoutBuf.length > MAX_STREAM_BUFFER_BYTES) {
+        finish({ ok: false, error: 'ACP Agent 输出缓冲超限，已中止。' });
+        return;
+      }
       let idx;
       while ((idx = stdoutBuf.indexOf('\n')) >= 0) {
         const line = stdoutBuf.slice(0, idx);
@@ -617,14 +735,15 @@ export function runAcpPrompt(command, args, options) {
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       });
       const canLoad = Boolean(init?.agentCapabilities?.loadSession);
+      const acpMcpServers = Array.isArray(options.mcpServers) ? options.mcpServers : [];
       if (options.externalSessionId && canLoad) {
         try {
-          await sendRpc('session/load', { sessionId: options.externalSessionId, cwd: options.cwd, mcpServers: [] });
+          await sendRpc('session/load', { sessionId: options.externalSessionId, cwd: options.cwd, mcpServers: acpMcpServers });
           activeSessionId = options.externalSessionId;
         } catch {}
       }
       if (!activeSessionId) {
-        const created = await sendRpc('session/new', { cwd: options.cwd, mcpServers: [] });
+        const created = await sendRpc('session/new', { cwd: options.cwd, mcpServers: acpMcpServers });
         activeSessionId = created?.sessionId || '';
       }
       if (!activeSessionId) throw new Error('ACP Agent 未返回有效 sessionId。');
@@ -1009,6 +1128,155 @@ export async function runNativeGitHubTrending(request) {
   return { ok: true, sourceLabel, repos: out };
 }
 
+/**
+ * Run a one-shot JSON-RPC 2.0 session against a local stdio MCP server (`initialize` -> callback -> clean exit).
+ * Inspired by Cline McpHub & Cherry Studio MCPService: isolates subprocess lifecycle and bounds timeouts.
+ */
+export async function runStdioMcpSession(options, runner) {
+  const rawCommand = typeof options?.command === 'string' ? options.command.trim() : '';
+  if (!rawCommand) throw new Error('MCP stdio 启动命令不能为空。');
+  const rawArgs = Array.isArray(options?.args)
+    ? options.args.map(a => String(a ?? '')).slice(0, 64)
+    : [];
+  const commandTokens = rawArgs.length ? [rawCommand, ...rawArgs] : splitCommandArgs(rawCommand);
+  if (!commandTokens.length) throw new Error('MCP stdio 启动命令无效。');
+  const resolvedBin = findBinary(commandTokens[0]);
+  if (!resolvedBin) throw new Error(`未在本机找到可执行命令：${commandTokens[0]}`);
+
+  const cwd = resolveWorkingDirectory(options?.cwd);
+  const timeoutMs = clampTimeout(options?.timeoutMs, 20000);
+  const extraEnv = {};
+  if (options?.env && typeof options.env === 'object' && !Array.isArray(options.env)) {
+    for (const [k, v] of Object.entries(options.env)) {
+      if (typeof k === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) && typeof v === 'string') {
+        extraEnv[k] = v.slice(0, 4096);
+      }
+    }
+  }
+
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+    const child = spawnTracked(resolvedBin, commandTokens.slice(1), {
+      cwd,
+      env: { ...buildAugmentedEnv(), ...extraEnv },
+      windowsHide: true,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+
+    let settled = false;
+    let nextId = 1;
+    let stdoutBuf = '';
+    let stderrText = '';
+    const pending = new Map();
+
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      for (const { reject } of pending.values()) {
+        reject(new Error(result.error || 'MCP stdio 连接已结束'));
+      }
+      pending.clear();
+      try { child.stdin.end(); } catch {}
+      try { child.kill('SIGTERM'); } catch {}
+      setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, 400).unref();
+      resolve({ ...result, latencyMs: Math.max(1, Date.now() - startedAt) });
+    };
+
+    const sendNotification = (method, params) => {
+      const payload = params === undefined
+        ? { jsonrpc: '2.0', method }
+        : { jsonrpc: '2.0', method, params };
+      try { child.stdin.write(`${JSON.stringify(payload)}\n`); } catch {}
+    };
+
+    const sendRpc = (method, params) => new Promise((res, rej) => {
+      const rpcId = nextId++;
+      pending.set(rpcId, { resolve: res, reject: rej });
+      try {
+        child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: rpcId, method, params })}\n`);
+      } catch (err) {
+        pending.delete(rpcId);
+        rej(err);
+      }
+    });
+
+    const handleJsonMessage = (msg) => {
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.id !== undefined && pending.has(msg.id)) {
+        const entry = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) {
+          entry.reject(new Error(msg.error?.message || `MCP RPC error (${msg.error?.code ?? 'unknown'})`));
+        } else {
+          entry.resolve(msg.result);
+        }
+      }
+    };
+
+    const drainStdout = () => {
+      while (stdoutBuf.length > 0) {
+        // Support Content-Length framing if a server emits LSP-style headers
+        if (/^Content-Length:\s*\d+/i.test(stdoutBuf)) {
+          const headerEnd = stdoutBuf.indexOf('\r\n\r\n');
+          if (headerEnd < 0) return;
+          const m = /^Content-Length:\s*(\d+)/i.exec(stdoutBuf.slice(0, headerEnd));
+          const len = m ? Number(m[1]) : 0;
+          const bodyStart = headerEnd + 4;
+          if (Buffer.byteLength(stdoutBuf.slice(bodyStart), 'utf8') < len) return;
+          const buf = Buffer.from(stdoutBuf.slice(bodyStart), 'utf8');
+          const jsonText = buf.subarray(0, len).toString('utf8');
+          stdoutBuf = buf.subarray(len).toString('utf8');
+          try { handleJsonMessage(JSON.parse(jsonText)); } catch {}
+          continue;
+        }
+        const nl = stdoutBuf.indexOf('\n');
+        if (nl < 0) return;
+        const line = stdoutBuf.slice(0, nl).trim();
+        stdoutBuf = stdoutBuf.slice(nl + 1);
+        if (!line || !line.startsWith('{')) continue;
+        try { handleJsonMessage(JSON.parse(line)); } catch {}
+      }
+    };
+
+    const timer = setTimeout(() => {
+      finish({ ok: false, error: `MCP stdio 响应超时（超过 ${Math.round(timeoutMs / 1000)} 秒）` });
+    }, timeoutMs);
+
+    child.stdout.on('data', (chunk) => {
+      stdoutBuf += chunk.toString('utf8');
+      if (stdoutBuf.length > MAX_STREAM_BUFFER_BYTES) {
+        finish({ ok: false, error: 'MCP stdio 输出缓冲超限，已中止。' });
+        return;
+      }
+      drainStdout();
+    });
+    child.stderr.on('data', (chunk) => {
+      if (stderrText.length < 8192) stderrText += chunk.toString('utf8');
+    });
+    child.on('error', (err) => finish({ ok: false, error: err.message || '无法启动 MCP stdio 进程' }));
+    child.on('close', (code) => {
+      if (!settled) {
+        finish({ ok: false, error: stderrText.trim() || `MCP 进程提前退出（退出码 ${code ?? '未知'}）` });
+      }
+    });
+
+    (async () => {
+      const initResult = await sendRpc('initialize', {
+        protocolVersion: '2024-11-05',
+        capabilities: {},
+        clientInfo: { name: 'tab-project', version: HOST_VERSION },
+      });
+      sendNotification('notifications/initialized');
+      const output = await runner(sendRpc, initResult);
+      finish({ ok: true, serverInfo: initResult?.serverInfo || null, ...output });
+    })().catch((err) => {
+      const msg = err instanceof Error ? err.message : 'MCP stdio 调用失败';
+      finish({ ok: false, error: stderrText.trim() ? `${msg} (${stderrText.trim().slice(0, 240)})` : msg });
+    });
+  });
+}
+
 /** Handle a single decoded Native Messaging request object. */
 export async function handleNativeRequest(request) {
   const id = typeof request?.id === 'string' || typeof request?.id === 'number' ? request.id : null;
@@ -1030,8 +1298,52 @@ export async function handleNativeRequest(request) {
       defaultCwd: os.homedir(),
       piAvailable: Boolean(pi?.installed),
       piPath: pi?.path || null,
+      mcpStdioSupported: true,
       agents,
     };
+  }
+
+  if (action === 'mcp_probe') {
+    try {
+      const res = await runStdioMcpSession(request, async (sendRpc) => {
+        const list = await sendRpc('tools/list', {});
+        const tools = Array.isArray(list?.tools)
+          ? list.tools
+              .filter(t => t && typeof t.name === 'string' && t.name.trim())
+              .slice(0, 120)
+              .map(t => ({
+                name: String(t.name).trim(),
+                description: typeof t.description === 'string' ? t.description.slice(0, 600) : '',
+                inputSchema: t.inputSchema && typeof t.inputSchema === 'object' ? t.inputSchema : { type: 'object', properties: {} },
+              }))
+          : [];
+        return { tools };
+      });
+      return { id, action, ...res };
+    } catch (err) {
+      return { ok: false, id, action, error: err instanceof Error ? err.message : 'MCP 探测失败' };
+    }
+  }
+
+  if (action === 'mcp_call') {
+    const toolName = typeof request?.toolName === 'string' ? request.toolName.trim() : '';
+    if (!toolName) return { ok: false, id, action, error: 'MCP toolName 不能为空。' };
+    const toolArgs = request?.arguments && typeof request.arguments === 'object' && !Array.isArray(request.arguments)
+      ? request.arguments
+      : {};
+    try {
+      const res = await runStdioMcpSession(request, async (sendRpc) => {
+        const callRes = await sendRpc('tools/call', { name: toolName, arguments: toolArgs });
+        return {
+          content: Array.isArray(callRes?.content) ? callRes.content : [],
+          isError: Boolean(callRes?.isError),
+          structuredContent: callRes?.structuredContent,
+        };
+      });
+      return { id, action, ...res };
+    } catch (err) {
+      return { ok: false, id, action, error: err instanceof Error ? err.message : 'MCP 工具调用失败' };
+    }
   }
 
   if (action === 'check_dir') {
@@ -1102,6 +1414,7 @@ export async function handleNativeRequest(request) {
         toolsEnabled: request?.toolsEnabled !== false,
         timeoutMs: clampTimeout(request?.timeoutMs, 120000),
         agentName: def.name,
+        mcpServers: Array.isArray(request?.mcpServers) ? request.mcpServers : [],
       });
     } else if (agentId.startsWith('acp:')) {
       const acpCommand = typeof request?.acpCommand === 'string' ? request.acpCommand.trim() : '';
@@ -1119,6 +1432,7 @@ export async function handleNativeRequest(request) {
         toolsEnabled: request?.toolsEnabled !== false,
         timeoutMs: clampTimeout(request?.timeoutMs, 120000),
         agentName: typeof request?.agentName === 'string' ? request.agentName : tokens[0],
+        mcpServers: Array.isArray(request?.mcpServers) ? request.mcpServers : [],
       });
     } else {
       return { ok: false, id, action, error: `未知的本机 Agent 类型：${agentId}` };
@@ -1148,6 +1462,8 @@ function startStdioLoop() {
 
   process.stdin.on('data', decode);
   process.stdin.on('end', () => {
+    killActiveChildren();
+    setTimeout(() => process.exit(0), 500).unref();
     chain.finally(() => process.exit(0));
   });
 }

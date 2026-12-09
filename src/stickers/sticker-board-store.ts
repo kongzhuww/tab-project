@@ -16,6 +16,8 @@ export interface StickerCardItem {
   folderName?: string;
   size: number;
   sizeText: string;
+  modified?: number;
+  mimeType?: string;
   url?: string;
 }
 
@@ -93,8 +95,8 @@ const initialState = (): StickerBoardState => ({
   totalCount: 0
 });
 export type StickerBoardAction =
-  | "choose-folder" | "refresh" | "create-folder" | "select-folder"
-  | "rename-folder" | "delete-folder" | "reorder-folders" | "assign-item"
+  | "choose-folder" | "refresh" | "create-folder" | "select-folder" | "set-search"
+  | "rename-folder" | "delete-folder" | "reorder-folders" | "assign-item" | "rename-item"
   | "load-more" | "prev-page" | "next-page" | "go-page"
   | "toggle-expand" | "select-pill" | "pick-files" | "copy-item" | "delete-item";
 export type StickerBoardActionHandler = (action: StickerBoardAction, payload?: any) => void | Promise<void>;

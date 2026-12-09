@@ -43,6 +43,7 @@ export interface NativePingResult {
   defaultCwd: string;
   piAvailable?: boolean;
   piPath?: string | null;
+  mcpStdioSupported?: boolean;
   agents?: DiscoveredLocalAgent[];
 }
 
@@ -195,8 +196,8 @@ function normalizeNativeError(err: unknown): string {
   if (/exited/i.test(message)) {
     return '本机 Native Host 启动后异常退出，请确认本机已安装 Node.js >= 20。';
   }
-  if (/Unsupported action: (pi_models|pi_run|agent_models|agent_run)/i.test(message)) {
-    return '本机桥接脚本版本较旧，尚未包含多 Agent / ACP 支持：请在设置页「高级选项」重新下载并运行一次安装脚本升级即可。';
+  if (/Unsupported action: (pi_models|pi_run|agent_models|agent_run|mcp_probe|mcp_call)/i.test(message)) {
+    return '本机桥接脚本版本较旧，尚未包含最新多 Agent / MCP stdio 支持：请在设置页「本机终端 → 高级选项」重新下载并运行一次安装脚本升级即可。';
   }
   return message || '无法连接到本机 Native Host。';
 }
@@ -288,6 +289,7 @@ export async function runLocalAgent(options: {
   thinking?: PiThinkingLevel;
   toolsEnabled?: boolean;
   timeoutMs?: number;
+  mcpServers?: Array<Record<string, unknown>>;
 }): Promise<PiRunResult> {
   const clean = options.prompt.trim();
   if (!clean) throw new Error('消息内容不能为空。');
@@ -304,6 +306,7 @@ export async function runLocalAgent(options: {
     ...(options.thinking ? { thinking: options.thinking } : {}),
     toolsEnabled: options.toolsEnabled !== false,
     ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+    ...(options.mcpServers?.length ? { mcpServers: options.mcpServers } : {}),
   });
   if (!result.ok) {
     throw new Error(normalizeNativeError(result.error || (result.timedOut ? '本机 Agent 执行超时，请缩小任务或重试。' : '本机 Agent 执行失败。')));
@@ -331,6 +334,69 @@ export async function checkNativeDir(targetPath: string, baseCwd?: string): Prom
   });
   if (!result.ok || !result.cwd) throw new Error(result.error || '目录不存在或不可访问。');
   return result.cwd;
+}
+
+export interface NativeMcpProbeResponse {
+  ok: boolean;
+  latencyMs?: number;
+  serverInfo?: { name?: string; version?: string } | null;
+  tools?: Array<{ name: string; description?: string; inputSchema?: Record<string, unknown> }>;
+  error?: string;
+}
+
+export interface NativeMcpCallResponse {
+  ok: boolean;
+  latencyMs?: number;
+  content?: Array<{ type?: string; text?: string; data?: string; mimeType?: string }>;
+  isError?: boolean;
+  structuredContent?: unknown;
+  error?: string;
+}
+
+export async function probeNativeMcpServer(options: {
+  command: string;
+  args?: string[];
+  env?: Record<string, string>;
+  cwd?: string;
+  timeoutMs?: number;
+}): Promise<NativeMcpProbeResponse> {
+  const result = await sendNative<NativeMcpProbeResponse>({
+    action: 'mcp_probe',
+    command: options.command,
+    ...(options.args?.length ? { args: options.args } : {}),
+    ...(options.env && Object.keys(options.env).length ? { env: options.env } : {}),
+    ...(options.cwd ? { cwd: options.cwd } : {}),
+    ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+  });
+  if (!result.ok) {
+    throw new Error(normalizeNativeError(result.error || '本机 MCP stdio 探测失败。'));
+  }
+  return result;
+}
+
+export async function callNativeMcpTool(options: {
+  command: string;
+  args?: string[];
+  env?: Record<string, string>;
+  cwd?: string;
+  toolName: string;
+  arguments?: Record<string, unknown>;
+  timeoutMs?: number;
+}): Promise<NativeMcpCallResponse> {
+  const result = await sendNative<NativeMcpCallResponse>({
+    action: 'mcp_call',
+    command: options.command,
+    ...(options.args?.length ? { args: options.args } : {}),
+    ...(options.env && Object.keys(options.env).length ? { env: options.env } : {}),
+    ...(options.cwd ? { cwd: options.cwd } : {}),
+    toolName: options.toolName,
+    arguments: options.arguments || {},
+    ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+  });
+  if (!result.ok) {
+    throw new Error(normalizeNativeError(result.error || `本机 MCP 工具 ${options.toolName} 调用失败。`));
+  }
+  return result;
 }
 
 export async function execNativeCommand(

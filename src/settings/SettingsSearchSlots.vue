@@ -192,6 +192,7 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
+import { appDialog } from "../core/app-dialog.store";
 import {
   searchSlots,
   SEARCH_SLOT_TEMPLATES,
@@ -273,8 +274,15 @@ function handleToggleSlot(id: string) {
   persistSlots();
 }
 
-function handleResetSlots() {
-  if (confirm("确定要恢复默认搜索栏位配置吗？自定义添加的栏位将被清空。")) {
+async function handleResetSlots() {
+  const confirmed = await appDialog.confirm({
+    title: "恢复默认搜索栏位",
+    message: "确定要恢复默认搜索栏位配置吗？自定义添加的栏位将被清空。",
+    confirmText: "恢复默认",
+    cancelText: "取消",
+    danger: true,
+  });
+  if (confirmed) {
     resetSearchSlotsToDefault();
     notify("已恢复默认搜索栏位");
   }

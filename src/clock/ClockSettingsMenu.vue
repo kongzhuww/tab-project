@@ -227,6 +227,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
+import "./clock-menu.css";
 import {
   clockSettingsController,
   CLOCK_FONTS,

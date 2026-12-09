@@ -8,17 +8,24 @@
         :href="tok.url"
         target="_blank"
         rel="noopener noreferrer"
-        :title="tok.type === 'mention' ? `前往 ${tok.text} 的B站主页` : tok.url"
-        @click.stop
+        :title="
+          tok.type === 'mention'
+            ? tok.mid
+              ? `预览 ${tok.text} 的本地主页（Ctrl+点击在网页打开）`
+              : `搜索 ${tok.text} 的B站主页`
+            : tok.url
+        "
+        @click="handleTokenClick($event, tok)"
       >{{ tok.text }}</a>
       <img
         v-else-if="tok.type === 'emote' && tok.url"
         class="bili-comment-emote"
         :src="tok.url"
         :alt="tok.text"
-        :title="tok.text"
+        :title="`${tok.text}（右键保存到文件夹）`"
         loading="lazy"
         referrerpolicy="no-referrer"
+        @contextmenu.prevent.stop="openBiliCommentImageMenu($event, { url: tok.url, name: tok.text.replace(/^\[|\]$/g, '') })"
       />
       <span v-else>{{ tok.text }}</span>
     </template>
@@ -27,7 +34,9 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { onGlobalBiliEmotesLoaded, parseBiliRichText } from "./rich-text";
+import { bilibiliChannelService } from "../services/bilibili-channel.service";
+import { onGlobalBiliEmotesLoaded, parseBiliRichText, type BiliRichToken } from "./rich-text";
+import { openBiliCommentImageMenu } from "./comment-image-menu";
 
 const props = defineProps<{
   text?: string;
@@ -53,6 +62,30 @@ const tokens = computed(() => {
   void emoteRevision.value;
   return parseBiliRichText(props.text || "", props.emotes, props.mentions);
 });
+
+function handleTokenClick(event: MouseEvent, tok: BiliRichToken) {
+  event.stopPropagation();
+  if (tok.type !== "mention" || !tok.mid) return;
+  if (event.ctrlKey || event.metaKey) return;
+  const g = globalThis as any;
+  if (!g.LogicWeaverBiliUpPreview) return;
+
+  event.preventDefault();
+  bilibiliChannelService.showUpRecentVideosPreview(
+    {
+      preventDefault: () => event.preventDefault(),
+      stopPropagation: () => event.stopPropagation(),
+      clientX: event.clientX,
+      clientY: event.clientY
+    },
+    {
+      mid: tok.mid,
+      name: tok.uname || tok.text.replace(/^@/, "") || "UP主",
+      face: "",
+      sign: ""
+    }
+  );
+}
 </script>
 
 <style scoped>

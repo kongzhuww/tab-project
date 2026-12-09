@@ -64,10 +64,14 @@ const AihotFeed = asyncWithStyles(
   () => import("../aihot/AihotFeed.vue")
 );
 const GitHubTrending = asyncGitHubView(() => import("../github/GitHubTrending.vue"));
-const AihotViewer = asyncWithStyles(
-  () => import("../styles/lazy-loaders").then((m) => m.ensureAihotViewerStyles()),
-  () => import("../viewers/AihotViewer.vue")
-);
+const FloatingDocumentViewer = defineAsyncComponent(async () => {
+  const [{ ensureDocumentViewerBridges }, view] = await Promise.all([
+    import("../viewers/document-bridges"),
+    import("../viewers/FloatingDocumentViewer.vue")
+  ]);
+  ensureDocumentViewerBridges();
+  return view.default;
+});
 import { aihotViewerController } from "../viewers/store";
 const NavWheelOverlay = asyncWithStyles(
   () => import("../styles/lazy-loaders").then((m) => m.ensureNavWheelStyles()),
@@ -207,7 +211,7 @@ export function registerUiFeatures(features: FeatureRegistry): void {
   registerIsland(features, { id: "clock-settings-menu", spaOwned: true, title: "中央时钟偏好配置菜单", order: 82, root: "vue-clock-settings-root", capabilities: ["ui:clock-settings", "clock:preference-edit"] }, ClockSettingsMenu, clockSettingsController as any);
   registerIsland(features, { id: "bili-theater-dialog", title: "Bilibili 沉浸剧场与评论区弹窗", order: 85, root: "vue-bili-theater-root", capabilities: ["ui:bili-theater", "bili:playback"] }, BiliTheaterDialog, () => import("../bilibili/theater-store").then((m) => m.biliTheaterController));
   registerIsland(features, { id: "bili-mini-player", title: "Bilibili 悬浮迷你播放器", order: 85, root: "vue-bili-mini-player-root", capabilities: ["ui:bili-mini-player", "bili:playback"] }, BiliMiniPlayer);
-  registerIsland(features, { id: "aihot-viewer", spaOwned: true, title: "AI HOT 资讯文章阅读器", order: 88, root: "vue-aihot-viewer-root", capabilities: ["ui:aihot-viewer", "viewer:aihot"] }, AihotViewer, aihotViewerController as any);
+  registerIsland(features, { id: "aihot-viewer", spaOwned: true, title: "统一记事本与资讯阅读器", order: 88, root: "vue-aihot-viewer-root", capabilities: ["ui:aihot-viewer", "viewer:aihot"] }, FloatingDocumentViewer, aihotViewerController as any);
   registerIsland(features, { id: "nav-wheel", title: "辐射状快捷动作轮盘与悬浮球", order: 95, root: "vue-nav-wheel-root", capabilities: ["ui:nav-wheel", "nav:radial-menu"] }, NavWheelOverlay, navWheelController as any);
   registerIsland(features, { id: "bili-message-panel", spaOwned: true, title: "Bilibili 消息与互动通知中心", order: 102, root: "vue-bili-message-panel-root", capabilities: ["ui:bili-message-panel", "bili:messages"] }, BiliMessagePanel);
   registerIsland(features, { id: "bili-favorites", spaOwned: true, title: "b站插件 Vue 外壳", order: 110, root: "vue-bili-favorites-root", capabilities: ["ui:bili-favorites-shell", "bilibili:favorites"] }, BilibiliWorkspace, () => import("../bilibili/bili-favorites-store").then((m) => m.biliFavoritesController));

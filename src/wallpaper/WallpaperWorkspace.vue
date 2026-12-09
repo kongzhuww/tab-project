@@ -66,32 +66,41 @@ const filteredWorkshopItems = computed(() => {
 });
 
 async function handleConnectWorkshop() {
-  if (!workshopMachine.send({ type: "START_SCAN" })) return;
+  if (disposed || !workshopMachine.send({ type: "START_SCAN" })) return;
   try {
     state.statusText = "正在选择并读取本地 Steam 工坊目录...";
     const handle = await pickWorkshopDirectory();
+    if (disposed) return;
     if (!handle) {
       workshopMachine.send({ type: "SCAN_COMPLETE" });
       return;
     }
     connectedFolderName.value = handle.name;
-    const items = await scanWorkshopDirectory(handle);
+    const items = await scanWorkshopDirectory(handle, () => disposed);
+    if (disposed) {
+      revokeWorkshopPreviews();
+      return;
+    }
     workshopItems.value = items;
     workshopMachine.send({ type: "SCAN_COMPLETE", count: items.length });
     state.statusText = `成功加载 ${items.length} 款本地 Steam 壁纸！`;
   } catch (err: any) {
+    if (disposed) return;
     workshopMachine.send({ type: "ERROR", message: err?.message || "关联工坊失败" });
     state.statusText = err?.message || "关联工坊目录被取消或失败";
   }
 }
 
 async function handleRescanWorkshop() {
+  if (disposed) return;
   const handle = await getSavedWorkshopDirectoryHandle();
+  if (disposed) return;
   if (!handle) {
     void handleConnectWorkshop();
     return;
   }
   const hasPerm = await verifyDirectoryPermission(handle, true);
+  if (disposed) return;
   if (!hasPerm) {
     void handleConnectWorkshop();
     return;
@@ -99,25 +108,33 @@ async function handleRescanWorkshop() {
   if (!workshopMachine.send({ type: "START_SCAN" })) return;
   try {
     connectedFolderName.value = handle.name;
-    const items = await scanWorkshopDirectory(handle);
+    const items = await scanWorkshopDirectory(handle, () => disposed);
+    if (disposed) {
+      revokeWorkshopPreviews();
+      return;
+    }
     workshopItems.value = items;
     workshopMachine.send({ type: "SCAN_COMPLETE", count: items.length });
     state.statusText = `重新扫描完成，共 ${items.length} 款工坊壁纸`;
   } catch (err: any) {
+    if (disposed) return;
     workshopMachine.send({ type: "ERROR", message: err?.message || "扫描工坊失败" });
     state.statusText = err?.message || "扫描工坊目录失败";
   }
 }
 
 async function handleApplyWorkshop(item: WorkshopItemInfo) {
-  if (!workshopMachine.send({ type: "START_APPLY", itemId: item.id })) return;
+  if (disposed || !workshopMachine.send({ type: "START_APPLY", itemId: item.id })) return;
   state.statusText = `正在将「${item.title}」克隆写入 OPFS 活跃壁纸...`;
   try {
     await applyWorkshopWallpaper(item);
+    if (disposed) return;
     await loadHistory(true);
+    if (disposed) return;
     workshopMachine.send({ type: "APPLY_COMPLETE" });
     state.statusText = `已成功应用「${item.title}」！已写入 OPFS 永不掉授权。`;
   } catch (err: any) {
+    if (disposed) return;
     workshopMachine.send({ type: "ERROR", message: err?.message || "应用工坊壁纸失败" });
     state.statusText = `应用工坊壁纸失败: ${err?.message || err}`;
   }
@@ -229,6 +246,7 @@ onMounted(() => {
 
   // 1. 优先读取上次缓存的工坊壁纸卡片 (0 毫秒呈现)
   void loadCachedWorkshopItems().then((cached) => {
+    if (disposed) return;
     if (cached.length && !workshopItems.value.length) {
       workshopItems.value = cached;
     }
@@ -236,14 +254,16 @@ onMounted(() => {
 
   // 2. 尝试静默探测已保存的本地工坊目录并在权限就绪时自动刷新
   void getSavedWorkshopDirectoryHandle().then(async (handle) => {
-    if (handle) {
-      connectedFolderName.value = handle.name;
-      const hasPerm = await verifyDirectoryPermission(handle, false);
-      if (hasPerm) {
-        const items = await scanWorkshopDirectory(handle);
-        workshopItems.value = items;
-      }
+    if (disposed || !handle) return;
+    connectedFolderName.value = handle.name;
+    const hasPerm = await verifyDirectoryPermission(handle, false);
+    if (disposed || !hasPerm) return;
+    const items = await scanWorkshopDirectory(handle, () => disposed);
+    if (disposed) {
+      revokeWorkshopPreviews();
+      return;
     }
+    workshopItems.value = items;
   });
 });
 onBeforeUnmount(() => {

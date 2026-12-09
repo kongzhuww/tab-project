@@ -108,19 +108,19 @@ test('backpack helpers format dates, parse tags, truncate excerpts, and resolve 
 });
 
 test('CSS cascade layers, Backpack decomposition, and Settings lazy components remain wired cleanly', async () => {
-  const [stylesCss, backpackVue, readerDrawerVue, settingsVue] = await Promise.all([
+  const [stylesCss, backpackVue, documentViewerVue, settingsVue] = await Promise.all([
     readFile('src/assets/styles.css', 'utf8'),
     readFile('src/backpack/BackpackDialog.vue', 'utf8'),
-    readFile('src/backpack/BackpackArticleReaderDrawer.vue', 'utf8'),
+    readFile('src/viewers/FloatingDocumentViewer.vue', 'utf8'),
     readFile('src/settings/SettingsView.vue', 'utf8'),
   ]);
   assert.match(stylesCss, /@layer base, themes, components, layout, utilities;/);
   assert.match(stylesCss, /base\.css"\s+layer\(base\)/);
   assert.match(stylesCss, /dock\.css"\s+layer\(base\)/);
   assert.match(stylesCss, /newtab-themes\.css"\s+layer\(themes\)/);
-  assert.match(backpackVue, /BackpackArticleReaderDrawer/);
+  assert.match(backpackVue, /from\s+"\.\.\/sdk\/documents"/);
   assert.match(backpackVue, /<style scoped src="\.\/backpack-dialog\.css"><\/style>/);
-  assert.doesNotMatch(readerDrawerVue, /:global\(\.bp-container/);
+  assert.doesNotMatch(documentViewerVue, /:global\(\.bp-container/);
   assert.match(settingsVue, /define(?:Resilient)?AsyncComponent\(\(\) => import\("\.\.\/sync\/WebDavSyncCard\.vue"\)\)/);
   assert.doesNotMatch(settingsVue, /SettingsReleaseSection\.vue/);
 });

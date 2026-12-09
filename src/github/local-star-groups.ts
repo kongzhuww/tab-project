@@ -1,4 +1,5 @@
 import type { GitHubUserList } from "./lists-client";
+import { parseFolderHierarchy } from "./github-stars-helpers";
 declare const chrome: any;
 export const UNGROUPED_SECTION_NAME = "未分组";
 
@@ -151,17 +152,32 @@ export function projectLocalStarGroups(data: LocalStarGroups) {
   });
   return { lists, repoListIds, repoListNames, sections, activeSection };
 }
+function resolveGroupSection(
+  group: { section?: string },
+  firstUserSection: string
+): string {
+  const raw = group.section?.trim();
+  return raw && raw !== UNGROUPED_SECTION_NAME ? raw : firstUserSection;
+}
+
 export function addLocalGroup(data: LocalStarGroups, name: string, sectionName?: string): void {
   const trimmed = name.trim();
   if (!trimmed || trimmed.length > 100 || ["全部", "未分类", UNGROUPED_SECTION_NAME].includes(trimmed)) throw new Error("请输入 1-100 字的分组名，不能使用系统保留名称。");
   if (data.groups.some(group => group.name === trimmed)) throw new Error("本地分组已存在。");
   data.sections = normalizeGitHubSections(data.sections);
   const firstUserSection = data.sections.find(s => s !== UNGROUPED_SECTION_NAME) || "默认";
-  const candidateSection = sectionName && sectionName !== UNGROUPED_SECTION_NAME && data.sections.includes(sectionName)
-    ? sectionName
-    : data.activeSection && data.activeSection !== UNGROUPED_SECTION_NAME
-      ? data.activeSection
-      : firstUserSection;
+  // 若创建的是「父/子」子文件夹且父文件夹已存在，强制继承父文件夹所在板块，防止跨板块变孤儿
+  const parsed = parseFolderHierarchy(trimmed);
+  const matchedParent = parsed
+    ? data.groups.find(g => g.name.trim().toLowerCase() === parsed.parentPrefix.toLowerCase())
+    : undefined;
+  const candidateSection = matchedParent
+    ? resolveGroupSection(matchedParent, firstUserSection)
+    : sectionName && sectionName !== UNGROUPED_SECTION_NAME && data.sections.includes(sectionName)
+      ? sectionName
+      : data.activeSection && data.activeSection !== UNGROUPED_SECTION_NAME
+        ? data.activeSection
+        : firstUserSection;
   data.groups.push({ id: `local:${crypto.randomUUID()}`, name: trimmed, section: candidateSection });
 }
 export function addSection(data: LocalStarGroups, sectionName: string): string {
@@ -224,18 +240,31 @@ export function reorderSections(data: LocalStarGroups, orderedUserSections: read
 export function moveGroupToSection(data: LocalStarGroups, groupId: string, targetSection: string): void {
   const trimmedSection = targetSection.trim();
   data.sections = normalizeGitHubSections(data.sections);
+  const firstUserSection = data.sections.find(s => s !== UNGROUPED_SECTION_NAME) || "默认";
   if (!trimmedSection || trimmedSection === UNGROUPED_SECTION_NAME || !data.sections.includes(trimmedSection)) {
     throw new Error("目标大分区不存在。");
   }
   const target = data.groups.find(group => group.id === groupId);
   if (!target) throw new Error("未找到要移动的本地分组。");
-  const oldSection = target.section || "默认";
+  const oldSection = resolveGroupSection(target, firstUserSection);
+  const parsed = parseFolderHierarchy(target.name);
+  if (parsed) {
+    const parentExistsInSameSection = data.groups.some(
+      g =>
+        g.id !== groupId &&
+        resolveGroupSection(g, firstUserSection) === oldSection &&
+        g.name.trim().toLowerCase() === parsed.parentPrefix.toLowerCase()
+    );
+    if (parentExistsInSameSection) {
+      throw new Error("子文件夹跟随父文件夹所属板块，请直接移动父文件夹。");
+    }
+  }
   target.section = trimmedSection;
   const lowerSlash = `${target.name.toLowerCase()}/`;
   const lowerFullSlash = `${target.name.toLowerCase()}／`;
   for (const group of data.groups) {
     if (group.id === groupId) continue;
-    if ((group.section || "默认") !== oldSection) continue;
+    if (resolveGroupSection(group, firstUserSection) !== oldSection) continue;
     const lower = group.name.toLowerCase();
     if (lower.startsWith(lowerSlash) || lower.startsWith(lowerFullSlash)) {
       group.section = trimmedSection;
@@ -243,16 +272,54 @@ export function moveGroupToSection(data: LocalStarGroups, groupId: string, targe
   }
 }
 export function removeLocalGroup(data: LocalStarGroups, id: string): void {
-  data.groups = data.groups.filter(group => group.id !== id);
-  for (const name of Object.keys(data.memberships)) data.memberships[name] = data.memberships[name].filter(group => group !== id);
+  const target = data.groups.find(group => group.id === id);
+  if (!target) return;
+  data.sections = normalizeGitHubSections(data.sections);
+  const firstUserSection = data.sections.find(s => s !== UNGROUPED_SECTION_NAME) || "默认";
+  const targetSection = resolveGroupSection(target, firstUserSection);
+  const lowerSlash = `${target.name.toLowerCase()}/`;
+  const lowerFullSlash = `${target.name.toLowerCase()}／`;
+  const removeIds = new Set(
+    data.groups
+      .filter(group => {
+        if (group.id === id) return true;
+        if (resolveGroupSection(group, firstUserSection) !== targetSection) return false;
+        const lower = group.name.toLowerCase();
+        return lower.startsWith(lowerSlash) || lower.startsWith(lowerFullSlash);
+      })
+      .map(group => group.id)
+  );
+  data.groups = data.groups.filter(group => !removeIds.has(group.id));
+  for (const name of Object.keys(data.memberships)) {
+    data.memberships[name] = data.memberships[name].filter(group => !removeIds.has(group));
+  }
 }
 export function renameLocalGroup(data: LocalStarGroups, id: string, newName: string): void {
   const trimmed = newName.trim();
-  if (!trimmed || trimmed.length > 100 || ["全部", "未分类"].includes(trimmed)) throw new Error("请输入 1-100 字的新分组名，不能使用系统保留名称。");
+  if (!trimmed || trimmed.length > 100 || ["全部", "未分类", UNGROUPED_SECTION_NAME].includes(trimmed)) throw new Error("请输入 1-100 字的新分组名，不能使用系统保留名称。");
   const target = data.groups.find(group => group.id === id);
   if (!target) throw new Error("未找到要重命名的分组。");
   if (data.groups.some(group => group.id !== id && group.name === trimmed)) throw new Error("已存在同名本地分组。");
+  const oldName = target.name;
+  data.sections = normalizeGitHubSections(data.sections);
+  const firstUserSection = data.sections.find(s => s !== UNGROUPED_SECTION_NAME) || "默认";
+  const targetSection = resolveGroupSection(target, firstUserSection);
   target.name = trimmed;
+  if (oldName !== trimmed) {
+    const lowerSlash = `${oldName.toLowerCase()}/`;
+    const lowerFullSlash = `${oldName.toLowerCase()}／`;
+    for (const group of data.groups) {
+      if (group.id === id) continue;
+      if (resolveGroupSection(group, firstUserSection) !== targetSection) continue;
+      const lower = group.name.toLowerCase();
+      if (lower.startsWith(lowerSlash) || lower.startsWith(lowerFullSlash)) {
+        const candidate = `${trimmed}${group.name.slice(oldName.length)}`;
+        if (!data.groups.some(other => other.id !== group.id && other.name === candidate)) {
+          group.name = candidate;
+        }
+      }
+    }
+  }
 }
 export function togglePinLocalGroup(data: LocalStarGroups, id: string): boolean {
   const target = data.groups.find(group => group.id === id);

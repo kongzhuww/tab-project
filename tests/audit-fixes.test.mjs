@@ -125,3 +125,78 @@ test('SidePanelAiChat keeps acp: prefix and globals LogicWeaverAiHotService uses
   assert.match(workerSrc, /\.\.\/backpack\/article-background/);
   assert.doesNotMatch(workerSrc, /\.\.\/backpack\/article\.service/);
 });
+
+test('background hardening, modeless dialogs, SDK PaginationBar, CSS ownership, and wallpaper disposed guard', async () => {
+  const [
+    bgIndex,
+    bgDnr,
+    bgDrawer,
+    workerSrc,
+    myRepos,
+    ghNotifs,
+    backpack,
+    searchSlots,
+    aihotFeed,
+    ghStars,
+    ghMyReposView,
+    baseCss,
+    dockCss,
+    workspacesCss,
+    bookmarksCss,
+    wallpaperVue,
+  ] = await Promise.all([
+    readFile(new URL('../src/background/index.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/background/dnr.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/background/web-side-drawer.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/background/employee-worker.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/github/my-repos-store.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/github/github-notifications-store.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/backpack/BackpackDialog.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/settings/SettingsSearchSlots.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/aihot/AihotFeed.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/github/GitHubStarsBoard.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/github/GitHubMyRepos.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/styles/base.css', import.meta.url), 'utf8'),
+    readFile(new URL('../src/styles/dock.css', import.meta.url), 'utf8'),
+    readFile(new URL('../src/styles/newtab-workspaces.css', import.meta.url), 'utf8'),
+    readFile(new URL('../src/styles/bookmarks.css', import.meta.url), 'utf8'),
+    readFile(new URL('../src/wallpaper/WallpaperWorkspace.vue', import.meta.url), 'utf8'),
+  ]);
+
+  // 1. Background SW hardening
+  assert.doesNotMatch(bgIndex, /^initContextMenu\(\);/m);
+  assert.match(bgIndex, /onInstalled\?\.addListener[\s\S]*initContextMenu\(\)/);
+  assert.match(bgIndex, /onStartup\?\.addListener[\s\S]*initContextMenu\(\)/);
+  assert.match(bgDnr, /initBilibiliNetRulesInFlight/);
+  assert.match(bgDrawer, /chrome\.storage\?\.session/);
+  assert.match(workerSrc, /persistPatrolIncrement/);
+  assert.match(workerSrc, /function invokeEmployeePromptModel/);
+
+  // 2. Zero native alert()/confirm() and unified GitHub read client
+  for (const [name, src] of [
+    ['my-repos-store.ts', myRepos],
+    ['BackpackDialog.vue', backpack],
+    ['SettingsSearchSlots.vue', searchSlots],
+  ]) {
+    assert.doesNotMatch(src, /(?<![.\w])(?:window\.)?(?:alert|confirm)\s*\(/, `${name} must not call native alert/confirm`);
+  }
+  assert.match(myRepos, /readGitHubJson/);
+  assert.doesNotMatch(myRepos, /fetch\(`https:\/\/api\.github\.com\/user\/repos/);
+  assert.match(ghNotifs, /readGitHubJson/);
+  assert.doesNotMatch(ghNotifs, /fetch\("https:\/\/api\.github\.com\/notifications/);
+
+  // 3. SDK PaginationBar decoupling & CSS ownership
+  for (const [name, src] of [
+    ['AihotFeed.vue', aihotFeed],
+    ['GitHubStarsBoard.vue', ghStars],
+    ['GitHubMyRepos.vue', ghMyReposView],
+  ]) {
+    assert.match(src, /\.\.\/sdk\/ui\/PaginationBar\.vue/, `${name} should import SDK PaginationBar`);
+    assert.doesNotMatch(src, /\.\.\/bilibili\/BiliPaginationBar\.vue/, `${name} must not import from bilibili`);
+  }
+  assert.match(baseCss, /html\[data-theme="lonetrail"\]/);
+  assert.doesNotMatch(dockCss, /html\[data-theme="lonetrail"\]/);
+  assert.doesNotMatch(workspacesCss, /\.bili-theater-/);
+  assert.doesNotMatch(bookmarksCss, /\.clock-menu-/);
+  assert.match(wallpaperVue, /scanWorkshopDirectory\(handle,\s*\(\)\s*=>\s*disposed\)/);
+});

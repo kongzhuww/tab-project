@@ -26,6 +26,7 @@ import { fetchOpenAiCompatibleModels, findOpenAiCompatPreset, loadConfig, type B
 import { listPiModels, loadNativeBridgeConfig, pingNativeHost, type PiModelInfo } from '../services/native-bridge.service';
 import LivePeekModal from './LivePeekModal.vue';
 import OrganizerPeekModal from './OrganizerPeekModal.vue';
+import GitHubOrganizerModal from './GitHubOrganizerModal.vue';
 import SiteFinderModal from './SiteFinderModal.vue';
 import EmployeeRunLogsTab from './EmployeeRunLogsTab.vue';
 
@@ -104,6 +105,33 @@ const activeOrganizerRun = computed<EmployeeRunRecord | null>(() => {
   return runs.value.find(r => r.employeeId === organizerModal.value.employeeId && r.kind === 'organizer') || null;
 });
 
+const githubOrganizerModal = ref<{
+  open: boolean;
+  employeeId: string;
+  employeeName: string;
+  runId?: string;
+}>({ open: false, employeeId: '', employeeName: '' });
+const githubOrganizerGenerationError = ref('');
+
+const activeGitHubOrganizerRun = computed<EmployeeRunRecord | null>(() => {
+  if (!githubOrganizerModal.value.open || !githubOrganizerModal.value.employeeId) return null;
+  if (githubOrganizerModal.value.runId) {
+    const exact = runs.value.find(r => r.id === githubOrganizerModal.value.runId);
+    if (exact) return exact;
+  }
+  return runs.value.find(r => r.employeeId === githubOrganizerModal.value.employeeId && r.kind === 'github-organizer') || null;
+});
+
+function openGitHubOrganizerModal(emp: { id: string; name: string }, runId?: string) {
+  if (githubOrganizerModal.value.employeeId !== emp.id) githubOrganizerGenerationError.value = '';
+  githubOrganizerModal.value = {
+    open: true,
+    employeeId: emp.id,
+    employeeName: emp.name,
+    runId,
+  };
+}
+
 function openOrganizerModal(emp: { id: string; name: string }, runId?: string) {
   if (organizerModal.value.employeeId !== emp.id) organizerGenerationError.value = '';
   organizerModal.value = {
@@ -119,6 +147,10 @@ function openLivePeek(emp: DigitalEmployee) {
     openOrganizerModal(emp);
     return;
   }
+  if (emp.source.kind === 'github-organizer') {
+    openGitHubOrganizerModal(emp);
+    return;
+  }
   peekModal.value = {
     open: true,
     mode: 'live',
@@ -130,6 +162,10 @@ function openLivePeek(emp: DigitalEmployee) {
 function openReplayPeek(run: EmployeeRunRecord, empName?: string) {
   if (run.kind === 'organizer') {
     openOrganizerModal({ id: run.employeeId, name: empName || '整理专员' }, run.id);
+    return;
+  }
+  if (run.kind === 'github-organizer') {
+    openGitHubOrganizerModal({ id: run.employeeId, name: empName || 'GitHub 仓库分类专员' }, run.id);
     return;
   }
   peekModal.value = {
@@ -420,14 +456,20 @@ async function runOneNow(emp: DigitalEmployee) {
   }
   if (busyId.value) return;
   const isOrg = emp.source.kind === 'workspace-organizer';
+  const isGhOrg = emp.source.kind === 'github-organizer';
   busyId.value = emp.id;
   errorText.value = '';
   if (isOrg) organizerGenerationError.value = '';
+  if (isGhOrg) githubOrganizerGenerationError.value = '';
   notice.value = isOrg
     ? `「${emp.name}」正在盘点桌面分类与书签，生成待审批提案…`
-    : `「${emp.name}」正在抓取并分拣 1 条视频…`;
+    : isGhOrg
+      ? `「${emp.name}」正在盘点 GitHub Star 仓库与本地文件夹，生成分类提案…`
+      : `「${emp.name}」正在抓取并分拣 1 条视频…`;
   if (isOrg) {
     openOrganizerModal(emp);
+  } else if (isGhOrg) {
+    openGitHubOrganizerModal(emp);
   }
   try {
     const res = await callEmployeeBackend<{ message: string; record?: EmployeeRunRecord }>(
@@ -439,6 +481,8 @@ async function runOneNow(emp: DigitalEmployee) {
     await refresh();
     if (isOrg && res?.record?.id && organizerModal.value.open && organizerModal.value.employeeId === emp.id) {
       openOrganizerModal(emp, res.record.id);
+    } else if (isGhOrg && res?.record?.id && githubOrganizerModal.value.open && githubOrganizerModal.value.employeeId === emp.id) {
+      openGitHubOrganizerModal(emp, res.record.id);
     }
     if (drawerOpen.value && draft.value?.id === emp.id) {
       const updated = employees.value.find(e => e.id === emp.id);
@@ -447,6 +491,7 @@ async function runOneNow(emp: DigitalEmployee) {
   } catch (err) {
     errorText.value = err instanceof Error ? err.message : '试跑执行失败。';
     if (isOrg) organizerGenerationError.value = errorText.value;
+    if (isGhOrg) githubOrganizerGenerationError.value = errorText.value;
     notice.value = '';
     await refresh();
   } finally {
@@ -519,15 +564,44 @@ async function clearRunLogs(employeeId: string) {
   }
 }
 
+function isProposalOrganizer(kind: DigitalEmployee['source']['kind']): boolean {
+  return kind === 'workspace-organizer' || kind === 'github-organizer';
+}
+
+function isPatrolEmployee(emp: DigitalEmployee): boolean {
+  return !isProposalOrganizer(emp.source.kind) && emp.source.kind !== 'site-finder';
+}
+
+function hasOrganizerRun(emp: DigitalEmployee): boolean {
+  const targetKind = emp.source.kind === 'github-organizer' ? 'github-organizer' : 'organizer';
+  return runs.value.some(r => r.employeeId === emp.id && r.kind === targetKind);
+}
+
+function empOrganizerStats(emp: DigitalEmployee): { pending: number; applied: number } {
+  return organizerRunStats(
+    emp.id,
+    emp.source.kind === 'github-organizer' ? 'github-organizer' : 'workspace-organizer'
+  );
+}
+
 function sourceLabel(emp: DigitalEmployee): string {
-  if (emp.source.kind === 'workspace-organizer') return '桌面分类 + 书签';
-  if (emp.source.kind === 'site-finder') return '记忆找站 · 书签检索';
+  if (emp.source.kind === 'workspace-organizer') return '桌面与书签';
+  if (emp.source.kind === 'github-organizer') return 'GitHub Star';
+  if (emp.source.kind === 'site-finder') return '即时找站';
   if (emp.source.kind === 'bili-history') return '播放历史';
   if (emp.source.kind === 'bili-fav') return emp.source.folderTitle || '指定收藏夹';
   return '稍后再看';
 }
 
-function organizerRunStats(employeeId: string): { pending: number; applied: number } {
+function organizerRunStats(employeeId: string, kind: 'workspace-organizer' | 'github-organizer' = 'workspace-organizer'): { pending: number; applied: number } {
+  if (kind === 'github-organizer') {
+    const latest = runs.value.find(r => r.employeeId === employeeId && r.kind === 'github-organizer');
+    const steps = latest?.githubPlanSteps || [];
+    return {
+      pending: steps.filter(s => s.status === 'pending').length,
+      applied: steps.filter(s => s.status === 'applied').length,
+    };
+  }
   const latest = runs.value.find(r => r.employeeId === employeeId && r.kind === 'organizer');
   const steps = latest?.planSteps || [];
   return {
@@ -569,7 +643,7 @@ onBeforeUnmount(() => {
     <header class="emp-header">
       <div class="emp-title-group">
         <h2>数字员工</h2>
-        <span class="emp-stats-pill">巡检中 {{ enabledCount }} / {{ employees.length }} · 今日处理 {{ todayTotalCount }} 条</span>
+        <span class="emp-stats-pill">{{ employees.length }} 位专员 · 今日处理 {{ todayTotalCount }} 条</span>
         <div
           v-if="errorText || notice"
           class="emp-head-toast"
@@ -589,14 +663,14 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="emp-head-actions">
-        <button type="button" class="emp-pill-btn subtle" @click="triggerImport">
+        <button type="button" class="emp-pill-btn subtle" title="导入员工配置包" @click="triggerImport">
           <AppIcon name="upload" :size="14" />
-          <span>导入员工</span>
+          <span>导入</span>
         </button>
         <input ref="importFileInput" type="file" accept=".json" style="display:none" @change="onImportFile" />
         <button type="button" class="emp-pill-btn primary" @click="createNewEmployee">
           <AppIcon name="plus" :size="14" />
-          <span>新建员工</span>
+          <span>新建</span>
         </button>
       </div>
     </header>
@@ -604,16 +678,16 @@ onBeforeUnmount(() => {
     <div class="emp-body">
       <div class="emp-main">
         <div v-if="backendStale" class="emp-banner stale" role="alert">
-          <span>检测到扩展后台服务脚本尚未更新（仅刷新了页面），实况窥屏与自动重试需重启后台服务后生效。</span>
-          <button type="button" class="emp-mini-btn" @click="reloadExtensionWorker">🔄 立即热重载扩展</button>
+          <span>检测到扩展后台服务脚本尚未更新（仅刷新了页面），请重载扩展以启用最新版能力。</span>
+          <button type="button" class="emp-mini-btn" @click="reloadExtensionWorker">立即热重载扩展</button>
         </div>
 
         <div v-if="loading && !employees.length" class="emp-empty">正在加载数字员工…</div>
 
         <div v-else-if="!employees.length" class="emp-empty">
           <h3>还没有数字员工</h3>
-          <p>创建一个驻留后台的员工，或导入他人分享的 <code>.tab-agent.json</code> 员工包。</p>
-          <button type="button" class="emp-pill-btn primary" @click="createNewEmployee">新建第一个员工</button>
+          <p>创建一个专职助手来自动分拣 B 站视频、整理书签或分类 GitHub Star 仓库。</p>
+          <button type="button" class="emp-pill-btn primary" @click="createNewEmployee">新建第一位员工</button>
         </div>
 
         <div v-else class="emp-grid">
@@ -629,42 +703,58 @@ onBeforeUnmount(() => {
                 <h3 class="emp-card-name" :title="emp.name">{{ emp.name }}</h3>
                 <span class="emp-card-role">{{ emp.role }}</span>
               </div>
-              <button
-                type="button"
-                class="emp-switch"
-                :class="{ on: emp.enabled }"
-                role="switch"
-                :aria-checked="emp.enabled"
-                :aria-label="`${emp.name}后台巡检`"
-                :title="emp.enabled ? '已启用后台巡检（点击暂停）' : emp.source.kind === 'workspace-organizer' ? '开启后台巡检：按间隔将网站和书签样本交给配置的模型生成待审批提案' : '已暂停（点击开启后台自动巡检）'"
-                :disabled="busyId === emp.id"
-                @click.stop="togglePatrol(emp)"
-              >
-                <span class="emp-switch-knob"></span>
-              </button>
+              <div class="emp-card-top-right" @click.stop>
+                <button
+                  v-if="isPatrolEmployee(emp)"
+                  type="button"
+                  class="emp-switch"
+                  :class="{ on: emp.enabled }"
+                  role="switch"
+                  :aria-checked="emp.enabled"
+                  :aria-label="`${emp.name}后台巡检`"
+                  :title="emp.enabled ? '已开启后台自动巡检（点击暂停）' : '已暂停（点击开启后台自动巡检）'"
+                  :disabled="busyId === emp.id"
+                  @click="togglePatrol(emp)"
+                >
+                  <span class="emp-switch-knob"></span>
+                </button>
+                <button
+                  type="button"
+                  class="emp-icon-btn"
+                  title="设置与运行记录"
+                  aria-label="设置与运行记录"
+                  @click="openEmployeeDrawer(emp, 'runtime')"
+                >
+                  <AppIcon name="settings" :size="14" />
+                </button>
+              </div>
             </div>
-
-            <p class="emp-card-desc">{{ emp.description || '按自定义规则与 Skills 自动分拣处理数据。' }}</p>
 
             <div class="emp-card-chips">
-              <span class="emp-chip sky">{{ sourceLabel(emp) }}</span>
+              <span class="emp-chip" :class="emp.source.kind === 'github-organizer' ? 'emerald' : 'sky'">{{ sourceLabel(emp) }}</span>
               <span class="emp-chip neutral" :title="resolveEmployeeModel(emp.runtime) || undefined">{{ formatEmployeeEngineChip(emp) }}</span>
-              <span class="emp-chip neutral">{{ emp.skills.length }} Skills</span>
             </div>
 
-            <div v-if="emp.lastError" class="emp-card-err" :title="emp.lastError">异常：{{ emp.lastError }}</div>
+            <div v-if="emp.lastError" class="emp-card-err" :title="emp.lastError">{{ emp.lastError }}</div>
 
             <div class="emp-card-foot" @click.stop>
               <div class="emp-card-stat">
-                <i class="emp-dot" :class="{ on: emp.enabled, err: Boolean(emp.lastError) }"></i>
-                <span v-if="emp.source.kind === 'workspace-organizer'">
-                  提案 {{ organizerRunStats(emp.id).pending }} 待批 / {{ organizerRunStats(emp.id).applied }} 已生效
+                <i class="emp-dot" :class="{ on: isPatrolEmployee(emp) ? emp.enabled : !emp.lastError, err: Boolean(emp.lastError) }"></i>
+                <span v-if="isProposalOrganizer(emp.source.kind)">
+                  <template v-if="empOrganizerStats(emp).pending || empOrganizerStats(emp).applied">
+                    {{ empOrganizerStats(emp).pending }} 待审批 · {{ empOrganizerStats(emp).applied }} 已生效
+                  </template>
+                  <template v-else>只读盘点 · 逐条审批后生效</template>
                 </span>
                 <span v-else-if="emp.source.kind === 'site-finder'">
-                  累计找站 {{ runs.filter(r => r.employeeId === emp.id && r.kind === 'site-finder').length }} 次
+                  <template v-if="runs.filter(r => r.employeeId === emp.id && r.kind === 'site-finder').length">
+                    已找站 {{ runs.filter(r => r.employeeId === emp.id && r.kind === 'site-finder').length }} 次
+                  </template>
+                  <template v-else>按模糊记忆快速找回书签</template>
                 </span>
-                <span v-else>今日 {{ employeeTodayStats(emp.id).analyzed }} 精读 / {{ employeeTodayStats(emp.id).skipped }} 跳过</span>
+                <span v-else>今日 {{ employeeTodayStats(emp.id).analyzed }} 精读 · {{ employeeTodayStats(emp.id).skipped }} 跳过</span>
               </div>
+
               <div class="emp-card-btns">
                 <button
                   v-if="emp.source.kind === 'site-finder'"
@@ -672,36 +762,68 @@ onBeforeUnmount(() => {
                   class="emp-mini-btn"
                   @click="openSiteFinder(emp)"
                 >
-                  🔍 输入描述找站
+                  输入描述找站
                 </button>
+                <template v-else-if="isProposalOrganizer(emp.source.kind)">
+                  <button
+                    v-if="empOrganizerStats(emp).pending > 0"
+                    type="button"
+                    class="emp-mini-btn solid"
+                    @click="openLivePeek(emp)"
+                  >
+                    继续审批 ({{ empOrganizerStats(emp).pending }})
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    class="emp-mini-btn"
+                    :disabled="Boolean(busyId)"
+                    @click="runOneNow(emp)"
+                  >
+                    {{ busyId === emp.id ? '分析中…' : '开始整理' }}
+                  </button>
+                  <button
+                    v-if="empOrganizerStats(emp).pending > 0"
+                    type="button"
+                    class="emp-mini-btn ghost"
+                    :disabled="Boolean(busyId)"
+                    @click="runOneNow(emp)"
+                  >
+                    {{ busyId === emp.id ? '分析中…' : '重新生成' }}
+                  </button>
+                  <button
+                    v-else-if="hasOrganizerRun(emp)"
+                    type="button"
+                    class="emp-mini-btn ghost"
+                    @click="openLivePeek(emp)"
+                  >
+                    查看提案
+                  </button>
+                </template>
                 <template v-else>
                   <button
                     type="button"
                     class="emp-mini-btn"
                     :disabled="Boolean(busyId)"
-                    :title="emp.source.kind === 'workspace-organizer' ? '只读盘点桌面分类与书签并生成提案' : '立即抓取 1 条未处理视频试跑'"
                     @click="runOneNow(emp)"
                   >
-                    {{ busyId === emp.id ? '运行中…' : (emp.source.kind === 'workspace-organizer' ? '生成提案' : '试跑 1 条') }}
+                    {{ busyId === emp.id ? '运行中…' : '试跑 1 条' }}
                   </button>
                   <button
                     type="button"
                     class="emp-mini-btn ghost"
-                    :title="emp.source.kind === 'workspace-organizer' ? '打开整理预览与逐条审批清单' : '打开仿真实况窥屏窗口'"
                     @click="openLivePeek(emp)"
                   >
-                    {{ emp.source.kind === 'workspace-organizer' ? '预览审批' : '窥屏' }}
+                    窥屏
                   </button>
                 </template>
-                <button type="button" class="emp-mini-btn ghost" title="导出脱敏员工包分享给别人" @click="exportEmployee(emp)">导出</button>
-                <button type="button" class="emp-mini-btn ghost" title="编辑配置与查看运行记录" @click="openEmployeeDrawer(emp, 'runtime')">配置</button>
               </div>
             </div>
           </article>
         </div>
       </div>
 
-      <!-- 右侧无模态员工配置与运行流水抽屉 -->
+      <!-- 右侧极简单页设置抽屉 -->
       <aside v-if="drawerOpen && draft" class="emp-drawer" :class="drawerGlass.class" :style="drawerGlass.style" aria-label="编辑数字员工">
         <header class="emp-drawer-head">
           <div class="emp-drawer-title-wrap">
@@ -711,70 +833,19 @@ onBeforeUnmount(() => {
           <button type="button" class="emp-close-btn" aria-label="关闭抽屉" @click="closeDrawer">×</button>
         </header>
 
-        <nav class="emp-drawer-tabs" role="tablist">
-          <button type="button" :class="{ active: drawerTab === 'runtime' }" @click="drawerTab = 'runtime'">基础与来源</button>
-          <button type="button" :class="{ active: drawerTab === 'skills' }" @click="drawerTab = 'skills'">规则与 Skills</button>
-          <button type="button" :class="{ active: drawerTab === 'prompts' }" @click="drawerTab = 'prompts'">提示词设置</button>
-          <button type="button" :class="{ active: drawerTab === 'logs' }" @click="drawerTab = 'logs'">运行记录 ({{ runsForEmployee(draft.id).length }})</button>
-        </nav>
-
         <div class="emp-drawer-body">
-          <!-- Tab 1: 基础与来源 -->
-          <template v-if="drawerTab === 'runtime'">
+          <!-- 1. 核心：模型引擎 -->
+          <div class="emp-section">
+            <div class="emp-section-title">模型引擎</div>
             <div class="emp-field">
-              <label>员工名称</label>
-              <input v-model="draft.name" type="text" maxlength="48" placeholder="例如：B站分拣研究员" />
-            </div>
-            <div class="emp-field">
-              <label>定位标签</label>
-              <input v-model="draft.role" type="text" maxlength="64" placeholder="例如：后台静默分拣 · 精读沉淀" />
-            </div>
-            <div class="emp-field">
-              <label>职责简述</label>
-              <textarea v-model="draft.description" rows="2" maxlength="240" />
-            </div>
-
-            <div class="emp-row-2">
-              <div class="emp-field">
-                <label>工作数据源</label>
-                <CustomSelect
-                  v-model="draft.source.kind"
-                  :options="[
-                    { value: 'workspace-organizer', label: '桌面分类 + 浏览器书签（整理审批）' },
-                    { value: 'site-finder', label: '记忆找站（模糊检索书签与分类 + 推荐入口）' },
-                    { value: 'bili-toview', label: '稍后再看' },
-                    { value: 'bili-fav', label: '指定 B 站收藏夹' },
-                    { value: 'bili-history', label: '播放历史' },
-                  ]"
-                />
-              </div>
-              <div class="emp-field">
-                <label>精读分析引擎</label>
-                <CustomSelect
-                  v-model="draft.runtime.analyzer"
-                  :options="[
-                    { value: 'deepseek', label: byokConfig?.configured ? `${apiProviderLabel} (API)` : 'API 模型服务' },
-                    { value: 'native-pi', label: '本机 Pi Agent' },
-                  ]"
-                  @change="onAnalyzerChange"
-                />
-              </div>
-            </div>
-
-            <div v-if="draft.source.kind === 'bili-fav'" class="emp-field">
-              <div class="emp-label-inline">
-                <label>选择收藏夹（导出分享时自动脱敏）</label>
-                <button type="button" class="emp-link-btn" :disabled="foldersLoading" @click="loadBiliFolders">
-                  {{ foldersLoading ? '读取中…' : '刷新收藏夹' }}
-                </button>
-              </div>
+              <label>推理引擎</label>
               <CustomSelect
-                :model-value="draft.source.folderId || ''"
+                v-model="draft.runtime.analyzer"
                 :options="[
-                  { value: '', label: '请选择收藏夹…' },
-                  ...biliFolders.map(f => ({ value: f.id, label: `${f.title} (${f.count})` })),
+                  { value: 'deepseek', label: byokConfig?.configured ? `${apiProviderLabel} (API)` : 'API 模型服务' },
+                  { value: 'native-pi', label: '本机 Pi Agent' },
                 ]"
-                @update:model-value="onFolderSelectChange"
+                @change="onAnalyzerChange"
               />
             </div>
 
@@ -818,112 +889,190 @@ onBeforeUnmount(() => {
                 />
               </div>
             </div>
+          </div>
 
-            <p v-if="draft.source.kind === 'workspace-organizer'" class="emp-field">整理专员采用「提案 preview + 右侧逐条点击生效」模式，不自动改动任何数据。</p>
-            <div class="emp-row-3">
+          <!-- 2. 当前专员专属核心参数 -->
+          <div class="emp-section">
+            <div class="emp-section-title">工作偏好</div>
+
+            <template v-if="isPatrolEmployee(draft)">
               <div class="emp-field">
-                <label>巡检间隔 (分)</label>
-                <input v-model.number="draft.schedulePolicy.intervalMinutes" type="number" min="5" max="1440" />
+                <label>B站数据源</label>
+                <CustomSelect
+                  v-model="draft.source.kind"
+                  :options="[
+                    { value: 'bili-toview', label: '稍后再看' },
+                    { value: 'bili-fav', label: '指定 B 站收藏夹' },
+                    { value: 'bili-history', label: '播放历史' },
+                  ]"
+                />
+              </div>
+
+              <div v-if="draft.source.kind === 'bili-fav'" class="emp-field">
+                <div class="emp-label-inline">
+                  <label>选择收藏夹</label>
+                  <button type="button" class="emp-link-btn" :disabled="foldersLoading" @click="loadBiliFolders">
+                    {{ foldersLoading ? '读取中…' : '刷新收藏夹' }}
+                  </button>
+                </div>
+                <CustomSelect
+                  :model-value="draft.source.folderId || ''"
+                  :options="[
+                    { value: '', label: '请选择收藏夹…' },
+                    ...biliFolders.map(f => ({ value: f.id, label: `${f.title} (${f.count})` })),
+                  ]"
+                  @update:model-value="onFolderSelectChange"
+                />
+              </div>
+
+              <div class="emp-row-3">
+                <div class="emp-field">
+                  <label>巡检间隔(分)</label>
+                  <input v-model.number="draft.schedulePolicy.intervalMinutes" type="number" min="5" max="1440" />
+                </div>
+                <div class="emp-field">
+                  <label>每日上限</label>
+                  <input v-model.number="draft.schedulePolicy.dailyLimit" type="number" min="1" max="50" />
+                </div>
+                <div class="emp-field">
+                  <label>扫描条数</label>
+                  <input v-model.number="draft.schedulePolicy.maxFetchItems" type="number" min="1" max="40" />
+                </div>
+              </div>
+
+              <label class="emp-check-row">
+                <input v-model="draft.enabled" type="checkbox" />
+                <span>启用后台自动巡检（每次处理 1 条未读视频，不主动弹窗）</span>
+              </label>
+            </template>
+
+            <template v-else-if="draft.source.kind === 'github-organizer'">
+              <div class="emp-field">
+                <label>单次盘点未分组仓库上限</label>
+                <input v-model.number="draft.schedulePolicy.maxFetchItems" type="number" min="8" max="60" />
               </div>
               <div class="emp-field">
-                <label>{{ draft.source.kind === 'workspace-organizer' ? '每日提案上限' : '每日上限 (条)' }}</label>
-                <input v-model.number="draft.schedulePolicy.dailyLimit" type="number" min="1" max="50" />
+                <label>分类偏好（可选）</label>
+                <textarea
+                  v-model="draft.customSkillInstructions"
+                  rows="2"
+                  placeholder="例如：机器人项目归入「具身智能」，AI 工具统一按「AI/子领域」建子文件夹。"
+                />
               </div>
-              <div v-if="draft.source.kind !== 'workspace-organizer'" class="emp-field">
-                <label>每次扫前 N 条</label>
-                <input v-model.number="draft.schedulePolicy.maxFetchItems" type="number" min="1" max="40" />
+            </template>
+
+            <template v-else>
+              <div class="emp-field">
+                <label>{{ draft.source.kind === 'site-finder' ? '找站偏好（可选）' : '整理偏好（可选）' }}</label>
+                <textarea
+                  v-model="draft.customSkillInstructions"
+                  rows="2"
+                  :placeholder="draft.source.kind === 'site-finder' ? '例如：优先推荐开源或官方文档站点。' : '例如：开发工具、AI 相关书签按主题建子文件夹，不改动现有大分区。'"
+                />
               </div>
-            </div>
+            </template>
+          </div>
 
-            <label class="emp-check-row">
-              <input v-model="draft.enabled" type="checkbox" />
-              <span>{{ draft.source.kind === 'workspace-organizer' ? '启用后台巡检（用配置的模型生成提案，审批后才修改）' : '启用后台自动巡检（每次仅温柔处理 1 条未读视频，不主动弹窗打扰）' }}</span>
-            </label>
-          </template>
-
-          <!-- Tab 2: 判断规则与 Skills -->
-          <template v-else-if="drawerTab === 'skills'">
-            <div class="emp-field">
-              <div class="emp-label-inline">
-                <label>精读最低分阈值（≥ {{ draft.decisionGate.minScore.toFixed(2) }}）</label>
-              </div>
-              <input v-model.number="draft.decisionGate.minScore" type="range" min="0" max="1" step="0.05" />
-            </div>
-
-            <div class="emp-field">
-              <label>分类标签选项（逗号隔开，同时作为资料库文章分类）</label>
-              <input v-model="categoriesInput" type="text" placeholder="AI 与 Agent, 工程与效率, 行业洞察, 娱乐/低信息跳过" />
-            </div>
-
-            <div class="emp-field">
-              <label>命中后直接跳过的分类（逗号隔开）</label>
-              <input v-model="skipCategoriesInput" type="text" placeholder="娱乐/低信息跳过" />
-            </div>
-
-            <label class="emp-check-row">
-              <input v-model="draft.decisionGate.skipWithoutSubtitle" type="checkbox" />
-              <span>无字幕视频自动跳过（避免无根据编造内容，节省 Token）</span>
-            </label>
-
-            <label class="emp-check-row">
-              <input v-model="draft.decisionGate.retryOnSkip" type="checkbox" />
-              <span>跳过的任务自动重来一轮（继续抓取下一条候选视频，默认打开）</span>
-            </label>
-
-            <div class="emp-field">
-              <label>员工挂载 Skills 能力权限</label>
-              <div class="emp-skill-list">
-                <label v-for="sk in AVAILABLE_EMPLOYEE_SKILLS" :key="sk.id" class="emp-skill-item">
-                  <input
-                    type="checkbox"
-                    :checked="draft.skills.includes(sk.id)"
-                    @change="toggleSkill(sk.id)"
-                  />
-                  <div>
-                    <strong>{{ sk.name }}</strong>
-                    <small>{{ sk.description }}</small>
-                  </div>
-                </label>
-              </div>
-            </div>
-
-            <div class="emp-field">
-              <label>自定义 Skill 补充规则（随员工包导出分享）</label>
-              <textarea
-                v-model="draft.customSkillInstructions"
-                rows="3"
-                placeholder="例如：如果视频提到 GitHub 开源项目，必须在总结末尾单独列出仓库要点。"
+          <!-- 3. 最近运行记录（折叠） -->
+          <details class="emp-collapse">
+            <summary>运行记录 ({{ runsForEmployee(draft.id).length }})</summary>
+            <div class="emp-collapse-body">
+              <EmployeeRunLogsTab
+                :is-organizer="isProposalOrganizer(draft.source.kind)"
+                :runs="runsForEmployee(draft.id)"
+                @clear="clearRunLogs(draft.id)"
+                @replay="r => openReplayPeek(r, draft?.name)"
+                @open-library="emit('openLibrary')"
               />
             </div>
-          </template>
+          </details>
 
-          <!-- Tab 3: 提示词设置 -->
-          <template v-else-if="drawerTab === 'prompts'">
-            <div class="emp-field">
-              <label>员工核心提示词 (System Prompt)</label>
-              <textarea v-model="draft.prompt.systemPrompt" rows="6" />
-            </div>
-            <div class="emp-field">
-              <label>沉淀笔记输出模板 (Markdown)</label>
-              <textarea v-model="draft.prompt.reportTemplate" rows="6" class="mono" />
-            </div>
-          </template>
+          <!-- 4. 高级设置（默认折叠） -->
+          <details class="emp-collapse">
+            <summary>高级设置（名称、提示词设置与权限）</summary>
+            <div class="emp-collapse-body">
+              <div class="emp-row-2">
+                <div class="emp-field">
+                  <label>员工名称</label>
+                  <input v-model="draft.name" type="text" maxlength="48" />
+                </div>
+                <div class="emp-field">
+                  <label>专员类型</label>
+                  <CustomSelect
+                    v-model="draft.source.kind"
+                    :options="[
+                      { value: 'workspace-organizer', label: '桌面与书签整理' },
+                      { value: 'github-organizer', label: 'GitHub 仓库分类' },
+                      { value: 'site-finder', label: '记忆找站' },
+                      { value: 'bili-toview', label: 'B站 · 稍后再看' },
+                      { value: 'bili-fav', label: 'B站 · 收藏夹' },
+                      { value: 'bili-history', label: 'B站 · 播放历史' },
+                    ]"
+                  />
+                </div>
+              </div>
 
-          <!-- Tab 4: 运行记录 -->
-          <EmployeeRunLogsTab
-            v-else
-            :is-organizer="draft.source.kind === 'workspace-organizer'"
-            :runs="runsForEmployee(draft.id)"
-            @clear="clearRunLogs(draft.id)"
-            @replay="r => openReplayPeek(r, draft?.name)"
-            @open-library="emit('openLibrary')"
-          />
+              <div class="emp-field">
+                <label>一句话定位</label>
+                <input v-model="draft.role" type="text" maxlength="64" />
+              </div>
+
+              <template v-if="isPatrolEmployee(draft)">
+                <div class="emp-field">
+                  <label>精读最低分阈值（≥ {{ draft.decisionGate.minScore.toFixed(2) }}）</label>
+                  <input v-model.number="draft.decisionGate.minScore" type="range" min="0" max="1" step="0.05" />
+                </div>
+                <div class="emp-field">
+                  <label>资料库分类（逗号隔开）</label>
+                  <input v-model="categoriesInput" type="text" />
+                </div>
+                <div class="emp-field">
+                  <label>跳过分类（逗号隔开）</label>
+                  <input v-model="skipCategoriesInput" type="text" />
+                </div>
+                <label class="emp-check-row">
+                  <input v-model="draft.decisionGate.skipWithoutSubtitle" type="checkbox" />
+                  <span>无字幕视频自动跳过</span>
+                </label>
+                <label class="emp-check-row">
+                  <input v-model="draft.decisionGate.retryOnSkip" type="checkbox" />
+                  <span>跳过后继续扫描下一条</span>
+                </label>
+              </template>
+
+              <div class="emp-field">
+                <label>提示词设置 (System Prompt)</label>
+                <textarea v-model="draft.prompt.systemPrompt" rows="4" />
+              </div>
+              <div class="emp-field">
+                <label>输出模板</label>
+                <textarea v-model="draft.prompt.reportTemplate" rows="3" class="mono" />
+              </div>
+
+              <div class="emp-field">
+                <label>能力权限 (Skills)</label>
+                <div class="emp-skill-list">
+                  <label v-for="sk in AVAILABLE_EMPLOYEE_SKILLS" :key="sk.id" class="emp-skill-item">
+                    <input
+                      type="checkbox"
+                      :checked="draft.skills.includes(sk.id)"
+                      @change="toggleSkill(sk.id)"
+                    />
+                    <div>
+                      <strong>{{ sk.name }}</strong>
+                      <small>{{ sk.description }}</small>
+                    </div>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
 
         <footer class="emp-drawer-foot">
           <button type="button" class="emp-pill-btn danger-text" @click="removeEmployee(draft)">删除</button>
           <div class="emp-drawer-foot-right">
-            <button type="button" class="emp-pill-btn subtle" @click="exportEmployee(draft)">导出分享</button>
+            <button type="button" class="emp-pill-btn subtle" @click="exportEmployee(draft)">导出</button>
             <button type="button" class="emp-pill-btn primary" :disabled="saving" @click="saveDraft">
               {{ saving ? '保存中…' : '保存配置' }}
             </button>
@@ -952,6 +1101,19 @@ onBeforeUnmount(() => {
       :generation-error="organizerGenerationError"
       :backend-stale="backendStale"
       @close="organizerModal.open = false"
+      @run-now="id => { const target = employees.find(e => e.id === id); if (target) void runOneNow(target); }"
+      @updated="void refresh()"
+      @reload-extension="reloadExtensionWorker"
+    />
+    <GitHubOrganizerModal
+      v-if="githubOrganizerModal.open"
+      :employee-id="githubOrganizerModal.employeeId"
+      :employee-name="githubOrganizerModal.employeeName"
+      :latest-run="activeGitHubOrganizerRun"
+      :running="busyId === githubOrganizerModal.employeeId"
+      :generation-error="githubOrganizerGenerationError"
+      :backend-stale="backendStale"
+      @close="githubOrganizerModal.open = false"
       @run-now="id => { const target = employees.find(e => e.id === id); if (target) void runOneNow(target); }"
       @updated="void refresh()"
       @reload-extension="reloadExtensionWorker"

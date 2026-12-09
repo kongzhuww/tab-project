@@ -318,39 +318,60 @@ export const backpackService = {
     this.closeEditor();
   },
 
-  addCategory(name: string, icon = "📁"): boolean {
+  addCategory(name: string, icon = "📁", parentId?: string): boolean {
     const cleanName = name.trim();
     if (!cleanName) return false;
-    if (backpackState.categories.some(c => c.name === cleanName)) return false;
+    const normalizedParent = parentId && backpackState.categories.some(c => c.id === parentId && !c.isBuiltin)
+      ? parentId
+      : undefined;
+    const siblingConflict = backpackState.categories.some(
+      c => !c.isBuiltin && (c.parentId || undefined) === normalizedParent && c.name === cleanName
+    );
+    if (siblingConflict) return false;
 
     const id = `cat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    backpackState.categories.push({ id, name: cleanName, icon, isBuiltin: false });
+    const nextCat: PromptCategory = { id, name: cleanName, icon, isBuiltin: false };
+    if (normalizedParent) nextCat.parentId = normalizedParent;
+    backpackState.categories.push(nextCat);
     void this.save();
     return true;
   },
 
   renameCategory(id: string, newName: string): boolean {
     const cleanName = newName.trim();
-    if (!cleanName) return false;
+    if (!cleanName || id === "default") return false;
     const cat = backpackState.categories.find(c => c.id === id);
     if (!cat || cat.isBuiltin) return false;
+    const siblingConflict = backpackState.categories.some(
+      c => c.id !== id && !c.isBuiltin && (c.parentId || undefined) === (cat.parentId || undefined) && c.name === cleanName
+    );
+    if (siblingConflict) return false;
     cat.name = cleanName;
     void this.save();
     return true;
   },
 
   deleteCategory(id: string): boolean {
+    if (id === "default") return false;
     const cat = backpackState.categories.find(c => c.id === id);
     if (!cat || cat.isBuiltin) return false;
 
+    const fallbackParent = cat.parentId || undefined;
+    const fallbackItemCategory = cat.parentId || "default";
     backpackState.categories = backpackState.categories.filter(c => c.id !== id);
-    if (backpackState.activeCategoryId === id) {
-      backpackState.activeCategoryId = "all";
+    for (const child of backpackState.categories) {
+      if (child.parentId === id) {
+        if (fallbackParent) child.parentId = fallbackParent;
+        else delete child.parentId;
+      }
     }
-    // 将属于该分类的提示词归纳到默认 default 分组
+    if (backpackState.activeCategoryId === id) {
+      backpackState.activeCategoryId = fallbackParent || "all";
+    }
+    // 将属于该分类的提示词归纳到上级目录或默认 default 分组
     for (const p of backpackState.prompts) {
       if (p.category === id) {
-        p.category = "default";
+        p.category = fallbackItemCategory;
       }
     }
     void this.save();
@@ -417,13 +438,17 @@ export const backpackService = {
       // 合并自定义分类
       if (Array.isArray(data.categories)) {
         for (const cat of data.categories) {
-          if (cat && cat.name && !backpackState.categories.some(c => c.name === cat.name)) {
-            backpackState.categories.push({
+          if (cat && cat.name && !cat.isBuiltin && !backpackState.categories.some(c => c.id === cat.id || (c.name === cat.name && (c.parentId || undefined) === (cat.parentId || undefined)))) {
+            const nextCat: PromptCategory = {
               id: cat.id || `cat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               name: String(cat.name).trim(),
               icon: typeof cat.icon === "string" ? cat.icon : "📁",
               isBuiltin: false
-            });
+            };
+            if (typeof cat.parentId === "string" && cat.parentId.trim()) {
+              nextCat.parentId = cat.parentId.trim();
+            }
+            backpackState.categories.push(nextCat);
           }
         }
       }

@@ -21,6 +21,7 @@ const SYNC_PREFIXES = [
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let initialized = false;
+let syncInFlight = false;
 let suppressUntil = 0;
 
 export function isSyncableStorageKey(key: string): boolean {
@@ -52,14 +53,15 @@ async function notifyConflictOnce(message: string): Promise<void> {
 }
 
 export async function triggerWebDavBackgroundSync(reason: "startup" | "alarm" | "debounce"): Promise<AutoSyncResult> {
-  if (debounceTimer !== null && reason !== "debounce") {
+  if (debounceTimer !== null) {
     clearTimeout(debounceTimer);
     debounceTimer = null;
   }
-  if (typeof chrome !== "undefined" && chrome.alarms?.clear && reason !== "debounce") {
+  if (typeof chrome !== "undefined" && chrome.alarms?.clear) {
     try { await chrome.alarms.clear(WEBDAV_DEBOUNCE_ALARM); } catch {}
   }
 
+  syncInFlight = true;
   suppressUntil = Date.now() + 5000;
   try {
     const res = await runWebDavAutoSync({ force: true });
@@ -70,7 +72,8 @@ export async function triggerWebDavBackgroundSync(reason: "startup" | "alarm" | 
   } catch {
     return { status: "error", message: "后台同步执行异常" };
   } finally {
-    suppressUntil = Date.now() + 1500;
+    syncInFlight = false;
+    suppressUntil = Date.now() + 2000;
   }
 }
 
@@ -109,7 +112,7 @@ export function initWebDavBackgroundSync(): void {
 
   chrome.storage?.onChanged?.addListener?.((changes: Record<string, unknown>, area: string) => {
     if (area !== "local") return;
-    if (Date.now() < suppressUntil) return;
+    if (syncInFlight || Date.now() < suppressUntil) return;
     const changedKeys = Object.keys(changes || {});
     if (!changedKeys.some(isSyncableStorageKey)) return;
     void autoSyncEnabled().then((enabled) => {

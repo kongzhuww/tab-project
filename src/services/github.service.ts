@@ -950,23 +950,7 @@ export class GitHubService {
     if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
     const trimmed = newName.trim();
     const ok = await this.mutateLocalGroups(data => {
-      const target = data.groups.find(group => group.id === id);
-      const oldName = target?.name;
       renameLocalGroup(data, id, trimmed);
-      if (oldName && oldName !== trimmed) {
-        const lowerSlash = `${oldName.toLowerCase()}/`;
-        const lowerFullSlash = `${oldName.toLowerCase()}／`;
-        for (const group of data.groups) {
-          if (group.id === id) continue;
-          const lower = group.name.toLowerCase();
-          if (lower.startsWith(lowerSlash) || lower.startsWith(lowerFullSlash)) {
-            const candidate = `${trimmed}${group.name.slice(oldName.length)}`;
-            if (!data.groups.some(other => other.id !== group.id && other.name === candidate)) {
-              group.name = candidate;
-            }
-          }
-        }
-      }
     }, `本地分组已重命名为「${trimmed}」。`, owner);
     return ok ? { ok: true } : { ok: false, error: this.actionMessage || "重命名分组失败。" };
   }
@@ -975,22 +959,7 @@ export class GitHubService {
     const owner = this.cacheKey;
     if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
     const ok = await this.mutateLocalGroups(data => {
-      const target = data.groups.find(group => group.id === id);
-      if (!target) return;
-      const lowerSlash = `${target.name.toLowerCase()}/`;
-      const lowerFullSlash = `${target.name.toLowerCase()}／`;
-      const targetSection = target.section || "默认";
-      const idsToDelete = data.groups
-        .filter(group => {
-          if (group.id === id) return true;
-          if ((group.section || "默认") !== targetSection) return false;
-          const lower = group.name.toLowerCase();
-          return lower.startsWith(lowerSlash) || lower.startsWith(lowerFullSlash);
-        })
-        .map(group => group.id);
-      for (const removeId of idsToDelete) {
-        removeLocalGroup(data, removeId);
-      }
+      removeLocalGroup(data, id);
     }, "本地分组已删除，GitHub 收藏未改变。", owner);
     return ok ? { ok: true } : { ok: false, error: this.actionMessage || "删除分组失败。" };
   }

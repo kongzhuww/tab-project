@@ -299,7 +299,7 @@ import { githubRepoDetailController } from "../github/repo-detail-store";
 import { todoistService } from "../services/todoist.service";
 import { todoistModuleState } from "./module-state";
 import type { TodoistInspectorState } from "./inspector-store";
-import { imageViewerController } from "../viewers/image-viewer-store";
+import { images } from "../sdk/images";
 import { markdownAstEngine } from "../utils/markdown-ast";
 import TodoistDatePickerPopover from "./TodoistDatePickerPopover.vue";
 
@@ -493,7 +493,7 @@ function createOrSelectLabel() {
 }
 
 function openImageViewer(url: string, name: string) {
-  imageViewerController.open(url, name);
+  images.open({ source: url, title: name });
 }
 
 const repoLinksVersion = ref(0);

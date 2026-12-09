@@ -4,6 +4,7 @@ import { biliFavoritesController, biliFavoritesState, favoriteGridColumns, type 
 import { fullscreenCardState } from "../core/fullscreen-cards.store";
 import { useCardActivity } from "../core/useCardActivity";
 import BiliSubscriptionPlayer from "./BiliSubscriptionPlayer.vue";
+import BiliCommentImageContextMenu from "./BiliCommentImageContextMenu.vue";
 import BiliOrganizerDialogs from "./BiliOrganizerDialogs.vue";
 import BiliUpGroupManager from "./BiliUpGroupManager.vue";
 import BiliSidebar from "./BiliSidebar.vue";
@@ -176,17 +177,7 @@ onMounted(() => {
   document.addEventListener("pointerdown", closeVideoMenu, true);
   document.addEventListener("pointerdown", search.handleSearchPointerDown);
   window.addEventListener("keydown", closeVideoMenu);
-  (window as any).setBiliMiniDockVisible?.(true);
-  requestAnimationFrame(() => {
-    (window as any).positionBiliMiniDock?.();
-  });
 });
-
-watch(() => [organizer.value.videos, organizer.value.mode], () => {
-  requestAnimationFrame(() => {
-    (window as any).positionBiliMiniDock?.();
-  });
-}, { flush: "post" });
 
 onBeforeUnmount(() => {
   search.disposeSearch();
@@ -304,6 +295,7 @@ function onLayoutWheel(event: WheelEvent): void {
         <span class="fo-context-icon">▤</span> 字幕转文本
       </button>
     </div>
+    <BiliCommentImageContextMenu v-if="isStandalone" />
   </section>
 </template>
 

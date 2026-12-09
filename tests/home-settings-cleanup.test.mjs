@@ -7,17 +7,18 @@ import { readModuleBundle } from './helpers/scan-source.mjs';
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 const { clampTransparencyPercent } = await loadTsModule('src/settings/settings-helpers.ts');
 
-test('standalone backpack is removed while the Agent library stays available', async () => {
+test('standalone backpack module is registered in Dock/Market and detached from AI workspace', async () => {
   const [builtins, market, agent, frame] = await Promise.all([
     'src/modules/builtins.ts',
     'src/modules/market-store.ts',
     'src/ai-workspace/AiWorkspaceDialog.vue',
     'src/backpack/BackpackFrame.vue',
   ].map(read));
-  assert.doesNotMatch(builtins, /backpackDockModule/);
-  assert.doesNotMatch(market, /id:\s*["']backpack["']/);
-  assert.match(agent, /BackpackLibrary/);
-  assert.doesNotMatch(frame, /AppWindowFrame/);
+  assert.match(builtins, /backpackDockModule/);
+  assert.match(market, /id:\s*["']backpack["']/);
+  assert.doesNotMatch(agent, /BackpackLibrary/);
+  assert.match(agent, /dockLifecycleController\.openApp\(['"]backpack['"]\)/);
+  assert.match(frame, /AppWindowFrame/);
 });
 
 test('market panel lives in SettingsView instead of Dock and bulk footer is removed', async () => {

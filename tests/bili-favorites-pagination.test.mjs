@@ -67,7 +67,7 @@ test('classic Bilibili favorites pagination builds numbered list with ellipses a
 
   const [workspaceVue, biliCss] = await Promise.all([
     readFile(new URL('../src/bilibili/BiliFavoritesPane.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../src/bilibili/BiliPaginationBar.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/sdk/ui/PaginationBar.vue', import.meta.url), 'utf8'),
   ]);
   assert.ok(workspaceVue.includes('class="fo-bili-pagination"'));
   assert.ok(workspaceVue.includes('跳至'));

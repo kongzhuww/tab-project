@@ -30,6 +30,7 @@ export interface PromptCategory {
   name: string;
   icon?: string;
   isBuiltin?: boolean;
+  parentId?: string;
 }
 
 export interface PromptExportData {

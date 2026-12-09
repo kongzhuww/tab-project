@@ -124,11 +124,11 @@
   background: color-mix(in srgb, var(--text, #1e293b) 10%, transparent);
 }
 .pill-btn.primary {
-  background: var(--window-focus-color, #0ea5e9);
+  background: var(--brand-accent, #0284c7);
   color: #ffffff;
 }
 .pill-btn.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 88%, #000000);
+  background: var(--brand-accent-hover, #0369a1);
 }
 .pill-btn:disabled {
   opacity: 0.55;
@@ -280,7 +280,7 @@
 }
 .auto-confirm input {
   margin-top: 3px;
-  accent-color: var(--window-focus-color, #0ea5e9);
+  accent-color: var(--brand-accent, #0284c7);
 }
 
 .auto-list-title {
@@ -359,7 +359,7 @@
 .inline-link {
   border: 0;
   background: transparent;
-  color: #5b7bf9;
+  color: var(--brand-accent, #0284c7);
   font: inherit;
   cursor: pointer;
   margin-left: 4px;
@@ -399,7 +399,7 @@
   flex: none;
   background: #94a3b8;
 }
-.state-dot.pending { background: var(--window-focus-color, #0ea5e9); }
+.state-dot.pending { background: var(--brand-accent, #0284c7); }
 .state-dot.running { background: #38bdf8; }
 .state-dot.completed { background: #16a34a; }
 .state-dot.failed, .state-dot.unknown, .state-dot.skipped { background: #d97706; }
@@ -519,22 +519,22 @@
   cursor: not-allowed;
 }
 .job-controls button.run-now-btn {
-  color: var(--window-focus-color, #0ea5e9);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 11%, transparent);
+  color: var(--brand-accent, #0284c7);
+  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
   font-weight: 550;
 }
 .job-controls button.run-now-btn:hover:not(:disabled) {
-  background: var(--window-focus-color, #0ea5e9);
+  background: var(--brand-accent, #0284c7);
   color: #ffffff;
 }
 .job-controls button.report-btn {
-  color: var(--window-focus-color, #0ea5e9);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 11%, transparent);
+  color: var(--brand-accent, #0284c7);
+  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
   font-weight: 550;
 }
 .meta-chip.gh-chip {
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
+  color: var(--brand-accent, #0284c7);
   font-weight: 550;
 }
 .auto-mode-tabs {
@@ -558,14 +558,14 @@
 }
 .auto-mode-tabs button.active {
   background: var(--panel, #ffffff);
-  color: var(--window-focus-color, #0ea5e9);
+  color: var(--brand-accent, #0284c7);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 .github-cfg-card {
   padding: 12px 14px;
   border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 24%, transparent);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-accent, #0284c7) 24%, transparent);
+  background: color-mix(in srgb, var(--brand-accent, #0284c7) 5%, transparent);
 }
 .gh-cfg-row {
   display: flex;
@@ -599,9 +599,9 @@
   cursor: pointer;
 }
 .topn-pill.active {
-  border-color: var(--window-focus-color, #0ea5e9);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  border-color: var(--brand-accent, #0284c7);
+  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
+  color: var(--brand-accent, #0284c7);
   font-weight: 600;
 }
 .topn-input {
@@ -630,8 +630,8 @@
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 5px;
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.14));
+  color: var(--brand-accent, #0284c7);
   flex: none;
 }
 .auto-editor-drawer {
@@ -654,7 +654,7 @@
   justify-content: space-between;
   padding: 14px 18px;
   border-bottom: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 4%, var(--panel, #ffffff));
+  background: color-mix(in srgb, var(--brand-accent, #0284c7) 4%, var(--panel, #ffffff));
 }
 .auto-editor-head h3 {
   margin: 0;

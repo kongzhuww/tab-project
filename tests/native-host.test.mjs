@@ -6,10 +6,12 @@ import { mkdtempSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  buildSpawnSpec,
   createMessageDecoder,
   encodeNativeMessage,
   handleNativeRequest,
   MAX_INCOMING_BYTES,
+  MAX_OUTGOING_BYTES,
   parseClaudeJsonOutput,
   parseCodexJsonEvents,
   parseOpencodeJsonEvents,
@@ -116,7 +118,43 @@ test('installer generators validate extension ID and produce valid scripts', asy
   assert.ok(ps1.includes('export async function handleNativeRequest'));
 
   const cmd = installer.buildWindowsCmdInstaller(fakeExtId, hostSource);
-  assert.match(cmd, /-EncodedCommand /);
+  assert.match(cmd, /-File "%TAB_PS1%"/);
+  assert.doesNotMatch(cmd, /-EncodedCommand /);
+  const bootstrapSection = cmd.split(':::__TAB_PROJECT_PS1_PAYLOAD__:::')[0];
+  assert.ok(bootstrapSection.length < 4000, 'cmd bootstrap must stay far below 8191-char Windows cmd limit');
+  assert.ok(cmd.includes('export async function handleNativeRequest'));
+});
+
+test('native host clamps oversized outbound messages below 1 MiB Chrome limit', () => {
+  const huge = {
+    id: 'big-1',
+    ok: true,
+    action: 'exec',
+    stdout: 'A'.repeat(2 * 1024 * 1024),
+    stderr: 'B'.repeat(128 * 1024),
+  };
+  const frame = encodeNativeMessage(huge);
+  const bodyLen = frame.readUInt32LE(0);
+  assert.ok(bodyLen <= MAX_OUTGOING_BYTES, `bodyLen ${bodyLen} must be <= ${MAX_OUTGOING_BYTES}`);
+  const parsed = JSON.parse(frame.subarray(4).toString('utf8'));
+  assert.equal(parsed.id, 'big-1');
+  assert.equal(parsed.truncated, true);
+  assert.match(parsed.stdout, /Native Messaging 1 MiB 限制已截断/);
+});
+
+test('buildSpawnSpec wraps Windows .cmd/.bat shims via cmd.exe without shell injection', () => {
+  const winCmd = buildSpawnSpec('C:\\Users\\demo\\AppData\\Roaming\\npm\\claude.cmd', ['-p', 'hello world & dir'], 'win32');
+  assert.match(winCmd.command, /cmd\.exe$/i);
+  assert.equal(winCmd.extraOptions.windowsVerbatimArguments, true);
+  assert.equal(winCmd.args[0], '/d');
+  assert.equal(winCmd.args[1], '/s');
+  assert.equal(winCmd.args[2], '/c');
+  assert.ok(winCmd.args[3].includes('claude.cmd'));
+
+  const posixCmd = buildSpawnSpec('/usr/local/bin/claude', ['-p', 'hi'], 'darwin');
+  assert.equal(posixCmd.command, '/usr/local/bin/claude');
+  assert.deepEqual(posixCmd.args, ['-p', 'hi']);
+  assert.equal(posixCmd.extraOptions.windowsVerbatimArguments, undefined);
 });
 
 test('native-bridge service enforces optional permission and wraps sendNativeMessage', async t => {

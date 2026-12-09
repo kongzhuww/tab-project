@@ -1,169 +1,175 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick } from "vue";
 import { gitHubService, type GitHubRawRepo } from "../services/github.service";
-import { starBoardController as controller, starBoardState as state } from "./stars-board-store";
+import { starBoardController as controller, starBoardState } from "./stars-board-store";
 import { starBoardData, getStarBoardRepoFolders } from "./stars-board-data";
 import { githubRepoDetailController } from "./repo-detail-store";
 import { githubTaskModalController } from "./github-task-modal-store";
 import { REPOSITORY_DRAG_TYPE, readRepositoryDrag } from "./repository-drag";
-import { t } from "../i18n";
 import { BoardInteractionMachine } from "./stars-board-machine";
 import GitHubStarsRepoCard from "./GitHubStarsRepoCard.vue";
 import GitHubStarsContextMenus from "./GitHubStarsContextMenus.vue";
-import BiliPaginationBar from "../bilibili/BiliPaginationBar.vue";
+import PaginationBar from "../sdk/ui/PaginationBar.vue";
 import { parseFolderHierarchy } from "./github-stars-helpers";
 import { UNGROUPED_SECTION_NAME } from "./local-star-groups";
+import { useViewportGridPageSize } from "./useViewportGridPageSize";
 
 const props = defineProps<{
   active?: boolean;
 }>();
 
-// 看板横向滚动容器引用
-const boardViewportRef = ref<HTMLElement | null>(null);
 const ungroupedGridRef = ref<HTMLElement | null>(null);
+const groupedGridRef = ref<HTMLElement | null>(null);
 
-// 「未分组」独立卡片网格分页状态
-const UNGROUPED_GRID_PAGE_SIZE = 20;
+const GRID_LAYOUT_OPTIONS = {
+  minCardWidth: 268,
+  cardHeight: 120,
+  gapX: 10,
+  gapY: 10,
+  minCols: 1,
+  maxCols: 6,
+  minRows: 1,
+  defaultCols: 4,
+  defaultRows: 4
+};
+
+const ungroupedLayout = useViewportGridPageSize(ungroupedGridRef, GRID_LAYOUT_OPTIONS);
+const groupedLayout = useViewportGridPageSize(groupedGridRef, GRID_LAYOUT_OPTIONS);
+
 const ungroupedGridPage = ref(1);
+const groupedGridPage = ref(1);
+
+const isLoading = computed(() => starBoardData.loading);
 const isUngroupedSection = computed(() => starBoardData.activeSection === UNGROUPED_SECTION_NAME);
+
+// 「未分组」免滚轮按屏分页数据
 const ungroupedTotalCount = computed(() => controller.filteredUncatRepos.length);
 const ungroupedTotalPages = computed(() =>
-  Math.max(1, Math.ceil(ungroupedTotalCount.value / UNGROUPED_GRID_PAGE_SIZE))
+  Math.max(1, Math.ceil(ungroupedTotalCount.value / ungroupedLayout.pageSize.value))
 );
 const currentUngroupedPage = computed(() =>
   Math.min(ungroupedGridPage.value, ungroupedTotalPages.value)
 );
 const pagedUngroupedGridRepos = computed(() => {
-  const start = (currentUngroupedPage.value - 1) * UNGROUPED_GRID_PAGE_SIZE;
-  return controller.filteredUncatRepos.slice(start, start + UNGROUPED_GRID_PAGE_SIZE);
+  const size = ungroupedLayout.pageSize.value;
+  const start = (currentUngroupedPage.value - 1) * size;
+  return controller.filteredUncatRepos.slice(start, start + size);
 });
 
 function goToUngroupedPage(page: number): void {
   ungroupedGridPage.value = Math.max(1, Math.min(page, ungroupedTotalPages.value));
-  if (ungroupedGridRef.value) {
-    ungroupedGridRef.value.scrollTop = 0;
-  }
 }
 
-// 是否正在加载
-const isLoading = computed(() => starBoardData.loading);
-
-// 当前处于下钻模式的父文件夹名称（null 为全部视图）
-const activeDrilldownParent = ref<string | null>(null);
-
-// 判断某文件夹是否为某个现有父文件夹的子级，若是则返回父文件夹全名，否则返回 null
-function getParentFolderName(name: string): string | null {
-  const parsed = parseFolderHierarchy(name);
-  if (!parsed) return null;
-  const targetParentLower = parsed.parentPrefix.toLowerCase();
-  const parent = controller.lists.find(l => l.name.trim().toLowerCase() === targetParentLower);
-  return parent ? parent.name : null;
-}
-
-// 获取某个父文件夹下的所有子文件夹
-function getChildLists(parentName: string): any[] {
-  const targetParentLower = parentName.trim().toLowerCase();
-  return controller.lists.filter(l => {
-    const parsed = parseFolderHierarchy(l.name);
-    return parsed !== null && parsed.parentPrefix.toLowerCase() === targetParentLower;
-  });
-}
-
-// 判断某个文件夹是否包含子文件夹
-function isParentList(name: string): boolean {
-  return getChildLists(name).length > 0;
-}
-
-// 当前下钻视图下的子分组数量
-const currentSubListsCount = computed(() => {
-  if (!activeDrilldownParent.value) return 0;
-  return getChildLists(activeDrilldownParent.value).length;
+// 分组板块当前选中文件夹与子分组信息
+const selectedFolderName = computed(() => starBoardState.selectedFolder);
+const selectedListObj = computed(() => {
+  const sel = selectedFolderName.value;
+  if (!sel) return null;
+  return controller.lists.find(l => l.name === sel) || null;
 });
 
-function handleDrilldown(parentName: string) {
-  activeDrilldownParent.value = parentName;
-  if (boardViewportRef.value) {
-    boardViewportRef.value.scrollLeft = 0;
-  }
-}
-
-function goBackDrilldown(): void {
-  if (!activeDrilldownParent.value) return;
-  activeDrilldownParent.value = getParentFolderName(activeDrilldownParent.value);
-}
-
-// 实际在看板中渲染展示的 Lists 列
-const visibleLists = computed(() => {
-  const allLists = controller.lists;
-  if (!activeDrilldownParent.value) {
-    // 默认全部视图：只展示顶层文件夹（即没有对应父文件夹的文件夹）
-    // 带有父文件夹的子项在默认视图下自动归纳进父文件夹内，不平铺展示
-    return allLists.filter(l => getParentFolderName(l.name) === null);
-  }
-  // 下钻视图：展示该父文件夹自身 + 所有子文件夹
-  const targetParent = activeDrilldownParent.value.trim().toLowerCase();
-  const parentList = allLists.find(l => l.name.trim().toLowerCase() === targetParent);
-  const children = getChildLists(activeDrilldownParent.value);
-  if (!parentList && !children.length) {
-    activeDrilldownParent.value = null;
-    return allLists.filter(l => getParentFolderName(l.name) === null);
-  }
-  return parentList ? [parentList, ...children] : children;
+const selectedParentName = computed(() => {
+  const sel = selectedFolderName.value;
+  if (!sel) return null;
+  return controller.getParentFolderName(sel);
 });
+
+const activeSubFolders = computed(() => {
+  const sel = selectedFolderName.value;
+  if (!sel) return [];
+  const rootParent = selectedParentName.value || sel;
+  return controller.getChildLists(rootParent);
+});
+
+const activeSubFolderRoot = computed(() => {
+  const sel = selectedFolderName.value;
+  if (!sel) return null;
+  return selectedParentName.value || sel;
+});
+
+function getSubFolderLabel(name: string): string {
+  return parseFolderHierarchy(name)?.childName || name;
+}
+
+const groupedRepos = computed<GitHubRawRepo[]>(() => {
+  const sel = selectedFolderName.value;
+  if (!sel) {
+    return controller.getReposForActiveSection();
+  }
+  // 严格目录边界：常规浏览仅展示当前文件夹直接归属的仓库；仅搜索时跨子文件夹递归匹配
+  if (starBoardData.searchQuery.trim()) {
+    return controller.getReposForListTree(sel, true);
+  }
+  return controller.getReposForList(sel);
+});
+
+const groupedTotalCount = computed(() => groupedRepos.value.length);
+const groupedTotalPages = computed(() =>
+  Math.max(1, Math.ceil(groupedTotalCount.value / groupedLayout.pageSize.value))
+);
+const currentGroupedPage = computed(() =>
+  Math.min(groupedGridPage.value, groupedTotalPages.value)
+);
+const pagedGroupedGridRepos = computed(() => {
+  const size = groupedLayout.pageSize.value;
+  const start = (currentGroupedPage.value - 1) * size;
+  return groupedRepos.value.slice(start, start + size);
+});
+
+function goToGroupedPage(page: number): void {
+  groupedGridPage.value = Math.max(1, Math.min(page, groupedTotalPages.value));
+}
+
+watch(
+  () => props.active,
+  (visible) => {
+    if (!visible) return;
+    void nextTick(() => {
+      ungroupedLayout.measure();
+      groupedLayout.measure();
+    });
+  }
+);
+
+function resolveCardListName(repo: GitHubRawRepo): string | null {
+  const sel = selectedFolderName.value;
+  if (!sel) {
+    return controller.getDisplayFolderForRepo(repo.full_name);
+  }
+  if (!starBoardData.searchQuery.trim()) {
+    return sel;
+  }
+  const branchNames = controller.collectFolderBranchNames(sel);
+  return controller.getDisplayFolderForRepo(repo.full_name, branchNames) || sel;
+}
 
 watch(() => starBoardData.activeSection, (sec) => {
-  activeDrilldownParent.value = null;
+  controller.selectFolder(null);
+  groupedGridPage.value = 1;
   if (sec === UNGROUPED_SECTION_NAME) {
     ungroupedGridPage.value = 1;
   }
 });
 
-watch(() => starBoardData.searchQuery, () => {
-  ungroupedGridPage.value = 1;
+watch(() => starBoardState.selectedFolder, () => {
+  groupedGridPage.value = 1;
+  if (groupedGridRef.value) {
+    groupedGridRef.value.scrollTop = 0;
+  }
 });
 
-function handleCreateFolderInBoard(): void {
-  void gitHubService.promptCreateFolder(activeDrilldownParent.value || undefined);
-}
+watch(() => starBoardData.searchQuery, () => {
+  ungroupedGridPage.value = 1;
+  groupedGridPage.value = 1;
+});
 
-// 看板拖拽与上下文菜单显式状态机
+// 交互状态机（拖拽 + 右键菜单）
 const boardMachine = new BoardInteractionMachine();
 
-// 拖拽状态
 const activeDragRepo = ref<GitHubRawRepo | null>(boardMachine.activeDragRepo);
 const activeDragFromList = ref<string | null>(boardMachine.activeDragFromList);
-const hoverTargetColumn = ref<string | null>(boardMachine.hoverTargetColumn);
+const isGridDropActive = ref(false);
 
-// 边缘自动滚动状态
-let autoScrollTimer: number | null = null;
-let autoScrollVelocity = 0;
-
-function startAutoScroll() {
-  if (autoScrollTimer !== null) return;
-  autoScrollTimer = window.setInterval(() => {
-    const vp = boardViewportRef.value;
-    if (!vp || autoScrollVelocity === 0) {
-      stopAutoScroll();
-      return;
-    }
-    const maxScrollLeft = Math.max(0, vp.scrollWidth - vp.clientWidth);
-    if ((autoScrollVelocity < 0 && vp.scrollLeft <= 0) || (autoScrollVelocity > 0 && vp.scrollLeft >= maxScrollLeft)) {
-      stopAutoScroll();
-      return;
-    }
-    vp.scrollLeft += autoScrollVelocity;
-  }, 16);
-}
-
-function stopAutoScroll() {
-  if (autoScrollTimer !== null) {
-    clearInterval(autoScrollTimer);
-    autoScrollTimer = null;
-  }
-  autoScrollVelocity = 0;
-}
-
-// 列表列更多操作上下文菜单
 const listMenuState = reactive<{
   visible: boolean;
   x: number;
@@ -176,7 +182,6 @@ const listMenuState = reactive<{
   list: null
 });
 
-// 右键上下文菜单
 const contextMenuState = reactive<{
   visible: boolean;
   x: number;
@@ -194,16 +199,9 @@ const contextMenuState = reactive<{
 const activeSubMenu = ref<string | null>(null);
 const isFlyoutLeft = ref(false);
 
-// 分组列拖拽换位
-const draggingColumnId = ref<string | null>(boardMachine.draggingColumnId);
-const hoverColumnId = ref<string | null>(boardMachine.hoverColumnId);
-
 const unsubBoardMachine = boardMachine.subscribe(s => {
   activeDragRepo.value = s.activeDragRepo;
   activeDragFromList.value = s.activeDragFromList;
-  hoverTargetColumn.value = s.hoverTargetColumn;
-  draggingColumnId.value = s.draggingColumnId;
-  hoverColumnId.value = s.hoverColumnId;
 
   listMenuState.visible = s.mode === "column_menu" && s.columnMenu !== null;
   listMenuState.x = s.columnMenu?.x ?? 0;
@@ -223,7 +221,7 @@ function closeListMenu(): void {
   boardMachine.send({ type: "CLOSE_COLUMN_MENU" });
 }
 
-function handleOpenListMenu(e: MouseEvent, list: any) {
+function handleOpenListMenu(e: MouseEvent, list: any): void {
   e.preventDefault();
   e.stopPropagation();
   const menuWidth = 160;
@@ -233,72 +231,42 @@ function handleOpenListMenu(e: MouseEvent, list: any) {
   boardMachine.send({ type: "OPEN_COLUMN_MENU", payload: { x, y, list } });
 }
 
-async function handleCreateSubList() {
+async function handleCreateSubList(): Promise<void> {
   const l = listMenuState.list;
   closeListMenu();
   if (!l) return;
   await gitHubService.promptCreateFolder(l.name);
 }
 
-async function handleRenameList() {
+async function handleRenameList(): Promise<void> {
   const l = listMenuState.list;
   closeListMenu();
   if (!l) return;
   await gitHubService.renameFolder(l.id, l.name);
 }
 
-async function handlePinList() {
+async function handlePinList(): Promise<void> {
   const l = listMenuState.list;
   closeListMenu();
   if (!l) return;
   await gitHubService.pinFolder(l.id);
 }
 
-async function handleDeleteList() {
+async function handleDeleteList(): Promise<void> {
   const l = listMenuState.list;
   closeListMenu();
   if (!l) return;
+  if (starBoardState.selectedFolder === l.name) {
+    controller.selectFolder(null);
+  }
   await gitHubService.deleteFolder(l.name);
-}
-
-function onColDragStart(event: DragEvent, list: any) {
-  boardMachine.send({ type: "START_DRAG_COLUMN", columnId: list.id });
-  if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("application/x-gh-col-id", list.id);
-  }
-}
-
-function onColDragEnd() {
-  boardMachine.send({ type: "END_DRAG_COLUMN" });
-}
-
-function onColDragOver(event: DragEvent, targetListId: string) {
-  if (!draggingColumnId.value || draggingColumnId.value === targetListId) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-  boardMachine.send({ type: "HOVER_COLUMN_REORDER", columnId: targetListId });
-}
-
-function onColDragLeave(event: DragEvent, targetListId: string) {
-  if (hoverColumnId.value === targetListId) {
-    boardMachine.send({ type: "HOVER_COLUMN_REORDER", columnId: null });
-  }
-}
-
-async function onColDrop(event: DragEvent, targetListId: string) {
-  if (!draggingColumnId.value || draggingColumnId.value === targetListId) return;
-  event.preventDefault();
-  const fromId = draggingColumnId.value;
-  onColDragEnd();
-  await gitHubService.reorderFolders(fromId, targetListId);
 }
 
 function closeContextMenu(): void {
   boardMachine.send({ type: "CLOSE_REPO_MENU" });
 }
 
-function handleOpenContextMenu(e: MouseEvent, repo: GitHubRawRepo, fromList: string | null) {
+function handleOpenContextMenu(e: MouseEvent, repo: GitHubRawRepo, fromList: string | null): void {
   e.preventDefault();
   e.stopPropagation();
 
@@ -325,7 +293,7 @@ function handleOpenContextMenu(e: MouseEvent, repo: GitHubRawRepo, fromList: str
 const justMovedRepo = ref<string | null>(null);
 let justMovedTimer: number | null = null;
 
-async function focusMovedCard(targetList: string, fullName: string): Promise<void> {
+async function focusMovedCard(_targetList: string, fullName: string): Promise<void> {
   if (justMovedTimer !== null) {
     clearTimeout(justMovedTimer);
     justMovedTimer = null;
@@ -339,17 +307,14 @@ async function focusMovedCard(targetList: string, fullName: string): Promise<voi
   }, 2400);
 
   await nextTick();
-  const root = boardViewportRef.value;
+  const root = isUngroupedSection.value ? ungroupedGridRef.value : groupedGridRef.value;
   if (!root || typeof CSS === "undefined") return;
   const escapedRepo = CSS.escape(fullName);
-  const scope = targetList && targetList !== gitHubService.UNCAT && targetList !== "uncategorized"
-    ? root.querySelector(`[data-gh-list-drop="${CSS.escape(targetList)}"]`)
-    : root;
-  const cardEl = (scope || root).querySelector<HTMLElement>(`[data-repo-full-name="${escapedRepo}"]`);
+  const cardEl = root.querySelector<HTMLElement>(`[data-repo-full-name="${escapedRepo}"]`);
   cardEl?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
 }
 
-async function handleMoveToDefault() {
+async function handleMoveToDefault(): Promise<void> {
   const repo = contextMenuState.repo;
   closeContextMenu();
   if (!repo) return;
@@ -357,7 +322,7 @@ async function handleMoveToDefault() {
   void focusMovedCard(gitHubService.UNCAT, repo.full_name);
 }
 
-async function handleMoveToList(targetList: string) {
+async function handleMoveToList(targetList: string): Promise<void> {
   const repo = contextMenuState.repo;
   const fromList = contextMenuState.fromList;
   closeContextMenu();
@@ -366,7 +331,7 @@ async function handleMoveToList(targetList: string) {
   void focusMovedCard(targetList, repo.full_name);
 }
 
-function handleCreateTask() {
+function handleCreateTask(): void {
   const repo = contextMenuState.repo;
   closeContextMenu();
   if (!repo) return;
@@ -379,6 +344,56 @@ function handleCreateTask() {
   });
 }
 
+function onDragStart(event: DragEvent, repo: GitHubRawRepo, fromList: string | null): void {
+  boardMachine.send({ type: "START_DRAG_REPO", repo, fromList });
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(REPOSITORY_DRAG_TYPE, repo.full_name);
+    event.dataTransfer.setData("text/plain", `${repo.full_name}:${fromList || "uncategorized"}`);
+  }
+}
+
+function onDragEnd(): void {
+  boardMachine.send({ type: "END_DRAG_REPO" });
+  isGridDropActive.value = false;
+}
+
+function isRepoDragEvent(event: DragEvent): boolean {
+  return Boolean(activeDragRepo.value) || Array.from(event.dataTransfer?.types || []).includes(REPOSITORY_DRAG_TYPE);
+}
+
+function onGroupedGridDragOver(event: DragEvent): void {
+  const targetFolder = selectedFolderName.value;
+  if (!props.active || !targetFolder || !isRepoDragEvent(event)) return;
+  if (activeDragFromList.value === targetFolder) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  isGridDropActive.value = true;
+}
+
+function onGroupedGridDragLeave(event: DragEvent): void {
+  const current = event.currentTarget as HTMLElement | null;
+  if (current && event.relatedTarget instanceof Node && current.contains(event.relatedTarget)) return;
+  isGridDropActive.value = false;
+}
+
+async function onGroupedGridDrop(event: DragEvent): Promise<void> {
+  isGridDropActive.value = false;
+  const targetFolder = selectedFolderName.value;
+  if (!props.active || !targetFolder) return;
+  const fullName = activeDragRepo.value?.full_name || readRepositoryDrag(event.dataTransfer);
+  const fromList = activeDragFromList.value;
+  onDragEnd();
+  if (!fullName) return;
+  event.preventDefault();
+  await controller.moveRepoToList(fullName, targetFolder, fromList);
+  void focusMovedCard(targetFolder, fullName);
+}
+
+function openRepoDetail(repo: GitHubRawRepo): void {
+  githubRepoDetailController.open(repo.full_name, undefined, repo);
+}
+
 function onGlobalPointerDown(event: PointerEvent): void {
   const target = event.target as HTMLElement | null;
   if (!target?.closest(".fo-cover-context-menu") && !target?.closest(".col-popover-menu") && !target?.closest(".gh-list-col-menu")) {
@@ -388,166 +403,12 @@ function onGlobalPointerDown(event: PointerEvent): void {
 
 function onGlobalKeyDown(event: KeyboardEvent): void {
   if (event.key === "Escape") {
-    if (activeDrilldownParent.value) {
-      goBackDrilldown();
-      return;
-    }
     boardMachine.send({ type: "RESET_IDLE" });
   }
 }
 
-// 看板横向滚轮映射
-function onViewportWheel(event: WheelEvent) {
-  const vp = boardViewportRef.value;
-  if (!vp) return;
-
-  // 触控板原生横向滑动优先
-  if (Math.abs(event.deltaX) > Math.abs(event.deltaY) && event.deltaX !== 0) {
-    return;
-  }
-
-  const target = event.target as HTMLElement | null;
-  const colScroll = target?.closest(".column-cards-scroll");
-  if (colScroll && colScroll.scrollHeight > colScroll.clientHeight && !event.shiftKey) {
-    // 指针位于可纵向滚动的列内时，保留列的纵向滚动与边界自然阻尼，不强行劫持为横向滚动
-    return;
-  }
-
-  if (event.deltaY !== 0) {
-    event.preventDefault();
-    vp.scrollLeft += event.deltaY;
-  }
-}
-
-function onWindowWheelWhileDragging(event: WheelEvent) {
-  if (!activeDragRepo.value || !boardViewportRef.value) return;
-  event.preventDefault();
-  const delta = event.deltaY !== 0 ? event.deltaY : event.deltaX;
-  boardViewportRef.value.scrollLeft += delta;
-}
-
-function checkEdgeAutoScroll(clientX: number) {
-  const vp = boardViewportRef.value;
-  if (!vp) return;
-
-  const rect = vp.getBoundingClientRect();
-  const rightThreshold = 84;
-  // 从左侧未分组边栏拖入时，避免刚进入看板左边缘就立刻触发向左自动滚动
-  const leftThreshold = activeDragRepo.value ? 84 : 44;
-  const maxScrollLeft = Math.max(0, vp.scrollWidth - vp.clientWidth);
-
-  if (clientX > rect.right - rightThreshold && vp.scrollLeft < maxScrollLeft) {
-    const ratio = Math.min(1, Math.max(0.15, (clientX - (rect.right - rightThreshold)) / rightThreshold));
-    autoScrollVelocity = Math.round(ratio * 16);
-    startAutoScroll();
-  } else if (clientX < rect.left + leftThreshold && vp.scrollLeft > 0) {
-    const ratio = Math.min(1, Math.max(0.15, ((rect.left + leftThreshold) - clientX) / leftThreshold));
-    autoScrollVelocity = -Math.round(ratio * 16);
-    startAutoScroll();
-  } else {
-    stopAutoScroll();
-  }
-}
-
-function onViewportDragOver(event: DragEvent) {
-  if (!props.active || !isRepoDragEvent(event)) {
-    stopAutoScroll();
-    return;
-  }
-  checkEdgeAutoScroll(event.clientX);
-}
-
-function onViewportDragLeave(event: DragEvent) {
-  const current = event.currentTarget as HTMLElement | null;
-  if (current && event.relatedTarget instanceof Node && current.contains(event.relatedTarget)) {
-    return;
-  }
-  stopAutoScroll();
-}
-
-function onDragStart(event: DragEvent, repo: GitHubRawRepo, fromList: string | null) {
-  boardMachine.send({ type: "START_DRAG_REPO", repo, fromList });
-  if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData(REPOSITORY_DRAG_TYPE, repo.full_name);
-    event.dataTransfer.setData("text/plain", `${repo.full_name}:${fromList || "uncategorized"}`);
-  }
-  window.addEventListener("wheel", onWindowWheelWhileDragging, { passive: false });
-}
-
-function onDragEnd() {
-  boardMachine.send({ type: "END_DRAG_REPO" });
-  stopAutoScroll();
-  window.removeEventListener("wheel", onWindowWheelWhileDragging);
-}
-
-function isRepoDragEvent(event: DragEvent): boolean {
-  return Boolean(activeDragRepo.value) || Array.from(event.dataTransfer?.types || []).includes(REPOSITORY_DRAG_TYPE);
-}
-
-function onDragOver(event: DragEvent, columnId: string) {
-  if (!props.active || !isRepoDragEvent(event)) return;
-  const isSameColumn =
-    (columnId === "uncategorized" && activeDragFromList.value === null) ||
-    (activeDragFromList.value !== null && activeDragFromList.value === columnId);
-  if (isSameColumn) return;
-  event.preventDefault();
-  if (event.dataTransfer) {
-    event.dataTransfer.dropEffect = "move";
-  }
-  boardMachine.send({ type: "HOVER_TARGET_COLUMN", columnId });
-}
-
-function onDragLeave(event: DragEvent, columnId: string) {
-  const current = event.currentTarget as HTMLElement | null;
-  if (current && event.relatedTarget instanceof Node && current.contains(event.relatedTarget)) {
-    return;
-  }
-  if (hoverTargetColumn.value === columnId) {
-    boardMachine.send({ type: "HOVER_TARGET_COLUMN", columnId: null });
-  }
-}
-
-async function onDropToColumn(event: DragEvent, targetList: string) {
-  event.preventDefault();
-  const fullName = activeDragRepo.value?.full_name || readRepositoryDrag(event.dataTransfer);
-  const fromList = activeDragFromList.value;
-  onDragEnd();
-  if (!props.active || !fullName) return;
-  const resolvedTarget = targetList === "uncategorized" ? gitHubService.UNCAT : targetList;
-  await controller.moveRepoToList(fullName, resolvedTarget, fromList);
-  void focusMovedCard(resolvedTarget, fullName);
-}
-
-function openRepoDetail(repo: GitHubRawRepo) {
-  githubRepoDetailController.open(repo.full_name, undefined, repo);
-}
-
-function getListBadgeText(list: any): string {
-  const visible = controller.getReposForList(list.name).length;
-  const saved = Number(list?.totalCount || 0);
-  if (!starBoardData.searchQuery.trim() && saved > visible) {
-    return `${visible}/${saved}`;
-  }
-  return String(visible);
-}
-
-function getListBadgeTitle(list: any): string {
-  const visible = controller.getReposForList(list.name).length;
-  const saved = Number(list?.totalCount || 0);
-  if (!starBoardData.searchQuery.trim() && saved > visible) {
-    return starBoardData.loading
-      ? `已加载 ${visible} 个，本地共记录 ${saved} 个（正在补全 Star 列表…）`
-      : `已显示 ${visible} 个，本地共记录 ${saved} 个（其余可能尚未拉取或已在 GitHub 取消 Star）`;
-  }
-  return `共 ${visible} 个仓库`;
-}
-
-function onGlobalDragFinish() {
-  stopAutoScroll();
-  if (hoverTargetColumn.value) {
-    boardMachine.send({ type: "HOVER_TARGET_COLUMN", columnId: null });
-  }
+function onGlobalDragFinish(): void {
+  isGridDropActive.value = false;
 }
 
 onMounted(() => {
@@ -560,12 +421,10 @@ onMounted(() => {
 onUnmounted(() => {
   unsubBoardMachine();
   boardMachine.send({ type: "RESET_IDLE" });
-  stopAutoScroll();
   if (justMovedTimer !== null) {
     clearTimeout(justMovedTimer);
     justMovedTimer = null;
   }
-  window.removeEventListener("wheel", onWindowWheelWhileDragging);
   window.removeEventListener("pointerdown", onGlobalPointerDown);
   window.removeEventListener("keydown", onGlobalKeyDown);
   window.removeEventListener("dragend", onGlobalDragFinish);
@@ -575,27 +434,35 @@ onUnmounted(() => {
 
 <template>
   <div class="stars-board-workspace">
-    <!-- 0. 「未分组」专属视图：纯卡片网格 + 分页栏，不显示创建分组区域 -->
+    <!-- 0. 「未分组」专属视图：纯卡片网格 + 分页栏 -->
     <section v-if="isUngroupedSection" class="ungrouped-grid-view">
       <header class="ungrouped-grid-head">
         <div class="shelf-left">
-          <span class="shelf-icon">📁</span>
+          <i class="fo-folder-icon" aria-hidden="true"></i>
           <span class="shelf-title">未分组 Star 收藏</span>
           <span class="shelf-badge">{{ ungroupedTotalCount }}</span>
-          <span class="shelf-sub-tip">尚未归入任何本地分组 · 点击查看详情，右键可分配到其他分区</span>
+          <span class="shelf-sub-tip">按屏自适应免滚轮分页 · 点击查看详情，可拖到左侧文件夹或右键分配</span>
         </div>
       </header>
 
       <div ref="ungroupedGridRef" class="ungrouped-grid-scroll">
-        <div v-if="isLoading && !ungroupedTotalCount" class="ungrouped-cards-grid">
-          <div v-for="i in 12" :key="'skel-ungrouped-' + i" class="repo gh-card skel-card">
+        <div
+          v-if="isLoading && !ungroupedTotalCount"
+          class="ungrouped-cards-grid"
+          :style="{ gridTemplateColumns: `repeat(${ungroupedLayout.columns.value}, minmax(0, 1fr))` }"
+        >
+          <div v-for="i in ungroupedLayout.pageSize.value" :key="'skel-ungrouped-' + i" class="repo gh-card skel-card">
             <div class="skel-line skel-title"></div>
             <div class="skel-line skel-desc"></div>
             <div class="skel-line skel-meta"></div>
           </div>
         </div>
 
-        <div v-else-if="pagedUngroupedGridRepos.length" class="ungrouped-cards-grid">
+        <div
+          v-else-if="pagedUngroupedGridRepos.length"
+          class="ungrouped-cards-grid"
+          :style="{ gridTemplateColumns: `repeat(${ungroupedLayout.columns.value}, minmax(0, 1fr))` }"
+        >
           <GitHubStarsRepoCard
             v-for="repo in pagedUngroupedGridRepos"
             :key="repo.full_name"
@@ -616,7 +483,7 @@ onUnmounted(() => {
       </div>
 
       <footer v-if="ungroupedTotalPages > 1" class="ungrouped-grid-foot">
-        <BiliPaginationBar
+        <PaginationBar
           aria-label="未分组 Star 仓库分页"
           :current-page="currentUngroupedPage"
           :total-pages="ungroupedTotalPages"
@@ -629,158 +496,154 @@ onUnmounted(() => {
       </footer>
     </section>
 
-    <!-- 1. 多列本地分组看板（左侧边栏直接拖入对应分类） -->
-    <template v-else>
-    <!-- 🌟 子分组下钻面包屑导航栏 -->
-    <div v-if="activeDrilldownParent" class="gh-drilldown-header">
-      <button
-        type="button"
-        class="gh-drilldown-back-btn"
-        title="返回上一级分组 (Esc)"
-        @click="goBackDrilldown"
-      >
-        {{ getParentFolderName(activeDrilldownParent) ? '‹ 返回上一级' : '‹ 返回全部' }}
-      </button>
-      <span class="gh-drilldown-sep">/</span>
-      <span class="gh-drilldown-current">📁 {{ activeDrilldownParent }}</span>
-      <span class="gh-drilldown-sub-count">
-        (含 {{ currentSubListsCount }} 个子分组)
-      </span>
-      <button
-        type="button"
-        class="gh-drilldown-exit-btn"
-        title="退出下钻视图"
-        @click="activeDrilldownParent = null"
-      >
-        ✕
-      </button>
-    </div>
-
-    <div
-      ref="boardViewportRef"
-      class="board-viewport"
-      @wheel="onViewportWheel"
-      @dragover="onViewportDragOver"
-      @dragleave="onViewportDragLeave"
+    <!-- 1. 分组板块视图：左侧文件夹树联动 + 宽敞 4 列卡片网格 + 分页 -->
+    <section
+      v-else
+      class="ungrouped-grid-view grouped-grid-view"
+      :class="{ 'is-drop-active': isGridDropActive }"
+      @dragover="onGroupedGridDragOver"
+      @dragleave="onGroupedGridDragLeave"
+      @drop="onGroupedGridDrop"
     >
-      <!-- 骨架屏占位（当加载中且暂无 Lists 时展示） -->
-      <div v-if="isLoading && !visibleLists.length" class="board-columns-track">
-        <div v-for="c in 4" :key="'skel-col-' + c" class="board-column skel-column">
-          <div class="column-header">
-            <div class="skel-line" style="width: 120px; height: 16px;"></div>
+      <header class="ungrouped-grid-head grouped-grid-head">
+        <div class="shelf-left">
+          <i class="fo-folder-icon" aria-hidden="true"></i>
+          <template v-if="selectedParentName">
+            <button
+              type="button"
+              class="gh-grid-crumb-btn"
+              :title="`返回父分组「${selectedParentName}」`"
+              @click="controller.selectFolder(selectedParentName)"
+            >
+              {{ selectedParentName }}
+            </button>
+            <span class="gh-grid-crumb-sep">/</span>
+            <span class="shelf-title">{{ getSubFolderLabel(selectedFolderName || "") }}</span>
+          </template>
+          <span v-else class="shelf-title">
+            {{ selectedFolderName || `${starBoardData.activeSection || "默认"} · 全部已分组` }}
+          </span>
+          <span v-if="selectedListObj?.pinned" class="col-pinned-icon" title="已置顶分组">📌</span>
+          <span class="shelf-badge">{{ groupedTotalCount }}</span>
+          <span v-if="isGridDropActive && selectedFolderName" class="gh-grid-drop-hint">
+            释放即可移入「{{ selectedFolderName }}」
+          </span>
+          <span v-else class="shelf-sub-tip">
+            {{ selectedFolderName ? "点击查看详情 · 可拖到左侧其他文件夹或右键移动" : "点击左侧文件夹树快速切换分组 · 右侧专注浏览仓库" }}
+          </span>
+        </div>
+
+        <div class="grouped-head-actions">
+          <button
+            v-if="selectedFolderName"
+            type="button"
+            class="gh-grid-head-btn"
+            title="返回当前板块全部已分组仓库"
+            @click="controller.selectFolder(null)"
+          >
+            查看全部
+          </button>
+          <button
+            v-if="selectedListObj"
+            type="button"
+            class="gh-grid-head-btn icon-only"
+            title="管理此分组（新建子分组 / 重命名 / 置顶 / 删除）"
+            aria-label="管理当前分组"
+            @click.stop="handleOpenListMenu($event, selectedListObj)"
+          >
+            ⋮
+          </button>
+        </div>
+      </header>
+
+      <!-- 子分组快捷切换条（当选中包含子分组的父分组或其子分组时显示） -->
+      <div v-if="activeSubFolders.length && activeSubFolderRoot" class="gh-grid-subbar">
+        <span class="gh-grid-subbar-label">当前层级：</span>
+        <button
+          type="button"
+          class="gh-grid-sub-pill"
+          :class="{ active: selectedFolderName === activeSubFolderRoot }"
+          @click="controller.selectFolder(activeSubFolderRoot)"
+        >
+          {{ activeSubFolderRoot }} 直接归属 ({{ controller.getReposForList(activeSubFolderRoot).length }})
+        </button>
+        <button
+          v-for="sub in activeSubFolders"
+          :key="sub.id"
+          type="button"
+          class="gh-grid-sub-pill"
+          :class="{ active: selectedFolderName === sub.name }"
+          @click="controller.selectFolder(sub.name)"
+        >
+          {{ getSubFolderLabel(sub.name) }} ({{ controller.getReposForList(sub.name).length }})
+        </button>
+      </div>
+
+      <div ref="groupedGridRef" class="ungrouped-grid-scroll">
+        <div
+          v-if="isLoading && !groupedTotalCount"
+          class="ungrouped-cards-grid"
+          :style="{ gridTemplateColumns: `repeat(${groupedLayout.columns.value}, minmax(0, 1fr))` }"
+        >
+          <div v-for="i in groupedLayout.pageSize.value" :key="'skel-grouped-' + i" class="repo gh-card skel-card">
+            <div class="skel-line skel-title"></div>
+            <div class="skel-line skel-desc"></div>
+            <div class="skel-line skel-meta"></div>
           </div>
-          <div class="column-cards-scroll">
-            <div v-for="r in 3" :key="'skel-col-card-' + r" class="repo gh-card skel-card">
-              <div class="skel-line skel-title"></div>
-              <div class="skel-line skel-desc"></div>
-              <div class="skel-line skel-meta"></div>
-            </div>
-          </div>
+        </div>
+
+        <div
+          v-else-if="pagedGroupedGridRepos.length"
+          class="ungrouped-cards-grid"
+          :style="{ gridTemplateColumns: `repeat(${groupedLayout.columns.value}, minmax(0, 1fr))` }"
+        >
+          <GitHubStarsRepoCard
+            v-for="repo in pagedGroupedGridRepos"
+            :key="repo.full_name"
+            :repo="repo"
+            :list-name="resolveCardListName(repo)"
+            :is-dragging="activeDragRepo?.full_name === repo.full_name"
+            :is-just-moved="justMovedRepo === repo.full_name"
+            @open-detail="openRepoDetail"
+            @drag-start="onDragStart"
+            @drag-end="onDragEnd"
+            @context-menu="handleOpenContextMenu"
+            @remove-from-list="controller.removeRepoFromList"
+          />
+        </div>
+
+        <div v-else class="ungrouped-grid-empty" role="status">
+          <template v-if="starBoardData.searchQuery">
+            没有匹配的仓库
+          </template>
+          <template v-else-if="!controller.lists.length">
+            当前板块尚未创建文件夹，可点击右上角「+ 新建列表」或左侧「＋」创建
+          </template>
+          <template v-else-if="selectedFolderName && activeSubFolders.length && selectedFolderName === activeSubFolderRoot">
+            「{{ selectedFolderName }}」当前目录无直接归属仓库，请点击上方子分组标签或左侧子文件夹查看
+          </template>
+          <template v-else-if="selectedFolderName">
+            「{{ selectedFolderName }}」暂无仓库，可从左侧「未分组」拖入或右键仓库卡片移动至此
+          </template>
+          <template v-else>
+            当前板块暂无已归类仓库，可切换左侧「未分组」或前往「未分组」板块整理收藏
+          </template>
         </div>
       </div>
 
-      <!-- 真实各 Lists 看板列 -->
-      <div v-else class="board-columns-track">
-        <section
-          v-for="list in visibleLists"
-          :key="list.id"
-          class="board-column list-column"
-          :data-gh-list-drop="list.name"
-          :class="{
-            'drop-active': hoverTargetColumn === list.name,
-            'col-dragging': draggingColumnId === list.id,
-            'col-hover-target': hoverColumnId === list.id
-          }"
-          @dragover="isRepoDragEvent($event) ? onDragOver($event, list.name) : onColDragOver($event, list.id)"
-          @dragleave="isRepoDragEvent($event) ? onDragLeave($event, list.name) : onColDragLeave($event, list.id)"
-          @drop="isRepoDragEvent($event) ? onDropToColumn($event, list.name) : onColDrop($event, list.id)"
-        >
-          <header
-            class="column-header"
-            :title="isParentList(list.name) && list.name !== activeDrilldownParent
-              ? `📁 ${list.name}（包含 ${getChildLists(list.name).length} 个子分组，点击下钻进入）`
-              : '拖动此列可调换位置；右侧更多可创建子分类、重命名、置顶或删除'"
-          >
-            <div
-              class="column-title-group"
-              :class="{ 'is-parent-folder': isParentList(list.name) && list.name !== activeDrilldownParent }"
-              @click="isParentList(list.name) && list.name !== activeDrilldownParent && handleDrilldown(list.name)"
-            >
-              <span class="col-dot list-dot"></span>
-              <h3
-                class="column-title"
-                :class="{ 'title-clickable': isParentList(list.name) && list.name !== activeDrilldownParent }"
-                :title="list.description || ('本地分组: ' + list.name)"
-              >
-                📁 {{ list.name }}
-              </h3>
-              <span v-if="list.pinned" class="col-pinned-icon" title="已置顶分组">📌</span>
-              <span class="badge-count" :title="getListBadgeTitle(list)">{{ getListBadgeText(list) }}</span>
-              <span
-                v-if="isParentList(list.name) && list.name !== activeDrilldownParent"
-                class="col-sub-badge"
-                :title="`点击下钻查看 ${getChildLists(list.name).length} 个子分组（当前列仅显示直接归属「${list.name}」的仓库）`"
-              >
-                {{ getChildLists(list.name).length }}个子分组 ›
-              </span>
-            </div>
-
-            <div class="column-actions">
-              <button
-                type="button"
-                class="col-more-btn col-drag-handle"
-                title="按住拖动可调换分组位置；点击打开更多操作"
-                draggable="true"
-                aria-label="分组操作与拖拽手柄"
-                @dragstart="onColDragStart($event, list)"
-                @dragend="onColDragEnd"
-                @click.stop="handleOpenListMenu($event, list)"
-              >⋮</button>
-            </div>
-          </header>
-
-          <div class="column-cards-scroll">
-            <div v-if="hoverTargetColumn === list.name" class="column-drop-placeholder" aria-hidden="true">
-              <span>释放放入「{{ list.name }}」</span>
-            </div>
-
-            <TransitionGroup name="board-card" tag="div" class="column-cards-group">
-              <GitHubStarsRepoCard
-                v-for="repo in controller.getReposForList(list.name)"
-                :key="repo.full_name"
-                :repo="repo"
-                :list-name="list.name"
-                :is-dragging="activeDragRepo?.full_name === repo.full_name"
-                :is-just-moved="justMovedRepo === repo.full_name"
-                @open-detail="openRepoDetail"
-                @drag-start="onDragStart"
-                @drag-end="onDragEnd"
-                @context-menu="handleOpenContextMenu"
-                @remove-from-list="controller.removeRepoFromList"
-              />
-            </TransitionGroup>
-
-            <div v-if="!controller.getReposForList(list.name).length && hoverTargetColumn !== list.name" class="empty-column-dropzone">
-              <span>暂无仓库，可从左侧未分组或其它列拖入</span>
-            </div>
-          </div>
-        </section>
-
-        <!-- 新建本地分组卡片列 -->
-        <section class="board-column add-column-panel">
-          <button
-            type="button"
-            class="btn-trigger-add-col"
-            :title="activeDrilldownParent ? `在「${activeDrilldownParent}」下新建子分组` : '新建本地分组'"
-            @click="handleCreateFolderInBoard"
-          >
-            <span class="plus-icon">＋</span>
-            <span>{{ activeDrilldownParent ? `新建 ${activeDrilldownParent} 子分组` : '新建本地分组' }}</span>
-          </button>
-        </section>
-      </div>
-    </div>
-    </template>
+      <footer v-if="groupedTotalPages > 1" class="ungrouped-grid-foot">
+        <PaginationBar
+          aria-label="分组 Star 仓库分页"
+          :current-page="currentGroupedPage"
+          :total-pages="groupedTotalPages"
+          :loading="isLoading"
+          show-jumper
+          :jumper-prefix="`共 ${groupedTotalPages} 页 / ${groupedTotalCount} 个，跳至`"
+          jumper-aria-label="跳转页码"
+          @page="goToGroupedPage"
+        />
+      </footer>
+    </section>
 
     <GitHubStarsContextMenus
       v-model:active-sub-menu="activeSubMenu"

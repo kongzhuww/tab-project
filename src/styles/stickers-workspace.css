@@ -604,10 +604,17 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-item,
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   grid-auto-rows: max-content !important;
   align-content: start !important;
-  gap: 8px !important;
+  gap: 10px !important;
   overflow-y: auto !important;
   padding: 6px 8px !important;
   scrollbar-width: thin !important;
+}
+.bp-stickers-wrapper .utility-workspace-stickers .sticker-grid:not(.is-list-view) {
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)) !important;
+}
+.utility-workspace-stickers .sticker-grid.is-list-view {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 4px !important;
 }
 .utility-workspace-stickers .sticker-empty {
   display: grid;
@@ -623,38 +630,47 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-item,
   position: relative !important;
   display: flex !important;
   flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
+  align-items: stretch !important;
+  justify-content: flex-start !important;
   width: 100% !important;
-  aspect-ratio: 1 / 1 !important;
   height: auto !important;
   min-height: 0 !important;
   min-width: 0 !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
   border: 1px solid var(--border) !important;
-  border-radius: 8px !important;
+  border-radius: 10px !important;
   outline: 0 !important;
-  background: var(--surface) !important;
+  background: var(--panel) !important;
   cursor: pointer !important;
   transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s !important;
   content-visibility: auto !important;
-  contain-intrinsic-size: 80px 80px !important;
+  contain-intrinsic-size: 140px 175px !important;
   transform: translateZ(0) !important;
 }
 .utility-workspace-stickers .sticker-item:hover {
-  border-color: #38bdf8 !important;
-  transform: translateY(-2px) !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12) !important;
+  border-color: var(--brand-accent, #0284c7) !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08) !important;
 }
-.utility-workspace-stickers .sticker-item:hover,
 .utility-workspace-stickers .sticker-item:focus-visible {
-  border-color: rgba(56, 189, 248, 0.6) !important;
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15) !important;
+  border-color: var(--brand-accent, #0284c7) !important;
+  box-shadow: 0 0 0 3px var(--brand-accent-soft, rgba(2, 132, 199, 0.18)) !important;
+}
+.utility-workspace-stickers .sticker-item .sticker-thumb-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: var(--surface);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--border);
 }
 .utility-workspace-stickers .sticker-item img {
-  position: absolute !important;
-  inset: 0;
+  position: relative !important;
+  inset: auto !important;
   width: 100% !important;
   height: 100% !important;
   max-width: 100% !important;
@@ -668,63 +684,39 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-item,
 }
 .utility-workspace-stickers .sticker-item .sticker-badge-tag {
   position: absolute;
-  top: 4px;
-  left: 4px;
-  padding: 1px 5px;
+  top: 5px;
+  left: 5px;
+  max-width: calc(100% - 34px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.65);
-  color: var(--dim);
-  font-size: 7.5px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 600;
   pointer-events: none;
 }
-.utility-workspace-stickers .sticker-item footer {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 6px 5px;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.85));
-  opacity: 0;
-  transition: opacity 0.14s ease;
+.utility-workspace-stickers .sticker-item.is-list-row {
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 10px;
+  padding: 5px 10px !important;
+  border-radius: 8px !important;
+  contain-intrinsic-size: 400px 48px !important;
 }
-.utility-workspace-stickers .sticker-item:hover footer {
-  opacity: 1;
+.utility-workspace-stickers .sticker-item.is-list-row .sticker-thumb-box {
+  width: 38px;
+  height: 38px;
+  aspect-ratio: 1 / 1;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
 }
-.utility-workspace-stickers .sticker-item footer span {
-  color: #fff;
-  font-size: 8px;
-  font-weight: 700;
-}
-.utility-workspace-stickers .sticker-item footer button {
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.5);
-  color: #fff;
-  font-size: 10px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.12s;
-}
-.utility-workspace-stickers .sticker-item footer button:hover {
-  background: #f87171;
-  border-color: #f87171;
-}
-.utility-workspace-stickers .sticker-item footer button.armed {
-  width: auto;
-  padding: 0 5px;
-  background: #f87171;
-  border-color: #f87171;
-  color: #fff;
-  font-size: 8px;
-  font-weight: 700;
+.utility-workspace-stickers .sticker-item.is-list-row img {
+  padding: 2px !important;
 }
 .utility-workspace-stickers .sticker-toast {
   position: absolute;

@@ -65,7 +65,8 @@ const emit = defineEmits<{
       <div class="gh-card-badges">
         <span v-if="!listName" class="gh-badge-folder uncat">＋ 未分类</span>
         <span v-else class="gh-badge-folder" :title="'属于列表: ' + listName">
-          📁 {{ listName }}
+          <i class="fo-folder-icon gh-badge-folder-ico" aria-hidden="true"></i>
+          {{ listName }}
           <span
             class="btn-inline-remove"
             title="从该列表中移出"
@@ -110,6 +111,12 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
+.gh-badge-folder-ico {
+  width: 13px !important;
+  height: 11px !important;
+  vertical-align: -1px;
+  margin-right: 2px;
+}
 .gh-badge-topic-chip {
   font-size: 10px;
   background: var(--panel, rgba(0, 0, 0, 0.04));

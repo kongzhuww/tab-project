@@ -119,20 +119,24 @@
             <div
               v-for="c in state.comments"
               :key="c.id"
-              class="bili-theater-comment-item"
+              class="bili-comment-item"
             >
               <img
                 v-if="c.avatar"
-                class="bili-theater-comment-avatar"
+                class="bili-comment-avatar"
                 :src="c.avatar"
                 alt=""
                 loading="lazy"
               />
-              <div class="bili-theater-comment-main">
-                <div class="bili-theater-comment-user">{{ c.userName }} <small v-if="c.level">LV{{ c.level }}</small></div>
-                <div class="bili-theater-comment-text"><BiliRichText :text="c.message" :emotes="c.emotes" :mentions="c.mentions" /></div>
-                <div v-if="c.pictures?.length" class="bili-comment-picture-grid"><a v-for="picture in c.pictures" :key="picture" :href="picture" target="_blank" rel="noreferrer"><img :src="picture" alt="评论图片" loading="lazy" referrerpolicy="no-referrer" /></a></div>
-                <div class="bili-theater-comment-meta muted small"><span>{{ c.timeStr || '' }}</span><span v-if="c.likeCount">👍 {{ c.likeCount }}</span><span v-if="c.replyCount">💬 {{ c.replyCount }}</span></div>
+              <div class="bili-comment-main">
+                <div class="bili-comment-user-row">
+                  <span class="bili-comment-uname">{{ c.userName }}</span>
+                  <small v-if="c.level" class="bili-comment-level">LV{{ c.level }}</small>
+                  <span v-if="c.timeStr" class="bili-comment-time">{{ c.timeStr }}</span>
+                </div>
+                <div class="bili-comment-text"><BiliRichText :text="c.message" :emotes="c.emotes" :mentions="c.mentions" /></div>
+                <div v-if="c.pictures?.length" class="bili-comment-picture-grid"><a v-for="(picture, pIdx) in c.pictures" :key="`${picture}-${pIdx}`" :href="picture" target="_blank" rel="noreferrer" title="左键查看大图，右键保存到文件夹" @click.prevent.stop="images.open({ source: picture, title: `${c.userName} 的评论图片`, gallery: c.pictures.map((p, i) => ({ source: p, title: `${c.userName} 的评论图片 (${i + 1}/${c.pictures!.length})` })), index: pIdx })" @contextmenu.prevent.stop="openBiliCommentImageMenu($event, { url: picture, name: `${c.userName}_评论图片_${pIdx + 1}` })"><img :src="picture" alt="评论图片" loading="lazy" referrerpolicy="no-referrer" /></a></div>
+                <div class="bili-comment-actions"><span v-if="c.likeCount" class="bili-comment-like">👍 {{ c.likeCount }}</span><span v-if="c.replyCount">💬 {{ c.replyCount }}</span></div>
                 <div v-if="c.replies?.length" class="bili-comment-sub-list">
                   <div v-for="reply in c.replies" :key="reply.id" class="bili-comment-sub-item">
                     <strong class="bili-comment-sub-uname">{{ reply.userName }}:</strong> <BiliRichText :text="reply.message" :emotes="reply.emotes" :mentions="reply.mentions" />
@@ -252,17 +256,21 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, onMounted } from "vue";
 import AppIcon from "../components/AppIcon.vue";
+import { ensureBilibiliTheaterStyles } from "./styles";
 import { useVideoFailover } from "./use-video-failover";
 import { useVideoHoldSpeed } from "./video-hold-speed";
 import BiliVideoBoostHud from "./BiliVideoBoostHud.vue";
 import { biliTheaterController } from "./theater-store";
+import { openBiliCommentImageMenu } from "./comment-image-menu";
+import { images } from "../sdk/images";
 import BiliRichText from "./BiliRichText.vue";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
 
 // B站剧场响应式状态
 const state = biliTheaterController.state;
+onMounted(() => { void ensureBilibiliTheaterStyles(); });
 const dialogRef = ref<HTMLElement | null>(null);
 const videoRef = ref<HTMLVideoElement | null>(null);
 useVideoFailover(state, videoRef, () => biliTheaterController.playbackFailed());

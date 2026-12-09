@@ -29,11 +29,11 @@ import { ReadSessionSlot } from "../core/read-session";
 import { sendRuntimeMessage } from "../core/runtime-protocol";
 import { appDialog, appDialogState } from "../core/app-dialog.store";
 import { LIBRARY_CHANGE_KEY, projectLibraryTree,
-  cloneLibraryIndex, addVirtualGroup, editVirtualGroup, assignLibraryImage,
+  cloneLibraryIndex, addVirtualGroup, editVirtualGroup, assignLibraryImage, renameLibraryImage,
   groupIdAtPath, exportLibraryIndex, restoreLibraryIndex, type LibraryIndex } from "../stickers/library-index";
 
 import {
-  getStickerRecord, readStickerPage,
+  getStickerRecord, readStickerPage, searchStickerPage,
   getStickerGroups,
   createStickerGroup,
   deleteStickerGroup,
@@ -41,8 +41,11 @@ import {
   reorderStickerGroups,
   saveSticker,
   deleteStickerRecord,
+  renameStickerRecord,
+  moveStickerRecord,
   getStickersCountSummary,
-  formatBytes
+  formatBytes,
+  type StickerRecord
 } from "../stickers/sticker-db";
 
 export class StickersService {
@@ -55,6 +58,7 @@ export class StickersService {
   private readonly repository = new StickerLibraryRepository(this.ownerId);
   private activePath: string = "";
   private filterSubPath: string = "";
+  private searchQuery: string = "";
   private expandedPaths: Set<string> = new Set();
   private loading: boolean = false;
   private deletingImage = false;
@@ -360,9 +364,15 @@ export class StickersService {
       return;
     }
     const activeNode = this.findNodeByPath(this.tree, this.activePath) || this.tree;
-    let displayItems = activeNode?.path === "" ? this.collectAllItems(activeNode) : activeNode?.directItems || [];
-    if (activeNode && displayItems.length === 0 && (activeNode.totalCount || 0) > 0) {
-      displayItems = this.collectAllItems(activeNode);
+    let displayItems: StickerFileItem[];
+    if (this.searchQuery) {
+      const q = this.searchQuery;
+      displayItems = this.collectAllItems(activeNode).filter((item) =>
+        item.file.toLowerCase().includes(q) || item.relPath.toLowerCase().includes(q)
+      );
+    } else {
+      // 严格目录层级：仅展示当前文件夹的直接文件，不把子文件夹内的图片拉平到父目录
+      displayItems = activeNode?.directItems || [];
     }
     this.syncStickerItemsToVue(displayItems, activeNode);
   }
@@ -384,7 +394,7 @@ export class StickersService {
       });
       return;
     }
-    const displayTitle = activeNode.path ? activeNode.name : "全部 / 根目录";
+    const displayTitle = activeNode.path ? activeNode.name : "根目录";
     const breadcrumb = activeNode.path ? `(${activeNode.path.replace(/\//g, " > ")})` : "";
     const dropPrompt = `明确导入才写入原图库，并归入「${displayTitle}」虚拟分类`;
     const total = displayItems.length;
@@ -462,6 +472,7 @@ export class StickersService {
         folderName: item.folderName && item.folderName !== activeNode.name ? item.folderName : "",
         size: item.size || 0,
         sizeText: this.formatSize(item.size),
+        modified: item.modified || 0,
         url
       };
     });
@@ -900,21 +911,39 @@ export class StickersService {
           await this.editFolder(action, payload);
         } else if (action === "create-folder") {
           if (this.isUsingIndexedDb) {
-            const name = String(payload || "").trim();
-            if (!this.validPackName(name) || name === "全部") throw new Error("分类名称无效，不能使用保留名称“全部”。");
-            if ((await getStickerGroups()).includes(name)) throw new Error("已有同名分类");
-            await createStickerGroup(name, this.ownerId);
-            this.toast(`已创建分类「${name}」`);
-            await this.loadIndexedDbLibrary(name);
+            const rawName = typeof payload === "string" ? payload : String(payload?.name || "");
+            const parent = typeof payload === "object" && payload !== null && typeof payload.parentPath === "string"
+              ? payload.parentPath
+              : this.activePath;
+            const name = this.validPackName(rawName);
+            if (!name || name === "全部" || name === "全部表情" || name === "全部文件") throw new Error("文件夹名称无效，不能使用保留名称。");
+            const fullPath = parent ? `${parent}/${name}` : name;
+            if ((await getStickerGroups()).includes(fullPath)) throw new Error("当前目录下已有同名文件夹");
+            await createStickerGroup(fullPath, this.ownerId);
+            this.toast(`已创建文件夹「${name}」`);
+            await this.loadIndexedDbLibrary(this.activePath);
             return;
           }
-          const name = this.validPackName(payload);
-          if (!name || name === "全部") throw new Error("分类名称无效");
+          const rawName = typeof payload === "string" ? payload : String(payload?.name || "");
+          const parent = typeof payload === "object" && payload !== null && typeof payload.parentPath === "string"
+            ? payload.parentPath
+            : this.activePath;
+          const name = this.validPackName(rawName);
+          if (!name || name === "全部") throw new Error("文件夹名称无效");
           if (!this.libraryIndex) throw new Error("请先授权并读取图库");
-          const next = addVirtualGroup(this.libraryIndex, this.activePath, name);
-          const group = next.groups[next.groups.length - 1];
-          const targetPath = this.activePath ? `${this.activePath}/${group.id}` : group.id;
-          await this.commitIndex(next, targetPath);
+          const next = addVirtualGroup(this.libraryIndex, parent, name);
+          await this.commitIndex(next, this.activePath);
+        } else if (action === "set-search") {
+          const nextQuery = String(payload ?? "").trim().toLowerCase();
+          if (nextQuery !== this.searchQuery) {
+            this.searchQuery = nextQuery;
+            this.currentPage = 1;
+            if (this.isUsingIndexedDb) {
+              await this.loadIndexedDbLibrary(this.activePath);
+            } else {
+              this.renderItems();
+            }
+          }
         } else if (action === "select-folder" || action === "select-pill") {
           this.currentPage = 1;
           if (this.isUsingIndexedDb) {
@@ -938,8 +967,29 @@ export class StickersService {
           if (payload) await this.copyItem(payload);
         } else if (action === "assign-item") {
           const item = payload?.item;
-          if (!this.libraryIndex || !item?.id || this.isUsingIndexedDb) throw new Error("该操作需要已授权的本地图库");
-          await this.commitIndex(assignLibraryImage(this.libraryIndex, item.id, String(payload?.path || "")));
+          if (!item?.id) throw new Error("未选中要移动的文件");
+          const targetPath = String(payload?.path || "");
+          if (this.isUsingIndexedDb) {
+            await moveStickerRecord(item.id, targetPath || "默认", this.ownerId);
+            this.toast(`已移动到「${targetPath || "默认"}」`);
+            await this.loadIndexedDbLibrary(this.activePath);
+            return;
+          }
+          if (!this.libraryIndex) throw new Error("该操作需要已授权的本地图库");
+          await this.commitIndex(assignLibraryImage(this.libraryIndex, item.id, targetPath));
+        } else if (action === "rename-item") {
+          const item = payload?.item;
+          const nextName = String(payload?.name || "").trim();
+          if (!item?.id) throw new Error("未选中要重命名的文件");
+          if (this.isUsingIndexedDb) {
+            await renameStickerRecord(item.id, nextName, this.ownerId);
+            this.toast(`已重命名为「${nextName}」`);
+            await this.loadIndexedDbLibrary(this.activePath);
+            return;
+          }
+          if (!this.libraryIndex) throw new Error("图库索引尚未就绪");
+          await this.commitIndex(renameLibraryImage(this.libraryIndex, item.id, nextName));
+          this.toast(`已重命名为「${nextName}」`);
         } else if (action === "delete-item") {
           const item = payload;
           if (this.isUsingIndexedDb) {
@@ -955,7 +1005,7 @@ export class StickersService {
           await this.deleteDirectoryImage(item.id);
         }
         };
-        return ["refresh", "load-more", "prev-page", "next-page", "go-page", "copy-item", "pick-files"].includes(action) ? operation() : this.mutation(operation);
+        return ["refresh", "load-more", "prev-page", "next-page", "go-page", "copy-item", "pick-files", "set-search"].includes(action) ? operation() : this.mutation(operation);
       });
     }
     return () => { this.unsubscribeAction?.(); this.unsubscribeAction = undefined; };
@@ -1002,20 +1052,85 @@ export class StickersService {
       const currentGroup = groups.includes(activeGroup) ? activeGroup : "";
       this.activePath = currentGroup;
 
-      const folders: StickerFolderNode[] = groups.map((g) => ({
-        name: g,
-        path: g,
-        depth: 0,
-        itemCount: summary.groupCounts[g] || 0,
-        subDirs: [],
-        isExpanded: false
-      }));
+      const parentOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
+      const leafOf = (p: string) => (p.includes("/") ? p.slice(p.lastIndexOf("/") + 1) : p);
+      const subtreeCount = (folderPath: string): number => {
+        const prefix = `${folderPath}/`;
+        let sum = summary.groupCounts[folderPath] || 0;
+        for (const [k, cnt] of Object.entries(summary.groupCounts)) {
+          if (k.startsWith(prefix)) sum += cnt;
+        }
+        return sum;
+      };
 
-      const totalRecords = currentGroup ? summary.groupCounts[currentGroup] || 0 : summary.total;
+      // 按树层级顺序平铺文件夹，供“移动到文件夹”与左侧导航使用
+      const orderedFolders: StickerFolderNode[] = [];
+      const visitGroup = (parent: string, depth: number) => {
+        for (const g of groups) {
+          if (parentOf(g) !== parent) continue;
+          orderedFolders.push({
+            name: leafOf(g),
+            path: g,
+            depth,
+            itemCount: subtreeCount(g),
+            subDirs: [],
+            isExpanded: false
+          });
+          visitGroup(g, depth + 1);
+        }
+      };
+      visitGroup("", 1);
+
+      const directSubFolders = groups
+        .filter((g) => parentOf(g) === currentGroup)
+        .map((g) => ({
+          name: leafOf(g),
+          path: g,
+          count: subtreeCount(g)
+        }));
+
+      const breadcrumbs: { name: string; path: string }[] = [{ name: "图片", path: "" }];
+      let parentPath: string | null = null;
+      if (currentGroup) {
+        const parts = currentGroup.split("/");
+        let accum = "";
+        parts.forEach((seg, idx) => {
+          accum = accum ? `${accum}/${seg}` : seg;
+          breadcrumbs.push({ name: seg, path: accum });
+          if (idx === parts.length - 2) parentPath = accum;
+        });
+        if (parts.length === 1) parentPath = "";
+      }
+
       const pageLimit = this.isBoardPaging ? this.pageSize : Math.min(this.displayLimit, 120);
-      this.currentPage = Math.max(1, Math.min(this.currentPage, Math.max(1, Math.ceil(totalRecords / this.pageSize))));
-      const records = await request.wait(() => readStickerPage(currentGroup || undefined, this.isBoardPaging ? (this.currentPage - 1) * this.pageSize : 0, pageLimit));
-      if (!current()) return;
+      let totalRecords = 0;
+      let records: StickerRecord[] = [];
+      if (this.searchQuery) {
+        // 搜索态：允许在当前目录及下级子目录内递归查找匹配图片
+        const offset = this.isBoardPaging ? (this.currentPage - 1) * this.pageSize : 0;
+        const found = await request.wait(() => searchStickerPage(currentGroup, this.searchQuery, offset, pageLimit));
+        if (!current()) return;
+        totalRecords = found.total;
+        const maxPage = Math.max(1, Math.ceil(totalRecords / this.pageSize));
+        if (this.isBoardPaging && this.currentPage > maxPage) {
+          this.currentPage = maxPage;
+          const retry = await request.wait(() => searchStickerPage(currentGroup, this.searchQuery, (this.currentPage - 1) * this.pageSize, pageLimit));
+          if (!current()) return;
+          records = retry.rows;
+        } else {
+          records = found.rows;
+        }
+      } else {
+        // 严格目录层级：只读取直接位于当前目录的图片；根目录 "" 不拉平子文件夹图片
+        totalRecords = currentGroup ? (summary.groupCounts[currentGroup] || 0) : (summary.groupCounts[""] || 0);
+        this.currentPage = Math.max(1, Math.min(this.currentPage, Math.max(1, Math.ceil(totalRecords / this.pageSize))));
+        if (totalRecords > 0) {
+          records = await request.wait(() =>
+            readStickerPage(currentGroup, this.isBoardPaging ? (this.currentPage - 1) * this.pageSize : 0, pageLimit)
+          );
+          if (!current()) return;
+        }
+      }
 
       const total = totalRecords;
       let pagedRecords = records;
@@ -1039,7 +1154,7 @@ export class StickersService {
               current);
           } catch { /* Preserve the index row even when its preview cannot decode. */ }
           return { id: rec.id, file: rec.name, relPath: `${rec.group}/${rec.name}`, folderName: rec.group,
-            size: rec.size, sizeText: formatBytes(rec.size), url } as StickerCardItem;
+            size: rec.size, sizeText: formatBytes(rec.size), modified: rec.createdAt || 0, mimeType: rec.mimeType || "", url } as StickerCardItem;
         })));
         if (!current()) return;
         items.push(...rows.filter((row): row is StickerCardItem => !!row));
@@ -1057,19 +1172,19 @@ export class StickersService {
         libraryImageCount: summary.total,
         needsReadPermission: false,
         folderPath: "内置本地沙箱 (免文件夹授权)",
-        folderSummary: `${groups.length} 个分类 · ${summary.total} 张表情`,
+        folderSummary: `${groups.length} 个文件夹 · ${summary.total} 张图片`,
         activePath: currentGroup,
-        displayTitle: currentGroup ? `分类：${currentGroup}` : "全部表情",
+        displayTitle: currentGroup ? leafOf(currentGroup) : "图片",
         breadcrumb: currentGroup,
-        breadcrumbs: [{ name: "表情包库", path: "默认" }, { name: currentGroup, path: currentGroup }],
-        parentPath: null,
-        subFolders: folders.map(folder => ({ name: folder.name, path: folder.path, count: folder.itemCount })),
-        dropPrompt: `拖入图片直接保存到「${currentGroup || "默认"}」分类`,
+        breadcrumbs,
+        parentPath,
+        subFolders: directSubFolders,
+        dropPrompt: `拖入图片直接保存到「${currentGroup || "默认"}」文件夹`,
         totalCountText,
-        folders: [{ name: "全部表情", path: "", depth: 0, itemCount: summary.total, subDirs: [] }, ...folders],
+        folders: [{ name: "图片", path: "", depth: 0, itemCount: summary.total, subDirs: [] }, ...orderedFolders],
         subnavPills: [],
         items,
-        emptyText: items.length === 0 ? "暂无表情包，可直接从网页或电脑拖入图片保存" : "",
+        emptyText: items.length === 0 && directSubFolders.length === 0 ? "当前文件夹暂无图片，可直接拖入或点击右上角导入" : "",
         loading: false,
         hasMore: this.isBoardPaging ? this.currentPage < totalPages : false,
         currentPage: this.currentPage,
@@ -1132,19 +1247,28 @@ export class StickersService {
       const name = action === "rename-folder" ? this.validPackName(payload?.name) : "";
       if (action === "rename-folder" && !name) throw new Error("名称不能为空，最长50字，且不能包含路径或特殊字符。");
       if (this.isUsingIndexedDb) {
-        if (action === "rename-folder" && name === "全部") throw new Error("“全部”为保留名称，请换一个分类名称。");
+        if (action === "rename-folder" && name === "全部") throw new Error("“全部”为保留名称，请换一个文件夹名称。");
         if (action === "reorder-folders") {
-          if (!Array.isArray(payload?.paths) || payload.parentPath !== "") throw new Error("只能调整同级分类顺序");
-          await reorderStickerGroups(payload.paths, this.ownerId);
+          const reorderParent = String(payload?.parentPath || "");
+          if (!Array.isArray(payload?.paths)) throw new Error("只能调整同级文件夹顺序");
+          await reorderStickerGroups(payload.paths, this.ownerId, reorderParent);
         } else {
-          if (!path || path === "默认") throw new Error("全部表情和默认分类不能删除或重命名");
-          if (!(await getStickerGroups()).includes(path)) throw new Error("分类已不存在，请重新打开模块核对。");
+          if (!path || path === "默认") throw new Error("全部表情和默认文件夹不能删除或重命名");
+          if (!(await getStickerGroups()).includes(path)) throw new Error("文件夹已不存在，请重新打开模块核对。");
           if (action === "rename-folder") await renameStickerGroup(path, name, this.ownerId);
           else await deleteStickerGroup(path, this.ownerId);
         }
         if (this.disposed) return;
-        const nextPath = action !== "reorder-folders" && selectedPath === path
-          ? (action === "rename-folder" ? name : "默认") : selectedPath;
+        let nextPath = selectedPath;
+        if (action === "rename-folder") {
+          const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+          const renamedPath = parent ? `${parent}/${name}` : name;
+          if (selectedPath === path) nextPath = renamedPath;
+          else if (selectedPath.startsWith(`${path}/`)) nextPath = `${renamedPath}${selectedPath.slice(path.length)}`;
+        } else if (action === "delete-folder") {
+          const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+          if (selectedPath === path || selectedPath.startsWith(`${path}/`)) nextPath = parent || "";
+        }
         if (this.canRead()) await this.loadIndexedDbLibrary(nextPath);
         return;
       }

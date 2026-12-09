@@ -303,3 +303,51 @@ test('active classification paths contain no GitHub Lists mutation/query calls',
   assert.match(book, /props.spreads/); assert.match(book, /bookCaseRef.value/);
   assert.match(book, /props.helpSelector/);
 });
+
+test('folder hierarchy invariants: child inherits parent section, parent rename/delete cascades, child cannot detach across sections', async t => {
+  const f = await fixture(t);
+  f.records.set('ghLocalStarGroupsV1:github-id:42', {
+    version: 1,
+    owner: 'github-id:42',
+    groups: [
+      { id: 'g-emb', name: '具身', section: '具身智能' },
+    ],
+    memberships: {},
+    sections: ['未分组', '默认', '具身智能'],
+    activeSection: '未分组',
+  });
+  await f.api.loadLists();
+
+  // 即使当前在「未分组」，创建「具身/机械臂」也必须自动继承父文件夹所在板块「具身智能」
+  const created = await f.api.createLocalFolderDirect('具身/机械臂');
+  assert.equal(created.ok, true);
+  assert.equal(f.api.lists.find(l => l.name === '具身/机械臂')?.section, '具身智能');
+
+  // 给子文件夹分配仓库
+  await f.api.dropRepositoryIntoFolder('fixture/robot', '具身/机械臂');
+  assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/robot')), ['具身/机械臂']);
+
+  // 子文件夹禁止单独跨板块移动（防止拆离父文件夹成孤儿）
+  const childId = f.api.lists.find(l => l.name === '具身/机械臂').id;
+  const moveChildRes = await f.api.moveFolderToSectionDirect(childId, '默认');
+  assert.equal(moveChildRes.ok, false);
+  assert.equal(f.api.lists.find(l => l.id === childId)?.section, '具身智能');
+
+  // 移动父文件夹会连同子文件夹一起移动
+  const moveParentRes = await f.api.moveFolderToSectionDirect('g-emb', '默认');
+  assert.equal(moveParentRes.ok, true);
+  assert.equal(f.api.lists.find(l => l.id === 'g-emb')?.section, '默认');
+  assert.equal(f.api.lists.find(l => l.id === childId)?.section, '默认');
+
+  // 重命名父文件夹（无论是 renameFolder 还是 renameLocalFolderDirect）都级联更新子文件夹
+  f.hooks.appDialog.prompt = async () => '机器人';
+  await f.api.renameFolder('g-emb', '具身');
+  assert.equal(f.api.lists.find(l => l.id === 'g-emb')?.name, '机器人');
+  assert.equal(f.api.lists.find(l => l.id === childId)?.name, '机器人/机械臂');
+  assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/robot')), ['机器人/机械臂']);
+
+  // 删除父文件夹级联清理子文件夹，不留下孤儿「机器人/机械臂」，且仓库安全回到未分组
+  await f.api.deleteFolder('机器人');
+  assert.equal(f.api.lists.length, 0);
+  assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/robot')), []);
+});

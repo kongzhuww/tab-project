@@ -1,0 +1,472 @@
+/* ---------- 🎬 B站本地播放、SRT 字幕与评论区样式 ---------- */
+.bili-theater-dialog {
+  width: min(94vw, 1020px);
+  height: min(90vh, 860px);
+  min-width: 520px;
+  min-height: 380px;
+  max-width: 98vw;
+  max-height: 96vh;
+  resize: both;
+  border: 1px solid var(--border, rgba(15, 23, 42, 0.12));
+  border-radius: 12px;
+  background: var(--panel, #ffffff);
+  color: var(--text, #1e293b);
+  padding: 0;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  contain: paint;
+}
+.bili-theater-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.65);
+  /* 移除 GPU 开销极大的 backdrop blur，大幅提升弹窗打开与拖拽缩放帧率 */
+}
+.bili-theater-dialog:not([open]) {
+  display: none !important;
+}
+.bili-theater-dialog[open] {
+  display: flex;
+}
+
+.bili-theater-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  background: color-mix(in srgb, var(--surface, #f8fafc) 70%, var(--panel, #ffffff));
+  flex-shrink: 0;
+  cursor: grab;
+  user-select: none;
+}
+.bili-theater-header.dragging {
+  cursor: grabbing;
+}
+.bili-theater-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.bili-theater-srt-toggle-btn.active {
+  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
+  color: var(--brand-accent, #0284c7);
+  border-color: color-mix(in srgb, var(--brand-accent, #0284c7) 42%, transparent);
+  font-weight: 700;
+}
+.bili-theater-badge {
+  background: #fb7299;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2.5px 7px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.bili-theater-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--heading, #0f172a);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bili-theater-author {
+  font-size: 11.5px;
+  color: var(--brand-accent, #0284c7);
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.bili-theater-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.bili-theater-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border, #cbd5e1);
+  background: var(--panel, #ffffff);
+  color: var(--text, #334155);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+.bili-theater-btn:hover {
+  background: var(--surface-hover, #f1f5f9);
+  color: var(--heading, #0f172a);
+  border-color: var(--border-strong, #94a3b8);
+}
+.bili-theater-btn.close {
+  width: 28px;
+  padding: 0;
+  font-size: 14px;
+}
+.bili-theater-btn.close:hover {
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.bili-theater-content-wrapper {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+  position: relative;
+}
+
+.bili-theater-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel, #ffffff);
+  contain: layout;
+}
+
+.bili-theater-player-box {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 520px;
+  background: #000;
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  contain: paint layout;
+}
+.bili-theater-video,
+.bili-theater-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+}
+.bili-theater-video {
+  background: #000;
+  outline: none;
+}
+
+/* ---------- 📝 B站本地播放 SRT 字幕右侧抽屉 ---------- */
+.bili-theater-srt-drawer {
+  width: 360px;
+  min-width: 280px;
+  max-width: 48%;
+  border-left: 1px solid var(--border, #e2e8f0);
+  background: color-mix(in srgb, var(--surface, #f8fafc) 70%, var(--panel, #ffffff));
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  min-height: 0;
+  transition: width 0.15s ease;
+}
+.bili-theater-srt-drawer[hidden] {
+  display: none !important;
+}
+.bili-srt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, #f1f5f9);
+  flex-shrink: 0;
+}
+.bili-srt-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.bili-srt-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--heading, #0f172a);
+  white-space: nowrap;
+}
+.bili-srt-meta .muted {
+  font-size: 11px;
+  color: var(--muted, #64748b);
+}
+.bili-srt-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.bili-srt-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 12.5px;
+  line-height: 1.75;
+  background: transparent;
+  color: var(--text, #334155);
+  user-select: text;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bili-srt-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-left-color 0.12s ease;
+  border-left: 3px solid transparent;
+}
+.bili-srt-line:hover {
+  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
+  border-left-color: var(--brand-accent, #0284c7);
+}
+.bili-srt-line.active {
+  background: rgba(245, 158, 11, 0.16);
+  border-left-color: #f59e0b;
+  color: var(--heading, #78350f);
+  font-weight: 600;
+}
+.bili-srt-time {
+  color: var(--brand-accent, #0284c7);
+  font-weight: 700;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+  font-size: 12px;
+}
+.bili-srt-line.active .bili-srt-time {
+  color: #d97706;
+}
+.bili-srt-text {
+  flex: 1;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.bili-theater-comments-section {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--panel, #ffffff);
+}
+.bili-theater-comments-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  padding-bottom: 10px;
+}
+.bili-theater-comments-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.bili-theater-comments-title strong {
+  font-size: 14px;
+  color: var(--heading, #0f172a);
+  font-weight: 700;
+}
+.bili-theater-comments-title .muted {
+  font-size: 11px;
+  color: var(--muted, #64748b);
+}
+.bili-theater-comments-sort {
+  display: flex;
+  gap: 6px;
+}
+.bili-comments-sort-btn {
+  background: var(--surface, #f1f5f9);
+  border: 1px solid transparent;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+  cursor: pointer;
+  padding: 3px 9px;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+}
+.bili-comments-sort-btn:hover {
+  color: var(--heading, #0f172a);
+  background: var(--surface-hover, #e2e8f0);
+}
+.bili-comments-sort-btn.active {
+  color: #fb7299;
+  background: rgba(251, 114, 153, 0.12);
+  border-color: rgba(251, 114, 153, 0.35);
+  font-weight: 700;
+}
+
+.bili-theater-comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.bili-comment-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border, #f1f5f9);
+  content-visibility: auto;
+  contain-intrinsic-size: 0 85px;
+}
+.bili-comment-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--surface-hover, #e2e8f0);
+}
+.bili-comment-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bili-comment-user-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bili-comment-uname {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--heading, #0f172a);
+}
+.bili-comment-level {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(251, 114, 153, 0.12);
+  color: #fb7299;
+  border: 1px solid rgba(251, 114, 153, 0.35);
+}
+.bili-comment-time {
+  font-size: 10.5px;
+  color: var(--dim, #94a3b8);
+  margin-left: auto;
+}
+.bili-comment-text {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text, #334155);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+.bili-comment-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 11px;
+  color: var(--muted, #64748b);
+  margin-top: 2px;
+}
+.bili-comment-like {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bili-comment-sub-list {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--surface, #f8fafc);
+  border: 1px solid var(--border, #f1f5f9);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bili-comment-sub-item {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text, #475569);
+}
+.bili-comment-sub-uname {
+  color: var(--brand-accent, #0284c7);
+  margin-right: 4px;
+  font-weight: 600;
+}
+.bili-comment-sub-more {
+  font-size: 11px;
+  color: var(--muted, #64748b);
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  user-select: none;
+}
+.bili-comment-sub-expand-btn,
+.bili-comment-sub-collapse-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 11px;
+  color: #00aeec;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+}
+.bili-comment-sub-expand-btn:hover,
+.bili-comment-sub-collapse-btn:hover {
+  color: var(--brand-accent, #0284c7);
+  text-decoration: underline;
+}
+.bili-comment-sub-collapse-btn {
+  color: var(--dim, #94a3b8);
+  margin-left: 6px;
+}
+.bili-comment-sub-collapse-btn:hover {
+  color: var(--muted, #64748b);
+}
+
+.bili-theater-comments-more {
+  display: flex;
+  justify-content: center;
+  padding-top: 8px;
+}
+.bili-theater-load-more {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 6px;
+  border: 1px solid var(--border, #cbd5e1);
+  background: var(--surface, #f8fafc);
+  color: var(--text, #475569);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.bili-theater-load-more:hover {
+  background: rgba(251, 114, 153, 0.12);
+  color: #fb7299;
+  border-color: #fb7299;
+}

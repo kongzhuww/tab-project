@@ -194,12 +194,6 @@ export function registerUiCommands(commands: CommandRegistry): void {
     run: () => window.LogicWeaverSettings?.close()
   });
   commands.register({
-    id: "clock.open-settings-menu", title: "打开时钟个性化设置", category: "时钟", description: "呼出中央时钟字体、颜色与时区偏好配置菜单",
-    keywords: ["时钟字体", "时钟颜色", "时钟时区", "clock settings"], concurrency: "drop",
-    enabled: () => typeof window.LogicWeaverClockSettings?.open === "function",
-    run: () => window.LogicWeaverClockSettings?.open()
-  });
-  commands.register({
     id: "clock.close-settings-menu", title: "关闭时钟设置菜单", category: "时钟", description: "关闭中央时钟偏好配置右键菜单",
     keywords: ["关闭时钟菜单", "close clock settings"], concurrency: "drop",
     enabled: () => typeof window.LogicWeaverClockSettings?.close === "function",

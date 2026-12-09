@@ -1,0 +1,236 @@
+/* ==========================================================================
+   主页个性化设置菜单（左键点击时钟打开，复用统一毛玻璃）
+   ========================================================================== */
+.clock-context-menu {
+  position: fixed;
+  z-index: 2147483640;
+  width: 290px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  user-select: none;
+  animation: clock-menu-in 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes clock-menu-in {
+  from { opacity: 0; transform: scale(0.96) translateY(-4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.clock-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+html[data-theme="light"] .clock-menu-head,
+html[data-theme="lonetrail"] .clock-menu-head {
+  border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+.clock-menu-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: inherit;
+}
+.clock-menu-close {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  opacity: 0.78;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+}
+.clock-menu-close:hover {
+  background: rgba(255, 255, 255, 0.22);
+  opacity: 1;
+}
+html[data-theme="light"] .clock-menu-close,
+html[data-theme="lonetrail"] .clock-menu-close {
+  background: rgba(15, 23, 42, 0.06);
+}
+html[data-theme="light"] .clock-menu-close:hover,
+html[data-theme="lonetrail"] .clock-menu-close:hover {
+  background: rgba(15, 23, 42, 0.12);
+}
+.clock-menu-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: inherit;
+  opacity: 0.68;
+  margin: 10px 0 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.clock-menu-font-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.clock-menu-font-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.12s;
+  text-align: left;
+}
+.clock-menu-font-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+html[data-theme="light"] .clock-menu-font-btn:hover,
+html[data-theme="lonetrail"] .clock-menu-font-btn:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+.clock-menu-font-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+  font-weight: 600;
+}
+html[data-theme="light"] .clock-menu-font-btn.active,
+html[data-theme="lonetrail"] .clock-menu-font-btn.active {
+  background: rgba(59, 130, 246, 0.12);
+  border-color: rgba(59, 130, 246, 0.3);
+  color: #2563eb;
+}
+.clock-menu-font-preview {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+/* 颜色选择器 */
+.clock-menu-auto-color-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.12s;
+  text-align: left;
+}
+.clock-menu-auto-color-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+html[data-theme="light"] .clock-menu-auto-color-btn:hover,
+html[data-theme="lonetrail"] .clock-menu-auto-color-btn:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+.clock-menu-auto-color-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+  font-weight: 600;
+}
+html[data-theme="light"] .clock-menu-auto-color-btn.active,
+html[data-theme="lonetrail"] .clock-menu-auto-color-btn.active {
+  background: rgba(59, 130, 246, 0.12);
+  border-color: rgba(59, 130, 246, 0.3);
+  color: #2563eb;
+}
+.clock-menu-auto-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #ffffff 50%, #0f172a 50%);
+  background-clip: padding-box;
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.45);
+}
+.clock-menu-color-row {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+}
+.clock-menu-color-chip {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+html[data-theme="light"] .clock-menu-color-chip,
+html[data-theme="lonetrail"] .clock-menu-color-chip {
+  border-color: rgba(15, 23, 42, 0.14);
+}
+.clock-menu-color-chip:hover {
+  transform: scale(1.15);
+}
+.clock-menu-color-chip.active {
+  transform: scale(1.15);
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+}
+
+/* 时区列表 */
+.clock-menu-tz-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.clock-menu-tz-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.12s;
+  text-align: left;
+}
+.clock-menu-tz-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+html[data-theme="light"] .clock-menu-tz-btn:hover,
+html[data-theme="lonetrail"] .clock-menu-tz-btn:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+.clock-menu-tz-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+  font-weight: 600;
+}
+html[data-theme="light"] .clock-menu-tz-btn.active,
+html[data-theme="lonetrail"] .clock-menu-tz-btn.active {
+  background: rgba(59, 130, 246, 0.12);
+  border-color: rgba(59, 130, 246, 0.3);
+  color: #2563eb;
+}
+.clock-menu-tz-offset {
+  font-size: 10.5px;
+  color: inherit;
+  opacity: 0.65;
+  font-variant-numeric: tabular-nums;
+}

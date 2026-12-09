@@ -12,7 +12,7 @@ import { aiHotService } from "../services/aihot.service";
 import { fullscreenCardState } from "../core/fullscreen-card-state";
 import { t, currentLanguage } from "../i18n";
 import RssChannels from "./RssChannels.vue";
-import BiliPaginationBar from "../bilibili/BiliPaginationBar.vue";
+import PaginationBar from "../sdk/ui/PaginationBar.vue";
 import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, writeExtensionStorage } from "../core/storage-repo";
 
 const state = aihotFeedState;
@@ -105,6 +105,12 @@ async function goToFeedPage(targetPage: number) {
   }
 }
 
+const rssChannelsRef = ref<InstanceType<typeof RssChannels> | null>(null);
+function handleSelectAiHotFeed() {
+  rssChannelsRef.value?.clearSelection();
+  handleRssSelected(false);
+}
+
 function handleRssSelected(selected: boolean) {
   rssActive.value = selected;
   if (!active.value) return;
@@ -145,7 +151,7 @@ function handleSelectWindow(win: "24h" | "7d") {
     <section id="daily-aihot" class="card wide" :class="{ 'card-fullscreen': fullscreenCardState.activeId === 'daily-aihot' }">
       <div class="aihot-workspace">
       <nav id="aihot-tabs" class="aihot-tabs" :aria-label="t('aihot.nav.label')">
-        <div class="aihot-nav-wrap"><button type="button" data-view="feed" class="aihot-nav-card feed active" aria-pressed="true">
+        <div class="aihot-nav-wrap"><button type="button" data-view="feed" class="aihot-nav-card feed" :class="{ active: !rssActive }" :aria-pressed="!rssActive" @click="handleSelectAiHotFeed">
           <span class="aihot-nav-main"><span class="aihot-nav-icon" aria-hidden="true">✦</span><span class="aihot-nav-copy"><strong>{{ t('aihot.nav.feed') }}</strong><small>{{ t('aihot.nav.feedDesc') }}</small></span></span><span class="aihot-nav-badge">NEWS</span>
         </button></div>
       </nav>
@@ -172,7 +178,7 @@ function handleSelectWindow(win: "24h" | "7d") {
             </button>
           </div>
         </header>
-        <RssChannels :active="active" @custom-selected="handleRssSelected" />
+        <RssChannels ref="rssChannelsRef" :active="active" @custom-selected="handleRssSelected" />
 
       <!-- 核心内容展示区 -->
       <p v-if="!rssActive && state.statusMessage" class="muted small" role="status">{{ displayStatusMessage }}</p>
@@ -226,7 +232,7 @@ function handleSelectWindow(win: "24h" | "7d") {
         </div>
 
         <footer v-if="feedTotalPages > 1 || state.feedHasMore" class="aihot-pagination-foot">
-          <BiliPaginationBar
+          <PaginationBar
             aria-label="AI HOT 精选资讯分页"
             :current-page="currentFeedPage"
             :total-pages="feedTotalPages"

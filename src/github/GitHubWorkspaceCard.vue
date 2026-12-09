@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { ref, computed, watch, onBeforeUnmount, defineAsyncComponent } from "vue";
 import { useCardActivity } from "../core/useCardActivity";
+import { useRetainedMount } from "../core/useRetainedMount";
+import { documentViewerState } from "../viewers/document-viewer-store";
+import { ensureDocumentViewerBridges } from "../viewers/document-bridges";
+import { imageViewerState } from "../viewers/image-viewer-store";
 import { loadGitHubAccountSettings } from "./settings";
 import GitHubStatus from "./GitHubStatus.vue";
 import AccountSetupGuide from "../core/AccountSetupGuide.vue";
 import { githubStatusState } from "./store";
 import GitHubSidebarUncat from "./GitHubSidebarUncat.vue";
+import GitHubSidebarFolders from "./GitHubSidebarFolders.vue";
+import { REPOSITORY_DRAG_TYPE, readRepositoryDrag } from "./repository-drag";
 import GitHubHero from "./GitHubHero.vue";
 import GitHubTrending from "./GitHubTrending.vue";
 import GitHubAwesome from "./GitHubAwesome.vue";
@@ -35,6 +41,11 @@ import { settingsController } from "../settings/store";
 
 
 const { active, standalone } = useCardActivity("card-github", "/github.html");
+if (standalone) ensureDocumentViewerBridges();
+const FloatingDocumentViewer = defineAsyncComponent(() => import("../viewers/FloatingDocumentViewer.vue"));
+const FloatingImageViewer = defineAsyncComponent(() => import("../viewers/FloatingImageViewer.vue"));
+const mountStandaloneDocumentViewer = useRetainedMount(() => standalone && documentViewerState.isOpen);
+const mountStandaloneImageViewer = useRetainedMount(() => standalone && imageViewerState.isOpen);
 let initialVersion = 0, initialized = false;
 let repositoryReadScope: AbortController | undefined;
 const initialError = ref("");
@@ -56,6 +67,8 @@ if (activeChannel.value === "trending") {
 }
 watch(() => active.value && activeChannel.value === "stars", visible => gitHubService.setAiViewActive(visible), { immediate: true, flush: "sync" });
 const isChannelsCollapsed = ref(false);
+const sidebarTab = ref<"folders" | "uncat">("folders");
+const isUncatTabDropActive = ref(false);
 const searchScope = ref<"local" | "global">("local");
 const searchText = ref("");
 const globalSearchQuery = ref("");
@@ -92,6 +105,31 @@ const uncatCount = computed(() =>
     (repo) => (starBoardData.repoListNames.get(repo.full_name.toLowerCase()) || []).length === 0
   ).length
 );
+
+const totalFolderCount = computed(() => starBoardData.lists.length);
+
+function onUncatTabDragOver(event: DragEvent): void {
+  if (!active.value) return;
+  if (!Array.from(event.dataTransfer?.types || []).includes(REPOSITORY_DRAG_TYPE)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  isUncatTabDropActive.value = true;
+}
+
+function onUncatTabDragLeave(): void {
+  isUncatTabDropActive.value = false;
+}
+
+async function onUncatTabDrop(event: DragEvent): Promise<void> {
+  isUncatTabDropActive.value = false;
+  if (!active.value) return;
+  const fullName = readRepositoryDrag(event.dataTransfer);
+  if (!fullName) return;
+  event.preventDefault();
+  event.stopPropagation();
+  await gitHubService.dropRepositoryIntoFolder(fullName, gitHubService.UNCAT);
+}
 
 const SEARCH_RULES = computed(() => [
   { id: "exact", icon: "🎯", name: t("search.rule.exact"), desc: t("search.rule.exactDesc") },
@@ -323,7 +361,7 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
                     <small>{{ t('github.channel.awesomeSub') }}</small>
                   </div>
                 </div>
-                <span class="fo-sidebar-sub-badge" style="background: linear-gradient(135deg, #6366f1, #a855f7);">AWESOME</span>
+                <span class="fo-sidebar-sub-badge" style="background: linear-gradient(135deg, #0284c7, #0ea5e9);">AWESOME</span>
               </button>
             </div>
 
@@ -349,19 +387,46 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
             </div>
           </div>
 
-          <!-- 2. 未分组仓库列表（可直接拖入右侧分类） -->
-          <header class="gh-bili-sidebar-head">
-            <div>
-              <b style="font-size: 13px; display: flex; align-items: center; gap: 6px;">
-                <i class="fo-folder-icon"></i> 未分组
-                <span style="font-size: 11px; font-weight: 600; color: var(--muted); background: var(--surface); border: 1px solid var(--border); padding: 0 6px; border-radius: 999px;">{{ uncatCount }}</span>
-              </b>
-              <small style="color: var(--dim); font-size: 10px;">拖到右侧分类 · 拖回此处取消分组</small>
+          <!-- 2. 左侧边栏：文件夹树 / 未分组 双视图切换 -->
+          <header class="gh-bili-sidebar-head gh-sidebar-mode-head">
+            <div class="gh-sidebar-mode-tabs" role="tablist" aria-label="侧边栏视图切换">
+              <button
+                type="button"
+                role="tab"
+                class="gh-sidebar-mode-tab"
+                :class="{ active: sidebarTab === 'folders' }"
+                :aria-selected="sidebarTab === 'folders'"
+                title="按文件夹树快速切换分组"
+                @click="sidebarTab = 'folders'"
+              >
+                <span>文件夹</span>
+                <span class="gh-sidebar-mode-badge">{{ totalFolderCount }}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="gh-sidebar-mode-tab"
+                :class="{ active: sidebarTab === 'uncat', 'is-drop-active': isUncatTabDropActive }"
+                :aria-selected="sidebarTab === 'uncat'"
+                title="查看未分组仓库；拖拽仓库到此可取消分组"
+                @click="sidebarTab = 'uncat'"
+                @dragover="onUncatTabDragOver"
+                @dragleave="onUncatTabDragLeave"
+                @drop="onUncatTabDrop"
+              >
+                <span>未分组</span>
+                <span class="gh-sidebar-mode-badge">{{ uncatCount }}</span>
+              </button>
             </div>
             <button class="fo-sidebar-add" id="gh-folder-add-btn" type="button" :title="t('github.lists.new')" :aria-label="t('github.lists.new')" @click="gitHubService.promptCreateFolder()">＋</button>
           </header>
           <nav class="gh-bili-folder-list" id="gh-folder-list">
-            <GitHubSidebarUncat :active="active" />
+            <GitHubSidebarFolders
+              v-if="sidebarTab === 'folders'"
+              :active="active"
+              @ensure-stars-channel="switchChannel('stars')"
+            />
+            <GitHubSidebarUncat v-else :active="active" />
           </nav>
         </aside>
 
@@ -475,6 +540,9 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
     <GitHubNotificationPanel />
     <!-- GitHub 消息通知详情抽屉 -->
     <GitHubNotificationDetailDrawer />
+    <!-- 独立 GitHub 页面模式下挂载统一多标签记事本与看图浮窗 -->
+    <FloatingDocumentViewer v-if="mountStandaloneDocumentViewer" />
+    <FloatingImageViewer v-if="mountStandaloneImageViewer" />
   </section>
 </template>
 
@@ -539,5 +607,75 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
   font-size: 8.5px;
   font-weight: 750;
   box-shadow: 0 1px 3px rgba(239, 68, 68, 0.35);
+}
+
+.gh-sidebar-mode-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px 6px !important;
+}
+
+.gh-sidebar-mode-tabs {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.gh-sidebar-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.gh-sidebar-mode-tab:hover {
+  color: var(--heading);
+}
+
+.gh-sidebar-mode-tab.active {
+  background: var(--panel);
+  color: var(--heading);
+  border-color: var(--border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.gh-sidebar-mode-tab.is-drop-active {
+  border-color: var(--window-focus-color, #0ea5e9);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, var(--panel));
+  color: var(--window-focus-color, #0ea5e9);
+}
+
+.gh-sidebar-mode-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--surface-hover, rgba(128, 128, 128, 0.14));
+  color: var(--muted);
+}
+
+.gh-sidebar-mode-tab.active .gh-sidebar-mode-badge {
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.12);
 }
 </style>

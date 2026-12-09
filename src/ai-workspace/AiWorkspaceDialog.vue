@@ -2,11 +2,16 @@
 import { computed, defineAsyncComponent, defineComponent, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { fullscreenCardState } from "../core/fullscreen-card-state";
+import { dockLifecycleController } from "../dock/dock-lifecycle.store";
 import type { AiHotFeedArticle } from "../aihot/aihot-feed-store";
 import { messageWithArticles } from "./session-content";
 import ProviderPicker from "./ProviderPicker.vue";
+import McpMountPopover from "./McpMountPopover.vue";
 import { useByokChat } from './use-byok-chat';
 import { useNativeAgent } from './use-native-agent';
+import { buildAcpMcpServersPayload, loadMcpServers, type McpServerConfig } from '../services/mcp-hub.service';
+import { inferModelCapabilities } from '../services/model-capabilities';
+import type { AiSettingsTab } from './AiSettings.vue';
 import ConversationSidebar from './ConversationSidebar.vue';
 import ComposerTools from "./ComposerTools.vue";
 import ClawdMascot from "./ClawdMascot.vue";
@@ -28,7 +33,6 @@ const TodoistPanel = defineAsyncComponent(() => import('./TodoistPanel.vue'));
 const AiSettings = defineAsyncComponent(() => import('./AiSettings.vue'));
 const AiSchedulePanel = defineAsyncComponent(() => import('./AiSchedulePanel.vue'));
 const EmployeesPanel = defineAsyncComponent(() => import('../agents/EmployeesPanel.vue'));
-const BackpackLibrary = defineAsyncComponent(() => import('../backpack/BackpackDialog.vue'));
 const MessageMarkdown = defineAsyncComponent({
   loader: () => import('./MessageMarkdown.vue'),
   loadingComponent: defineComponent({ setup: () => () => h(LoadingIndicator, { label: '正在加载内容' }) }),
@@ -37,46 +41,79 @@ const MessageMarkdown = defineAsyncComponent({
 });
 
 const service = ref<'deepseek' | 'native'>('native');
-type WorkspaceSection = 'chat' | 'library' | 'schedule' | 'agents';
+type WorkspaceSection = 'chat' | 'schedule' | 'agents';
 const MULTICA_SECTION_SESSION_KEY = 'lw-multica-section';
 function readSavedWorkspaceSection(): WorkspaceSection {
   try {
     const saved = sessionStorage.getItem(MULTICA_SECTION_SESSION_KEY);
-    if (saved === 'chat' || saved === 'library' || saved === 'schedule' || saved === 'agents') return saved;
+    if (saved === 'chat' || saved === 'schedule' || saved === 'agents') return saved;
   } catch {}
   return 'chat';
 }
 const workspaceSection = ref<WorkspaceSection>(readSavedWorkspaceSection());
-const libraryOpened = ref(workspaceSection.value === 'library'), scheduleOpened = ref(workspaceSection.value === 'schedule'), agentsOpened = ref(workspaceSection.value === 'agents');
+const scheduleOpened = ref(workspaceSection.value === 'schedule'), agentsOpened = ref(workspaceSection.value === 'agents');
 watch(workspaceSection, section => {
   try { sessionStorage.setItem(MULTICA_SECTION_SESSION_KEY, section); } catch {}
 });
 const workspaceVisible = computed(() => fullscreenCardState.activeId === 'multica');
 const byok = useByokChat();
-const { conversations: localConversations, current: byokCurrent, currentId: byokCurrentId, error: byokError, configured: byokConfigured, model: byokModel, providerLabel: byokLabel, effort: byokEffort, sending: byokSending } = byok;
+const { conversations: localConversations, current: byokCurrent, currentId: byokCurrentId, error: byokError, configured: byokConfigured, providerId: byokProviderId, model: byokModel, providerLabel: byokLabel, modelPool: byokModelPool, effort: byokEffort, sending: byokSending, pendingToolApproval: byokPendingApproval } = byok;
 const nativeAgent = useNativeAgent();
 const { conversations: nativeConversations, current: nativeCurrent, currentId: nativeCurrentId, error: nativeError, connected: nativeConnected, hostInfo: nativeHostInfo, discoveredAgents: nativeDiscoveredAgents, acpProfiles: nativeAcpProfiles, activeAgentId: nativeActiveAgentId, activeAgentLabel: nativeActiveAgentLabel, piModels: nativePiModels, activeModel: nativeActiveModel, activeThinking: nativeActiveThinking, piToolsEnabled: nativeToolsEnabled, sending: nativeSending } = nativeAgent;
 const deepseekModels = ref<string[]>([]);
+const mcpServers = ref<McpServerConfig[]>([]);
+const mountedMcpIds = ref<string[]>([]);
+async function refreshMcpServers() {
+  try {
+    mcpServers.value = await loadMcpServers();
+    const validIds = new Set(mcpServers.value.filter(s => s.enabled).map(s => s.id));
+    mountedMcpIds.value = mountedMcpIds.value.filter(id => validIds.has(id));
+  } catch {
+    mcpServers.value = [];
+  }
+}
+function toggleMountedMcp(serverId: string) {
+  if (mountedMcpIds.value.includes(serverId)) {
+    mountedMcpIds.value = mountedMcpIds.value.filter(id => id !== serverId);
+  } else {
+    mountedMcpIds.value = [...mountedMcpIds.value, serverId];
+  }
+}
 async function refreshByokConfig() { try { const c = await byok.refreshConfig(); deepseekModels.value = c.configured ? (c.models.length ? c.models : [c.model].filter(Boolean)) : []; } catch { deepseekModels.value = []; } }
 async function refreshLocalConversations() { try { await byok.refreshHistory(); } catch { byokError.value = '本地会话读取失败。'; } }
 async function refreshNativeAgent() { await Promise.all([nativeAgent.refreshStatus(), nativeAgent.refreshHistory()]); }
-onMounted(() => { void refreshByokConfig(); void refreshLocalConversations(); void refreshNativeAgent(); });
+onMounted(() => { void refreshByokConfig(); void refreshLocalConversations(); void refreshNativeAgent(); void refreshMcpServers(); });
 watch(workspaceVisible, visible => {
   if (visible) {
     void refreshByokConfig();
     void refreshLocalConversations();
     void refreshNativeAgent();
+    void refreshMcpServers();
   } else {
     activePanel.value = null;
     settingsOpen.value = false;
     settingsBusy.value = false;
   }
 });
-function openLocalConversation(id: string) { if (anySending.value) return; workspaceSection.value = 'chat'; byok.selectChat(id); service.value = 'deepseek'; }
+function openLocalConversation(id: string) {
+  if (anySending.value) return;
+  workspaceSection.value = 'chat';
+  byok.selectChat(id);
+  service.value = 'deepseek';
+  const target = localConversations.value.find(c => c.id === id);
+  const enabledSet = new Set(mcpServers.value.filter(s => s.enabled).map(s => s.id));
+  mountedMcpIds.value = (target?.mcpServerIds || []).filter(mid => enabledSet.has(mid));
+}
 function openNativeConversation(id: string) { if (anySending.value) return; workspaceSection.value = 'chat'; nativeAgent.selectChat(id); service.value = 'native'; }
 function chooseDeepseek(model: string) {
   if (service.value !== 'deepseek') { byok.newChat(); service.value = 'deepseek'; }
   void byok.chooseModel(model);
+}
+function chooseProviderModel(nextProviderId: string, modelId: string) {
+  if (anySending.value) return;
+  workspaceSection.value = 'chat';
+  if (service.value !== 'deepseek') { byok.newChat(); service.value = 'deepseek'; }
+  void byok.chooseProviderModel(nextProviderId, modelId);
 }
 function chooseNative(agentId = 'pi', modelId = '') {
   if (anySending.value) return;
@@ -86,7 +123,13 @@ function chooseNative(agentId = 'pi', modelId = '') {
   void nativeAgent.chooseAgentAndModel(agentId, modelId);
   void nativeAgent.refreshStatus();
 }
-function newConversation() { if (anySending.value) return; workspaceSection.value = 'chat'; if (service.value === 'deepseek') byok.newChat(); else nativeAgent.newChat(); }
+function newConversation() {
+  if (anySending.value) return;
+  workspaceSection.value = 'chat';
+  mountedMcpIds.value = [];
+  if (service.value === 'deepseek') byok.newChat();
+  else nativeAgent.newChat();
+}
 async function clearRegularWorkspaceConversations(scope: 'active' | 'archived') {
   if (anySending.value) return;
   await Promise.all([
@@ -96,17 +139,9 @@ async function clearRegularWorkspaceConversations(scope: 'active' | 'archived') 
 }
 const notice = ref("");
 const settingsOpen = ref(false), settingsBusy = ref(false);
-// Default to the mode-chooser view ('choose'); specific sub-views ('native' / 'deepseek') open directly from inline hints.
-const settingsTab = ref<'choose' | 'deepseek' | 'native'>('choose');
-function openSettings(tab: 'choose' | 'deepseek' | 'native' = 'choose') { settingsTab.value = tab; settingsOpen.value = true; }
-function onSettingsSelectService(mode: 'native' | 'deepseek') {
-  if (anySending.value) return;
-  workspaceSection.value = 'chat';
-  // Reset active chat selection when switching engine so the composer targets the chosen service cleanly.
-  if (mode === 'native' && service.value !== 'native') nativeAgent.newChat();
-  if (mode === 'deepseek' && service.value !== 'deepseek') byok.newChat();
-  service.value = mode;
-}
+// Default to the unified model providers tab ('providers'); inline hints can jump directly to 'providers', 'mcp', or 'native'.
+const settingsTab = ref<AiSettingsTab>('providers');
+function openSettings(tab: AiSettingsTab = 'providers') { settingsTab.value = tab; settingsOpen.value = true; }
 const activePanel = ref<'aihot' | 'bilibili' | 'github' | 'todoist' | null>(null);
 const todoistPanelOpened = ref(false);
 watch(activePanel, panel => { if (panel === 'todoist') todoistPanelOpened.value = true; });
@@ -193,11 +228,13 @@ watch(() => [workspaceVisible.value, aiWorkspaceBridge.pending?.id, anySending.v
   }
   if (aiWorkspaceBridge.pending?.id === id) aiWorkspaceBridge.pending = null;
 }, { immediate: true });
-function navigateWorkspace(section: 'library' | 'schedule' | 'agents') {
+function navigateWorkspace(section: 'schedule' | 'agents') {
   workspaceSection.value = section; activePanel.value = null;
-  if (section === 'library') libraryOpened.value = true;
   if (section === 'schedule') scheduleOpened.value = true;
   if (section === 'agents') agentsOpened.value = true;
+}
+function openStandaloneLibrary() {
+  dockLifecycleController.openApp('backpack');
 }
 function resizeComposer() {
   const input = composerInput.value;
@@ -353,7 +390,10 @@ function refreshHudTelemetry() {
   syncHudAnchorRect();
 }
 onMounted(() => { window.addEventListener('resize', syncHudAnchorRect); });
-onBeforeUnmount(() => { window.removeEventListener('resize', syncHudAnchorRect); });
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', syncHudAnchorRect);
+  if (copiedTimer) { clearTimeout(copiedTimer); copiedTimer = null; }
+});
 const activeModelLabelForHud = computed(() => {
   if (service.value === 'native') {
     if (nativeActiveAgentId.value === 'pi') return nativeCurrent.value?.model || nativeActiveModel.value || 'Pi 默认模型';
@@ -367,6 +407,11 @@ const activeMaxContextForHud = computed(() => {
     const matched = nativePiModels.value.find(m => m.id.toLowerCase() === target || m.model.toLowerCase() === target);
     const parsed = parseContextWindowSize(matched?.context);
     if (parsed > 0) return parsed;
+  }
+  const activeId = service.value === 'deepseek' ? (byokCurrent.value?.model || byokModel.value) : '';
+  if (activeId) {
+    const cap = inferModelCapabilities(activeId);
+    if (cap.contextWindow > 0) return cap.contextWindow;
   }
   return 200_000;
 });
@@ -402,8 +447,8 @@ const sessionTelemetry = computed(() => {
           model: byokCurrent.value.model,
           userPreview: lastUser,
           durationMs: msg.durationMs,
-          toolCalls: 0,
-          toolNames: [],
+          toolCalls: msg.toolSteps?.length || 0,
+          toolNames: (msg.toolSteps || []).map(s => s.name),
           usage: msg.usage || null,
         });
       }
@@ -465,13 +510,14 @@ async function send() {
     if (anySending.value || !draft.value.text.trim()) return;
     const currentDraft = draft.value, text = currentDraft.text.trim();
     const content = messageWithResources(messageWithArticles(text, currentDraft.articles), currentDraft.resources);
-    await nativeAgent.send(text, content, () => { currentDraft.text = ''; currentDraft.articles = []; currentDraft.resources = []; });
+    const acpMcp = buildAcpMcpServersPayload(mcpServers.value, mountedMcpIds.value);
+    await nativeAgent.send(text, content, () => { currentDraft.text = ''; currentDraft.articles = []; currentDraft.resources = []; }, acpMcp);
     return;
   }
   if (anySending.value || !draft.value.text.trim()) return;
   const currentDraft = draft.value, text = currentDraft.text.trim();
   const content = messageWithResources(messageWithArticles(text, currentDraft.articles), currentDraft.resources);
-  await byok.send(text, content, () => { currentDraft.text = ''; currentDraft.articles = []; currentDraft.resources = []; });
+  await byok.send(text, content, () => { currentDraft.text = ''; currentDraft.articles = []; currentDraft.resources = []; }, mountedMcpIds.value);
 }
 </script>
 <template>
@@ -492,14 +538,14 @@ async function send() {
             <i class="status-dot" aria-hidden="true" />
             <span>{{ service === 'native' ? (nativeConnected ? `本机终端 · ${nativeActiveAgentLabel}` : '本机终端未连接') : (byokConfigured ? `${byokLabel} · ${byokModel}` : '模型服务未配置') }}</span>
           </span>
-          <button type="button" class="welcome-settings-pill" @click="openSettings('choose')">
+          <button type="button" class="welcome-settings-pill" @click="openSettings('providers')">
             <AppIcon name="settings" :size="13" />
-            <span>模型与终端设置</span>
+            <span>模型与 MCP 设置</span>
           </button>
         </div>
         <template v-if="service === 'deepseek' && byokCurrent">
           <header class="conversation-header"><h2 class="conv-title">{{ byokCurrent.title }}</h2><span class="conv-meta">{{ byokCurrent.model }}</span></header>
-          <div ref="conversationEl" class="conversation"><article v-for="(message,index) in byokCurrent.messages" :key="index" :data-turn-anchor="index" class="msg-row" :class="message.role === 'assistant' ? 'is-assistant' : 'is-user'"><template v-if="message.role === 'user'"><div class="msg-user-meta"><span v-if="message.createdAt">{{ relativeTimeLabel(message.createdAt) }}</span><button type="button" class="copy-btn" :title="copiedKey === `ds-${index}` ? '已复制' : '复制'" aria-label="复制" @click="copyMessage(message.content, `ds-${index}`)"><AppIcon v-if="copiedKey === `ds-${index}`" name="check" :size="14" class="copied-icon" /><AppIcon v-else name="copy" :size="14" /></button></div><div class="bubble human-bubble"><MessageMarkdown :content="message.content" /></div></template><template v-else><details v-if="message.reasoning || message.durationMs" class="run-summary"><summary>{{ message.reasoning ? '已思考' : '已完成' }}<template v-if="message.durationMs"> · 已运行 {{ durationLabel(message.durationMs) }}</template></summary><pre v-if="message.reasoning">{{ message.reasoning }}</pre></details><div class="assistant-body"><MessageMarkdown v-if="message.content" :content="message.content" /><span v-else class="muted">{{ byokSending && index === byokCurrent.messages.length - 1 ? '正在生成…' : '没有回复内容' }}</span></div><small v-if="message.incomplete && !(byokSending && index >= byokCurrent.messages.length - 2)" class="incomplete">未完成 · 不会作为后续上下文</small><template v-if="message.content && !message.incomplete"><div class="turn-telemetry"><span class="telemetry-turn">#T{{ turnIndexOf(byokCurrent.messages, index) }}</span><span class="telemetry-model">{{ byokCurrent.model }}</span><template v-if="message.durationMs"><span class="telemetry-sep">·</span><span>{{ durationLabel(message.durationMs) }}</span></template></div><div class="msg-actions"><span v-if="message.createdAt">{{ relativeTimeLabel(message.createdAt) }}</span><button type="button" class="copy-btn" :title="copiedKey === `ds-${index}` ? '已复制' : '复制回复'" aria-label="复制回复" @click="copyMessage(message.content, `ds-${index}`)"><AppIcon v-if="copiedKey === `ds-${index}`" name="check" :size="14" class="copied-icon" /><AppIcon v-else name="copy" :size="14" /></button></div></template></template></article></div>
+          <div ref="conversationEl" class="conversation"><article v-for="(message,index) in byokCurrent.messages" :key="index" :data-turn-anchor="index" class="msg-row" :class="message.role === 'assistant' ? 'is-assistant' : 'is-user'"><template v-if="message.role === 'user'"><div class="msg-user-meta"><span v-if="message.createdAt">{{ relativeTimeLabel(message.createdAt) }}</span><button type="button" class="copy-btn" :title="copiedKey === `ds-${index}` ? '已复制' : '复制'" aria-label="复制" @click="copyMessage(message.content, `ds-${index}`)"><AppIcon v-if="copiedKey === `ds-${index}`" name="check" :size="14" class="copied-icon" /><AppIcon v-else name="copy" :size="14" /></button></div><div class="bubble human-bubble"><MessageMarkdown :content="message.content" /></div></template><template v-else><details v-if="message.reasoning || message.durationMs" class="run-summary"><summary>{{ message.reasoning ? '已思考' : '已完成' }}<template v-if="message.durationMs"> · 已运行 {{ durationLabel(message.durationMs) }}</template></summary><pre v-if="message.reasoning">{{ message.reasoning }}</pre></details><div class="assistant-body"><MessageMarkdown v-if="message.content" :content="message.content" /><span v-else class="muted">{{ byokSending && index === byokCurrent.messages.length - 1 ? (byokPendingApproval ? '等待确认执行 MCP 工具…' : '正在生成…') : '没有回复内容' }}</span></div><details v-if="message.toolSteps?.length" class="turn-steps-card"><summary><span class="steps-summary-left"><span class="steps-count">{{ message.toolSteps.length }} 步 MCP 工具调用</span><span v-if="message.toolSummary" class="steps-summary-text">{{ message.toolSummary }}</span><span class="steps-chev">›</span></span><span class="steps-action-pill"><AppIcon name="wrench" :size="13" /><span>详情</span></span></summary><div class="tool-step-list"><span v-for="(step, si) in message.toolSteps" :key="si" class="tool-step-pill" :class="step.status">{{ step.serverName ? `${step.serverName}/` : '' }}{{ step.name }}<template v-if="step.summary"> · {{ step.summary }}</template></span></div></details><small v-if="message.incomplete && !(byokSending && index >= byokCurrent.messages.length - 2)" class="incomplete">未完成 · 不会作为后续上下文</small><template v-if="message.content && !message.incomplete"><div class="turn-telemetry"><span class="telemetry-turn">#T{{ turnIndexOf(byokCurrent.messages, index) }}</span><span class="telemetry-model">{{ byokCurrent.model }}</span><template v-if="message.durationMs"><span class="telemetry-sep">·</span><span>{{ durationLabel(message.durationMs) }}</span></template></div><div class="msg-actions"><span v-if="message.createdAt">{{ relativeTimeLabel(message.createdAt) }}</span><button type="button" class="copy-btn" :title="copiedKey === `ds-${index}` ? '已复制' : '复制回复'" aria-label="复制回复" @click="copyMessage(message.content, `ds-${index}`)"><AppIcon v-if="copiedKey === `ds-${index}`" name="check" :size="14" class="copied-icon" /><AppIcon v-else name="copy" :size="14" /></button></div></template></template></article></div>
         </template>
         <template v-else-if="service === 'native' && nativeCurrent">
           <header class="conversation-header"><h2 class="conv-title">{{ nativeCurrent.title }}</h2><span class="conv-meta">{{ nativeActiveAgentLabel }}{{ nativeActiveAgentId === 'pi' ? ` (${nativeCurrent.model || nativeActiveModel || '默认模型'})` : '' }} · {{ shortCwdLabel(nativeCurrent.cwd || '默认目录') }}</span></header>
@@ -510,37 +556,47 @@ async function send() {
             <h1>需要我为你做些什么？</h1>
             <p class="welcome-sub">
               把问题交给你的助手，开启一段新会话。
-              <button type="button" class="welcome-guide-link" @click="openSettings('choose')">模型与终端设置 ↗</button>
+              <button type="button" class="welcome-guide-link" @click="openSettings('providers')">模型与 MCP 设置 ↗</button>
             </p>
           </div>
         </div>
         <div ref="composerWrap" class="composer-wrap" :class="{centered:!currentConversation, 'drag-over-available':Boolean(dragged) || todoistDragOver}" @dragover="acceptDrag" @dragleave="leaveComposer" @drop="dropResource">
-          <TokenHudPopover v-if="hudOpen" :telemetry="sessionTelemetry" :can-compact="service === 'native' && nativeActiveAgentId === 'pi'" :service="service" :pi-models="nativePiModels" :deepseek-models="deepseekModels" :anchor-rect="hudAnchorRect" :align="hudAlign" @close="hudOpen = false" @compact="fillCompactCommand" @refresh="refreshHudTelemetry" />
+          <TokenHudPopover v-if="hudOpen" :telemetry="sessionTelemetry" :can-compact="service === 'native' && nativeActiveAgentId === 'pi'" :service="service" :provider-label="byokCurrent?.providerLabel || byokLabel" :pi-models="nativePiModels" :deepseek-models="deepseekModels" :anchor-rect="hudAnchorRect" :align="hudAlign" @close="hudOpen = false" @compact="fillCompactCommand" @refresh="refreshHudTelemetry" />
           <p v-if="service === 'native' && nativeError" class="alert" role="alert">{{ nativeError }}</p>
+          <div v-if="byokPendingApproval" class="mcp-approval-bar" role="region" aria-label="MCP 工具执行确认">
+            <div class="mcp-approval-info">
+              <strong>请求执行 MCP 工具：{{ byokPendingApproval.serverName }} / <code>{{ byokPendingApproval.toolName }}</code></strong>
+              <code v-if="byokPendingApproval.argumentsJson && byokPendingApproval.argumentsJson !== '{}'" class="mcp-approval-args">{{ byokPendingApproval.argumentsJson }}</code>
+            </div>
+            <div class="mcp-approval-actions">
+              <button type="button" class="mcp-btn-allow" @click="byok.resolvePendingApproval('allow-once')">允许本次</button>
+              <button type="button" class="mcp-btn-always" @click="byok.resolvePendingApproval('allow-always')">始终允许</button>
+              <button type="button" class="mcp-btn-deny" @click="byok.resolvePendingApproval('deny')">拒绝</button>
+            </div>
+          </div>
           <div v-if="draft.resources.length" class="resource-attachments"><ResourceAttachmentCard v-for="resource in draft.resources" :key="`${draftKey}:${resource.kind}:${resource.id}`" :resource="resource" :disabled="anySending" @update="updateResource" @remove="toggleResource(resource)" /></div>
           <div v-if="draft.articles.length" class="attachments"><span v-for="article in draft.articles" :key="article.url + article.title" class="attachment"><span class="attachment-title" :title="article.title">✦ {{ article.title }}</span><button type="button" class="attachment-remove" :disabled="anySending" :aria-label="`移除 ${article.title}`" title="移除文章" @click="toggleArticle(article)">×</button></span></div>
-          <div class="composer"><ClawdMascot :is-running="anySending" :is-thinking="isPetThinking" :has-error="activePetError" :hidden="Boolean(activePanel)" /><div class="composer-input-row"><textarea ref="composerInput" v-model="draft.text" :disabled="anySending" rows="1" :placeholder="service === 'native' ? `描述任务或提出问题（${nativeActiveAgentLabel} · ! 开头直跑命令）…` : '描述任务或提出问题…'" @input="resizeComposer" @keydown="onComposerKeydown" /><button v-if="byokSending" type="button" class="send-button stop-button" aria-label="停止生成" @click="byok.stop">■</button><button v-else type="button" class="send-button" :class="{ ready: Boolean(draft.text.trim()) }" :disabled="nativeSending || !draft.text.trim() || (service === 'native' ? !nativeConnected : !byokConfigured)" aria-label="发送消息" @click="send">{{ nativeSending ? '…' : '↵' }}</button></div><div class="composer-toolbar"><div class="composer-left"><button v-if="service === 'native'" type="button" class="turbo-btn" :class="{ active: nativeToolsEnabled }" :disabled="anySending" :title="nativeToolsEnabled ? 'Turbo 已开启：允许本机 Agent 自动调用读写/终端工具（点击切换只读）' : '只读模式：禁止工具修改（点击开启 Turbo）'" @click="nativeAgent.toggleToolsEnabled()"><AppIcon name="shield-check" :size="14" /><span>{{ nativeToolsEnabled ? 'Turbo' : '只读' }}</span></button><ComposerTools :panel-open="Boolean(activePanel)" :selected="activePanel" :open-up="currentConversation" @select="activePanel=$event" /><span v-if="service === 'native'" class="composer-chip" :title="nativeCurrent?.cwd || nativeAgent.defaultCwd.value">{{ shortCwdLabel(nativeCurrent?.cwd || nativeAgent.defaultCwd.value) }}</span><button type="button" class="hud-stats-trigger" data-hud-trigger="1" :aria-expanded="hudOpen" title="查看上下文窗口与 Token 监控" @click="toggleHud($event, 'left')"><template v-if="sessionTelemetry.hasTelemetry">{{ sessionTelemetry.turnCount }} 轮 {{ sessionTelemetry.totalToolCalls }} 步<template v-if="sessionTelemetry.lastSpeed"> · {{ sessionTelemetry.lastSpeed }} tok/s</template> · {{ formatCompactK(sessionTelemetry.totalTokens) }} tok<template v-if="sessionTelemetry.cacheHitPct > 0"> · {{ sessionTelemetry.cacheHitPct.toFixed(0) }}% 缓存</template></template><template v-else-if="turnCountLabel">{{ turnCountLabel }} · 0 步</template><template v-else>0 轮 · 0 步</template></button></div><div class="composer-right"><ProviderPicker :service="service" :selected-id="service === 'native' ? (nativeActiveModel || 'native') : byokCurrent?.model || byokModel" :effort="byokCurrent?.reasoningEffort || byokEffort" :pi-thinking="nativeActiveThinking" :models="deepseekModels" :byok-label="byokLabel" :byok-configured="byokConfigured" :pi-models="nativePiModels" :native-agents="nativeDiscoveredAgents" :acp-profiles="nativeAcpProfiles" :native-agent-id="nativeActiveAgentId" :native-agent-label="nativeActiveAgentLabel" :native-connected="nativeConnected" :pi-available="Boolean(nativeHostInfo?.piAvailable)" :disabled="anySending" @choose-model="service === 'deepseek' ? byok.chooseModel($event) : chooseDeepseek($event)" @choose-native="chooseNative" @choose-effort="byok.chooseEffort" @choose-pi-thinking="nativeAgent.chooseThinking" @open-settings="openSettings('deepseek')" @open-native-settings="openSettings('native')" /><button type="button" class="hud-ring-btn" data-hud-trigger="1" :aria-expanded="hudOpen" title="上下文剩余容量与 Token 监控" @click="toggleHud($event, 'right')"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="var(--border,#dce3ec)" stroke-width="2.1"/><circle cx="8" cy="8" r="5.6" fill="none" :stroke="sessionTelemetry.ringColor" stroke-width="2.1" :stroke-dasharray="`${((sessionTelemetry.remainingPct / 100) * 35.19).toFixed(2)} 35.19`" stroke-linecap="round"/></svg><span>{{ sessionTelemetry.hasTelemetry ? `${Math.round(sessionTelemetry.remainingPct)}%` : '--%' }}</span></button></div></div></div>
+          <div class="composer"><ClawdMascot :is-running="anySending" :is-thinking="isPetThinking" :has-error="activePetError" :hidden="Boolean(activePanel)" /><div class="composer-input-row"><textarea ref="composerInput" v-model="draft.text" :disabled="anySending" rows="1" :placeholder="service === 'native' ? `描述任务或提出问题（${nativeActiveAgentLabel} · ! 开头直跑命令）…` : '描述任务或提出问题…'" @input="resizeComposer" @keydown="onComposerKeydown" /><button v-if="byokSending" type="button" class="send-button stop-button" aria-label="停止生成" @click="byok.stop">■</button><button v-else type="button" class="send-button" :class="{ ready: Boolean(draft.text.trim()) }" :disabled="nativeSending || !draft.text.trim() || (service === 'native' ? !nativeConnected : !byokConfigured)" aria-label="发送消息" @click="send">{{ nativeSending ? '…' : '↵' }}</button></div><div class="composer-toolbar"><div class="composer-left"><button v-if="service === 'native'" type="button" class="turbo-btn" :class="{ active: nativeToolsEnabled }" :disabled="anySending" :title="nativeToolsEnabled ? 'Turbo 已开启：允许本机 Agent 自动调用读写/终端工具（点击切换只读）' : '只读模式：禁止工具修改（点击开启 Turbo）'" @click="nativeAgent.toggleToolsEnabled()"><AppIcon name="shield-check" :size="14" /><span>{{ nativeToolsEnabled ? 'Turbo' : '只读' }}</span></button><ComposerTools :panel-open="Boolean(activePanel)" :selected="activePanel" :open-up="currentConversation" @select="activePanel=$event" /><McpMountPopover :servers="mcpServers" :mounted-ids="mountedMcpIds" :open-up="currentConversation" :disabled="anySending" @toggle-mount="toggleMountedMcp" @open-mcp-settings="openSettings('mcp')" /><span v-if="service === 'native'" class="composer-chip" :title="nativeCurrent?.cwd || nativeAgent.defaultCwd.value">{{ shortCwdLabel(nativeCurrent?.cwd || nativeAgent.defaultCwd.value) }}</span><button type="button" class="hud-stats-trigger" data-hud-trigger="1" :aria-expanded="hudOpen" title="查看上下文窗口与 Token 监控" @click="toggleHud($event, 'left')"><template v-if="sessionTelemetry.hasTelemetry">{{ sessionTelemetry.turnCount }} 轮 {{ sessionTelemetry.totalToolCalls }} 步<template v-if="sessionTelemetry.lastSpeed"> · {{ sessionTelemetry.lastSpeed }} tok/s</template> · {{ formatCompactK(sessionTelemetry.totalTokens) }} tok<template v-if="sessionTelemetry.cacheHitPct > 0"> · {{ sessionTelemetry.cacheHitPct.toFixed(0) }}% 缓存</template></template><template v-else-if="turnCountLabel">{{ turnCountLabel }} · 0 步</template><template v-else>0 轮 · 0 步</template></button></div><div class="composer-right"><ProviderPicker :service="service" :selected-id="service === 'native' ? (nativeActiveModel || 'native') : byokCurrent?.model || byokModel" :selected-provider-id="byokCurrent?.providerId || byokProviderId" :effort="byokCurrent?.reasoningEffort || byokEffort" :pi-thinking="nativeActiveThinking" :models="deepseekModels" :model-pool="byokModelPool" :byok-label="byokCurrent?.providerLabel || byokLabel" :byok-configured="byokConfigured" :pi-models="nativePiModels" :native-agents="nativeDiscoveredAgents" :acp-profiles="nativeAcpProfiles" :native-agent-id="nativeActiveAgentId" :native-agent-label="nativeActiveAgentLabel" :native-connected="nativeConnected" :pi-available="Boolean(nativeHostInfo?.piAvailable)" :disabled="anySending" @choose-model="service === 'deepseek' ? byok.chooseModel($event) : chooseDeepseek($event)" @choose-provider-model="chooseProviderModel" @choose-native="chooseNative" @choose-effort="byok.chooseEffort" @choose-pi-thinking="nativeAgent.chooseThinking" @open-settings="openSettings('providers')" @open-native-settings="openSettings('native')" /><button type="button" class="hud-ring-btn" data-hud-trigger="1" :aria-expanded="hudOpen" title="上下文剩余容量与 Token 监控" @click="toggleHud($event, 'right')"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="var(--border,#dce3ec)" stroke-width="2.1"/><circle cx="8" cy="8" r="5.6" fill="none" :stroke="sessionTelemetry.ringColor" stroke-width="2.1" :stroke-dasharray="`${((sessionTelemetry.remainingPct / 100) * 35.19).toFixed(2)} 35.19`" stroke-linecap="round"/></svg><span>{{ sessionTelemetry.hasTelemetry ? `${Math.round(sessionTelemetry.remainingPct)}%` : '--%' }}</span></button></div></div></div>
           <p class="composer-hint"><template v-if="service === 'deepseek' && !byokConfigured">请先<button class="inline-setting" type="button" @click="openSettings('deepseek')">配置模型服务（或本机 Ollama）</button>。</template><template v-else-if="service === 'native' && !nativeConnected">请先<button class="inline-setting" type="button" @click="openSettings('native')">一键开启本机终端</button>（或切换右上角模型服务使用云端/Ollama）。</template><template v-else-if="service === 'native'">本机 {{ nativeActiveAgentLabel }} 已就绪{{ nativeActiveAgentId === 'pi' ? `（${nativeActiveModel || '默认模型'}）` : '' }} · 零端口直连</template><template v-else-if="draft.articles.length || draft.resources.length">所选资源将随消息发送，请检查敏感内容。</template><span>Enter 发送 · Shift + Enter 换行</span></p>
         </div>
         <AiHotPanel v-if="activePanel === 'aihot'" class="tool-resource-enter" :selected="draft.articles" :disabled="anySending" @close="activePanel=null" @select="selectArticle" @drag-start="dragged={kind:'article',value:$event}" @drag-end="dragged=null" />
         <ResourcePanel v-else-if="activePanel === 'bilibili' || activePanel === 'github'" class="tool-resource-enter" :key="activePanel" :kind="activePanel" :selected-resources="draft.resources" :disabled="anySending" @select="toggleResource" @close="activePanel=null" @drag-start="dragged={kind:'resource',value:$event}" @drag-end="dragged=null" />
         </template>
         <Transition name="tool-panel"><TodoistPanel v-if="todoistPanelOpened" v-show="workspaceSection === 'chat' && activePanel === 'todoist'" :active="workspaceVisible && workspaceSection === 'chat' && activePanel === 'todoist'" @close="activePanel=null" /></Transition>
-        <BackpackLibrary v-if="libraryOpened" v-show="workspaceSection === 'library'" embedded />
-        <EmployeesPanel v-if="agentsOpened" v-show="workspaceSection === 'agents'" :active="workspaceVisible && workspaceSection === 'agents'" @open-library="navigateWorkspace('library')" />
+        <EmployeesPanel v-if="agentsOpened" v-show="workspaceSection === 'agents'" :active="workspaceVisible && workspaceSection === 'agents'" @open-library="openStandaloneLibrary" />
         <AiSchedulePanel v-if="scheduleOpened" v-show="workspaceSection === 'schedule'" embedded :active="workspaceVisible && workspaceSection === 'schedule'" :model="byokCurrent?.model || byokModel" :native-connected="nativeConnected" :native-agent-label="nativeActiveAgentLabel" @create-with-prompt="createAutomationWithPrompt" @open-settings="openSettings" />
       </main>
     </div>
-    <AiSettings v-if="settingsOpen" :initial-tab="settingsTab" :active-service="service" :native-connected="nativeConnected" :native-agent-label="nativeActiveAgentLabel" @close="!settingsBusy && (settingsOpen=false)" @select-service="onSettingsSelectService" @connection-changed="onConnectionChanged" @config-changed="refreshByokConfig" @busy-changed="settingsBusy=$event" />
+    <AiSettings v-if="settingsOpen" :initial-tab="settingsTab" :native-connected="nativeConnected" @close="!settingsBusy && (settingsOpen=false)" @connection-changed="onConnectionChanged" @config-changed="refreshByokConfig" @mcp-changed="refreshMcpServers" @busy-changed="settingsBusy=$event" />
   </section>
 </template>
 <style scoped>
-.reasoning { margin:6px 0; color:var(--muted,#7d8ba0); font-size:11px; }.reasoning summary { cursor:pointer; }.reasoning pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; font:inherit; line-height:1.6; }.incomplete { display:block; margin-top:4px; color:#b77912; font-size:11px; }.stop-button { font-size:12px!important; }.inline-setting { border:0; background:transparent; color:var(--window-focus-color,#0ea5e9); padding:0 3px; cursor:pointer; font:inherit; font-weight:500; }
-.service-switch { display:flex; justify-content:space-between; align-items:center; gap:5px; margin:0 2px 12px; font-size:11px; color:var(--muted,#94a3b8); }.service-switch button { border:0; background:transparent; color:var(--window-focus-color,#0ea5e9); cursor:pointer; font-size:11px; }
+.reasoning { margin:6px 0; color:var(--muted,#7d8ba0); font-size:11px; }.reasoning summary { cursor:pointer; }.reasoning pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; font:inherit; line-height:1.6; }.incomplete { display:block; margin-top:4px; color:#b77912; font-size:11px; }.stop-button { font-size:12px!important; }.inline-setting { border:0; background:transparent; color:var(--brand-accent,#0284c7); padding:0 3px; cursor:pointer; font:inherit; font-weight:500; }
+.service-switch { display:flex; justify-content:space-between; align-items:center; gap:5px; margin:0 2px 12px; font-size:11px; color:var(--muted,#94a3b8); }.service-switch button { border:0; background:transparent; color:var(--brand-accent,#0284c7); cursor:pointer; font-size:11px; }
 /* Override the shared fullscreen inset while preserving space for the Dock. */
 #multica.card.card-fullscreen { padding:0 0 74px !important; }
 .agent-workspace.workspace-hidden { display:none !important; }
-.agent-workspace { display:flex!important; flex-direction:column!important; padding:0!important; background:color-mix(in srgb,var(--panel,#f4f6fa) 80%,transparent)!important; backdrop-filter:blur(26px) saturate(1.25); -webkit-backdrop-filter:blur(26px) saturate(1.25); color:var(--text,#26334b); font:13.5px/1.55 Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; overflow:hidden!important; }.agent-workspace * { box-sizing:border-box; }.agent-workspace button,.agent-workspace textarea,.agent-workspace select { font:inherit; }.agent-workspace button { cursor:pointer; }.agent-workspace button:disabled { opacity:.5; cursor:not-allowed; }.subtle { color:var(--text,#52627a); background:var(--surface,#fff); border:1px solid var(--border,#e4e9f1); border-radius:8px; padding:7px 11px; text-decoration:none; font-size:12px; }.workspace-body { flex:1; min-height:0; display:flex; position:relative; background:transparent; padding:0; gap:0; }
+.agent-workspace { display:flex!important; flex-direction:column!important; padding:0!important; background:var(--panel,#f4f6fa)!important; color:var(--text,#26334b); font:13.5px/1.55 Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; overflow:hidden!important; }.agent-workspace * { box-sizing:border-box; }.agent-workspace button,.agent-workspace textarea,.agent-workspace select { font:inherit; }.agent-workspace button { cursor:pointer; }.agent-workspace button:disabled { opacity:.5; cursor:not-allowed; }.subtle { color:var(--text,#52627a); background:var(--surface,#fff); border:1px solid var(--border,#e4e9f1); border-radius:8px; padding:7px 11px; text-decoration:none; font-size:12px; }.workspace-body { flex:1; min-height:0; display:flex; position:relative; background:transparent; padding:0; gap:0; }
 .workspace-main { position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; overflow:auto; padding:0 clamp(20px,4vw,48px) 12px; border:0; border-radius:0; background:color-mix(in srgb,var(--panel,#ffffff) 58%,var(--surface,#eef2f7)); }
 .turn-rail { position:absolute; left:12px; top:50%; transform:translateY(-50%); z-index:5; display:flex; flex-direction:column; gap:8px; padding:4px 2px; }
 .rail-dot { width:6px; height:6px; padding:0; border:0; border-radius:50%; background:var(--muted,#cbd5e1); opacity:.45; transition:background-color .15s,opacity .15s; }
@@ -560,6 +616,20 @@ async function send() {
 .run-summary pre { margin:6px 0 0; padding:10px 12px; border-radius:9px; border:1px solid var(--border,#e4e9f1); background:var(--surface,#f7f8fb); white-space:pre-wrap; overflow-wrap:anywhere; max-height:220px; overflow:auto; font:11.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--text,#475569); }
 .tool-step-list { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
 .tool-step-pill { padding:2px 8px; border-radius:6px; border:1px solid var(--border,#dce3ed); background:var(--surface,#f5f7fb); font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--text,#475569); }
+.tool-step-pill.ok { border-color:rgba(16,185,129,.35); background:rgba(16,185,129,.08); color:#047857; }
+.tool-step-pill.error, .tool-step-pill.denied { border-color:rgba(239,68,68,.3); background:rgba(239,68,68,.08); color:#b91c1c; }
+.mcp-approval-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:0 4px 8px; padding:10px 13px; border:1px solid rgba(2,132,199,.38); border-radius:12px; background:color-mix(in srgb,var(--panel,#ffffff) 92%,#0284c7 8%); box-shadow:0 4px 14px rgba(2,132,199,.1); }
+.mcp-approval-info { display:flex; flex-direction:column; gap:3px; min-width:0; flex:1; }
+.mcp-approval-info strong { font-size:12.5px; color:var(--heading,#0f172a); }
+.mcp-approval-args { display:block; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; color:var(--muted,#64748b); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:520px; }
+.mcp-approval-actions { display:flex; align-items:center; gap:6px; flex:none; }
+.mcp-approval-actions button { padding:5px 10px; border-radius:8px; font-size:11.5px; font-weight:650; cursor:pointer; }
+.mcp-btn-allow { border:1px solid #0284c7; background:#0284c7; color:#fff; }
+.mcp-btn-allow:hover { background:#0369a1; }
+.mcp-btn-always { border:1px solid rgba(16,185,129,.4); background:rgba(16,185,129,.12); color:#047857; }
+.mcp-btn-always:hover { background:rgba(16,185,129,.2); }
+.mcp-btn-deny { border:1px solid rgba(239,68,68,.35); background:rgba(239,68,68,.08); color:#dc2626; }
+.mcp-btn-deny:hover { background:rgba(239,68,68,.16); }
 .turn-steps-card { width:100%; margin-top:10px; border:1px solid var(--border,#e2e6ef); border-radius:11px; background:color-mix(in srgb,var(--panel,#ffffff) 86%,transparent); }
 .turn-steps-card summary { cursor:pointer; user-select:none; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px 8px 14px; font-size:12.5px; color:var(--text,#334155); }
 .turn-steps-card summary::-webkit-details-marker { display:none; }

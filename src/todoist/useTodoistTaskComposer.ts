@@ -70,9 +70,8 @@ export function useTodoistTaskComposer() {
 
   function openComposer(col: TodoistColumnItem, index: number, event: MouseEvent) {
     const button = event.currentTarget as HTMLButtonElement;
+    clearComposerDraft();
     activeComposerKey.value = getTodoistColKey(col, index);
-    composerContent.value = "";
-    ignoreDetectedDate.value = false;
     void nextTick(() => {
       button.nextElementSibling?.querySelector("textarea")?.focus();
     });

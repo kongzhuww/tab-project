@@ -113,7 +113,7 @@ const emit = defineEmits<{
               type="text"
               maxlength="40"
               placeholder="修改名称"
-              @input="emit('update:editFolderName', ($event.target as HTMLInputElement).value.trim())"
+              @input="emit('update:editFolderName', ($event.target as HTMLInputElement).value)"
             />
           </div>
 

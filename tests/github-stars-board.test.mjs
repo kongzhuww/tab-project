@@ -398,7 +398,7 @@ test('sidebar uncategorized panel replaces top shelf and keeps board store bound
   assert.doesNotMatch(bundle, /gitHubService\.(loadingAllStars|repos|lists|getRepoFolders)/);
   assert.match(boardSrc, /const isLoading = computed\(\(\) => starBoardData\.loading\)/);
   assert.match(boardSrc, /v-if="isUngroupedSection"\s+class="ungrouped-grid-view"/);
-  assert.match(boardSrc, /<BiliPaginationBar/);
+  assert.match(boardSrc, /<PaginationBar/);
   assert.match(boardSrc, /:lists="isUngroupedSection \? starBoardData\.lists : controller\.lists"/);
 });
 
@@ -460,4 +460,60 @@ test('GitHub notification center uses AppWindowFrame two-column layout aligned w
   assert.match(settingsAccountsSrc, /saveAccountCredentials/);
   assert.match(settingsAccountsSrc, /testConnection/);
   assert.match(settingsAccountsSrc, /saveAccountToken/);
+});
+
+test('stars board supports sidebar folder tree selection and card-grid aggregation for parent/child folders', async t => {
+  const { api, board } = await fixture(t);
+  api.repos = [
+    { ...repo, id: 1, name: 'agent', full_name: 'fixture/agent', updated_at: '2026-12-08T12:00:00Z' },
+    { ...repo, id: 2, name: 'voice', full_name: 'fixture/voice', updated_at: '2026-12-08T11:00:00Z' },
+    { ...repo, id: 3, name: 'core', full_name: 'fixture/core', updated_at: '2026-12-08T10:00:00Z' },
+    { ...repo, id: 4, name: 'mcu', full_name: 'fixture/mcu', updated_at: '2026-12-08T09:00:00Z' },
+  ];
+  api.lists = [
+    { id: 'ai-id', name: 'AI', section: '默认', totalCount: 1 },
+    { id: 'ai-agent-id', name: 'AI/Agent', section: '默认', totalCount: 1 },
+    { id: 'ai-voice-id', name: 'AI/语音', section: '默认', totalCount: 1 },
+    { id: 'emb-id', name: '嵌入式', section: '默认', totalCount: 1 },
+  ];
+  api.activeSection = '默认';
+  api.repoListNames.set('fixture/core', ['AI']);
+  api.repoListNames.set('fixture/agent', ['AI/Agent']);
+  api.repoListNames.set('fixture/voice', ['AI/语音']);
+  api.repoListNames.set('fixture/mcu', ['嵌入式']);
+  api.publishAll();
+
+  assert.deepEqual(board.getTopLevelLists().map(l => l.name), ['AI', '嵌入式']);
+  assert.deepEqual(board.getChildLists('AI').map(l => l.name), ['AI/Agent', 'AI/语音']);
+  assert.deepEqual(
+    board.getReposForListTree('AI', true).map(r => r.full_name),
+    ['fixture/agent', 'fixture/voice', 'fixture/core']
+  );
+  assert.deepEqual(
+    board.getReposForActiveSection().map(r => r.full_name),
+    ['fixture/agent', 'fixture/voice', 'fixture/core', 'fixture/mcu']
+  );
+
+  board.selectFolder('AI/Agent');
+  assert.equal(board.selectedFolder, 'AI/Agent');
+  board.selectFolder(null);
+  assert.equal(board.selectedFolder, null);
+
+  const [workspaceSrc, sidebarFoldersSrc, boardSrc] = await Promise.all([
+    read('src/github/GitHubWorkspaceCard.vue'),
+    read('src/github/GitHubSidebarFolders.vue'),
+    read('src/github/GitHubStarsBoard.vue'),
+  ]);
+  assert.match(workspaceSrc, /<GitHubSidebarFolders/);
+  assert.match(sidebarFoldersSrc, /controller\.selectFolder\(/);
+  assert.match(sidebarFoldersSrc, /fo-folder-icon/);
+  assert.match(boardSrc, /grouped-grid-view/);
+  assert.match(boardSrc, /useViewportGridPageSize/);
+  assert.match(boardSrc, /if \(starBoardData\.searchQuery\.trim\(\)\)\s*\{\s*return controller\.getReposForListTree\(sel, true\);\s*\}\s*return controller\.getReposForList\(sel\);/);
+  assert.doesNotMatch(boardSrc, /board-columns-track/);
+
+  const myReposSrc = await read('src/github/GitHubMyRepos.vue');
+  assert.match(myReposSrc, /useViewportGridPageSize/);
+  assert.match(myReposSrc, /<PaginationBar/);
+  assert.match(myReposSrc, /fo-folder-icon/);
 });

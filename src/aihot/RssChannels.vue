@@ -107,6 +107,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('logicweaver:sync-restored', onSyncRestored);
   window.removeEventListener('logicweaver:rss-channels-updated', refreshSavedChannels);
 });
+function clearSelection() {
+  if (selected.value) select('');
+}
+defineExpose({ clearSelection });
 </script>
 
 <template>

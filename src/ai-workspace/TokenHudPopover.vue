@@ -3,12 +3,14 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
 import { attachNestedWheelScroll, getGlassSurfaceProps } from '../toolkit';
 import type { PiModelInfo } from '../services/native-bridge.service';
+import { inferModelCapabilities } from '../services/model-capabilities';
 import { formatCompactK, formatTelemetryReport, type SessionTelemetry } from './token-hud';
 
 const props = defineProps<{
   telemetry: SessionTelemetry;
   canCompact?: boolean;
   service?: 'native' | 'deepseek';
+  providerLabel?: string;
   piModels?: PiModelInfo[];
   deepseekModels?: string[];
   anchorRect?: { left: number; right: number; top: number; bottom: number } | null;
@@ -82,14 +84,21 @@ const modelRows = computed(() => {
   if (props.service === 'deepseek') {
     const active = props.telemetry.modelName;
     const list = props.deepseekModels?.length ? props.deepseekModels : [active];
-    return list.map(id => ({
-      id,
-      title: id,
-      provider: 'DeepSeek API',
-      context: '128K',
-      maxOut: '8K / 64K',
-      active: id === active,
-    }));
+    const provider = props.providerLabel || 'API 模型';
+    return list.map(id => {
+      const cap = inferModelCapabilities(id);
+      const ctxLabel = cap.contextWindow >= 1_000_000
+        ? `${Math.round(cap.contextWindow / 100_000) / 10}M`
+        : `${Math.round(cap.contextWindow / 1000)}K`;
+      return {
+        id,
+        title: id,
+        provider,
+        context: ctxLabel,
+        maxOut: cap.reasoning ? '思考 / 长输出' : '标准输出',
+        active: id === active,
+      };
+    });
   }
   const active = props.telemetry.modelName.toLowerCase();
   return (props.piModels || []).map(item => ({
@@ -360,13 +369,13 @@ onBeforeUnmount(() => {
 .turn-card, .tool-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 8px; background: var(--surface, #f7f8fb); border: 1px solid var(--border, #e4e9f1); }
 .turn-card.activeModel { border-color: color-mix(in srgb, #257de0 45%, var(--border, #e4e9f1)); background: color-mix(in srgb, #257de0 7%, var(--surface, #f7f8fb)); }
 .turn-top, .tool-info { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; }
-.turn-idx { font-weight: 700; color: #7569ec; }
+.turn-idx { font-weight: 700; color: var(--brand-accent, #0284c7); }
 .turn-model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted, #64748b); }
 .turn-delta { font-family: ui-monospace, monospace; color: #16835a; }
 .turn-delta.high { color: #b45309; }
 .turn-prompt { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .turn-meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 10.5px; color: var(--muted, #8492a8); }
 .tool-bar { width: 100%; height: 5px; border-radius: 999px; background: var(--border, #e2e8f0); overflow: hidden; }
-.tool-bar span { display: block; height: 100%; border-radius: 999px; background: #7569ec; }
+.tool-bar span { display: block; height: 100%; border-radius: 999px; background: var(--brand-accent, #0284c7); }
 .hud-empty { padding: 20px 10px; text-align: center; font-size: 12px; color: var(--muted, #94a3b8); }
 </style>

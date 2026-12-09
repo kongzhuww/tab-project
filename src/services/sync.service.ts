@@ -1,9 +1,8 @@
 import {
-  MAX_SAFE_SYNC_PAYLOAD_BYTES, SYNC_FORMAT_VERSION, SyncBackupError, parseSyncBackup,
+  SYNC_FORMAT_VERSION, SyncBackupError, parseSyncBackup,
   selectSyncSettings, type SyncPayloadResult
 } from "./sync-payload";
 
-import { nativeRecord, type NativeReply, type NativeRequest } from "../core/native-protocol";
 import { getLocalDeviceInfo, type DeviceInfo } from "./device-identity";
 import { computeConfigDiff, type ChangeSummary } from "./sync-diff";
 import { mergeSyncSettings } from "./sync-merger";
@@ -223,33 +222,48 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
         if (weatherCity) backfilled.city = weatherCity;
       }
       Object.assign(data, backfilled);
-      // 聚合备份所有按前缀划分的配置（GitHub Star 分组/排序/尺寸），确保多账号完整云同步
-      for (const prefixKey of ["ghLocalStarGroupsV1", "ghSidebarTileOrderV1", "ghFolderRepoOrderV1", "ghFolderSizesV1"] as const) {
+      // 聚合备份所有按前缀划分的配置（GitHub Star 分组/排序/尺寸），逐账号补齐进 chrome.storage.local，消除 SW 读取不对称
+      for (const prefixKey of PREFIX_GROUP_SYNC_KEYS) {
         const prefix = `${prefixKey}:`;
         const localPrefixKeys = Object.keys(localStorage).filter(k => k.startsWith(prefix));
-        if (localPrefixKeys.length && !data[prefixKey]) {
-          const groupsMap: Record<string, unknown> = {};
-          for (const gk of localPrefixKeys) {
-            const raw = localStorage.getItem(gk);
-            if (raw) {
-              try { groupsMap[gk] = JSON.parse(raw); } catch { groupsMap[gk] = raw; }
-            }
+        if (!localPrefixKeys.length) continue;
+        const existingMap =
+          data[prefixKey] && typeof data[prefixKey] === "object" && !Array.isArray(data[prefixKey])
+            ? { ...(data[prefixKey] as Record<string, unknown>) }
+            : {};
+        let merged = false;
+        for (const gk of localPrefixKeys) {
+          if (existingMap[gk] !== undefined) continue;
+          const raw = localStorage.getItem(gk);
+          if (raw) {
+            try { existingMap[gk] = JSON.parse(raw); } catch { existingMap[gk] = raw; }
+            backfilled[gk] = existingMap[gk];
+            merged = true;
           }
-          if (Object.keys(groupsMap).length) {
-            data[prefixKey] = groupsMap;
-            Object.assign(backfilled, groupsMap);
+        }
+        if (merged) {
+          data[prefixKey] = existingMap;
+        }
+      }
+      // RSS live values in page localStorage override stale snapshots and self-heal into chrome.storage.local for SW parity.
+      for (const key of ['lw-rss-channels-v1', 'lw-rss-selected-v1']) {
+        const raw = localStorage.getItem(key);
+        if (raw === null) { delete data[key]; continue; }
+        if (key === 'lw-rss-selected-v1') {
+          data[key] = raw;
+          if (all[key] !== raw) backfilled[key] = raw;
+        } else {
+          try {
+            const parsed = JSON.parse(raw);
+            data[key] = parsed;
+            if (JSON.stringify(all[key]) !== JSON.stringify(parsed)) backfilled[key] = parsed;
+          } catch {
+            throw new SyncBackupError('RSS 订阅数据格式无效，未生成备份');
           }
         }
       }
       if (Object.keys(backfilled).length) {
         void writeExtensionStorage(backfilled).catch(() => {});
-      }
-      // RSS is currently owned by localStorage; it must override a stale chrome-storage restore.
-      for (const key of ['lw-rss-channels-v1', 'lw-rss-selected-v1']) {
-        const raw = localStorage.getItem(key);
-        if (raw === null) { delete data[key]; continue; }
-        if (key === 'lw-rss-selected-v1') data[key] = raw;
-        else { try { data[key] = JSON.parse(raw); } catch { throw new SyncBackupError('RSS 订阅数据格式无效，未生成备份'); } }
       }
     }
     return data;
@@ -591,66 +605,15 @@ export async function createSyncBackup(
 export class SyncService {
   private static instance: SyncService;
   private constructor() {}
-  private configOperationRunning = false;
 
   public static getInstance(): SyncService {
     if (!SyncService.instance) SyncService.instance = new SyncService();
     return SyncService.instance;
   }
 
-  /** 早期旧版伴侣进程同步通道存根（已停用，调用立即以错误拒绝） */
-  public async callNativeHost(message: NativeRequest): Promise<NativeReply> {
-    if (message.command !== "logicweaver-sync-get" && message.command !== "logicweaver-sync-put") {
-      return { ok: false, error: "同步服务不允许此原生命令；未发送请求" };
-    }
-    return { ok: false, error: "旧版伴侣进程同步通道已停用；扩展已升级为纯前端模式" };
-  }
-
   /** Compatibility entry point; now intentionally reads only whitelisted settings. */
   public async getAllLocalStorage(): Promise<Record<string, unknown>> {
     return readSyncSettings();
-  }
-
-  public async pushConfig(): Promise<SyncOperationResult> {
-    if (this.configOperationRunning) return { ok: false, errorKind: "operation", error: "备份或恢复正在进行；未重复提交" };
-    this.configOperationRunning = true;
-    try {
-      const { sanitized, count } = extractSyncPayload(await readSyncSettings());
-      if (!count) return { ok: false, errorKind: "policy", error: "未检测到有效的普通备份配置项" };
-      const payload = await createSyncBackup(sanitized);
-      const message = { command: "logicweaver-sync-put", key: "ui.settings", value: payload };
-      // Include envelope overhead, not just the settings object. Never slice user data.
-      const byteLength = new TextEncoder().encode(JSON.stringify(message)).length;
-      if (byteLength > MAX_SAFE_SYNC_PAYLOAD_BYTES) {
-        return { ok: false, errorKind: "policy", byteLength, error: `完整备份为 ${(byteLength / 1024).toFixed(1)} KB，超过原生云同步的 58 KB 安全预算。未上传、未截断数据；请改用 WebDAV 完整备份。` };
-      }
-      const res = await this.callNativeHost(message);
-      if (res.ok === true && res.cloudSynced === false) {
-        return { ok: false, errorKind: "operation", error: "宿主仅保存本地快照，云端备份未确认；未自动重试" };
-      }
-      if (res.ok === true) return { ok: true, count, byteLength };
-      return { ok: false, errorKind: "operation", error: "备份结果未确认，请核对云端状态；未自动重试" };
-    } catch (err: any) {
-      return { ok: false, errorKind: err instanceof SyncBackupError ? "policy" : "operation", error: err instanceof SyncBackupError ? err.message : "备份过程中发生异常，结果未确认；未自动重试" };
-    } finally { this.configOperationRunning = false; }
-  }
-
-  public async pullConfig(): Promise<SyncOperationResult> {
-    if (this.configOperationRunning) return { ok: false, errorKind: "operation", error: "备份或恢复正在进行；未重复提交" };
-    this.configOperationRunning = true;
-    try {
-      const res = await this.callNativeHost({ command: "logicweaver-sync-get", key: "ui.settings" });
-      if (res?.ok && res.found === false) {
-        return { ok: false, found: false, error: "云端暂无备份配置，请先在另一台电脑上备份" };
-      }
-      const data = nativeRecord(res.data);
-      if (res.ok === true && data && Object.hasOwn(data, "value")) {
-        return { ok: true, ...await restoreSyncBackup(data.value) };
-      }
-      return { ok: false, errorKind: "operation", error: "云端未返回有效配置" };
-    } catch (err: any) {
-      return { ok: false, errorKind: err instanceof SyncBackupError ? "policy" : "operation", error: err instanceof SyncBackupError ? err.message : "恢复过程中发生异常，请检查实际写入结果；未自动重试" };
-    } finally { this.configOperationRunning = false; }
   }
 }
 

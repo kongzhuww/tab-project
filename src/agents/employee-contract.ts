@@ -3,12 +3,19 @@ import type { PiThinkingLevel } from '../services/native-bridge.service';
 export const DIGITAL_EMPLOYEES_KEY = 'digitalEmployeesV1';
 export const DIGITAL_EMPLOYEE_ORGANIZER_SEEDED_KEY = 'digitalEmployeeOrganizerSeededV1';
 export const DIGITAL_EMPLOYEE_SITE_FINDER_SEEDED_KEY = 'digitalEmployeeSiteFinderSeededV1';
+export const DIGITAL_EMPLOYEE_GITHUB_ORGANIZER_SEEDED_KEY = 'digitalEmployeeGitHubOrganizerSeededV1';
 export const EMPLOYEE_RUN_LOG_KEY = 'digitalEmployeeRunsV1';
 export const EMPLOYEE_LIVE_PEEK_KEY = 'digitalEmployeeLivePeekV1';
 export const EMPLOYEE_SHARE_FORMAT = 'tab-project-employee-v1';
-export const EMPLOYEE_WORKER_STAMP = 'organizer-no-jev-v7';
+export const EMPLOYEE_WORKER_STAMP = 'github-organizer-v8';
 
-export type EmployeeSourceKind = 'bili-toview' | 'bili-fav' | 'bili-history' | 'workspace-organizer' | 'site-finder';
+export type EmployeeSourceKind =
+  | 'bili-toview'
+  | 'bili-fav'
+  | 'bili-history'
+  | 'workspace-organizer'
+  | 'github-organizer'
+  | 'site-finder';
 export type EmployeeAnalyzer = 'native-pi' | 'deepseek';
 export type EmployeeDecisionMode = 'llm-fast';
 export type EmployeeSkillId =
@@ -21,6 +28,8 @@ export type EmployeeSkillId =
   | 'bookmarks.read'
   | 'launcher.read'
   | 'organizer.plan'
+  | 'github.stars.read'
+  | 'github.folders.plan'
   | 'site.recall';
 
 export interface EmployeeSkillDescriptor {
@@ -39,6 +48,8 @@ export const AVAILABLE_EMPLOYEE_SKILLS: readonly EmployeeSkillDescriptor[] = [
   { id: 'bookmarks.read', name: '浏览器书签树读取', description: '只读读取 Chrome 书签栏与其他书签目录树用于分类盘点' },
   { id: 'launcher.read', name: '桌面分类与书签读取', description: '只读读取新标签页分区、大/小文件夹、嵌套层级与书签卡片' },
   { id: 'organizer.plan', name: '整理提案（审批后生效）', description: '输出分步桌面/书签整理提案，每一步需用户点击审核后才写入' },
+  { id: 'github.stars.read', name: 'GitHub Star 与分组只读盘点', description: '只读读取本地缓存的 GitHub Star 仓库、简介、语言、Topic 与已有本地文件夹结构' },
+  { id: 'github.folders.plan', name: 'GitHub 仓库分类提案（审批后生效）', description: '输出分步新建文件夹、归类/移动仓库或重命名文件夹提案，每一步确认后才写入本地分组' },
   { id: 'site.recall', name: '记忆找站与推荐', description: '根据模糊记忆描述在书签与桌面分类中召回匹配项，未找到时推荐外部入口' },
 ];
 
@@ -183,6 +194,63 @@ export interface OrganizerWorkspaceSnapshot {
   bookmarks: Array<{ id: string; title: string; url: string; parentId?: string; folderPath: string }>;
 }
 
+export type GitHubOrganizerActionType =
+  | 'create_folder'
+  | 'assign_repo'
+  | 'move_repo'
+  | 'rename_folder'
+  | 'remove_folder';
+
+export interface GitHubOrganizerUndoReceipt {
+  kind: 'gh-folder-create' | 'gh-repo-assign' | 'gh-repo-move' | 'gh-folder-rename' | 'gh-folder-remove';
+  owner: string;
+  groupId?: string;
+  groupName?: string;
+  section?: string;
+  pinned?: boolean;
+  repoFullName?: string;
+  prevGroupIds?: string[];
+  prevMemberships?: Record<string, string[]>;
+}
+
+export interface GitHubOrganizerPlanStep {
+  id: string;
+  order: number;
+  type: GitHubOrganizerActionType;
+  title: string;
+  reason?: string;
+  status: OrganizerStepStatus;
+  appliedAt?: number;
+  errorMessage?: string;
+  dependsOn?: string[];
+  undo?: GitHubOrganizerUndoReceipt;
+  params: {
+    folderName?: string;
+    section?: string;
+    newName?: string;
+    sourceFolder?: string;
+    targetFolder?: string;
+    repoFullName?: string;
+    repoDescription?: string;
+  };
+}
+
+export interface GitHubOrganizerSnapshot {
+  capturedAt: number;
+  owner: string;
+  sections: string[];
+  activeSection: string;
+  folders: Array<{ id: string; name: string; section: string; pinned?: boolean; count: number }>;
+  repos: Array<{
+    fullName: string;
+    description: string;
+    language: string;
+    topics: string[];
+    stars: number;
+    folders: string[];
+  }>;
+}
+
 export interface EmployeePeekVideoItem {
   bvid: string;
   title: string;
@@ -261,7 +329,7 @@ export interface SiteFinderResult {
 export interface EmployeeRunRecord {
   id: string;
   employeeId: string;
-  kind?: 'bili' | 'organizer' | 'site-finder';
+  kind?: 'bili' | 'organizer' | 'github-organizer' | 'site-finder';
   organizerRevision?: number;
   bvid: string;
   title: string;
@@ -276,6 +344,8 @@ export interface EmployeeRunRecord {
   planSummary?: string;
   planSteps?: OrganizerPlanStep[];
   organizerSnapshot?: OrganizerWorkspaceSnapshot;
+  githubPlanSteps?: GitHubOrganizerPlanStep[];
+  githubSnapshot?: GitHubOrganizerSnapshot;
   siteFinderQuery?: string;
   siteFinderResult?: SiteFinderResult;
   toolTrace?: EmployeeToolTraceStep[];
@@ -300,7 +370,7 @@ export function createDefaultBiliEmployee(now = Date.now()): DigitalEmployee {
     name: 'B站分拣研究员',
     role: '后台静默分拣 · 精读沉淀',
     description: '空闲时自动巡检 B 站待看与收藏视频：先过决策漏斗过滤水视频，高价值内容再交由大模型拆解并按分类存进资料库。',
-    accentColor: '#6366f1',
+    accentColor: '#0284c7',
     enabled: false,
     source: {
       kind: 'bili-toview',
@@ -389,6 +459,55 @@ export function createDefaultOrganizerEmployee(now = Date.now()): DigitalEmploye
   };
 }
 
+export function createDefaultGitHubOrganizerEmployee(now = Date.now()): DigitalEmployee {
+  return {
+    id: 'emp-github-organizer-default',
+    name: 'GitHub 仓库分类专员',
+    role: '盘点 Star 仓库与本地文件夹 · 提案逐条审批',
+    description: '只读盘点本地缓存的 GitHub Star 仓库与文件夹层级，直接由大模型生成归类、建夹与迁移提案；每一步确认后才写入本地分组，不改动 GitHub 远端。',
+    accentColor: '#10b981',
+    enabled: false,
+    source: {
+      kind: 'github-organizer',
+      folderId: '',
+      folderTitle: 'GitHub Star 本地分组',
+    },
+    runtime: {
+      analyzer: 'deepseek',
+      piThinking: 'medium',
+      decisionMode: 'llm-fast',
+      jevEndpoint: '',
+    },
+    prompt: {
+      systemPrompt: [
+        '你是主人的「GitHub 仓库分类专员」，负责整理本机 GitHub Star 仓库的本地文件夹分类（仅本地归类，不改动远端 Star）：',
+        '1. 优先复用已有的本地文件夹（支持 `父文件夹/子文件夹` 层级命名，如 `AI/Agent`、`工具/效率`）；只有缺少合适文件夹时才通过 create_folder 建议新建。',
+        '2. 重点将「未分组」的 Star 仓库按领域、技术栈与用途通过 assign_repo 归类到最贴切的文件夹；若已有仓库放错了分类，可用 move_repo 迁移。',
+        '3. 如发现命名含糊或重复的本地文件夹，可建议 rename_folder 或 remove_folder（仅限空夹或已迁移完成的冗余夹），确保每个步骤清晰简洁、理由充分。',
+      ].join('\n'),
+      reportTemplate: '先用 1~2 句话说明整体分类思路，再输出严格 JSON 步骤供主人在右侧待办清单逐条确认。',
+    },
+    skills: ['github.stars.read', 'github.folders.plan'],
+    customSkillInstructions: '',
+    decisionGate: {
+      worthQuestion: '哪些未分组或错放的 GitHub Star 仓库应归入哪个本地文件夹？',
+      minScore: 0.5,
+      categories: ['新建文件夹', '仓库归类', '跨夹迁移'],
+      skipCategories: [],
+      skipWithoutSubtitle: false,
+      retryOnSkip: false,
+    },
+    schedulePolicy: {
+      intervalMinutes: 1440,
+      dailyLimit: 10,
+      maxFetchItems: 40,
+    },
+    ownerFeedback: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
 export function createDefaultSiteFinderEmployee(now = Date.now()): DigitalEmployee {
   return {
     id: 'emp-site-finder-default',
@@ -449,6 +568,8 @@ const VALID_SKILL_IDS = new Set<EmployeeSkillId>([
   'bookmarks.read',
   'launcher.read',
   'organizer.plan',
+  'github.stars.read',
+  'github.folders.plan',
   'site.recall',
 ]);
 
@@ -489,9 +610,11 @@ export function normalizeEmployee(input: unknown, now = Date.now()): DigitalEmpl
   const raw = input as Record<string, any>;
   const defaults = raw.source?.kind === 'workspace-organizer'
     ? createDefaultOrganizerEmployee(now)
-    : raw.source?.kind === 'site-finder'
-      ? createDefaultSiteFinderEmployee(now)
-      : createDefaultBiliEmployee(now);
+    : raw.source?.kind === 'github-organizer'
+      ? createDefaultGitHubOrganizerEmployee(now)
+      : raw.source?.kind === 'site-finder'
+        ? createDefaultSiteFinderEmployee(now)
+        : createDefaultBiliEmployee(now);
   const name = cleanString(raw.name, 48);
   if (!name) throw new Error('请输入员工名称。');
 
@@ -500,6 +623,7 @@ export function normalizeEmployee(input: unknown, now = Date.now()): DigitalEmpl
     sourceRaw.kind === 'bili-fav'
     || sourceRaw.kind === 'bili-history'
     || sourceRaw.kind === 'workspace-organizer'
+    || sourceRaw.kind === 'github-organizer'
     || sourceRaw.kind === 'site-finder'
       ? sourceRaw.kind
       : 'bili-toview';
@@ -518,8 +642,11 @@ export function normalizeEmployee(input: unknown, now = Date.now()): DigitalEmpl
   const rawSkills = Array.isArray(raw.skills) ? raw.skills : defaults.skills;
   const skills = Array.from(new Set(rawSkills.filter((s: unknown): s is EmployeeSkillId => VALID_SKILL_IDS.has(s as EmployeeSkillId))));
   if (!skills.length) {
-    if (sourceKind === 'workspace-organizer' || sourceKind === 'site-finder') skills.push(...defaults.skills);
-    else skills.push('bili.source', 'bili.subtitle');
+    if (sourceKind === 'workspace-organizer' || sourceKind === 'github-organizer' || sourceKind === 'site-finder') {
+      skills.push(...defaults.skills);
+    } else {
+      skills.push('bili.source', 'bili.subtitle');
+    }
   }
 
   const gateRaw = (raw.decisionGate && typeof raw.decisionGate === 'object' ? raw.decisionGate : {}) as Record<string, any>;
@@ -545,7 +672,7 @@ export function normalizeEmployee(input: unknown, now = Date.now()): DigitalEmpl
     name,
     role: cleanString(raw.role, 64, '后台智能助手'),
     description: cleanString(raw.description, 240),
-    accentColor: /^#[0-9a-fA-F]{6}$/.test(String(raw.accentColor || '')) ? String(raw.accentColor) : '#6366f1',
+    accentColor: /^#[0-9a-fA-F]{6}$/.test(String(raw.accentColor || '')) ? String(raw.accentColor) : '#0284c7',
     enabled: Boolean(raw.enabled),
     source: {
       kind: sourceKind,
@@ -556,9 +683,11 @@ export function normalizeEmployee(input: unknown, now = Date.now()): DigitalEmpl
           ? '播放历史'
           : sourceKind === 'workspace-organizer'
             ? '本地书签分类 + 浏览器书签'
-            : sourceKind === 'site-finder'
-              ? '记忆找站'
-              : '稍后再看',
+            : sourceKind === 'github-organizer'
+              ? 'GitHub Star 本地分组'
+              : sourceKind === 'site-finder'
+                ? '记忆找站'
+                : '稍后再看',
     },
     runtime: {
       analyzer,
@@ -587,7 +716,7 @@ export function normalizeEmployee(input: unknown, now = Date.now()): DigitalEmpl
     schedulePolicy: {
       intervalMinutes: Math.round(clampNumber(policyRaw.intervalMinutes, 5, 1440, 20)),
       dailyLimit: Math.round(clampNumber(policyRaw.dailyLimit, 1, 50, 8)),
-      maxFetchItems: Math.round(clampNumber(policyRaw.maxFetchItems, 1, 40, 15)),
+      maxFetchItems: Math.round(clampNumber(policyRaw.maxFetchItems, 1, 60, 15)),
     },
     ownerFeedback,
     createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : now,
@@ -614,19 +743,23 @@ export function exportEmployeeBlueprint(
       source: {
         kind: employee.source.kind === 'workspace-organizer'
           ? 'workspace-organizer'
-          : employee.source.kind === 'bili-history'
-            ? 'bili-history'
-            : employee.source.kind === 'site-finder'
-              ? 'site-finder'
-              : 'bili-toview',
+          : employee.source.kind === 'github-organizer'
+            ? 'github-organizer'
+            : employee.source.kind === 'bili-history'
+              ? 'bili-history'
+              : employee.source.kind === 'site-finder'
+                ? 'site-finder'
+                : 'bili-toview',
         folderId: '',
         folderTitle: employee.source.kind === 'workspace-organizer'
           ? '本地书签分类 + 浏览器书签'
-          : employee.source.kind === 'bili-history'
-            ? '播放历史'
-            : employee.source.kind === 'site-finder'
-              ? '记忆找站'
-              : '稍后再看',
+          : employee.source.kind === 'github-organizer'
+            ? 'GitHub Star 本地分组'
+            : employee.source.kind === 'bili-history'
+              ? '播放历史'
+              : employee.source.kind === 'site-finder'
+                ? '记忆找站'
+                : '稍后再看',
       },
       runtime: {
         analyzer: employee.runtime.analyzer,

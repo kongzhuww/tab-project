@@ -1199,8 +1199,8 @@ export class WebDavService {
           exportedAt: nowIso,
           credentialsIncluded: manifestCredIncluded,
           shards: nextManifestShards,
-          ...(blobResult && Object.keys(blobResult.blobs).length
-            ? { wallpaperBlobs: blobResult.blobs }
+          ...(blobResult != null
+            ? (Object.keys(blobResult.blobs).length ? { wallpaperBlobs: blobResult.blobs } : {})
             : (manifest?.wallpaperBlobs ? { wallpaperBlobs: manifest.wallpaperBlobs } : {}))
         };
         const wireManifest = sec.encryptedMode
@@ -1216,7 +1216,7 @@ export class WebDavService {
           }
           return { ok: false, error: `同步清单更新失败（HTTP ${manifestResp.status}）` };
         }
-        latestEtag = manifestResp.headers.get("etag") || latestEtag;
+        latestEtag = manifestResp.headers.get("etag") || undefined;
         if (!latestEtag) {
           const recheck = await this.probeRemote(config, sec.passphrase ? { passphrase: sec.passphrase } : {});
           if (recheck.ok && recheck.etag) latestEtag = recheck.etag;

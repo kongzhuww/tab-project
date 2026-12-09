@@ -540,7 +540,6 @@ onUnmounted(() => {
   border-radius: 14px;
   box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24);
   overflow: hidden;
-  backdrop-filter: blur(18px);
 }
 
 .wp-header {

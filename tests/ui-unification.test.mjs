@@ -37,13 +37,11 @@ test("unified AppIcon and glass surface roles cover core frames, menus, drawers,
   }
 
   for (const drawerOrModalPath of [
-    "src/backpack/BackpackArticleReaderDrawer.vue",
-    "src/github/GitHubRepoDetailDrawer.vue",
+    "src/viewers/FloatingDocumentViewer.vue",
     "src/github/GitHubNotificationDetailDrawer.vue",
     "src/todoist/TodoistInspectorDrawer.vue",
     "src/sidepanel/InPageSideDrawer.vue",
     "src/modules/PluginMarketDialog.vue",
-    "src/viewers/AihotViewer.vue",
     "src/settings/SettingsDialog.vue",
     "src/launcher/WebSiteTaskModal.vue",
     "src/github/GitHubTaskModal.vue",
@@ -54,13 +52,11 @@ test("unified AppIcon and glass surface roles cover core frames, menus, drawers,
   }
 
   for (const wheelConsumer of [
-    "src/backpack/BackpackArticleReaderDrawer.vue",
-    "src/github/GitHubRepoDetailDrawer.vue",
+    "src/viewers/FloatingDocumentViewer.vue",
     "src/github/GitHubNotificationDetailDrawer.vue",
     "src/sidepanel/SidePanelAiChat.vue",
     "src/ai-workspace/TokenHudPopover.vue",
     "src/core/CustomSelect.vue",
-    "src/viewers/AihotViewer.vue",
   ]) {
     const src = await read(wheelConsumer);
     assert.match(src, /attachNestedWheelScroll\(/, `${wheelConsumer} should bind attachNestedWheelScroll`);
@@ -130,7 +126,7 @@ test("dark theme adapts main search suggestions, Bilibili search dropdown, GitHu
   assert.ok(stylesBundle.includes('background: var(--panel, rgba(255,255,255,.98))'));
   assert.ok(stylesBundle.includes('html[data-theme="dark"] .card-fullscreen-bili-suggestions'));
   assert.ok(stylesBundle.includes('background:var(--panel, rgba(255,255,255,.98))'));
-  assert.ok(ghBundle.includes('background: var(--background, #f1f5f9);'));
+  assert.ok(ghBundle.includes('background: var(--panel, #ffffff);'));
   assert.ok(!ghBundle.includes('var(--bg,'));
   assert.ok(ghCardVue.includes('var(--surface-hover,'));
   assert.ok(!dockVue.includes('mac-dock-market-btn'));

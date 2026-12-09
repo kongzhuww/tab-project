@@ -1,4 +1,5 @@
 import { reactive, readonly, type DeepReadonly } from "vue";
+import { documentViewerController } from "./document-viewer-store";
 
 let aihotOpenEpoch = 0;
 let aihotTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
@@ -127,31 +128,51 @@ export const aihotViewerController: AihotViewerController = {
       platformBadge
     });
 
+    const tab = documentViewerController.openAihot({
+      id: item.id,
+      title,
+      content: content || "",
+      loading: !hasInitialContent,
+      sourceName,
+      published,
+      score,
+      summary: sum,
+      reason: item.reason || "",
+      url,
+      isAiHot,
+      platformBadge
+    });
+
     const epoch = ++aihotOpenEpoch;
     if (!hasInitialContent) {
       const targetId = item.id;
+      const targetTabId = tab.id;
       void import("../services/aihot.service")
         .then(({ aiHotService }) => aiHotService.fetchArticleContent({ id: targetId, url, summary: sum, title }))
         .then((articleHtml) => {
+          documentViewerController.updateAihotTab(targetTabId, { html: articleHtml, loading: false });
           if (epoch === aihotOpenEpoch && aihotViewerState.open && aihotViewerState.item?.id === targetId) {
             aihotViewerController.setContent(articleHtml);
           }
         })
         .catch(() => {
+          const fallbackHtml = `<div class="aihot-article-fallback"><p class="muted">正文加载超时，请查阅上方 AI 导读或点击右上角「原文 ↗」访问源网页。</p></div>`;
+          documentViewerController.updateAihotTab(targetTabId, { html: fallbackHtml, loading: false });
           if (epoch === aihotOpenEpoch && aihotViewerState.open && aihotViewerState.item?.id === targetId) {
-            aihotViewerController.setContent(
-              `<div class="aihot-article-fallback"><p class="muted">正文加载超时，请查阅上方 AI 导读或点击右上角「原文 ↗」访问源网页。</p></div>`
-            );
+            aihotViewerController.setContent(fallbackHtml);
           }
         });
 
       // 4.5 秒兜底超时计时器，杜绝无限加载
       if (aihotTimeoutTimer) clearTimeout(aihotTimeoutTimer);
       aihotTimeoutTimer = setTimeout(() => {
+        const timeoutHtml = `<div class="aihot-article-fallback"><p class="muted">正文加载超时，您可以点击右上角「原文 ↗」直接访问原文站点。</p></div>`;
+        const currentTab = documentViewerController.state.tabs.find((t) => t.id === targetTabId);
+        if (currentTab?.loading) {
+          documentViewerController.updateAihotTab(targetTabId, { html: timeoutHtml, loading: false });
+        }
         if (epoch === aihotOpenEpoch && aihotViewerState.loading && aihotViewerState.item?.id === targetId) {
-          aihotViewerController.setContent(
-            `<div class="aihot-article-fallback"><p class="muted">正文加载超时，您可以点击右上角「原文 ↗」直接访问原文站点。</p></div>`
-          );
+          aihotViewerController.setContent(timeoutHtml);
         }
       }, 4500);
     }

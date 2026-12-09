@@ -1,7 +1,21 @@
 import { ensureViewStyles } from "../core/view-styles";
-import { ensureFullscreenWorkspaceStyles, ensureIntegrationPanelsStyles } from "../styles/lazy-loaders";
+import {
+  ensureFullscreenWorkspaceStyles,
+  ensureIntegrationPanelsStyles,
+  ensureMarkdownContentStyles,
+} from "../styles/lazy-loaders";
 
 let stylesPromise: Promise<void> | null = null;
+let theaterStylesPromise: Promise<void> | null = null;
+
+export function ensureBilibiliTheaterStyles(): Promise<void> {
+  if (!theaterStylesPromise) {
+    theaterStylesPromise = import("./bili-theater.css?inline").then((theater) => {
+      ensureViewStyles("logicweaver-bili-theater-styles", theater.default, "components");
+    });
+  }
+  return theaterStylesPromise;
+}
 
 export function ensureBilibiliWorkspaceStyles(): Promise<void> {
   if (!stylesPromise) {
@@ -9,8 +23,10 @@ export function ensureBilibiliWorkspaceStyles(): Promise<void> {
       import("./BiliFavorites.css?inline"),
       import("./bili-subscription.css?inline"),
       import("./bili-modals.css?inline"),
+      ensureBilibiliTheaterStyles(),
       ensureFullscreenWorkspaceStyles(),
       ensureIntegrationPanelsStyles(),
+      ensureMarkdownContentStyles(),
     ]).then(([fav, sub, modals]) => {
       ensureViewStyles("logicweaver-bili-favorites-styles", fav.default, "components");
       ensureViewStyles("logicweaver-bili-subscription-styles", sub.default, "components");

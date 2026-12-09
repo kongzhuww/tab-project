@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { defineResilientAsyncComponent } from "../core/resilient-async-component";
+import { useRetainedMount } from "../core/useRetainedMount";
+import { imageViewerState } from "../viewers/image-viewer-store";
+import { documentViewerState } from "../viewers/document-viewer-store";
+import { ensureDocumentViewerBridges } from "../viewers/document-bridges";
 import { onImeEnter } from "../core/ime-keyboard";
 import { todoistService } from "../services/todoist.service";
 import type { TodoistColumnItem, TodoistTaskItem } from "../todoist/task-list-store";
@@ -23,6 +27,11 @@ const SIDEPANEL_TAB_SESSION_KEY = "lw_sidepanel_active_tab_v1";
 const activeViewTab = ref<"tabs" | "todoist" | "ai">("tabs");
 const aiTabMounted = ref(false);
 const SidePanelAiChat = defineResilientAsyncComponent(() => import("./SidePanelAiChat.vue"));
+const FloatingImageViewer = defineAsyncComponent(() => import("../viewers/FloatingImageViewer.vue"));
+const FloatingDocumentViewer = defineAsyncComponent(() => import("../viewers/FloatingDocumentViewer.vue"));
+if (!props.inDrawer) ensureDocumentViewerBridges();
+const mountStandaloneImageViewer = useRetainedMount(() => !props.inDrawer && imageViewerState.isOpen);
+const mountStandaloneDocumentViewer = useRetainedMount(() => !props.inDrawer && documentViewerState.isOpen);
 
 function switchViewTab(tab: "tabs" | "todoist" | "ai") {
   if (tab === "ai") aiTabMounted.value = true;
@@ -512,6 +521,14 @@ const refreshPages = () => {
   });
 };
 
+let bootTimer: ReturnType<typeof setTimeout> | null = null;
+function onThemeStorageChanged(changes: any, areaName: string) {
+  if (areaName !== "local") return;
+  if (changes?.theme?.newValue) {
+    document.documentElement.dataset.theme = normalizeSystemTheme(changes.theme.newValue);
+  }
+}
+
 onMounted(() => {
   syncTheme();
   void refreshActiveTabInfo();
@@ -527,7 +544,8 @@ onMounted(() => {
 
   // 保证浏览器侧边栏滑出展开动画（~150ms）跑满 60fps：让出主线程，在首帧绘制完成后再装载重型标签页树与待办列表
   requestAnimationFrame(() => {
-    setTimeout(() => {
+    bootTimer = setTimeout(() => {
+      bootTimer = null;
       void loadOpenTabs();
       void loadTodoistMountData();
       refreshPages();
@@ -547,18 +565,20 @@ onMounted(() => {
     chrome.bookmarks.onMoved?.addListener(refreshPages);
   }
   if (typeof chrome !== "undefined" && chrome?.storage?.onChanged) {
-    chrome.storage.onChanged.addListener((changes: any, areaName: string) => {
-      if (areaName !== "local") return;
-      if (changes?.theme?.newValue) {
-        document.documentElement.dataset.theme = normalizeSystemTheme(changes.theme.newValue);
-      }
-    });
+    chrome.storage.onChanged.addListener(onThemeStorageChanged);
   }
 });
 
 onUnmounted(() => {
   clearTimeout(noticeTimer);
   clearTimeout(tabsDebounceTimer);
+  if (bootTimer) {
+    clearTimeout(bootTimer);
+    bootTimer = null;
+  }
+  if (typeof chrome !== "undefined" && chrome?.storage?.onChanged) {
+    chrome.storage.onChanged.removeListener(onThemeStorageChanged);
+  }
   if (typeof chrome !== "undefined" && chrome?.bookmarks) {
     chrome.bookmarks.onCreated?.removeListener(refreshPages);
     chrome.bookmarks.onRemoved?.removeListener(refreshPages);
@@ -881,6 +901,10 @@ onUnmounted(() => {
     <div v-show="notice" class="sp-toast" :class="{ bad: noticeBad }">
       {{ notice }}
     </div>
+
+    <!-- 独立侧栏模式下挂载统一看图与记事本查看器（内嵌抽屉复用主页面 AppOverlays） -->
+    <FloatingImageViewer v-if="mountStandaloneImageViewer" />
+    <FloatingDocumentViewer v-if="mountStandaloneDocumentViewer" />
   </div>
 </template>
 

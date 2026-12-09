@@ -150,6 +150,8 @@ function acceptsDrop(item: BoardNodeItem, targetId: string): boolean {
     if (projected.value.sectionNameById.has(targetId)) return false;
     return starBoardData.lists.some((l) => l.id === targetId) && item.parentId !== targetId;
   }
+  // 仅允许顶层文件夹跨自定义板块移动；子文件夹随父文件夹归属，禁止单独拆离成孤儿
+  if (!projected.value.sectionNameById.has(item.parentId || "")) return false;
   const targetSec = projected.value.sectionNameById.get(targetId);
   return Boolean(targetSec && targetSec !== UNGROUPED_SECTION_NAME && targetId !== item.parentId);
 }
@@ -166,7 +168,7 @@ async function commitTileMove(
       if (!meta) return;
       const fromListId = meta.listId === GH_DAWN_UNGROUPED_ID ? null : meta.listId;
       if (parentId === GH_DAWN_UNGROUPED_ID) {
-        if (fromListId) await gitHubService.removeRepoFromListDirect(meta.fullName, fromListId);
+        await gitHubService.clearRepoLists(meta.fullName);
         return;
       }
       await gitHubService.moveRepoBetweenListsDirect(meta.fullName, fromListId, parentId);
@@ -198,7 +200,7 @@ async function commitTileMove(
     const valid = validateSidebarOrder(keys);
     localOrder.value = valid;
     if (owner) {
-      const secKey = isUngroupedView.value ? "default" : activeSection.value || "default";
+      const secKey = isUngroupedView.value ? UNGROUPED_SECTION_NAME : activeSection.value || "默认";
       await writeGitHubOrderArray(getGitHubSidebarOrderKey(owner, secKey), valid);
     }
   } else {
@@ -239,6 +241,10 @@ const menuDestinations = computed(() => {
   const current = menuState.value;
   if (!current) return [];
   if (current.folder) {
+    const boardFolder = projected.value.projection.folders.get(current.folder.list.id);
+    if (!boardFolder || !projected.value.sectionNameById.has(boardFolder.parentId || "")) {
+      return [];
+    }
     const currentSec = current.folder.list.section || "默认";
     return sections.value
       .filter((sec) => sec !== UNGROUPED_SECTION_NAME && sec !== currentSec)
@@ -436,7 +442,7 @@ watch(
       localOrder.value = [];
       return;
     }
-    const secKey = sec === UNGROUPED_SECTION_NAME ? "default" : sec || "default";
+    const secKey = sec === UNGROUPED_SECTION_NAME ? UNGROUPED_SECTION_NAME : sec || "默认";
     const raw = await readGitHubOrderArray(getGitHubSidebarOrderKey(owner, secKey));
     if (starBoardData.ownerKey === owner && activeSection.value === sec) {
       localOrder.value = validateSidebarOrder(raw);
@@ -501,7 +507,7 @@ onBeforeUnmount(() => {
     :busy="false"
     :write-blocked="starBoardData.loading"
     :has-data="Boolean(starBoardData.ownerKey)"
-    :empty-text="isUngroupedView ? '当前暂无未分组 GitHub 仓库' : '暂无收藏夹，右键创建文件夹或拖入仓库'"
+    :empty-text="isUngroupedView ? '当前暂无未分组 GitHub 仓库' : '暂无文件夹，右键空白处创建文件夹'"
     folder-empty-text="此文件夹暂无仓库"
     dialog-window-id="home-gh-folder"
     dialog-storage-prefix="lw_win_pos_home_gh_folder_"
@@ -606,9 +612,9 @@ onBeforeUnmount(() => {
 .home-gh-action-btn {
   padding: 6px 14px;
   border-radius: 8px;
-  border: 1px solid var(--window-focus-color, #0ea5e9);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  border: 1px solid var(--brand-accent, #0284c7);
+  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
+  color: var(--brand-accent, #0284c7);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;

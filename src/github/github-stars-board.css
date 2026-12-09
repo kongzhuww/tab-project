@@ -4,7 +4,7 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--background, #f1f5f9);
+  background: var(--panel, #ffffff);
 }
 
 /* 「未分组」专属卡片网格视图 */
@@ -21,7 +21,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 10px 18px;
-  background: var(--panel, #f8fafc);
+  background: var(--panel, #ffffff);
   border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
   flex-shrink: 0;
 }
@@ -29,23 +29,61 @@
 .ungrouped-grid-scroll {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 14px 18px 18px;
-  overscroll-behavior: contain;
+  overflow: hidden;
+  padding: 10px 16px;
 }
 
 .ungrouped-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+  grid-auto-rows: 120px;
+  gap: 10px;
   align-items: stretch;
 }
 
 .ungrouped-cards-grid .repo.gh-card {
   width: 100% !important;
+  height: 120px !important;
+  min-height: 120px !important;
+  max-height: 120px !important;
+  padding: 8px 12px !important;
+  gap: 4px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
   box-sizing: border-box !important;
   margin-bottom: 0 !important;
+  background: var(--panel, #ffffff);
+  overflow: hidden;
+}
+
+.ungrouped-cards-grid .repo.gh-card :deep(.gh-card-body) {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  min-height: 0 !important;
+  flex: 1 !important;
+  overflow: hidden !important;
+}
+
+.ungrouped-cards-grid .repo.gh-card :deep(.gh-card-badges) {
+  flex-wrap: nowrap !important;
+  overflow: hidden !important;
+  flex-shrink: 0 !important;
+}
+
+.ungrouped-cards-grid .repo.gh-card :deep(.desc) {
+  -webkit-line-clamp: 2 !important;
+  font-size: 11px !important;
+  line-height: 1.38 !important;
+  max-height: 31px !important;
+  margin: 0 !important;
+}
+
+.ungrouped-cards-grid .repo.gh-card :deep(.meta) {
+  margin-top: 0 !important;
+  padding-top: 4px !important;
+  flex-shrink: 0 !important;
 }
 
 .ungrouped-grid-empty {
@@ -60,11 +98,128 @@
   flex-shrink: 0;
   padding: 6px 18px 14px;
   border-top: 1px solid var(--border, rgba(0, 0, 0, 0.06));
-  background: var(--panel, #f8fafc);
+  background: var(--panel, #ffffff);
 }
 
 .ungrouped-grid-foot :deep(.fo-bili-pagination) {
   margin-top: 4px;
+}
+
+.grouped-grid-view {
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.grouped-grid-view.is-drop-active {
+  box-shadow: inset 0 0 0 2px var(--window-focus-color, #0ea5e9);
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 5%, var(--panel, #ffffff));
+}
+
+.grouped-grid-head {
+  gap: 12px;
+}
+
+.grouped-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.gh-grid-crumb-btn {
+  padding: 2px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted, #64748b);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gh-grid-crumb-btn:hover {
+  background: var(--surface, rgba(0, 0, 0, 0.05));
+  color: var(--heading, #0f172a);
+}
+
+.gh-grid-crumb-sep {
+  color: var(--muted, #94a3b8);
+  font-size: 12px;
+}
+
+.gh-grid-drop-hint {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--window-focus-color, #0ea5e9);
+}
+
+.gh-grid-head-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  background: var(--surface, #ffffff);
+  color: var(--text, #334155);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.gh-grid-head-btn.icon-only {
+  width: 26px;
+  padding: 0;
+  font-size: 14px;
+}
+
+.gh-grid-head-btn:hover {
+  border-color: rgba(2, 132, 199, 0.45);
+  color: #0284c7;
+}
+
+.gh-grid-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  background: var(--panel, #ffffff);
+  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.06));
+  flex-shrink: 0;
+}
+
+.gh-grid-subbar-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+}
+
+.gh-grid-sub-pill {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  background: var(--surface, #ffffff);
+  color: var(--text, #475569);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.gh-grid-sub-pill:hover {
+  border-color: rgba(2, 132, 199, 0.45);
+  background: rgba(2, 132, 199, 0.08);
+  color: #0284c7;
+}
+
+.gh-grid-sub-pill.active {
+  border-color: #0284c7;
+  background: #0284c7;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25);
 }
 
 /* 顶部全宽长方形单排托盘 */

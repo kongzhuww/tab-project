@@ -25,15 +25,25 @@ export function buildGitHubRepoMoveTree(options: {
   const userSections = options.sections.filter((s) => s && s !== UNGROUPED_SECTION_NAME);
   const fallbackSection = userSections[0] || "默认";
 
-  const byLower = new Map<string, MoveTreeList>();
-  for (const list of options.lists) byLower.set(list.name.trim().toLowerCase(), list);
+  const userSectionSet = new Set(userSections);
+  const sectionOf = (list: MoveTreeList): string =>
+    list.section && list.section !== UNGROUPED_SECTION_NAME && userSectionSet.has(list.section)
+      ? list.section
+      : fallbackSection;
+  const scopedKey = (sec: string, name: string): string => `${sec}\0${name.trim().toLowerCase()}`;
+
+  const byScopedKey = new Map<string, MoveTreeList>();
+  for (const list of options.lists) {
+    byScopedKey.set(scopedKey(sectionOf(list), list.name), list);
+  }
 
   const childrenOf = new Map<string, MoveTreeList[]>();
   const roots: MoveTreeList[] = [];
   for (const list of options.lists) {
+    const sec = sectionOf(list);
     const parsed = parseFolderHierarchy(list.name);
-    const parentKey = parsed?.parentPrefix.toLowerCase();
-    if (parentKey && byLower.has(parentKey)) {
+    const parentKey = parsed ? scopedKey(sec, parsed.parentPrefix) : undefined;
+    if (parentKey && byScopedKey.has(parentKey)) {
       const bucket = childrenOf.get(parentKey) ?? [];
       bucket.push(list);
       childrenOf.set(parentKey, bucket);
@@ -44,14 +54,16 @@ export function buildGitHubRepoMoveTree(options: {
 
   const visiting = new Set<string>();
   const toNode = (list: MoveTreeList, isRoot: boolean): MoveTreeNode => {
-    const key = list.name.trim().toLowerCase();
-    visiting.add(key);
-    const kids = (childrenOf.get(key) ?? [])
-      .filter((child) => !visiting.has(child.name.trim().toLowerCase()))
+    const sec = sectionOf(list);
+    const sKey = scopedKey(sec, list.name);
+    const lowerName = list.name.trim().toLowerCase();
+    visiting.add(sKey);
+    const kids = (childrenOf.get(sKey) ?? [])
+      .filter((child) => !visiting.has(scopedKey(sec, child.name)))
       .map((child) => toNode(child, false));
-    visiting.delete(key);
+    visiting.delete(sKey);
     const parsed = parseFolderHierarchy(list.name);
-    const isCurrent = current.has(key);
+    const isCurrent = current.has(lowerName);
     return {
       id: idOf(list),
       name: !isRoot && parsed ? parsed.childName : list.name,
@@ -65,9 +77,7 @@ export function buildGitHubRepoMoveTree(options: {
   const bySection = new Map<string, MoveTreeNode[]>();
   for (const sec of userSections) bySection.set(sec, []);
   for (const root of roots) {
-    const sec = root.section && root.section !== UNGROUPED_SECTION_NAME && bySection.has(root.section)
-      ? root.section
-      : fallbackSection;
+    const sec = sectionOf(root);
     const bucket = bySection.get(sec) ?? [];
     bucket.push(toNode(root, true));
     bySection.set(sec, bucket);

@@ -69,6 +69,7 @@ export function useSidepanelSession(streaming: Ref<boolean>) {
         id: m.id,
         role: m.role,
         content: m.content,
+        ...(m.reasoning ? { reasoning: m.reasoning } : {}),
         incomplete: Boolean(m.incomplete),
         ...(m.pendingAction ? { pendingAction: m.pendingAction } : {}),
         ...(m.actionStatus ? { actionStatus: m.actionStatus } : {}),

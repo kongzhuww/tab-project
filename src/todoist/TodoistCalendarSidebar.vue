@@ -135,7 +135,7 @@
               v-if="item.thumbUrl"
               class="todoist-cal-thumb-box"
               :title="t('todoist.calendar.viewPhoto')"
-              @click.stop="imageViewerController.open(item.thumbUrl, item.content)"
+              @click.stop="images.open({ source: item.thumbUrl, title: item.content })"
             >
               <img :src="item.thumbUrl" class="todoist-cal-thumb-img" :alt="t('todoist.calendar.taskPhoto')" loading="lazy" />
               <span class="todoist-cal-thumb-tag">{{ t('todoist.calendar.photoTag') }}</span>
@@ -151,7 +151,7 @@
 import { onMounted, onUnmounted, watch } from "vue";
 import { todoistModuleState } from "./module-state";
 import { calendarService } from "../services/calendar.service";
-import { imageViewerController } from "../viewers/image-viewer-store";
+import { images } from "../sdk/images";
 import {
   todoistCalendarSidebarState,
   todoistCalendarSidebarController,

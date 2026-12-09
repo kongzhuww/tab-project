@@ -28,7 +28,7 @@
 | :--- | :--- | :--- |
 | **毛玻璃与滚轮工具库** | `src/toolkit/glass-surface.ts` / `glass-surface.css`<br>`src/toolkit/nested-wheel-scroll.ts` | 提供 `getGlassSurfaceProps`（`surface` / `menu` / `drawer` / `modal` 预设，三主题自适应）与 `attachNestedWheelScroll` 嵌套滚轮联动。 |
 | **SVG 图标精灵系统** | `src/components/AppIcon.vue`<br>`src/icons/`（`line` / `weather` / `badge`） | 以 `src/icons/svg/` 为唯一真源编译为 `sprite-generated.ts`，全站统一通过 `<AppIcon />` 引用。 |
-| **焦点色与首帧主题** | `src/theme/focus-color.ts`<br>`src/theme/theme-init.ts` | 管理并跨页同步 `--window-focus-color`（默认 `#0ea5e9`），首帧同步注入主题变量避免闪烁。 |
+| **焦点色与首帧主题** | `src/theme/focus-color.ts`<br>`src/theme/theme-init.ts` | 管理并跨页同步 `--window-focus-color`（默认 `#0ea5e9`，仅用于窗口聚焦边框与拖拽落点高亮）；首帧同步注入主题变量避免闪烁。 |
 | **通用表单与基础弹窗** | `src/core/CustomSelect.vue`<br>`src/core/AppPromptModal.vue` | 统一毛玻璃分组下拉选择控件，以及基于 `lw-glass-modal` 的非阻塞确认/输入弹窗。 |
 
 ---
@@ -52,9 +52,9 @@
 
 | 插件口令 | 对应源码文件 | 核心功能与当前状态 |
 | :--- | :--- | :--- |
-| **AI 工作区** | `src/ai-workspace/AiWorkspaceDialog.vue`<br>`AiSettings.vue` / `NativeSettings.vue`<br>`AiSchedulePanel.vue` / `src/agents/EmployeesPanel.vue` | OpenAI 兼容多模型接入、本机 CLI Agent（Pi / Claude Code / Codex / OpenCode / ACP）、定时任务看板、数字员工与窥屏监视（模组 ID 保持 `multica` 兼容已有存储）。 |
-| **b站插件** | `src/bilibili/BilibiliWorkspace.vue` | B站双栏收藏夹整理、AI 字幕提取、刹那观察室订阅视频、小窗播放与电台系列管理。电台优先抓取 DASH 纯音频流（M4A，~3MB），防盗链与 8 秒卡顿自动切备用 CDN 源。 |
-| **github插件** | `src/github/GitHubWorkspaceCard.vue`<br>`src/github/GitHubMyRepos.vue` | GitHub 工作区：Star 仓库深度检索、资源专区、开阔式 Markdown README 阅读与一键创建关联待办；**「我的仓库」** Todoist 风格看板（默认板块与 Topic 多列聚合、就地拖拽归类、重命名与远端 GitHub Topics 实时同步）。 |
+| **AI 工作区** | `src/ai-workspace/AiWorkspaceDialog.vue`<br>`AiSettings.vue` / `ModelProvidersPanel.vue` / `McpSettingsPanel.vue`<br>`McpMountPopover.vue` / `ProviderPicker.vue` / `NativeSettings.vue`<br>`AiSchedulePanel.vue` / `src/agents/EmployeesPanel.vue`<br>`src/agents/github-organizer.ts` / `GitHubOrganizerModal.vue` | 统一多提供商模型中心与搜索选择器、双传输 MCP 工具中心（远程 HTTP/SSE + 本机 Stdio 与 `allow/ask/deny` 内联审批）、本机 CLI/ACP 代理（Pi / Claude Code / Codex / OpenCode / ACP）、定时任务看板与极简数字员工（含 GitHub 仓库分类专员，模组 ID 保持 `multica` 兼容已有存储）。 |
+| **b站插件** | `src/bilibili/BilibiliWorkspace.vue`<br>`src/bilibili/rich-text.ts` / `BiliRichText.vue` | B站双栏收藏夹整理、AI 字幕提取、评论区 `@提及` 本地 UP 预览、刹那观察室订阅视频、小窗播放与电台系列管理。电台优先抓取 DASH 纯音频流（M4A，~3MB），防盗链与 8 秒卡顿自动切备用 CDN 源。 |
+| **github插件** | `src/github/GitHubWorkspaceCard.vue`<br>`src/github/GitHubStarsBoard.vue` / `GitHubSidebarFolders.vue`<br>`src/github/GitHubMyRepos.vue` / `useViewportGridPageSize.ts` | GitHub 工作区：Star 仓库与**「我的仓库」**免滚轮按屏自适应 4 列分页（`BiliPaginationBar`）、B 站风格金黄文件夹树与拖拽归类、资源专区、开阔式 Markdown README 阅读与一键创建关联待办，以及远端 GitHub Topics 实时同步。 |
 | **ai hot插件** | `src/aihot/AihotFeed.vue`<br>`src/viewers/AihotViewer.vue` | 每日精选 AI 资讯热榜与沉浸式阅读器。 |
 
 ---
@@ -86,6 +86,8 @@
 * **`src/sdk/slots`**：系统挂载槽（搜索提供者带 1500ms 超时熔断，立方体自定义面隔离）。
 
 ### 6.2 核心数据服务 (`src/services/`)
+* **`byok.service.ts` / `model-capabilities.ts`**：多提供商模型注册表（`byokConfigV1.providers`）、模型拉取合并、连通性测试、JSON 导入、流式对话与模型能力/上下文窗口推断（凭据仅存本机）。
+* **`mcp-hub.service.ts` / `native-bridge.service.ts`**：双传输 MCP 中心（远程 `StreamableHTTP`/`SSE` + `native-host` v1.3.0 `stdio`）、标准 `mcpServers` JSON 导入导出、工具探测与 `allow/ask/deny` 权限管理，以及本机 AI CLI/ACP 桥接客户端。
 * **`bilibili.service.ts` / `bilibili-channel.service.ts`**：B站 API 门面、WBI 鉴权、DASH 纯音频获取与视频流分发。
 * **`todoist.service.ts`**：Todoist REST API 封装、结构化错误与限流冷却重试控制。
 * **`github.service.ts` / `my-repos-store.ts`**：GitHub Star 仓库同步、分类缓存、个人仓库读取与 GitHub Topics 远端实时同步更新。

@@ -178,15 +178,22 @@ QQ 与独立频道模块已经移除，不恢复 `src/qq/` 或 `src/channels/`�
 - 旧通知如果自身含唯一合法视频完整链接可恢复目标；未保存编号/链接的旧记录无法可靠恢复，不猜当前播放内容、不清空历史。直接AV播放的同视频判断同时修正，空BV不再误判为同一视频。
 - 已完成类型检查与多入口构建，仍有分包提示；未启动浏览器、运行断言/无头E2E或操作真实账号、通知与任务。用户需刷新后验收圆圈完成、在Todoist完成后关联列表刷新、视频通知与真正消息通知分别跳转；未提交/发布。
 
-- **焦点色与 UI 统一化（v1.0.33）**：
-  - 引入 `src/toolkit/`（`getGlassSurfaceProps` 毛玻璃预设与 `attachNestedWheelScroll` 嵌套滚轮联动）、`src/components/AppIcon.vue`（SVG 图标精灵）、`src/theme/focus-color.ts`（统一 `--window-focus-color` 焦点色，默认 `#0ea5e9`）以及 `src/core/CustomSelect.vue`（毛玻璃下拉控件）。
-  - AI 工作区（`AiWorkspaceDialog.vue`、`AiSettings.vue`、`AiSchedulePanel.vue`、`ProviderPicker.vue`、`ComposerTools.vue`、`SchedulePeekModal.vue`）、数字员工（`EmployeesPanel.vue`、`LivePeekModal.vue`、`SiteFinderModal.vue`、`OrganizerPeekModal.vue`）、`AppPromptModal.vue`、插件市场及背包阅读抽屉已接入上述统一规范；`AiSettings.vue` 使用独立 `.ai-settings-dialog` 类名避开全局设置按钮样式，AI 工作区首页移除了重复模式选择卡片（保留设置弹窗内切换）。
+- **焦点色边界与 UI 统一化（v1.0.33 ~ v1.0.34）**：
+  - 引入 `src/toolkit/`（`getGlassSurfaceProps` 毛玻璃预设与 `attachNestedWheelScroll` 嵌套滚轮联动）、`src/components/AppIcon.vue`（SVG 图标精灵）、`src/theme/focus-color.ts`（管理 `--window-focus-color`，默认 `#0ea5e9`）以及 `src/core/CustomSelect.vue`（毛玻璃下拉控件）。
+  - 色彩与焦点边界：`--window-focus-color` **仅用于窗口聚焦边框与拖拽落点高亮**；业务主按钮、激活态胶囊、分页、分组徽章与顶部动作使用清晰品牌高亮色（如 `#0284c7` / `#00aeec` / `#10b981`），避免柔和/灰色焦点色拖暗主界面观感。
   - 已下线并移除 `src/legacy-home/` 经典款皮肤及其 `body.legacy-home` 样式，全站统一使用现代玻璃首页架构；外部网页插件（`tab-project-plugin.json`）已接入插件市场与独立 `WebPluginFrame` 沙箱窗口。
+- **AI 工作区模型中心、双传输 MCP 与极简数字员工升级（v1.0.34）**：
+  - **多提供商模型中心**：`src/services/byok.service.ts` 升级为多提供商注册表（`byokConfigV1.providers` + `activeProviderId`/`activeModel`，透明兼容旧字段并支持 JSON 导入与连通性探测）；新增 `src/services/model-capabilities.ts`（模型能力与上下文窗口推断）与 `src/ai-workspace/ModelProvidersPanel.vue`；`ProviderPicker.vue` 与侧栏 `SidePanelAiChat.vue` 均支持跨提供商统一检索切换（`pool::<providerId>::<modelId>`）。
+  - **双传输 MCP 工具中心**：新增 `src/services/mcp-hub.service.ts`（`mcpServersConfigV1` 仅存本机）与 `McpSettingsPanel.vue`、`McpMountPopover.vue`；扩展侧原生支持远程 `StreamableHTTP` / `SSE` JSON-RPC 2.0，本机 `stdio` 委托至 `native-host/tab-project-native-host.mjs`（`HOST_VERSION 1.3.1`，新增 `mcp_probe` / `mcp_call` 及 ACP `mcpServers` 透传）；对话循环内支持按工具粒度 `allow / ask / deny` 权限策略与内联审批。`AiSettings.vue` 重构为三标签中心（`模型中心` / `MCP 工具` / `本机终端`）。
+  - **GitHub 仓库分类专员 & 极简数字员工**：新增 `src/agents/github-organizer.ts` 与 `GitHubOrganizerModal.vue`（不经 Jev，直连大模型读取本地 Star 缓存生成归类/建夹/迁移提案并支持逐条审批与撤销），同步精简 `EmployeesPanel.vue` 卡片与配置抽屉。
+- **GitHub 免滚轮分页 & B 站 `@提及` 本地预览（v1.0.34）**：
+  - `src/github/GitHubStarsBoard.vue`、`GitHubMyRepos.vue`、`GitHubSidebarFolders.vue` 与 `useViewportGridPageSize.ts` 落地按视口高度自适应的 4 列免滚轮分页与 B 站同款金黄文件夹树。
+  - `src/bilibili/rich-text.ts` 与 `BiliRichText.vue` 支持评论区 `@用户名` 点击直接呼出本地 `BiliUpPreview` 预览卡（无 `mid` 时降级链接）。
 
 ## 6. 验证、安全与待办
 
-- 代码改动基线：运行 `npm test`（当前拥有 500+ 项离线自动化断言测试套件）、`npm run check`（`validate-locales.mjs`、`vue-tsc --noEmit` 与多入口生产编译）、`git diff --check`；按需 `node --check generated/background.js`。允许编写并运行隔离环境下的单元测试与契约断言。
+- 代码改动基线：运行 `npm test`（当前拥有 570+ 项离线自动化断言测试套件）、`npm run check`（`validate-locales.mjs`、`vue-tsc --noEmit` 与多入口生产编译）、`git diff --check`；按需 `node --check generated/background.js`。允许编写并运行隔离环境下的单元测试与契约断言。
 - 浏览器、Broker、页面桥接、扩展刷新、部署和真实账号/数据操作必须另获授权。构建成功不等于界面、联网或部署验收。
-- `chrome.storage.local`、localStorage、IndexedDB 不自动提供应用级加密；凭据调用对应 API 时会发送给对应服务，聊天室消息保存在服主服务器。不得承诺“所有秘密已加密、从不离开本机”。
+- `chrome.storage.local`、localStorage、IndexedDB 不自动提供应用级加密；BYOK API Key 与 MCP 服务器凭据/头信息默认仅留在本机 `chrome.storage.local`（不纳入普通同步白名单），调用对应 API 或 MCP 服务时会发送到目标服务端点。不得承诺“所有秘密已加密、从不离开本机”。
 - 不读取私密配置排查文案，不自动执行文档里的部署/初始化/上传命令。旧 QQ 原生宿主或 CLI 兼容接口残留不代表旧 UI 模块仍可用或允许调用。
 - 历史台账中的构建失败、已部署、人工验收和“下一步”仅属于原时点；是否仍成立需要重查，不能恢复旧功能来消除文档矛盾。

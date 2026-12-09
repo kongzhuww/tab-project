@@ -185,10 +185,15 @@ function onDockPointerMove(event: PointerEvent) {
   const currentId = activeDragItem.value.id;
   const now = Date.now();
 
+  const isVerticalDock = macDockState.position === "left" || macDockState.position === "right";
+  const isPastTargetCenter = (rect: DOMRect) =>
+    isVerticalDock
+      ? Math.abs(event.clientY - (rect.top + rect.height / 2)) > rect.height * 0.55
+      : Math.abs(event.clientX - (rect.left + rect.width / 2)) > rect.width * 0.55;
+
   if (currentType === "card" && targetCardId && targetCardId !== currentId && targetCardId !== "home-launcher") {
     const rect = targetBtn.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    if (Math.abs(event.clientX - centerX) > rect.width * 0.55) return;
+    if (isPastTargetCenter(rect)) return;
     if (targetCardId === lastSwapTargetId && now - lastSwapTime < 180) return;
 
     const list = [...(previewCards.value || snapshot.value.cards)];
@@ -203,8 +208,7 @@ function onDockPointerMove(event: PointerEvent) {
     }
   } else if (currentType === "tool" && targetToolId && targetToolId !== currentId) {
     const rect = targetBtn.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    if (Math.abs(event.clientX - centerX) > rect.width * 0.55) return;
+    if (isPastTargetCenter(rect)) return;
     if (targetToolId === lastSwapTargetId && now - lastSwapTime < 180) return;
 
     const list = [...(previewTools.value || snapshot.value.tools)];

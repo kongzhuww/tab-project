@@ -138,6 +138,19 @@ export function getWebPluginStorageKey(pluginId: string): string {
  * Isolated per-plugin key-value store backed by `chrome.storage.local` (or
  * `localStorage` fallback), completely isolated from host tokens and WebDAV keys.
  */
+const pluginWriteQueues = new Map<string, Promise<unknown>>();
+
+function serializePluginWrite<T>(bucketKey: string, task: () => Promise<T>): Promise<T> {
+  const prev = pluginWriteQueues.get(bucketKey) || Promise.resolve();
+  const next = prev.catch(() => undefined).then(task);
+  const tail = next.then(
+    () => { if (pluginWriteQueues.get(bucketKey) === tail) pluginWriteQueues.delete(bucketKey); },
+    () => { if (pluginWriteQueues.get(bucketKey) === tail) pluginWriteQueues.delete(bucketKey); }
+  );
+  pluginWriteQueues.set(bucketKey, tail);
+  return next;
+}
+
 export function createExtensionWebPluginKv(pluginId: string): WebPluginKvStore {
   const bucketKey = getWebPluginStorageKey(pluginId);
 
@@ -173,21 +186,25 @@ export function createExtensionWebPluginKv(pluginId: string): WebPluginKvStore {
       if (bytes > MAX_VALUE_BYTES) {
         throw new RangeError(`插件单项存储超过 ${MAX_VALUE_BYTES} 字节限制`);
       }
-      const bucket = await readBucket();
-      const exists = Object.prototype.hasOwnProperty.call(bucket, safeKey);
-      if (!exists && Object.keys(bucket).length >= MAX_KEYS_PER_PLUGIN) {
-        throw new RangeError(`插件存储键数量已达上限 (${MAX_KEYS_PER_PLUGIN})`);
-      }
       const normalized = JSON.parse(JSON.stringify(value));
-      bucket[safeKey] = normalized;
-      await writeBucket(bucket);
+      await serializePluginWrite(bucketKey, async () => {
+        const bucket = await readBucket();
+        const exists = Object.prototype.hasOwnProperty.call(bucket, safeKey);
+        if (!exists && Object.keys(bucket).length >= MAX_KEYS_PER_PLUGIN) {
+          throw new RangeError(`插件存储键数量已达上限 (${MAX_KEYS_PER_PLUGIN})`);
+        }
+        bucket[safeKey] = normalized;
+        await writeBucket(bucket);
+      });
     },
     async removeItem(key: string) {
       const safeKey = assertValidKvKey(key);
-      const bucket = await readBucket();
-      if (!Object.prototype.hasOwnProperty.call(bucket, safeKey)) return;
-      delete bucket[safeKey];
-      await writeBucket(bucket);
+      await serializePluginWrite(bucketKey, async () => {
+        const bucket = await readBucket();
+        if (!Object.prototype.hasOwnProperty.call(bucket, safeKey)) return;
+        delete bucket[safeKey];
+        await writeBucket(bucket);
+      });
     },
     async keys() {
       const bucket = await readBucket();

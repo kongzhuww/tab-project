@@ -16,7 +16,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted } from "vue";
+import { ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { getGlassSurfaceProps } from "../toolkit";
 import { settingsController } from "./store";
 import { windowManagerController } from "../core/window-manager.store";
@@ -63,6 +63,11 @@ onMounted(() => {
   });
   // A deep link can arrive before the lazy dialog has registered its DOM window.
   if (state.isOpen) windowManagerController.activate("settings");
+});
+
+onBeforeUnmount(() => {
+  windowManagerController.unregister("settings");
+  settingsController.setMounted(false);
 });
 </script>
 

@@ -1,20 +1,69 @@
+<script setup lang="ts">
+import AppWindowFrame from "../core/AppWindowFrame.vue";
+import { windowManagerController } from "../core/window-manager.store";
+import { backpackModuleState } from "./module-state";
+
+function handleClose() {
+  void windowManagerController.close("backpack");
+}
+
+function handleMinimize() {
+  windowManagerController.minimize("backpack");
+}
+</script>
+
 <template>
-  <section class="backpack-embedded" aria-label="AI 工作区资料库">
-    <header class="backpack-embedded-header">
-      <div class="backpack-embedded-brand">
-        <h2>资料库</h2>
-        <slot name="header-tabs" />
-      </div>
-      <div class="backpack-embedded-actions"><slot name="header-actions" /></div>
-    </header>
+  <AppWindowFrame
+    id="backpack-workspace-dialog"
+    window-id="backpack"
+    title="资料库"
+    icon="assets/nav-folder.svg"
+    :visible="backpackModuleState.visible"
+    :default-width="1080"
+    :default-height="680"
+    :min-width="720"
+    :min-height="460"
+    custom-class="lw-backpack-window"
+    @close="handleClose"
+    @minimize="handleMinimize"
+  >
+    <template #title>
+      <slot name="tabs" />
+    </template>
     <slot />
-  </section>
+  </AppWindowFrame>
 </template>
+
 <style scoped>
-.backpack-embedded{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:transparent;color:var(--text,#1e293b)}
-.backpack-embedded-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 24px 14px;border-bottom:1px solid var(--border,#e5e8ef);flex-wrap:wrap;flex:none}
-.backpack-embedded-brand{display:flex;align-items:center;gap:16px;flex-wrap:wrap;min-width:0}
-.backpack-embedded-header h2{font-size:18px;font-weight:600;letter-spacing:-.01em;margin:0;color:var(--heading,#0f172a)}
-.backpack-embedded-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-@media(max-width:760px){.backpack-embedded-header{padding:14px;gap:10px}.backpack-embedded-header h2{font-size:16px}}
+/* 还原 Windows 11 资源管理器顶部多标签标题栏 */
+:deep(.lw-window-header) {
+  height: 40px;
+  padding: 6px 8px 0 10px;
+  gap: 8px;
+  background: color-mix(in srgb, var(--surface, #f1f5f9) 85%, var(--border, #e2e8f0));
+  border-bottom: none;
+  align-items: flex-end;
+}
+
+:deep(.lw-window-header-left) {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  align-items: flex-end;
+  gap: 0;
+}
+
+:deep(.lw-window-header-center) {
+  display: none;
+}
+
+:deep(.lw-window-header-right) {
+  align-self: center;
+  padding-bottom: 4px;
+}
+
+:deep(.lw-window-body) {
+  overflow: hidden;
+  background: var(--panel, #ffffff);
+}
 </style>

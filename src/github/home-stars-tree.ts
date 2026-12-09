@@ -8,6 +8,7 @@ import { repositoryShortcut } from "./sidebar-tiles";
 export const GH_DAWN_SOURCE_ID = "__gh_source__";
 export const GH_DAWN_UNGROUPED_ID = "__gh_ungrouped__";
 export const GH_DAWN_SECTION_PREFIX = "__gh_sec__:";
+export const GH_UNGROUPED_SECTION = "未分组";
 
 export interface GitHubDawnProjectionResult {
   projection: BookmarkBoardProjection;
@@ -43,7 +44,11 @@ export interface HomeGitHubFolderTree {
   parentById: Map<string, string>;
 }
 
-/** Builds a nested folder + ungrouped repo tree for the Home GitHub view. */
+/**
+ * Builds the strict root tile tree for a GitHub Home section:
+ * - 「未分组」section: ONLY ungrouped repos (never folders)
+ * - Custom sections (「默认」「具身智能」...): ONLY top-level folders of that section (never ungrouped repos)
+ */
 export function buildHomeGitHubFolderTree(
   repos: readonly GitHubRawRepo[],
   lists: readonly GitHubUserList[],
@@ -52,10 +57,28 @@ export function buildHomeGitHubFolderTree(
   activeSection?: string
 ): HomeGitHubFolderTree {
   const currentSec = activeSection || "默认";
-  const filteredLists = lists.filter((list) => (list.section || "默认") === currentSec);
-  const byNameLower = new Map<string, HomeGitHubFolderNode>();
   const foldersById = new Map<string, HomeGitHubFolderNode>();
   const parentById = new Map<string, string>();
+  const rank = new Map(order.map((key, index) => [key, index]));
+
+  if (currentSec === GH_UNGROUPED_SECTION) {
+    const repoTiles: HomeGitHubRootTile[] = [];
+    for (const repo of repos) {
+      if (!memberships.get(repo.full_name.toLowerCase())?.length) {
+        repoTiles.push({
+          key: `repo:${repo.full_name.toLowerCase()}`,
+          kind: "repo",
+          title: repo.name,
+          repo,
+        });
+      }
+    }
+    repoTiles.sort((a, b) => (rank.get(a.key) ?? order.length) - (rank.get(b.key) ?? order.length));
+    return { rootTiles: repoTiles, foldersById, parentById };
+  }
+
+  const filteredLists = lists.filter((list) => (list.section || "默认") === currentSec);
+  const byNameLower = new Map<string, HomeGitHubFolderNode>();
   const nodes: HomeGitHubFolderNode[] = [];
 
   for (const list of filteredLists) {
@@ -97,18 +120,6 @@ export function buildHomeGitHubFolderTree(
   }
 
   const rootTiles: HomeGitHubRootTile[] = [...rootFolders];
-  for (const repo of repos) {
-    if (!memberships.get(repo.full_name.toLowerCase())?.length) {
-      rootTiles.push({
-        key: `repo:${repo.full_name.toLowerCase()}`,
-        kind: "repo",
-        title: repo.name,
-        repo,
-      });
-    }
-  }
-
-  const rank = new Map(order.map((key, index) => [key, index]));
   rootTiles.sort((a, b) => (rank.get(a.key) ?? order.length) - (rank.get(b.key) ?? order.length));
   return { rootTiles, foldersById, parentById };
 }
@@ -186,7 +197,8 @@ export function buildGitHubDawnProjection(
       parentId,
       title: node.title,
       path: node.fullTitle.replace(/[/／]/g, " / "),
-      items: [...directLinks, ...childFolders],
+      // 文件夹内部严格排序：子文件夹置前，随后为直接归属仓库（不拉平子文件夹仓库）
+      items: [...childFolders, ...directLinks],
       preview: node.preview,
       count: node.count,
     };

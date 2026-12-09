@@ -1,6 +1,6 @@
 import { reactive, computed } from "vue";
 import { gitHubService } from "../services/github.service";
-import { createGitHubReadHeaders } from "./api-client";
+import { createGitHubReadHeaders, GitHubReadError, readGitHubJson } from "./api-client";
 
 export interface GitHubNotificationItem {
   id: string;
@@ -128,27 +128,8 @@ export const gitHubNotificationsController = {
     gitHubNotificationsState.error = "";
 
     try {
-      const headers = {
-        ...createGitHubReadHeaders(token),
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-      };
-
-      const res = await fetch("https://api.github.com/notifications?all=true&per_page=50", {
-        headers,
-      });
-
-      if (!res.ok) {
-        if (res.status === 401) {
-          throw new Error("GitHub Token 无效或已过期");
-        }
-        if (res.status === 403) {
-          throw new Error("当前 Token 缺少 notifications 作用域，请前往 GitHub 生成带有 notifications 权限的 Personal Access Token。");
-        }
-        throw new Error(`请求失败 (HTTP ${res.status})`);
-      }
-
-      const rawList = await res.json();
+      const headers = createGitHubReadHeaders(token);
+      const { data: rawList } = await readGitHubJson<any[]>("/notifications?all=true&per_page=50", { headers });
       if (!Array.isArray(rawList)) {
         throw new Error("GitHub 返回数据异常");
       }
@@ -184,7 +165,11 @@ export const gitHubNotificationsController = {
       gitHubNotificationsState.lastFetchedAt = Date.now();
     } catch (err: any) {
       console.warn("[GitHubNotifications] 读取失败:", err);
-      gitHubNotificationsState.error = err?.message || "网络请求异常";
+      if (err instanceof GitHubReadError && err.kind === "forbidden") {
+        gitHubNotificationsState.error = "当前 Token 缺少 notifications 作用域，请前往 GitHub 生成带有 notifications 权限的 Personal Access Token。";
+      } else {
+        gitHubNotificationsState.error = err?.message || "网络请求异常";
+      }
     } finally {
       gitHubNotificationsState.loading = false;
     }

@@ -139,47 +139,6 @@ export async function bookmarkCurrentTab(
 }
 
 /**
- * 检查目标标签页是否为浏览器系统自带的默认空白页（如 edge://newtab, chrome://newtab, about:blank）
- * 命名说明：此处的“Native”仅指浏览器厂商自带的默认新标签页，与本机 AI Native Host 无关。
- */
-export function isBrowserDefaultNewTab(tab: any): boolean {
-  if (!tab) return false;
-  const u = tab.url || tab.pendingUrl || "";
-  const title = (tab.title || "").trim();
-  const myId = chrome.runtime.id;
-
-  if (u.includes(myId) || u.includes("newtab.html") || u.includes("bilibili.html")) return false;
-  if (/^https?:\/\//i.test(u)) return false;
-
-  if (
-    u === "edge://newtab/" ||
-    u === "edge://newtab" ||
-    u === "chrome://newtab/" ||
-    u === "chrome://newtab" ||
-    u === "chrome://new-tab-page/" ||
-    u === "chrome://new-tab-page" ||
-    u.startsWith("chrome-search://") ||
-    u === "about:blank" ||
-    u === ""
-  ) {
-    if (
-      title === "新建标签页" ||
-      title === "新标签页" ||
-      title === "New Tab" ||
-      title === "New tab" ||
-      title === "" ||
-      u.includes("newtab")
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** 历史兼容别名（指浏览器自带默认新标签页，与本机 AI Native Host 无关） */
-export const isNativeNewTab = isBrowserDefaultNewTab;
-
-/**
  * 清理或重定向浏览器系统自带的默认空白标签页（edge://newtab / chrome://newtab）
  */
 export async function cleanupOrReplaceBrowserDefaultNewTabs(): Promise<void> {
@@ -204,9 +163,6 @@ export async function cleanupOrReplaceBrowserDefaultNewTabs(): Promise<void> {
     for (const tab of strayTabs) if (tab.id != null) await chrome.tabs.update(tab.id, { url: targetUrl });
   } catch {}
 }
-
-/** 历史兼容别名（指浏览器自带默认新标签页，与本机 AI Native Host 无关） */
-export const cleanupOrReplaceNativeNewTabs = cleanupOrReplaceBrowserDefaultNewTabs;
 
 let cleanupDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 

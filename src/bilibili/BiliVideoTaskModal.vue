@@ -1,46 +1,145 @@
+<template>
+  <TodoistTaskModalShell
+    :open="Boolean(state.isOpen && video)"
+    window-id="bili-video-task-modal"
+    dialog-label="创建 B站 视频任务"
+    badge-icon="play"
+    badge-label="视频任务"
+    badge-variant="bili"
+    subtitle="关联当前 B站 视频"
+    outside-ignore-selector=".fo-context-menu"
+    :glass="modalGlass"
+    :saving="isSubmitting"
+    :error="error"
+    :selected-project-id="selectedProjectId"
+    :selected-section-id="selectedSectionId"
+    :project-options="projectOptions"
+    :section-options="sectionOptions"
+    :loading-projects="loadingProjects"
+    :loading-sections="loadingSections"
+    v-model:content="content"
+    v-model:description="description"
+    v-model:due-date="dueDate"
+    v-model:due-time="dueTime"
+    content-placeholder="关于这个视频要做什么？"
+    description-placeholder="记录视频亮点、时间戳或待办笔记（可选）"
+    local-note="任务提交至 Todoist，并在本机与该 B站 视频双向关联。"
+    @update:selected-project-id="selectedProjectId = $event"
+    @update:selected-section-id="selectedSectionId = $event"
+    @project-change="onProjectChange"
+    @section-change="onSectionChange"
+    @time-validity="timeValid = $event"
+    @close="controller.close"
+    @submit="submit"
+  >
+    <template #before-preview>
+      <section v-if="loadingLinkedTasks || visibleLinkedTasks.length > 0" class="bili-linked-tasks-section">
+        <div class="bili-linked-header">
+          <strong>关联任务</strong>
+          <button
+            type="button"
+            class="bili-refresh-link-btn"
+            :disabled="loadingLinkedTasks"
+            @click="loadLinkedTasks"
+          >
+            {{ loadingLinkedTasks ? "读取中…" : "刷新" }}
+          </button>
+        </div>
+        <ul v-if="visibleLinkedTasks.length" class="bili-linked-list">
+          <li v-for="entry in visibleLinkedTasks" :key="entry.id" class="bili-linked-item">
+            <button
+              type="button"
+              class="bili-complete-circle-btn"
+              title="标记为完成"
+              @click="completeLinkedTask(entry)"
+            >
+              ○
+            </button>
+            <div class="bili-linked-meta">
+              <span
+                class="bili-linked-name"
+                :title="entry.task?.content || entry.id"
+                @click="openTodoistTask(entry.id)"
+              >
+                {{ entry.task?.content || `任务 #${entry.id}` }}
+              </span>
+              <small v-if="entry.task?.due?.date" class="bili-linked-due">
+                📅 {{ entry.task.due.date }}
+              </small>
+            </div>
+          </li>
+        </ul>
+        <p v-else-if="!loadingLinkedTasks" class="bili-no-linked">暂无未完成的关联任务</p>
+      </section>
+    </template>
+
+    <template #preview>
+      <div v-if="video" class="bili-video-reference">
+        <img
+          v-if="video.cover"
+          :src="video.cover.replace(/^http:/, 'https:')"
+          class="bili-ref-cover"
+          alt=""
+          referrerpolicy="no-referrer"
+        />
+        <div class="bili-ref-info">
+          <strong :title="video.title">{{ video.title }}</strong>
+          <small>{{ video.author ? `UP主: ${video.author}` : '' }} {{ video.bvid || '' }}</small>
+        </div>
+      </div>
+    </template>
+  </TodoistTaskModalShell>
+</template>
+
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import AppIcon from "../components/AppIcon.vue";
+import { ref, computed, watch } from "vue";
 import { getGlassSurfaceProps } from "../toolkit";
-import { biliVideoTaskState as state, biliVideoTaskController as controller, type BiliVideoTaskTarget } from "./video-task-store";
-import { todoistService, type TodoistRawProject, type TodoistRawSection, type TodoistRawTask, isTodoistTaskCompleted } from "../services/todoist.service";
+import {
+  biliVideoTaskState as state,
+  biliVideoTaskController as controller,
+  type BiliVideoTaskTarget
+} from "./video-task-store";
+import {
+  todoistService,
+  type TodoistRawTask,
+  isTodoistTaskCompleted
+} from "../services/todoist.service";
 import { withTodoistWrite, todoistModuleState } from "../todoist/module-state";
 import { todoistTaskListController } from "../todoist/task-list-store";
 import { openTodoistTask } from "../todoist/task-navigation";
 import { notifications } from "../sdk/notifications";
-import TodoistDatePickerPopover from "../todoist/TodoistDatePickerPopover.vue";
-import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
 import { attachBiliVideo } from "../todoist/bili-video-links";
-import { t } from "../i18n";
+import TodoistTaskModalShell from "../todoist/TodoistTaskModalShell.vue";
+import { useTodoistTaskDestination } from "../todoist/useTodoistTaskDestination";
 
 const modalGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 12 });
-const windowRef = ref<HTMLElement | null>(null);
-const pos = ref<{ x: number; y: number } | null>(null);
-let isDragging = false;
-let startMouseX = 0;
-let startMouseY = 0;
-let startPosX = 0;
-let startPosY = 0;
-
-// 表单字段
-const projects = ref<TodoistRawProject[]>([]);
-const sections = ref<TodoistRawSection[]>([]);
-const selectedProjectId = ref("");
-const selectedSectionId = ref("");
-const loadingProjects = ref(false);
-const loadingSections = ref(false);
 
 const content = ref("");
 const description = ref("");
 const dueDate = ref("");
 const dueTime = ref("");
-const dateAnchor = ref<HTMLElement | null>(null);
-const dateOpen = ref(false);
 const timeValid = ref(true);
 const isSubmitting = ref(false);
 const error = ref("");
 
-// 关联任务读取
+const {
+  selectedProjectId,
+  selectedSectionId,
+  loadingProjects,
+  loadingSections,
+  projectOptions,
+  sectionOptions,
+  loadProjectsAndSections,
+  onProjectChange,
+  onSectionChange
+} = useTodoistTaskDestination({
+  projectStorageKey: "bili_task_last_project_id",
+  fallbackProjectStorageKey: "github_task_last_project_id",
+  sectionStorageKey: "bili_task_last_section_id",
+  withIcons: true,
+  onError: (msg) => { error.value = msg; }
+});
+
 interface BiliLinkedTaskItem {
   id: string;
   task?: TodoistRawTask;
@@ -56,7 +155,6 @@ const videoKey = computed(() => {
   return (v.bvid || v.aid || "").toString();
 });
 
-// 本地关联任务存储 Key 前缀: bili_video_tasks_v1:{bvid}
 function getLocalTasksKey(id: string): string {
   return `bili_video_tasks_v1:${id}`;
 }
@@ -78,7 +176,7 @@ function saveStoredTaskId(id: string, taskId: string) {
   const current = readStoredTaskIds(id);
   if (!current.includes(taskId)) {
     current.unshift(taskId);
-    localStorage.setItem(getLocalTasksKey(id), JSON.stringify(current));
+    try { localStorage.setItem(getLocalTasksKey(id), JSON.stringify(current)); } catch {}
   }
 }
 
@@ -99,31 +197,28 @@ async function loadLinkedTasks() {
 
   try {
     const token = await todoistService.initToken();
-    if (!token) {
-      loadingLinkedTasks.value = false;
-      return;
-    }
+    if (!token) return;
 
-    const worker = async (taskId: string, index: number) => {
-      try {
-        const value = await todoistService.api<any>(`/tasks/${encodeURIComponent(taskId)}`);
-        if (value && typeof value === "object" && String(value.id) === taskId) {
-          linkedTasks.value[index] = { id: taskId, task: value as TodoistRawTask };
+    await Promise.allSettled(
+      taskIds.slice(0, 8).map(async (taskId, index) => {
+        try {
+          const value = await todoistService.api<any>(`/tasks/${encodeURIComponent(taskId)}`);
+          if (value && typeof value === "object" && String(value.id) === taskId) {
+            linkedTasks.value[index] = { id: taskId, task: value as TodoistRawTask };
+          }
+        } catch (err: any) {
+          linkedTasks.value[index] = { id: taskId, error: err?.message || "读取失败" };
         }
-      } catch (err: any) {
-        linkedTasks.value[index] = { id: taskId, error: err?.message || "读取失败" };
-      }
-    };
-
-    await Promise.allSettled(taskIds.slice(0, 8).map((id, idx) => worker(id, idx)));
+      })
+    );
   } finally {
     loadingLinkedTasks.value = false;
   }
 }
 
-const visibleLinkedTasks = computed(() => {
-  return linkedTasks.value.filter(item => !item.task || !isTodoistTaskCompleted(item.task));
-});
+const visibleLinkedTasks = computed(() =>
+  linkedTasks.value.filter(item => !item.task || !isTodoistTaskCompleted(item.task))
+);
 
 async function completeLinkedTask(entry: BiliLinkedTaskItem) {
   if (!entry.task || isSubmitting.value) return;
@@ -153,154 +248,6 @@ async function completeLinkedTask(entry: BiliLinkedTaskItem) {
   }
 }
 
-// 拖拽窗口
-function onHeaderMouseDown(e: MouseEvent) {
-  if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
-  isDragging = true;
-  const win = windowRef.value;
-  if (!win) return;
-  const rect = win.getBoundingClientRect();
-  startPosX = rect.left;
-  startPosY = rect.top;
-  startMouseX = e.clientX;
-  startMouseY = e.clientY;
-  pos.value = { x: startPosX, y: startPosY };
-
-  const onMouseMove = (ev: MouseEvent) => {
-    if (!isDragging) return;
-    const dx = ev.clientX - startMouseX;
-    const dy = ev.clientY - startMouseY;
-    pos.value = {
-      x: Math.max(10, Math.min(window.innerWidth - 120, startPosX + dx)),
-      y: Math.max(10, Math.min(window.innerHeight - 80, startPosY + dy))
-    };
-  };
-
-  const onMouseUp = () => {
-    isDragging = false;
-    window.removeEventListener("mousemove", onMouseMove);
-    window.removeEventListener("mouseup", onMouseUp);
-  };
-
-  window.addEventListener("mousemove", onMouseMove);
-  window.addEventListener("mouseup", onMouseUp);
-}
-
-// 快捷键 Esc 与 点击外部退出（仅在非子弹出层点击时）
-function handleKeydown(e: KeyboardEvent) {
-  if (e.key === "Escape" && state.isOpen) {
-    if (dateOpen.value) {
-      dateOpen.value = false;
-      return;
-    }
-    controller.close();
-  }
-}
-
-function handleGlobalPointerDown(e: PointerEvent) {
-  if (!state.isOpen || !windowRef.value || dateOpen.value) return;
-  if (!windowRef.value.contains(e.target as Node)) {
-    const targetEl = e.target as HTMLElement | null;
-    if (targetEl?.closest(".fo-context-menu, .todoist-date-picker-popover")) return;
-    controller.close();
-  }
-}
-
-async function loadProjectsAndSections() {
-  loadingProjects.value = true;
-  try {
-    const rawProjects = await todoistService.getProjects();
-    projects.value = (rawProjects || []).filter(p => !p.is_deleted && !p.is_archived);
-
-    const lastProjectId = localStorage.getItem("bili_task_last_project_id") || localStorage.getItem("github_task_last_project_id");
-    if (lastProjectId && projects.value.some(p => String(p.id) === lastProjectId)) {
-      selectedProjectId.value = lastProjectId;
-    } else if (projects.value.length > 0) {
-      const inbox = projects.value.find(p => p.inbox_project || p.is_inbox_project || /^(Inbox|收件箱)$/i.test(p.name));
-      selectedProjectId.value = String(inbox ? inbox.id : projects.value[0].id);
-    }
-
-    if (selectedProjectId.value) {
-      await loadSectionsForProject(selectedProjectId.value);
-    }
-  } catch (err: any) {
-    error.value = "加载 Todoist 项目失败: " + (err?.message || "请检查登录状态");
-  } finally {
-    loadingProjects.value = false;
-  }
-}
-
-async function loadSectionsForProject(projId: string) {
-  loadingSections.value = true;
-  try {
-    const rawSections = await todoistService.getSections(projId);
-    sections.value = (rawSections || []).filter(s => Boolean(s && s.id && s.name));
-
-    const lastSectionId = localStorage.getItem("bili_task_last_section_id");
-    if (lastSectionId && sections.value.some(s => String(s.id) === lastSectionId)) {
-      selectedSectionId.value = lastSectionId;
-    } else {
-      selectedSectionId.value = "";
-    }
-  } catch {
-    sections.value = [];
-    selectedSectionId.value = "";
-  } finally {
-    loadingSections.value = false;
-  }
-}
-
-function isInboxProject(p: TodoistRawProject): boolean {
-  return Boolean(p.inbox_project || p.is_inbox_project || /^(Inbox|收件箱)$/i.test(p.name.trim()));
-}
-
-function getProjectDisplayName(p: TodoistRawProject): string {
-  if (isInboxProject(p)) {
-    return t("todoist.inbox") || "收件箱";
-  }
-  return p.name;
-}
-
-const projectOptions = computed<CustomSelectOption[]>(() => {
-  return projects.value.map(p => ({
-    value: String(p.id),
-    label: getProjectDisplayName(p),
-    icon: isInboxProject(p) ? "📥" : "📁"
-  }));
-});
-
-const sectionOptions = computed<CustomSelectOption[]>(() => {
-  const list: CustomSelectOption[] = [
-    { value: "", label: "(无分组 / 默认项目根)", icon: "📑" }
-  ];
-  sections.value.forEach(s => {
-    list.push({
-      value: String(s.id),
-      label: s.name,
-      icon: "📑"
-    });
-  });
-  return list;
-});
-
-async function onProjectChange(id: string | number) {
-  selectedProjectId.value = String(id);
-  localStorage.setItem("bili_task_last_project_id", selectedProjectId.value);
-  selectedSectionId.value = "";
-  localStorage.removeItem("bili_task_last_section_id");
-  await loadSectionsForProject(selectedProjectId.value);
-}
-
-function onSectionChange(id: string | number) {
-  selectedSectionId.value = String(id);
-  if (selectedSectionId.value) {
-    localStorage.setItem("bili_task_last_section_id", selectedSectionId.value);
-  } else {
-    localStorage.removeItem("bili_task_last_section_id");
-  }
-}
-
-// 监听弹窗打开与视频变化
 watch(() => [state.isOpen, state.video], ([open, v]) => {
   if (open && v) {
     error.value = "";
@@ -338,28 +285,23 @@ async function submit() {
   try {
     await withTodoistWrite(async () => {
       const token = await todoistService.initToken();
-      if (!token) {
-        throw new Error("请先登录 Todoist");
-      }
+      if (!token) throw new Error("请先登录 Todoist");
 
       const created = await todoistService.createTask(payload);
       if (!created || typeof created.id !== "string") {
         throw new Error("创建任务返回异常");
       }
 
-      if (vk) {
-        saveStoredTaskId(vk, created.id);
-      }
+      if (vk) saveStoredTaskId(vk, created.id);
 
-      // 双向绑定任务与该 B站 视频
       if (targetVideo) {
         attachBiliVideo(created.id, {
-          bvid: targetVideo.bvid || (vk.startsWith('BV') ? vk : ''),
+          bvid: targetVideo.bvid || (vk.startsWith("BV") ? vk : ""),
           aid: targetVideo.aid,
           title: targetVideo.title,
           cover: targetVideo.cover,
           author: targetVideo.author,
-          url: targetVideo.url || (targetVideo.bvid ? `https://www.bilibili.com/video/${targetVideo.bvid}` : '')
+          url: targetVideo.url || (targetVideo.bvid ? `https://www.bilibili.com/video/${targetVideo.bvid}` : "")
         });
       }
 
@@ -388,300 +330,17 @@ async function submit() {
     isSubmitting.value = false;
   }
 }
-
-onMounted(() => {
-  window.addEventListener("keydown", handleKeydown);
-  window.addEventListener("pointerdown", handleGlobalPointerDown, true);
-});
-
-onUnmounted(() => {
-  window.removeEventListener("keydown", handleKeydown);
-  window.removeEventListener("pointerdown", handleGlobalPointerDown, true);
-});
 </script>
 
-<template>
-  <Teleport to="body">
-    <div v-if="state.isOpen && video" class="bili-task-modal-overlay">
-      <aside
-        ref="windowRef"
-        class="bili-task-window"
-        :class="modalGlass.class"
-        :style="[modalGlass.style, pos ? { position: 'fixed', left: `${pos.x}px`, top: `${pos.y}px`, margin: '0' } : {}]"
-        role="dialog"
-        aria-modal="false"
-        aria-label="创建 B站 视频任务"
-      >
-        <!-- 顶栏标题栏 -->
-        <header class="bili-task-header" @mousedown="onHeaderMouseDown">
-          <div class="bili-task-header-title">
-            <span class="bili-task-badge"><AppIcon name="play" :size="14" /> 视频任务</span>
-            <small>关联当前 B站 视频</small>
-          </div>
-          <div class="bili-task-header-actions">
-            <button
-              type="button"
-              class="bili-task-close-btn"
-              title="关闭 (Esc)"
-              aria-label="关闭"
-              :disabled="isSubmitting"
-              @click="controller.close"
-            >
-              <AppIcon name="close" :size="14" />
-            </button>
-          </div>
-        </header>
-
-        <!-- 主内容滚动区 -->
-        <div class="bili-task-body">
-          <!-- 已关联的任务 -->
-          <section v-if="loadingLinkedTasks || visibleLinkedTasks.length > 0" class="bili-linked-tasks-section">
-            <div class="bili-linked-header">
-              <strong>关联任务</strong>
-              <button
-                type="button"
-                class="bili-refresh-link-btn"
-                :disabled="loadingLinkedTasks"
-                @click="loadLinkedTasks"
-              >
-                {{ loadingLinkedTasks ? "读取中…" : "刷新" }}
-              </button>
-            </div>
-            <ul v-if="visibleLinkedTasks.length" class="bili-linked-list">
-              <li v-for="entry in visibleLinkedTasks" :key="entry.id" class="bili-linked-item">
-                <button
-                  type="button"
-                  class="bili-complete-circle-btn"
-                  title="标记为完成"
-                  @click="completeLinkedTask(entry)"
-                >
-                  ○
-                </button>
-                <div class="bili-linked-meta">
-                  <span
-                    class="bili-linked-name"
-                    :title="entry.task?.content || entry.id"
-                    @click="openTodoistTask(entry.id)"
-                  >
-                    {{ entry.task?.content || `任务 #${entry.id}` }}
-                  </span>
-                  <small v-if="entry.task?.due?.date" class="bili-linked-due">
-                    📅 {{ entry.task.due.date }}
-                  </small>
-                </div>
-              </li>
-            </ul>
-            <p v-else-if="!loadingLinkedTasks" class="bili-no-linked">暂无未完成的关联任务</p>
-          </section>
-
-          <h3 class="bili-create-heading">创建任务</h3>
-
-          <!-- 当前视频卡片信息引用 -->
-          <div class="bili-video-reference">
-            <img
-              v-if="video.cover"
-              :src="video.cover.replace(/^http:/, 'https:')"
-              class="bili-ref-cover"
-              alt=""
-              referrerpolicy="no-referrer"
-            />
-            <div class="bili-ref-info">
-              <strong :title="video.title">{{ video.title }}</strong>
-              <small>{{ video.author ? `UP主: ${video.author}` : '' }} {{ video.bvid || '' }}</small>
-            </div>
-          </div>
-
-          <!-- 目标项目与分组选择器 (统一采用现代弹出菜单) -->
-          <div class="bili-destination-selector">
-            <div class="bili-selector-field">
-              <span class="bili-selector-title">📁 目标项目</span>
-              <CustomSelect
-                v-model="selectedProjectId"
-                :options="projectOptions"
-                :disabled="isSubmitting || loadingProjects"
-                :placeholder="loadingProjects ? '正在加载项目…' : '选择项目'"
-                @change="onProjectChange"
-              />
-            </div>
-
-            <div class="bili-selector-field">
-              <span class="bili-selector-title">📑 目标分组 (板块)</span>
-              <CustomSelect
-                v-model="selectedSectionId"
-                :options="sectionOptions"
-                :disabled="isSubmitting || loadingSections"
-                :placeholder="loadingSections ? '正在加载板块…' : '(无分组 / 默认项目根)'"
-                @change="onSectionChange"
-              />
-            </div>
-          </div>
-
-          <!-- 错误提示 -->
-          <p v-if="error" class="bili-task-feedback" role="alert">{{ error }}</p>
-
-          <!-- 任务表单 -->
-          <form class="bili-task-form" @submit.prevent="submit">
-            <fieldset :disabled="isSubmitting">
-              <div class="bili-field-group">
-                <label for="bili-task-title-input" class="bili-field-label">任务名称</label>
-                <textarea
-                  id="bili-task-title-input"
-                  v-model="content"
-                  rows="2"
-                  maxlength="500"
-                  class="bili-task-input"
-                  placeholder="要针对这个视频做什么？"
-                  required
-                />
-              </div>
-
-              <div class="bili-field-group">
-                <label for="bili-task-desc-input" class="bili-field-label">描述</label>
-                <textarea
-                  id="bili-task-desc-input"
-                  v-model="description"
-                  rows="3"
-                  maxlength="16000"
-                  class="bili-task-input"
-                  placeholder="记录目标、笔记或备忘（可选）"
-                />
-              </div>
-
-              <div class="bili-field-group">
-                <label class="bili-field-label">截止日期</label>
-                <button
-                  ref="dateAnchor"
-                  type="button"
-                  class="bili-task-date-button"
-                  @click="dateOpen = !dateOpen"
-                >
-                  ▦ {{ dueDate ? dueDate + (dueTime ? ' ' + dueTime : '') : '添加日期与时间' }}
-                </button>
-                <TodoistDatePickerPopover
-                  v-if="dateOpen"
-                  v-model="dueDate"
-                  v-model:time-value="dueTime"
-                  :anchor-el="dateAnchor"
-                  @time-validity="timeValid = $event"
-                  @close="dateOpen = false; timeValid = true"
-                />
-              </div>
-
-              <p class="bili-task-local-note">任务名称、描述和截止日期将同步提交至 Todoist，并在本地与该视频绑定。</p>
-
-              <button
-                type="submit"
-                class="bili-task-submit-btn"
-                :disabled="!content.trim() || !selectedProjectId || !timeValid || loadingProjects || isSubmitting"
-              >
-                {{ isSubmitting ? '正在创建…' : '创建任务' }}
-              </button>
-            </fieldset>
-          </form>
-        </div>
-      </aside>
-    </div>
-  </Teleport>
-</template>
-
 <style scoped>
-/* 无模态纯净浮动视窗：0 遮罩背景，穿透底座，支持自由拖动 */
-.bili-task-modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 99999;
-  background: transparent !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  box-sizing: border-box;
-}
-
-.bili-task-window {
-  pointer-events: auto;
-  width: min(380px, 92vw);
-  max-height: min(680px, 88vh);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  color: var(--text, #1e293b);
-  box-sizing: border-box;
-  contain: paint;
-}
-
-.bili-task-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  background: transparent;
-  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  cursor: grab;
-  user-select: none;
-  flex-shrink: 0;
-}
-
-.bili-task-header:active {
-  cursor: grabbing;
-}
-
-.bili-task-header-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.bili-task-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--heading, #0f172a);
-}
-
-.bili-task-header-title small {
-  font-size: 11px;
-  color: var(--muted, #64748b);
-}
-
-.bili-task-close-btn {
-  border: none;
-  background: transparent;
-  color: var(--muted, #64748b);
-  font-size: 15px;
-  width: 26px;
-  height: 26px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.bili-task-close-btn:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.06));
-  color: var(--heading, #0f172a);
-}
-
-.bili-task-body {
-  padding: 14px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  background: transparent;
-}
-
-/* 已关联任务 */
 .bili-linked-tasks-section {
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .bili-linked-header {
@@ -689,22 +348,23 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   font-size: 12px;
-  margin-bottom: 6px;
+  color: var(--heading);
 }
 
 .bili-refresh-link-btn {
-  background: transparent;
-  border: none;
-  color: var(--link, #0284c7);
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
   font-size: 11px;
   cursor: pointer;
-  padding: 2px 4px;
 }
 
 .bili-linked-list {
-  list-style: none;
   margin: 0;
   padding: 0;
+  list-style: none;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -712,39 +372,35 @@ onUnmounted(() => {
 
 .bili-linked-item {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
-  padding: 6px 8px;
-  background: var(--surface, rgba(0, 0, 0, 0.03));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.06));
-  border-radius: 6px;
 }
 
 .bili-complete-circle-btn {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
   background: transparent;
-  border: none;
-  color: var(--muted, #64748b);
+  color: var(--muted);
+  font-size: 14px;
   cursor: pointer;
-  font-size: 13px;
-  padding: 0 2px;
-  line-height: 1;
+  flex-shrink: 0;
 }
 
 .bili-complete-circle-btn:hover {
-  color: #10b981;
+  color: var(--brand-success, #10b981);
 }
 
 .bili-linked-meta {
-  flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  min-width: 0;
 }
 
 .bili-linked-name {
-  font-size: 12px;
-  color: var(--heading, #0f172a);
+  font-size: 12.5px;
+  color: var(--text);
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -752,335 +408,56 @@ onUnmounted(() => {
 }
 
 .bili-linked-name:hover {
-  color: var(--link, #0284c7);
+  color: var(--brand-accent, #0284c7);
   text-decoration: underline;
 }
 
-.bili-linked-due {
-  font-size: 10.5px;
-  color: var(--muted, #64748b);
-}
-
+.bili-linked-due,
 .bili-no-linked {
-  font-size: 11.5px;
-  color: var(--muted, #64748b);
   margin: 0;
+  font-size: 11px;
+  color: var(--muted);
 }
 
-.bili-create-heading {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--heading, #0f172a);
-  margin: 0;
-}
-
-/* 视频引用展示 */
 .bili-video-reference {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  background: var(--surface, rgba(0, 0, 0, 0.03));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  border-radius: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .bili-ref-cover {
-  width: 58px;
-  height: 36px;
+  width: 72px;
+  height: 45px;
   object-fit: cover;
-  border-radius: 4px;
+  border-radius: 6px;
   flex-shrink: 0;
 }
 
 .bili-ref-info {
   display: flex;
   flex-direction: column;
+  gap: 3px;
   min-width: 0;
-  overflow: hidden;
 }
 
 .bili-ref-info strong {
-  font-size: 12px;
-  line-height: 1.35;
-  color: var(--heading, #0f172a);
-  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--heading);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .bili-ref-info small {
   font-size: 11px;
-  color: var(--muted, #64748b);
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 项目与分组选择器 */
-.bili-destination-selector {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px 10px;
-  background: var(--surface, rgba(0, 0, 0, 0.03));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  border-radius: 8px;
-}
-
-.bili-selector-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.bili-selector-title {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted, #64748b);
-}
-
-/* 方案 B：现代自定义弹出菜单 */
-.bili-custom-select-wrapper {
-  position: relative;
-  width: 100%;
-}
-
-.bili-custom-select-btn {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  box-sizing: border-box;
-  padding: 6px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  background: var(--panel, #ffffff);
-  color: var(--heading, #0f172a);
-  font-size: 12px;
-  cursor: pointer;
-  outline: none;
-  transition: all 0.15s;
-}
-
-.bili-custom-select-btn:hover:not(:disabled) {
-  border-color: #0284c7;
-}
-
-.bili-custom-select-btn.is-open {
-  border-color: #0284c7;
-  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
-}
-
-.bili-select-text {
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.bili-select-arrow {
-  font-size: 10px;
-  color: var(--muted, #64748b);
-  transition: transform 0.15s;
-}
-
-.bili-custom-select-btn.is-open .bili-select-arrow {
-  transform: rotate(180deg);
-}
-
-.bili-custom-popover-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  z-index: 10;
-  max-height: 180px;
-  overflow-y: auto;
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
-  display: flex;
-  flex-direction: column;
-  padding: 4px;
-  gap: 2px;
-}
-
-.bili-popover-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 8px;
-  border: none;
-  background: transparent;
-  color: var(--text, #1e293b);
-  font-size: 12px;
-  border-radius: 4px;
-  cursor: pointer;
-  text-align: left;
-  transition: background 0.12s;
-}
-
-.bili-popover-item:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
-  color: var(--heading, #0f172a);
-}
-
-.bili-popover-item.is-active {
-  background: rgba(2, 132, 199, 0.08);
-  color: #0284c7;
-  font-weight: 600;
-}
-
-.bili-popover-check {
-  font-size: 11px;
-}
-
-.bili-popover-empty {
-  padding: 8px;
-  font-size: 11px;
-  color: var(--muted, #64748b);
-  text-align: center;
-}
-
-/* 方案 A：药丸胶囊平铺 */
-.bili-pills-loading {
-  font-size: 11px;
-  color: var(--muted, #64748b);
-  padding: 4px 0;
-}
-
-.bili-pills-container {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-height: 110px;
-  overflow-y: auto;
-  padding: 2px 0;
-}
-
-.bili-pill-chip {
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  background: var(--panel, #ffffff);
-  color: var(--muted, #64748b);
-  font-size: 11px;
-  cursor: pointer;
-  transition: all 0.15s;
-  white-space: nowrap;
-}
-
-.bili-pill-chip:hover:not(:disabled) {
-  border-color: #0284c7;
-  color: var(--heading, #0f172a);
-}
-
-.bili-pill-chip.is-active {
-  background: #0284c7;
-  border-color: #0284c7;
-  color: #ffffff;
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(2, 132, 199, 0.3);
-}
-
-.bili-task-feedback {
-  font-size: 12px;
-  line-height: 1.4;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.25);
-  color: #ef4444;
-  margin: 0;
-}
-
-/* 表单主体 */
-.bili-task-form fieldset {
-  padding: 0;
-  margin: 0;
-  border: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.bili-field-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.bili-field-label {
-  font-size: 11.5px;
-  color: var(--muted, #64748b);
-}
-
-.bili-task-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 8px 10px;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  background: var(--panel, #ffffff);
-  color: var(--heading, #0f172a);
-  border-radius: 6px;
-  font-family: inherit;
-  font-size: 12.5px;
-  line-height: 1.45;
-  resize: vertical;
-  outline: none;
-  transition: border-color 0.15s;
-}
-
-.bili-task-input:focus {
-  border-color: #0284c7;
-}
-
-.bili-task-date-button {
-  box-sizing: border-box;
-  padding: 7px 10px;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  background: var(--panel, #ffffff);
-  color: var(--heading, #0f172a);
-  border-radius: 6px;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.bili-task-date-button:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.04));
-  border-color: var(--border, rgba(0, 0, 0, 0.2));
-}
-
-.bili-task-local-note {
-  font-size: 11px;
-  color: var(--muted, #64748b);
-  line-height: 1.4;
-  margin: 0;
-}
-
-.bili-task-submit-btn {
-  padding: 8px 12px;
-  border-radius: 6px;
-  border: none;
-  background: #0284c7;
-  color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.15s;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-.bili-task-submit-btn:hover:not(:disabled) {
-  background: #0369a1;
-}
-
-.bili-task-submit-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 </style>

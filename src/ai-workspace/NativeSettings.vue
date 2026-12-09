@@ -314,7 +314,7 @@ async function removeAcpProfile(id: string) {
 
         <label for="native-cwd">默认工作目录（留空则使用主目录）</label>
         <div class="row-inline">
-          <input id="native-cwd" v-model="defaultCwd" type="text" :disabled="busy" placeholder="/Users/kongzhu/..." />
+          <input id="native-cwd" v-model="defaultCwd" type="text" :disabled="busy" placeholder="/path/to/workspace" />
           <button type="button" :disabled="busy" @click="saveDefaults">保存</button>
         </div>
 
@@ -383,17 +383,17 @@ async function removeAcpProfile(id: string) {
 .hero-card,.guide-card,.form-card{display:flex;flex-direction:column;gap:11px;padding:18px;border:1px solid var(--border,#e4e9f1);border-radius:14px;background:var(--surface,#fafbfc)}
 .step-head{font-size:12.5px;font-weight:700;color:var(--heading,#0f172a)}
 .big-btn{width:100%;padding:12px 16px;border:0;border-radius:10px;font-size:14px;font-weight:650;cursor:pointer}
-.primary{background:var(--window-focus-color,#0ea5e9);color:#fff;border-color:var(--window-focus-color,#0ea5e9)}
+.primary{background:#0284c7;color:#fff;border-color:#0284c7}
 .guide-title{font-size:13px;font-weight:700;color:var(--heading,#0f172a)}
 .steps{margin:0;padding-left:18px;font-size:12px;line-height:1.8;color:var(--text,#26334b)}
 .sub{margin:0;color:var(--muted,#8492a8);font-size:11.5px;line-height:1.6}
 label{font-size:12px;font-weight:650;color:var(--heading,#0f172a)}
 input,select{width:100%;box-sizing:border-box;border:1px solid var(--border,#dce3ed);border-radius:9px;padding:8px 11px;color:var(--text,#26334b);background:var(--panel,#fff);font:inherit;font-size:12px;transition:border-color .15s,box-shadow .15s}
-input:focus,select:focus{outline:none;border-color:var(--window-focus-color,#0ea5e9);box-shadow:0 0 0 2px color-mix(in srgb,var(--window-focus-color,#0ea5e9) 18%,transparent)}
+input:focus,select:focus{outline:none;border-color:#0284c7;box-shadow:0 0 0 2px rgba(2,132,199,.18)}
 .row-inline{display:flex;gap:8px;align-items:center}
 .row-inline :deep(.lw-custom-select),.row-inline select,.row-inline input{flex:1;min-width:0}
 .row-inline button,.actions button,.profile-row button{flex:none;padding:8px 12px;border:1px solid var(--border,#dce3ed);border-radius:9px;background:var(--panel,#fff);color:var(--text,#26334b);cursor:pointer;font:inherit;font-size:12px;transition:border-color .15s,color .15s}
-.row-inline button:hover:not(:disabled),.actions button:hover:not(:disabled){border-color:var(--window-focus-color,#0ea5e9);color:var(--window-focus-color,#0ea5e9)}
+.row-inline button:hover:not(:disabled),.actions button:hover:not(:disabled){border-color:#0284c7;color:#0284c7}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
 .agent-grid{display:flex;flex-wrap:wrap;gap:6px}
 .agent-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--border,#dce3ed);background:var(--panel,#fff);font-size:11.5px;color:var(--muted,#94a3b8)}
@@ -402,11 +402,11 @@ input:focus,select:focus{outline:none;border-color:var(--window-focus-color,#0ea
 .agent-chip.on i{background:#10b981}
 .preset-row{display:flex;flex-wrap:wrap;gap:6px}
 .preset-btn{padding:4px 10px;border:1px dashed var(--border,#cbd5e1);border-radius:8px;background:var(--panel,#fff);color:var(--text,#52627a);font-size:11.5px;cursor:pointer;transition:border-color .15s,color .15s}
-.preset-btn:hover{border-color:var(--window-focus-color,#0ea5e9);color:var(--window-focus-color,#0ea5e9)}
+.preset-btn:hover{border-color:#0284c7;color:#0284c7}
 .profile-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--border,#e4e9f1);border-radius:9px;background:var(--panel,#fff)}
 .profile-row strong,.profile-row code{display:block;font-size:11px}
 .toggle-row{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:500;cursor:pointer;color:var(--text,#26334b)}
-.toggle-row input{width:auto;margin:0;accent-color:var(--window-focus-color,#0ea5e9)}
+.toggle-row input{width:auto;margin:0;accent-color:#10b981}
 .warn-box{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border-radius:10px;background:rgba(245,158,11,.12);color:#9a6b20;font-size:11.5px}
 .warn-box button{flex:none;padding:5px 10px;border:1px solid var(--border,#dce3ed);border-radius:7px;background:var(--panel,#fff);color:var(--text,#26334b);cursor:pointer;font-size:11px}
 button:disabled{opacity:.5;cursor:not-allowed}

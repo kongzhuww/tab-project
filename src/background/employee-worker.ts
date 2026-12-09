@@ -1,11 +1,13 @@
 import {
   DIGITAL_EMPLOYEES_KEY,
+  DIGITAL_EMPLOYEE_GITHUB_ORGANIZER_SEEDED_KEY,
   DIGITAL_EMPLOYEE_ORGANIZER_SEEDED_KEY,
   DIGITAL_EMPLOYEE_SITE_FINDER_SEEDED_KEY,
   EMPLOYEE_LIVE_PEEK_KEY,
   EMPLOYEE_RUN_LOG_KEY,
   EMPLOYEE_WORKER_STAMP,
   createDefaultBiliEmployee,
+  createDefaultGitHubOrganizerEmployee,
   createDefaultOrganizerEmployee,
   createDefaultSiteFinderEmployee,
   localDayKey,
@@ -16,6 +18,7 @@ import {
   type DigitalEmployee,
   type EmployeePeekSnapshot,
   type EmployeeRunRecord,
+  type GitHubOrganizerPlanStep,
   type OrganizerPlanStep,
 } from '../agents/employee-contract';
 import { passesDecisionGate } from '../agents/decision-engine';
@@ -30,6 +33,15 @@ import {
   bindOrganizerPlan,
   undoOrganizerPlanStep,
 } from '../agents/workspace-organizer';
+import {
+  applyGitHubOrganizerStep,
+  buildGitHubOrganizerPrompt,
+  buildGitHubStepTitle,
+  buildHeuristicGitHubOrganizerFallback,
+  parseGitHubOrganizerPlanResponse,
+  readGitHubOrganizerSnapshot,
+  undoGitHubOrganizerStep,
+} from '../agents/github-organizer';
 import {
   buildHeuristicSiteFinderFallback,
   buildSiteFinderPrompt,
@@ -66,17 +78,20 @@ async function readEmployees(): Promise<DigitalEmployee[]> {
     DIGITAL_EMPLOYEES_KEY,
     DIGITAL_EMPLOYEE_ORGANIZER_SEEDED_KEY,
     DIGITAL_EMPLOYEE_SITE_FINDER_SEEDED_KEY,
+    DIGITAL_EMPLOYEE_GITHUB_ORGANIZER_SEEDED_KEY,
   ]);
   if (stored[DIGITAL_EMPLOYEES_KEY] === undefined) {
     const initial = [
       createDefaultBiliEmployee(),
       createDefaultOrganizerEmployee(),
+      createDefaultGitHubOrganizerEmployee(),
       createDefaultSiteFinderEmployee(),
     ];
     await chrome.storage.local.set({
       [DIGITAL_EMPLOYEES_KEY]: initial,
       [DIGITAL_EMPLOYEE_ORGANIZER_SEEDED_KEY]: true,
       [DIGITAL_EMPLOYEE_SITE_FINDER_SEEDED_KEY]: true,
+      [DIGITAL_EMPLOYEE_GITHUB_ORGANIZER_SEEDED_KEY]: true,
     });
     return initial;
   }
@@ -107,6 +122,21 @@ async function readEmployees(): Promise<DigitalEmployee[]> {
       await writeEmployees(list);
     }
     await chrome.storage.local.set({ [DIGITAL_EMPLOYEE_SITE_FINDER_SEEDED_KEY]: true });
+  }
+  if (!stored[DIGITAL_EMPLOYEE_GITHUB_ORGANIZER_SEEDED_KEY]) {
+    if (list.length < 40 && !list.some(e => e.source.kind === 'github-organizer')) {
+      const ghEmp = createDefaultGitHubOrganizerEmployee();
+      const peer = list.find(e => e.source.kind === 'workspace-organizer') || list[0];
+      if (peer?.runtime?.analyzer) {
+        ghEmp.runtime.analyzer = peer.runtime.analyzer;
+        ghEmp.runtime.model = peer.runtime.model;
+        ghEmp.runtime.piModel = peer.runtime.piModel;
+        ghEmp.runtime.piThinking = peer.runtime.piThinking;
+      }
+      list.splice(Math.min(1, list.length), 0, ghEmp);
+      await writeEmployees(list);
+    }
+    await chrome.storage.local.set({ [DIGITAL_EMPLOYEE_GITHUB_ORGANIZER_SEEDED_KEY]: true });
   }
   return list;
 }
@@ -171,6 +201,51 @@ function organizerDwell(ms: number): Promise<void> {
   const isBrowser = typeof navigator !== 'undefined' && /Mozilla/i.test(navigator.userAgent || '');
   if (!isBrowser || ms <= 0) return Promise.resolve();
   return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+/** Shared LLM dispatcher for organizer / GitHub organizer employees (native Pi -> configured API -> auto-detected native CLI). */
+async function invokeEmployeePromptModel(
+  emp: DigitalEmployee,
+  promptText: string
+): Promise<{ text: string; engine: EmployeeRunRecord['engine'] } | null> {
+  const config = await loadConfig();
+  const explicitModel = resolveEmployeeModel(emp.runtime);
+  if (emp.runtime.analyzer === 'native-pi') {
+    const res = await runLocalAgent({
+      agentId: 'pi',
+      model: explicitModel || undefined,
+      thinking: emp.runtime.piThinking || 'medium',
+      toolsEnabled: false,
+      timeoutMs: 180_000,
+      prompt: promptText,
+    });
+    return { text: res.text || '', engine: 'pi' };
+  }
+  if (config.configured && (explicitModel || config.model)) {
+    let out = '';
+    await streamOpenAiCompatible(
+      config,
+      explicitModel || config.model,
+      [{ role: 'user', content: promptText }],
+      AbortSignal.timeout(120_000),
+      t => { out += t; }
+    );
+    return { text: out, engine: 'deepseek' };
+  }
+  const ping = await pingNativeHost().catch(() => null);
+  const chosen = ping?.agents?.find(a => a.installed);
+  if (chosen) {
+    const res = await runLocalAgent({
+      agentId: chosen.id,
+      model: undefined,
+      thinking: emp.runtime.piThinking || 'medium',
+      toolsEnabled: false,
+      timeoutMs: 180_000,
+      prompt: promptText,
+    });
+    return { text: res.text || '', engine: 'pi' };
+  }
+  return null;
 }
 
 async function executeOrganizerForEmployee(
@@ -241,57 +316,12 @@ async function executeOrganizerForEmployee(
   let planSteps: OrganizerPlanStep[] = [];
   let usedEngine: EmployeeRunRecord['engine'] = 'heuristic';
   const promptText = buildOrganizerPlanPrompt(emp, snapshot);
-
-  const config = await loadConfig();
-  const explicitModel = resolveEmployeeModel(emp.runtime);
-  if (emp.runtime.analyzer === 'native-pi') {
-    try {
-      const res = await runLocalAgent({
-        agentId: 'pi',
-        model: explicitModel || undefined,
-        thinking: emp.runtime.piThinking || 'medium',
-        toolsEnabled: false,
-        timeoutMs: 180_000,
-        prompt: promptText,
-      });
-      const parsed = parseOrganizerPlanResponse(res.text || '', snapshot);
-      planSummary = parsed.summary;
-      planSteps = parsed.steps;
-      usedEngine = 'pi';
-    } catch {
-      if (config.configured && config.model) {
-        let out = '';
-        await streamOpenAiCompatible(config, config.model, [{ role: 'user', content: promptText }], AbortSignal.timeout(120_000), t => { out += t; });
-        const parsed = parseOrganizerPlanResponse(out, snapshot);
-        planSummary = parsed.summary;
-        planSteps = parsed.steps;
-        usedEngine = 'deepseek';
-      }
-    }
-  } else if (config.configured && (explicitModel || config.model)) {
-    let out = '';
-    await streamOpenAiCompatible(config, explicitModel || config.model, [{ role: 'user', content: promptText }], AbortSignal.timeout(120_000), t => { out += t; });
-    const parsed = parseOrganizerPlanResponse(out, snapshot);
+  const modelResult = await invokeEmployeePromptModel(emp, promptText);
+  if (modelResult) {
+    const parsed = parseOrganizerPlanResponse(modelResult.text, snapshot);
     planSummary = parsed.summary;
     planSteps = parsed.steps;
-    usedEngine = 'deepseek';
-  } else {
-    const ping = await pingNativeHost().catch(() => null);
-    const chosen = ping?.agents?.find(a => a.installed);
-    if (chosen) {
-      const res = await runLocalAgent({
-        agentId: chosen.id,
-        model: undefined,
-        thinking: emp.runtime.piThinking || 'medium',
-        toolsEnabled: false,
-        timeoutMs: 180_000,
-        prompt: promptText,
-      });
-      const parsed = parseOrganizerPlanResponse(res.text || '', snapshot);
-      planSummary = parsed.summary;
-      planSteps = parsed.steps;
-      usedEngine = 'pi';
-    }
+    usedEngine = modelResult.engine;
   }
 
   if (!planSummary) {
@@ -350,6 +380,79 @@ async function executeOrganizerForEmployee(
   };
 }
 
+async function executeGitHubOrganizerForEmployee(
+  emp: DigitalEmployee
+): Promise<{ status: 'processed' | 'idle' | 'limit' | 'error'; record?: EmployeeRunRecord; message: string }> {
+  if (!(['github.stars.read', 'github.folders.plan'] as const).every(skill => emp.skills.includes(skill))) {
+    throw new Error('GitHub 仓库分类专员需要启用「GitHub Star 与分组只读盘点」和「GitHub 仓库分类提案」两项能力。');
+  }
+  const now = Date.now();
+  const startedAt = now;
+  const snapshot = await readGitHubOrganizerSnapshot();
+
+  let planSummary = '';
+  let planSteps: GitHubOrganizerPlanStep[] = [];
+  let usedEngine: EmployeeRunRecord['engine'] = 'heuristic';
+  const promptText = buildGitHubOrganizerPrompt(emp, snapshot);
+  const modelResult = await invokeEmployeePromptModel(emp, promptText);
+  if (modelResult) {
+    const parsed = parseGitHubOrganizerPlanResponse(modelResult.text, snapshot);
+    planSummary = parsed.summary;
+    planSteps = parsed.steps;
+    usedEngine = modelResult.engine;
+  }
+
+  if (!planSummary) {
+    const fallback = buildHeuristicGitHubOrganizerFallback(snapshot);
+    planSummary = fallback.summary;
+    planSteps = fallback.steps;
+    usedEngine = 'heuristic';
+  }
+
+  const record: EmployeeRunRecord = {
+    id: `run-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    employeeId: emp.id,
+    kind: 'github-organizer',
+    organizerRevision: 1,
+    bvid: `gh-org-${now}`,
+    title: `GitHub 分类提案（${planSteps.length} 条待审批）`,
+    author: emp.name,
+    url: '',
+    status: 'analyzed',
+    engine: usedEngine,
+    worth: planSteps.length > 0,
+    score: planSteps.length > 0 ? 1 : 0.8,
+    category: 'GitHub 分类提案',
+    reason: planSummary,
+    planSummary,
+    githubPlanSteps: planSteps,
+    githubSnapshot: snapshot,
+    toolTrace: [
+      {
+        tool: 'github_stars_read_snapshot',
+        summary: `只读盘点 ${snapshot.owner}：${snapshot.folders.length} 个文件夹 · ${snapshot.repos.length} 个 Star 仓库`,
+        ok: true,
+      },
+    ],
+    durationMs: Date.now() - startedAt,
+    createdAt: Date.now(),
+  };
+
+  if (planSteps.length && emp.skills.includes('notify.high_value')) {
+    try {
+      await publishAiNotification(`emp_gh_org_${record.id}`, emp.name, `新生成 ${planSteps.length} 条 GitHub 仓库分类提案，等待你逐条确认`, 'success');
+    } catch {}
+  }
+
+  return {
+    status: 'processed',
+    record,
+    message: planSteps.length
+      ? `已生成 ${planSteps.length} 条 GitHub 仓库分类建议（尚未改动本地分组），点击「预览审批」即可逐条确认生效。`
+      : '盘点完成，当前 GitHub Star 本地文件夹结构暂无需调整。',
+  };
+}
+
 async function executeOneForEmployee(
   emp: DigitalEmployee,
   runs: EmployeeRunRecord[],
@@ -363,6 +466,7 @@ async function executeOneForEmployee(
     return { status: 'limit', message: `今日已达处理上限（${emp.schedulePolicy.dailyLimit} 条）。` };
   }
   if (emp.source.kind === 'workspace-organizer') return executeOrganizerForEmployee(emp);
+  if (emp.source.kind === 'github-organizer') return executeGitHubOrganizerForEmployee(emp);
   if (emp.source.kind === 'site-finder') return { status: 'idle', message: '请在「找站面板」输入你的记忆描述后再开始找站。' };
   if (!emp.skills.includes('bili.source')) {
     throw new Error('该员工未启用「B站数据源读取」Skill。');
@@ -470,12 +574,10 @@ async function executeOneForEmployee(
 
   // Cache view details for subtitle checks and autonomous tool reuse.
   const viewCache = new Map<string, any>();
-  let descSnippet = '';
   try {
     const view = await bilibiliService.getVideoView(bvid);
     if (view) {
       if (view.cid) viewCache.set(bvid, view);
-      descSnippet = String(view.desc || '').slice(0, 800);
       await emitPeek({ activeVideo: peekVideoFromView(peekState.activeVideo!, view) });
     } else {
       await emitPeek({ activeVideo: { ...peekState.activeVideo!, descStatus: 'unavailable' } });
@@ -668,11 +770,25 @@ export async function runPatrolCycle(targetEmployeeId?: string, _organizerConsen
 
     const manual = Boolean(targetEmployeeId);
     const workingRuns = [...initial.runs];
-    const newRecords: EmployeeRunRecord[] = [];
-    const employeePatches = new Map<string, Pick<DigitalEmployee, 'lastRunAt' | 'lastError' | 'nextEligibleAt'>>();
     let lastMessage = '暂无需要处理的新视频。';
     let lastRecord: EmployeeRunRecord | undefined;
     let manualError: string | null = null;
+
+    const persistPatrolIncrement = async (
+      employeeId: string,
+      patch: Pick<DigitalEmployee, 'lastRunAt' | 'lastError' | 'nextEligibleAt'>,
+      record?: EmployeeRunRecord
+    ) => {
+      await serial(async () => {
+        const [latestEmployees, latestRuns] = await Promise.all([readEmployees(), readRuns()]);
+        const target = latestEmployees.find(e => e.id === employeeId);
+        if (target) Object.assign(target, patch);
+        await writeEmployees(latestEmployees);
+        if (record) {
+          await writeRuns([record, ...latestRuns]);
+        }
+      });
+    };
 
     const MAX_SKIP_RETRIES = 5;
     for (const emp of initial.targets) {
@@ -681,18 +797,18 @@ export async function runPatrolCycle(targetEmployeeId?: string, _organizerConsen
         let skippedInRound = 0;
         for (let attempt = 0; attempt < MAX_SKIP_RETRIES; attempt++) {
           const outcome = await executeOneForEmployee(emp, workingRuns, { manual });
-          employeePatches.set(emp.id, {
+          const patch = {
             lastRunAt: Date.now(),
             lastError: undefined,
             nextEligibleAt: Date.now() + Math.max(5, emp.schedulePolicy.intervalMinutes) * 60_000,
-          });
+          };
           lastMessage = outcome.message;
           if (outcome.record) {
             workingRuns.unshift(outcome.record);
-            newRecords.unshift(outcome.record);
             lastRecord = outcome.record;
             empProcessed = true;
           }
+          await persistPatrolIncrement(emp.id, patch, outcome.record);
           const wasSkipped = Boolean(
             outcome.record && (outcome.record.status === 'skipped-gate' || outcome.record.status === 'skipped-no-sub')
           );
@@ -733,11 +849,11 @@ export async function runPatrolCycle(targetEmployeeId?: string, _organizerConsen
         if (empProcessed && !manual) break;
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : '执行失败';
-        employeePatches.set(emp.id, {
+        const errPatch = {
           lastRunAt: Date.now(),
           lastError: errMsg,
           nextEligibleAt: Date.now() + ERROR_BACKOFF_MS,
-        });
+        };
         try {
           const prev = await chrome.storage.local.get(EMPLOYEE_LIVE_PEEK_KEY);
           const cur = prev?.[EMPLOYEE_LIVE_PEEK_KEY];
@@ -770,9 +886,9 @@ export async function runPatrolCycle(targetEmployeeId?: string, _organizerConsen
           createdAt: Date.now(),
         };
         workingRuns.unshift(errRecord);
-        newRecords.unshift(errRecord);
         lastRecord = errRecord;
         lastMessage = errMsg;
+        await persistPatrolIncrement(emp.id, errPatch, errRecord);
         if (manual) {
           manualError = errMsg;
           break;
@@ -781,14 +897,7 @@ export async function runPatrolCycle(targetEmployeeId?: string, _organizerConsen
     }
 
     await serial(async () => {
-      const [latestEmployees, latestRuns] = await Promise.all([readEmployees(), readRuns()]);
-      for (const emp of latestEmployees) {
-        const patch = employeePatches.get(emp.id);
-        if (patch) Object.assign(emp, patch);
-      }
-      const mergedRuns = [...newRecords, ...latestRuns];
-      await writeEmployees(latestEmployees);
-      await writeRuns(mergedRuns);
+      const latestEmployees = await readEmployees();
       await armPatrolAlarm(latestEmployees);
     });
 
@@ -876,6 +985,49 @@ async function handleAction(action: string, message: any): Promise<unknown> {
     return serial(async () => {
       const runs = await readRuns();
       const run = runs.find(r => r.id === message.runId);
+      if (run && run.kind === 'github-organizer' && run.githubSnapshot && Array.isArray(run.githubPlanSteps)) {
+        if (run.githubPlanSteps.some(s => s.status === 'applying' || s.status === 'undoing')) {
+          throw new Error('这份提案暂不可继续执行。');
+        }
+        const step = run.githubPlanSteps.find(s => s.id === message.stepId);
+        if (!step) throw new Error('未找到该待审批步骤。');
+        if (step.status === 'applied') {
+          return { run, step, note: '该步骤已生效。' };
+        }
+        if (!['pending', 'error'].includes(step.status)) throw new Error('这一步暂不可执行。');
+        if (message.patch && typeof message.patch === 'object') {
+          const p = message.patch as Record<string, any>;
+          if (typeof p.folderName === 'string' && p.folderName.trim()) {
+            const cleaned = p.folderName.trim();
+            if (step.type === 'create_folder') step.params.folderName = cleaned;
+            else if (step.type === 'rename_folder') step.params.newName = cleaned;
+            else step.params.targetFolder = cleaned;
+            step.title = buildGitHubStepTitle(step.type, step.params);
+          }
+        }
+        let issued = false;
+        try {
+          const res = await applyGitHubOrganizerStep(step, run.githubSnapshot.owner, async undo => {
+            step.undo = undo;
+            step.status = 'applying';
+            await writeRuns(runs);
+            issued = true;
+          });
+          step.undo = res.undo;
+          step.status = 'applied';
+          step.appliedAt = Date.now();
+          step.errorMessage = undefined;
+          run.organizerRevision = (run.organizerRevision || 0) + 1;
+          await writeRuns(runs);
+          return { run, step, note: res.note };
+        } catch (err) {
+          const errMsg = err instanceof Error ? err.message : '执行该步骤失败。';
+          step.status = issued ? 'applying' : 'error';
+          step.errorMessage = errMsg;
+          await writeRuns(runs);
+          throw new Error(errMsg);
+        }
+      }
       if (!run || run.kind !== 'organizer' || !run.organizerSnapshot || !Array.isArray(run.planSteps)) throw new Error('未找到对应的整理提案记录。');
       if (run.planSteps.some(s => !Array.isArray(s.dependsOn))) throw new Error('旧版提案缺少安全引用，请重新盘点生成提案。');
       if (run.planSteps.some(s => s.status === 'applying' || s.status === 'undoing')) throw new Error('这份提案暂不可继续执行。');
@@ -915,6 +1067,7 @@ async function handleAction(action: string, message: any): Promise<unknown> {
         if (Array.isArray(run.peekFrames) && run.peekFrames.length) {
           run.peekFrames[run.peekFrames.length - 1].organizerSteps = JSON.parse(JSON.stringify(run.planSteps));
         }
+        run.organizerRevision = (run.organizerRevision || 0) + 1;
         await writeRuns(runs);
         return { run, step, note: res.note };
       } catch (err) {
@@ -929,6 +1082,35 @@ async function handleAction(action: string, message: any): Promise<unknown> {
   if (action === 'undo-plan-step') {
     return serial(async () => {
       const runs = await readRuns();
+      const ghRun = runs.find(r => r.id === message.runId && r.kind === 'github-organizer');
+      if (ghRun && Array.isArray(ghRun.githubPlanSteps)) {
+        const step = ghRun.githubPlanSteps.find(s => s.id === message.stepId);
+        if (!step) throw new Error('找不到该整理步骤。');
+        if (ghRun.githubPlanSteps.some(s => s.status === 'applying' || s.status === 'undoing')) {
+          throw new Error('这份提案暂不可撤销。');
+        }
+        if (ghRun.githubPlanSteps.some(s => s.status === 'applied' && s.dependsOn?.includes(step.id))) {
+          throw new Error('请先撤销依赖此步的后续步骤。');
+        }
+        let issued = false;
+        try {
+          await undoGitHubOrganizerStep(step, async () => {
+            step.status = 'undoing';
+            await writeRuns(runs);
+            issued = true;
+          });
+          step.status = 'undone';
+          step.errorMessage = undefined;
+          ghRun.organizerRevision = (ghRun.organizerRevision || 0) + 1;
+          await writeRuns(runs);
+          return { run: ghRun, step, note: '已撤销。' };
+        } catch (err) {
+          step.status = issued ? 'undoing' : 'applied';
+          step.errorMessage = issued ? '撤销失败。' : (err instanceof Error ? err.message : '无法撤销。');
+          await writeRuns(runs);
+          throw new Error(step.errorMessage);
+        }
+      }
       const run = runs.find(r => r.id === message.runId && r.kind === 'organizer');
       const step = run?.planSteps?.find(s => s.id === message.stepId);
       if (!run || !step) throw new Error('找不到该整理步骤。');
@@ -943,6 +1125,7 @@ async function handleAction(action: string, message: any): Promise<unknown> {
         });
         step.status = 'undone';
         step.errorMessage = undefined;
+        run.organizerRevision = (run.organizerRevision || 0) + 1;
         await writeRuns(runs);
         return { run, step, note: '已撤销。' };
       } catch (err) {
@@ -957,6 +1140,16 @@ async function handleAction(action: string, message: any): Promise<unknown> {
     return serial(async () => {
       const runs = await readRuns();
       const run = runs.find(r => r.id === message.runId);
+      if (run && run.kind === 'github-organizer' && Array.isArray(run.githubPlanSteps)) {
+        const step = run.githubPlanSteps.find(s => s.id === message.stepId);
+        if (!step) throw new Error('未找到该步骤。');
+        if (!['pending', 'error', 'skipped'].includes(step.status)) throw new Error('这一步暂不可跳过。');
+        step.status = step.status === 'skipped' ? 'pending' : 'skipped';
+        step.errorMessage = undefined;
+        run.organizerRevision = (run.organizerRevision || 0) + 1;
+        await writeRuns(runs);
+        return { run, step, note: step.status === 'skipped' ? '步骤已跳过。' : '步骤已恢复待审批。' };
+      }
       if (!run || !Array.isArray(run.planSteps)) throw new Error('未找到对应的整理提案记录。');
       const step = run.planSteps.find(s => s.id === message.stepId);
       if (!step) throw new Error('未找到该步骤。');
@@ -966,6 +1159,7 @@ async function handleAction(action: string, message: any): Promise<unknown> {
       if (Array.isArray(run.peekFrames) && run.peekFrames.length) {
         run.peekFrames[run.peekFrames.length - 1].organizerSteps = JSON.parse(JSON.stringify(run.planSteps));
       }
+      run.organizerRevision = (run.organizerRevision || 0) + 1;
       await writeRuns(runs);
       return { run, step, note: step.status === 'skipped' ? '步骤已跳过。' : '步骤已恢复待审批。' };
     });

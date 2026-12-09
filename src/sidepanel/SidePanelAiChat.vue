@@ -4,11 +4,13 @@ import { attachNestedWheelScroll } from "../toolkit";
 import { onImeEnter } from "../core/ime-keyboard";
 import {
   fetchOpenAiCompatibleModels,
-  findOpenAiCompatPreset,
+  listEnabledModelPool,
   loadConfig,
+  resolveProviderEndpoint,
   streamOpenAiCompatible,
   type ByokConfig,
-  type ChatMessage
+  type ChatMessage,
+  type ModelPoolEntry
 } from "../services/byok.service";
 import {
   listPiModels,
@@ -24,8 +26,17 @@ import { saveArticleFromBackground } from "../backpack/article-background";
 import { defineResilientAsyncComponent } from "../core/resilient-async-component";
 import MessageMarkdown from "../ai-workspace/MessageMarkdown.vue";
 import {
+  buildApiTargetOptions,
+  buildNativeTargetOptions,
+  isApiTarget,
+  parseAiTarget,
+  resolveTargetContextWindow,
+  resolveTargetDisplayModel,
+  resolveTargetProviderLabel,
+  type AiTargetOption
+} from "../ai-workspace/ai-target-catalog";
+import {
   buildSessionTelemetry,
-  parseContextWindowSize,
   type HudTurnInput,
   type MessageUsageMetrics
 } from "../ai-workspace/token-hud";
@@ -61,6 +72,7 @@ const props = defineProps<{ active: boolean }>();
 const emit = defineEmits<{ (e: "notify", message: string, isError?: boolean): void }>();
 
 const byokConfig = ref<ByokConfig | null>(null);
+const modelPool = ref<ModelPoolEntry[]>([]);
 const availableApiModels = ref<string[]>([]);
 const nativeConfig = ref<NativeBridgeConfig | null>(null);
 const nativeConnected = ref(false);
@@ -69,7 +81,7 @@ const piModels = ref<PiModelInfo[]>([]);
 const nativeAgents = ref<DiscoveredLocalAgent[]>([]);
 const acpProfiles = ref<AcpProfile[]>([]);
 
-// Format: "pi::<modelId>" | "native::<agentId>" | "api::<modelId>"
+// Format: "pool::<providerId>::<modelId>" | "pi::<modelId>" | "native::<agentId>" | legacy "api::<modelId>"
 const selectedTarget = ref("");
 const loadingModels = ref(false);
 const pageCtx = ref<SidePanelPageContext | null>(null);
@@ -97,55 +109,23 @@ const {
   onChromeSessionChanged
 } = useSidepanelSession(streaming);
 
-interface TargetOption {
-  value: string;
-  label: string;
-}
+const nativeTargetOptions = computed<AiTargetOption[]>(() =>
+  buildNativeTargetOptions({
+    connected: nativeConnected.value,
+    piAvailable: piAvailable.value,
+    piModels: piModels.value,
+    agents: nativeAgents.value,
+    acpProfiles: acpProfiles.value
+  })
+);
 
-const nativeTargetOptions = computed<TargetOption[]>(() => {
-  if (!nativeConnected.value) return [];
-  const opts: TargetOption[] = [];
-  if (piAvailable.value) {
-    opts.push({ value: "pi::", label: "Pi · 默认模型" });
-    for (const m of piModels.value) {
-      const id = m.provider && !m.id.includes("/") ? `${m.provider}/${m.id}` : m.id;
-      const shortName = m.model || (id.includes("/") ? id.split("/").slice(1).join("/") : id);
-      opts.push({ value: `pi::${id}`, label: `Pi · ${shortName}` });
-    }
-  }
-  for (const agent of nativeAgents.value) {
-    if (!agent.installed || agent.id === "pi") continue;
-    opts.push({ value: `native::${agent.id}`, label: agent.name || agent.id });
-  }
-  for (const prof of acpProfiles.value) {
-    opts.push({ value: `native::acp:${prof.id}`, label: `ACP · ${prof.name}` });
-  }
-  return opts;
-});
-
-const apiTargetOptions = computed<TargetOption[]>(() => {
-  const cfg = byokConfig.value;
-  if (!cfg?.configured) return [];
-  const prefix = cfg.label || "API";
-  const set = new Set<string>();
-  if (cfg.model) set.add(cfg.model);
-  for (const m of availableApiModels.value) {
-    if (m) set.add(m);
-  }
-  if (cfg.models) {
-    for (const m of cfg.models) {
-      if (m) set.add(m);
-    }
-  }
-  if (cfg.presetId) {
-    const preset = findOpenAiCompatPreset(cfg.presetId);
-    if (preset.defaultModel) set.add(preset.defaultModel);
-  }
-  return Array.from(set).map((m) => ({
-    value: `api::${m}`,
-    label: `${prefix} · ${m}`
-  }));
-});
+const apiTargetOptions = computed<AiTargetOption[]>(() =>
+  buildApiTargetOptions({
+    modelPool: modelPool.value,
+    byokConfig: byokConfig.value,
+    availableApiModels: availableApiModels.value
+  })
+);
 
 const hasAnyEngine = computed(() => nativeTargetOptions.value.length > 0 || apiTargetOptions.value.length > 0);
 
@@ -164,13 +144,15 @@ const pageStatusText = computed(() => {
 async function refreshModelsAndProviders(fetchRemote = false) {
   loadingModels.value = true;
   try {
-    const [cfg, nCfg, ping] = await Promise.all([
+    const [cfg, pool, nCfg, ping] = await Promise.all([
       loadConfig().catch(() => null),
+      listEnabledModelPool().catch(() => []),
       loadNativeBridgeConfig().catch(() => null),
       pingNativeHost().catch(() => null)
     ]);
 
     byokConfig.value = cfg;
+    modelPool.value = pool;
     if (cfg?.models?.length) availableApiModels.value = [...cfg.models];
 
     nativeConfig.value = nCfg;
@@ -358,44 +340,75 @@ function scrollToBottom() {
 
 const MAX_AGENT_STEPS = 5;
 
-async function runSingleModelTurn(promptText: string, assistantMsg: SidePanelChatMsg, signal: AbortSignal) {
+function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) {
+    return Promise.reject(new DOMException("已停止生成。", "AbortError"));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException("已停止生成。", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (val) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
+async function runSingleModelTurn(
+  promptText: string,
+  assistantMsg: SidePanelChatMsg,
+  signal: AbortSignal,
+  isInternalContinue = false
+) {
   const target = selectedTarget.value;
+  const parsedTarget = parseAiTarget(target);
   const turnStartMs = Date.now();
   const curPageKey = computePageContextFingerprint(pageCtx.value);
   const curBaseUrl = normalizeBasePageUrl(pageCtx.value?.url || "");
   const isSamePageBody = Boolean(curPageKey && curPageKey === getLastSentPageKey());
 
-  if (target.startsWith("pi::") || target.startsWith("native::")) {
+  if (parsedTarget.kind === "pi" || parsedTarget.kind === "native") {
     const switchedPage = Boolean(curBaseUrl && getLastPiPageUrl() && curBaseUrl !== getLastPiPageUrl());
     let handoff = "";
     if (switchedPage) {
       setNativeSessionId(undefined);
-      handoff = buildPiCrossPageHandoff(messages.value.slice(0, -2));
+      const priorMessages = isInternalContinue ? messages.value.slice(0, -1) : messages.value.slice(0, -2);
+      handoff = buildPiCrossPageHandoff(priorMessages);
     }
     const corePrompt = buildEffectivePrompt(promptText, isSamePageBody && !switchedPage);
     const promptWithPage = handoff ? `${handoff}\n\n${corePrompt}` : corePrompt;
-    const isPi = target.startsWith("pi::");
-    const modelId = isPi ? target.slice(4) : undefined;
-    const rawAgentId = isPi ? "pi" : target.slice(8);
+    const isPi = parsedTarget.kind === "pi";
+    const modelId = isPi ? (parsedTarget.modelId || undefined) : undefined;
+    const rawAgentId = isPi ? "pi" : parsedTarget.agentId;
     const isAcp = rawAgentId.startsWith("acp:");
     const acpProf = isAcp ? acpProfiles.value.find((p) => p.id === rawAgentId.slice(4)) : undefined;
 
-    const res = await runLocalAgent({
-      agentId: rawAgentId,
-      ...(acpProf ? { acpCommand: acpProf.command, agentName: acpProf.name } : {}),
-      ...(modelId ? { model: modelId } : {}),
-      thinking: nativeConfig.value?.piThinking || "medium",
-      toolsEnabled: false,
-      sessionId: getNativeSessionId(),
-      prompt: promptWithPage
-    });
+    const res = await raceWithAbort(
+      runLocalAgent({
+        agentId: rawAgentId,
+        ...(acpProf ? { acpCommand: acpProf.command, agentName: acpProf.name } : {}),
+        ...(modelId ? { model: modelId } : {}),
+        thinking: nativeConfig.value?.piThinking || "medium",
+        toolsEnabled: false,
+        sessionId: getNativeSessionId(),
+        prompt: promptWithPage
+      }),
+      signal
+    );
     if (signal.aborted) {
-      if (!assistantMsg.content) assistantMsg.content = "（已停止）";
+      if (!assistantMsg.content) assistantMsg.content = "（已停止生成）";
     } else {
       setNativeSessionId(res.sessionId || getNativeSessionId());
       if (curPageKey) setLastSentPageKey(curPageKey);
       if (curBaseUrl) setLastPiPageUrl(curBaseUrl);
       assistantMsg.content = (res.text || "").trim() || "（本机 Agent 未返回文本）";
+      if (res.thinking) assistantMsg.reasoning = res.thinking;
       assistantMsg.durationMs = res.durationMs || Math.max(1, Date.now() - turnStartMs);
       assistantMsg.modelLabel = modelId || rawAgentId;
       assistantMsg.usage = res.usage || {
@@ -411,9 +424,15 @@ async function runSingleModelTurn(promptText: string, assistantMsg: SidePanelCha
     return;
   }
 
-  const cfg = byokConfig.value;
+  let cfg = byokConfig.value;
+  let apiModel = cfg?.model || "deepseek-chat";
+  if (parsedTarget.kind === "pool") {
+    cfg = await resolveProviderEndpoint(parsedTarget.providerId || undefined);
+    apiModel = parsedTarget.modelId || cfg.model;
+  } else if (parsedTarget.kind === "api") {
+    apiModel = parsedTarget.modelId || apiModel;
+  }
   if (!cfg?.configured) throw new Error("模型服务未配置");
-  const apiModel = target.startsWith("api::") ? target.slice(5) : (cfg.model || "deepseek-chat");
   const trimmed = trimApiHistoryMessages(messages.value.slice(0, -1));
   const lastIsUser = trimmed.length > 0 && trimmed[trimmed.length - 1].role === "user";
   const effectiveUser = { role: "user" as const, content: buildEffectivePrompt(promptText, isSamePageBody) };
@@ -496,7 +515,7 @@ async function sendMessage(customPrompt?: string, isInternalContinue = false) {
       scrollToBottom();
 
       try {
-        await runSingleModelTurn(currentPrompt, assistantMsg, abortCtrl.signal);
+        await runSingleModelTurn(currentPrompt, assistantMsg, abortCtrl.signal, isInternalContinue || step > 0);
       } catch (err: any) {
         assistantMsg.incomplete = false;
         if (abortCtrl.signal.aborted) {
@@ -559,27 +578,17 @@ function handleEnterSend(e: KeyboardEvent) {
   onImeEnter(e, () => void sendMessage());
 }
 
-const activeModelLabel = computed(() => {
-  const target = selectedTarget.value;
-  if (target.startsWith("pi::")) return target.slice(4) || "Pi";
-  if (target.startsWith("api::")) return target.slice(5) || byokConfig.value?.model || "API";
-  if (target.startsWith("native::")) return target.slice(8) || "Agent";
-  return byokConfig.value?.model || "AI";
-});
+const activeModelLabel = computed(() =>
+  resolveTargetDisplayModel(selectedTarget.value, byokConfig.value?.model || "AI")
+);
 
-const activeMaxContext = computed(() => {
-  const target = selectedTarget.value;
-  if (target.startsWith("pi::")) {
-    const wanted = target.slice(4).toLowerCase();
-    const matched = piModels.value.find((m) => {
-      const full = m.provider && !m.id.includes("/") ? `${m.provider}/${m.id}` : m.id;
-      return full.toLowerCase() === wanted || m.id.toLowerCase() === wanted;
-    });
-    const parsed = parseContextWindowSize(matched?.context);
-    if (parsed > 0) return parsed;
-  }
-  return 200_000;
-});
+const activeProviderLabel = computed(() =>
+  resolveTargetProviderLabel(selectedTarget.value, modelPool.value, byokConfig.value)
+);
+
+const activeMaxContext = computed(() =>
+  resolveTargetContextWindow(selectedTarget.value, piModels.value, byokConfig.value?.model || "")
+);
 
 const sessionTelemetry = computed(() => {
   const turns: HudTurnInput[] = [];
@@ -708,6 +717,10 @@ onUnmounted(() => {
           <span class="sp-ai-step-icon">{{ msg.actionStatus.state === 'done' ? '✓' : msg.actionStatus.state === 'cancelled' ? '•' : '!' }}</span>
           <span>{{ msg.actionStatus.summary }}</span>
         </div>
+        <details v-if="msg.role === 'assistant' && msg.reasoning" class="sp-ai-reasoning">
+          <summary>{{ msg.incomplete && !msg.content ? '思考中…' : '查看思考过程' }}</summary>
+          <pre>{{ msg.reasoning }}</pre>
+        </details>
         <div v-if="msg.role === 'assistant' && msg.content" class="sp-ai-msg-body sp-ai-markdown">
           <MessageMarkdown :content="msg.content" />
         </div>
@@ -790,7 +803,8 @@ onUnmounted(() => {
       v-if="hudOpen"
       :telemetry="sessionTelemetry"
       :can-compact="selectedTarget.startsWith('pi::')"
-      :service="selectedTarget.startsWith('api::') ? 'deepseek' : 'native'"
+      :service="isApiTarget(selectedTarget) ? 'deepseek' : 'native'"
+      :provider-label="activeProviderLabel"
       :pi-models="piModels"
       :deepseek-models="availableApiModels"
       :anchor-rect="hudAnchorRect"
@@ -864,6 +878,29 @@ onUnmounted(() => {
   color: var(--muted);
   font-size: 11.5px;
   line-height: 1.5;
+}
+.sp-ai-reasoning {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 11px;
+  color: var(--muted);
+}
+.sp-ai-reasoning summary {
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+}
+.sp-ai-reasoning pre {
+  margin: 6px 0 0;
+  max-height: 180px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text);
 }
 .sp-ai-empty-title {
   font-size: 13px;

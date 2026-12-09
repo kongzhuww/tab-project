@@ -3,6 +3,8 @@ import { hasOriginPermission } from "../core/origin-permissions";
 declare const chrome: any;
 
 const EMBED_KEY = "webSideDrawer:";
+const PENDING_AI_RELAY_KEY = "webSideDrawerPendingAiRelay:";
+const PENDING_AI_RELAY_TTL_MS = 5 * 60_000;
 
 // Executed in the isolated content-script world, only after an explicit action.
 function toggleWebDrawer(frameUrl: string, token: string, openOnly = false): { open: boolean } {
@@ -87,7 +89,40 @@ async function isAutoOpenOnAiNavEnabled(): Promise<boolean> {
 }
 
 export function initWebSideDrawer(): void {
-  const pendingAiRelayTabs = new Set<number>();
+  const fallbackPendingAiRelayTabs = new Set<number>();
+
+  async function markPendingAiRelayTab(tabId: number): Promise<void> {
+    fallbackPendingAiRelayTabs.add(tabId);
+    if (chrome.storage?.session?.set) {
+      await chrome.storage.session.set({ [PENDING_AI_RELAY_KEY + tabId]: Date.now() }).catch(() => {});
+    }
+  }
+
+  async function clearPendingAiRelayTab(tabId: number): Promise<void> {
+    fallbackPendingAiRelayTabs.delete(tabId);
+    if (chrome.storage?.session?.remove) {
+      await chrome.storage.session.remove(PENDING_AI_RELAY_KEY + tabId).catch(() => {});
+    }
+  }
+
+  async function consumePendingAiRelayTab(tabId: number): Promise<boolean> {
+    const key = PENDING_AI_RELAY_KEY + tabId;
+    if (chrome.storage?.session?.get) {
+      try {
+        const stored = await chrome.storage.session.get(key);
+        const markedAt = Number(stored?.[key] || 0);
+        if (markedAt > 0) {
+          await clearPendingAiRelayTab(tabId);
+          return Date.now() - markedAt <= PENDING_AI_RELAY_TTL_MS;
+        }
+      } catch {}
+    }
+    if (fallbackPendingAiRelayTabs.has(tabId)) {
+      fallbackPendingAiRelayTabs.delete(tabId);
+      return true;
+    }
+    return false;
+  }
 
   chrome.runtime.onMessage.addListener((message: any, sender: any, respond: (reply: any) => void) => {
     if (message?.type === "OPEN_AI_RELAY_DRAWER") {
@@ -104,12 +139,12 @@ export function initWebSideDrawer(): void {
       }
       void isAutoOpenOnAiNavEnabled().then(async (enabled) => {
         if (!enabled) {
-          pendingAiRelayTabs.delete(message.tabId);
+          await clearPendingAiRelayTab(message.tabId);
           respond({ ok: false });
           return;
         }
         if (message.waitForLoad) {
-          pendingAiRelayTabs.add(message.tabId);
+          await markPendingAiRelayTab(message.tabId);
           respond({ ok: true });
           return;
         }
@@ -145,19 +180,19 @@ export function initWebSideDrawer(): void {
     return true;
   });
   chrome.tabs.onUpdated?.addListener((tabId: number, info: { status?: string }, tab: any) => {
-    if (info?.status === "complete" && pendingAiRelayTabs.has(tabId)) {
-      pendingAiRelayTabs.delete(tabId);
-      if (tab?.url && /^https?:\/\//i.test(tab.url)) {
-        void isAutoOpenOnAiNavEnabled().then(async (enabled) => {
-          if (!enabled) return;
-          if (!(await hasOriginPermission(tab.url))) return;
-          return toggleWebSideDrawer(tabId, true);
-        }).catch(() => {});
-      }
+    if (info?.status === "complete") {
+      void consumePendingAiRelayTab(tabId).then(async (wasPending) => {
+        if (!wasPending) return;
+        if (!tab?.url || !/^https?:\/\//i.test(tab.url)) return;
+        const enabled = await isAutoOpenOnAiNavEnabled();
+        if (!enabled) return;
+        if (!(await hasOriginPermission(tab.url))) return;
+        return toggleWebSideDrawer(tabId, true);
+      }).catch(() => {});
     }
   });
   chrome.tabs.onRemoved.addListener((tabId: number) => {
-    pendingAiRelayTabs.delete(tabId);
-    void chrome.storage.session.remove(EMBED_KEY + tabId);
+    void clearPendingAiRelayTab(tabId);
+    void chrome.storage.session?.remove?.(EMBED_KEY + tabId);
   });
 }

@@ -215,14 +215,22 @@ export function aggregateWorkspaceUsage(params: {
   }
 
   for (const chat of params.localConversations || []) {
-    const fallbackModel = chat.model || 'DeepSeek';
+    const fallbackModel = chat.model || chat.providerLabel || 'API 模型';
     for (const msg of chat.messages || []) {
       if (msg.incomplete) continue;
       const ts = msg.createdAt || chat.updatedAt || now;
-      const est = Math.max(0, Math.round(((msg.content?.length || 0) + (msg.reasoning?.length || 0)) / 3));
-      const inTok = msg.role === 'user' ? est : 0;
-      const outTok = msg.role === 'assistant' ? est : 0;
-      recordMessage(`d:${chat.id}`, ts, fallbackModel, inTok, outTok, est);
+      const u = msg.usage;
+      if (u && typeof u === 'object') {
+        const inTok = Number((u.input || 0) + (u.cacheRead || 0));
+        const outTok = Number((u.output || 0) + (u.reasoning || 0));
+        const totalTok = Number(u.totalTokens || inTok + outTok);
+        recordMessage(`d:${chat.id}`, ts, fallbackModel, inTok, outTok, totalTok);
+      } else {
+        const est = Math.max(0, Math.round(((msg.content?.length || 0) + (msg.reasoning?.length || 0)) / 3));
+        const inTok = msg.role === 'user' ? est : 0;
+        const outTok = msg.role === 'assistant' ? est : 0;
+        recordMessage(`d:${chat.id}`, ts, fallbackModel, inTok, outTok, est);
+      }
     }
   }
 

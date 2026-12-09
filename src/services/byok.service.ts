@@ -5,6 +5,12 @@ import {
   upsertConversationWithLifecycle,
   type ConversationAnnotations,
 } from '../ai-workspace/conversation-lifecycle';
+import {
+  buildModelMetadata,
+  inferModelCapabilities,
+  isChatLikeModelId,
+  type ModelMetadata,
+} from './model-capabilities';
 
 declare const chrome: any;
 export const BYOK_PROVIDERS = [{ id: 'deepseek', name: 'DeepSeek', defaultModel: 'deepseek-flash' }] as const;
@@ -191,10 +197,40 @@ export interface ChatMessageUsage {
   reasoning?: number;
   totalTokens?: number;
 }
-export interface ChatMessage { role: 'user' | 'assistant'; content: string; reasoning?: string; incomplete?: boolean; createdAt?: number; durationMs?: number; usage?: ChatMessageUsage | null }
-export interface LocalConversation extends ConversationAnnotations { id: string; provider: ProviderId; model: string; title: string; updatedAt: number; messages: ChatMessage[]; reasoningEffort?: ReasoningEffort }
+export interface ChatToolStep {
+  name: string;
+  serverName?: string;
+  args?: Record<string, unknown>;
+  status?: 'ok' | 'error' | 'denied';
+  summary?: string;
+}
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  reasoning?: string;
+  incomplete?: boolean;
+  createdAt?: number;
+  durationMs?: number;
+  usage?: ChatMessageUsage | null;
+  toolSteps?: ChatToolStep[];
+  toolSummary?: string;
+}
+export interface LocalConversation extends ConversationAnnotations {
+  id: string;
+  provider: ProviderId;
+  providerId?: string;
+  providerLabel?: string;
+  model: string;
+  title: string;
+  updatedAt: number;
+  messages: ChatMessage[];
+  reasoningEffort?: ReasoningEffort;
+  mcpServerIds?: string[];
+}
 export function supportsReasoningEffort(model: string): boolean {
-  return model === 'deepseek-flash' || model === 'deepseek-v4-pro' || model === 'deepseek-reasoner';
+  const clean = String(model || '').trim();
+  if (!clean) return false;
+  return clean === 'deepseek-flash' || clean === 'deepseek-v4-pro' || inferModelCapabilities(clean).reasoning;
 }
 
 const MODEL_ID_RE = /^[a-zA-Z0-9._:/@-]{1,160}$/;
@@ -292,7 +328,61 @@ export function sanitizeByokProviderPrefs(raw: unknown): ByokProviderPrefs | nul
   return { presetId, label, baseUrl, model: rawModel, models };
 }
 
+export interface ProviderCheckStatus {
+  ok: boolean;
+  latencyMs?: number;
+  message?: string;
+  checkedAt: number;
+}
+
+export interface ProviderProfile {
+  id: string;
+  presetId: OpenAiCompatPresetId;
+  name: string;
+  baseUrl: string;
+  key: string;
+  enabled: boolean;
+  requiresKey: boolean;
+  models: ModelMetadata[];
+  defaultModel: string;
+  lastFetchedAt?: number;
+  lastCheck?: ProviderCheckStatus;
+}
+
+export interface ModelRegistryState {
+  providers: ProviderProfile[];
+  activeProviderId: string;
+  activeModel: string;
+}
+
+export interface ModelPoolEntry {
+  providerId: string;
+  providerName: string;
+  presetId: OpenAiCompatPresetId;
+  baseUrl: string;
+  key: string;
+  requiresKey: boolean;
+  model: ModelMetadata;
+}
+
+export interface SaveProviderProfileInput {
+  id?: string;
+  presetId?: OpenAiCompatPresetId | string;
+  name?: string;
+  baseUrl?: string;
+  key?: string;
+  /** When true, clears saved API key explicitly instead of reusing previous key for same provider. */
+  clearKey?: boolean;
+  enabled?: boolean;
+  defaultModel?: string;
+  models?: Array<string | ModelMetadata>;
+  lastFetchedAt?: number;
+  lastCheck?: ProviderCheckStatus;
+  setActive?: boolean;
+}
+
 export interface ByokConfig {
+  providerId?: string;
   presetId: OpenAiCompatPresetId;
   label: string;
   baseUrl: string;
@@ -321,8 +411,524 @@ export interface OpenAiCompatEndpoint {
 
 function sanitizeModels(models: unknown): string[] {
   return Array.isArray(models)
-    ? models.map(m => (typeof m === 'string' ? m.trim() : '')).filter(isValidModelId).slice(0, 200)
+    ? [...new Set(models.map(m => (typeof m === 'string' ? m.trim() : '')).filter(isValidModelId))].slice(0, 200)
     : [];
+}
+
+function sanitizeModelMetadataList(raw: unknown, fallbackIds: string[] = []): ModelMetadata[] {
+  const out: ModelMetadata[] = [];
+  const seen = new Set<string>();
+  const source = Array.isArray(raw) ? raw : [];
+  for (const item of source) {
+    if (typeof item === 'string') {
+      const id = item.trim();
+      if (!isValidModelId(id) || seen.has(id)) continue;
+      seen.add(id);
+      out.push(buildModelMetadata(id, { enabled: true }));
+    } else if (item && typeof item === 'object') {
+      const rec = item as Record<string, unknown>;
+      const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+      if (!isValidModelId(id) || seen.has(id)) continue;
+      seen.add(id);
+      const rawCap = rec.capabilities && typeof rec.capabilities === 'object' ? (rec.capabilities as Record<string, unknown>) : {};
+      out.push(buildModelMetadata(id, {
+        displayName: typeof rec.displayName === 'string' && rec.displayName.trim() ? rec.displayName.trim().slice(0, 80) : undefined,
+        enabled: typeof rec.enabled === 'boolean' ? rec.enabled : true,
+        source: rec.source === 'discovered' || rec.source === 'preset' || rec.source === 'manual' ? rec.source : undefined,
+        capabilities: {
+          ...(typeof rawCap.reasoning === 'boolean' ? { reasoning: rawCap.reasoning } : {}),
+          ...(typeof rawCap.tools === 'boolean' ? { tools: rawCap.tools } : {}),
+          ...(typeof rawCap.vision === 'boolean' ? { vision: rawCap.vision } : {}),
+          ...(typeof rawCap.contextWindow === 'number' && Number.isFinite(rawCap.contextWindow) && rawCap.contextWindow > 0 ? { contextWindow: rawCap.contextWindow } : {}),
+        },
+      }));
+    }
+    if (out.length >= 200) break;
+  }
+  for (const fallbackId of fallbackIds) {
+    const id = fallbackId.trim();
+    if (!isValidModelId(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(buildModelMetadata(id, { enabled: true, source: 'preset' }));
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
+export function isProviderConfigured(provider: ProviderProfile | null | undefined): boolean {
+  if (!provider || !provider.enabled) return false;
+  const activeModel = provider.defaultModel || provider.models.find(m => m.enabled)?.id || provider.models[0]?.id || '';
+  return Boolean(provider.baseUrl && activeModel && (!provider.requiresKey || provider.key));
+}
+
+function sanitizeProviderProfile(raw: unknown): ProviderProfile | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  const preset = findOpenAiCompatPreset(typeof rec.presetId === 'string' ? rec.presetId : undefined);
+  const presetId: OpenAiCompatPresetId = typeof rec.presetId === 'string' && preset.id === rec.presetId ? preset.id : 'custom';
+  const rawBaseUrl = typeof rec.baseUrl === 'string' ? rec.baseUrl : preset.baseUrl;
+  let baseUrl = '';
+  try {
+    baseUrl = normalizeBaseUrl(rawBaseUrl);
+  } catch {
+    return null;
+  }
+  const id = typeof rec.id === 'string' && rec.id.trim()
+    ? rec.id.trim().slice(0, 64)
+    : (presetId !== 'custom' ? presetId : `custom-${baseUrl}`);
+  const name = typeof rec.name === 'string' && rec.name.trim()
+    ? rec.name.trim().slice(0, 40)
+    : (presetId !== 'custom' ? preset.name : (() => { try { return new URL(baseUrl).host; } catch { return '自定义模型'; } })());
+  const key = typeof rec.key === 'string' ? rec.key : '';
+  const requiresKey = baseUrlRequiresKey(presetId, baseUrl);
+  const enabled = typeof rec.enabled === 'boolean' ? rec.enabled : true;
+  const models = sanitizeModelMetadataList(rec.models);
+  const defaultModel = isValidModelId(rec.defaultModel)
+    ? rec.defaultModel.trim()
+    : (models.find(m => m.enabled)?.id || models[0]?.id || preset.defaultModel || '');
+  if (defaultModel && !models.some(m => m.id === defaultModel)) {
+    models.unshift(buildModelMetadata(defaultModel, { enabled: true, source: 'manual' }));
+  }
+  const lastFetchedAt = typeof rec.lastFetchedAt === 'number' && Number.isFinite(rec.lastFetchedAt) ? rec.lastFetchedAt : undefined;
+  const rawCheck = rec.lastCheck && typeof rec.lastCheck === 'object' ? (rec.lastCheck as Record<string, unknown>) : null;
+  const lastCheck: ProviderCheckStatus | undefined = rawCheck && typeof rawCheck.ok === 'boolean' && typeof rawCheck.checkedAt === 'number'
+    ? {
+        ok: rawCheck.ok,
+        ...(typeof rawCheck.latencyMs === 'number' && Number.isFinite(rawCheck.latencyMs) ? { latencyMs: rawCheck.latencyMs } : {}),
+        ...(typeof rawCheck.message === 'string' ? { message: rawCheck.message.slice(0, 160) } : {}),
+        checkedAt: rawCheck.checkedAt,
+      }
+    : undefined;
+  return {
+    id,
+    presetId,
+    name,
+    baseUrl,
+    key,
+    enabled,
+    requiresKey,
+    models,
+    defaultModel,
+    ...(lastFetchedAt ? { lastFetchedAt } : {}),
+    ...(lastCheck ? { lastCheck } : {}),
+  };
+}
+
+/**
+ * Merge newly discovered `/v1/models` IDs into an existing model list (Cherry Studio / LobeChat style):
+ * - Preserves existing user enabled/disabled choices and manually added models
+ * - When discovering a large catalog (e.g. OpenRouter 100+ models) for the first time,
+ *   auto-enables suggested/top chat models instead of dumping 200 entries into the chat picker.
+ */
+export function mergeDiscoveredModels(
+  existing: ModelMetadata[],
+  discoveredIds: string[],
+  suggestedIds: string[] = [],
+  preferredModel = ''
+): ModelMetadata[] {
+  const existingMap = new Map<string, ModelMetadata>();
+  for (const item of existing) {
+    existingMap.set(item.id, item);
+  }
+  const cleanDiscovered = sanitizeModels(discoveredIds);
+  const suggestedSet = new Set(suggestedIds.map(s => s.trim()));
+  const hadPreviousEnabled = existing.some(m => m.enabled);
+  const autoEnableLimit = cleanDiscovered.length > 16 ? 10 : cleanDiscovered.length;
+
+  let autoEnabledCount = 0;
+  const merged: ModelMetadata[] = [];
+  const seen = new Set<string>();
+
+  for (const id of cleanDiscovered) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const prev = existingMap.get(id);
+    if (prev) {
+      merged.push({ ...prev, source: prev.source || 'discovered' });
+      continue;
+    }
+    const isPriority = id === preferredModel || suggestedSet.has(id);
+    let enabled = false;
+    if (isPriority) {
+      enabled = true;
+    } else if (!hadPreviousEnabled && isChatLikeModelId(id) && autoEnabledCount < autoEnableLimit) {
+      enabled = true;
+      autoEnabledCount++;
+    } else if (cleanDiscovered.length <= 16 && isChatLikeModelId(id)) {
+      enabled = true;
+    }
+    merged.push(buildModelMetadata(id, { enabled, source: 'discovered' }));
+  }
+
+  // Keep manually added models so fetching never wipes custom IDs.
+  for (const prev of existing) {
+    if (!seen.has(prev.id) && (prev.source === 'manual' || prev.id === preferredModel)) {
+      seen.add(prev.id);
+      merged.push(prev);
+    }
+  }
+  return merged.slice(0, 200);
+}
+
+function buildLegacyMirror(provider: ProviderProfile | null, chosenModel?: string): {
+  openaiCompat?: Record<string, unknown>;
+  deepseek?: Record<string, unknown>;
+  prefs: ByokProviderPrefs | null;
+} {
+  if (!provider) return { prefs: null };
+  const enabledIds = provider.models.filter(m => m.enabled).map(m => m.id);
+  const allIds = enabledIds.length ? enabledIds : provider.models.map(m => m.id);
+  const model = chosenModel && isValidModelId(chosenModel)
+    ? chosenModel.trim()
+    : (provider.defaultModel || allIds[0] || findOpenAiCompatPreset(provider.presetId).defaultModel || 'deepseek-chat');
+  const finalModels = allIds.length ? [...new Set([model, ...allIds])].slice(0, 200) : [model];
+  const openaiCompat = {
+    presetId: provider.presetId,
+    label: provider.name,
+    baseUrl: provider.baseUrl,
+    key: provider.key,
+    model,
+    models: finalModels,
+  };
+  const deepseek = provider.presetId === 'deepseek'
+    ? { key: provider.key, model, models: finalModels }
+    : undefined;
+  const prefs: ByokProviderPrefs = {
+    presetId: provider.presetId,
+    label: provider.name,
+    baseUrl: provider.baseUrl,
+    model,
+    models: finalModels,
+  };
+  return { openaiCompat, deepseek, prefs };
+}
+
+export async function loadModelRegistry(): Promise<ModelRegistryState> {
+  const root = (await area().get(CONFIG))?.[CONFIG];
+  const rawProviders: unknown[] | null = Array.isArray(root?.providers) ? root.providers : null;
+  if (rawProviders) {
+    const providers: ProviderProfile[] = rawProviders.map(sanitizeProviderProfile).filter((p: ProviderProfile | null): p is ProviderProfile => Boolean(p));
+    const activeProvider = providers.find(p => p.id === root.activeProviderId)
+      || providers.find(p => isProviderConfigured(p))
+      || providers[0]
+      || null;
+    const activeModel = isValidModelId(root.activeModel)
+      ? root.activeModel.trim()
+      : (activeProvider?.defaultModel || activeProvider?.models.find(m => m.enabled)?.id || '');
+    return {
+      providers,
+      activeProviderId: activeProvider?.id || '',
+      activeModel,
+    };
+  }
+
+  // Transparently project legacy single-provider config into the registry shape.
+  const legacy = await loadConfig();
+  const hasLegacyData = Boolean(
+    root?.openaiCompat ||
+    root?.deepseek ||
+    legacy.configured ||
+    legacy.models.length
+  );
+  if (!hasLegacyData) {
+    return { providers: [], activeProviderId: '', activeModel: '' };
+  }
+  const preset = findOpenAiCompatPreset(legacy.presetId);
+  const id = legacy.presetId !== 'custom' ? legacy.presetId : 'custom-default';
+  const modelIds = legacy.models.length ? legacy.models : (legacy.model ? [legacy.model] : preset.suggestedModels);
+  const models = sanitizeModelMetadataList(modelIds, legacy.model ? [legacy.model] : []);
+  const migrated: ProviderProfile = {
+    id,
+    presetId: legacy.presetId,
+    name: legacy.label || preset.name,
+    baseUrl: legacy.baseUrl,
+    key: legacy.key,
+    enabled: true,
+    requiresKey: legacy.requiresKey,
+    models,
+    defaultModel: legacy.model || models[0]?.id || preset.defaultModel || '',
+  };
+  return {
+    providers: [migrated],
+    activeProviderId: migrated.id,
+    activeModel: migrated.defaultModel,
+  };
+}
+
+async function persistModelRegistry(state: ModelRegistryState): Promise<ModelRegistryState> {
+  const existingRoot = (await area().get(CONFIG))?.[CONFIG];
+  const providers = state.providers.slice(0, 30);
+  const activeProvider = providers.find(p => p.id === state.activeProviderId)
+    || providers.find(p => isProviderConfigured(p))
+    || providers[0]
+    || null;
+  const activeModel = isValidModelId(state.activeModel)
+    ? state.activeModel.trim()
+    : (activeProvider?.defaultModel || activeProvider?.models.find(m => m.enabled)?.id || '');
+  const mirror = buildLegacyMirror(activeProvider, activeModel);
+
+  const nextRoot: Record<string, unknown> = {
+    ...(existingRoot && typeof existingRoot === 'object' ? existingRoot : {}),
+    providers,
+    activeProviderId: activeProvider?.id || '',
+    activeModel,
+  };
+  if (mirror.openaiCompat) nextRoot.openaiCompat = mirror.openaiCompat;
+  else delete nextRoot.openaiCompat;
+  if (mirror.deepseek) nextRoot.deepseek = mirror.deepseek;
+  else delete nextRoot.deepseek;
+
+  await area().set({
+    [CONFIG]: nextRoot,
+    [BYOK_PROVIDER_PREFS_KEY]: mirror.prefs,
+  });
+  return {
+    providers,
+    activeProviderId: activeProvider?.id || '',
+    activeModel,
+  };
+}
+
+export async function saveProviderProfile(input: SaveProviderProfileInput): Promise<ProviderProfile> {
+  const state = await loadModelRegistry();
+  const existingIndex = input.id
+    ? state.providers.findIndex(p => p.id === input.id)
+    : -1;
+  const existing = existingIndex >= 0 ? state.providers[existingIndex] : null;
+
+  const effectivePresetInput = input.presetId ?? existing?.presetId;
+  const preset = findOpenAiCompatPreset(effectivePresetInput);
+  const presetId: OpenAiCompatPresetId = effectivePresetInput && preset.id === effectivePresetInput
+    ? preset.id
+    : ((input.baseUrl ?? existing?.baseUrl) ? 'custom' : 'deepseek');
+  const rawBaseUrl = typeof input.baseUrl === 'string'
+    ? input.baseUrl
+    : (existing?.baseUrl || preset.baseUrl);
+  const baseUrl = normalizeBaseUrl(rawBaseUrl);
+  const requiresKey = baseUrlRequiresKey(presetId, baseUrl);
+
+  const typedKey = typeof input.key === 'string' ? input.key.trim() : '';
+  const cleanKey = input.clearKey ? '' : (typedKey || existing?.key || '');
+  if (cleanKey && !/^[\x21-\x7e]{1,512}$/.test(cleanKey)) {
+    throw new Error('API Key 格式无效，不能包含空格或换行。');
+  }
+
+  const rawModels = input.models !== undefined
+    ? sanitizeModelMetadataList(input.models)
+    : (existing?.models ?? sanitizeModelMetadataList(preset.suggestedModels));
+
+  let defaultModel = typeof input.defaultModel === 'string' && isValidModelId(input.defaultModel)
+    ? input.defaultModel.trim()
+    : (existing?.defaultModel || rawModels.find(m => m.enabled)?.id || rawModels[0]?.id || preset.defaultModel || '');
+
+  if (defaultModel && !rawModels.some(m => m.id === defaultModel)) {
+    rawModels.unshift(buildModelMetadata(defaultModel, { enabled: true, source: 'manual' }));
+  }
+
+  const name = typeof input.name === 'string' && input.name.trim()
+    ? input.name.trim().slice(0, 40)
+    : (existing?.name || (presetId !== 'custom' ? preset.name : (() => { try { return new URL(baseUrl).host; } catch { return '自定义模型'; } })()));
+
+  const id = existing?.id || (typeof input.id === 'string' && input.id.trim()
+    ? input.id.trim().slice(0, 64)
+    : (!state.providers.some(p => p.id === presetId) && presetId !== 'custom'
+      ? presetId
+      : `${presetId}-${Date.now().toString(36)}`));
+
+  const nextProfile: ProviderProfile = {
+    id,
+    presetId,
+    name,
+    baseUrl,
+    key: cleanKey,
+    enabled: input.enabled ?? existing?.enabled ?? true,
+    requiresKey,
+    models: rawModels,
+    defaultModel,
+    ...(input.lastFetchedAt ?? existing?.lastFetchedAt ? { lastFetchedAt: input.lastFetchedAt ?? existing?.lastFetchedAt } : {}),
+    ...(input.lastCheck ?? existing?.lastCheck ? { lastCheck: input.lastCheck ?? existing?.lastCheck } : {}),
+  };
+
+  const nextProviders = [...state.providers];
+  if (existingIndex >= 0) nextProviders[existingIndex] = nextProfile;
+  else nextProviders.push(nextProfile);
+
+  const shouldBeActive = input.setActive === true || !state.activeProviderId || state.activeProviderId === nextProfile.id;
+  await persistModelRegistry({
+    providers: nextProviders,
+    activeProviderId: shouldBeActive ? nextProfile.id : state.activeProviderId,
+    activeModel: shouldBeActive ? (nextProfile.defaultModel || state.activeModel) : state.activeModel,
+  });
+  return nextProfile;
+}
+
+export async function deleteProviderProfile(providerId: string): Promise<ModelRegistryState> {
+  const state = await loadModelRegistry();
+  const nextProviders = state.providers.filter(p => p.id !== providerId);
+  const nextActive = state.activeProviderId === providerId
+    ? (nextProviders.find(p => isProviderConfigured(p)) || nextProviders[0] || null)
+    : (nextProviders.find(p => p.id === state.activeProviderId) || null);
+  return persistModelRegistry({
+    providers: nextProviders,
+    activeProviderId: nextActive?.id || '',
+    activeModel: state.activeProviderId === providerId ? (nextActive?.defaultModel || '') : state.activeModel,
+  });
+}
+
+export async function setActiveProviderModel(providerId: string, modelId?: string): Promise<ByokConfig> {
+  const state = await loadModelRegistry();
+  const target = state.providers.find(p => p.id === providerId);
+  if (!target) throw new Error('未找到对应的模型提供商配置。');
+  const chosenModel = modelId && isValidModelId(modelId)
+    ? modelId.trim()
+    : (target.defaultModel || target.models.find(m => m.enabled)?.id || target.models[0]?.id || '');
+  if (!chosenModel) throw new Error('该提供商尚未配置可用模型。');
+
+  const nextProviders = state.providers.map(p => {
+    if (p.id !== providerId) return p;
+    const hasModel = p.models.some(m => m.id === chosenModel);
+    const models = hasModel
+      ? p.models.map(m => (m.id === chosenModel ? { ...m, enabled: true } : m))
+      : [buildModelMetadata(chosenModel, { enabled: true, source: 'manual' }), ...p.models];
+    return { ...p, enabled: true, defaultModel: chosenModel, models };
+  });
+
+  await persistModelRegistry({
+    providers: nextProviders,
+    activeProviderId: providerId,
+    activeModel: chosenModel,
+  });
+  return loadConfig();
+}
+
+export async function listEnabledModelPool(): Promise<ModelPoolEntry[]> {
+  const state = await loadModelRegistry();
+  const out: ModelPoolEntry[] = [];
+  for (const provider of state.providers) {
+    if (!isProviderConfigured(provider)) continue;
+    const enabledModels = provider.models.filter(m => m.enabled);
+    const list = enabledModels.length
+      ? enabledModels
+      : (provider.defaultModel ? [buildModelMetadata(provider.defaultModel, { enabled: true })] : []);
+    for (const model of list) {
+      out.push({
+        providerId: provider.id,
+        providerName: provider.name,
+        presetId: provider.presetId,
+        baseUrl: provider.baseUrl,
+        key: provider.key,
+        requiresKey: provider.requiresKey,
+        model,
+      });
+    }
+  }
+  return out;
+}
+
+export async function resolveProviderEndpoint(providerId?: string): Promise<ByokConfig> {
+  if (providerId) {
+    const state = await loadModelRegistry();
+    const matched = state.providers.find(p => p.id === providerId);
+    if (matched) {
+      const enabledIds = matched.models.filter(m => m.enabled).map(m => m.id);
+      const model = matched.defaultModel || enabledIds[0] || matched.models[0]?.id || '';
+      return {
+        providerId: matched.id,
+        presetId: matched.presetId,
+        label: matched.name,
+        baseUrl: matched.baseUrl,
+        key: matched.key,
+        model,
+        models: enabledIds.length ? enabledIds : matched.models.map(m => m.id),
+        requiresKey: matched.requiresKey,
+        configured: isProviderConfigured(matched),
+      };
+    }
+  }
+  return loadConfig();
+}
+
+export async function testProviderConnection(endpoint: OpenAiCompatEndpoint): Promise<{
+  ok: boolean;
+  latencyMs: number;
+  models: string[];
+  message: string;
+}> {
+  const startedAt = Date.now();
+  try {
+    const models = await fetchOpenAiCompatibleModels(endpoint);
+    const latencyMs = Math.max(1, Date.now() - startedAt);
+    return {
+      ok: true,
+      latencyMs,
+      models,
+      message: `连接成功 · ${latencyMs}ms · 发现 ${models.length} 个模型`,
+    };
+  } catch (err) {
+    const latencyMs = Math.max(1, Date.now() - startedAt);
+    return {
+      ok: false,
+      latencyMs,
+      models: [],
+      message: err instanceof Error ? err.message : '连接测试失败',
+    };
+  }
+}
+
+export interface ImportedProviderDraft {
+  presetId: OpenAiCompatPresetId;
+  name: string;
+  baseUrl: string;
+  key: string;
+  defaultModel: string;
+  models: string[];
+}
+
+/**
+ * Parse pasted JSON config for quick provider import.
+ * Accepts:
+ * - `{ "providers": [...] }`
+ * - `[ { "baseUrl": "...", "apiKey": "...", "model": "..." } ]`
+ * - `{ "name": "...", "baseUrl": "...", "apiKey": "...", "models": [...] }`
+ */
+export function parseProviderImportJson(rawText: string): ImportedProviderDraft[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(String(rawText || '').trim());
+  } catch {
+    throw new Error('JSON 格式无效，请检查括号与引号后重试。');
+  }
+  const items: unknown[] = Array.isArray(parsed)
+    ? parsed
+    : (parsed && typeof parsed === 'object' && Array.isArray((parsed as any).providers))
+      ? (parsed as any).providers
+      : (parsed && typeof parsed === 'object')
+        ? [parsed]
+        : [];
+  if (!items.length) throw new Error('未在 JSON 中找到有效的提供商配置。');
+
+  const out: ImportedProviderDraft[] = [];
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const rawUrl = String(rec.baseUrl ?? rec.base_url ?? rec.apiHost ?? rec.url ?? '').trim();
+    const rawPreset = typeof rec.presetId === 'string' ? rec.presetId : (typeof rec.provider === 'string' ? rec.provider : '');
+    const preset = findOpenAiCompatPreset(rawPreset || undefined);
+    const presetId: OpenAiCompatPresetId = rawPreset && preset.id === rawPreset ? preset.id : 'custom';
+    const baseUrl = normalizeBaseUrl(rawUrl || preset.baseUrl);
+    const key = String(rec.key ?? rec.apiKey ?? rec.api_key ?? '').trim();
+    const rawModelList = Array.isArray(rec.models)
+      ? rec.models.map(m => (typeof m === 'string' ? m : String((m as any)?.id || ''))).filter(isValidModelId)
+      : [];
+    const singleModel = String(rec.defaultModel ?? rec.model ?? '').trim();
+    const models = sanitizeModels([...(isValidModelId(singleModel) ? [singleModel] : []), ...rawModelList]);
+    const defaultModel = isValidModelId(singleModel) ? singleModel : (models[0] || preset.defaultModel || '');
+    const name = String(rec.name ?? rec.label ?? '').trim().slice(0, 40)
+      || (presetId !== 'custom' ? preset.name : (() => { try { return new URL(baseUrl).host; } catch { return '导入模型服务'; } })());
+    out.push({ presetId, name, baseUrl, key, defaultModel, models });
+  }
+  if (!out.length) throw new Error('未在 JSON 中找到包含有效 baseUrl 的提供商。');
+  return out;
 }
 
 export async function loadConfig(): Promise<ByokConfig> {
@@ -332,6 +938,31 @@ export async function loadConfig(): Promise<ByokConfig> {
   const syncedPrefs = (!compat && !legacyDeepSeek)
     ? sanitizeByokProviderPrefs((await area().get(BYOK_PROVIDER_PREFS_KEY))?.[BYOK_PROVIDER_PREFS_KEY])
     : null;
+
+  if (Array.isArray(root?.providers) && root.providers.length) {
+    const providers: ProviderProfile[] = (root.providers as unknown[]).map(sanitizeProviderProfile).filter((p: ProviderProfile | null): p is ProviderProfile => Boolean(p));
+    const active = providers.find(p => p.id === root.activeProviderId)
+      || providers.find(p => isProviderConfigured(p))
+      || providers[0];
+    if (active) {
+      const enabledIds = active.models.filter(m => m.enabled).map(m => m.id);
+      const allIds = enabledIds.length ? enabledIds : active.models.map(m => m.id);
+      const model = isValidModelId(root.activeModel)
+        ? root.activeModel.trim()
+        : (active.defaultModel || allIds[0] || findOpenAiCompatPreset(active.presetId).defaultModel || 'deepseek-flash');
+      return {
+        providerId: active.id,
+        presetId: active.presetId,
+        label: active.name,
+        baseUrl: active.baseUrl,
+        key: active.key,
+        model,
+        models: allIds,
+        requiresKey: active.requiresKey,
+        configured: isProviderConfigured({ ...active, defaultModel: model }),
+      };
+    }
+  }
 
   if (compat && typeof compat === 'object' && typeof compat.baseUrl === 'string' && compat.baseUrl) {
     const preset = findOpenAiCompatPreset(compat.presetId);
@@ -440,6 +1071,27 @@ export async function saveConfig(
     ...(existingRoot && typeof existingRoot === 'object' ? existingRoot : {}),
     openaiCompat: { presetId, label, baseUrl, key: cleanKey, model: chosenModel, models: safeModels },
   };
+  if (Array.isArray(existingRoot?.providers)) {
+    const existingProviders: ProviderProfile[] = (existingRoot.providers as unknown[]).map(sanitizeProviderProfile).filter((p: ProviderProfile | null): p is ProviderProfile => Boolean(p));
+    const targetId = presetId !== 'custom' ? presetId : (existingProviders.find(p => p.baseUrl === baseUrl)?.id || 'custom-default');
+    const updatedProfile: ProviderProfile = {
+      id: targetId,
+      presetId,
+      name: label,
+      baseUrl,
+      key: cleanKey,
+      enabled: true,
+      requiresKey,
+      models: sanitizeModelMetadataList(safeModels, [chosenModel]),
+      defaultModel: chosenModel,
+    };
+    const idx = existingProviders.findIndex(p => p.id === targetId);
+    if (idx >= 0) existingProviders[idx] = updatedProfile;
+    else existingProviders.push(updatedProfile);
+    nextRoot.providers = existingProviders;
+    nextRoot.activeProviderId = targetId;
+    nextRoot.activeModel = chosenModel;
+  }
   if (presetId === 'deepseek') {
     nextRoot.deepseek = { key: cleanKey, model: chosenModel, models: safeModels };
   } else {
@@ -529,6 +1181,9 @@ export async function clearConfig(): Promise<void> {
   const next = { ...(existing && typeof existing === 'object' ? existing : {}) };
   delete next.deepseek;
   delete next.openaiCompat;
+  delete next.providers;
+  delete next.activeProviderId;
+  delete next.activeModel;
   await area().set({ [CONFIG]: next, [BYOK_PROVIDER_PREFS_KEY]: null });
 }
 
@@ -587,6 +1242,47 @@ function throwEndpointHttpError(label: string, baseUrl: string, status: number):
   throw new Error(`${label} 请求失败（HTTP ${status}），请检查模型名称、余额或网络。`);
 }
 
+export interface ParsedApiUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite?: number;
+  reasoning: number;
+  totalTokens: number;
+}
+
+/**
+ * Normalize OpenAI (`prompt_tokens` includes `cached_tokens`) and Anthropic
+ * (`input_tokens` excludes `cache_read_input_tokens`) usage payloads without double-subtracting.
+ */
+export function parseOpenAiUsage(raw: unknown): ParsedApiUsage | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const u = raw as Record<string, any>;
+  const hasPromptTokens = typeof u.prompt_tokens === 'number';
+  const hasInputTokens = typeof u.input_tokens === 'number';
+  const output = Number(u.completion_tokens ?? u.output_tokens ?? 0) || 0;
+  const cacheRead = Number(u.prompt_tokens_details?.cached_tokens ?? u.cache_read_input_tokens ?? 0) || 0;
+  const cacheWrite = Number(u.cache_creation_input_tokens ?? 0) || 0;
+  const reasoning = Number(u.completion_tokens_details?.reasoning_tokens ?? 0) || 0;
+
+  let freshInput = 0;
+  let totalTokens = Number(u.total_tokens ?? 0) || 0;
+  if (hasPromptTokens) {
+    const prompt = Number(u.prompt_tokens) || 0;
+    freshInput = Math.max(0, prompt - cacheRead);
+    if (!totalTokens) totalTokens = prompt + output;
+  } else if (hasInputTokens) {
+    // Anthropic format: input_tokens is already non-cached fresh input.
+    freshInput = Math.max(0, Number(u.input_tokens) || 0);
+    if (!totalTokens) totalTokens = freshInput + cacheRead + cacheWrite + output;
+  } else if (output === 0 && totalTokens === 0 && cacheRead === 0) {
+    return null;
+  }
+  const parsed: ParsedApiUsage = { input: freshInput, output, cacheRead, reasoning, totalTokens };
+  if (cacheWrite > 0) parsed.cacheWrite = cacheWrite;
+  return parsed;
+}
+
 export async function runOpenAiCompatibleToolTurn(
   endpoint: OpenAiCompatEndpoint,
   model: string,
@@ -594,7 +1290,7 @@ export async function runOpenAiCompatibleToolTurn(
   tools: Array<{ type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }>,
   signal: AbortSignal,
   effort?: ReasoningEffort
-): Promise<{ content: string; reasoning: string; toolCalls: DeepSeekToolCall[] }> {
+): Promise<{ content: string; reasoning: string; toolCalls: DeepSeekToolCall[]; usage: ParsedApiUsage | null }> {
   const baseUrl = normalizeBaseUrl(endpoint.baseUrl || 'https://api.deepseek.com');
   const label = (endpoint.label || '').trim() || '模型服务';
   const cleanKey = (endpoint.key || '').trim();
@@ -618,7 +1314,7 @@ export async function runOpenAiCompatibleToolTurn(
     body: JSON.stringify({
       model: cleanModel,
       messages,
-      tools,
+      ...(tools.length ? { tools } : {}),
       stream: false,
       ...(supportsReasoningEffort(cleanModel) && effort && ['none', 'low', 'high', 'max'].includes(effort) ? { reasoning_effort: effort } : {}),
     }),
@@ -651,6 +1347,7 @@ export async function runOpenAiCompatibleToolTurn(
         ? message.reasoning
         : '',
     toolCalls,
+    usage: parseOpenAiUsage(body?.usage),
   };
 }
 
@@ -661,7 +1358,7 @@ export async function runDeepSeekToolTurn(
   tools: Array<{ type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }>,
   signal: AbortSignal,
   effort?: ReasoningEffort
-): Promise<{ content: string; reasoning: string; toolCalls: DeepSeekToolCall[] }> {
+): Promise<{ content: string; reasoning: string; toolCalls: DeepSeekToolCall[]; usage: ParsedApiUsage | null }> {
   return runOpenAiCompatibleToolTurn(
     { baseUrl: 'https://api.deepseek.com', key, label: 'DeepSeek', requiresKey: true },
     model,
@@ -708,6 +1405,7 @@ export async function streamOpenAiCompatible(
       model: cleanModel,
       messages: history,
       stream: true,
+      stream_options: { include_usage: true },
       ...(supportsReasoningEffort(cleanModel) && effort && ['none', 'low', 'high', 'max'].includes(effort) ? { reasoning_effort: effort } : {}),
     }),
     signal,
@@ -736,13 +1434,8 @@ export async function streamOpenAiCompatible(
       if (typeof text === 'string' && text) { length += text.length; if (length > 1000000) throw new Error('回复过长，已停止接收。'); callback?.(text); }
     }
     if (chunk?.usage && typeof chunk.usage === 'object' && onUsage) {
-      const u = chunk.usage;
-      const input = Number(u.prompt_tokens ?? u.input_tokens ?? 0) || 0;
-      const output = Number(u.completion_tokens ?? u.output_tokens ?? 0) || 0;
-      const cacheRead = Number(u.prompt_tokens_details?.cached_tokens ?? u.cache_read_input_tokens ?? 0) || 0;
-      const reasoning = Number(u.completion_tokens_details?.reasoning_tokens ?? 0) || 0;
-      const totalTokens = Number(u.total_tokens ?? 0) || (input + output);
-      onUsage({ input: Math.max(0, input - cacheRead), output, cacheRead, reasoning, totalTokens });
+      const parsedUsage = parseOpenAiUsage(chunk.usage);
+      if (parsedUsage) onUsage(parsedUsage);
     }
   };
   try {
@@ -752,7 +1445,13 @@ export async function streamOpenAiCompatible(
       let end: number;
       while ((end = buffer.indexOf('\n\n')) >= 0) { const event = buffer.slice(0, end); buffer = buffer.slice(end + 2); process(event); }
       if (buffer.length > 2000000) throw new Error(`${label} 回复流过大。`);
-      if (part.done) break;
+      if (part.done) {
+        if (!done && buffer.trim()) {
+          process(buffer);
+          buffer = '';
+        }
+        break;
+      }
     }
     if (!done) throw new Error('回复连接提前中断，内容可能不完整；请求可能已计费。');
   } finally { void reader.cancel().catch(() => {}); reader.releaseLock(); }

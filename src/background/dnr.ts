@@ -10,7 +10,17 @@ export async function removeLegacyGlobalNetRule(): Promise<void> {
   await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [88991, 3001] });
 }
 
-export async function initBilibiliNetRules(): Promise<void> {
+let initBilibiliNetRulesInFlight: Promise<void> | null = null;
+
+export function initBilibiliNetRules(): Promise<void> {
+  if (initBilibiliNetRulesInFlight) return initBilibiliNetRulesInFlight;
+  initBilibiliNetRulesInFlight = runInitBilibiliNetRules().finally(() => {
+    initBilibiliNetRulesInFlight = null;
+  });
+  return initBilibiliNetRulesInFlight;
+}
+
+async function runInitBilibiliNetRules(): Promise<void> {
   if (!chrome.declarativeNetRequest || !chrome.runtime?.id) return;
   // Migration must run before the existing-rule fast path, including worker cold starts.
   try { await removeLegacyGlobalNetRule(); }

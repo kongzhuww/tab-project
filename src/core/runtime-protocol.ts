@@ -10,6 +10,9 @@ export type BackgroundRuntimeRequest =
   | { type: "cleanupNativeTabs" }
   | { type: "cleanupBrowserDefaultTabs" }
   | { type: "saveToFavorites"; url?: string; dataUrl?: string }
+  | { type: "stickers:list-folders" }
+  | { type: "stickers:save-url-to-folder"; url: string; folder?: string; name?: string }
+  | { type: "stickers:fetch-image-data-url"; url: string }
   | { type: "bookmarkCurrentPage"; tab: Record<string, unknown>; targetPage?: string }
   | { type: "native-bridge:send"; hostName: string; payload: Record<string, unknown> }
   | { type: "audio-bg:get-state" }
@@ -24,6 +27,9 @@ export interface BackgroundRuntimeResponseMap {
   cleanupNativeTabs: { ok?: boolean } | undefined;
   cleanupBrowserDefaultTabs: { ok?: boolean } | undefined;
   saveToFavorites: { ok?: boolean; error?: string } | undefined;
+  "stickers:list-folders": { ok?: boolean; folders?: Array<{ id: string; name: string; depth: number }>; error?: string } | undefined;
+  "stickers:save-url-to-folder": { ok?: boolean; folderName?: string; error?: string } | undefined;
+  "stickers:fetch-image-data-url": { ok?: boolean; dataUrl?: string; mime?: string; error?: string } | undefined;
   bookmarkCurrentPage: { ok?: boolean; existed?: boolean; error?: string } | undefined;
   "native-bridge:send": { ok?: boolean; response?: unknown; error?: string } | undefined;
   "audio-bg:get-state": { ok?: boolean; available?: boolean; state?: unknown; error?: string } | undefined;

@@ -330,7 +330,14 @@ test('home stars tree nests slash subfolders under matching parent folder', asyn
   const tree = buildHomeGitHubFolderTree([first, second, third], nestedLists, membership, [], '默认');
   assert.deepEqual(
     Array.from(tree.rootTiles, t => t.key),
-    ['list:l-parent', 'list:l-orphan', 'repo:fixture/three']
+    ['list:l-parent', 'list:l-orphan'],
+    '自定义板块根节点仅展示文件夹，不混入未分组仓库'
+  );
+  const ungroupedTree = buildHomeGitHubFolderTree([first, second, third], nestedLists, membership, [], '未分组');
+  assert.deepEqual(
+    Array.from(ungroupedTree.rootTiles, t => t.key),
+    ['repo:fixture/three'],
+    '未分组板块仅展示未归属仓库，不包含文件夹'
   );
   const parent = tree.foldersById.get('l-parent');
   assert.equal(parent.children.length, 1);
@@ -347,4 +354,10 @@ test('home stars tree nests slash subfolders under matching parent folder', asyn
   assert.equal(partitions[0].items[0].title, 'three');
   assert.deepEqual(Array.from(partitions[1].items, f => f.title), ['工具', '孤立/子项']);
   assert.deepEqual(Array.from(partitions[2].items, f => f.title), ['工作项目']);
+  // 文件夹内部子文件夹置前、直接归属仓库置后，且子文件夹里的仓库不拉平到父文件夹
+  const projectedParent = dawn.projection.folders.get('l-parent');
+  assert.deepEqual(
+    Array.from(projectedParent.items, i => [i.kind, i.title]),
+    [['folder', '声音'], ['link', 'one']]
+  );
 });

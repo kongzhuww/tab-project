@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
 import { renderMessageMarkdown, safeMarkdownFragment } from './message-markdown';
-import { imageViewerController } from '../viewers/image-viewer-store';
+import { images } from '../sdk/images';
 import { ensureMarkdownContentStyles } from '../styles/lazy-loaders';
 const props = defineProps<{ content: string }>();
 const container = ref<HTMLElement | null>(null);
@@ -18,7 +18,7 @@ function onMarkdownClick(e: MouseEvent) {
   if (!src) return;
   e.preventDefault();
   e.stopPropagation();
-  imageViewerController.open(src, target.alt || '图片预览');
+  images.open({ source: src, title: target.alt || '图片预览' });
 }
 onMounted(() => {
   void ensureMarkdownContentStyles();

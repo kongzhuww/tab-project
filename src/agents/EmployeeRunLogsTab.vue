@@ -12,8 +12,12 @@ const emit = defineEmits<{
   openLibrary: [];
 }>();
 
+function isOrganizerRunKind(kind?: EmployeeRunRecord['kind']): boolean {
+  return kind === 'organizer' || kind === 'github-organizer';
+}
+
 function statusBadge(status: EmployeeRunRecord['status'], kind?: EmployeeRunRecord['kind']): string {
-  if (kind === 'organizer') return '整理提案';
+  if (isOrganizerRunKind(kind)) return '整理提案';
   if (status === 'analyzed') return '已精读';
   if (status === 'skipped-gate') return '快筛跳过';
   if (status === 'skipped-no-sub') return '无字幕';
@@ -54,12 +58,12 @@ function statusBadge(status: EmployeeRunRecord['status'], kind?: EmployeeRunReco
       <div class="emp-run-foot">
         <div class="emp-run-links">
           <button
-            v-if="r.kind === 'organizer' || r.peekFrames?.length"
+            v-if="isOrganizerRunKind(r.kind) || r.peekFrames?.length"
             type="button"
             class="emp-link-btn"
             @click="emit('replay', r)"
           >
-            {{ r.kind === 'organizer' ? '👀 预览与逐条审批' : '▶ 回放窥屏' }}
+            {{ isOrganizerRunKind(r.kind) ? '👀 预览与逐条审批' : '▶ 回放窥屏' }}
           </button>
           <a v-if="r.url" :href="r.url" target="_blank" rel="noreferrer">原视频 ↗</a>
           <button v-if="r.articleId" type="button" class="emp-link-btn" @click="emit('openLibrary')">去资料库看笔记 →</button>

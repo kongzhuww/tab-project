@@ -383,7 +383,7 @@ export function useNativeAgent() {
     });
   }
 
-  async function send(prompt: string, content: string, accepted: () => void) {
+  async function send(prompt: string, content: string, accepted: () => void, mcpServers: Array<Record<string, unknown>> = []) {
     if (sending.value || !prompt.trim()) return;
     sending.value = true;
     error.value = '';
@@ -444,6 +444,7 @@ export function useNativeAgent() {
           model: targetAgentId === 'pi' ? (chat.model || piModel.value || undefined) : undefined,
           thinking: chat.thinking || piThinking.value,
           toolsEnabled: piToolsEnabled.value,
+          ...(mcpServers.length ? { mcpServers } : {}),
         });
         chat.cwd = res.cwd || chat.cwd;
         if (res.externalSessionId) chat.externalSessionId = res.externalSessionId;

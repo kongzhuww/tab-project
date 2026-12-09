@@ -42,6 +42,22 @@ test('buildGitHubRepoMoveTree nests slash-separated subfolders under parent fold
   assert.equal(tree[1].children[0].children[0].name, '具身智能');
 });
 
+test('buildGitHubRepoMoveTree scopes parent/child matching within the same section', () => {
+  const tree = buildGitHubRepoMoveTree({
+    sections: ['未分组', '默认', '具身智能'],
+    lists: [
+      { id: '1', name: '工具', section: '默认' },
+      { id: '2', name: '工具/跨区孤儿', section: '具身智能' },
+    ],
+    currentNames: [],
+  });
+
+  assert.equal(tree.length, 2);
+  assert.deepEqual(tree[0].children.map((n) => n.name), ['工具']);
+  assert.equal(tree[0].children[0].children, undefined);
+  assert.deepEqual(tree[1].children.map((n) => n.name), ['工具/跨区孤儿']);
+});
+
 test('pruneMoveTree drops branches whose self and descendants are all unselectable', () => {
   const pruned = pruneMoveTree([
     {

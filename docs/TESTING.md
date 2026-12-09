@@ -12,7 +12,7 @@ npm run check
 git diff --check
 ```
 
-- `npm test`：Node 内置 test runner（Node 22.13+），目前包含 `tests/*.test.mjs` 下 **500+ 项**离线自动化测试，无需安装额外测试依赖。覆盖发行策略、国际化、UI 统一契约（`tests/ui-unification.test.mjs`、`tests/unified-ai-workspace.test.mjs`）、SVG 图标库（`tests/icon-asset-library.test.mjs`）、Manifest 权限与主机边界（`tests/manifest-permissions.test.mjs`）、存储/WebDAV 同步、核心状态机（FSM）、AI 工作区/定时调度/数字员工、书签与桌面整理专员等。部分测试使用 Node 内置 `stripTypeScriptTypes`（可能输出实验性 API 警告）。CI 与 Release 工作流均在执行前验证，依赖镜像不可达不应阻止这组零依赖测试。
+- `npm test`：Node 内置 test runner（Node 22.13+），目前包含 `tests/*.test.mjs` 下 **570+ 项**离线自动化测试，无需安装额外测试依赖。覆盖发行策略、国际化、UI 统一契约（`tests/ui-unification.test.mjs`、`tests/unified-ai-workspace.test.mjs`）、多提供商模型中心与双传输 MCP 中心（`tests/model-registry-and-mcp.test.mjs`）、SVG 图标库（`tests/icon-asset-library.test.mjs`）、Manifest 权限与主机边界（`tests/manifest-permissions.test.mjs`）、存储/WebDAV 同步、核心状态机（FSM）、AI 工作区/定时调度/数字员工、书签与桌面整理专员及 GitHub 仓库分类专员（`tests/github-organizer.test.mjs`）等。部分测试使用 Node 内置 `stripTypeScriptTypes`（可能输出实验性 API 警告）。CI 与 Release 工作流均在执行前验证，依赖镜像不可达不应阻止这组零依赖测试。
 - `npm run check`：先校验所有 `_locales` 中解析后的扩展名称（最多 75 字符）和简介（最多 132 字符），再执行 TypeScript 检查及 Vite/后台构建，不冒充功能测试。隔离发行构建也包含该校验脚本。
 - `npm run release:build`：按需验证隔离发行构建，生成本地副本，不上传或发布。
 

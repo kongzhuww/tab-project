@@ -152,7 +152,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import { isImeKey } from "./task-keyboard";
 import type { TodoistTaskItem } from "./task-list-store";
 import { todoistInspectorController } from "./inspector-store";
-import { imageViewerController } from "../viewers/image-viewer-store";
+import { images } from "../sdk/images";
 import { formatMonthDayTime } from "./task-date-helper";
 import { getTaskRepositoryLinks } from "./repository-links";
 import { getTaskBiliVideoLinks, type BiliVideoLink } from "./bili-video-links";
@@ -273,7 +273,7 @@ function onCardClick(event: MouseEvent) {
 }
 
 function openCardImage(url: string) {
-  if (url) imageViewerController.open(url, props.task.content || "任务照片");
+  if (url) images.open({ source: url, title: props.task.content || "任务照片" });
 }
 
 function openTaskWebSite(url: string) {

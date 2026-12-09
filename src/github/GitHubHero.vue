@@ -4,6 +4,7 @@ import { githubHeroController as controller, githubHeroState as state } from "./
 import { githubStatusState as status, githubStatusController } from "./store";
 import { notifications } from "../sdk/notifications";
 import { starBoardData } from "./stars-board-data";
+import { starBoardState } from "./stars-board-store";
 import { UNGROUPED_SECTION_NAME } from "./local-star-groups";
 import { useSectionTabDrag, type SectionTabLike } from "../bookmarks/section-tab-drag";
 import { gitHubService } from "../services/github.service";
@@ -20,6 +21,12 @@ const sectionMenuTarget = shallowRef<{ sectionName: string; x: number; y: number
 const canDeleteSection = computed(
   () => starBoardData.sections.filter((s) => s !== UNGROUPED_SECTION_NAME).length > 1
 );
+
+const displayHeroTitle = computed(() => {
+  if (starBoardData.activeSection === UNGROUPED_SECTION_NAME) return UNGROUPED_SECTION_NAME;
+  if (starBoardState.selectedFolder) return starBoardState.selectedFolder;
+  return starBoardData.activeSection || state.title;
+});
 
 function handleAddSection(event: MouseEvent) {
   sectionMenuTarget.value = null;
@@ -110,7 +117,7 @@ watch(
     </div>
     <div class="gh-bili-heading">
       <div class="gh-hero-title-row">
-        <h3 id="gh-hero-title" :title="state.title">{{ state.title }}</h3>
+        <h3 id="gh-hero-title" :title="displayHeroTitle">{{ displayHeroTitle }}</h3>
 
         <!-- 🌟 常用网站同款：大分组标签栏 (Tabs) -->
         <div
