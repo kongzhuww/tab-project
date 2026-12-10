@@ -2,7 +2,7 @@ import { bilibiliService } from "../services/bilibili.service";
 import { biliFavoritesState } from "./bili-favorites-store";
 import { biliRadioPlayer } from "./radio-player";
 import { notificationController } from "../notifications/store";
-import { hasExtensionLocalStorage, syncMirroredValue, writeExtensionStorage } from "../core/storage-repo";
+import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, writeExtensionStorage } from "../core/storage-repo";
 
 const SERIES_KEY = "biliRadioSeriesV1";
 const SERIES_BACKUP_KEY = "lw_backup_bili_radio_series";
@@ -45,8 +45,7 @@ function normalizeTrack(raw: any): RadioTrack {
 }
 
 async function storageGet(keys: string[]): Promise<Record<string, unknown>> {
-  if (typeof chrome !== "undefined" && chrome.storage?.local) return chrome.storage.local.get(keys);
-  return {};
+  return readExtensionStorage(keys);
 }
 
 type RadioSeries = (typeof biliFavoritesState.radioSeries)[number];
@@ -105,9 +104,7 @@ async function persistSeries(seriesList: RadioSeries[], options: { allowEmpty?: 
     if (Array.isArray(current) && current.length) throw new Error("空列表不能覆盖现有电台系列，未保存");
   }
   const serialized = JSON.stringify(seriesList);
-  if (typeof chrome !== "undefined" && chrome.storage?.local) {
-    await chrome.storage.local.set({ [SERIES_KEY]: seriesList, [SERIES_BACKUP_KEY]: seriesList });
-  }
+  await writeExtensionStorage({ [SERIES_KEY]: seriesList, [SERIES_BACKUP_KEY]: seriesList });
   // Preserve the existing mirror keys. Errors propagate instead of pretending success.
   localStorage.setItem(SERIES_KEY, serialized);
   localStorage.setItem(SERIES_BACKUP_KEY, serialized);

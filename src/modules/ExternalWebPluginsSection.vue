@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import AppIcon from "../components/AppIcon.vue";
+import { AppSwitch } from "../sdk/ui";
 import { webPluginController, webPluginState } from "./web-plugin-store";
 
 const props = withDefaults(
@@ -115,17 +116,12 @@ async function handleAddExternal() {
             >
               移除
             </button>
-            <button
-              type="button"
-              class="pm-ext-switch"
-              :class="{ on: item.enabled }"
-              role="switch"
-              :aria-checked="item.enabled"
+            <AppSwitch
+              :model-value="item.enabled"
+              size="sm"
               :aria-label="`切换 ${item.manifest.name} 在 Dock 中显示`"
-              @click="webPluginController.toggleEnabled(item.manifest.id)"
-            >
-              <span />
-            </button>
+              @change="webPluginController.toggleEnabled(item.manifest.id)"
+            />
           </div>
         </div>
       </article>
@@ -206,7 +202,7 @@ async function handleAddExternal() {
   padding: 0 14px;
   border: 0;
   border-radius: 8px;
-  background: var(--window-focus-color, #0ea5e9);
+  background: #0284c7;
   color: #ffffff;
   font-family: inherit;
   font-size: 12px;
@@ -237,7 +233,7 @@ async function handleAddExternal() {
   gap: 8px;
 }
 .pm-ext-card.is-enabled {
-  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, var(--border));
+  border-color: rgba(2, 132, 199, 0.35);
 }
 .pm-ext-card-top {
   display: flex;
@@ -286,8 +282,8 @@ async function handleAddExternal() {
   font-weight: 600;
 }
 .pm-ext-ver {
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  background: rgba(2, 132, 199, 0.12);
+  color: #0284c7;
 }
 .pm-ext-badge {
   background: color-mix(in srgb, #10b981 12%, transparent);
@@ -330,8 +326,8 @@ async function handleAddExternal() {
   cursor: pointer;
 }
 .pm-ext-open-btn:hover:not(:disabled) {
-  border-color: var(--window-focus-color, #0ea5e9);
-  color: var(--window-focus-color, #0ea5e9);
+  border-color: #0284c7;
+  color: #0284c7;
 }
 .pm-ext-open-btn:disabled {
   opacity: 0.45;

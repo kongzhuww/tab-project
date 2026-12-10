@@ -1,23 +1,23 @@
 <template>
-  <nav class="fo-bili-pagination">
-    <div class="fo-bili-page-list">
+  <nav class="sdk-pagination" :class="{ 'is-compact': compact }">
+    <div class="sdk-page-list">
       <button
         v-if="currentPage > 1"
         type="button"
-        class="fo-bili-page-btn fo-bili-page-nav"
+        class="sdk-page-btn sdk-page-nav"
         :disabled="loading"
         @click="$emit('page', currentPage - 1)"
       >上一页</button>
       <template v-for="(item, idx) in paginationItems" :key="`${item}-${idx}`">
         <span
           v-if="item === 'ellipsis-left' || item === 'ellipsis-right'"
-          class="fo-bili-page-ellipsis"
+          class="sdk-page-ellipsis"
           aria-hidden="true"
         >...</span>
         <button
           v-else
           type="button"
-          class="fo-bili-page-btn"
+          class="sdk-page-btn"
           :class="{ active: item === currentPage }"
           :aria-current="item === currentPage ? 'page' : undefined"
           :disabled="loading"
@@ -27,25 +27,25 @@
       <button
         v-if="canGoNext"
         type="button"
-        class="fo-bili-page-btn fo-bili-page-nav"
+        class="sdk-page-btn sdk-page-nav"
         :disabled="loading"
         @click="$emit('page', currentPage + 1)"
       >下一页</button>
     </div>
-    <div v-if="showJumper" class="fo-bili-page-jumper">
+    <div v-if="showJumper" class="sdk-page-jumper">
       <span>{{ jumperPrefix }}</span>
       <input
         v-model="jumpInput"
         type="text"
         inputmode="numeric"
-        class="fo-bili-page-input"
+        class="sdk-page-input"
         :disabled="loading"
         :aria-label="jumperAriaLabel"
         @keydown="onImeEnter($event, submitJumpPage)"
       />
       <span>{{ jumperSuffix }}</span>
     </div>
-    <div v-else-if="summaryText" class="fo-bili-page-jumper">
+    <div v-else-if="summaryText" class="sdk-page-jumper">
       <span>{{ summaryText }}</span>
     </div>
   </nav>
@@ -68,6 +68,7 @@ const props = withDefaults(
     jumperSuffix?: string;
     jumperAriaLabel?: string;
     summaryText?: string;
+    compact?: boolean;
   }>(),
   {
     loading: false,
@@ -78,6 +79,7 @@ const props = withDefaults(
     jumperSuffix: "页",
     jumperAriaLabel: "跳转页码",
     summaryText: "",
+    compact: false,
   }
 );
 
@@ -106,7 +108,7 @@ function submitJumpPage(): void {
 </script>
 
 <style scoped>
-.fo-bili-pagination {
+.sdk-pagination {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -116,14 +118,14 @@ function submitJumpPage(): void {
   padding: 6px 4px 2px;
   user-select: none;
 }
-.fo-bili-page-list {
+.sdk-page-list {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
 }
-.fo-bili-page-btn,
-.fo-bili-page-ellipsis {
+.sdk-page-btn,
+.sdk-page-ellipsis {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -140,39 +142,39 @@ function submitJumpPage(): void {
   box-sizing: border-box;
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
-.fo-bili-page-btn {
+.sdk-page-btn {
   cursor: pointer;
 }
-.fo-bili-page-btn.fo-bili-page-nav {
+.sdk-page-btn.sdk-page-nav {
   padding: 0 18px;
   min-width: auto;
 }
-.fo-bili-page-btn:hover:not(:disabled):not(.active) {
+.sdk-page-btn:hover:not(:disabled):not(.active) {
   background: var(--surface-hover, #e5e7eb);
   border-color: var(--border-strong, rgba(15, 23, 42, 0.22));
 }
-.fo-bili-page-btn.active {
+.sdk-page-btn.active {
   background: #00aeec;
   border-color: #00aeec;
   color: #ffffff;
   font-weight: 600;
 }
-.fo-bili-page-btn:disabled {
+.sdk-page-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-.fo-bili-page-ellipsis {
+.sdk-page-ellipsis {
   color: var(--muted, #64748b);
   cursor: default;
 }
-.fo-bili-page-jumper {
+.sdk-page-jumper {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   font-size: 13px;
   color: var(--muted, #64748b);
 }
-.fo-bili-page-input {
+.sdk-page-input {
   width: 48px;
   height: 32px;
   padding: 0 6px;
@@ -187,22 +189,50 @@ function submitJumpPage(): void {
   box-sizing: border-box;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.fo-bili-page-input:focus {
-  border-color: var(--window-focus-color, #00aeec);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, #00aeec) 20%, transparent);
+.sdk-page-input:focus {
+  border-color: #00aeec;
+  box-shadow: 0 0 0 2px rgba(0, 174, 236, 0.2);
 }
-:global(html[data-theme="dark"]) .fo-bili-page-btn,
-:global(html[data-theme="dark"]) .fo-bili-page-ellipsis {
+.sdk-pagination.is-compact {
+  margin-top: 0;
+  padding: 0;
+  gap: 8px;
+}
+.sdk-pagination.is-compact .sdk-page-list {
+  gap: 4px;
+}
+.sdk-pagination.is-compact .sdk-page-btn,
+.sdk-pagination.is-compact .sdk-page-ellipsis {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.sdk-pagination.is-compact .sdk-page-btn.sdk-page-nav {
+  padding: 0 10px;
+}
+.sdk-pagination.is-compact .sdk-page-jumper {
+  gap: 5px;
+  font-size: 12px;
+}
+.sdk-pagination.is-compact .sdk-page-input {
+  width: 42px;
+  height: 26px;
+  font-size: 12px;
+}
+:global(html[data-theme="dark"]) .sdk-page-btn,
+:global(html[data-theme="dark"]) .sdk-page-ellipsis {
   background: var(--surface, rgba(255, 255, 255, 0.04));
   border-color: var(--border, rgba(255, 255, 255, 0.1));
   color: var(--text, #dbe4ee);
 }
-:global(html[data-theme="dark"]) .fo-bili-page-btn.active {
+:global(html[data-theme="dark"]) .sdk-page-btn.active {
   background: #00aeec;
   border-color: #00aeec;
   color: #ffffff;
 }
-:global(html[data-theme="dark"]) .fo-bili-page-input {
+:global(html[data-theme="dark"]) .sdk-page-input {
   background: var(--surface, rgba(255, 255, 255, 0.05));
   border-color: var(--border, rgba(255, 255, 255, 0.14));
   color: var(--heading, #ffffff);

@@ -342,7 +342,8 @@ function languageColor(language?: string): string {
               <h2>{{ greeting }}<template v-if="username">，{{ username }}</template>。</h2>
             </div>
             <button type="button" class="refresh-btn" :disabled="githubLoading" title="刷新 GitHub 数据" @click="load(true)">
-              ↻ {{ githubLoading ? '刷新中' : '刷新' }}
+              <AppIcon name="refresh" :size="13" :spin="githubLoading" />
+              <span>{{ githubLoading ? '刷新中' : '刷新' }}</span>
             </button>
           </div>
 
@@ -381,7 +382,7 @@ function languageColor(language?: string): string {
                   <div v-if="repoPickerOpen" class="repo-picker">
                     <div class="repo-picker-head">
                       <strong>选择我的仓库</strong>
-                      <button type="button" title="刷新仓库" :disabled="repoPickerLoading" @click="loadOwnRepos">↻</button>
+                      <button type="button" title="刷新仓库" :disabled="repoPickerLoading" @click="loadOwnRepos"><AppIcon name="refresh" :size="12" :spin="repoPickerLoading" /></button>
                     </div>
                     <input v-model="repoQuery" placeholder="搜索仓库名称…" aria-label="搜索我的仓库" />
                     <p v-if="repoPickerLoading" class="repo-picker-hint">正在读取仓库…</p>
@@ -412,7 +413,7 @@ function languageColor(language?: string): string {
                   <div v-if="modelPickerOpen" class="repo-picker model-picker">
                     <div class="repo-picker-head">
                       <strong>选择 AI 模型（同步 Agent / AI 设置）</strong>
-                      <button type="button" title="刷新模型列表" @click="loadAiModels">↻</button>
+                      <button type="button" title="刷新模型列表" @click="loadAiModels"><AppIcon name="refresh" :size="12" /></button>
                     </div>
                     <div class="repo-picker-list">
                       <button

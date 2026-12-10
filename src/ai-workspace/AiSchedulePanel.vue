@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
 import CustomSelect from '../core/CustomSelect.vue';
+import { appDialog } from '../core/app-dialog.store';
+import { hasExtensionLocalStorage, readExtensionStorage } from '../core/storage-repo';
 import { getGlassSurfaceProps } from '../toolkit';
 import { loadConfig } from '../services/byok.service';
 import { pingNativeHost } from '../services/native-bridge.service';
@@ -198,8 +200,8 @@ async function refresh() {
     backendReady.value = false;
     const message = e instanceof Error ? e.message : '定时任务读取失败。';
     try {
-      if (typeof chrome === 'undefined' || !chrome.storage?.local) throw new Error('本机存储不可用');
-      const data = await chrome.storage.local.get(AI_SCHEDULE_KEY);
+      if (!hasExtensionLocalStorage()) throw new Error('本机存储不可用');
+      const data = await readExtensionStorage(AI_SCHEDULE_KEY);
       const result = safeScheduleList(data[AI_SCHEDULE_KEY]);
       if (disposed || version !== refreshVersion) return;
       jobs.value = result;
@@ -487,8 +489,17 @@ function canResume(job: AiSchedule): boolean {
 }
 
 async function change(action: 'pause' | 'resume' | 'delete', job: AiSchedule) {
-  if (!backendReady.value || busy.value || (action === 'delete' && !window.confirm('删除这条自动化任务？已派发或正在执行的外部任务不会被取消。'))) {
+  if (!backendReady.value || busy.value) {
     return;
+  }
+  if (action === 'delete') {
+    const confirmed = await appDialog.confirm({
+      title: '删除自动化任务',
+      message: '删除这条自动化任务？已派发或正在执行的外部任务不会被取消。',
+      confirmText: '确认删除',
+      danger: true,
+    });
+    if (!confirmed) return;
   }
   busy.value = true;
   actionError.value = '';
@@ -591,7 +602,7 @@ onBeforeUnmount(() => {
       <div v-if="backendStale" class="auto-banner warning" role="alert">
         <span>!</span>
         <p>检测到扩展后台服务脚本尚未重载（仍在使用旧版代码），默认任务与最新能力需重启后台后生效。</p>
-        <button type="button" @click="reloadExtensionWorker">🔄 立即热重载扩展</button>
+        <button type="button" @click="reloadExtensionWorker"><AppIcon name="refresh" :size="12" /><span>立即热重载扩展</span></button>
       </div>
       <div v-if="loadError" class="auto-banner warning" role="alert">
         <span>!</span>
@@ -601,12 +612,12 @@ onBeforeUnmount(() => {
       <div v-if="actionError" class="auto-banner warning" role="alert">
         <span>!</span>
         <p>{{ actionError }}</p>
-        <button type="button" aria-label="关闭操作提示" @click="actionError = ''">×</button>
+        <button type="button" aria-label="关闭操作提示" @click="actionError = ''"><AppIcon name="close" :size="12" /></button>
       </div>
       <div v-else-if="notice" class="auto-banner success" role="status">
         <span>✓</span>
         <p>{{ notice }}</p>
-        <button type="button" aria-label="关闭提示" @click="notice = ''">×</button>
+        <button type="button" aria-label="关闭提示" @click="notice = ''"><AppIcon name="close" :size="12" /></button>
       </div>
 
       <!-- Automations Landing / List View (Always visible; drawer floats above right edge) -->
@@ -656,7 +667,7 @@ onBeforeUnmount(() => {
               {{ tab.label }}
               <span class="tab-num">{{ tab.count }}</span>
             </button>
-            <button type="button" class="tab-refresh" :disabled="loading" title="刷新任务列表" @click="refresh">↻</button>
+            <button type="button" class="tab-refresh" :disabled="loading" title="刷新任务列表" @click="refresh"><AppIcon name="refresh" :size="13" :spin="loading" /></button>
           </div>
 
           <div v-if="!filteredJobs.length" class="auto-landing-empty">
@@ -680,7 +691,7 @@ onBeforeUnmount(() => {
                     GitHub {{ githubPeriodLabel(job.githubConfig?.since) }} · Top {{ job.githubConfig?.topN || 10 }}
                   </span>
                   <span class="meta-time">
-                    <template v-if="job.repeat === 'daily'">↻ 每天 · </template>
+                    <template v-if="job.repeat === 'daily'"><AppIcon name="repeat" :size="11" /> 每天 · </template>
                     ◷ {{ dateText(job.runAt) }}
                   </span>
                 </div>
@@ -748,7 +759,7 @@ onBeforeUnmount(() => {
         <form class="auto-editor-form" @submit.prevent="create(false)">
           <header class="auto-editor-head">
             <h3>{{ editingJobId ? '编辑自动化任务' : '新建自动化任务' }}</h3>
-            <button type="button" class="pill-btn subtle" aria-label="关闭抽屉" @click="cancelCreator">×</button>
+            <button type="button" class="pill-btn subtle" aria-label="关闭抽屉" @click="cancelCreator"><AppIcon name="close" :size="14" /></button>
           </header>
 
           <div class="auto-editor-body">

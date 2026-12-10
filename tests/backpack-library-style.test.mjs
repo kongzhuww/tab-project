@@ -21,7 +21,14 @@ test('standalone library uses authentic 3-row Windows 11 File Explorer chrome ac
   assert.match(view, /win-preview-toggle/);
   assert.match(view, /win-preview-pane/);
   assert.match(view, /个人文件夹/);
-  assert.match(view, /星标置顶/);
+  assert.doesNotMatch(view, /星标置顶/);
+  assert.doesNotMatch(view, /openSelectedFromBar/);
+  assert.doesNotMatch(view, /win-nav-quick|win-nav-pin-ico/);
+  assert.match(view, /win-blank-context-menu/);
+  assert.match(view, /openBlankContextMenu/);
+  assert.match(view, /win-menu-ico is-folder/);
+  assert.match(view, /win-menu-ico is-prompt/);
+  assert.match(view, /win-menu-ico is-article/);
   assert.match(view, /提示词/);
   assert.match(view, /文章/);
   assert.match(view, /图片/);

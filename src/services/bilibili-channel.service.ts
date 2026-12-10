@@ -6,9 +6,10 @@
 
 import { bilibiliService, calculateWbiSign } from "./bilibili.service";
 import { biliFavoritesController } from "../bilibili/bili-favorites-store";
+import { notifyBili as notifyToast } from "../bilibili/bili-notify";
 import { biliTheaterController } from "../bilibili/theater-store";
-
-declare const chrome: any;
+import { readStorageWithFallback, writeStorageWithFallback } from "../core/storage-repo";
+import { toHttpsUrl } from "../core/url-utils";
 
 const BILI_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
 
@@ -41,79 +42,21 @@ import {
 export { BILI_EMBEDDED_POS_KEY };
 import { bindChannelFavoritesActions } from "../bilibili/channel-actions-router";
 function storageGet(keys: string[]): Promise<Record<string, any>> {
-  return new Promise((resolve) => {
-    if (typeof chrome !== "undefined" && chrome?.storage?.local) {
-      chrome.storage.local.get(keys, resolve);
-    } else {
-      const res: Record<string, any> = {};
-      keys.forEach((k) => {
-        try {
-          const val = localStorage.getItem(k);
-          if (val) res[k] = JSON.parse(val);
-        } catch {}
-      });
-      resolve(res);
-    }
-  });
+  return readStorageWithFallback(keys).catch(() => ({}));
 }
 
 /** Strict, cancellable read for following/subscription view sessions. */
-function readChannelStorage(keys: string[], signal: AbortSignal): Promise<Record<string, any>> {
-  return new Promise((resolve, reject) => {
-    let done = false;
-    const finish = (value?: Record<string, any>, error?: unknown) => {
-      if (done) return;
-      done = true;
-      signal.removeEventListener("abort", abort);
-      if (error) reject(error); else resolve(value || {});
-    };
-    const abort = () => finish(undefined, new DOMException("Channel read cancelled", "AbortError"));
-    if (signal.aborted) { abort(); return; }
-    signal.addEventListener("abort", abort, { once: true });
-    try {
-      if (typeof chrome !== "undefined" && chrome?.storage?.local) {
-        chrome.storage.local.get(keys, (items: Record<string, any>) => {
-          const error = chrome.runtime?.lastError;
-          finish(items, error ? new Error("读取频道本地数据失败") : undefined);
-        });
-      } else {
-        const items: Record<string, any> = {};
-        for (const key of keys) {
-          const raw = localStorage.getItem(key);
-          if (raw !== null) items[key] = JSON.parse(raw);
-        }
-        finish(items);
-      }
-    } catch (error) { finish(undefined, error); }
-  });
+async function readChannelStorage(keys: string[], signal: AbortSignal): Promise<Record<string, any>> {
+  try {
+    return await readStorageWithFallback(keys, { signal });
+  } catch (error) {
+    if ((error as { name?: string })?.name === "AbortError") throw error;
+    throw new Error("读取频道本地数据失败");
+  }
 }
 
 function storageSet(items: Record<string, any>): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (typeof chrome !== "undefined" && chrome?.storage?.local) {
-      chrome.storage.local.set(items, () => {
-        const error = chrome.runtime?.lastError;
-        if (error) reject(new Error(error.message || "存储写入失败"));
-        else resolve();
-      });
-    } else {
-      try {
-        Object.entries(items).forEach(([k, v]) => {
-          localStorage.setItem(k, JSON.stringify(v));
-        });
-        resolve();
-      } catch (err) {
-        reject(err);
-      }
-    }
-  });
-}
-
-function notifyToast(text: string, options?: any): void {
-  const g = globalThis as any;
-  if (typeof g.showBiliToast === "function") {
-    g.showBiliToast(text, options);
-  }
+  return writeStorageWithFallback(items);
 }
 
 export class BilibiliChannelService {
@@ -235,7 +178,7 @@ export class BilibiliChannelService {
           if (!u?.mid || unfollowedSet.has(String(u.mid))) continue;
           upMap.set(String(u.mid), {
             mid: String(u.mid), name: u.uname || "UP主",
-            face: String(u.face || "").replace(/^http:/, "https:"), sign: u.sign || ""
+            face: toHttpsUrl(u.face), sign: u.sign || ""
           });
         }
         this.upGroupsState.followingsCache = Array.from(upMap.values());

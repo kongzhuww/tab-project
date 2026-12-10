@@ -18,10 +18,12 @@ test("unified AppIcon and glass surface roles cover core frames, menus, drawers,
   }
 
   const appWindowFrame = await read("src/core/AppWindowFrame.vue");
-  assert.match(appWindowFrame, /<AppIcon name="minus"/);
-  assert.match(appWindowFrame, /:name="isMaximized \? 'restore' : 'maximize'"/);
-  assert.match(appWindowFrame, /<AppIcon name="close"/);
+  const windowControls = await read("src/sdk/ui/WindowControls.vue");
+  assert.match(appWindowFrame, /<WindowControls\b/);
   assert.match(appWindowFrame, /<AppIcon name="alert-triangle"/);
+  assert.match(windowControls, /<AppIcon name="minus"/);
+  assert.match(windowControls, /:name="isMaximized \? 'restore' : 'maximize'"/);
+  assert.match(windowControls, /<AppIcon name="close"/);
 
   for (const menuPath of [
     "src/dock/DockContextMenu.vue",
@@ -36,6 +38,10 @@ test("unified AppIcon and glass surface roles cover core frames, menus, drawers,
     assert.match(src, /getGlassSurfaceProps\(/, `${menuPath} should consume toolkit getGlassSurfaceProps`);
   }
 
+  const appModalShell = await read("src/sdk/ui/AppModalShell.vue");
+  assert.match(appModalShell, /getGlassSurfaceProps\(/, "AppModalShell.vue should consume toolkit getGlassSurfaceProps");
+  assert.match(appModalShell, /<WindowControls\b/, "AppModalShell.vue should render SDK WindowControls");
+
   for (const drawerOrModalPath of [
     "src/viewers/FloatingDocumentViewer.vue",
     "src/github/GitHubNotificationDetailDrawer.vue",
@@ -48,7 +54,11 @@ test("unified AppIcon and glass surface roles cover core frames, menus, drawers,
     "src/bilibili/BiliVideoTaskModal.vue",
   ]) {
     const src = await read(drawerOrModalPath);
-    assert.match(src, /getGlassSurfaceProps\(/, `${drawerOrModalPath} should consume toolkit getGlassSurfaceProps`);
+    assert.match(
+      src,
+      /(?:getGlassSurfaceProps\(|<AppModalShell\b)/,
+      `${drawerOrModalPath} should consume toolkit getGlassSurfaceProps or SDK AppModalShell`
+    );
   }
 
   for (const wheelConsumer of [
@@ -63,7 +73,7 @@ test("unified AppIcon and glass surface roles cover core frames, menus, drawers,
   }
 });
 
-test("legacy-home skin is retired and shared MusicPlayerFooter / BiliPaginationBar primitives are wired", async () => {
+test("legacy-home skin is retired and shared MusicPlayerFooter / PaginationBar primitives are wired", async () => {
   assert.equal(existsSync(new URL("../src/legacy-home", import.meta.url)), false);
   const [stylesCssBundle, neteaseVue, rhineVue, biliBundle] = await Promise.all([
     readModuleBundle("src/styles", [".css"]),
@@ -74,7 +84,7 @@ test("legacy-home skin is retired and shared MusicPlayerFooter / BiliPaginationB
   assert.doesNotMatch(stylesCssBundle, /body\.legacy-home/);
   assert.match(neteaseVue, /<MusicPlayerFooter\b/);
   assert.match(rhineVue, /<MusicPlayerFooter\b/);
-  assert.equal((biliBundle.match(/<BiliPaginationBar\b/g) || []).length, 5);
+  assert.equal((biliBundle.match(/<PaginationBar\b/g) || []).length, 8);
 });
 
 test("dark theme covers Bilibili comments drawer and Todoist workspace calendar/board", async () => {
@@ -192,20 +202,28 @@ test("AI workspace, agents, and core modals adopt unified glass, CustomSelect, a
     read("src/core/AppPromptModal.vue"),
   ]);
 
+  const appModalShell = await read("src/sdk/ui/AppModalShell.vue");
+  assert.match(appModalShell, /getGlassSurfaceProps\(/, "AppModalShell.vue should use getGlassSurfaceProps");
+  assert.ok(appModalShell.includes("var(--window-focus-color"), "AppModalShell.vue should use --window-focus-color");
+
   assert.ok(customSelect.includes("var(--window-focus-color"));
   for (const [name, src] of [
     ["ProviderPicker.vue", providerPicker],
     ["ComposerTools.vue", composerTools],
     ["AiSchedulePanel", `${aiSchedule}\n${aiScheduleCss}`],
-    ["SchedulePeekModal.vue", schedulePeek],
     ["EmployeesPanel", `${employees}\n${employeesCss}`],
-    ["LivePeekModal.vue", livePeek],
-    ["SiteFinderModal.vue", siteFinder],
     ["OrganizerPeekModal", `${organizerPeek}\n${organizerPeekCss}`],
     ["AppPromptModal.vue", appPrompt],
   ]) {
     assert.match(src, /getGlassSurfaceProps\(/, `${name} should use getGlassSurfaceProps`);
     assert.ok(src.includes("var(--window-focus-color"), `${name} should use --window-focus-color`);
+  }
+  for (const [name, src] of [
+    ["SchedulePeekModal.vue", schedulePeek],
+    ["LivePeekModal.vue", livePeek],
+    ["SiteFinderModal.vue", siteFinder],
+  ]) {
+    assert.match(src, /<AppModalShell\b/, `${name} should use SDK AppModalShell (which provides glass + --window-focus-color)`);
   }
 
   for (const [name, src] of [

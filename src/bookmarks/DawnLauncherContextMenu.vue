@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import LauncherMoveMenu from "../launcher/LauncherMoveMenu.vue";
-import { useContextMenu } from "../sdk/interactions";
+import { ContextMenuSurface } from "../sdk/ui";
 import { clockState } from "../clock/store";
 import { safeHref } from "./dawn-launcher-utils";
 import { useDawnLauncherSession } from "./useDawnLauncherBoard";
@@ -34,12 +34,6 @@ const moveItems = computed(() =>
     : []
 );
 
-const { menuRef: ctxMenuRef, style: ctxMenuStyle } = useContextMenu({
-  visible: () => Boolean(ctxTarget.value),
-  anchor: () => ctxTarget.value || { x: 0, y: 0 },
-  dismiss: dismissCtxMenu,
-});
-
 watch(ctxTarget, () => {
   flyout.value = false;
 });
@@ -53,22 +47,18 @@ async function handleMoveLink(destId: string) {
 </script>
 
 <template>
-  <!-- 右键上下文菜单（无遮罩，使用 SDK useContextMenu 自动避让边缘） -->
-  <div
+  <!-- 右键上下文菜单（无遮罩，使用 SDK ContextMenuSurface 自动避让边缘） -->
+  <ContextMenuSurface
     v-if="ctxTarget"
-    ref="ctxMenuRef"
+    v-slot="{ menuLeft, menuTop }"
+    :anchor="ctxTarget"
+    :min-width="164"
+    :z-index="999900"
+    :overflow-visible="flyout"
     class="folder-menu dl-ctx-menu"
-    role="menu"
-    :style="[
-      ctxMenuStyle,
-      {
-        fontFamily: clockState.bottom.fontFamily,
-        overflowX: flyout ? 'visible' : 'hidden',
-        overflowY: flyout ? 'visible' : 'auto',
-      },
-    ]"
+    :style="{ fontFamily: clockState.bottom.fontFamily }"
     @pointerdown.stop
-    @contextmenu.prevent.stop
+    @close="dismissCtxMenu"
   >
     <template v-if="ctxTarget.kind === 'link'">
       <LauncherMoveMenu
@@ -78,8 +68,8 @@ async function handleMoveLink(destId: string) {
         :disabled="!moveItems.length"
         label="移动到分区"
         :items="moveItems"
-        :x="Number.parseFloat(String(ctxMenuStyle.left || 0))"
-        :y="Number.parseFloat(String(ctxMenuStyle.top || 0))"
+        :x="menuLeft"
+        :y="menuTop"
         :vertical-budget="260"
         empty-text="暂无可移动分区"
         @select="handleMoveLink"
@@ -198,7 +188,7 @@ async function handleMoveLink(destId: string) {
         {{ labels.rootCreateTitle }}
       </button>
     </template>
-  </div>
+  </ContextMenuSurface>
 </template>
 
 <style scoped>

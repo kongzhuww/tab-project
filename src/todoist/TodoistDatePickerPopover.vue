@@ -81,7 +81,7 @@
               </div>
             </div>
             <button v-if="timeValue || timeDraft" type="button" class="time-clear-btn" title="清除具体时间"
-              @pointerdown.prevent @click="clearTime">×</button>
+              @pointerdown.prevent @click="clearTime"><AppIcon name="close" :size="11" /></button>
           </div>
           <small v-if="timeError" :id="timeInputId + '-error'" class="time-input-error" role="alert">{{ timeError }}</small>
         </div>
@@ -91,6 +91,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, useId } from "vue";
+import { AppIcon } from "../sdk/ui";
 import { isImeComposing } from "../core/ime-keyboard";
 import InspectorPopover from "./InspectorPopover.vue";
 
@@ -333,7 +334,7 @@ const calendarCells = computed(() => {
 }
 
 .quick-date-item:hover {
-  background: var(--panel-hover, rgba(0, 0, 0, 0.05));
+  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
 }
 
 .q-icon {
@@ -385,7 +386,7 @@ const calendarCells = computed(() => {
 }
 
 .cal-arrow-btn:hover {
-  background: var(--panel-hover, rgba(0, 0, 0, 0.06));
+  background: var(--surface-hover, rgba(0, 0, 0, 0.06));
 }
 
 .cal-weekdays-row {
@@ -419,7 +420,7 @@ const calendarCells = computed(() => {
 }
 
 .cal-day-cell:hover {
-  background: var(--panel-hover, rgba(0, 0, 0, 0.08));
+  background: var(--surface-hover, rgba(0, 0, 0, 0.08));
 }
 
 .cal-day-cell.is-other-month {
@@ -456,7 +457,7 @@ const calendarCells = computed(() => {
 
 .time-input-wrap { position: relative; flex: 1; min-width: 0; }
 .inline-time-input { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 5px; padding: 5px 7px; font: inherit; background: var(--panel); color: var(--text); outline: none; }
-.inline-time-input:focus { border-color: var(--accent); }
+.inline-time-input:focus { border-color: var(--brand-accent, #0284c7); }
 .time-suggestions { position: absolute; z-index: 1; bottom: calc(100% + 6px); left: 0; right: 0; max-height: 196px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); box-shadow: 0 6px 18px #0002; padding: 4px; }
 .time-option { display: block; width: 100%; box-sizing: border-box; padding: 8px; border: 0; border-radius: 4px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
 .time-option:hover, .time-option[aria-selected="true"] { background: var(--surface); color: var(--heading); }

@@ -10,7 +10,20 @@ export const VALID_FULLSCREEN_CARDS: readonly CardId[] = [
 ];
 export const ACTIVE_CARD_SESSION_KEY = "lw_active_card";
 
+function isSidePanelDocument(): boolean {
+  try {
+    if (typeof window !== "undefined" && /\/sidepanel\.html$/i.test(window.location?.pathname || "")) {
+      return true;
+    }
+    if (typeof document !== "undefined" && document.body?.dataset?.mode === "sidepanel") {
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
 export function getInitialActiveCardId(): CardId | null {
+  if (isSidePanelDocument()) return null;
   try {
     if (typeof localStorage !== "undefined") {
       localStorage.removeItem(ACTIVE_CARD_SESSION_KEY);
@@ -35,7 +48,7 @@ export const fullscreenCardState = reactive<{ activeId: CardId | null }>({
   activeId: getInitialActiveCardId()
 });
 
-if (typeof window !== "undefined") {
+if (typeof window !== "undefined" && !isSidePanelDocument()) {
   watch(
     () => fullscreenCardState.activeId,
     (id) => {
@@ -47,7 +60,8 @@ if (typeof window !== "undefined") {
           }
         } else {
           sessionStorage.removeItem(ACTIVE_CARD_SESSION_KEY);
-          if (window.location.hash) {
+          const currentHash = window.location.hash.replace(/^#/, "");
+          if (currentHash && (VALID_FULLSCREEN_CARDS as readonly string[]).includes(currentHash)) {
             history.replaceState(null, "", window.location.pathname + window.location.search);
           }
         }

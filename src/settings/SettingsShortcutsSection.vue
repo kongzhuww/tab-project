@@ -43,7 +43,7 @@
                   :title="t('settings.shortcuts.clearTitle', { label: tool.label })"
                   :aria-label="t('settings.shortcuts.clearTitle', { label: tool.label })"
                   @click.stop="clearShortcut(tool.id)"
-                >×</button>
+                ><AppIcon name="close" :size="11" /></button>
                 <button
                   v-if="Object.prototype.hasOwnProperty.call(customShortcuts, tool.id)"
                   type="button"
@@ -77,7 +77,7 @@
     <div class="fixed-shortcuts-card" style="margin-top: 18px;">
       <div class="fixed-shortcuts-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
         <span>{{ t('settings.shortcuts.browserHead') }}</span>
-        <button type="button" class="shortcut-clear-btn" style="width:auto;padding:0 8px;font-size:11px;" @click="() => refreshBrowserShortcuts(true)">↻ {{ t('settings.shortcuts.refreshBrowser') }}</button>
+        <button type="button" class="shortcut-clear-btn" style="display:inline-flex;align-items:center;gap:4px;width:auto;padding:0 8px;font-size:11px;" @click="() => refreshBrowserShortcuts(true)"><AppIcon name="refresh" :size="11" /><span>{{ t('settings.shortcuts.refreshBrowser') }}</span></button>
       </div>
       <div class="fixed-shortcuts-grid">
         <div

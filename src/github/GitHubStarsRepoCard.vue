@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import type { GitHubRawRepo } from '../services/github.service';
+import { AppIcon } from '../sdk/ui';
 import { formatStarDate } from './github-stars-helpers';
 
-defineProps<{
+const props = defineProps<{
   repo: GitHubRawRepo;
   listName: string | null;
   shelfCard?: boolean;
   isDragging?: boolean;
   isJustMoved?: boolean;
+  batchMode?: boolean;
+  selected?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -16,27 +19,50 @@ const emit = defineEmits<{
   'drag-end': [];
   'context-menu': [event: MouseEvent, repo: GitHubRawRepo, fromList: string | null];
   'remove-from-list': [fullName: string, listName: string];
+  'toggle-select': [fullName: string];
 }>();
+
+function handleCardClick(): void {
+  if (props.batchMode) {
+    emit('toggle-select', props.repo.full_name);
+    return;
+  }
+  emit('open-detail', props.repo);
+}
 </script>
 
 <template>
   <article
     class="repo gh-card"
-    :class="{ 'shelf-card': shelfCard, 'card-dragging': isDragging, 'card-just-moved': isJustMoved }"
+    :class="{ 'shelf-card': shelfCard, 'card-dragging': isDragging, 'card-just-moved': isJustMoved, 'batch-selected': batchMode && selected }"
     :data-repo-full-name="repo.full_name"
-    draggable="true"
-    @click="emit('open-detail', repo)"
+    :draggable="!batchMode"
+    @click="handleCardClick"
     @dragstart="emit('drag-start', $event, repo, listName)"
     @dragend="emit('drag-end')"
     @contextmenu="emit('context-menu', $event, repo, listName)"
   >
+    <label
+      v-if="batchMode"
+      class="gh-batch-check"
+      title="选择此仓库"
+      @click.stop
+    >
+      <input
+        type="checkbox"
+        :checked="Boolean(selected)"
+        @change="emit('toggle-select', repo.full_name)"
+      />
+      <span><AppIcon name="check" :size="12" /></span>
+    </label>
     <button
+      v-else
       class="fo-card-more"
       type="button"
       aria-label="更多操作"
       title="更多操作"
       @click.stop="emit('context-menu', $event, repo, listName)"
-    >⋮</button>
+    ><AppIcon name="more-vertical" :size="14" /></button>
 
     <!-- 头部：头像 + 仓库名 (owner/name) -->
     <div class="gh-card-head">
@@ -66,34 +92,15 @@ const emit = defineEmits<{
         <span v-if="!listName" class="gh-badge-folder uncat">＋ 未分类</span>
         <span v-else class="gh-badge-folder" :title="'属于列表: ' + listName">
           <i class="fo-folder-icon gh-badge-folder-ico" aria-hidden="true"></i>
-          {{ listName }}
+          <span class="gh-badge-folder-label">{{ listName }}</span>
           <span
             class="btn-inline-remove"
             title="从该列表中移出"
             role="button"
             tabindex="0"
             @click.stop="emit('remove-from-list', repo.full_name, listName)"
-          >×</span>
+          ><AppIcon name="close" :size="10" /></span>
         </span>
-
-        <!-- 折叠的 Topics 标签：最多展示前 2 个，超出显示 +N，绝对不撑大卡片 -->
-        <template v-if="repo.topics && repo.topics.length">
-          <span
-            v-for="t in repo.topics.slice(0, 2)"
-            :key="t"
-            class="gh-badge-topic-chip"
-            :title="'Topic: ' + t"
-          >
-            #{{ t }}
-          </span>
-          <span
-            v-if="repo.topics.length > 2"
-            class="gh-badge-topic-chip more"
-            :title="repo.topics.slice(2).map((t: string) => '#' + t).join(' ')"
-          >
-            +{{ repo.topics.length - 2 }}
-          </span>
-        </template>
       </div>
 
       <p class="desc" :title="repo.description || ''">
@@ -111,36 +118,65 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
+.gh-badge-folder {
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+.gh-badge-folder-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .gh-badge-folder-ico {
   width: 13px !important;
   height: 11px !important;
   vertical-align: -1px;
   margin-right: 2px;
-}
-.gh-badge-topic-chip {
-  font-size: 10px;
-  background: var(--panel, rgba(0, 0, 0, 0.04));
-  color: var(--muted, #64748b);
-  padding: 1px 5px;
-  border-radius: 4px;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.06));
-  line-height: 1.3;
-}
-.gh-badge-topic-chip.more {
-  background: rgba(2, 132, 199, 0.08);
-  color: #0284c7;
-  font-weight: 600;
-  cursor: help;
+  flex-shrink: 0;
 }
 .btn-inline-remove {
-  font-size: 13px;
-  font-weight: bold;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   margin-left: 4px;
   cursor: pointer;
   opacity: 0.7;
+  flex-shrink: 0;
 }
 .btn-inline-remove:hover {
   opacity: 1;
   color: #ef4444;
+}
+.gh-batch-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1.5px solid var(--border-strong, rgba(148, 163, 184, 0.55));
+  background: var(--panel, #ffffff);
+  color: transparent;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.gh-batch-check input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.repo.gh-card.batch-selected {
+  border-color: #0284c7 !important;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.24) !important;
+}
+.repo.gh-card.batch-selected .gh-batch-check {
+  border-color: #0284c7;
+  background: #0284c7;
+  color: #ffffff;
 }
 </style>

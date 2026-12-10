@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { AppSwitch } from '../sdk/ui';
 import {
   deleteMcpServer,
   exportMcpServersJson,
@@ -446,9 +447,15 @@ async function onChangeDefaultPerm(srv: McpServerConfig, perm: McpToolPermission
               {{ expandedId === srv.id ? '收起工具' : `工具 (${srv.cachedTools?.length || 0})` }}
             </button>
             <button type="button" class="mcp-ghost-btn" :disabled="busy" @click="openEditForm(srv)">编辑</button>
-            <label class="mcp-switch" title="启用或停用此 MCP 服务">
-              <input type="checkbox" :checked="srv.enabled" :disabled="busy" @change="onToggleServer(srv)" />
-            </label>
+            <AppSwitch
+              :model-value="srv.enabled"
+              size="sm"
+              tone="emerald"
+              :disabled="busy"
+              title="启用或停用此 MCP 服务"
+              :aria-label="`启用或停用 ${srv.name}`"
+              @change="onToggleServer(srv)"
+            />
             <button type="button" class="mcp-danger-btn" :disabled="busy" @click="onRemoveServer(srv)">删</button>
           </div>
         </div>

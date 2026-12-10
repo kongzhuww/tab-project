@@ -1,4 +1,5 @@
 import type { AudioTarget, OffscreenAudioSnapshot, OffscreenBiliState, OffscreenMusicState } from "./audio-protocol";
+import { sendRuntimeMessage } from "../core/runtime-protocol";
 
 declare const chrome: any;
 
@@ -28,18 +29,8 @@ export async function sendAudioCommand<T = any>(target: AudioTarget, action: str
   if (!canUseOffscreenAudio()) return null;
   ensureKeepalivePort();
   try {
-    return await new Promise<T | null>((resolve) => {
-      chrome.runtime.sendMessage(
-        { type: "audio-bg:command", target, action, payload },
-        (response: any) => {
-          if (chrome.runtime?.lastError) {
-            resolve(null);
-            return;
-          }
-          resolve(response ?? null);
-        }
-      );
-    });
+    const response = await sendRuntimeMessage({ type: "audio-bg:command", target, action, payload });
+    return (response ?? null) as T | null;
   } catch {
     return null;
   }
@@ -49,18 +40,12 @@ export async function fetchOffscreenAudioState(): Promise<OffscreenAudioSnapshot
   if (!canUseOffscreenAudio()) return null;
   ensureKeepalivePort();
   try {
-    return await new Promise<OffscreenAudioSnapshot | null>((resolve) => {
-      chrome.runtime.sendMessage({ type: "audio-bg:get-state" }, (response: any) => {
-        if (chrome.runtime?.lastError || !response?.ok) {
-          resolve(null);
-          return;
-        }
-        resolve({
-          music: response.music ?? null,
-          bili: response.bili ?? null,
-        });
-      });
-    });
+    const response = await sendRuntimeMessage({ type: "audio-bg:get-state" });
+    if (!response?.ok) return null;
+    return {
+      music: response.music ?? null,
+      bili: response.bili ?? null,
+    };
   } catch {
     return null;
   }

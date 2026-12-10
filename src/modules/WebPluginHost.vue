@@ -18,5 +18,6 @@ const activePlugins = computed(() =>
     :visible="Boolean(webPluginState.openMap[item.manifest.id])"
     @close="webPluginController.close(item.manifest.id)"
     @minimize="webPluginController.minimize(item.manifest.id)"
+    @activate="webPluginState.openMap[item.manifest.id] = true"
   />
 </template>

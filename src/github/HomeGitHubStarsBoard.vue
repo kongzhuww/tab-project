@@ -456,11 +456,10 @@ onMounted(async () => {
     if (
       starBoardData.ownerKey &&
       !gitHubService.allStarsLoaded &&
-      !gitHubService.loadingAllStars &&
       gitHubService.baseUrl &&
       gitHubService.total
     ) {
-      void gitHubService.ensureAllStarsLoaded();
+      void gitHubService.ensurePrefetchedNextPage();
     }
     return;
   }
@@ -474,11 +473,10 @@ onMounted(async () => {
       !localReadScope.signal.aborted &&
       starBoardData.ownerKey &&
       !gitHubService.allStarsLoaded &&
-      !gitHubService.loadingAllStars &&
       gitHubService.baseUrl &&
       gitHubService.total
     ) {
-      void gitHubService.ensureAllStarsLoaded();
+      void gitHubService.ensurePrefetchedNextPage();
     }
   } catch {}
 });

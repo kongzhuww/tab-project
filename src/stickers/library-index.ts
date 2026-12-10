@@ -1,4 +1,6 @@
 import type { StickerDirectoryNode, StickerFileItem } from "./sticker-types";
+import { withDeadlineSignal } from "../core/http-timeout";
+import { writeExtensionStorage } from "../core/storage-repo";
 
 export const LIBRARY_CHANGE_KEY = "stickerLibraryIndexRevision";
 const ROOTS_KEY = "virtual-library-roots-v1";
@@ -27,7 +29,7 @@ function read<T>(db: IDBDatabase, name: string): Promise<T | undefined> {
 }
 async function announce(revision: string, owner: string): Promise<void> {
   // Failure to notify another page must not misreport a committed transaction as failed.
-  try { await chrome.storage.local.set({ [LIBRARY_CHANGE_KEY]: `${owner}:${revision}` }); } catch {}
+  try { await writeExtensionStorage({ [LIBRARY_CHANGE_KEY]: `${owner}:${revision}` }); } catch {}
 }
 declare const chrome: any;
 
@@ -90,7 +92,7 @@ export async function findLibraryIndex(db: IDBDatabase, root: FileSystemDirector
 export async function loadLibraryIndex(db: IDBDatabase, root: FileSystemDirectoryHandle,
   legacyTree: StickerDirectoryNode, owner: string): Promise<LibraryIndex> {
   if (!navigator.locks) throw new Error("当前环境不支持图库索引锁");
-  return navigator.locks.request("logicweaver:sticker-library-roots", { signal: AbortSignal.timeout(15000) }, async () => {
+  return withDeadlineSignal(15000, signal => navigator.locks.request("logicweaver:sticker-library-roots", { signal }, async () => {
     const roots = await read<Roots>(db, ROOTS_KEY) || { revision: "", entries: [] };
     for (const entry of roots.entries) {
       if (await sameEntry(root, entry.root)) {
@@ -112,7 +114,7 @@ export async function loadLibraryIndex(db: IDBDatabase, root: FileSystemDirector
     });
     await announce(created.revision, owner);
     return created;
-  });
+  }));
 }
 
 /** Stable UUIDs survive classification and matching handle renames. Missing rows are retained. */

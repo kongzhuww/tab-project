@@ -1,7 +1,13 @@
 /**
  * Bilibili local favorites folder tree topology & persistence manager.
  */
-declare const chrome: any;
+import {
+  hasExtensionLocalStorage,
+  readExtensionStorage,
+  readLocalMirrorJson,
+  writeExtensionStorage,
+  writeLocalMirrorJson
+} from "../core/storage-repo";
 
 export interface BiliFavTreeNode {
   id: string;
@@ -34,69 +40,51 @@ export class BilibiliFavoritesTreeManager {
   }
 
   public async loadTree(): Promise<BiliFavTreeNode> {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+    if (hasExtensionLocalStorage()) {
       try {
-        const stored = await chrome.storage.local.get("foTree");
+        const stored = await readExtensionStorage("foTree") as Record<string, any>;
         if (stored?.foTree?.children) return stored.foTree;
       } catch {}
     }
-    if (typeof localStorage !== "undefined") {
-      try {
-        const str = localStorage.getItem("foTree");
-        if (str) {
-          const parsed = JSON.parse(str);
-          if (parsed?.children) return parsed;
-        }
-      } catch {}
+    const localTree = readLocalMirrorJson<BiliFavTreeNode>("foTree");
+    if (localTree && typeof localTree === "object" && Array.isArray(localTree.children)) {
+      return localTree;
     }
     return { id: "root", type: "folder", children: [] };
   }
 
   public async saveTree(tree: BiliFavTreeNode): Promise<void> {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+    if (hasExtensionLocalStorage()) {
       try {
-        await chrome.storage.local.set({ foTree: tree });
+        await writeExtensionStorage({ foTree: tree });
       } catch {}
     }
-    if (typeof localStorage !== "undefined") {
-      try {
-        localStorage.setItem("foTree", JSON.stringify(tree));
-      } catch {}
-    }
+    writeLocalMirrorJson("foTree", tree);
   }
 
   public async loadCollapsedGroups(): Promise<Set<string>> {
     let list: string[] = [];
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+    if (hasExtensionLocalStorage()) {
       try {
-        const stored = await chrome.storage.local.get("foCollapsedGroupsV1");
+        const stored = await readExtensionStorage("foCollapsedGroupsV1") as Record<string, any>;
         if (Array.isArray(stored?.foCollapsedGroupsV1)) list = stored.foCollapsedGroupsV1.map(String);
       } catch {}
     }
-    if (!list.length && typeof localStorage !== "undefined") {
-      try {
-        const str = localStorage.getItem("foCollapsedGroupsV1");
-        if (str) {
-          const parsed = JSON.parse(str);
-          if (Array.isArray(parsed)) list = parsed.map(String);
-        }
-      } catch {}
+    if (!list.length) {
+      const localList = readLocalMirrorJson("foCollapsedGroupsV1");
+      if (Array.isArray(localList)) list = localList.map(String);
     }
     return new Set(list);
   }
 
   public async saveCollapsedGroups(groups: Set<string>): Promise<void> {
     const list = Array.from(groups);
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+    if (hasExtensionLocalStorage()) {
       try {
-        await chrome.storage.local.set({ foCollapsedGroupsV1: list });
+        await writeExtensionStorage({ foCollapsedGroupsV1: list });
       } catch {}
     }
-    if (typeof localStorage !== "undefined") {
-      try {
-        localStorage.setItem("foCollapsedGroupsV1", JSON.stringify(list));
-      } catch {}
-    }
+    writeLocalMirrorJson("foCollapsedGroupsV1", list);
   }
 
   public findNode(node: BiliFavTreeNode | null, id: string): BiliFavTreeNode | null {

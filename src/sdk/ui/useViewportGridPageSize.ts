@@ -11,6 +11,8 @@ export interface ViewportGridOptions {
   maxRows?: number;
   defaultCols?: number;
   defaultRows?: number;
+  debounceMs?: number;
+  resolveOptions?: (el: HTMLElement, style: CSSStyleDeclaration) => Partial<ViewportGridOptions>;
 }
 
 export interface ViewportGridLayout {
@@ -57,7 +59,7 @@ export function computeViewportGridLayout(
 }
 
 /**
- * 监听网格视口尺寸变化，实时输出无需纵向滚轮的列数、行数与每页容量（对齐 B站收藏夹免滚轮分页理念）。
+ * 监听网格视口尺寸变化，实时输出无需纵向滚轮的列数、行数与每页容量（B 站与 GitHub 共用）。
  */
 export function useViewportGridPageSize(
   containerRef: Ref<HTMLElement | null>,
@@ -70,13 +72,16 @@ export function useViewportGridPageSize(
 
   function measure(): void {
     const el = containerRef.value;
-    if (!el || !el.clientWidth || !el.clientHeight) return;
+    if (!el || !el.clientWidth) return;
     const style = getComputedStyle(el);
+    const dynamic = options.resolveOptions ? options.resolveOptions(el, style) : undefined;
+    const merged = dynamic ? { ...options, ...dynamic } : options;
     const innerWidth =
       el.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
-    const innerHeight =
-      el.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
-    const next = computeViewportGridLayout(innerWidth, innerHeight, options);
+    const innerHeight = el.clientHeight
+      ? el.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0)
+      : 0;
+    const next = computeViewportGridLayout(innerWidth, innerHeight, merged);
     if (next.columns !== columns.value) columns.value = next.columns;
     if (next.rows !== rows.value) rows.value = next.rows;
     if (next.pageSize !== pageSize.value) pageSize.value = next.pageSize;
@@ -87,10 +92,11 @@ export function useViewportGridPageSize(
     (el, _old, onCleanup) => {
       if (!el || typeof ResizeObserver === "undefined") return;
       measure();
+      const delay = Math.max(16, options.debounceMs ?? 120);
       let timer: ReturnType<typeof setTimeout> | null = null;
       const observer = new ResizeObserver(() => {
         if (timer !== null) clearTimeout(timer);
-        timer = setTimeout(measure, 120);
+        timer = setTimeout(measure, delay);
       });
       observer.observe(el);
       onCleanup(() => {

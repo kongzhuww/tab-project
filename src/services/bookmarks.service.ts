@@ -1,6 +1,8 @@
 declare const chrome: any;
 
 import { bookmarkMenuController } from "../bookmarks/menu-store";
+import { fetchWithTimeout as sharedFetchWithTimeout } from "../core/http-timeout";
+import { readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 import { extractBookmarkPageSnippet } from "../utils/local-page-extract";
 
 export interface BookmarkItem {
@@ -66,40 +68,21 @@ function storageGetLocal(keys: string[]): Promise<Record<string, any>> {
   if (typeof (window as any).storageGet === "function") {
     return (window as any).storageGet(keys);
   }
-  return new Promise((resolve) => {
-    if (typeof chrome !== "undefined" && chrome?.storage?.local?.get) {
-      chrome.storage.local.get(keys, resolve);
-    } else {
-      resolve({});
-    }
-  });
+  return readExtensionStorage(keys).catch(() => ({}));
 }
 
 function storageSetLocal(items: Record<string, any>): Promise<void> {
   if (typeof (window as any).storageSet === "function") {
     return (window as any).storageSet(items);
   }
-  return new Promise((resolve) => {
-    if (typeof chrome !== "undefined" && chrome?.storage?.local?.set) {
-      chrome.storage.local.set(items, () => resolve());
-    } else {
-      resolve();
-    }
-  });
+  return writeExtensionStorage(items).catch(() => {});
 }
 
 async function fetchWithTimeout(resource: RequestInfo | URL, options: RequestInit = {}, timeout = 5000): Promise<Response> {
   if (typeof (window as any).fetchTimeout === "function") {
     return (window as any).fetchTimeout(resource, options, timeout);
   }
-  const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), timeout);
-  try {
-    const res = await fetch(resource, { credentials: "omit", ...options, signal: controller.signal });
-    return res;
-  } finally {
-    clearTimeout(id);
-  }
+  return sharedFetchWithTimeout(resource, { credentials: "omit", ...options, timeoutMs: timeout });
 }
 
 export class BookmarksService {

@@ -3,6 +3,7 @@ import {
   hasExtensionLocalStorage,
   readExtensionStorage,
   readLocalMirrorJson,
+  watchLocalStorageKeys,
   writeLocalMirrorJson,
 } from "../core/storage-repo";
 import type { PromptCategory, SavedArticleItem, ArticleExportData } from "./types";
@@ -95,22 +96,19 @@ export const articleService = {
         if (stored?.[ARTICLE_CATEGORIES_KEY] && Array.isArray(stored[ARTICLE_CATEGORIES_KEY])) {
           articleState.categories = stored[ARTICLE_CATEGORIES_KEY];
         }
-        if (chrome.storage?.onChanged?.addListener) {
-          chrome.storage.onChanged.addListener((changes: any, area: string) => {
-            if (area !== "local") return;
-            if (changes[ARTICLE_REVISION_KEY]) {
-              try {
-                storedRevision = parseBackpackRevision(changes[ARTICLE_REVISION_KEY].newValue);
-              } catch {}
-            }
-            if (changes[ARTICLES_STORAGE_KEY] && Array.isArray(changes[ARTICLES_STORAGE_KEY].newValue)) {
-              articleState.articles = changes[ARTICLES_STORAGE_KEY].newValue;
-            }
-            if (changes[ARTICLE_CATEGORIES_KEY] && Array.isArray(changes[ARTICLE_CATEGORIES_KEY].newValue)) {
-              articleState.categories = changes[ARTICLE_CATEGORIES_KEY].newValue;
-            }
-          });
-        }
+        watchLocalStorageKeys([ARTICLE_REVISION_KEY, ARTICLES_STORAGE_KEY, ARTICLE_CATEGORIES_KEY], (changes) => {
+          if (changes[ARTICLE_REVISION_KEY]) {
+            try {
+              storedRevision = parseBackpackRevision(changes[ARTICLE_REVISION_KEY].newValue);
+            } catch {}
+          }
+          if (changes[ARTICLES_STORAGE_KEY] && Array.isArray(changes[ARTICLES_STORAGE_KEY].newValue)) {
+            articleState.articles = changes[ARTICLES_STORAGE_KEY].newValue as SavedArticleItem[];
+          }
+          if (changes[ARTICLE_CATEGORIES_KEY] && Array.isArray(changes[ARTICLE_CATEGORIES_KEY].newValue)) {
+            articleState.categories = changes[ARTICLE_CATEGORIES_KEY].newValue as PromptCategory[];
+          }
+        });
       } else if (!local) {
         persistToLocalStorage(articleState.articles, articleState.categories);
       }

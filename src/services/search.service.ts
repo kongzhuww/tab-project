@@ -10,6 +10,7 @@ import {
   type SearchSuggestionItem
 } from "../search/store";
 import { pluginSlots } from "../sdk/slots";
+import { toHttpsUrl } from "../core/url-utils";
 import { rankWebCandidates, searchUrlKey, type WebCandidate } from "../search/web-ranking";
 import { neteaseService } from "./netease.service";
 import { bookmarksService } from "./bookmarks.service";
@@ -26,8 +27,7 @@ import {
   type SearchSlotDef
 } from "../search/search-slots.store";
 import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue } from "../core/storage-repo";
-
-declare const chrome: any;
+import { ReadSessionSlot } from "../core/read-session";
 
 export const SEARCH_MODE_KEY = "logicweaverLauncherSearchMode";
 export const SEARCH_MODES: SearchMode[] = ["web", "bilibili", "github", "netease", "qcc"];
@@ -47,7 +47,7 @@ export class SearchService {
   private currentMode: SearchMode = "web";
   private suggestionEpoch = 0;
   private suggestTimer: number = 0;
-  private abortController: AbortController | null = null;
+  private readonly readSlot = new ReadSessionSlot();
   private biliRecCache: any[] = [];
   private clickHistory: SearchHistoryItem[] = [];
 
@@ -222,7 +222,7 @@ export class SearchService {
 
   public scheduleSuggestions(query: string): void {
     clearTimeout(this.suggestTimer);
-    this.abortController?.abort();
+    this.readSlot.cancel();
     ++this.suggestionEpoch;
     const q = query.trim();
     if (!q) {
@@ -261,7 +261,7 @@ export class SearchService {
   private clearSuggestions(): void {
     clearTimeout(this.suggestTimer);
     ++this.suggestionEpoch;
-    this.abortController?.abort();
+    this.readSlot.cancel();
     searchController.setSuggestions([]);
   }
 
@@ -320,9 +320,8 @@ export class SearchService {
   public async fetchSuggestions(query: string): Promise<void> {
     clearTimeout(this.suggestTimer);
     ++this.suggestionEpoch;
-    this.abortController?.abort();
-    this.abortController = new AbortController();
-    const signal = this.abortController.signal;
+    const session = this.readSlot.begin();
+    const signal = session.signal;
 
     try {
       if (this.currentMode === "bilibili") {
@@ -339,9 +338,11 @@ export class SearchService {
         await this.fetchCustomSlotSuggestions(query, signal);
       }
     } catch (err: any) {
-      if (err.name !== "AbortError") {
+      if (session.current() && err.name !== "AbortError") {
         console.warn("[SearchService] Fetch suggestions error:", err);
       }
+    } finally {
+      session.finish();
     }
   }
 
@@ -355,8 +356,7 @@ export class SearchService {
     const suggestions: SearchSuggestionItem[] = videos.slice(0, 8).map((item: any) => {
       const bvid = item.bvid || (item.param && String(item.param).startsWith("BV") ? item.param : "");
       const cleanTitle = (item.title || "").replace(/<[^>]+>/g, "");
-      const rawPic = String(item.pic || "").replace(/^http:/, "https:");
-      const pic = rawPic.startsWith("//") ? `https:${rawPic}` : rawPic;
+      const pic = toHttpsUrl(item.pic);
       return {
         id: bvid,
         title: cleanTitle,
@@ -395,8 +395,7 @@ export class SearchService {
       if (data?.code === 0 && Array.isArray(data?.data?.item)) {
         const suggestions: SearchSuggestionItem[] = data.data.item.slice(0, 6).map((item: any) => {
           const bvid = item.bvid || "";
-          const rawPic = String(item.pic || "").replace(/^http:/, "https:");
-          const pic = rawPic.startsWith("//") ? `https:${rawPic}` : rawPic;
+          const pic = toHttpsUrl(item.pic);
           const ownerName = item.owner?.name || "";
           return {
             id: bvid,
@@ -417,10 +416,10 @@ export class SearchService {
   }
 
   private async getLocalGithubRepos(): Promise<any[]> {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+    if (hasExtensionLocalStorage()) {
       try {
-        const stored = await chrome.storage.local.get(["ghStarredCache"]);
-        const cached = stored?.ghStarredCache;
+        const stored = await readExtensionStorage(["ghStarredCache"]);
+        const cached = stored?.ghStarredCache as any;
         if (cached?.pages && typeof cached.pages === "object") {
           const list: any[] = [];
           Object.values(cached.pages).forEach((items: any) => {
@@ -493,10 +492,11 @@ export class SearchService {
   public async searchGithubOnline(keyword: string): Promise<void> {
     const q = keyword.trim();
     if (!q) return;
-    this.abortController?.abort();
-    const request = new AbortController(); this.abortController = request;
     const epoch = ++this.suggestionEpoch, mode = this.currentMode;
-    const current = () => !request.signal.aborted && this.abortController === request && epoch === this.suggestionEpoch && mode === this.currentMode && searchState.query.trim() === q;
+    const session = this.readSlot.begin({
+      isCurrent: () => epoch === this.suggestionEpoch && mode === this.currentMode && searchState.query.trim() === q
+    });
+    const current = () => session.current();
 
     const rule = getGitHubSearchRule();
     const ruleNames: Record<string, string> = { exact: "精确", fuzzy: "模糊", topic: "标签", smart: "智能" };
@@ -528,9 +528,9 @@ export class SearchService {
     }
 
     try {
-      const headers = await loadGitHubReadHeaders(request.signal);
+      const headers = await loadGitHubReadHeaders(session.signal);
       if (!current()) return;
-      const { data } = await readGitHubJson<{ items?: unknown }>(`/search/repositories?q=${encodeURIComponent(ghQuery)}&sort=stars&order=desc&per_page=10`, { headers, signal: request.signal, maxBytes: 1024 * 1024 });
+      const { data } = await readGitHubJson<{ items?: unknown }>(`/search/repositories?q=${encodeURIComponent(ghQuery)}&sort=stars&order=desc&per_page=10`, { headers, signal: session.signal, maxBytes: 1024 * 1024 });
       if (!current()) return;
       if (!Array.isArray(data?.items)) throw new GitHubReadError("format", "GitHub 搜索响应格式异常，没有当作空结果。");
       const items: any[] = data.items;
@@ -582,6 +582,8 @@ export class SearchService {
         }
       ]);
       searchController.setSuggestionsVisible(true);
+    } finally {
+      session.finish();
     }
   }
 
@@ -861,7 +863,7 @@ export class SearchService {
   }
 
   private async openWorkspaceSearch(target: WorkspaceSearchTarget, keyword: string): Promise<void> {
-    this.abortController?.abort();
+    this.readSlot.cancel();
     searchController.setSuggestionsVisible(false);
     if (isQuickSearchPage()) {
       try { await handoffQuickSearch({target,keyword,githubRule:target === 'github' ? getGitHubSearchRule() : undefined}); }

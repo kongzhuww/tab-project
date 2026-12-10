@@ -1,4 +1,5 @@
 import type { WorkspaceSearchTarget } from './workspace-search';
+import { sendRuntimeMessage } from '../core/runtime-protocol';
 
 declare const chrome:any;
 const TYPE = 'tab-project:quick-workspace-search';
@@ -29,7 +30,7 @@ export async function handoffQuickSearch(input:QuickSearchRequest):Promise<void>
     let response:any;
     try {
       response=await Promise.race([
-        chrome.runtime.sendMessage({type:TYPE,targetTabId:tab.id,expires,request}),
+        sendRuntimeMessage({type:TYPE,targetTabId:tab.id,expires,request}),
         new Promise<null>(resolve=>setTimeout(()=>resolve(null),1500))
       ]);
     } catch { /* A closing or not-yet-ready home can be skipped. */ }

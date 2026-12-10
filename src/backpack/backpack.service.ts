@@ -1,4 +1,5 @@
 import { reactive, computed } from "vue";
+import { hasExtensionLocalStorage, readExtensionStorage } from "../core/storage-repo";
 import type { PromptCategory, PromptItem, PromptExportData } from "./types";
 import { parseBackpackRevision, PROMPT_REVISION_KEY, StaleBackpackError, writeBackpackIfCurrent, type RevisionLocks } from './revision-guard';
 import {
@@ -103,8 +104,8 @@ export const backpackService = {
 
     // 2. 尝试从 chrome.storage.local 校准
     try {
-      if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        const stored = await chrome.storage.local.get([BACKPACK_STORAGE_KEY, BACKPACK_CATEGORIES_KEY, PROMPT_REVISION_KEY]);
+      if (hasExtensionLocalStorage()) {
+        const stored = await readExtensionStorage([BACKPACK_STORAGE_KEY, BACKPACK_CATEGORIES_KEY, PROMPT_REVISION_KEY]) as Record<string, any>;
         storedRevision = parseBackpackRevision(stored?.[PROMPT_REVISION_KEY]);
         const promptsCandidate = stored?.[BACKPACK_STORAGE_KEY] || backpackState.prompts;
         const categoriesCandidate = stored?.[BACKPACK_CATEGORIES_KEY] || backpackState.categories;

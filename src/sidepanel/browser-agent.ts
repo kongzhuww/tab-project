@@ -1,6 +1,8 @@
 import { getActiveWebTab } from "../services/quick-links-export.service";
 import { isRestrictedWebUrl } from "./page-context";
 import { cdpClickAt, cdpTypeText, detachCdp } from "./cdp-driver";
+import { sendRuntimeMessage } from "../core/runtime-protocol";
+import { hasExtensionLocalStorage, readExtensionStorage } from "../core/storage-repo";
 
 export { detachCdp };
 
@@ -288,13 +290,13 @@ export async function waitForTabReady(tabId: number, timeoutMs = 10_000): Promis
 }
 
 async function relaySideDrawerToTab(tabId?: number, waitForLoad = false): Promise<void> {
-  if (!tabId || typeof chrome === "undefined" || !chrome.runtime?.sendMessage) return;
+  if (!tabId) return;
   try {
-    if (chrome.storage?.local?.get) {
-      const stored = await chrome.storage.local.get("autoOpenSideDrawerOnAiNav");
+    if (hasExtensionLocalStorage()) {
+      const stored = await readExtensionStorage("autoOpenSideDrawerOnAiNav");
       if (stored?.autoOpenSideDrawerOnAiNav !== true) return;
     }
-    await chrome.runtime.sendMessage({ type: "OPEN_AI_RELAY_DRAWER", tabId, waitForLoad });
+    await sendRuntimeMessage({ type: "OPEN_AI_RELAY_DRAWER", tabId, waitForLoad });
   } catch {}
 }
 

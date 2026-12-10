@@ -73,7 +73,7 @@
 .utility-workspace-stickers .sticker-head-actions .tool-btn:hover {
   border-color: rgba(56, 189, 248, 0.55);
   color: #38bdf8;
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 .utility-workspace-stickers .sticker-folder-toggle.active {
   background: rgba(56, 189, 248, 0.18) !important;
@@ -555,7 +555,7 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-item,
 .utility-workspace-stickers .sticker-drop-tools button:hover {
   border-color: rgba(56, 189, 248, 0.5);
   color: #38bdf8;
-  background: var(--hover);
+  background: var(--surface-hover);
 }
 
 /* 图片网格库：撑满剩余空间 */
@@ -718,29 +718,6 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-item,
 .utility-workspace-stickers .sticker-item.is-list-row img {
   padding: 2px !important;
 }
-.utility-workspace-stickers .sticker-toast {
-  position: absolute;
-  right: 18px;
-  bottom: 18px;
-  z-index: 50;
-  max-width: min(340px, calc(100% - 36px));
-  padding: 8px 14px;
-  border: 1px solid rgba(52, 211, 153, 0.4);
-  border-radius: 8px;
-  background: #0f241d;
-  color: #9ff2d4;
-  font-size: 10.5px;
-  font-weight: 600;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.utility-workspace-stickers .sticker-toast.bad {
-  border-color: rgba(248, 113, 113, 0.45);
-  background: #2b1417;
-  color: #fecaca;
-}
 
 /* 亮色模式特别适配：纯白卡片，清晰阴影与边框 */
 html[data-theme="light"] .utility-workspace-stickers {
@@ -770,11 +747,6 @@ html[data-theme="light"] .utility-workspace-stickers .sticker-library {
 html[data-theme="light"] .utility-workspace-stickers .sticker-library > header {
   background: #f1f5f9 !important;
   border-bottom-color: rgba(15, 23, 42, 0.08) !important;
-}
-html[data-theme="light"] .utility-workspace-stickers .sticker-toast {
-  background: #ecfdf5 !important;
-  border-color: rgba(5, 150, 105, 0.4) !important;
-  color: #065f46 !important;
 }
 
 /* 表情包底部分页器（工作区全局穿透） */

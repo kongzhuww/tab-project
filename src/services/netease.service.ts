@@ -5,8 +5,8 @@
  */
 
 import { requestOfficialNetease } from "../music/official-api";
+import { hasExtensionLocalStorage, readExtensionStorage, removeExtensionStorage, syncMirroredValue, writeExtensionStorage } from "../core/storage-repo";
 
-declare const chrome: any;
 export const NETEASE_COOKIE_KEY = "neteaseCookie";
 export const NETEASE_USER_KEY = "neteaseUserInfo";
 export const NETEASE_LIKES_KEY = "neteaseLikedSongIds";
@@ -80,13 +80,13 @@ export class NeteaseService {
   }
 
   public async initStorage(): Promise<void> {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+    if (hasExtensionLocalStorage()) {
       try {
-        const res = await chrome.storage.local.get([
+        const res = await readExtensionStorage([
           NETEASE_USER_KEY,
           NETEASE_LIKES_KEY,
           NETEASE_RECENT_KEY
-        ]);
+        ]) as Record<string, any>;
         if (res[NETEASE_USER_KEY]) this.user = res[NETEASE_USER_KEY];
         if (Array.isArray(res[NETEASE_LIKES_KEY])) {
           this.likedSongIds = new Set(res[NETEASE_LIKES_KEY]);
@@ -142,8 +142,8 @@ export class NeteaseService {
       uid, nickname: profile.nickname, avatarUrl: profile.avatarUrl || "",
       vipType: Number(profile.vipType) || 0, isVip: Number(profile.vipType) > 0, loggedIn: true
     };
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      await chrome.storage.local.set({ [NETEASE_USER_KEY]: user });
+    if (hasExtensionLocalStorage()) {
+      await writeExtensionStorage({ [NETEASE_USER_KEY]: user });
     }
     this.user = user;
     this.playlistCache.clear();
@@ -209,8 +209,8 @@ export class NeteaseService {
           isVip: Number(vipType) > 0,
           loggedIn: true
         };
-        if (typeof chrome !== "undefined" && chrome.storage?.local) {
-          await chrome.storage.local.set({ [NETEASE_USER_KEY]: this.user });
+        if (hasExtensionLocalStorage()) {
+          await writeExtensionStorage({ [NETEASE_USER_KEY]: this.user });
         }
         await this.fetchLikedSongs();
         return this.user;
@@ -230,8 +230,8 @@ export class NeteaseService {
     this.playlistCache.clear();
     this.pendingRequests.clear();
     this.likedSongIds.clear();
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      await chrome.storage.local.remove([NETEASE_COOKIE_KEY, NETEASE_USER_KEY, NETEASE_LIKES_KEY]);
+    if (hasExtensionLocalStorage()) {
+      await removeExtensionStorage([NETEASE_COOKIE_KEY, NETEASE_USER_KEY, NETEASE_LIKES_KEY]);
     }
     window.dispatchEvent(new Event("netease:account-updated"));
   }
@@ -246,8 +246,8 @@ export class NeteaseService {
       const ids: number[] = res?.ids || [];
       if (ids.length) {
         this.likedSongIds = new Set(ids.map(Number));
-        if (typeof chrome !== "undefined" && chrome.storage?.local) {
-          await chrome.storage.local.set({ [NETEASE_LIKES_KEY]: Array.from(this.likedSongIds) });
+        if (hasExtensionLocalStorage()) {
+          await writeExtensionStorage({ [NETEASE_LIKES_KEY]: Array.from(this.likedSongIds) });
         }
       }
       return Array.from(this.likedSongIds);
@@ -439,14 +439,7 @@ export class NeteaseService {
     this.recentSongs = this.recentSongs.filter((s) => String(s.id) !== String(song.id));
     this.recentSongs.unshift(song);
     if (this.recentSongs.length > 50) this.recentSongs = this.recentSongs.slice(0, 50);
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      chrome.storage.local.set({ [NETEASE_RECENT_KEY]: this.recentSongs });
-    }
-    if (typeof localStorage !== "undefined") {
-      try {
-        localStorage.setItem(NETEASE_RECENT_KEY, JSON.stringify(this.recentSongs));
-      } catch {}
-    }
+    void syncMirroredValue(NETEASE_RECENT_KEY, this.recentSongs).catch(() => {});
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("netease:recent-updated", { detail: this.recentSongs }));
     }
@@ -455,8 +448,8 @@ export class NeteaseService {
   public async clearRecentSongs(): Promise<void> {
     await this.whenReady();
     this.recentSongs = [];
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      await chrome.storage.local.remove(NETEASE_RECENT_KEY);
+    if (hasExtensionLocalStorage()) {
+      await removeExtensionStorage(NETEASE_RECENT_KEY);
     }
     if (typeof localStorage !== "undefined") {
       try {

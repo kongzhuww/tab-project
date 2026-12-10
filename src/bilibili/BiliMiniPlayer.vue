@@ -15,6 +15,7 @@ import BiliRichText from "./BiliRichText.vue";
 import { openBiliCommentImageMenu } from "./comment-image-menu";
 import { biliFavoritesState } from "./bili-favorites-store";
 import { images } from "../sdk/images";
+import { AppIcon } from "../sdk/ui";
 import { useVideoFailover } from "./use-video-failover";
 import { useVideoHoldSpeed } from "./video-hold-speed";
 import BiliVideoBoostHud from "./BiliVideoBoostHud.vue";
@@ -824,7 +825,7 @@ onUnmounted(() => {
               :title="t('bili.player.collapseEpisodes')"
               @click.stop="controller.toggleEpisodes(false)"
             >
-              ✕
+              <AppIcon name="close" :size="12" />
             </button>
           </div>
           <div class="bili-mini-episodes-body">
@@ -863,7 +864,7 @@ onUnmounted(() => {
                 :title="t('bili.player.collapseDesc')"
                 @click.stop="controller.toggleDesc(false)"
               >
-                ✕
+                <AppIcon name="close" :size="12" />
               </button>
             </div>
           </div>
@@ -974,7 +975,8 @@ onUnmounted(() => {
               title="展开/收起视频简介"
               @click.stop="controller.toggleDesc()"
             >
-              📋 简介
+              <AppIcon name="file-text" :size="12" />
+              <span>简介</span>
             </button>
 
             <!-- 评论抽屉开关 -->
@@ -1003,7 +1005,7 @@ onUnmounted(() => {
               title="关闭并释放播放器"
               @click.stop="controller.close()"
             >
-              ✕
+              <AppIcon name="close" :size="13" />
             </button>
           </header>
 
@@ -1153,7 +1155,7 @@ onUnmounted(() => {
                 title="收起评论"
                 @click.stop="controller.toggleComments(false)"
               >
-                ✕
+                <AppIcon name="close" :size="12" />
               </button>
             </div>
           </div>
@@ -1184,7 +1186,7 @@ onUnmounted(() => {
                     v-if="c.isTop"
                     class="bili-comment-top-badge"
                     title="UP主置顶评论"
-                  >📌 置顶</span>
+                  ><AppIcon name="pin" :size="10" /> 置顶</span>
                   <span
                     v-if="c.isUp || c.uname === state.author || (state.authorMid && String(c.mid) === String(state.authorMid))"
                     class="bili-comment-up-badge"
@@ -1323,7 +1325,7 @@ onUnmounted(() => {
 }
 .bili-mini-comment-picture:hover,
 .bili-mini-comment-picture:focus-visible {
-  border-color: var(--accent, #00aeec);
+  border-color: #00aeec;
 }
 .bili-mini-comment-picture img {
   display: block;

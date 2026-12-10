@@ -1,32 +1,26 @@
-import { BACKPACK_SYNC_KEYS, createSyncBackup, extractSyncPayload, readSyncSettings, restoreSyncBackup, SYNC_WHITELIST_KEYS } from "./sync.service";
+import { extractSyncPayload, createSyncBackup, readSyncSettings, restoreSyncBackup, SYNC_WHITELIST_KEYS, BACKPACK_SYNC_KEYS } from "./sync.service";
 import { parseSyncBackup, SyncBackupError, isRecord } from "./sync-payload";
 import { webDavFetch } from "./webdav-request";
+import { deadlineSignal } from "../core/http-timeout";
 import { mergeSyncSettings } from "./sync-merger";
-import { extractDeletionTombstones, mergeThreeWay, mergeTombstoneMaps, type SyncConflictItem, type TombstoneMap } from "./sync-three-way";
+import { mergeThreeWay, mergeTombstoneMaps, type SyncConflictItem, type TombstoneMap } from "./sync-three-way";
 import { encryptBackup, decryptBackup, isEncryptedBackup } from './webdav-crypto';
 import { webdavVault } from './webdav-vault';
 import { credentialForEncryptedBackup, restoreEncryptedCredential, validMulticaCredential, type LegacyCredential } from './webdav-legacy-credential';
 import { currentSnapshot, hasPotentialDataLoss, readSyncBase, snapshotFingerprint, writeBaseline, writeSyncBase } from './webdav-baseline';
-import { getLocalDeviceInfo } from './device-identity';
 import { SYNC_CONNECTION_GROUPS, stripCredentialSettings } from './sync-schema';
-import { isWallpaperBlobSyncEnabled, syncWallpaperBlobs, type WallpaperBlobSyncResult } from './webdav-blobs';
+import type { WallpaperBlobSyncResult } from './webdav-blobs';
+import { executeWebDavShardedSync, type WebDavShardedSyncOptions } from './webdav-shard-sync';
 import {
-  computeShardHash,
   extractShardSettings,
-  filterTombstonesForShard,
-  getShardFilename,
   getShardFileUrl,
   isWebDavManifest,
   isWebDavShardPayload,
   SYNC_SHARDS,
   WEBDAV_MANIFEST_KIND,
   WEBDAV_MANIFEST_VERSION,
-  WEBDAV_SHARD_KIND,
-  WEBDAV_SHARD_VERSION,
   type SyncShardId,
   type WebDavShardManifest,
-  type WebDavShardMeta,
-  type WebDavShardPayload
 } from "./webdav-shards";
 
 declare const chrome: any;
@@ -234,16 +228,19 @@ export class WebDavService {
    * 确保 WebDAV 目录存在（使用 MKCOL 创建集合目录）
    */
   public async ensureDirectory(dirUrl: string, auth: string): Promise<boolean> {
+    const deadline = deadlineSignal(6000);
     try {
       const resp = await webDavFetch(dirUrl, {
         method: "MKCOL",
         headers: { Authorization: auth },
-        signal: AbortSignal.timeout(6000)
+        signal: deadline.signal
       });
       // 201 Created 创建成功；405 Method Not Allowed 表明目录已存在；均代表可用
       return resp.status === 201 || resp.status === 405 || resp.ok;
     } catch {
       return false;
+    } finally {
+      deadline.dispose();
     }
   }
 
@@ -263,14 +260,20 @@ export class WebDavService {
       // 优先尝试探测目录或建目录
       await this.ensureDirectory(targetUrl, auth);
 
-      const resp = await webDavFetch(targetUrl, {
-        method: "PROPFIND",
-        headers: {
-          Authorization: auth,
-          Depth: "0"
-        },
-        signal: AbortSignal.timeout(10000)
-      });
+      const propDeadline = deadlineSignal(10000);
+      let resp: Response;
+      try {
+        resp = await webDavFetch(targetUrl, {
+          method: "PROPFIND",
+          headers: {
+            Authorization: auth,
+            Depth: "0"
+          },
+          signal: propDeadline.signal
+        });
+      } finally {
+        propDeadline.dispose();
+      }
 
       if (resp.status === 207 || resp.status === 200) {
         return { ok: true, message: `✓ 坚果云认证成功！同步目标目录: ${new URL(targetUrl).pathname}` };
@@ -291,11 +294,17 @@ export class WebDavService {
         return { ok: false, message: `目录不存在 (404)，请在坚果云网页版创建对应文件夹` };
       }
 
-      const optResp = await webDavFetch(targetUrl, {
-        method: "OPTIONS",
-        headers: { Authorization: auth },
-        signal: AbortSignal.timeout(6000)
-      });
+      const optDeadline = deadlineSignal(6000);
+      let optResp: Response;
+      try {
+        optResp = await webDavFetch(targetUrl, {
+          method: "OPTIONS",
+          headers: { Authorization: auth },
+          signal: optDeadline.signal
+        });
+      } finally {
+        optDeadline.dispose();
+      }
       if (optResp.ok) {
         return { ok: true, message: "✓ WebDAV 服务握手成功！" };
       }
@@ -312,16 +321,21 @@ export class WebDavService {
     json: string,
     headersExtra: Record<string, string> = {}
   ): Promise<Response> {
-    return await webDavFetch(fileUrl, {
-      method: "PUT",
-      headers: {
-        Authorization: auth,
-        "Content-Type": "application/json; charset=utf-8",
-        ...headersExtra
-      },
-      body: json,
-      signal: AbortSignal.timeout(20000)
-    });
+    const deadline = deadlineSignal(20000);
+    try {
+      return await webDavFetch(fileUrl, {
+        method: "PUT",
+        headers: {
+          Authorization: auth,
+          "Content-Type": "application/json; charset=utf-8",
+          ...headersExtra
+        },
+        body: json,
+        signal: deadline.signal
+      });
+    } finally {
+      deadline.dispose();
+    }
   }
 
   /**
@@ -384,6 +398,7 @@ export class WebDavService {
     auth: string,
     options: { passphrase?: string } = {}
   ): Promise<{ ok: boolean; status?: number; notFound?: boolean; encrypted?: boolean; encryptedLocked?: boolean; data?: Record<string, any>; etag?: string | null; error?: string }> {
+    const deadline = deadlineSignal(15000);
     try {
       const resp = await webDavFetch(fileUrl, {
         method: "GET",
@@ -391,7 +406,7 @@ export class WebDavService {
           Authorization: auth,
           Accept: "application/json, text/plain, */*"
         },
-        signal: AbortSignal.timeout(15000)
+        signal: deadline.signal
       });
 
       if (resp.status === 200) {
@@ -430,6 +445,8 @@ export class WebDavService {
       return { ok: false, status: resp.status, error: `读取云端失败（HTTP ${resp.status}），未修改数据` };
     } catch {
       return { ok: false, error: "读取云端失败或超时，未修改数据" };
+    } finally {
+      deadline.dispose();
     }
   }
 
@@ -723,574 +740,22 @@ export class WebDavService {
    */
   public async syncSharded(
     config: WebDavConfig,
-    options: {
-      prefer?: "local" | "remote" | "fail-on-conflict";
-      forceOverwrite?: "local" | "remote";
-      onlyShards?: readonly SyncShardId[];
-      shardPrefer?: Partial<Record<SyncShardId, "local" | "remote">>;
-      upgradeLegacyV2?: boolean;
-      syncWallpaperBlobs?: boolean;
-      expectedRemoteEtag?: string;
-      expectedRemoteUrl?: string;
-      expectedManifestRevision?: number;
-      expectedLocalHash?: string;
-      beforeAutoWrite?: () => Promise<void>;
-    } = {}
+    options: WebDavShardedSyncOptions = {}
   ): Promise<WebDavOperationResult> {
-    if (!config.url || !config.username || !config.password) {
-      return { ok: false, error: "请先填写 WebDAV 连接设置" };
-    }
-    try {
-      const sec = await resolveSyncSecurity();
-
-      const auth = this.getAuthHeader(config);
-      const probe = await this.probeRemote(config, sec.passphrase ? { passphrase: sec.passphrase } : {});
-      const allowOverwriteLockedCloud = Boolean(
-        !sec.encryptedMode &&
-        probe.encryptedLocked &&
-        options.forceOverwrite === "local" &&
-        !options.expectedRemoteEtag &&
-        !options.expectedManifestRevision
-      );
-      if (!probe.ok && !probe.notFound && !allowOverwriteLockedCloud) {
-        return { ok: false, error: probe.error || "无法读取云端同步状态" };
-      }
-
-      if (options.expectedRemoteEtag && (!probe.ok || probe.etag !== options.expectedRemoteEtag || probe.fileUrl !== options.expectedRemoteUrl)) {
-        return { ok: false, error: "云端同步清单已变化，请确认后再同步；未修改数据" };
-      }
-      if (options.expectedManifestRevision !== undefined && (!probe.ok || !probe.manifest || probe.manifest.revision !== options.expectedManifestRevision)) {
-        return { ok: false, error: "云端分域版本已更新，请重新核对后再同步" };
-      }
-
-      if (probe.ok && sec.encryptedMode && !probe.encrypted && options.forceOverwrite !== "local") {
-        return { ok: false, errorKind: "policy", error: "云端为旧版明文备份；请先使用「迁移旧备份并加密」" };
-      }
-      if (probe.ok && !sec.encryptedMode && probe.encrypted && options.forceOverwrite !== "local") {
-        return { ok: false, errorKind: "policy", error: "云端当前为加密备份；请先开启「备份加密」并输入口令" };
-      }
-
-      const prefer = options.prefer ?? "fail-on-conflict";
-      const localSettingsRaw = await readSyncSettings();
-      const localSanitizedAll = extractSyncPayload(localSettingsRaw).sanitized;
-      const localSanitized = sec.syncCredentials ? localSanitizedAll : stripCredentialSettings(localSanitizedAll);
-      const localCredential = sec.syncCredentials ? await credentialForEncryptedBackup() : null;
-      const baseState = await readSyncBase(config);
-      const dev = await getLocalDeviceInfo();
-
-      const targetFileUrl = probe.fileUrl || this.getCandidateUrls(config)[0].fileUrl;
-      const candidate = this.getCandidateUrls(config).find((c) => c.fileUrl === targetFileUrl) || this.getCandidateUrls(config)[0];
-      await this.ensureDirectory(candidate.dirUrl, auth);
-
-      // 兼容处理：如果云端当前还是 v2 单文件备份
-      let legacyV2Settings: Record<string, unknown> | null = null;
-      let legacyV2Credential: LegacyCredential | undefined;
-      if (probe.ok && !probe.isManifest) {
-        if (!options.upgradeLegacyV2) {
-          return {
-            ok: false,
-            errorKind: "policy",
-            needsV3Upgrade: true,
-            error: "云端当前为单文件备份格式；确认后将合并并升级为多文件分域同步格式。"
-          };
-        }
-        const parsedLegacy = parseSyncBackup(probe.data, SYNC_WHITELIST_KEYS, { allowCredentials: Boolean(probe.encrypted) });
-        legacyV2Settings = sec.syncCredentials ? parsedLegacy.sanitized : stripCredentialSettings(parsedLegacy.sanitized);
-        if (probe.encrypted && sec.syncCredentials) {
-          legacyV2Credential = probe.data?.multicaCredential;
-          if (legacyV2Credential !== undefined && !validMulticaCredential(legacyV2Credential)) {
-            return { ok: false, error: "云端 Multica 凭证格式无效，未升级分域格式" };
-          }
-        }
-      }
-
-      const remoteIsEncrypted = Boolean(probe.ok && probe.encrypted);
-      const manifest: WebDavShardManifest | null = probe.ok && probe.isManifest && probe.manifest ? probe.manifest : null;
-      const targetShardSet = options.onlyShards?.length ? new Set<SyncShardId>(options.onlyShards) : null;
-      let nextTombstones: TombstoneMap = { ...(baseState?.tombstones || {}) };
-      const finalSettings: Record<string, unknown> = {};
-      const nextBaseSettings: Record<string, unknown> = {};
-      const finalShardHashes: Record<string, string> = {};
-      const nextManifestShards: Partial<Record<SyncShardId, WebDavShardMeta>> = {};
-      const uploadedShards: SyncShardId[] = [];
-      const downloadedShards: SyncShardId[] = [];
-      const allConflicts: SyncConflictItem[] = [];
-      const shardCache = new Map<SyncShardId, { payload: WebDavShardPayload; etag: string | null }>();
-      let finalCredential: LegacyCredential | null = localCredential;
-      let shouldRestoreLocal = false;
-
-      const fetchShard = async (shardId: SyncShardId, meta?: WebDavShardMeta) => {
-        if (shardCache.has(shardId)) return shardCache.get(shardId)!;
-        if (!meta?.filename) return null;
-        const url = getShardFileUrl(targetFileUrl, meta.filename, true);
-        const res = await this.fetchAndDecodeFile(url, auth, sec.passphrase ? { passphrase: sec.passphrase } : {});
-        if (!res.ok) {
-          if (res.notFound) return null;
-          throw new Error(res.error || `读取分域 ${shardId} 失败`);
-        }
-        if ((remoteIsEncrypted && !res.encrypted) || (!remoteIsEncrypted && res.encrypted) || !isWebDavShardPayload(res.data) || res.data.shardId !== shardId) {
-          throw new Error(`云端分域 ${shardId} 格式无效，未同步`);
-        }
-        const entry = { payload: res.data, etag: res.etag ?? null };
-        shardCache.set(shardId, entry);
-        return entry;
-      };
-
-      for (const shardDef of SYNC_SHARDS) {
-        const id = shardDef.id;
-        if (id === "credentials" && !sec.syncCredentials) {
-          continue;
-        }
-        const effectivePrefer = options.shardPrefer?.[id] ?? prefer;
-        const locShard = extractShardSettings(localSanitized, id);
-        const baseShard = baseState ? extractShardSettings(baseState.baseSettings, id) : null;
-        const baseShardTombstones = baseState ? filterTombstonesForShard(baseState.tombstones, id) : {};
-        const baseShardHash = baseState?.shardHashes?.[id];
-        const locShardHash = await computeShardHash(id, locShard, baseShardTombstones, id === "credentials" ? localCredential : null);
-
-        // Skip unselected shards when user runs single-module/selective sync, preserving existing base & cloud meta.
-        if (targetShardSet && !targetShardSet.has(id)) {
-          Object.assign(finalSettings, locShard);
-          Object.assign(nextBaseSettings, baseShard ?? locShard);
-          finalShardHashes[id] = baseShardHash ?? locShardHash;
-          if (manifest?.shards[id]) nextManifestShards[id] = manifest.shards[id];
-          continue;
-        }
-
-        // First-time v3 upload (404) or upgrading from legacy v2
-        if (!manifest) {
-          if (legacyV2Settings && options.forceOverwrite !== "local") {
-            const remShard = extractShardSettings(legacyV2Settings, id);
-            if (options.forceOverwrite === "remote") {
-              const shouldProtectConnections = !(id === "credentials" && targetShardSet?.has("credentials"));
-              const applied = id === "credentials" && shouldProtectConnections
-                ? preserveLocalConnections(localSanitized, { ...remShard })
-                : remShard;
-              Object.assign(finalSettings, applied);
-              Object.assign(nextBaseSettings, applied);
-              if (id === "credentials") {
-                finalCredential = shouldProtectConnections ? (localCredential || legacyV2Credential || null) : (legacyV2Credential || localCredential || null);
-              }
-              const remHash = await computeShardHash(id, applied, baseShardTombstones, id === "credentials" ? finalCredential : null);
-              finalShardHashes[id] = remHash;
-              if (remHash !== locShardHash) shouldRestoreLocal = true;
-              if (Object.keys(applied).length > 0 || (id === "credentials" && finalCredential)) {
-                uploadedShards.push(id);
-                downloadedShards.push(id);
-              }
-              continue;
-            }
-            const mergedRes = mergeThreeWay(baseShard || {}, locShard, remShard, {
-              localTombstones: baseShardTombstones,
-              prefer: effectivePrefer === "remote" ? "remote" : "local",
-              protectConnections: true
-            });
-            allConflicts.push(...mergedRes.conflicts.filter((c) => c.reason !== "connection-mismatch"));
-            Object.assign(finalSettings, mergedRes.merged);
-            Object.assign(nextBaseSettings, mergedRes.merged);
-            nextTombstones = mergeTombstoneMaps(nextTombstones, mergedRes.tombstones);
-            if (id === "credentials") {
-              finalCredential = localCredential || legacyV2Credential || null;
-              if (localCredential && legacyV2Credential && (localCredential.token !== legacyV2Credential.token || localCredential.workspaceId !== legacyV2Credential.workspaceId)) {
-                allConflicts.push({ key: "multicaCredentialV1", reason: "connection-mismatch" });
-              }
-            }
-            const mergedHash = await computeShardHash(id, mergedRes.merged, filterTombstonesForShard(nextTombstones, id), id === "credentials" ? finalCredential : null);
-            finalShardHashes[id] = mergedHash;
-            if (mergedHash !== locShardHash) shouldRestoreLocal = true;
-            if (Object.keys(mergedRes.merged).length > 0 || (id === "credentials" && finalCredential) || Object.keys(filterTombstonesForShard(nextTombstones, id)).length > 0) {
-              uploadedShards.push(id);
-            }
-          } else {
-            Object.assign(finalSettings, locShard);
-            Object.assign(nextBaseSettings, locShard);
-            finalShardHashes[id] = locShardHash;
-            if (Object.keys(locShard).length > 0 || (id === "credentials" && localCredential)) {
-              uploadedShards.push(id);
-            }
-          }
-          continue;
-        }
-
-        const remoteMeta = manifest.shards[id];
-        const remShardHash = remoteMeta?.hash;
-
-        // Explicit force-overwrite local -> cloud for selected shard(s)
-        if (options.forceOverwrite === "local") {
-          const updatedTombs = baseShard ? extractDeletionTombstones(baseShard, locShard, baseShardTombstones) : baseShardTombstones;
-          Object.assign(finalSettings, locShard);
-          Object.assign(nextBaseSettings, locShard);
-          nextTombstones = mergeTombstoneMaps(nextTombstones, updatedTombs);
-          const forcedHash = await computeShardHash(id, locShard, filterTombstonesForShard(nextTombstones, id), id === "credentials" ? localCredential : null);
-          finalShardHashes[id] = forcedHash;
-          if (remoteMeta) nextManifestShards[id] = remoteMeta;
-          if (forcedHash !== remShardHash) {
-            uploadedShards.push(id);
-          }
-          continue;
-        }
-
-        // Explicit force-overwrite cloud -> local for selected shard(s)
-        if (options.forceOverwrite === "remote") {
-          const remoteEntry = remoteMeta ? await fetchShard(id, remoteMeta) : null;
-          const remSettings = remoteEntry ? extractShardSettings(remoteEntry.payload.settings, id) : {};
-          const remCred = id === "credentials" ? remoteEntry?.payload.multicaCredential : undefined;
-          if (remCred !== undefined && !validMulticaCredential(remCred)) {
-            throw new Error("云端 Multica 凭证格式无效，未恢复数据");
-          }
-          const shouldProtectConnections = !(id === "credentials" && targetShardSet?.has("credentials"));
-          const applied = id === "credentials" && shouldProtectConnections
-            ? preserveLocalConnections(localSanitized, { ...remSettings })
-            : remSettings;
-          if (id === "credentials") {
-            finalCredential = shouldProtectConnections ? (localCredential || remCred || null) : (remCred || localCredential || null);
-          }
-          Object.assign(finalSettings, applied);
-          Object.assign(nextBaseSettings, applied);
-          const mergedTombs = mergeTombstoneMaps(baseShardTombstones, remoteEntry?.payload.tombstones);
-          nextTombstones = mergeTombstoneMaps(nextTombstones, mergedTombs);
-          const forcedHash = await computeShardHash(id, applied, filterTombstonesForShard(nextTombstones, id), id === "credentials" ? finalCredential : null);
-          finalShardHashes[id] = forcedHash;
-          if (remoteMeta) nextManifestShards[id] = remoteMeta;
-          if (forcedHash !== locShardHash) {
-            downloadedShards.push(id);
-            shouldRestoreLocal = true;
-          }
-          continue;
-        }
-
-        // 1. Both sides match (or both sides remain empty) -> skip completely
-        const isEmptyLocalShard = Object.keys(locShard).length === 0 && !(id === "credentials" && localCredential);
-        if ((remShardHash && locShardHash === remShardHash) || (!remoteMeta && isEmptyLocalShard && (!baseShardHash || locShardHash === baseShardHash))) {
-          Object.assign(finalSettings, locShard);
-          Object.assign(nextBaseSettings, locShard);
-          finalShardHashes[id] = locShardHash;
-          if (remoteMeta) nextManifestShards[id] = remoteMeta;
-          continue;
-        }
-
-        // 2. Only remote changed relative to base -> download this shard only
-        if (baseShardHash && locShardHash === baseShardHash && remShardHash && remShardHash !== baseShardHash) {
-          const remoteEntry = await fetchShard(id, remoteMeta);
-          if (!remoteEntry) {
-            throw new Error(`云端分域 ${shardDef.label} 缺失，已暂停同步`);
-          }
-          const remSettings = extractShardSettings(remoteEntry.payload.settings, id);
-          if (id === "credentials") {
-            const remCred = remoteEntry.payload.multicaCredential;
-            if (remCred !== undefined && !validMulticaCredential(remCred)) {
-              throw new Error("云端 Multica 凭证格式无效，未恢复数据");
-            }
-            if (localCredential && remCred && (localCredential.token !== remCred.token || localCredential.workspaceId !== remCred.workspaceId)) {
-              allConflicts.push({ key: "multicaCredentialV1", reason: "connection-mismatch" });
-            } else if (!localCredential && remCred) {
-              finalCredential = remCred;
-            }
-            const hasConnDiff = SYNC_CONNECTION_GROUPS.some((grp) =>
-              grp.some((k) => localSanitized[k] !== undefined && localSanitized[k] !== null && localSanitized[k] !== "" && JSON.stringify(localSanitized[k] ?? null) !== JSON.stringify(remSettings[k] ?? null))
-            );
-            if (hasConnDiff) {
-              allConflicts.push({ key: "credentials", reason: "connection-mismatch" });
-            }
-            const preserved = preserveLocalConnections(localSanitized, { ...remSettings });
-            Object.assign(finalSettings, preserved);
-            Object.assign(nextBaseSettings, preserved);
-          } else {
-            Object.assign(finalSettings, remSettings);
-            Object.assign(nextBaseSettings, remSettings);
-          }
-          const mergedTombs = mergeTombstoneMaps(baseShardTombstones, remoteEntry.payload.tombstones);
-          nextTombstones = mergeTombstoneMaps(nextTombstones, mergedTombs);
-          finalShardHashes[id] = await computeShardHash(id, finalSettings, filterTombstonesForShard(nextTombstones, id), id === "credentials" ? finalCredential : null);
-          nextManifestShards[id] = remoteMeta;
-          downloadedShards.push(id);
-          shouldRestoreLocal = true;
-          continue;
-        }
-
-        // 3. Only local changed relative to base -> record tombstones by diffing base vs local, upload this shard only
-        if (baseShardHash && (!remShardHash || remShardHash === baseShardHash) && locShardHash !== baseShardHash) {
-          const updatedTombs = extractDeletionTombstones(baseShard, locShard, baseShardTombstones);
-          Object.assign(finalSettings, locShard);
-          Object.assign(nextBaseSettings, locShard);
-          nextTombstones = mergeTombstoneMaps(nextTombstones, updatedTombs);
-          finalShardHashes[id] = await computeShardHash(id, locShard, filterTombstonesForShard(nextTombstones, id), id === "credentials" ? finalCredential : null);
-          if (remoteMeta) nextManifestShards[id] = remoteMeta;
-          uploadedShards.push(id);
-          continue;
-        }
-
-        // 4. Both sides changed (or missing base hash) -> download this shard and run 3-way merge!
-        const remoteEntry = remoteMeta ? await fetchShard(id, remoteMeta) : null;
-        const remSettings = remoteEntry ? extractShardSettings(remoteEntry.payload.settings, id) : {};
-        const remCred = id === "credentials" ? remoteEntry?.payload.multicaCredential : undefined;
-        if (remCred !== undefined && !validMulticaCredential(remCred)) {
-          throw new Error("云端 Multica 凭证格式无效，未恢复数据");
-        }
-        const shouldProtectConnections = !(id === "credentials" && targetShardSet?.has("credentials") && effectivePrefer === "remote");
-        const mergedRes = !baseShard && effectivePrefer !== "fail-on-conflict"
-          ? mergeThreeWay({}, locShard, remSettings, {
-              localTombstones: baseShardTombstones,
-              remoteTombstones: remoteEntry?.payload.tombstones,
-              prefer: effectivePrefer === "remote" ? "remote" : "local",
-              protectConnections: shouldProtectConnections
-            })
-          : mergeThreeWay(baseShard, locShard, remSettings, {
-              localTombstones: baseShardTombstones,
-              remoteTombstones: remoteEntry?.payload.tombstones,
-              prefer: effectivePrefer === "remote" ? "remote" : "local",
-              protectConnections: shouldProtectConnections
-            });
-        for (const c of mergedRes.conflicts) {
-          allConflicts.push(c);
-        }
-        if (id === "credentials") {
-          if (localCredential && remCred && (localCredential.token !== remCred.token || localCredential.workspaceId !== remCred.workspaceId)) {
-            if (shouldProtectConnections) {
-              allConflicts.push({ key: "multicaCredentialV1", reason: "connection-mismatch" });
-              finalCredential = localCredential;
-            } else {
-              finalCredential = remCred;
-            }
-          } else {
-            finalCredential = shouldProtectConnections ? (localCredential || remCred || null) : (remCred || localCredential || null);
-          }
-        }
-        Object.assign(finalSettings, mergedRes.merged);
-        Object.assign(nextBaseSettings, mergedRes.merged);
-        nextTombstones = mergeTombstoneMaps(nextTombstones, mergedRes.tombstones);
-        const shardTomb = filterTombstonesForShard(nextTombstones, id);
-        const mergedHash = await computeShardHash(id, mergedRes.merged, shardTomb, id === "credentials" ? finalCredential : null);
-        finalShardHashes[id] = mergedHash;
-        if (remoteMeta) nextManifestShards[id] = remoteMeta;
-        if (mergedHash !== locShardHash) {
-          downloadedShards.push(id);
-          shouldRestoreLocal = true;
-        }
-        if (mergedHash !== remShardHash) {
-          uploadedShards.push(id);
-        }
-      }
-
-      if (prefer === "fail-on-conflict" && allConflicts.length > 0) {
-        return {
-          ok: false,
-          errorKind: "policy",
-          sharded: true,
-          conflicts: allConflicts,
-          error: `检测到 ${allConflicts.length} 处双端冲突（含同时编辑或账号连接差异），未自动覆盖`
-        };
-      }
-
-      const blobSyncOn = options.syncWallpaperBlobs ?? await isWallpaperBlobSyncEnabled();
-      let blobResult: WallpaperBlobSyncResult | undefined;
-      if (blobSyncOn && (uploadedShards.length > 0 || downloadedShards.length > 0 || !manifest || manifest.wallpaperBlobs)) {
-        blobResult = await syncWallpaperBlobs({
-          manifestUrl: targetFileUrl,
-          passphrase: sec.passphrase,
-          settings: finalSettings,
-          existingBlobs: manifest?.wallpaperBlobs,
-          transport: {
-            fetchDecoded: (u) => this.fetchAndDecodeFile(u, auth, sec.passphrase ? { passphrase: sec.passphrase } : {}),
-            putJson: (u, j, headersExtra) => this.putRawJson(u, auth, j, headersExtra)
-          }
-        }).catch(() => undefined);
-      }
-
-      const blobsChanged = Boolean(
-        blobResult && (blobResult.uploadedCount > 0 || JSON.stringify(blobResult.blobs) !== JSON.stringify(manifest?.wallpaperBlobs || {}))
-      );
-
-      if (uploadedShards.length === 0 && downloadedShards.length === 0 && !blobsChanged && (!blobResult || blobResult.downloadedCount === 0)) {
-        await writeSyncBase(config, finalSettings, {
-          fileUrl: targetFileUrl,
-          etag: probe.etag || undefined,
-          manifestRevision: manifest?.revision,
-          tombstones: nextTombstones,
-          shardHashes: finalShardHashes
-        });
-        if (probe.etag) {
-          const snap = await currentSnapshot({ includeCredentials: sec.syncCredentials });
-          await writeBaseline(config, snap.hash, probe.etag, targetFileUrl);
-        }
-        return {
-          ok: true,
-          sharded: true,
-          uploadedShards: [],
-          downloadedShards: [],
-          conflicts: allConflicts,
-          manifestRevision: manifest?.revision,
-          baselineRecorded: true,
-          ...(blobResult ? { blobResult } : {})
-        };
-      }
-
-      if (options.beforeAutoWrite) await options.beforeAutoWrite();
-      if (options.expectedLocalHash && (await currentSnapshot({ includeCredentials: sec.syncCredentials })).hash !== options.expectedLocalHash) {
-        return { ok: false, error: "本地配置已变化，请确认后再同步；未修改云端或本地数据" };
-      }
-
-      // Upload modified shards first (with conditional ETag if shard already existed in manifest)
-      const nowIso = new Date().toISOString();
-      for (const shardId of uploadedShards) {
-        if (sec.encryptedMode) {
-          if (await webdavVault.get() !== sec.passphrase) {
-            return { ok: false, error: "备份口令已在其他页面变更；已中止上传" };
-          }
-        } else if (await webdavVault.isEncryptionEnabled()) {
-          return { ok: false, error: "备份加密设置已在其他页面变更；已中止上传" };
-        }
-        const shardFilename = manifest?.shards[shardId]?.filename || getShardFilename(targetFileUrl, shardId);
-        const shardUrl = getShardFileUrl(targetFileUrl, shardFilename, true);
-        let prevShardEtag: string | null = shardCache.get(shardId)?.etag ?? null;
-        if (manifest?.shards[shardId] && prevShardEtag === null) {
-          const existingShard = await this.fetchAndDecodeFile(shardUrl, auth, sec.passphrase ? { passphrase: sec.passphrase } : {});
-          if (existingShard.ok) prevShardEtag = existingShard.etag ?? null;
-        }
-        const scopedSettings = extractShardSettings(finalSettings, shardId);
-        const scopedTombstones = filterTombstonesForShard(nextTombstones, shardId);
-        const shardPayload: WebDavShardPayload = {
-          kind: WEBDAV_SHARD_KIND,
-          version: WEBDAV_SHARD_VERSION,
-          shardId,
-          updatedAt: nowIso,
-          deviceId: dev.deviceId,
-          settings: scopedSettings,
-          ...(Object.keys(scopedTombstones).length ? { tombstones: scopedTombstones } : {}),
-          ...(sec.encryptedMode && sec.syncCredentials && shardId === "credentials" && finalCredential ? { multicaCredential: finalCredential } : {})
-        };
-        const wireShard = sec.encryptedMode
-          ? await encryptBackup(shardPayload, sec.passphrase!, { sessionEnvelope: true })
-          : shardPayload;
-        const shardJson = JSON.stringify(wireShard);
-        const putHeaders: Record<string, string> = {
-          ...(prevShardEtag ? { "If-Match": prevShardEtag } : (!manifest?.shards[shardId] ? { "If-None-Match": "*" } : {}))
-        };
-        const putResp = await this.putRawJson(shardUrl, auth, shardJson, putHeaders);
-        if (![200, 201, 204].includes(putResp.status)) {
-          if (putResp.status === 412 || putResp.status === 409) {
-            return { ok: false, error: `云端分域 ${shardId} 已变化，请重新同步后再试` };
-          }
-          return { ok: false, error: `分域 ${shardId} 上传失败（HTTP ${putResp.status}）` };
-        }
-        nextManifestShards[shardId] = {
-          filename: shardFilename,
-          hash: finalShardHashes[shardId],
-          updatedAt: nowIso,
-          deviceId: dev.deviceId,
-          itemCount: Object.keys(scopedSettings).length,
-          byteLength: new TextEncoder().encode(shardJson).length
-        };
-      }
-
-      // Update Manifest if any shard/blob was uploaded (or upgrading from v2/404)
-      let latestEtag = probe.etag || undefined;
-      const needsEncryptionRewrite = Boolean(probe.ok && probe.encrypted !== sec.encryptedMode && options.forceOverwrite === "local");
-      const nextRevision = (manifest?.revision || 0) + (uploadedShards.length > 0 || blobsChanged || !manifest || needsEncryptionRewrite ? 1 : 0);
-      if (uploadedShards.length > 0 || blobsChanged || !manifest || needsEncryptionRewrite) {
-        const manifestCredIncluded = Boolean(sec.encryptedMode && sec.syncCredentials && (nextManifestShards.credentials || finalCredential));
-        const nextManifest: WebDavShardManifest = {
-          kind: WEBDAV_MANIFEST_KIND,
-          formatVersion: WEBDAV_MANIFEST_VERSION,
-          revision: nextRevision,
-          clientDevice: dev.os === "macOS" ? "macOS" : dev.os === "Windows" ? "Windows" : "PC",
-          deviceId: dev.deviceId,
-          deviceName: dev.deviceName,
-          exportedAt: nowIso,
-          credentialsIncluded: manifestCredIncluded,
-          shards: nextManifestShards,
-          ...(blobResult != null
-            ? (Object.keys(blobResult.blobs).length ? { wallpaperBlobs: blobResult.blobs } : {})
-            : (manifest?.wallpaperBlobs ? { wallpaperBlobs: manifest.wallpaperBlobs } : {}))
-        };
-        const wireManifest = sec.encryptedMode
-          ? await encryptBackup(nextManifest, sec.passphrase!, { sessionEnvelope: true })
-          : nextManifest;
-        const manifestJson = JSON.stringify(wireManifest);
-        const manifestResp = await this.putRawJson(targetFileUrl, auth, manifestJson, {
-          ...(probe.etag ? { "If-Match": probe.etag } : (!probe.ok && !allowOverwriteLockedCloud ? { "If-None-Match": "*" } : {}))
-        });
-        if (![200, 201, 204].includes(manifestResp.status)) {
-          if (manifestResp.status === 412 || manifestResp.status === 409) {
-            return { ok: false, error: "云端同步清单已在其他设备更新，请重新同步" };
-          }
-          return { ok: false, error: `同步清单更新失败（HTTP ${manifestResp.status}）` };
-        }
-        latestEtag = manifestResp.headers.get("etag") || undefined;
-        if (!latestEtag) {
-          const recheck = await this.probeRemote(config, sec.passphrase ? { passphrase: sec.passphrase } : {});
-          if (recheck.ok && recheck.etag) latestEtag = recheck.etag;
-        }
-      }
-
-      let restoredCount = 0;
-      if (shouldRestoreLocal) {
-        const safeSettingsToRestore = sec.syncCredentials ? finalSettings : stripCredentialSettings(finalSettings);
-        const allowCredRestore = Boolean(sec.encryptedMode && sec.syncCredentials);
-        const restoreRes = await restoreSyncBackup(
-          { formatVersion: 2, credentialsIncluded: allowCredRestore, settings: safeSettingsToRestore },
-          { allowCredentials: allowCredRestore }
-        );
-        restoredCount = restoreRes.restoredCount;
-        // Propagate scalar/key deletions from downloaded shards
-        if (baseState) {
-          const downloadedKeySet = new Set(downloadedShards.flatMap((sid) => {
-            if (sid === "credentials" && !allowCredRestore) return [];
-            return extractShardSettings(baseState.baseSettings, sid) ? Object.keys(extractShardSettings(baseState.baseSettings, sid)) : [];
-          }));
-          const keysToRemove = [...downloadedKeySet].filter((k) => !Object.hasOwn(safeSettingsToRestore, k));
-          if (keysToRemove.length) {
-            if (typeof chrome !== "undefined" && chrome.storage?.local?.remove) {
-              await new Promise<void>((resolve) => chrome.storage.local.remove(keysToRemove, () => resolve())).catch(() => {});
-            }
-            if (typeof localStorage !== "undefined") {
-              for (const k of keysToRemove) { try { localStorage.removeItem(k); } catch {} }
-            }
-          }
-        }
-        if (allowCredRestore && finalCredential && !localCredential) {
-          await restoreEncryptedCredential(finalCredential).catch(() => {});
-        }
-      }
-
-      await writeSyncBase(config, nextBaseSettings, {
-        fileUrl: targetFileUrl,
-        etag: latestEtag,
-        manifestRevision: nextRevision,
-        tombstones: nextTombstones,
-        shardHashes: finalShardHashes
-      });
-      let baselineRecorded = false;
-      if (latestEtag) {
-        const snap = await currentSnapshot({ includeCredentials: sec.syncCredentials });
-        await writeBaseline(config, snap.hash, latestEtag, targetFileUrl);
-        baselineRecorded = true;
-      }
-
-      if (blobResult?.downloadedCount && typeof window !== "undefined") {
-        try { window.dispatchEvent(new CustomEvent("logicweaver:wallpaper-blobs-restored")); } catch {}
-      }
-
-      return {
-        ok: true,
-        sharded: true,
-        uploadedShards,
-        downloadedShards,
-        restoredCount,
-        conflicts: allConflicts,
-        manifestRevision: nextRevision,
-        etag: latestEtag,
-        fileUrl: targetFileUrl,
-        baselineRecorded,
-        ...(blobResult ? { blobResult } : {})
-      };
-    } catch (err: any) {
-      return {
-        ok: false,
-        errorKind: err instanceof SyncBackupError ? "policy" : "operation",
-        error: err instanceof Error ? err.message : "分域同步失败"
-      };
-    }
+    return executeWebDavShardedSync(config, options, {
+      getAuthHeader: (cfg) => this.getAuthHeader(cfg),
+      getCandidateUrls: (cfg) => this.getCandidateUrls(cfg),
+      ensureDirectory: (dirUrl, auth) => this.ensureDirectory(dirUrl, auth),
+      probeRemote: (cfg, opts) => this.probeRemote(cfg, opts),
+      fetchAndDecodeFile: (url, auth, opts) => this.fetchAndDecodeFile(url, auth, opts),
+      putRawJson: (url, auth, jsonText, extraHeaders) => this.putRawJson(url, auth, jsonText, extraHeaders),
+      resolveSyncSecurity,
+      preserveLocalConnections,
+      credentialForEncryptedBackup,
+      restoreEncryptedCredential,
+      readSyncSettings,
+      isSyncBackupError: (err) => err instanceof SyncBackupError
+    });
   }
 }
 

@@ -19,6 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   minimize: [];
+  activate: [];
 }>();
 
 const iframeRef = ref<HTMLIFrameElement | null>(null);
@@ -99,6 +100,7 @@ onUnmounted(() => {
     custom-class="lw-web-plugin-window"
     @close="emit('close')"
     @minimize="emit('minimize')"
+    @activate="emit('activate')"
   >
     <template #header-actions>
       <a
@@ -164,7 +166,7 @@ onUnmounted(() => {
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 .wpf-ext-btn:hover {
-  color: var(--window-focus-color, #0ea5e9);
-  border-color: var(--window-focus-color, #0ea5e9);
+  color: #0284c7;
+  border-color: #0284c7;
 }
 </style>

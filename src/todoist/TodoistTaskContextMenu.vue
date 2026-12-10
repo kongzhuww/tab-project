@@ -1,9 +1,10 @@
 <template>
-  <div
+  <ContextMenuSurface
     v-if="taskContextMenu.isOpen && taskContextMenu.task"
+    :min-width="236"
+    :overflow-visible="true"
     class="todoist-task-context-menu"
     :style="{ left: taskContextMenu.x + 'px', top: taskContextMenu.y + 'px' }"
-    role="menu"
     @click.stop
   >
     <div class="todoist-task-menu-header">
@@ -16,7 +17,7 @@
       :class="{ active: taskContextMenu.activeSubpanel === 'labels' }"
       @click="toggleTaskSubpanel('labels')"
     >
-      <span class="todoist-menu-icon">🏷️</span>
+      <span class="todoist-menu-icon"><AppIcon name="tag" :size="13" /></span>
       <span class="todoist-menu-text">{{ t('todoist.menu.cloudLabels') }}</span>
       <span class="todoist-menu-badge">
         {{ (taskContextMenu.task.labels && taskContextMenu.task.labels.length) ? t('todoist.menu.labelsSelected', { count: taskContextMenu.task.labels.length }) : t('todoist.menu.labelsNone') }}
@@ -56,7 +57,7 @@
       :class="{ active: taskContextMenu.activeSubpanel === 'recur' }"
       @click="toggleTaskSubpanel('recur')"
     >
-      <span class="todoist-menu-icon">🔄</span>
+      <span class="todoist-menu-icon"><AppIcon name="repeat" :size="13" /></span>
       <span class="todoist-menu-text">{{ t('todoist.menu.setRecur') }}</span>
       <span
         class="todoist-menu-badge"
@@ -152,7 +153,7 @@
       :class="{ active: taskContextMenu.activeSubpanel === 'project' }"
       @click="toggleTaskSubpanel('project')"
     >
-      <span class="todoist-menu-icon">📁</span>
+      <span class="todoist-menu-icon"><AppIcon name="folder" :size="13" /></span>
       <span class="todoist-menu-text">{{ t('todoist.menu.moveToProject') }}</span>
       <span class="todoist-menu-arrow">›</span>
     </button>
@@ -172,7 +173,7 @@
         :disabled="!!state.movingTaskId || String(p.id) === contextTaskProjectId"
         @click="onMenuMoveToProject(p)"
       >
-        <span class="todoist-menu-icon">📁</span>
+        <span class="todoist-menu-icon"><AppIcon name="folder" :size="13" /></span>
         <span class="todoist-project-flyout-name">{{ p.name }}</span>
         <span v-if="String(p.id) === contextTaskProjectId" class="todoist-menu-badge">{{ t('todoist.menu.currentBadge') }}</span>
       </button>
@@ -184,14 +185,15 @@
       class="todoist-task-menu-item danger"
       @click="onMenuDeleteTask"
     >
-      <span class="todoist-menu-icon">🗑️</span>
+      <span class="todoist-menu-icon"><AppIcon name="trash" :size="13" /></span>
       <span class="todoist-menu-text">{{ taskContextMenu.task.isRecurring ? t('todoist.menu.deleteRecurringTask') : t('todoist.menu.deleteTask') }}</span>
     </button>
-  </div>
+  </ContextMenuSurface>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref } from "vue";
+import { AppIcon, ContextMenuSurface } from "../sdk/ui";
 import { onImeEnter } from "../core/ime-keyboard";
 import { t } from "../i18n";
 import {
@@ -406,7 +408,7 @@ defineExpose({
   background: var(--surface-hover, var(--surface)); color: var(--primary);
 }
 .todoist-task-context-menu .todoist-task-menu-item.danger { color: var(--danger, #ef4444); }
-.todoist-task-context-menu .todoist-menu-icon { font-size: 13px; opacity: .8; }
+.todoist-task-context-menu .todoist-menu-icon { display: inline-flex; align-items: center; justify-content: center; font-size: 13px; opacity: .85; }
 .todoist-task-context-menu .todoist-task-menu-divider { background: var(--border); }
 .todoist-task-context-menu .todoist-project-flyout { background: var(--panel); border-color: var(--border); }
 .todoist-task-context-menu .todoist-project-flyout-item,

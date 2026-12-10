@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { getGlassSurfaceProps } from '../toolkit';
+import { AppButton, AppIcon, AppModalShell, EmptyState } from '../sdk/ui';
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from '../core/storage-repo';
 import {
   EMPLOYEE_LIVE_PEEK_KEY,
   type EmployeePeekSnapshot,
   type PeekPhase,
 } from './employee-contract';
 
-const modalGlass = getGlassSurfaceProps({ role: 'modal', active: true, radius: 16 });
-
-declare const chrome: any;
+let unwatchLivePeekStorage: (() => void) | undefined;
 
 const props = defineProps<{
   mode: 'live' | 'replay';
@@ -162,23 +161,11 @@ function applyLiveSnapshot(snap: EmployeePeekSnapshot | undefined) {
 }
 
 async function loadInitialLive() {
-  if (props.mode !== 'live' || typeof chrome === 'undefined' || !chrome.storage?.local) return;
+  if (props.mode !== 'live' || !hasExtensionLocalStorage()) return;
   try {
-    const stored = await chrome.storage.local.get(EMPLOYEE_LIVE_PEEK_KEY);
+    const stored = await readExtensionStorage(EMPLOYEE_LIVE_PEEK_KEY);
     applyLiveSnapshot(stored?.[EMPLOYEE_LIVE_PEEK_KEY] as EmployeePeekSnapshot | undefined);
   } catch {}
-}
-
-function onStorageChanged(changes: any, area: string) {
-  if (props.mode !== 'live' || area !== 'local' || !changes[EMPLOYEE_LIVE_PEEK_KEY]) return;
-  applyLiveSnapshot(changes[EMPLOYEE_LIVE_PEEK_KEY].newValue as EmployeePeekSnapshot | undefined);
-}
-
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    event.stopPropagation();
-    emit('close');
-  }
 }
 
 function onVisibilityChange() {
@@ -188,13 +175,14 @@ function onVisibilityChange() {
 }
 
 onMounted(() => {
-  document.addEventListener('keydown', onKeydown);
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('resize', updateCursorPosition);
   if (props.mode === 'live') {
     void loadInitialLive();
-    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged?.addListener) {
-      chrome.storage.onChanged.addListener(onStorageChanged);
+    if (hasExtensionLocalStorage()) {
+      unwatchLivePeekStorage = watchLocalStorageKeys([EMPLOYEE_LIVE_PEEK_KEY], (changes) => {
+        applyLiveSnapshot(changes[EMPLOYEE_LIVE_PEEK_KEY]?.newValue as EmployeePeekSnapshot | undefined);
+      });
     } else {
       livePollTimer = setInterval(() => {
         if (!document.hidden) void loadInitialLive();
@@ -214,66 +202,84 @@ onBeforeUnmount(() => {
     clearInterval(livePollTimer);
     livePollTimer = null;
   }
-  document.removeEventListener('keydown', onKeydown);
   document.removeEventListener('visibilitychange', onVisibilityChange);
   window.removeEventListener('resize', updateCursorPosition);
-  if (typeof chrome !== 'undefined' && chrome.storage?.onChanged?.removeListener) {
-    chrome.storage.onChanged.removeListener(onStorageChanged);
-  }
+  unwatchLivePeekStorage?.();
+  unwatchLivePeekStorage = undefined;
 });
 </script>
 
 <template>
-  <div class="peek-overlay" @click.self="emit('close')">
-    <section class="peek-window" :class="modalGlass.class" :style="modalGlass.style" role="dialog" aria-modal="true" aria-label="数字员工实时窥屏监视器">
-      <header class="peek-win-bar">
-        <div class="peek-win-left">
-          <span class="peek-status-badge" :class="{ live: mode === 'live' && currentSnapshot?.active }">
-            <i class="peek-status-dot"></i>
-            <span>{{ mode === 'live' ? (currentSnapshot?.active ? 'LIVE 实况窥屏' : '最近一次实况') : '历史轨迹回放' }}</span>
-          </span>
-          <strong>{{ currentSnapshot?.employeeName || employeeName || '数字员工' }}</strong>
-          <span v-if="currentSnapshot" class="peek-action-text">{{ currentSnapshot.cursorLabel }}</span>
-        </div>
-        <div class="peek-win-controls">
-          <button
-            v-if="mode === 'live' && employeeId"
-            type="button"
-            class="peek-ctl-btn"
-            :disabled="running || Boolean(currentSnapshot?.active)"
-            @click="emit('runNow', employeeId)"
-          >
-            {{ running || currentSnapshot?.active ? '执行中…' : '▶ 立即试跑 1 条' }}
-          </button>
-          <template v-if="mode === 'replay' && (replayFrames?.length || 0) > 1">
-            <button type="button" class="peek-ctl-btn" @click="togglePlay">
-              {{ playing ? '暂停' : (replayIndex >= (replayFrames?.length || 1) - 1 ? '重播' : '继续') }}
-            </button>
-            <span class="peek-step-count">{{ replayIndex + 1 }} / {{ replayFrames?.length }}</span>
-          </template>
-          <button type="button" class="peek-close-btn" aria-label="关闭监视器" @click="emit('close')">×</button>
-        </div>
-      </header>
+  <AppModalShell
+    window-id="employee-live-peek"
+    aria-label="数字员工实时窥屏监视器"
+    :default-width="1040"
+    :default-height="670"
+    :min-width="560"
+    :min-height="420"
+    :radius="16"
+    :z-index="2100"
+    :close-on-outside="true"
+    :no-body-padding="true"
+    shell-class="peek-window"
+    header-class="peek-win-bar"
+    close-title="关闭监视器"
+    @close="emit('close')"
+  >
+    <template #header-left>
+      <div class="peek-win-left">
+        <span class="peek-status-badge" :class="{ live: mode === 'live' && currentSnapshot?.active }">
+          <i class="peek-status-dot"></i>
+          <span>{{ mode === 'live' ? (currentSnapshot?.active ? 'LIVE 实况窥屏' : '最近一次实况') : '历史轨迹回放' }}</span>
+        </span>
+        <strong>{{ currentSnapshot?.employeeName || employeeName || '数字员工' }}</strong>
+        <span v-if="currentSnapshot" class="peek-action-text">{{ currentSnapshot.cursorLabel }}</span>
+      </div>
+    </template>
+
+    <template #header-actions>
+      <div class="peek-win-controls">
+        <AppButton
+          v-if="mode === 'live' && employeeId"
+          variant="primary"
+          size="xs"
+          :loading="running || Boolean(currentSnapshot?.active)"
+          @click="emit('runNow', employeeId)"
+        >
+          {{ running || currentSnapshot?.active ? '执行中…' : '▶ 立即试跑 1 条' }}
+        </AppButton>
+        <template v-if="mode === 'replay' && (replayFrames?.length || 0) > 1">
+          <AppButton variant="secondary" size="xs" @click="togglePlay">
+            {{ playing ? '暂停' : (replayIndex >= (replayFrames?.length || 1) - 1 ? '重播' : '继续') }}
+          </AppButton>
+          <span class="peek-step-count">{{ replayIndex + 1 }} / {{ replayFrames?.length }}</span>
+        </template>
+      </div>
+    </template>
 
       <div v-if="mode === 'live' && backendStale" class="peek-stale-bar" role="alert">
         <span>检测到扩展后台 `background.js` 尚未重载，当前不会推送实时窥屏画面。</span>
-        <button type="button" class="peek-ctl-btn" @click="emit('reloadExtension')">🔄 立即热重载扩展</button>
+        <AppButton variant="secondary" size="xs" @click="emit('reloadExtension')"><AppIcon name="refresh" :size="12" /><span>立即热重载扩展</span></AppButton>
       </div>
 
-      <div v-if="!currentSnapshot" class="peek-empty">
-        <h3>暂无可展示的窥屏实况</h3>
-        <p>请点击下方「立即试跑 1 条」或开启后台巡检，员工读取收藏夹、视频简介、评论区与字幕的每一步动作都会在这里实时呈现。</p>
-        <button
-          v-if="mode === 'live' && employeeId"
-          type="button"
-          class="peek-ctl-btn"
-          style="margin-top: 12px;"
-          :disabled="running"
-          @click="emit('runNow', employeeId)"
-        >
-          {{ running ? '执行中…' : '▶ 立即试跑 1 条' }}
-        </button>
-      </div>
+      <EmptyState
+        v-if="!currentSnapshot"
+        class="peek-empty"
+        icon="👁️"
+        title="暂无可展示的窥屏实况"
+        description="请点击下方「立即试跑 1 条」或开启后台巡检，员工读取收藏夹、视频简介、评论区与字幕的每一步动作都会在这里实时呈现。"
+      >
+        <template v-if="mode === 'live' && employeeId" #actions>
+          <AppButton
+            variant="primary"
+            size="sm"
+            :loading="running"
+            @click="emit('runNow', employeeId)"
+          >
+            {{ running ? '执行中…' : '▶ 立即试跑 1 条' }}
+          </AppButton>
+        </template>
+      </EmptyState>
 
       <div v-else class="peek-workspace">
         <!-- 左侧模拟浏览器插件界面 -->
@@ -385,7 +391,7 @@ onBeforeUnmount(() => {
                     <div v-if="!currentSnapshot.comments?.length" class="sim-loading-note">正在拉取 UP 主置顶与高赞评论…</div>
                     <div v-for="(c, ci) in currentSnapshot.comments" :key="ci" class="sim-comment-row" :class="{ pinned: c.isTop }">
                       <div class="sim-comment-head">
-                        <span v-if="c.isTop" class="sim-top-tag">📌 置顶</span>
+                        <span v-if="c.isTop" class="sim-top-tag"><AppIcon name="pin" :size="10" /> 置顶</span>
                         <strong>{{ c.author }}</strong>
                         <span class="sim-likes">👍 {{ c.likes }}</span>
                       </div>
@@ -417,7 +423,7 @@ onBeforeUnmount(() => {
           >
             <span :key="pulseKey" class="peek-cursor-ripple"></span>
             <svg class="peek-cursor-arrow" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4.5 3.5l14.5 7.2-6.2 1.8-3.1 5.9L4.5 3.5z" fill="var(--window-focus-color, #0ea5e9)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" />
+              <path d="M4.5 3.5l14.5 7.2-6.2 1.8-3.1 5.9L4.5 3.5z" fill="#0284c7" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" />
             </svg>
             <span class="peek-cursor-tag">{{ currentSnapshot.cursorLabel }}</span>
           </div>
@@ -456,8 +462,7 @@ onBeforeUnmount(() => {
           </div>
         </aside>
       </div>
-    </section>
-  </div>
+  </AppModalShell>
 </template>
 
 <style scoped>
@@ -486,7 +491,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 11px 16px;
   border-bottom: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 5%, var(--panel, #ffffff));
+  background: color-mix(in srgb, #0284c7 5%, var(--panel, #ffffff));
 }
 .peek-win-left {
   display: flex;
@@ -537,7 +542,7 @@ onBeforeUnmount(() => {
 }
 .peek-action-text {
   font-size: 12px;
-  color: var(--window-focus-color, #0ea5e9);
+  color: #0284c7;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -547,9 +552,9 @@ onBeforeUnmount(() => {
   height: 26px;
   padding: 0 10px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 30%, transparent);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 11%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  border: 1px solid rgba(2, 132, 199, 0.3);
+  background: rgba(2, 132, 199, 0.11);
+  color: #0284c7;
   font: inherit;
   font-size: 11.5px;
   font-weight: 550;
@@ -712,8 +717,8 @@ onBeforeUnmount(() => {
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 .sim-video-card.picked {
-  border-color: var(--window-focus-color, #0ea5e9);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 24%, transparent);
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.24);
 }
 .sim-cover-wrap {
   position: relative;
@@ -786,8 +791,8 @@ onBeforeUnmount(() => {
   color: var(--muted, #64748b);
 }
 .sim-tab.active {
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 13%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  background: rgba(2, 132, 199, 0.13);
+  color: #0284c7;
 }
 .sim-tab-panel {
   flex: 1;
@@ -802,8 +807,8 @@ onBeforeUnmount(() => {
 .sim-page-pill {
   padding: 2px 7px;
   border-radius: 5px;
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  background: rgba(2, 132, 199, 0.12);
+  color: #0284c7;
   font-size: 11px;
 }
 .sim-desc { margin: 0; font-size: 12px; line-height: 1.65; white-space: pre-wrap; color: var(--text, #334155); }
@@ -825,14 +830,14 @@ onBeforeUnmount(() => {
 .sim-verdict-bar {
   padding: 8px 12px;
   border-radius: 9px;
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 11%, transparent);
-  border: 1px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 26%, transparent);
+  background: rgba(2, 132, 199, 0.11);
+  border: 1px solid rgba(2, 132, 199, 0.26);
   font-size: 12px;
   display: flex;
   gap: 8px;
   align-items: center;
 }
-.sim-verdict-bar strong { color: var(--window-focus-color, #0ea5e9); white-space: nowrap; }
+.sim-verdict-bar strong { color: #0284c7; white-space: nowrap; }
 
 /* 仿真 AI 光标 */
 .peek-cursor {
@@ -858,7 +863,7 @@ onBeforeUnmount(() => {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 2px solid var(--window-focus-color, #0ea5e9);
+  border: 2px solid #0284c7;
   animation: cursor-click 0.7s ease-out forwards;
 }
 @keyframes cursor-click {
@@ -869,7 +874,7 @@ onBeforeUnmount(() => {
   margin-top: 14px;
   padding: 3px 9px;
   border-radius: 999px;
-  background: var(--window-focus-color, #0ea5e9);
+  background: #0284c7;
   color: #ffffff;
   font-size: 11px;
   font-weight: 600;
@@ -877,7 +882,7 @@ onBeforeUnmount(() => {
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, transparent);
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.35);
 }
 
 /* 右侧行为时间轴 */
@@ -909,9 +914,9 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .peek-tl-item.active {
-  border-color: var(--window-focus-color, #0ea5e9);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 11%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  border-color: #0284c7;
+  background: rgba(2, 132, 199, 0.11);
+  color: #0284c7;
   font-weight: 600;
 }
 .peek-tl-item.done { opacity: 0.78; }
@@ -919,8 +924,8 @@ onBeforeUnmount(() => {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  background: rgba(2, 132, 199, 0.14);
+  color: #0284c7;
   display: grid;
   place-items: center;
   font-size: 10px;

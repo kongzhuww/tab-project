@@ -3,6 +3,7 @@ import { bilibiliChannelService } from "../services/bilibili-channel.service";
 import { biliMiniPlayerController } from "./mini-player-store";
 import type { BiliOrganizerVideoView } from "./bili-favorites-store";
 import { t } from "../i18n";
+import { toHttpsUrl } from "../core/url-utils";
 
 export function useBiliSearch(
   openVideoContextMenu: (event: MouseEvent, video: BiliOrganizerVideoView, fromFolder?: boolean) => void
@@ -55,8 +56,7 @@ export function useBiliSearch(
     if (!item) return null;
     const bvid = item.bvid || (String(item.param || "").startsWith("BV") ? item.param : "");
     if (!bvid && !item.aid && !item.id) return null;
-    const rawCover = String(item.pic || item.cover || "").replace(/^http:/, "https:");
-    const cover = rawCover.startsWith("//") ? `https:${rawCover}` : rawCover;
+    const cover = toHttpsUrl(item.pic || item.cover);
     const plainTitle = String(item.title || "").replace(/<[^>]+>/g, "");
     const numDuration = Number(item.duration || 0);
     const durationText = numDuration > 0

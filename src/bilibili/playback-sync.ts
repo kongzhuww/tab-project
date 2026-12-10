@@ -1,12 +1,151 @@
 import { bilibiliService, type BiliSubtitleCue } from "../services/bilibili.service";
 import { biliFavoritesController } from "./bili-favorites-store";
 import { t } from "../i18n";
+import { sendRuntimeMessage } from "../core/runtime-protocol";
+
+declare const chrome: any;
+
+export interface NewTabVideoSnapshot {
+  active: boolean;
+  playing: boolean;
+  bvid: string;
+  title: string;
+  coverUrl: string;
+  currentTime: number;
+  duration: number;
+  volume: number;
+  muted: boolean;
+  subtitle: string;
+  updatedAt: number;
+}
 
 type PlaybackVideo = { bvid: string; title?: string; cover?: string };
 type PlaybackState = { video: PlaybackVideo; media: HTMLMediaElement; cues: BiliSubtitleCue[]; cueIndex: number };
 const states = new Map<HTMLMediaElement, PlaybackState>();
 const cleanups = new Map<HTMLMediaElement, () => void>();
+const localVideoListeners = new Set<(snapshot: NewTabVideoSnapshot | null) => void>();
 let active: HTMLMediaElement | null = null;
+let lastVideoBroadcastAt = 0;
+let runtimeBridgeBound = false;
+
+function resolveActiveVideoEntry(): PlaybackState | null {
+  if (active && active instanceof HTMLVideoElement) {
+    const entry = states.get(active);
+    if (entry) return entry;
+  }
+  for (const [media, entry] of states) {
+    if (media instanceof HTMLVideoElement && !media.paused && !media.ended) return entry;
+  }
+  for (const [media, entry] of states) {
+    if (media instanceof HTMLVideoElement) return entry;
+  }
+  return null;
+}
+
+export function getLocalNewTabVideoSnapshot(): NewTabVideoSnapshot | null {
+  const entry = resolveActiveVideoEntry();
+  if (!entry) return null;
+  const media = entry.media;
+  const cue = entry.cueIndex >= 0 ? entry.cues[entry.cueIndex] : undefined;
+  const duration = Number.isFinite(media.duration) && media.duration > 0 ? media.duration : 0;
+  return {
+    active: true,
+    playing: Boolean(!media.paused && !media.ended),
+    bvid: entry.video.bvid || "",
+    title: entry.video.title || "B站视频",
+    coverUrl: String(entry.video.cover || "").replace(/^http:/i, "https:"),
+    currentTime: Number.isFinite(media.currentTime) ? media.currentTime : 0,
+    duration,
+    volume: Number.isFinite(media.volume) ? media.volume : 1,
+    muted: Boolean(media.muted),
+    subtitle: cue?.content || "",
+    updatedAt: Date.now()
+  };
+}
+
+function emitNewTabVideoState(force = false): void {
+  const now = Date.now();
+  if (!force && now - lastVideoBroadcastAt < 380) return;
+  lastVideoBroadcastAt = now;
+  const snapshot = getLocalNewTabVideoSnapshot();
+  for (const listener of localVideoListeners) {
+    try { listener(snapshot); } catch {}
+  }
+  if (typeof chrome !== "undefined" && chrome.runtime?.id) {
+    void sendRuntimeMessage({ type: "newtab-video:state", state: snapshot });
+  }
+}
+
+export function subscribeLocalNewTabVideoState(cb: (snapshot: NewTabVideoSnapshot | null) => void): () => void {
+  localVideoListeners.add(cb);
+  cb(getLocalNewTabVideoSnapshot());
+  return () => {
+    localVideoListeners.delete(cb);
+  };
+}
+
+export function sendLocalNewTabVideoCommand(action: string, payload?: Record<string, unknown>): boolean {
+  const entry = resolveActiveVideoEntry();
+  if (!entry) return false;
+  const media = entry.media;
+  if (action === "toggle") {
+    if (!media.paused && !media.ended) media.pause();
+    else void media.play().catch(() => {});
+    emitNewTabVideoState(true);
+    return true;
+  }
+  if (action === "pause") {
+    media.pause();
+    emitNewTabVideoState(true);
+    return true;
+  }
+  if (action === "seek") {
+    if (Number.isFinite(media.duration) && media.duration > 0) {
+      const target =
+        typeof payload?.seconds === "number" && Number.isFinite(payload.seconds)
+          ? Math.min(media.duration, Math.max(0, payload.seconds))
+          : (Math.min(100, Math.max(0, Number(payload?.percent) || 0)) / 100) * media.duration;
+      try { media.currentTime = target; } catch {}
+      emitNewTabVideoState(true);
+      return true;
+    }
+    return false;
+  }
+  if (action === "set-volume") {
+    if (typeof payload?.volume === "number" && Number.isFinite(payload.volume)) {
+      media.volume = Math.min(1, Math.max(0, payload.volume));
+      if (media.volume > 0 && payload?.muted === undefined) media.muted = false;
+    }
+    if (typeof payload?.muted === "boolean") {
+      media.muted = payload.muted;
+    }
+    emitNewTabVideoState(true);
+    return true;
+  }
+  return false;
+}
+
+function ensureNewTabVideoRuntimeBridge(): void {
+  if (runtimeBridgeBound) return;
+  if (typeof chrome === "undefined" || !chrome.runtime?.id || !chrome.runtime?.onMessage?.addListener) return;
+  runtimeBridgeBound = true;
+  chrome.runtime.onMessage.addListener((message: any, sender: any, sendResponse: (res: any) => void) => {
+    if (sender?.id && sender.id !== chrome.runtime.id) return false;
+    if (message?.type === "newtab-video:get-state") {
+      const snapshot = getLocalNewTabVideoSnapshot();
+      if (!snapshot) return false;
+      sendResponse({ ok: true, video: snapshot });
+      return true;
+    }
+    if (message?.type === "newtab-video:command") {
+      if (!resolveActiveVideoEntry()) return false;
+      const ok = sendLocalNewTabVideoCommand(String(message.action || ""), message.payload);
+      sendResponse({ ok, video: getLocalNewTabVideoSnapshot() });
+      return true;
+    }
+    return false;
+  });
+}
 
 function updateLyrics(): void {
   const state = active ? states.get(active) : undefined;
@@ -57,14 +196,17 @@ export function detachBiliPlaybackSync(media: HTMLMediaElement): void {
     active = pickBestActive();
   }
   updateLyrics();
+  emitNewTabVideoState(true);
 }
 
 export async function attachBiliPlaybackSync(video: PlaybackVideo, media: HTMLMediaElement): Promise<void> {
+  ensureNewTabVideoRuntimeBridge();
   const existing = states.get(media);
   if (existing?.video.bvid === video.bvid) {
     // Source watchers and play events can both bind the same media; keep its in-flight subtitle read.
     existing.video = video;
     if (active === media) updateLyrics();
+    emitNewTabVideoState(true);
     return;
   }
   detachBiliPlaybackSync(media);
@@ -123,6 +265,7 @@ export async function attachBiliPlaybackSync(video: PlaybackVideo, media: HTMLMe
       }
     }
     updateLyrics();
+    emitNewTabVideoState(false);
   };
 
   const onPlay = () => {
@@ -134,6 +277,7 @@ export async function attachBiliPlaybackSync(video: PlaybackVideo, media: HTMLMe
       active = media;
     }
     sync();
+    emitNewTabVideoState(true);
   };
 
   const onPause = () => {
@@ -141,17 +285,25 @@ export async function attachBiliPlaybackSync(video: PlaybackVideo, media: HTMLMe
       active = pickBestActive();
     }
     sync();
+    emitNewTabVideoState(true);
+  };
+
+  const onVolumeChange = () => {
+    emitNewTabVideoState(true);
   };
 
   media.addEventListener("timeupdate", sync);
   media.addEventListener("play", onPlay);
   media.addEventListener("pause", onPause);
+  media.addEventListener("volumechange", onVolumeChange);
   cleanups.set(media, () => {
     media.removeEventListener("timeupdate", sync);
     media.removeEventListener("play", onPlay);
     media.removeEventListener("pause", onPause);
+    media.removeEventListener("volumechange", onVolumeChange);
   });
   updateLyrics();
+  emitNewTabVideoState(true);
   try {
     const result = await bilibiliService.fetchVideoSubtitleDetails(video.bvid);
     if (states.get(media) !== state) return;

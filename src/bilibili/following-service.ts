@@ -8,6 +8,8 @@ import { formatBiliCompactNumber, formatBiliDuration } from "./channel-format";
 import type { BiliFeedState, BiliFollowedUp, BiliRecentVideo, BiliUpGroup } from "./channel-types";
 import { readFollowingFeed, type FollowingAggregateCache } from "./following-reader";
 import { collectBiliGroupMids } from "./up-group-tree";
+import { ReadSessionSlot } from "../core/read-session";
+import { toHttpsUrl } from "../core/url-utils";
 
 export interface FollowingCoordinatorOptions {
   suspendEmbeddedPlayback: () => void;
@@ -36,8 +38,7 @@ export class BiliFollowingCoordinator {
   };
 
   private followingActive = false;
-  private followingRequest: AbortController | null = null;
-  private followingTimeout: ReturnType<typeof setTimeout> | undefined;
+  private readonly readSlot = new ReadSessionSlot();
   private groupFeedAggregationCache = new Map<string, FollowingAggregateCache>();
 
   constructor(private readonly options: FollowingCoordinatorOptions) {}
@@ -47,10 +48,7 @@ export class BiliFollowingCoordinator {
   }
 
   private cancelFollowing(): void {
-    const request = this.followingRequest;
-    this.followingRequest = null;
-    clearTimeout(this.followingTimeout);
-    request?.abort();
+    this.readSlot.cancel();
     this.feedState.loading = false;
     this.feedState.pendingScroll = false;
   }
@@ -80,25 +78,29 @@ export class BiliFollowingCoordinator {
     selection: Partial<Pick<BiliFeedState, "currentGroupId" | "selectedUpMid" | "page" | "pendingScroll">> = {}
   ): Promise<void> {
     if (!this.followingActive) return;
-    this.cancelFollowing();
-    const controller = new AbortController();
-    this.followingRequest = controller;
-    const signal = controller.signal;
-    const current = () => this.followingActive && this.followingRequest === controller;
+    const session = this.readSlot.begin({
+      timeoutMs: 30000,
+      isCurrent: () => this.followingActive,
+      onStop: (reason) => {
+        if (reason === "timeout") {
+          this.feedState.loading = false;
+          this.feedState.pendingScroll = false;
+          if (this.followingActive) {
+            biliFavoritesController.updateOrganizer({ specialLoading: false, specialError: "关注动态加载超时，请手动重试" });
+          }
+        }
+      }
+    });
+    const signal = session.signal;
     const initialGroups = JSON.stringify(this.options.getUpGroups());
     const initialFollowings = JSON.stringify(this.options.getFollowingsCache());
     const check = () => {
       signal.throwIfAborted();
-      if (!current()) throw new DOMException("Stale following request", "AbortError");
+      if (!session.current()) throw new DOMException("Stale following request", "AbortError");
       if (JSON.stringify(this.options.getUpGroups()) !== initialGroups) throw new Error("关注分组已变更，请刷新后重试");
     };
     const draft: BiliFeedState = { ...this.feedState, ...selection, offsetHistory: [...this.feedState.offsetHistory] };
     const changedFilter = draft.currentGroupId !== this.feedState.currentGroupId || draft.selectedUpMid !== this.feedState.selectedUpMid;
-    this.followingTimeout = setTimeout(() => {
-      if (!current()) return;
-      this.cancelFollowing();
-      biliFavoritesController.updateOrganizer({ specialLoading: false, specialError: "关注动态加载超时，请手动重试" });
-    }, 30000);
     if (!changedFilter && draft.page > this.feedState.page && draft.currentGroupId === "__all__") {
       draft.offsetHistory[this.feedState.page] = this.feedState.nextOffset;
     }
@@ -145,13 +147,11 @@ export class BiliFollowingCoordinator {
       }
       this.publishFeedSnapshot();
     } catch (err: any) {
-      if (current() && !signal.aborted) {
+      if (session.current()) {
         biliFavoritesController.updateOrganizer({ specialLoading: false, specialError: err?.message || "未知错误" });
       }
     } finally {
-      if (current()) {
-        clearTimeout(this.followingTimeout);
-        this.followingRequest = null;
+      if (session.finish()) {
         this.feedState.loading = false;
         this.feedState.pendingScroll = false;
         biliFavoritesController.updateOrganizer({ specialLoading: false });
@@ -173,7 +173,7 @@ export class BiliFollowingCoordinator {
         aid: String(video.aid || ""),
         bvid: String(video.bvid || ""),
         title: String(video.title || "未命名视频"),
-        cover: String(video.cover || "").replace(/^http:/, "https:"),
+        cover: toHttpsUrl(video.cover),
         url: video.bvid
           ? `https://www.bilibili.com/video/${video.bvid}`
           : video.aid

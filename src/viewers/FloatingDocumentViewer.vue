@@ -2,7 +2,7 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, defineAsyncComponent } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { attachNestedWheelScroll, getGlassSurfaceProps } from "../toolkit";
-import { useWindowDraggable } from "../sdk/ui";
+import { CustomSelect, useWindowDraggable, WindowControls } from "../sdk/ui";
 import { images } from "../sdk/images";
 import {
   documentViewerState as state,
@@ -573,7 +573,7 @@ function tabTypeBadge(tab: DocumentTab): string {
             tabindex="-1"
             title="关闭标签页"
             @click.stop="controller.closeTab(tab.id)"
-          >×</span>
+          ><AppIcon name="close" :size="11" /></span>
         </button>
 
         <!-- 新建标签页 (+) -->
@@ -596,16 +596,13 @@ function tabTypeBadge(tab: DocumentTab): string {
         </div>
       </div>
 
-      <button
-        type="button"
-        class="np-win-close"
+      <WindowControls
+        class="np-win-controls"
+        :show-close="true"
         :disabled="githubTaskCreation.saving"
-        title="关闭记事本 (Esc)"
-        aria-label="关闭记事本"
-        @click.stop="controller.closeAll()"
-      >
-        <AppIcon name="close" :size="14" />
-      </button>
+        close-title="关闭记事本 (Esc)"
+        @close="controller.closeAll()"
+      />
     </header>
 
     <!-- 2. 顶部命令工具栏（行内标题 + 编辑/预览切换 + 核心动作） -->
@@ -739,22 +736,19 @@ function tabTypeBadge(tab: DocumentTab): string {
     <!-- 3. 紧凑属性条（按文档类型自适应，极低纵向占用） -->
     <div v-if="activeTab.editable" class="np-meta-ribbon">
       <label class="np-meta-field">
-        <span class="np-meta-ico">📁</span>
-        <select v-model="activeTab.category" class="np-meta-select" @change="markDirty">
-          <option v-for="folder in activeFolderOptions" :key="folder.id" :value="folder.id">
-            {{ `${'　'.repeat(Math.min(folder.depth, 4))}${folder.name}` }}
-          </option>
-        </select>
+        <span class="np-meta-ico" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 20 20" fill="none">
+            <path d="M2.5 5.6A1.6 1.6 0 0 1 4.1 4h3.5l1.65 1.65H15.9A1.6 1.6 0 0 1 17.5 7.25v7.15A1.6 1.6 0 0 1 15.9 16H4.1a1.6 1.6 0 0 1-1.6-1.6V5.6Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.35" />
+          </svg>
+        </span>
+        <CustomSelect
+          class="np-meta-select"
+          size="xs"
+          :model-value="activeTab.category"
+          :options="activeFolderOptions.map((folder) => ({ value: folder.id, label: `${'　'.repeat(Math.min(folder.depth, 4))}${folder.name}` }))"
+          @update:model-value="(val) => { if (activeTab) { activeTab.category = String(val); markDirty(); } }"
+        />
       </label>
-
-      <button
-        type="button"
-        class="np-meta-chip"
-        :class="{ active: activeTab.pinned }"
-        @click="activeTab.pinned = !activeTab.pinned; markDirty()"
-      >
-        <span>{{ activeTab.pinned ? '★ 已置顶' : '☆ 置顶' }}</span>
-      </button>
 
       <label class="np-meta-tags-wrap">
         <span class="np-meta-hash">#</span>
@@ -840,7 +834,7 @@ function tabTypeBadge(tab: DocumentTab): string {
       <aside v-if="showToc && activeTab.headings.length > 0" class="np-toc-panel">
         <div class="np-toc-head">
           <span>目录大纲</span>
-          <button type="button" class="np-toc-close" @click="showToc = false">✕</button>
+          <button type="button" class="np-toc-close" @click="showToc = false"><AppIcon name="close" :size="13" /></button>
         </div>
         <ul class="np-toc-list">
           <li
@@ -1059,7 +1053,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   flex-shrink: 0;
 }
 .np-tab:hover:not(.active) {
-  background: var(--hover, rgba(15, 23, 42, 0.05));
+  background: var(--surface-hover, rgba(15, 23, 42, 0.05));
   color: var(--text, #1e293b);
 }
 .np-tab.active {
@@ -1117,7 +1111,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   flex-shrink: 0;
 }
 .np-tab-close:hover {
-  background: var(--hover, rgba(15, 23, 42, 0.09));
+  background: var(--surface-hover, rgba(15, 23, 42, 0.09));
   color: var(--heading, #0f172a);
   opacity: 1;
 }
@@ -1144,7 +1138,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   justify-content: center;
 }
 .np-new-tab-btn:hover {
-  background: var(--hover, rgba(15, 23, 42, 0.08));
+  background: var(--surface-hover, rgba(15, 23, 42, 0.08));
   color: var(--heading, #0f172a);
 }
 
@@ -1178,7 +1172,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   text-align: left;
 }
 .np-popover-item:hover {
-  background: var(--hover, rgba(15, 23, 42, 0.06));
+  background: var(--surface-hover, rgba(15, 23, 42, 0.06));
 }
 
 .np-win-close {
@@ -1336,7 +1330,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 .np-action-btn:hover:not(:disabled) {
-  background: var(--hover, rgba(15, 23, 42, 0.06));
+  background: var(--surface-hover, rgba(15, 23, 42, 0.06));
   border-color: color-mix(in srgb, var(--brand-accent, #0284c7) 40%, var(--border, #e2e8f0));
 }
 .np-action-btn.primary {
@@ -1385,6 +1379,8 @@ function tabTypeBadge(tab: DocumentTab): string {
   background: var(--panel, #ffffff);
 }
 .np-meta-ico {
+  display: inline-flex;
+  align-items: center;
   font-size: 12px;
 }
 .np-meta-select {
@@ -1852,7 +1848,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   white-space: nowrap;
 }
 .np-toc-item:hover {
-  background: var(--hover, rgba(15, 23, 42, 0.06));
+  background: var(--surface-hover, rgba(15, 23, 42, 0.06));
   color: var(--brand-accent, #0284c7);
 }
 .np-toc-item.level-2 { padding-left: 14px; }

@@ -1,6 +1,7 @@
 import { reactive, readonly } from "vue";
 import { todoistModuleState } from "./module-state";
 import { todoistService } from "../services/todoist.service";
+import { ReadSessionSlot } from "../core/read-session";
 
 export interface TodoistLabelView {
   id: string;
@@ -23,9 +24,9 @@ export interface TodoistLabelController {
 const state = reactive<{ labels: TodoistLabelView[] }>({ labels: [] });
 let actions: TodoistLabelActions = {};
 let active = false;
-let labelVersion = 0, labelAbort: AbortController | undefined;
+const labelReadSlot = new ReadSessionSlot();
 export function cancelTodoistLabelReads() {
-  labelVersion++; labelAbort?.abort(); labelAbort = undefined;
+  labelReadSlot.cancel();
 }
 
 const LABELS_CACHE_KEY = "todoist_labels_cache_v1";
@@ -48,13 +49,13 @@ async function refresh(force = false): Promise<void> {
       }
     } catch {}
   }
-  cancelTodoistLabelReads();
-  const request = new AbortController(); labelAbort = request;
-  const version = labelVersion, session = todoistModuleState.session;
+  const sessionSnapshot = todoistModuleState.session;
+  const readSession = labelReadSlot.begin({
+    isCurrent: () => todoistModuleState.active && sessionSnapshot === todoistModuleState.session
+  });
   try {
-    const list = await todoistService.getLabels(request.signal);
-    if (!request.signal.aborted && version === labelVersion &&
-        session === todoistModuleState.session && todoistModuleState.active && Array.isArray(list)) {
+    const list = await todoistService.getLabels(readSession.signal);
+    if (readSession.current() && Array.isArray(list)) {
       const mapped = list.map((l) => ({ id: l.id, name: l.name }));
       update(mapped);
       if (typeof localStorage !== "undefined") {
@@ -62,8 +63,8 @@ async function refresh(force = false): Promise<void> {
       }
     }
   } catch (err) {
-    if (!request.signal.aborted) console.warn("[Todoist Labels] Cloud refresh failed.");
-  } finally { if (labelAbort === request) labelAbort = undefined; }
+    if (readSession.current()) console.warn("[Todoist Labels] Cloud refresh failed.");
+  } finally { readSession.finish(); }
 }
 
 function setActions(nextActions: TodoistLabelActions): void { actions = Object.freeze({ ...nextActions }); }

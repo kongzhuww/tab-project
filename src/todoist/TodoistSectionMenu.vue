@@ -1,16 +1,21 @@
 <template>
-  <div
+  <ContextMenuSurface
     v-if="sectionMenu.isOpen && sectionMenu.col"
+    teleport
+    :anchor="sectionMenu"
+    :gap="4"
+    :min-width="148"
+    :z-index="2147483640"
     class="todoist-section-menu"
-    :style="{ left: sectionMenu.x + 'px', top: sectionMenu.y + 'px' }"
     @click.stop
+    @close="close"
   >
     <button
       type="button"
       class="todoist-section-menu-item"
       @click="onRename($event)"
     >
-      <span class="section-menu-icon">✏️</span>
+      <span class="section-menu-icon"><AppIcon name="edit" :size="13" /></span>
       <span class="section-menu-text">{{ t('todoist.menu.renameSection') }}</span>
     </button>
 
@@ -40,15 +45,16 @@
       class="todoist-section-menu-item danger"
       @click="onDelete($event)"
     >
-      <span class="section-menu-icon">🗑️</span>
+      <span class="section-menu-icon"><AppIcon name="trash" :size="13" /></span>
       <span class="section-menu-text">{{ t('todoist.menu.deleteSection') }}</span>
     </button>
-  </div>
+  </ContextMenuSurface>
 </template>
 
 <script setup lang="ts">
 import { reactive } from "vue";
 import { t } from "../i18n";
+import { AppIcon, ContextMenuSurface } from "../sdk/ui";
 import { todoistTaskListState, todoistTaskListController, type TodoistColumnItem } from "./task-list-store";
 
 const emit = defineEmits<{
@@ -72,10 +78,9 @@ function toggle(col: TodoistColumnItem, colIndex: number, event: MouseEvent): bo
   }
   const btn = event.currentTarget as HTMLElement;
   const rect = btn.getBoundingClientRect();
-  const menuWidth = 175;
   sectionMenu.col = col;
-  sectionMenu.x = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.left));
-  sectionMenu.y = Math.max(8, Math.min(window.innerHeight - 220, rect.bottom + 4));
+  sectionMenu.x = rect.left;
+  sectionMenu.y = rect.bottom;
   sectionMenu.canMoveLeft = colIndex > 0 && !!todoistTaskListState.columns[colIndex - 1]?.sectionId;
   sectionMenu.canMoveRight = colIndex < todoistTaskListState.columns.length - 1 && !!todoistTaskListState.columns[colIndex + 1]?.sectionId;
   sectionMenu.isOpen = true;

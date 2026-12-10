@@ -28,7 +28,7 @@
           :title="t('todoist.renameProject')"
           @click="$emit('rename-project', activeProject, $event)"
         >
-          <span class="action-icon">✏️</span>
+          <span class="action-icon"><AppIcon name="edit" :size="13" /></span>
           <span class="action-text">{{ t('common.rename') }}</span>
         </button>
         <button
@@ -37,7 +37,7 @@
           :title="t('todoist.deleteProject')"
           @click="$emit('delete-project', activeProject, $event)"
         >
-          <span class="action-icon">🗑️</span>
+          <span class="action-icon"><AppIcon name="trash" :size="13" /></span>
           <span class="action-text">{{ t('todoist.deleteProject') }}</span>
         </button>
       </div>
@@ -47,6 +47,7 @@
 
 <script setup lang="ts">
 import { t } from "../i18n";
+import { AppIcon } from "../sdk/ui";
 import type { TodoistProjectOption } from "./task-list-store";
 
 defineProps<{

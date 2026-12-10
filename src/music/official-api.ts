@@ -1,5 +1,7 @@
 // Fixed official-origin requests only. Browser owns the website session;
 // never copy MUSIC_U into extension storage, query strings or proxy requests.
+import { fetchWithTimeout } from "../core/http-timeout";
+
 const ORIGIN = "https://music.163.com";
 
 export async function requestOfficialNetease<T = any>(
@@ -31,10 +33,11 @@ export async function requestOfficialNetease<T = any>(
   try {
     const url = new URL(ORIGIN + path);
     url.search = body.toString();
-    response = await fetch(url, {
+    response = await fetchWithTimeout(url, {
       method: "GET", credentials: "include", redirect: "error", cache: "no-store",
       headers: { Accept: "application/json" },
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000)
+      signal,
+      timeoutMs: 15000,
     });
   } catch {
     signal?.throwIfAborted();

@@ -2,7 +2,6 @@ declare const chrome: any;
 
 import { introController } from "../intro/controller";
 import { notificationController } from "../notifications/store";
-import { safeTarget, biliVideoTargetFromUrl, biliVideoTargetFromText } from "../notifications/history-contract";
 import { weatherController } from "../weather/store";
 import { clockController } from "../clock/store";
 import { searchController } from "../search/store";
@@ -140,75 +139,6 @@ export function installGlobalControllers(_commands: CommandRegistry, _features: 
     updateState: (partial: any) => { void import("../todoist/main-workspace-store").then((m) => m.todoistMainWorkspaceController.updateState(partial)); },
   } as unknown as typeof todoistMainWorkspaceController;
 
-  // 1. 全局 Windows 10/11 亚克力浮窗通知门面
-  (window as any).showWindowsToast = (opts: any) => {
-    if (!opts) return null;
-    const target = safeTarget(opts.target) || biliVideoTargetFromUrl(opts.url) ||
-      (opts.appType === "bili" ? biliVideoTargetFromText([opts.title, opts.subtitle, opts.message].filter(value => typeof value === "string").join(" ")) : undefined);
-    return notificationController.show({
-      ...opts,
-      target,
-      onClick: () => {
-        if (typeof opts?.onClick === "function") return opts.onClick();
-        if (target) return notificationHistoryController.openTarget(target);
-        if (opts?.url) {
-          window.open(opts.url, "_blank");
-          return;
-        }
-      }
-    });
-  };
-
-  // 2. 快捷系统通用 Toast
-  (window as any).showToast = (text: string, isError = false, duration = 3200) => {
-    return (window as any).showWindowsToast({
-      appName: "系统提醒",
-      icon: isError ? "assets/error.svg" : "assets/logo.png",
-      title: isError ? "操作提醒" : "系统提醒",
-      subtitle: text,
-      duration
-    });
-  };
-
-  // 3. 全局统一 B站专属 Toast
-  (window as any).showBiliToast = (text: string, durationOrOptions: number | Record<string, any> = 3200, extraOptions: any = {}) => {
-    const opts = typeof durationOrOptions === "object" && durationOrOptions ? durationOrOptions : extraOptions;
-    const duration = typeof durationOrOptions === "number" ? durationOrOptions : 3200;
-    const isError = opts.isError || /失败|错误|异常|未获取|未找到/i.test(text);
-    const title = opts.title || (isError ? "B站操作未完成" : "哔哩哔哩");
-    const subtitle = opts.subtitle || (text.length > 36 ? "" : text);
-    const message = opts.message || (opts.subtitle ? text : (text.length > 36 ? text : ""));
-    const toastData = {
-      id: opts.id || `bili_toast_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      appType: "bili",
-      appName: "哔哩哔哩",
-      icon: "assets/bilibili.svg",
-      title,
-      subtitle: subtitle || text,
-      message: message && message !== subtitle ? message : "",
-      showActions: Boolean(opts.showActions || opts.actionLabel),
-      actionLabel: opts.actionLabel || "",
-      onClick: opts.onClick || null,
-      target: safeTarget(opts.target) || biliVideoTargetFromUrl(opts.url) || safeTarget({ type: "bili-video", bvid: opts.bvid, aid: opts.aid ? String(opts.aid) : undefined }),
-      url: opts.url,
-      duration: Math.max(3000, duration)
-    };
-    return (window as any).showWindowsToast(toastData);
-  };
-
-  // 4. 抓取与资讯 Toast
-  (window as any).showFetchToast = (appName: string, title: string, subtitle = "", icon = "assets/logo.png", duration = 3200) => {
-    return (window as any).showWindowsToast({
-      appName,
-      title,
-      subtitle,
-      icon: icon || "assets/logo.png",
-      duration,
-      showActions: false,
-      actionLabel: "",
-      appType: "fetch"
-    });
-  };
   (window as any).LogicWeaverKineticDrag = kineticDragEngine;
   (window as any).setLauncherBackground = (val: any) => import("../services/wallpaper.service").then(({ WallpaperService }) => WallpaperService.setWallpaper(val));
   (window as any).backgroundDbClear = (key?: string) => import("../services/wallpaper.service").then(({ backgroundDbClear }) => backgroundDbClear(key));

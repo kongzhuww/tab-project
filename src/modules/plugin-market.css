@@ -69,20 +69,20 @@
 
 .plugin-market-window .pm-kind-tab:hover {
   color: var(--heading, #0f172a);
-  background: var(--hover, rgba(0, 0, 0, 0.04));
+  background: var(--surface-hover, rgba(0, 0, 0, 0.04));
 }
 
 .plugin-market-window .pm-kind-tab.active {
-  color: #38bdf8;
-  background: rgba(56, 189, 248, 0.12);
-  border-color: rgba(56, 189, 248, 0.35);
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.12);
+  border-color: rgba(2, 132, 199, 0.35);
 }
 
 .plugin-market-window .pm-dev-indicator {
   font-size: 11px;
   font-weight: 600;
-  color: #8b5cf6;
-  background: rgba(139, 92, 246, 0.1);
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.1);
   padding: 3px 8px;
   border-radius: 999px;
   cursor: pointer;
@@ -121,8 +121,8 @@
 }
 
 .plugin-market-window .pm-installed-pill.core {
-  color: var(--window-focus-color, #0ea5e9);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 11%, transparent);
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.12);
   padding: 3px 8px;
   border-radius: 999px;
   font-size: 11px;
@@ -203,7 +203,7 @@
 }
 
 .plugin-market-window .pm-card:hover {
-  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 40%, transparent);
+  border-color: rgba(2, 132, 199, 0.42);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
   transform: translateY(-2px);
 }
@@ -269,8 +269,8 @@
   font-size: 10px;
   padding: 1px 5px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  background: rgba(2, 132, 199, 0.12);
+  color: #0284c7;
   font-weight: 700;
   font-family: ui-monospace, SFMono-Regular, monospace;
 }
@@ -298,7 +298,7 @@
 
 .plugin-market-window .pm-card-download-link {
   font-size: 11px;
-  color: var(--window-focus-color, #0ea5e9);
+  color: #0284c7;
   text-decoration: none;
   font-weight: 500;
   display: inline-flex;
@@ -360,11 +360,6 @@
   gap: 4px;
 }
 
-.plugin-market-window .pm-switch { position: relative; width: 36px; height: 20px; padding: 0; border: 0; border-radius: 999px; background: #cbd5e1; cursor: pointer; transition: background .2s; }
-.plugin-market-window .pm-switch.on { background: #5b66f5; }
-.plugin-market-window .pm-switch span { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; }
-.plugin-market-window .pm-switch.on span { transform: translateX(16px); }
-.plugin-market-window .pm-switch:disabled { opacity: .6; cursor: wait; }
 .plugin-market-window .pm-footer-right {
   display: inline-flex;
   align-items: center;

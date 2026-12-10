@@ -23,6 +23,7 @@ import {
 } from '../agents/employee-contract';
 import { passesDecisionGate } from '../agents/decision-engine';
 import { runAutonomousEmployeeAnalysis } from '../agents/employee-tools';
+import { withDeadlineSignal } from '../core/http-timeout';
 import { peekVideoFromView } from '../agents/employee-peek-video';
 import {
   applyOrganizerPlanStep,
@@ -223,13 +224,13 @@ async function invokeEmployeePromptModel(
   }
   if (config.configured && (explicitModel || config.model)) {
     let out = '';
-    await streamOpenAiCompatible(
+    await withDeadlineSignal(120_000, signal => streamOpenAiCompatible(
       config,
       explicitModel || config.model,
       [{ role: 'user', content: promptText }],
-      AbortSignal.timeout(120_000),
+      signal,
       t => { out += t; }
-    );
+    ));
     return { text: out, engine: 'deepseek' };
   }
   const ping = await pingNativeHost().catch(() => null);
@@ -1209,13 +1210,13 @@ async function handleAction(action: string, message: any): Promise<unknown> {
     if (engine === 'heuristic' && cfg.configured && apiModel) {
       try {
         let out = '';
-        await streamOpenAiCompatible(
+        await withDeadlineSignal(90_000, signal => streamOpenAiCompatible(
           cfg,
           apiModel,
           [{ role: 'user', content: prompt }],
-          AbortSignal.timeout(90_000),
+          signal,
           chunk => { out += chunk; }
-        );
+        ));
         if (out) {
           result = parseSiteFinderResponse(out, snapshot, query, candidates.length);
           engine = 'deepseek';

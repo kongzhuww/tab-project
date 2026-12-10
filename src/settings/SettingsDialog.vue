@@ -47,7 +47,7 @@ onMounted(() => {
   windowManagerController.register({
     id: "settings",
     title: t("common.settings"),
-    icon: "⚙",
+    icon: "settings",
     element: dialogEl,
     getElement: () => dialogRef.value,
     onActivate: () => {

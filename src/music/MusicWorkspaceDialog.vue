@@ -3,12 +3,13 @@
     id="music-workspace"
     window-id="music"
     :title="t('netease.title')"
-    icon="🎵"
+    icon="assets/netease.svg"
     :visible="musicModuleState.visible"
     :default-width="960"
     :default-height="640"
     :min-width="480"
     :min-height="360"
+    :show-maximize="false"
     custom-class="ms-panel ms-source-netease"
     @minimize="handleMinimize"
     @close="handleClose"
@@ -42,23 +43,16 @@
         </div>
         <div class="ms-netease-search-wrap ms-netease-top-search" ref="searchWrapRef">
           <div class="ms-netease-search-box">
-            <input
-              type="text"
-              class="ms-netease-search-input"
+            <SearchInput
+              :model-value="searchQuery"
+              size="sm"
               placeholder="搜索网易云歌曲或歌手…"
-              v-model="searchQuery"
-              @keydown="onImeEnter($event, onSearchEnter)"
-              @input="onSearchInput"
+              aria-label="搜索网易云歌曲或歌手"
+              @update:model-value="(val) => { searchQuery = val; onSearchInput(); }"
+              @enter="onSearchEnter"
+              @clear="clearSearch"
               @focus="isSearchFocused = true"
             />
-            <button
-              v-if="searchQuery"
-              type="button"
-              class="ms-netease-search-clear"
-              title="清除搜索"
-              aria-label="清除搜索"
-              @click="clearSearch"
-            >✕</button>
           </div>
           <!-- 聚焦时浮现的搜索历史与历史听歌面板 -->
           <div
@@ -69,7 +63,7 @@
             <!-- 搜索历史关键词 -->
             <div v-if="searchHistory.length > 0" class="ms-dropdown-section">
               <div class="ms-dropdown-head">
-                <span class="ms-dropdown-title">🔍 搜索历史</span>
+                <span class="ms-dropdown-title"><AppIcon name="search" :size="12" /> 搜索历史</span>
                 <button type="button" class="ms-dropdown-clear" @click="clearSearchHistory">清空</button>
               </div>
               <div class="ms-search-history-tags">
@@ -80,7 +74,7 @@
                   @click="applySearchHistory(kw)"
                 >
                   {{ kw }}
-                  <b class="ms-tag-del" @click.stop="removeSearchHistory(kw)">×</b>
+                  <b class="ms-tag-del" @click.stop="removeSearchHistory(kw)"><AppIcon name="close" :size="10" /></b>
                 </span>
               </div>
             </div>
@@ -88,7 +82,7 @@
             <!-- 历史听歌记录 -->
             <div v-if="workspaceState.neteaseRecentSongs.length > 0" class="ms-dropdown-section">
               <div class="ms-dropdown-head">
-                <span class="ms-dropdown-title">🕒 历史听歌记录</span>
+                <span class="ms-dropdown-title"><AppIcon name="clock" :size="12" /> 历史听歌记录</span>
                 <button type="button" class="ms-dropdown-clear" @click="workspace.clearRecent()">清空</button>
               </div>
               <div class="ms-recent-dropdown-list">
@@ -200,10 +194,12 @@
           </div>
 
           <!-- 加载中 -->
-          <div v-if="workspaceState.neteaseLoading" class="ms-netease-loading-box">
-            <div class="ms-netease-spinner"></div>
-            <div class="ms-netease-loading-tip">正在同步网易云音源与歌单…</div>
-          </div>
+          <EmptyState
+            v-if="workspaceState.neteaseLoading"
+            class="ms-netease-loading-box"
+            variant="loading"
+            description="正在同步网易云音源与歌单…"
+          />
 
           <!-- 歌曲列表 -->
           <template v-else>
@@ -222,35 +218,21 @@
               </div>
               <span class="ms-netease-track-dur">{{ formatDuration(song) }}</span>
             </div>
-            <div v-if="!currentSongList.length" style="padding: 30px; text-align: center; color: var(--muted); font-size: 13px;">
-              {{ workspaceState.message ? '搜索未完成，请查看上方提示。' : isSearching ? '未找到匹配的歌曲，请尝试其他关键词。' : '暂无曲目，可尝试在上方搜索框输入关键词。' }}
-            </div>
+            <EmptyState
+              v-if="!currentSongList.length"
+              icon="🎵"
+              :description="workspaceState.message ? '搜索未完成，请查看上方提示。' : isSearching ? '未找到匹配的歌曲，请尝试其他关键词。' : '暂无曲目，可尝试在上方搜索框输入关键词。'"
+            />
 
               <!-- 10 首分页控制底栏 -->
               <div v-if="totalPages > 1" class="ms-netease-pagination-bar">
-                <span class="ms-pagination-info">
-                  第 {{ page }} / {{ totalPages }} 页 · 共 {{ currentSongList.length }} 首
-                </span>
-                <div class="ms-pagination-btns">
-                  <button
-                    type="button"
-                    class="ms-page-btn"
-                    :disabled="page <= 1"
-                    title="上一页"
-                    @click="prevPage"
-                  >
-                    ◀ 上一页
-                  </button>
-                  <button
-                    type="button"
-                    class="ms-page-btn"
-                    :disabled="page >= totalPages"
-                    title="下一页"
-                    @click="nextPage"
-                  >
-                    下一页 ▶
-                  </button>
-                </div>
+                <PaginationBar
+                  compact
+                  :current-page="page"
+                  :total-pages="totalPages"
+                  :summary-text="`第 ${page} / ${totalPages} 页 · 共 ${currentSongList.length} 首`"
+                  @page="(p) => (page = p)"
+                />
               </div>
             </template>
         </div>
@@ -293,7 +275,7 @@
             aria-label="关闭设置"
             @click="isSettingsOpen = false"
           >
-            ✕
+            <AppIcon name="close" :size="14" />
           </button>
         </div>
         <div class="ms-settings-body">
@@ -323,29 +305,32 @@
           <p class="ms-settings-hint">{{ websiteStatus }}</p>
 
           <div class="ms-settings-actions">
-            <button
-              type="button"
-              class="ms-settings-action-btn primary"
+            <AppButton
+              variant="primary"
+              size="md"
+              block
               @click="openOfficialWebsite"
             >
               {{ t('netease.webLogin') }}
-            </button>
-            <button
-              type="button"
-              class="ms-settings-action-btn"
-              :disabled="websiteConnecting"
+            </AppButton>
+            <AppButton
+              variant="secondary"
+              size="md"
+              block
+              :loading="websiteConnecting"
               @click="connectWebsite"
             >
               {{ websiteConnecting ? t('netease.connecting') : t('netease.connectWebsite') }}
-            </button>
-            <button
+            </AppButton>
+            <AppButton
               v-if="workspaceState.neteaseUser?.nickname"
-              type="button"
-              class="ms-settings-action-btn danger"
+              variant="danger"
+              size="md"
+              block
               @click="logoutNetease"
             >
               {{ t('netease.logout') }}
-            </button>
+            </AppButton>
           </div>
         </div>
       </div>
@@ -356,7 +341,6 @@
 <script setup lang="ts">
 import { CACHED_FAVORITES_KEY, CACHED_PLAYLISTS_KEY, removePlaylistCache } from "./playlist-cache";
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
-import { onImeEnter } from "../core/ime-keyboard";
 import { useMachine } from "../core/useMachine";
 import { t } from "../i18n";
 import { createMusicWorkspaceData } from "./workspace-data";
@@ -403,8 +387,7 @@ async function logoutNetease() {
   homeMusicState.neteasePlaylists = [];
   websiteStatus.value = "已断开插件账户，官网仍保持登录。";
 }
-import AppIcon from "../components/AppIcon.vue";
-import AppWindowFrame from "../core/AppWindowFrame.vue";
+import { AppButton, AppIcon, AppWindowFrame, EmptyState, PaginationBar, SearchInput } from "../sdk/ui";
 import MusicPlayerFooter from "./MusicPlayerFooter.vue";
 import {
   homeMusicState,
@@ -534,14 +517,6 @@ watch(totalPages, (max) => {
     page.value = Math.max(1, max);
   }
 });
-
-function prevPage() {
-  if (page.value > 1) page.value--;
-}
-
-function nextPage() {
-  if (page.value < totalPages.value) page.value++;
-}
 
 const displayArtist = computed(() => {
   if (!homeMusicState.artist || homeMusicState.artist === "作者") {
@@ -683,6 +658,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.lw-window-frame.ms-source-netease {
+  border-radius: 16px !important;
+}
+
 .ms-netease-search-wrap {
   position: relative;
 }

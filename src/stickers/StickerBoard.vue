@@ -222,15 +222,15 @@
             </button>
             <div v-if="openTopMenu === 'more'" class="win-popover-menu">
               <button type="button" class="win-popover-item" @click="refreshFromBar">
-                <span>🔄</span>
+                <AppIcon name="refresh" :size="14" />
                 <span>刷新</span>
               </button>
               <button type="button" class="win-popover-item" @click="triggerPickFilesFromBar">
-                <span>🖼</span>
+                <AppIcon name="upload" :size="14" />
                 <span>导入本地图片…</span>
               </button>
               <button type="button" class="win-popover-item" @click="chooseRootFromBar">
-                <span>📂</span>
+                <AppIcon name="folder" :size="14" />
                 <span>{{ state.storageKind === 'directory' ? '更换/重新授权本地目录' : '挂载本地文件夹…' }}</span>
               </button>
             </div>
@@ -267,17 +267,12 @@
             </template>
           </nav>
           <div class="win-search-box">
-            <svg class="win-search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-              <circle cx="7" cy="7" r="4.5" />
-              <path d="m10.5 10.5 3 3" stroke-linecap="round" />
-            </svg>
-            <input
+            <SearchInput
               v-model="explorerSearch"
-              type="search"
-              class="win-search-input"
+              size="sm"
+              :stop-keydown="true"
               placeholder="搜索当前文件夹"
               aria-label="搜索当前文件夹"
-              @keydown.stop
             />
           </div>
         </div>
@@ -346,12 +341,16 @@
           @drop.prevent="onDrop"
         >
           <!-- 本地图库未授权提示 -->
-          <div v-if="state.needsReadPermission" class="win-empty-state">
-            <div class="win-empty-icon">🔒</div>
-            <p class="win-empty-title">本地图库目录需要重新授权</p>
-            <p class="win-empty-sub">{{ state.emptyText }}</p>
-            <button type="button" class="win-empty-action" @click.stop="dispatch('choose-folder')">立即授权目录</button>
-          </div>
+          <EmptyState
+            v-if="state.needsReadPermission"
+            class="win-empty-state"
+            icon="🔒"
+            title="本地图库目录需要重新授权"
+            :description="state.emptyText"
+            action-label="立即授权目录"
+            action-variant="primary"
+            @action="dispatch('choose-folder')"
+          />
 
           <!-- 视图 A：详细信息（Windows 11 默认列表视图） -->
           <div v-else-if="viewMode === 'details'" class="win-details-view">
@@ -484,11 +483,13 @@
             </div>
 
             <!-- 空状态 -->
-            <div v-if="!state.loading && sortedSubFolders.length === 0 && sortedItems.length === 0 && !showInlineCreate" class="win-empty-state">
-              <div class="win-empty-icon">📁</div>
-              <p class="win-empty-title">{{ explorerSearch ? '没有匹配的文件或文件夹' : '此文件夹为空' }}</p>
-              <p class="win-empty-sub">{{ explorerSearch ? '请尝试更换关键词' : '点击左上角「+ 新建」创建文件夹，或直接拖入图片' }}</p>
-            </div>
+            <EmptyState
+              v-if="!state.loading && sortedSubFolders.length === 0 && sortedItems.length === 0 && !showInlineCreate"
+              class="win-empty-state"
+              icon="📁"
+              :title="explorerSearch ? '没有匹配的文件或文件夹' : '此文件夹为空'"
+              :description="explorerSearch ? '请尝试更换关键词' : '点击左上角「+ 新建」创建文件夹，或直接拖入图片'"
+            />
           </div>
 
           <!-- 视图 B/C：大图标 / 中图标 网格视图 -->
@@ -586,11 +587,13 @@
               </div>
             </div>
 
-            <div v-if="!state.loading && sortedSubFolders.length === 0 && sortedItems.length === 0 && !showInlineCreate" class="win-empty-state">
-              <div class="win-empty-icon">📁</div>
-              <p class="win-empty-title">{{ explorerSearch ? '没有匹配的文件或文件夹' : '此文件夹为空' }}</p>
-              <p class="win-empty-sub">{{ explorerSearch ? '请尝试更换关键词' : '点击左上角「+ 新建」创建文件夹，或直接拖入图片' }}</p>
-            </div>
+            <EmptyState
+              v-if="!state.loading && sortedSubFolders.length === 0 && sortedItems.length === 0 && !showInlineCreate"
+              class="win-empty-state"
+              icon="📁"
+              :title="explorerSearch ? '没有匹配的文件或文件夹' : '此文件夹为空'"
+              :description="explorerSearch ? '请尝试更换关键词' : '点击左上角「+ 新建」创建文件夹，或直接拖入图片'"
+            />
           </div>
 
           <input
@@ -620,11 +623,15 @@
         </div>
 
         <div class="win-status-right">
-          <div v-if="state.totalPages > 1" class="win-pager">
-            <button type="button" class="win-pager-btn" :disabled="state.currentPage <= 1 || busy" @click="onPrevPage">‹</button>
-            <span class="win-pager-info">{{ state.currentPage }} / {{ state.totalPages }}</span>
-            <button type="button" class="win-pager-btn" :disabled="state.currentPage >= state.totalPages || busy" @click="onNextPage">›</button>
-          </div>
+          <PaginationBar
+            v-if="state.totalPages > 1"
+            :current-page="state.currentPage"
+            :total-pages="state.totalPages"
+            :loading="busy"
+            compact
+            aria-label="表情包分页"
+            @page="onGoPage"
+          />
           <div class="win-quick-views" role="group" aria-label="视图切换">
             <button
               type="button"
@@ -645,36 +652,39 @@
       </footer>
 
       <!-- 文件右键菜单 -->
-      <div
-        v-if="contextMenu.visible && contextMenu.item"
-        ref="itemMenuRef"
+      <ContextMenuSurface
+        v-if="contextMenu.visible && contextMenu.item && active()"
+        :anchor="contextMenu"
+        :min-width="196"
         class="win-context-menu"
-        :style="itemMenuStyle"
         @click.stop
-        @contextmenu.prevent.stop
+        @close="closeContextMenu"
       >
         <button type="button" class="win-ctx-item" @click="handleMenuView">
-          <span>🔍</span><span>查看大图</span>
+          <AppIcon name="search" :size="14" /><span>查看大图</span>
         </button>
         <button type="button" class="win-ctx-item" @click="handleMenuCopy">
-          <span>📋</span><span>复制图片</span>
+          <AppIcon name="copy" :size="14" /><span>复制图片</span>
         </button>
         <button type="button" class="win-ctx-item" @click="handleMenuRename">
-          <span>✏️</span><span>重命名</span>
+          <AppIcon name="edit" :size="14" /><span>重命名</span>
         </button>
         <div class="win-popover-sep" />
         <div class="win-ctx-move-box">
           <label class="win-ctx-move-label">移动到文件夹</label>
-          <select v-model="classificationTarget" class="win-ctx-select" @change="handleMenuClassify">
-            <option value="__choose__">选择目标文件夹…</option>
-            <option
-              v-for="folder in moveTargetFolders"
-              :key="folder.path || '__root__'"
-              :value="folder.path"
-            >
-              {{ `${'　'.repeat(Math.min(folder.depth, 4))}${folder.path ? folder.name : '个人文件夹（根目录）'}` }}
-            </option>
-          </select>
+          <CustomSelect
+            class="win-ctx-select"
+            size="xs"
+            :model-value="classificationTarget"
+            :options="[
+              { value: '__choose__', label: '选择目标文件夹…' },
+              ...moveTargetFolders.map((folder) => ({
+                value: folder.path,
+                label: `${'　'.repeat(Math.min(folder.depth, 4))}${folder.path ? folder.name : '个人文件夹（根目录）'}`
+              }))
+            ]"
+            @update:model-value="(val) => { classificationTarget = String(val); handleMenuClassify(); }"
+          />
         </div>
         <div class="win-popover-sep" />
         <button
@@ -682,26 +692,26 @@
           class="win-ctx-item danger"
           @click="handleMenuDelete($event)"
         >
-          <span>🗑</span>
+          <AppIcon name="trash" :size="14" />
           <span>{{ contextMenu.isConfirmingDelete ? '再次点击确认删除' : '删除' }}</span>
         </button>
-      </div>
+      </ContextMenuSurface>
 
       <!-- 文件夹右键菜单 -->
-      <div
-        v-if="explorerFolderMenu.visible && explorerFolderMenu.folder"
-        ref="folderMenuRef"
+      <ContextMenuSurface
+        v-if="explorerFolderMenu.visible && explorerFolderMenu.folder && active()"
+        :anchor="explorerFolderMenu"
+        :min-width="196"
         class="win-context-menu"
-        :style="folderMenuStyle"
         @click.stop
-        @contextmenu.prevent.stop
+        @close="closeExplorerFolderMenu"
       >
         <template v-if="explorerFolderMenu.mode === 'menu'">
           <button type="button" class="win-ctx-item" @click="openExplorerMenuFolder">
-            <span>📂</span><span>打开</span>
+            <AppIcon name="folder" :size="14" /><span>打开</span>
           </button>
           <button type="button" class="win-ctx-item" @click="createSubFolderFromMenu">
-            <span>📁</span><span>在此新建子文件夹</span>
+            <AppIcon name="plus" :size="14" /><span>在此新建子文件夹</span>
           </button>
           <button
             v-if="!isExplorerFolderProtected"
@@ -709,7 +719,7 @@
             class="win-ctx-item"
             @click="startExplorerFolderRename"
           >
-            <span>✏️</span><span>重命名文件夹</span>
+            <AppIcon name="edit" :size="14" /><span>重命名文件夹</span>
           </button>
           <button
             v-if="!isExplorerFolderProtected"
@@ -717,7 +727,7 @@
             class="win-ctx-item danger"
             @click="explorerFolderMenu.mode = 'delete'"
           >
-            <span>🗑</span><span>删除文件夹</span>
+            <AppIcon name="trash" :size="14" /><span>删除文件夹</span>
           </button>
         </template>
         <template v-else-if="explorerFolderMenu.mode === 'rename'">
@@ -751,7 +761,7 @@
             </div>
           </div>
         </template>
-      </div>
+      </ContextMenuSurface>
     </section>
   </div>
 </template>
@@ -767,7 +777,7 @@ import {
   type StickerBoardAction
 } from "./sticker-board-store";
 import { stickersModuleState, withStickersWrite, onStickersPause } from "./module-state";
-import { useContextMenu } from "../sdk/interactions";
+import { AppIcon, ContextMenuSurface, CustomSelect, EmptyState, PaginationBar, SearchInput } from "../sdk/ui";
 import { images, type ImagePreviewHandle } from "../sdk/images";
 
 const props = withDefaults(defineProps<{
@@ -1194,11 +1204,6 @@ function closeExplorerFolderMenu() {
   explorerFolderMenu.folder = null;
   explorerFolderMenu.error = "";
 }
-const { menuRef: folderMenuRef, style: folderMenuStyle } = useContextMenu({
-  visible: () => explorerFolderMenu.visible && active(),
-  anchor: () => explorerFolderMenu,
-  dismiss: closeExplorerFolderMenu
-});
 function openExplorerFolderMenu(folder: StickerSubFolderCard, event: MouseEvent) {
   if (!active() || busy.value) return;
   closeContextMenu();
@@ -1288,11 +1293,6 @@ let detachActions: (() => void) | undefined;
 
 const contextMenu = reactive({ visible: false, x: 0, y: 0, item: null as StickerCardItem | null, isConfirmingDelete: false });
 function closeContextMenu() { contextMenu.visible = false; contextMenu.item = null; contextMenu.isConfirmingDelete = false; }
-const { menuRef: itemMenuRef, style: itemMenuStyle } = useContextMenu({
-  visible: () => contextMenu.visible && active(),
-  anchor: () => contextMenu,
-  dismiss: closeContextMenu
-});
 
 let activePreviewHandle: ImagePreviewHandle | null = null;
 function checkNarrow() { isNarrow.value = standalone || document.body.dataset.mode === "sidepanel" || window.innerWidth < 680; }
@@ -1413,8 +1413,7 @@ function scrollToGridTop() {
   const pane = document.getElementById("sticker-items");
   if (pane) pane.scrollTo({ top: 0, behavior: "smooth" });
 }
-function onPrevPage() { void dispatch("prev-page"); scrollToGridTop(); }
-function onNextPage() { void dispatch("next-page"); scrollToGridTop(); }
+function onGoPage(page: number) { void dispatch("go-page", page); scrollToGridTop(); }
 
 async function saveFiles(files: File[]) {
   if (!active() || busy.value || !files.length) return;
@@ -1581,7 +1580,7 @@ function handleMenuDelete(event: MouseEvent) {
   white-space: nowrap;
 }
 .win-cmd-btn:hover:not(:disabled) {
-  background: var(--hover, rgba(15, 23, 42, 0.05));
+  background: var(--surface-hover, rgba(15, 23, 42, 0.05));
 }
 .win-cmd-btn:disabled {
   opacity: 0.4;
@@ -1605,7 +1604,7 @@ function handleMenuDelete(event: MouseEvent) {
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 .win-cmd-icon-btn:hover:not(:disabled) {
-  background: var(--hover, rgba(15, 23, 42, 0.06));
+  background: var(--surface-hover, rgba(15, 23, 42, 0.06));
   color: var(--heading);
 }
 .win-cmd-icon-btn.win-cmd-danger:hover:not(:disabled) {
@@ -1676,7 +1675,7 @@ function handleMenuDelete(event: MouseEvent) {
   white-space: nowrap;
 }
 .win-crumb-btn:hover {
-  background: var(--hover, rgba(15, 23, 42, 0.05));
+  background: var(--surface-hover, rgba(15, 23, 42, 0.05));
   color: var(--heading);
 }
 .win-crumb-btn.current {
@@ -1756,7 +1755,7 @@ function handleMenuDelete(event: MouseEvent) {
   cursor: pointer;
 }
 .win-popover-item:hover {
-  background: var(--hover, rgba(15, 23, 42, 0.06));
+  background: var(--surface-hover, rgba(15, 23, 42, 0.06));
 }
 .win-popover-item.active {
   color: var(--brand-accent, #0284c7);
@@ -1881,7 +1880,7 @@ function handleMenuDelete(event: MouseEvent) {
   transition: background-color 0.12s ease;
 }
 .win-nav-item:hover {
-  background: var(--hover, rgba(15, 23, 42, 0.05));
+  background: var(--surface-hover, rgba(15, 23, 42, 0.05));
 }
 .win-nav-item.active {
   background: var(--brand-accent-soft, rgba(2, 132, 199, 0.1));
@@ -1987,7 +1986,7 @@ function handleMenuDelete(event: MouseEvent) {
 }
 .win-col-head:hover {
   color: var(--heading);
-  background: var(--hover, rgba(15, 23, 42, 0.04));
+  background: var(--surface-hover, rgba(15, 23, 42, 0.04));
 }
 .win-sort-arrow {
   font-size: 10px;
@@ -2006,7 +2005,7 @@ function handleMenuDelete(event: MouseEvent) {
   transition: background-color 0.1s ease;
 }
 .win-details-row:hover {
-  background: var(--hover, rgba(15, 23, 42, 0.04));
+  background: var(--surface-hover, rgba(15, 23, 42, 0.04));
 }
 .win-details-row.selected {
   background: var(--brand-accent-soft, rgba(2, 132, 199, 0.13));
@@ -2150,7 +2149,7 @@ function handleMenuDelete(event: MouseEvent) {
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 .win-icon-tile:hover {
-  background: var(--hover, rgba(15, 23, 42, 0.05));
+  background: var(--surface-hover, rgba(15, 23, 42, 0.05));
 }
 .win-icon-tile.selected {
   background: var(--brand-accent-soft, rgba(2, 132, 199, 0.13));
@@ -2288,33 +2287,6 @@ function handleMenuDelete(event: MouseEvent) {
 }
 .win-status-notice.bad {
   color: #ef4444;
-}
-
-.win-pager {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.win-pager-btn {
-  width: 22px;
-  height: 22px;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.win-pager-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.win-pager-info {
-  font-size: 11.5px;
-  min-width: 38px;
-  text-align: center;
 }
 
 .win-quick-views {

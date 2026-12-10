@@ -12,6 +12,7 @@ import {
   type AiHotDailyArchive
 } from "../aihot/aihot-feed-store";
 import { storageCache } from "./storage-cache.service";
+import { fetchWithTimeout } from "../core/http-timeout";
 import { parseModernLeaderboard } from "../aihot/leaderboard-parser";
 import { parseDailyArchives, parseDailyReport } from "../aihot/daily-parser";
 
@@ -388,12 +389,10 @@ export class AiHotService {
     }
 
     const task = (async () => {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 6000);
       try {
-        const res = await fetch(`https://aihot.news/items/${itemId}`, {
+        const res = await fetchWithTimeout(`https://aihot.news/items/${itemId}`, {
           headers: { Accept: "text/html,application/xhtml+xml" },
-          signal: controller.signal
+          timeoutMs: 6000
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const html = await res.text();
@@ -405,8 +404,6 @@ export class AiHotService {
         }
       } catch (err: any) {
         console.warn("[AiHotService] fetch article error or timeout:", err?.message);
-      } finally {
-        clearTimeout(timeout);
       }
 
       // 友好降级兜底：结合摘要与原文跳转指引（不永久缓存瞬态失败结果）

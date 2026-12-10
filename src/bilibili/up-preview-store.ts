@@ -1,26 +1,201 @@
 import { reactive } from "vue";
+import type { BiliUpVideoOrder } from "./up-videos";
 
-export interface BiliUpPreviewVideo { bvid: string; title: string; cover: string; duration: string; playCount: string; published: string; url: string; }
-export interface BiliUpPreviewState { open: boolean; loading: boolean; error: string; mid: string; name: string; face: string; sign: string; followed: boolean; submitting: boolean; left: number; top: number; videos: BiliUpPreviewVideo[]; }
+export type BiliUpPreviewMode = "popover" | "space";
 
-export const biliUpPreviewState = reactive<BiliUpPreviewState>({ open: false, loading: false, error: "", mid: "", name: "", face: "", sign: "", followed: false, submitting: false, left: 12, top: 12, videos: [] });
+export interface BiliUpPreviewVideo {
+  bvid: string;
+  title: string;
+  cover: string;
+  duration: string;
+  playCount: string;
+  danmaku?: string;
+  published: string;
+  isNew?: boolean;
+  url: string;
+}
+
+export interface BiliUpSpaceQuery {
+  page: number;
+  order: BiliUpVideoOrder;
+  keyword: string;
+}
+
+export interface BiliUpPreviewState {
+  open: boolean;
+  mode: BiliUpPreviewMode;
+  loading: boolean;
+  profileLoading: boolean;
+  error: string;
+  sourceNote: string;
+  mid: string;
+  name: string;
+  face: string;
+  sign: string;
+  level: number;
+  topPhoto: string;
+  officialTitle: string;
+  followingCount: number | null;
+  followerCount: number | null;
+  likesCount: number | null;
+  viewsCount: number | null;
+  followed: boolean;
+  submitting: boolean;
+  order: BiliUpVideoOrder;
+  keyword: string;
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  left: number;
+  top: number;
+  videos: BiliUpPreviewVideo[];
+  spaceLoading: boolean;
+  spaceError: string;
+  spaceVideos: BiliUpPreviewVideo[];
+}
+
+export const biliUpPreviewState = reactive<BiliUpPreviewState>({
+  open: false,
+  mode: "popover",
+  loading: false,
+  profileLoading: false,
+  error: "",
+  sourceNote: "",
+  mid: "",
+  name: "",
+  face: "",
+  sign: "",
+  level: 0,
+  topPhoto: "",
+  officialTitle: "",
+  followingCount: null,
+  followerCount: null,
+  likesCount: null,
+  viewsCount: null,
+  followed: false,
+  submitting: false,
+  order: "pubdate",
+  keyword: "",
+  page: 1,
+  pageSize: 20,
+  totalCount: 0,
+  left: 12,
+  top: 12,
+  videos: [],
+  spaceLoading: false,
+  spaceError: "",
+  spaceVideos: []
+});
+
 let followHandler: ((follow: boolean) => Promise<boolean> | boolean) | null = null;
+let queryHandler: ((query: BiliUpSpaceQuery) => Promise<void> | void) | null = null;
+let openSpaceHandler: (() => Promise<void> | void) | null = null;
+let closeCleanup: (() => void) | null = null;
 
 export const biliUpPreviewController = {
   state: biliUpPreviewState,
-  open(partial: Partial<BiliUpPreviewState>, handler: (follow: boolean) => Promise<boolean> | boolean): void {
+  open(
+    partial: Partial<BiliUpPreviewState>,
+    handler: (follow: boolean) => Promise<boolean> | boolean,
+    options?: {
+      onOpenSpace?: () => Promise<void> | void;
+      onQuery?: (query: BiliUpSpaceQuery) => Promise<void> | void;
+      onClose?: () => void;
+    }
+  ): void {
+    closeCleanup?.();
     followHandler = handler;
-    Object.assign(biliUpPreviewState, { open: true, loading: true, error: "", submitting: false, videos: [] }, partial);
+    openSpaceHandler = options?.onOpenSpace || null;
+    queryHandler = options?.onQuery || null;
+    closeCleanup = options?.onClose || null;
+    Object.assign(
+      biliUpPreviewState,
+      {
+        open: true,
+        mode: "popover" as BiliUpPreviewMode,
+        loading: true,
+        profileLoading: false,
+        error: "",
+        sourceNote: "",
+        level: 0,
+        topPhoto: "",
+        officialTitle: "",
+        followingCount: null,
+        followerCount: null,
+        likesCount: null,
+        viewsCount: null,
+        submitting: false,
+        order: "pubdate" as BiliUpVideoOrder,
+        keyword: "",
+        page: 1,
+        pageSize: 20,
+        totalCount: 0,
+        videos: [],
+        spaceLoading: false,
+        spaceError: "",
+        spaceVideos: []
+      },
+      partial
+    );
   },
-  update(partial: Partial<BiliUpPreviewState>): void { Object.assign(biliUpPreviewState, partial); },
-  close(): void { if (!biliUpPreviewState.submitting) { biliUpPreviewState.open = false; followHandler = null; } },
+  update(partial: Partial<BiliUpPreviewState>): void {
+    Object.assign(biliUpPreviewState, partial);
+  },
+  openSpace(): void {
+    if (!biliUpPreviewState.open) return;
+    biliUpPreviewState.mode = "space";
+    void openSpaceHandler?.();
+  },
+  close(): void {
+    if (!biliUpPreviewState.submitting) {
+      biliUpPreviewState.open = false;
+      biliUpPreviewState.mode = "popover";
+      followHandler = null;
+      openSpaceHandler = null;
+      queryHandler = null;
+      closeCleanup?.();
+      closeCleanup = null;
+    }
+  },
+  setOrder(order: BiliUpVideoOrder): void {
+    if (biliUpPreviewState.order === order && !biliUpPreviewState.spaceError) return;
+    biliUpPreviewState.order = order;
+    biliUpPreviewState.page = 1;
+    void queryHandler?.({ page: 1, order, keyword: biliUpPreviewState.keyword });
+  },
+  setKeyword(keyword: string): void {
+    const normalized = keyword.trim();
+    biliUpPreviewState.keyword = normalized;
+    biliUpPreviewState.page = 1;
+    void queryHandler?.({ page: 1, order: biliUpPreviewState.order, keyword: normalized });
+  },
+  setPage(page: number): void {
+    const next = Math.max(1, Math.floor(page));
+    if (next === biliUpPreviewState.page && !biliUpPreviewState.spaceError) return;
+    biliUpPreviewState.page = next;
+    void queryHandler?.({ page: next, order: biliUpPreviewState.order, keyword: biliUpPreviewState.keyword });
+  },
+  retry(): void {
+    void queryHandler?.({
+      page: biliUpPreviewState.page,
+      order: biliUpPreviewState.order,
+      keyword: biliUpPreviewState.keyword
+    });
+  },
   async toggleFollow(): Promise<void> {
     if (!followHandler || biliUpPreviewState.submitting) return;
     biliUpPreviewState.submitting = true;
     try {
       const next = !biliUpPreviewState.followed;
-      if (await followHandler(next)) biliUpPreviewState.followed = next;
-    } finally { biliUpPreviewState.submitting = false; }
+      if (await followHandler(next)) {
+        biliUpPreviewState.followed = next;
+        if (typeof biliUpPreviewState.followerCount === "number") {
+          biliUpPreviewState.followerCount = Math.max(0, biliUpPreviewState.followerCount + (next ? 1 : -1));
+        }
+      }
+    } finally {
+      biliUpPreviewState.submitting = false;
+    }
   }
 };
 

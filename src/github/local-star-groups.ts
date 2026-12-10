@@ -1,6 +1,6 @@
 import type { GitHubUserList } from "./lists-client";
 import { parseFolderHierarchy } from "./github-stars-helpers";
-declare const chrome: any;
+import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 export const UNGROUPED_SECTION_NAME = "未分组";
 
 export function normalizeGitHubSections(rawSections: unknown): string[] {
@@ -57,12 +57,12 @@ function fromSeed(owner: string, seed?: LocalGroupSeed): LocalStarGroups {
   return decode({ version: 1, owner, groups, memberships }, owner);
 }
 async function exclusive<T>(owner: string, run: () => Promise<T>): Promise<T> {
-  if (!owner || typeof chrome === "undefined" || !chrome.storage?.local || typeof navigator === "undefined" || !navigator.locks) throw new Error("本地分组存储不可用，请在扩展页面配置账号后重试。");
+  if (!owner || !hasExtensionLocalStorage() || typeof navigator === "undefined" || !navigator.locks) throw new Error("本地分组存储不可用，请在扩展页面配置账号后重试。");
   return navigator.locks.request(`github-local-groups:${owner}`, { mode: "exclusive" }, run);
 }
 async function readOrSeed(owner: string, seed?: LocalGroupSeed): Promise<LocalStarGroups> {
   const key = keyFor(owner), legacyKey = `ghListsCache_${owner}`;
-  const stored = await chrome.storage.local.get([key, legacyKey]);
+  const stored = await readExtensionStorage([key, legacyKey]) as Record<string, any>;
   if (stored[key] !== undefined) return decode(stored[key], owner);
   // One-time local import only. Never fetch or mutate GitHub Lists during migration.
   const cached = stored[legacyKey];
@@ -100,8 +100,8 @@ function areLocalStarGroupsEquivalent(a: LocalStarGroups, b: LocalStarGroups): b
 async function save(owner: string, data: LocalStarGroups): Promise<void> {
   const key = keyFor(owner), valid = decode(data, owner);
   try {
-    await chrome.storage.local.set({ [key]: valid });
-    const stored = (await chrome.storage.local.get(key))[key];
+    await writeExtensionStorage({ [key]: valid });
+    const stored = (await readExtensionStorage(key))[key];
     if (!stored) throw new Error("readback empty");
     const actual = decode(stored, owner);
     if (JSON.stringify(actual) !== JSON.stringify(valid) && !areLocalStarGroupsEquivalent(actual, valid)) {
@@ -114,9 +114,9 @@ async function save(owner: string, data: LocalStarGroups): Promise<void> {
 }
 /** Read an existing group snapshot without creating or migrating any data. */
 export async function peekLocalStarGroups(owner: string): Promise<LocalStarGroups | null> {
-  if (!owner || typeof chrome === 'undefined' || !chrome.storage?.local) return null;
+  if (!owner || !hasExtensionLocalStorage()) return null;
   const key = keyFor(owner);
-  const stored = await chrome.storage.local.get(key);
+  const stored = await readExtensionStorage(key);
   return stored[key] === undefined ? null : decode(stored[key], owner);
 }
 export async function loadLocalStarGroups(owner: string, seed?: LocalGroupSeed): Promise<LocalStarGroups> {

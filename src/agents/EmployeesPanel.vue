@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
+import { AppSwitch, WindowControls } from '../sdk/ui';
 import CustomSelect from '../core/CustomSelect.vue';
+import { appDialog } from '../core/app-dialog.store';
+import { watchLocalStorageKeys } from '../core/storage-repo';
 import { getGlassSurfaceProps } from '../toolkit';
 import {
   AVAILABLE_EMPLOYEE_SKILLS,
@@ -500,7 +503,13 @@ async function runOneNow(emp: DigitalEmployee) {
 }
 
 async function removeEmployee(emp: DigitalEmployee) {
-  if (!window.confirm(`确定删除数字员工「${emp.name}」及其运行记录吗？资料库已沉淀的文章不会被删除。`)) return;
+  const confirmed = await appDialog.confirm({
+    title: '删除数字员工',
+    message: `确定删除数字员工「${emp.name}」及其运行记录吗？资料库已沉淀的文章不会被删除。`,
+    confirmText: '确认删除',
+    danger: true,
+  });
+  if (!confirmed) return;
   try {
     await callEmployeeBackend(typeof chrome === 'undefined' ? null : chrome.runtime, 'delete', { id: emp.id });
     if (draft.value?.id === emp.id) closeDrawer();
@@ -610,11 +619,7 @@ function organizerRunStats(employeeId: string, kind: 'workspace-organizer' | 'gi
   };
 }
 
-function onStorageChanged(changes: any, area: string) {
-  if (area === 'local' && (changes[DIGITAL_EMPLOYEES_KEY] || changes[EMPLOYEE_RUN_LOG_KEY])) {
-    void refresh();
-  }
-}
+let unwatchEmployeesStorage: (() => void) | undefined;
 
 watch(
   () => props.active,
@@ -626,15 +631,14 @@ watch(
 onMounted(() => {
   void refresh();
   void refreshAvailableModels(false);
-  if (typeof chrome !== 'undefined' && chrome.storage?.onChanged?.addListener) {
-    chrome.storage.onChanged.addListener(onStorageChanged);
-  }
+  unwatchEmployeesStorage = watchLocalStorageKeys([DIGITAL_EMPLOYEES_KEY, EMPLOYEE_RUN_LOG_KEY], () => {
+    void refresh();
+  });
 });
 
 onBeforeUnmount(() => {
-  if (typeof chrome !== 'undefined' && chrome.storage?.onChanged?.removeListener) {
-    chrome.storage.onChanged.removeListener(onStorageChanged);
-  }
+  unwatchEmployeesStorage?.();
+  unwatchEmployeesStorage = undefined;
 });
 </script>
 
@@ -704,20 +708,16 @@ onBeforeUnmount(() => {
                 <span class="emp-card-role">{{ emp.role }}</span>
               </div>
               <div class="emp-card-top-right" @click.stop>
-                <button
+                <AppSwitch
                   v-if="isPatrolEmployee(emp)"
-                  type="button"
-                  class="emp-switch"
-                  :class="{ on: emp.enabled }"
-                  role="switch"
-                  :aria-checked="emp.enabled"
+                  :model-value="emp.enabled"
+                  size="sm"
+                  tone="emerald"
                   :aria-label="`${emp.name}后台巡检`"
                   :title="emp.enabled ? '已开启后台自动巡检（点击暂停）' : '已暂停（点击开启后台自动巡检）'"
                   :disabled="busyId === emp.id"
-                  @click="togglePatrol(emp)"
-                >
-                  <span class="emp-switch-knob"></span>
-                </button>
+                  @change="togglePatrol(emp)"
+                />
                 <button
                   type="button"
                   class="emp-icon-btn"
@@ -830,7 +830,7 @@ onBeforeUnmount(() => {
             <h3>{{ draft.name || '未命名员工' }}</h3>
             <small>最近运行：{{ formatShortTime(draft.lastRunAt) }}</small>
           </div>
-          <button type="button" class="emp-close-btn" aria-label="关闭抽屉" @click="closeDrawer">×</button>
+          <WindowControls :show-close="true" close-title="关闭抽屉" @close="closeDrawer" />
         </header>
 
         <div class="emp-drawer-body">

@@ -1,6 +1,5 @@
 import { ref, computed } from "vue";
-
-declare const chrome: any;
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
 
 export interface SearchSlotDef {
   id: string;
@@ -209,14 +208,12 @@ function applySyncedSlots(rawSlots: unknown, mirrorToLocal = true): void {
 }
 
 // 异步从 chrome.storage.local 同步，并监听跨页及云同步更新
-if (typeof chrome !== "undefined" && chrome.storage?.local?.get) {
-  try {
-    chrome.storage.local.get([STORAGE_KEY], (res: any) => {
-      applySyncedSlots(res?.[STORAGE_KEY], false);
-    });
-  } catch {}
-  chrome.storage?.onChanged?.addListener?.((changes: Record<string, { newValue?: unknown }>, area: string) => {
-    if (area === "local" && changes[STORAGE_KEY]?.newValue) {
+if (hasExtensionLocalStorage()) {
+  void readExtensionStorage([STORAGE_KEY])
+    .then((res) => applySyncedSlots(res?.[STORAGE_KEY], false))
+    .catch(() => {});
+  watchLocalStorageKeys([STORAGE_KEY], (changes) => {
+    if (changes[STORAGE_KEY]?.newValue) {
       applySyncedSlots(changes[STORAGE_KEY].newValue, true);
     }
   });
@@ -244,11 +241,7 @@ export function persistSlots(): void {
     }
   } catch {}
 
-  if (typeof chrome !== "undefined" && chrome.storage?.local) {
-    try {
-      chrome.storage.local.set({ [STORAGE_KEY]: plainSlots });
-    } catch {}
-  }
+  void writeExtensionStorage({ [STORAGE_KEY]: plainSlots }).catch(() => {});
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("tab-project:search-slots-updated", {

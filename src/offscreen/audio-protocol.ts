@@ -14,6 +14,8 @@ export interface OffscreenMusicState {
   queue: MusicSong[];
   queueIndex: number;
   currentLyric: string;
+  volume?: number;
+  muted?: boolean;
 }
 
 export interface OffscreenBiliTrack {
@@ -42,6 +44,8 @@ export interface OffscreenBiliState {
   playing: boolean;
   error: string;
   mode: "order" | "one" | "shuffle";
+  volume?: number;
+  muted?: boolean;
 }
 
 export interface OffscreenAudioSnapshot {

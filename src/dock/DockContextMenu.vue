@@ -287,7 +287,7 @@ function handleExternalOpen() {
   align-items: center;
   gap: 4px;
   font-size: 11px;
-  color: var(--text-muted, var(--dim, #78716c));
+  color: var(--muted, var(--dim, #78716c));
   background: var(--surface-hover, rgba(0, 0, 0, 0.05));
   padding: 2px 6px;
   border-radius: 4px;
@@ -296,7 +296,7 @@ function handleExternalOpen() {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--text-muted, #94a3b8);
+  background: var(--muted, #94a3b8);
 }
 .dock-status-tag.is-running {
   color: #059669;
@@ -342,7 +342,7 @@ function handleExternalOpen() {
   justify-content: center;
   width: 16px;
   height: 16px;
-  color: var(--text-muted, var(--dim, #78716c));
+  color: var(--muted, var(--dim, #78716c));
   flex-shrink: 0;
 }
 .dock-menu-text {
@@ -351,7 +351,7 @@ function handleExternalOpen() {
 }
 .dock-menu-text small {
   font-size: 10px;
-  color: var(--text-muted, var(--dim, #78716c));
+  color: var(--muted, var(--dim, #78716c));
   margin-top: -1px;
 }
 

@@ -217,7 +217,8 @@
               title="复制纯文本字幕"
               @click="handleCopySrt"
             >
-              📋 复制
+              <AppIcon name="copy" :size="12" />
+              <span>复制</span>
             </button>
             <button
               id="bili-srt-close"
@@ -226,7 +227,7 @@
               title="收起字幕面板"
               @click="handleToggleSrt"
             >
-              ✕
+              <AppIcon name="close" :size="13" />
             </button>
           </div>
         </div>

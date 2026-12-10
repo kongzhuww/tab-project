@@ -1061,9 +1061,9 @@ onMounted(() => {
   color: var(--heading);
 }
 .sync-icon-badge.is-accent {
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, var(--surface));
-  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 28%, var(--border));
-  color: var(--window-focus-color, #0ea5e9);
+  background: rgba(2, 132, 199, 0.12);
+  border-color: rgba(2, 132, 199, 0.28);
+  color: #0284c7;
 }
 .sync-row-copy {
   display: flex;
@@ -1160,14 +1160,14 @@ onMounted(() => {
   transition: border-color 0.15s ease;
 }
 .sync-force-toggle:hover {
-  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, var(--border));
+  border-color: rgba(2, 132, 199, 0.35);
 }
 .sync-force-toggle input {
   flex: none;
   margin: 0;
   width: 15px;
   height: 15px;
-  accent-color: var(--window-focus-color, #0ea5e9);
+  accent-color: #0284c7;
   cursor: pointer;
 }
 .sync-force-copy {
@@ -1195,7 +1195,7 @@ onMounted(() => {
   line-height: 1.5;
   padding: 8px 12px;
   border-radius: 8px;
-  border-left: 3px solid var(--window-focus-color, #0ea5e9);
+  border-left: 3px solid #0284c7;
   background: var(--surface);
   color: var(--text);
 }
@@ -1231,11 +1231,11 @@ onMounted(() => {
   border-radius: 6px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--window-focus-color, #0ea5e9);
+  color: #0284c7;
   cursor: pointer;
 }
 .sync-text-btn:hover {
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 10%, transparent);
+  background: rgba(2, 132, 199, 0.1);
 }
 .sync-module-list {
   display: flex;
@@ -1428,7 +1428,7 @@ onMounted(() => {
 }
 .sync-mod-check input {
   margin: 0;
-  accent-color: var(--window-focus-color, #0ea5e9);
+  accent-color: #0284c7;
 }
 .sync-mod-check strong {
   color: var(--heading);
@@ -1464,7 +1464,7 @@ onMounted(() => {
 }
 .sync-import-left input {
   margin: 0;
-  accent-color: var(--window-focus-color, #0ea5e9);
+  accent-color: #0284c7;
 }
 @media (max-width: 720px) {
   .sync-grid-3 {

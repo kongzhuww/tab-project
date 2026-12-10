@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
+import { AppSwitch } from '../sdk/ui';
 import { appDialog } from '../core/app-dialog.store';
 import { webdavVault } from '../services/webdav-vault';
 import { autoSyncEnabled, setAutoSyncEnabled } from '../services/webdav-baseline';
@@ -242,16 +243,13 @@ onMounted(() => void refresh());
         >
           {{ expanded ? '收起口令' : '口令与选项' }}
         </button>
-        <label class="vault-switch" :title="encryptionEnabled ? '点击关闭备份加密' : '点击开启备份加密'">
-          <input
-            v-model="encryptionEnabled"
-            type="checkbox"
-            :disabled="busy || disabled || !ready"
-            aria-label="开启备份加密"
-            @change="toggleEncryption"
-          />
-          <i class="vault-switch-track" />
-        </label>
+        <AppSwitch
+          v-model="encryptionEnabled"
+          :disabled="busy || disabled || !ready"
+          aria-label="开启备份加密"
+          :title="encryptionEnabled ? '点击关闭备份加密' : '点击开启备份加密'"
+          @change="toggleEncryption"
+        />
       </div>
     </div>
 
@@ -455,7 +453,7 @@ onMounted(() => void refresh());
   margin: 0;
   width: 15px;
   height: 15px;
-  accent-color: var(--window-focus-color, #0ea5e9);
+  accent-color: #0284c7;
   cursor: pointer;
 }
 .vault-actions {

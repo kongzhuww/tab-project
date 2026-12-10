@@ -372,7 +372,7 @@ function openGitHubRepo(fullName: string) {
   overflow: hidden;
   max-height: 100px;
   border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  background: var(--panel-hover, rgba(0, 0, 0, 0.04));
+  background: var(--surface-hover, rgba(0, 0, 0, 0.04));
 }
 .todoist-card-thumb {
   width: 100%;

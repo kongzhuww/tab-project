@@ -11,6 +11,7 @@ import { subscriptionSubtitleFollow } from "./subtitle-follow";
 import BiliSubscriptionDanmaku from "./BiliSubscriptionDanmaku.vue";
 import { parseCommentEmotePackages, type CommentEmotePackage } from "./comment-emotes";
 import { images } from "../sdk/images";
+import { WindowControls } from "../sdk/ui";
 import BiliSubscriptionTranscript from "./BiliSubscriptionTranscript.vue";
 import { biliMiniPlayerSessions, biliMiniPlayerState } from "./mini-player-store";
 import { biliTheaterController } from "./theater-store";
@@ -635,7 +636,7 @@ onUnmounted(() => {
               <button type="button" class="bili-mini-sort-btn" :class="{ active: currentSort === 1 }" @click="changeSort(1)">按热度</button>
               <button type="button" class="bili-mini-sort-btn" :class="{ active: currentSort === 0 }" @click="changeSort(0)">按时间</button>
             </div>
-            <button type="button" class="bili-sub-close-btn" title="退出全屏返回" aria-label="关闭全屏播放" @click="closeFullscreenPlayer">✕</button>
+            <WindowControls :show-close="true" close-title="退出全屏返回" @close="closeFullscreenPlayer" />
           </div>
         </div>
 

@@ -8,6 +8,7 @@ declare const chrome: any;
 import { todoistCalendarSidebarController } from "../todoist/calendar-sidebar-store";
 import { withTodoistWrite } from "../todoist/module-state";
 import { openTodoistTask } from "../todoist/task-navigation";
+import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 
 export const TODOIST_CALENDAR_CACHE_KEY = "todoistCalendarCacheV1";
 export const GOOGLE_CALENDAR_CACHE_KEY = "googleCalendarDayLineCacheV1";
@@ -67,19 +68,12 @@ function storageGetLocal(keys: string[]): Promise<Record<string, any>> {
   if (typeof (window as any).storageGet === "function") {
     return (window as any).storageGet(keys);
   }
-  return new Promise((resolve) => {
-    if (typeof chrome !== "undefined" && chrome?.storage?.local?.get) {
-      chrome.storage.local.get(keys, resolve);
-    } else {
-      resolve({});
-    }
-  });
+  return readExtensionStorage(keys).catch(() => ({}));
 }
 
 async function storageSetLocal(items: Record<string, any>): Promise<void> {
-  if (typeof chrome === "undefined" || !chrome.storage?.local) throw new Error("日历缓存存储不可用");
-  // MV3 promise rejects on persistence failure; do not report a failed cache write as saved.
-  await chrome.storage.local.set(items);
+  if (!hasExtensionLocalStorage()) throw new Error("日历缓存存储不可用");
+  await writeExtensionStorage(items);
 }
 
 export class CalendarService {

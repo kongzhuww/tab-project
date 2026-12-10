@@ -29,7 +29,7 @@ import { initAiScheduler } from "./ai-scheduler";
 import { initEmployeeWorker } from "./employee-worker";
 import { listContextStickerFolders, saveContextSticker } from "./context-sticker";
 import { LIBRARY_CHANGE_KEY } from "../stickers/library-index";
-import { createRuntimeMessageRouter } from "../core/runtime-protocol";
+import { createRuntimeMessageRouter, sendRuntimeMessage } from "../core/runtime-protocol";
 import { NATIVE_HOST_NAME } from "../native-bridge/installer";
 
 export function isTrustedExtensionSender(sender: any): boolean {
@@ -69,13 +69,13 @@ function toggleSidePanelForTab(tab: { id?: number; url?: string; pendingUrl?: st
   if (isHome) {
     // Never fall back to a viewport-resizing native panel on the home page.
     if (!Number.isInteger(tab.id)) { failed(); return; }
-    chrome.runtime.sendMessage({ type: "TOGGLE_SIDE_DRAWER", targetTabId: tab.id })
-      .then((reply: any) => { if (!reply?.ok) failed(); })
+    void sendRuntimeMessage({ type: "TOGGLE_SIDE_DRAWER", targetTabId: tab.id }, { throwOnError: true })
+      .then((reply) => { if (!reply?.ok) failed(); })
       .catch(failed);
     return;
   }
   if (/^https?:\/\//i.test(url) && Number.isInteger(tab.id)) {
-    void toggleWebSideDrawer(tab.id!).catch(() => {
+    void toggleWebSideDrawer(tab.id!, false, url).catch(() => {
       failed();
       void chrome.notifications.create({
         type: "basic", iconUrl: "assets/icon-128.png", title: "无法打开侧栏",
@@ -379,12 +379,8 @@ async function stopAndCloseOffscreenAudio(): Promise<void> {
   if (!(await hasOffscreenAudioDocument())) return;
   try {
     await Promise.all([
-      new Promise<void>((resolve) => {
-        chrome.runtime.sendMessage({ type: "offscreen-audio:command", target: "music", action: "pause" }, () => resolve());
-      }),
-      new Promise<void>((resolve) => {
-        chrome.runtime.sendMessage({ type: "offscreen-audio:command", target: "bili", action: "pause" }, () => resolve());
-      }),
+      sendRuntimeMessage({ type: "offscreen-audio:command", target: "music", action: "pause" }),
+      sendRuntimeMessage({ type: "offscreen-audio:command", target: "bili", action: "pause" }),
     ]);
   } catch {}
   try {
@@ -455,15 +451,8 @@ chrome.runtime.onMessage.addListener(
         if (!(await hasOffscreenAudioDocument())) {
           return { ok: true, music: null, bili: null };
         }
-        return await new Promise((resolve) => {
-          chrome.runtime.sendMessage({ type: "offscreen-audio:get-state" }, (reply: any) => {
-            if (chrome.runtime?.lastError || !reply?.ok) {
-              resolve({ ok: true, music: null, bili: null });
-              return;
-            }
-            resolve(reply);
-          });
-        });
+        const reply = await sendRuntimeMessage({ type: "offscreen-audio:get-state" });
+        return reply?.ok ? reply : { ok: true, music: null, bili: null };
       } catch {
         return { ok: true, music: null, bili: null };
       }
@@ -472,23 +461,13 @@ chrome.runtime.onMessage.addListener(
     "audio-bg:command": async (message) => {
       try {
         await ensureOffscreenAudioDocument();
-        return await new Promise((resolve) => {
-          chrome.runtime.sendMessage(
-            {
-              type: "offscreen-audio:command",
-              target: message.target,
-              action: message.action,
-              payload: message.payload,
-            },
-            (reply: any) => {
-              if (chrome.runtime?.lastError) {
-                resolve({ ok: false });
-                return;
-              }
-              resolve(reply || { ok: true });
-            }
-          );
+        const reply = await sendRuntimeMessage({
+          type: "offscreen-audio:command",
+          target: message.target,
+          action: message.action,
+          payload: message.payload,
         });
+        return reply || { ok: false };
       } catch {
         return { ok: false };
       }

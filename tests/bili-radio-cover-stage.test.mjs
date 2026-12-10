@@ -23,7 +23,7 @@ test('radio workspace removes local playlist editor UI and plays Bilibili folder
   assert.match(workspace, /stepRadioFolderTrack\(1\)/);
   assert.match(workspace, /togglePlayFeaturedRadioTrack/);
   assert.match(workspace, /biliRadioController\.toggleLike\(featuredRadioTrack\)/);
-  assert.match(workspace, /<BiliPaginationBar\b/);
+  assert.match(workspace, /<PaginationBar\b/);
   assert.match(workspace, /show-jumper/);
   assert.doesNotMatch(workspace, /bili-radio-lib-pager/);
   assert.doesNotMatch(workspace, /id="bili-radio-name"/);

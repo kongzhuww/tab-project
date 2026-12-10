@@ -9,26 +9,16 @@
         @dblclick="onHeroDblClick"
       />
       <div v-if="!isStandalonePage" class="settings-window-actions">
-        <button
-          id="settings-minimize"
-          type="button"
-          class="settings-win-btn"
-          :title="t('window.minimizeKeepTabs')"
-          :aria-label="t('window.minimizeKeepTabs')"
-          @click.stop="handleMinimize"
-        >
-          <AppIcon name="minus" :size="14" />
-        </button>
-        <button
-          id="settings-close"
-          type="button"
-          class="settings-win-btn close"
-          :title="t('window.close')"
-          :aria-label="t('window.close')"
-          @click.stop="handleClose"
-        >
-          <AppIcon name="close" :size="14" />
-        </button>
+        <WindowControls
+          :show-minimize="true"
+          :show-close="true"
+          minimize-id="settings-minimize"
+          close-id="settings-close"
+          :minimize-title="t('window.minimizeKeepTabs')"
+          :close-title="t('window.close')"
+          @minimize="handleMinimize"
+          @close="handleClose"
+        />
       </div>
 
       <aside class="settings-view-nav" @pointerdown="onDragPointerDown">
@@ -107,11 +97,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import AppIcon from "../components/AppIcon.vue";
+import { WindowControls } from "../sdk/ui";
 import type { IconName } from "../icons";
 import settingsCss from "./settings-view.css?inline";
 import { ensureViewStyles } from "../core/view-styles";
 ensureViewStyles("logicweaver-settings-styles", settingsCss);
 import { settingsController, type SettingsSection } from "./store";
+import { windowManagerController } from "../core/window-manager.store";
 import { pluginMarketController } from "../modules/market-store";
 import { WallpaperService } from "../services/wallpaper.service";
 import { t } from "../i18n";
@@ -204,19 +196,17 @@ const currentTabDesc = computed(() => {
 
 function handleMinimize() {
   stopSettingsDrag();
-  settingsController.minimize();
-  const win = typeof window !== "undefined" ? (window as any) : null;
-  if (win?.LogicWeaverWindowManager?.minimize) {
-    win.LogicWeaverWindowManager.minimize("settings");
+  windowManagerController.minimize("settings");
+  if (settingsController.state.isOpen) {
+    settingsController.minimize();
   }
 }
 
 function handleClose() {
   stopSettingsDrag();
-  settingsController.close();
-  const win = typeof window !== "undefined" ? (window as any) : null;
-  if (win?.LogicWeaverWindowManager?.close) {
-    win.LogicWeaverWindowManager.close("settings");
+  void windowManagerController.close("settings");
+  if (settingsController.state.isOpen) {
+    settingsController.close();
   }
 }
 

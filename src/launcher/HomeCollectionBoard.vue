@@ -686,7 +686,7 @@ defineExpose({
   border-radius: 6px;
   padding: 2px 8px;
   background: var(--surface);
-  color: var(--window-focus-color, #0ea5e9);
+  color: #0284c7;
   font-size: 11px;
   cursor: pointer;
 }

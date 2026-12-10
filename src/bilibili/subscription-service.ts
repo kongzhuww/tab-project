@@ -4,61 +4,26 @@
  * 章节段落组稿发布、画中画播放与字幕文本导出。
  */
 import { biliFavoritesController } from "./bili-favorites-store";
+import { notifyBili as notifyToast } from "./bili-notify";
 import { formatBiliCompactNumber, formatBiliDuration, formatSrtTime, parseTranscriptParagraphs } from "./channel-format";
 import type { BiliFollowedUp, BiliSubChannelInfo, BiliSubDocument, BiliSubEdition, BiliSubState, BiliUpGroup, BiliVideoChapter } from "./channel-types";
 import { extractSubscriptionChapters } from "./subscription-chapters";
 import { readSubscriptionEditions } from "./subscription-reader";
 import { biliTheaterController } from "./theater-store";
 import { collectBiliGroupMids } from "./up-group-tree";
+import { ReadSessionSlot } from "../core/read-session";
+
+import { readStorageWithFallback, writeStorageWithFallback } from "../core/storage-repo";
 
 export const BILI_SUB_CHANNELS_KEY = "biliSubCustomChannelsV1";
 export const BILI_SUB_ARCHIVES_KEY = "biliSubVideoArchivesV1";
 
-declare const chrome: any;
-
 function storageGet(keys: string[]): Promise<Record<string, any>> {
-  return new Promise((resolve) => {
-    if (typeof chrome !== "undefined" && chrome?.storage?.local) {
-      chrome.storage.local.get(keys, resolve);
-    } else {
-      const res: Record<string, any> = {};
-      keys.forEach((k) => {
-        try {
-          const val = localStorage.getItem(k);
-          if (val) res[k] = JSON.parse(val);
-        } catch {}
-      });
-      resolve(res);
-    }
-  });
+  return readStorageWithFallback(keys).catch(() => ({}));
 }
 
 function storageSet(items: Record<string, any>): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (typeof chrome !== "undefined" && chrome?.storage?.local) {
-      chrome.storage.local.set(items, () => {
-        const error = chrome.runtime?.lastError;
-        if (error) reject(new Error(error.message || "存储写入失败"));
-        else resolve();
-      });
-    } else {
-      try {
-        Object.entries(items).forEach(([k, v]) => {
-          localStorage.setItem(k, JSON.stringify(v));
-        });
-        resolve();
-      } catch (err) {
-        reject(err);
-      }
-    }
-  });
-}
-
-function notifyToast(text: string, options?: any): void {
-  const g = globalThis as any;
-  if (typeof g.showBiliToast === "function") {
-    g.showBiliToast(text, options);
-  }
+  return writeStorageWithFallback(items);
 }
 
 export interface SubscriptionCoordinatorOptions {
@@ -86,8 +51,7 @@ export class BiliSubscriptionCoordinator {
   private subCustomChannelsLoaded = false;
   private subscriptionActive = false;
   private subscriptionRevision = 0;
-  private subscriptionRequest: AbortController | null = null;
-  private subscriptionTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly readSlot = new ReadSessionSlot();
   private subscriptionArchiveQueue: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: SubscriptionCoordinatorOptions) {}
@@ -283,10 +247,7 @@ export class BiliSubscriptionCoordinator {
 
   private cancelSubscription(): void {
     this.subscriptionRevision++;
-    const previous = this.subscriptionRequest;
-    this.subscriptionRequest = null;
-    clearTimeout(this.subscriptionTimer);
-    previous?.abort();
+    this.readSlot.cancel();
     this.subState.loading = false;
   }
 
@@ -317,23 +278,27 @@ export class BiliSubscriptionCoordinator {
 
   public async loadSubVideo(force = false, selection: { channelKey?: string; visibleCount?: number } = {}): Promise<void> {
     if (!this.subscriptionActive) return;
-    this.cancelSubscription();
-    const controller = new AbortController();
-    this.subscriptionRequest = controller;
-    const signal = controller.signal;
-    const current = () => this.subscriptionActive && this.subscriptionRequest === controller;
+    this.subscriptionRevision++;
+    const session = this.readSlot.begin({
+      timeoutMs: 60000,
+      isCurrent: () => this.subscriptionActive,
+      onStop: (reason) => {
+        if (reason === "timeout") {
+          this.subState.loading = false;
+          if (this.subscriptionActive) {
+            biliFavoritesController.updateOrganizer({ subscriptionLoading: false, subscriptionError: "字幕订阅读取超时，请手动重试" });
+          }
+        }
+      }
+    });
+    const signal = session.signal;
     const check = () => {
       signal.throwIfAborted();
-      if (!current()) throw new DOMException("Stale subscription read", "AbortError");
+      if (!session.current()) throw new DOMException("Stale subscription read", "AbortError");
     };
     let channelKey = selection.channelKey || this.subState.channelKey;
     this.subState.loading = true;
     biliFavoritesController.updateOrganizer({ subscriptionLoading: true, subscriptionError: "" });
-    this.subscriptionTimer = setTimeout(() => {
-      if (!current()) return;
-      this.cancelSubscription();
-      biliFavoritesController.updateOrganizer({ subscriptionLoading: false, subscriptionError: "字幕订阅读取超时，请手动重试" });
-    }, 60000);
     try {
       await this.ensureSubCustomChannels(signal);
       check();
@@ -357,20 +322,12 @@ export class BiliSubscriptionCoordinator {
         check();
         const previous = stored[BILI_SUB_ARCHIVES_KEY];
         if (previous != null && (typeof previous !== "object" || Array.isArray(previous))) throw new Error("字幕归档格式异常，未覆盖");
-        await new Promise<void>((resolve, reject) => {
-          const items = { [BILI_SUB_ARCHIVES_KEY]: { ...previous, [channelKey]: editions } };
-          try {
-            if (typeof chrome !== "undefined" && chrome?.storage?.local) {
-              chrome.storage.local.set(items, () => {
-                const error = chrome.runtime?.lastError;
-                if (error) reject(new Error("字幕归档保存失败")); else resolve();
-              });
-            } else {
-              localStorage.setItem(BILI_SUB_ARCHIVES_KEY, JSON.stringify(items[BILI_SUB_ARCHIVES_KEY]));
-              resolve();
-            }
-          } catch (error) { reject(error); }
-        });
+        const items = { [BILI_SUB_ARCHIVES_KEY]: { ...previous, [channelKey]: editions } };
+        try {
+          await writeStorageWithFallback(items);
+        } catch {
+          throw new Error("字幕归档保存失败");
+        }
       });
       if (!cached) this.subscriptionArchiveQueue = save.catch(() => {});
       await save;
@@ -385,11 +342,9 @@ export class BiliSubscriptionCoordinator {
       if (!cached) this.subState.cache[channelKey] = { at: Date.now(), editions };
       this.publishSubscriptionSnapshot();
     } catch (error: any) {
-      if (current() && !signal.aborted) biliFavoritesController.updateOrganizer({ subscriptionError: `${this.subChannels[channelKey]?.fallbackName || channelKey}：${error?.message || "字幕订阅读取失败"}（未切换或增加条数，可重新选择该频道重试）` });
+      if (session.current()) biliFavoritesController.updateOrganizer({ subscriptionError: `${this.subChannels[channelKey]?.fallbackName || channelKey}：${error?.message || "字幕订阅读取失败"}（未切换或增加条数，可重新选择该频道重试）` });
     } finally {
-      if (current()) {
-        clearTimeout(this.subscriptionTimer);
-        this.subscriptionRequest = null;
+      if (session.finish()) {
         this.subState.loading = false;
         biliFavoritesController.updateOrganizer({ subscriptionLoading: false });
       }

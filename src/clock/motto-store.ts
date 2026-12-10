@@ -1,6 +1,5 @@
 import { reactive } from "vue";
-
-declare const chrome: any;
+import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, watchLocalStorageKeys } from "../core/storage-repo";
 
 export const MOTTO_STORAGE_KEY = "heroCustomMottoV1";
 
@@ -51,32 +50,22 @@ export const mottoState = reactive<MottoState>({
   menuPos: { x: 0, y: 0 }
 });
 
-function storageGetChrome(key: string): Promise<any> {
-  return new Promise((resolve) => {
-    if (typeof chrome !== "undefined" && chrome?.storage?.local?.get) {
-      chrome.storage.local.get([key], (res: any) => resolve(res?.[key]));
-    } else {
-      resolve(null);
-    }
-  });
+async function storageGetChrome(key: string): Promise<any> {
+  if (!hasExtensionLocalStorage()) return null;
+  try {
+    const res = await readExtensionStorage([key]);
+    return res?.[key];
+  } catch {
+    return null;
+  }
 }
 
-function storageSetDual(key: string, value: any): Promise<void> {
-  // 1. 同步写入 localStorage，永远不丢失
+async function storageSetDual(key: string, value: any): Promise<void> {
   try {
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem(key, JSON.stringify(value));
-    }
-  } catch {}
-
-  // 2. 异步持久化到 chrome.storage.local
-  return new Promise((resolve) => {
-    if (typeof chrome !== "undefined" && chrome?.storage?.local?.set) {
-      chrome.storage.local.set({ [key]: value }, () => resolve());
-    } else {
-      resolve();
-    }
-  });
+    await syncMirroredValue(key, value);
+  } catch {
+    /* Primary storage errors must not break motto state updates. */
+  }
 }
 
 function formatDate(d: Date): { date: string; time: string } {
@@ -105,13 +94,11 @@ if (typeof window !== "undefined") {
       applySyncedMotto(detail[MOTTO_STORAGE_KEY]);
     }
   });
-  if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
-    chrome.storage.onChanged.addListener((changes: Record<string, { newValue?: unknown }>, area: string) => {
-      if (area === "local" && changes[MOTTO_STORAGE_KEY]?.newValue) {
-        applySyncedMotto(changes[MOTTO_STORAGE_KEY].newValue);
-      }
-    });
-  }
+  watchLocalStorageKeys([MOTTO_STORAGE_KEY], (changes) => {
+    if (changes[MOTTO_STORAGE_KEY]?.newValue) {
+      applySyncedMotto(changes[MOTTO_STORAGE_KEY].newValue);
+    }
+  });
 }
 
 export const mottoController = {

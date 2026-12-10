@@ -1,4 +1,5 @@
 import { DEFAULT_GH_AI_CONFIG, GH_AI_CONFIG_KEY, type GitHubAiConfig } from "../services/github.service";
+import { hasExtensionLocalStorage, readExtensionStorage, removeStorageWithFallback, writeStorageWithFallback } from "../core/storage-repo";
 import { GH_ARCHIFY_WEBHOOK_KEY, normalizeArchifyWebhookUrl } from "./workflow-settings";
 export interface GitHubModuleSettings { ghUser: string; ghToken: string; ai: GitHubAiConfig; archifyWebhookUrl: string }
 export function normalizeGitHubAiConfig(value: unknown): GitHubAiConfig {
@@ -16,12 +17,9 @@ export function normalizeGitHubAiConfig(value: unknown): GitHubAiConfig {
 }
 export { loadGitHubAccountSettings } from "./account-settings";
 export async function loadGitHubSettings(): Promise<GitHubModuleSettings> {
-  let stored: Record<string, unknown>;
-  if (typeof chrome !== "undefined" && chrome.storage?.local) {
-    stored = await chrome.storage.local.get(["ghUser", "ghToken", GH_AI_CONFIG_KEY, GH_ARCHIFY_WEBHOOK_KEY]);
-  } else {
-    stored = { ghUser: localStorage.getItem("ghUser"), ghToken: localStorage.getItem("ghToken"), [GH_AI_CONFIG_KEY]: localStorage.getItem(GH_AI_CONFIG_KEY), [GH_ARCHIFY_WEBHOOK_KEY]: localStorage.getItem(GH_ARCHIFY_WEBHOOK_KEY) };
-  }
+  const stored: Record<string, unknown> = hasExtensionLocalStorage()
+    ? await readExtensionStorage(["ghUser", "ghToken", GH_AI_CONFIG_KEY, GH_ARCHIFY_WEBHOOK_KEY])
+    : { ghUser: localStorage.getItem("ghUser"), ghToken: localStorage.getItem("ghToken"), [GH_AI_CONFIG_KEY]: localStorage.getItem(GH_AI_CONFIG_KEY), [GH_ARCHIFY_WEBHOOK_KEY]: localStorage.getItem(GH_ARCHIFY_WEBHOOK_KEY) };
   return { ghUser: typeof stored.ghUser === "string" ? stored.ghUser : "", ghToken: typeof stored.ghToken === "string" ? stored.ghToken : "", ai: normalizeGitHubAiConfig(stored[GH_AI_CONFIG_KEY]), archifyWebhookUrl: typeof stored[GH_ARCHIFY_WEBHOOK_KEY] === "string" ? stored[GH_ARCHIFY_WEBHOOK_KEY] : "" };
 }
 // Write only edited account fields; merge edited AI fields with the latest stored config.
@@ -44,14 +42,11 @@ export async function saveGitHubSettings(draft: GitHubModuleSettings, initial: G
     latest.ai.useCustomPrompt = draft.ai.useCustomPrompt; aiChanged = true;
   }
   if (aiChanged) payload[GH_AI_CONFIG_KEY] = latest.ai;
-  if (typeof chrome !== "undefined" && chrome.storage?.local) {
-    if (Object.keys(payload).length) await chrome.storage.local.set(payload);
-  } else {
-    for (const [key, value] of Object.entries(payload)) localStorage.setItem(key, typeof value === "string" ? value : JSON.stringify(value));
+  if (Object.keys(payload).length) {
+    await writeStorageWithFallback(payload, { rawStringValues: true });
   }
   return { accountChanged: "ghUser" in payload || "ghToken" in payload, settings: latest };
 }
 export async function clearGitHubStarCache(): Promise<void> {
-  if (typeof chrome !== "undefined" && chrome.storage?.local) await chrome.storage.local.remove("ghStarredCache");
-  else localStorage.removeItem("ghStarredCache");
+  await removeStorageWithFallback("ghStarredCache");
 }

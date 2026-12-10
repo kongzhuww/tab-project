@@ -11,7 +11,11 @@ export const starBoardData = shallowReactive({
   repos: [] as GitHubRawRepo[],
   lists: [] as GitHubUserList[],
   repoListNames: new Map<string, string[]>(),
-  loading: false
+  loading: false,
+  total: 0,
+  allStarsLoaded: false,
+  pagedByServer: false,
+  selectedRepos: new Set<string>()
 });
 
 export function getStarBoardRepoFolders(fullName: string): string[] {

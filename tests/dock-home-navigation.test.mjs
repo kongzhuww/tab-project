@@ -7,7 +7,7 @@ import ts from 'typescript';
 import * as vue from 'vue';
 
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
-const paths = ['src/core/fullscreen-card-state.ts', 'src/core/fullscreen-presentation.ts', 'src/core/fullscreen-cards.store.ts', 'src/dock/store.ts', 'src/dock/default-order.ts'];
+const paths = ['src/core/fullscreen-card-state.ts', 'src/core/fullscreen-presentation.ts', 'src/core/fullscreen-cards.store.ts', 'src/core/storage-repo.ts', 'src/dock/store.ts', 'src/dock/default-order.ts'];
 const compiled = new Map(await Promise.all(paths.map(async path => [path, ts.transpileModule(await read(path), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText])));
@@ -137,4 +137,19 @@ test('standalone workspace Home still activates the existing main tab, not local
 test('early-paint entry rules no longer hide Home via a persistent html marker', () => {
   assert.doesNotMatch(criticalCss, /html\.has-card-fullscreen/);
   assert.match(criticalCss, /body\.has-card-fullscreen \.launcher/);
+});
+
+test('fullscreen-card-state never strips non-card hashes like sidepanel #embed=<token>', () => {
+  const embedHash = '#embed=123e4567-e89b-12d3-a456-426614174000';
+  const sidepanelFixture = fixture({ path: '/sidepanel.html', hash: embedHash });
+  try {
+    assert.equal(sidepanelFixture.state.activeId, null);
+    assert.equal(sidepanelFixture.location.hash, embedHash);
+  } finally { sidepanelFixture.dispose(); }
+
+  const genericFixture = fixture({ path: '/newtab.html', hash: embedHash });
+  try {
+    assert.equal(genericFixture.state.activeId, null);
+    assert.equal(genericFixture.location.hash, embedHash);
+  } finally { genericFixture.dispose(); }
 });

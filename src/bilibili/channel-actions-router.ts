@@ -3,6 +3,7 @@
  * 将 biliFavoritesController 的用户交互 action 派发至对应的服务执行器。
  */
 import { biliFavoritesController } from "./bili-favorites-store";
+import { notifyBili as notifyToast } from "./bili-notify";
 import { biliTheaterController } from "./theater-store";
 import type {
   BiliFeedState,
@@ -13,13 +14,6 @@ import type {
 } from "./channel-types";
 
 declare const chrome: any;
-
-function notifyToast(text: string): void {
-  const g = globalThis as any;
-  if (typeof g.showBiliToast === "function") {
-    g.showBiliToast(text);
-  }
-}
 
 export interface ChannelActionsTarget {
   feedState: BiliFeedState;

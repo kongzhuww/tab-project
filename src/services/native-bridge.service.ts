@@ -1,4 +1,5 @@
 import { NATIVE_HOST_NAME } from '../native-bridge/installer';
+import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
 import { sendRuntimeMessage } from '../core/runtime-protocol';
 
 declare const chrome: any;
@@ -120,8 +121,8 @@ function sanitizeAcpProfiles(raw: unknown): AcpProfile[] {
 }
 
 export async function loadNativeBridgeConfig(): Promise<NativeBridgeConfig> {
-  if (typeof chrome === 'undefined' || !chrome.storage?.local) return { ...DEFAULT_CONFIG };
-  const raw = (await chrome.storage.local.get(NATIVE_BRIDGE_CONFIG_KEY))[NATIVE_BRIDGE_CONFIG_KEY];
+  if (!hasExtensionLocalStorage()) return { ...DEFAULT_CONFIG };
+  const raw = (await readExtensionStorage(NATIVE_BRIDGE_CONFIG_KEY))[NATIVE_BRIDGE_CONFIG_KEY] as Record<string, any> | undefined;
   const thinking = typeof raw?.piThinking === 'string' && ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(raw.piThinking)
     ? (raw.piThinking as PiThinkingLevel)
     : 'medium';
@@ -145,8 +146,8 @@ export async function saveNativeBridgeConfig(patch: Partial<NativeBridgeConfig>)
     piToolsEnabled: typeof patch.piToolsEnabled === 'boolean' ? patch.piToolsEnabled : current.piToolsEnabled,
     acpProfiles: patch.acpProfiles !== undefined ? sanitizeAcpProfiles(patch.acpProfiles) : current.acpProfiles,
   };
-  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-    await chrome.storage.local.set({ [NATIVE_BRIDGE_CONFIG_KEY]: next });
+  if (hasExtensionLocalStorage()) {
+    await writeExtensionStorage({ [NATIVE_BRIDGE_CONFIG_KEY]: next });
   }
   return next;
 }

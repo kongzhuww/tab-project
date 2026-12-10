@@ -13,8 +13,7 @@ import {
   type WeatherDetailInfo
 } from "../weather/store";
 import { t } from "../i18n";
-
-declare const chrome: any;
+import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 
 export interface WeatherCodeInfo {
   emoji: string;
@@ -115,10 +114,10 @@ export class WeatherService {
   }
 
   private async initStorage(): Promise<void> {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+    if (hasExtensionLocalStorage()) {
       try {
-        const res = await chrome.storage.local.get(["city"]);
-        if (res.city) {
+        const res = await readExtensionStorage(["city"]);
+        if (typeof res.city === "string" && res.city) {
           this.currentCity = res.city;
         }
       } catch {}
@@ -137,8 +136,8 @@ export class WeatherService {
     if (!clean) return;
     this.currentCity = clean;
 
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      await chrome.storage.local.set({ city: clean }).catch(() => {});
+    if (hasExtensionLocalStorage()) {
+      await writeExtensionStorage({ city: clean }).catch(() => {});
     } else if (typeof localStorage !== "undefined") {
       localStorage.setItem("weatherCity", clean);
     }

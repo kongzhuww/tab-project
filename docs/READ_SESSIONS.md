@@ -64,8 +64,8 @@ async function reload() {
 - `readVersion`、详情revision和analysisVersion等业务快照仍保留，复制/保存/删除确认可依赖它们；不是要求用一个全局epoch替代所有身份。
 - UI布局、存储键/格式、真实图片与历史数据没有迁移。
 
-## 明确未迁移的范围
+## 明确未迁移的范围与后续收敛
 
-这不是“全应用异步治理完成”。GitHub主列表/Star核对与AI任务的写入互斥协调、设置连接检查、搜索栏，以及B站/其它模块保留原有会话与守卫；不为了统一命名而大规模混改。已退役聊天室的同步等待归档说明见 [history/CHAT_CLIENT_LAYERS.md](history/CHAT_CLIENT_LAYERS.md)。之后按独立读取通道接入，必须先确认各自写操作边界。
+首批之后，搜索栏（`services/search.service.ts`）、B站频道流（`bilibili/following-service.ts`、`subscription-service.ts`、`recommendations.ts`）、GitHub 我的仓库与全局搜索（`github/my-repos-store.ts`、`GitHubGlobalSearch.vue`）、AI 工作区资料与热门面板（`ai-workspace/ResourcePanel.vue`、`AiHotPanel.vue`）以及 Todoist 工作区/标签/日历侧栏（`todoist/task-list-store.ts`、`labels.ts`、`calendar-sidebar-store.ts`）也已陆续接入 `ReadSessionSlot`。GitHub 主列表/Star 核对与 AI 任务的写入互斥协调仍保留各自领域会话守卫，不为了统一命名而强行混改写入语义。之后新接读取通道时仍须先确认各自写操作边界。
 
 本轮只做源码审查、类型检查、多入口构建、生成脚本语法和差异检查。没有运行断言/无头E2E、操作浏览器、使用真实API/Token/图库或部署。需要人工确认快速切仓库/范围/分类/页码、关闭重开/暂停后重读，及加载状态是否属于当前任务；构建通过不能代替这些验收。

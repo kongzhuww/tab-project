@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { onImeEnter } from "../core/ime-keyboard";
+import { AppIcon, AppSwitch, PaginationBar, SearchInput, WindowControls } from "../sdk/ui";
 import { biliUpGroupManagerController as controller, biliUpGroupManagerState as state, type BiliUpGroupView } from "./up-group-manager-store";
 
 const createParentId = ref<string | null | undefined>(undefined);
@@ -236,7 +237,7 @@ function selectAllVisible(): void {
       <!-- 可拖动头部 -->
       <header class="fo-upg-head" @pointerdown="startDialogDrag">
         <h3><span>👥</span> 关注分组与 UP 主管理</h3>
-        <button type="button" class="fo-upg-close-btn" aria-label="关闭" title="关闭管理面板" @click="controller.close()">✕</button>
+        <WindowControls :show-close="true" close-title="关闭管理面板" @close="controller.close()" />
       </header>
       <div class="fo-upg-body">
         <aside class="fo-upg-sidebar">
@@ -255,8 +256,8 @@ function selectAllVisible(): void {
                 @drop.prevent="dropGroup($event, group.id)"
                 @click="state.activeGroupId = group.id"
               >
-                <template v-if="editingId === group.id"><input v-model="editingName" class="fo-upg-rename-input" maxlength="20" @click.stop @keydown="onImeEnter($event, submitRename)" /><button type="button" @click.stop="submitRename">✓</button><button type="button" @click.stop="editingId = ''">✕</button></template>
-                <template v-else><span v-if="group.depth" class="fo-upg-tree-branch">↳</span><i v-else class="fo-folder-icon"></i><span class="fo-upg-group-name">{{ group.name }}</span><small>{{ group.upMids.length }}</small><span class="fo-upg-vue-group-actions"><button type="button" title="添加子分组" @click.stop="beginCreate(group.id)">＋</button><button type="button" title="重命名" @click.stop="beginRename(group)">✎</button><button type="button" class="danger" title="删除" @click.stop="controller.dispatch('delete-group', group.id)">×</button></span></template>
+                <template v-if="editingId === group.id"><input v-model="editingName" class="fo-upg-rename-input" maxlength="20" @click.stop @keydown="onImeEnter($event, submitRename)" /><button type="button" @click.stop="submitRename"><AppIcon name="check" :size="12" /></button><button type="button" @click.stop="editingId = ''"><AppIcon name="close" :size="12" /></button></template>
+                <template v-else><span v-if="group.depth" class="fo-upg-tree-branch">↳</span><i v-else class="fo-folder-icon"></i><span class="fo-upg-group-name">{{ group.name }}</span><small>{{ group.upMids.length }}</small><span class="fo-upg-vue-group-actions"><button type="button" title="添加子分组" @click.stop="beginCreate(group.id)"><AppIcon name="plus" :size="11" /></button><button type="button" title="重命名" @click.stop="beginRename(group)"><AppIcon name="edit" :size="11" /></button><button type="button" class="danger" title="删除" @click.stop="controller.dispatch('delete-group', group.id)"><AppIcon name="close" :size="11" /></button></span></template>
               </div>
               <form v-if="createParentId === group.id" class="fo-upg-create-box" :style="{ marginLeft: `${18 + group.depth * 18}px` }" @submit.prevent="submitCreate"><input v-model="createName" maxlength="20" :placeholder="`输入「${group.name}」的子分组名称…`" autofocus /><div class="fo-upg-create-btns"><button type="button" class="cancel" @click="cancelCreate">取消</button><button class="confirm" type="submit">确定</button></div></form>
             </template>
@@ -289,16 +290,25 @@ function selectAllVisible(): void {
                   <button type="button" class="fo-upg-batch-action" @click="batchSelected.clear()">清除</button>
                 </template>
               </div>
-              <label v-if="state.filter === 'all'" class="fo-upg-switch" :class="{ on: state.onlyUngrouped }">
-                <input v-model="state.onlyUngrouped" type="checkbox" />
-                <span class="fo-upg-switch-track"><span class="fo-upg-switch-thumb"></span></span>
-                <span class="fo-upg-switch-text">仅未分组 UP</span>
-              </label>
+              <AppSwitch
+                v-if="state.filter === 'all'"
+                v-model="state.onlyUngrouped"
+                size="sm"
+                aria-label="仅未分组 UP"
+              >
+                仅未分组 UP
+              </AppSwitch>
             </div>
           </div>
           <div class="fo-upg-toolbar">
-            <div class="fo-upg-search"><span>🔍</span><input v-model="state.query" type="search" placeholder="搜索关注的 UP 主…" /></div>
-            <button type="button" class="fo-upg-refresh-btn" :disabled="state.refreshing" @click="controller.dispatch('refresh')">{{ state.refreshing ? '刷新中…' : '↻ 刷新关注' }}</button>
+            <SearchInput
+              v-model="state.query"
+              size="sm"
+              class="fo-upg-search-input"
+              placeholder="搜索关注的 UP 主…"
+              aria-label="搜索关注的 UP 主"
+            />
+            <button type="button" class="fo-upg-refresh-btn" :disabled="state.refreshing" @click="controller.dispatch('refresh')"><AppIcon name="refresh" :size="12" :spin="state.refreshing" /><span>{{ state.refreshing ? '刷新中…' : '刷新关注' }}</span></button>
           </div>
           <div ref="listRef" class="fo-upg-list">
             <div v-if="state.loading" class="fo-bili-loading"><i></i><span>正在加载关注的 UP 主列表…</span></div>
@@ -374,13 +384,14 @@ function selectAllVisible(): void {
           </div>
           <div class="fo-upg-pagination">
             <div class="fo-upg-page-info">共 {{ filteredFollowings.length }} 位 UP 主 · 每页 {{ state.pageSize }} 位</div>
-            <div v-if="totalPages > 1" class="fo-upg-page-btns">
-              <button type="button" class="fo-upg-page-btn" :disabled="state.page <= 1" @click="changePage(1)">« 首页</button>
-              <button type="button" class="fo-upg-page-btn" :disabled="state.page <= 1" @click="changePage(state.page - 1)">‹ 上一页</button>
-              <span class="fo-upg-page-cur">{{ state.page }} / {{ totalPages }}</span>
-              <button type="button" class="fo-upg-page-btn" :disabled="state.page >= totalPages" @click="changePage(state.page + 1)">下一页 ›</button>
-              <button type="button" class="fo-upg-page-btn" :disabled="state.page >= totalPages" @click="changePage(totalPages)">末页 »</button>
-            </div>
+            <PaginationBar
+              v-if="totalPages > 1"
+              :current-page="state.page"
+              :total-pages="totalPages"
+              compact
+              aria-label="UP主列表分页"
+              @page="changePage"
+            />
           </div>
         </section>
       </div>
@@ -548,6 +559,8 @@ function selectAllVisible(): void {
 .fo-upg-move-item.active { color: #00aeec; }
 .fo-upg-move-item small { margin-left: auto; font-size: 10px; color: #00aeec; }
 .fo-folder-icon.small { font-size: 11px; flex-shrink: 0; }
+
+.fo-upg-search-input { flex: 1; min-width: 180px; }
 
 /* 拖拽 header 光标 */
 .fo-upg-head { cursor: grab; user-select: none; }

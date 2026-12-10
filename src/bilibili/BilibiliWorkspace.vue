@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { biliFavoritesController, biliFavoritesState, favoriteGridColumns, type BiliOrganizerVideoView } from "./bili-favorites-store";
+import { biliFavoritesController, biliFavoritesState, type BiliOrganizerVideoView } from "./bili-favorites-store";
 import { fullscreenCardState } from "../core/fullscreen-cards.store";
 import { useCardActivity } from "../core/useCardActivity";
 import BiliSubscriptionPlayer from "./BiliSubscriptionPlayer.vue";
@@ -16,7 +16,7 @@ import BiliRadioPane from "./BiliRadioPane.vue";
 import { biliRadioController } from "./radio-store";
 import { parseDurationToSeconds } from "./channel-format";
 import { bilibiliChannelService } from "../services/bilibili-channel.service";
-import { useContextMenu } from "../sdk/interactions";
+import { AppIcon, ContextMenuSurface, useViewportGridPageSize } from "../sdk/ui";
 import { notifications } from "../sdk/notifications";
 import { workspaceSearchRequests, consumeWorkspaceSearch } from "../search/workspace-search";
 import { useWorkspaceWallpaper } from "../wallpaper/workspace-wallpaper";
@@ -35,12 +35,6 @@ const contextMenu = ref<{
   video: BiliOrganizerVideoView | null;
   folder: { id: string; title: string } | null;
 }>({ visible: false, x: 0, y: 0, video: null, folder: null });
-
-const { menuRef: videoMenuRef, style: videoMenuStyle } = useContextMenu({
-  visible: () => contextMenu.value.visible,
-  anchor: () => contextMenu.value,
-  dismiss: () => { contextMenu.value.visible = false; },
-});
 
 function openVideoContextMenu(event: MouseEvent, video: BiliOrganizerVideoView, fromFolder = true): void {
   openMenuId.value = "";
@@ -100,13 +94,21 @@ function closeVideoMenu(event: PointerEvent | KeyboardEvent): void {
 
 const isStandalone = typeof document !== "undefined" && document.body.classList.contains("bili-standalone-body");
 
-function updateFavoriteColumns() {
-  const main = organizerMain.value;
-  if (!main || !main.clientWidth) return;
-  const style = getComputedStyle(main);
-  const width = main.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-  const minWidth = parseFloat(style.getPropertyValue("--favorite-card-min")) || 168;
-  const columns = favoriteGridColumns(width, minWidth);
+const favoriteGridLayout = useViewportGridPageSize(organizerMain, {
+  gapX: 14,
+  minCols: 1,
+  maxCols: 7,
+  minRows: 3,
+  maxRows: 3,
+  defaultCols: 7,
+  defaultRows: 3,
+  debounceMs: 180,
+  resolveOptions: (_el, style) => ({
+    minCardWidth: parseFloat(style.getPropertyValue("--favorite-card-min")) || 168
+  })
+});
+
+function syncFavoriteColumns(columns: number) {
   if (columns !== gridColumns.value) {
     gridColumns.value = columns;
   }
@@ -122,17 +124,15 @@ function updateFavoriteColumns() {
   }
 }
 
-watch(organizerMain, (main, _old, cleanup) => {
-  if (!main) return;
-  let timer: ReturnType<typeof setTimeout>;
-  const observer = new ResizeObserver(() => {
-    clearTimeout(timer);
-    timer = setTimeout(updateFavoriteColumns, 180);
-  });
-  observer.observe(main);
-  cleanup(() => { clearTimeout(timer); observer.disconnect(); });
-}, { flush: "post" });
-watch(() => organizer.value.loading, loading => { if (!loading) updateFavoriteColumns(); });
+watch(favoriteGridLayout.columns, (cols) => {
+  syncFavoriteColumns(cols);
+});
+watch(() => organizer.value.loading, (loading) => {
+  if (!loading) {
+    favoriteGridLayout.measure();
+    syncFavoriteColumns(favoriteGridLayout.columns.value);
+  }
+});
 
 const BILI_MODE_SESSION_KEY = "lw-bili-active-mode";
 type BiliMode = typeof organizer.value.mode;
@@ -171,7 +171,7 @@ watch(recommendationHostActive, visible => {
 onMounted(() => {
   void import("../services/bilibili-channel.service").catch((error) =>
     console.error("[Bilibili] 频道动作服务加载失败", error));
-  updateFavoriteColumns();
+  favoriteGridLayout.measure();
   void biliFavoritesController.loadOrganizer();
   restoreSavedBiliModeIfActive();
   document.addEventListener("pointerdown", closeVideoMenu, true);
@@ -254,47 +254,48 @@ function onLayoutWheel(event: WheelEvent): void {
     <BiliOrganizerDialogs />
     <BiliUpGroupManager />
 
-    <div
+    <ContextMenuSurface
       v-if="contextMenu.visible && contextMenu.video"
-      ref="videoMenuRef"
+      :anchor="contextMenu"
+      :min-width="188"
+      :z-index="100020"
       class="fo-context-menu"
-      role="menu"
-      :style="videoMenuStyle"
       @click.stop
+      @close="contextMenu.visible = false"
     >
       <div class="fo-context-header" :title="contextMenu.video.title">{{ contextMenu.video.title }}</div>
       <div class="fo-context-divider"></div>
       <button type="button" class="fo-context-item" @click="runContextMenuAction('play')">
-        <span class="fo-context-icon">▶</span> 小窗播放视频
+        <span class="fo-context-icon"><AppIcon name="play" :size="13" /></span> 小窗播放视频
       </button>
       <div class="fo-context-divider"></div>
       <button v-if="contextMenu.video.writable" type="button" class="fo-context-item danger" @click="runContextMenuAction('delete')">
-        <span class="fo-context-icon">🗑</span> 取消收藏
+        <span class="fo-context-icon"><AppIcon name="trash" :size="13" /></span> 取消收藏
       </button>
       <button v-if="contextMenu.video.writable" type="button" class="fo-context-item" @click="runContextMenuAction('move')">
-        <span class="fo-context-icon">📁</span> 移动到…
+        <span class="fo-context-icon"><AppIcon name="folder" :size="13" /></span> 移动到…
       </button>
       <div v-if="contextMenu.video.writable" class="fo-context-divider"></div>
       <button type="button" class="fo-context-item" @click="runContextMenuAction('open')">
-        <span class="fo-context-icon">↗</span> 跳转到 B站
+        <span class="fo-context-icon"><AppIcon name="external-link" :size="13" /></span> 跳转到 B站
       </button>
       <button type="button" class="fo-context-item" @click="runContextMenuAction('copy-link')">
-        <span class="fo-context-icon">📋</span> 复制链接
+        <span class="fo-context-icon"><AppIcon name="copy" :size="13" /></span> 复制链接
       </button>
       <button type="button" class="fo-context-item" @click="runContextMenuAction('cache')">
-        <span class="fo-context-icon">💾</span> 缓存视频
+        <span class="fo-context-icon"><AppIcon name="download" :size="13" /></span> 缓存视频
       </button>
       <button type="button" class="fo-context-item" @click="runContextMenuAction('add-radio')">
-        <span class="fo-context-icon">📻</span> 添加到电台
+        <span class="fo-context-icon"><AppIcon name="headphones" :size="13" /></span> 添加到电台
       </button>
       <div class="fo-context-divider"></div>
       <button type="button" class="fo-context-item" @click="runContextMenuAction('create-task')">
-        <span class="fo-context-icon">📋</span> 创建任务
+        <span class="fo-context-icon"><AppIcon name="check" :size="13" /></span> 创建任务
       </button>
       <button type="button" class="fo-context-item" @click="runContextMenuAction('subtitle')">
-        <span class="fo-context-icon">▤</span> 字幕转文本
+        <span class="fo-context-icon"><AppIcon name="file-text" :size="13" /></span> 字幕转文本
       </button>
-    </div>
+    </ContextMenuSurface>
     <BiliCommentImageContextMenu v-if="isStandalone" />
   </section>
 </template>

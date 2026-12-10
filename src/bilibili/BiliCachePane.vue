@@ -11,17 +11,26 @@
         <p v-if="!organizer.cachedVideos.length" class="fo-bili-empty">还没有缓存视频。可从视频卡片的“更多操作”中选择“缓存视频”。</p>
         <article v-for="item in pagedCachedVideos" :key="item.id" class="fo-bili-card fo-cached-video-card">
           <div class="fo-bili-thumb"><button class="fo-cached-play" type="button" @click="dispatch('cache-play', item.id)"><img loading="lazy" referrerpolicy="no-referrer" :src="item.cover" alt="" /><span class="fo-cached-local-badge">LOCAL</span></button></div>
-          <div class="fo-bili-title-row"><button class="fo-title-link fo-bili-title fo-cached-title" type="button" @click="dispatch('cache-play', item.id)">{{ item.title }}</button><button class="fo-card-more" type="button" aria-label="删除缓存" @click="dispatch('cache-delete', item.id)">×</button></div>
+          <div class="fo-bili-title-row"><button class="fo-title-link fo-bili-title fo-cached-title" type="button" @click="dispatch('cache-play', item.id)">{{ item.title }}</button><button class="fo-card-more" type="button" aria-label="删除缓存" @click="dispatch('cache-delete', item.id)"><AppIcon name="close" :size="13" /></button></div>
           <div class="fo-bili-meta"><span>{{ item.sizeText }}</span><span>缓存于 {{ item.cachedDate }}</span></div>
         </article>
       </div>
-      <div v-if="cacheTotalPages > 1" class="fo-pager"><button type="button" class="fo-btn" :disabled="cachePage <= 1" @click="cachePage--">‹ 上一页</button><span class="fo-page-num">{{ cachePage }} / {{ cacheTotalPages }}</span><button type="button" class="fo-btn" :disabled="cachePage >= cacheTotalPages" @click="cachePage++">下一页 ›</button></div>
+      <PaginationBar
+        v-if="cacheTotalPages > 1"
+        class="fo-cache-pager"
+        :current-page="cachePage"
+        :total-pages="cacheTotalPages"
+        compact
+        aria-label="缓存视频分页"
+        @page="cachePage = $event"
+      />
     </template>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { AppIcon, PaginationBar } from "../sdk/ui";
 import BiliCacheSettingsView from "./BiliCacheSettingsView.vue";
 import { useBiliWorkspaceSession } from "./bili-workspace-session";
 
@@ -60,7 +69,5 @@ watch(recommendationHostActive, active => {
 .fo-cached-title { width:100%;padding:0;border:0;background:transparent;text-align:left;cursor:pointer; }
 .fo-cached-local-badge { position:absolute;left:6px;bottom:6px;padding:2px 6px;border-radius:4px;background:rgba(5,150,105,.88);color:#fff;font-size:8px;font-weight:800;letter-spacing:.6px;pointer-events:none; }
 .fo-cached-hero .fo-bili-cover { color:#fff;font-size:25px;background:linear-gradient(145deg,#10b981,#059669); }
-.fo-pager { display: flex; align-items: center; gap: 10px; margin-top: 14px; justify-content: center; }
-.fo-page-num { font-size: 12px; color: var(--muted); }
-.fo-btn:disabled { opacity: 0.4; cursor: default; }
+.fo-cache-pager { margin-top: 14px; }
 </style>

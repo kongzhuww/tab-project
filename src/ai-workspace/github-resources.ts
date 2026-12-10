@@ -4,8 +4,8 @@ import type { MyRepoItem } from '../github/my-repos-store';
 import { inferGroupsForRepo } from '../github/repo-group-inference';
 import type { GitHubRawRepo } from '../services/github.service';
 import { peekLocalStarGroups, projectLocalStarGroups } from '../github/local-star-groups';
+import { hasExtensionLocalStorage, readExtensionStorage } from '../core/storage-repo';
 
-declare const chrome: any;
 export interface OwnRepositorySnapshot { repos: MyRepoItem[]; customGroups: string[]; repoGroupsMap: Record<string, string[]>; warning: string }
 const GROUP_KEY = 'gh_my_repo_groups_v2', MAP_KEY = 'gh_my_repo_groups_map_v2';
 
@@ -49,8 +49,8 @@ export async function loadOwnRepositorySnapshot(signal: AbortSignal): Promise<Ow
   if (!ghUser && !ghToken) throw new Error('请先在 GitHub 插件设置用户名或 Token。');
   if (ghUser && !/^[a-z0-9-]{1,39}$/i.test(ghUser)) throw new Error('GitHub 用户名格式无效，请检查设置。');
   let groups: unknown, mapping: unknown;
-  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-    const data = await chrome.storage.local.get([GROUP_KEY, MAP_KEY]);
+  if (hasExtensionLocalStorage()) {
+    const data = await readExtensionStorage([GROUP_KEY, MAP_KEY]);
     groups = data[GROUP_KEY]; mapping = data[MAP_KEY];
   }
   if (typeof localStorage !== 'undefined') {

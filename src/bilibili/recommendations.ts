@@ -1,6 +1,8 @@
 import type { BiliRcmdState, BiliRecentVideo } from "./channel-types";
 import type { BiliOrganizerView } from "./bili-favorites-store";
 import { formatBiliDuration, formatBiliCompactNumber } from "./channel-format";
+import { ReadSessionSlot } from "../core/read-session";
+import { toHttpsUrl } from "../core/url-utils";
 
 interface RecommendationDependencies {
   api: <T>(url: string, signal: AbortSignal) => Promise<T>;
@@ -15,8 +17,7 @@ export class BiliRecommendations {
     loading: false, pendingScroll: false
   };
   private active = false;
-  private request: AbortController | null = null;
-  private timeout: ReturnType<typeof setTimeout> | undefined;
+  private readonly readSlot = new ReadSessionSlot();
   private pages = new Map<number, { videos: BiliRecentVideo[]; nextFreshIdx: number; pageSize: number }>();
 
   constructor(private readonly dependencies: RecommendationDependencies) {}
@@ -27,11 +28,7 @@ export class BiliRecommendations {
   }
 
   private cancel(): void {
-    const previous = this.request;
-    this.request = null;
-    clearTimeout(this.timeout);
-    this.timeout = undefined;
-    previous?.abort();
+    this.readSlot.cancel();
     this.state.loading = false;
     this.state.pendingScroll = false;
   }
@@ -61,12 +58,20 @@ export class BiliRecommendations {
 
   private async load(page: number, freshIdx: number, scroll: boolean): Promise<void> {
     if (!this.active) return;
-    this.cancel();
-    const controller = new AbortController();
-    this.request = controller;
-    const current = () => this.active && this.request === controller;
-    let timedOut = false;
-    this.timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 15000);
+    const session = this.readSlot.begin({
+      timeoutMs: 15000,
+      isCurrent: () => this.active,
+      onStop: (reason) => {
+        if (reason === "timeout") {
+          this.state.loading = false;
+          this.state.pendingScroll = false;
+          if (this.active) {
+            this.dependencies.publish({ specialLoading: false, specialError: "推荐加载超时，请手动重试" });
+          }
+        }
+      }
+    });
+    const signal = session.signal;
     this.state.loading = true;
     this.dependencies.publish({ specialLoading: true, specialError: "" });
 
@@ -79,22 +84,22 @@ export class BiliRecommendations {
         let items: any[] = [];
         let primaryError: unknown;
         try {
-          const result = await this.dependencies.api<any>(`https://api.bilibili.com/x/web-interface/index/top/feed/rcmd?${params}`, controller.signal);
+          const result = await this.dependencies.api<any>(`https://api.bilibili.com/x/web-interface/index/top/feed/rcmd?${params}`, signal);
           if (!Array.isArray(result?.item)) throw new Error("推荐接口返回格式异常");
           items = result.item;
         } catch (error) {
-          if (controller.signal.aborted) throw error;
+          if (signal.aborted) throw error;
           primaryError = error;
         }
-        if (!current()) return;
-        controller.signal.throwIfAborted();
+        if (!session.current()) return;
+        signal.throwIfAborted();
         if (!items.length && !allItems.length) {
-          const popular = await this.dependencies.api<any>(`https://api.bilibili.com/x/web-interface/popular?ps=${targetCount}&pn=${page}`, controller.signal);
+          const popular = await this.dependencies.api<any>(`https://api.bilibili.com/x/web-interface/popular?ps=${targetCount}&pn=${page}`, signal);
           if (!Array.isArray(popular?.list)) throw new Error("热门接口返回格式异常");
           items = popular.list;
         }
-        if (!current()) return;
-        controller.signal.throwIfAborted();
+        if (!session.current()) return;
+        signal.throwIfAborted();
         if (!items.length) {
           if (primaryError) throw primaryError;
           break;
@@ -107,7 +112,7 @@ export class BiliRecommendations {
         bvid: it.bvid || (it.aid ? `av${it.aid}` : ""),
         aid: it.aid || it.id,
         title: it.title || "未命名推荐视频",
-        cover: (it.pic || "").replace(/^http:/, "https:"),
+        cover: toHttpsUrl(it.pic),
         duration: Number(it.duration || 0),
         play: Number(it.stat?.view || 0),
         upper: it.owner?.name || it.author || "UP主",
@@ -115,20 +120,16 @@ export class BiliRecommendations {
         pubTs: it.pubdate || 0,
         pubTimeDesc: it.pubdate ? new Date(it.pubdate * 1000).toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" }) : "推荐"
       }));
-      if (!current()) return;
-      controller.signal.throwIfAborted();
+      if (!session.current()) return;
+      signal.throwIfAborted();
       this.pages.set(page, { videos, nextFreshIdx: curFreshIdx, pageSize: targetCount });
       Object.assign(this.state, { videos, page, freshIdx: curFreshIdx, pendingScroll: scroll });
       this.publishRecommendationSnapshot();
     } catch (error) {
-      if (!current()) return;
-      if (controller.signal.aborted && !timedOut) return;
-      this.dependencies.publish({ specialLoading: false, specialError: timedOut ? "推荐加载超时，请手动重试" : (error instanceof Error ? error.message : "推荐加载失败") });
+      if (!session.current()) return;
+      this.dependencies.publish({ specialLoading: false, specialError: error instanceof Error ? error.message : "推荐加载失败" });
     } finally {
-      if (current()) {
-        clearTimeout(this.timeout);
-        this.timeout = undefined;
-        this.request = null;
+      if (session.finish()) {
         this.state.loading = false;
         this.state.pendingScroll = false;
         this.dependencies.publish({ specialLoading: false });
@@ -140,7 +141,7 @@ export class BiliRecommendations {
     if (!this.active) return;
     const specialVideos = this.state.videos.map(video => ({
       id: String(video.bvid || video.aid || ""), aid: String(video.aid || ""), bvid: String(video.bvid || ""),
-      title: String(video.title || "未命名推荐视频"), cover: String(video.cover || "").replace(/^http:/, "https:"),
+      title: String(video.title || "未命名推荐视频"), cover: toHttpsUrl(video.cover),
       url: video.bvid ? `https://www.bilibili.com/video/${video.bvid}` : "#",
       duration: formatBiliDuration(video.duration), playCount: formatBiliCompactNumber(video.play),
       author: String(video.upper || "UP主"), authorMid: String(video.upMid || ""), authorFace: "",

@@ -86,7 +86,8 @@ tab-project 是基于 **Chromium Manifest V3** 规范构建的现代化浏览器
 | SDK 模块 | 核心导出品 | 规范与使用场景 |
 | :--- | :--- | :--- |
 | **`src/sdk/images`** | `images.open({ source, title })` | 全局共享图片查看器（单例非模态浮层），支持平移缩放与自建 Blob 生命周期自动释放，禁止自造模态大图弹窗。 |
-| **`src/sdk/ui`** | `AppWindowFrame`<br>`ModuleSettingsPanel`<br>`useWindowDraggable` | 统一的无遮罩非模态窗口骨架、模块就地设置面板容器与多视口避让拖拽钩子。 |
+| **`src/sdk/ui`** | `AppWindowFrame`<br>`ModuleSettingsPanel`<br>`PaginationBar` / `BatchActionBar`<br>`useWindowDraggable`<br>`useViewportGridPageSize` | 统一的无遮罩非模态窗口骨架、模块就地设置面板容器、通用 `.sdk-pagination` 分页条、批量操作栏、按视口自适应网格分页与多视口避让拖拽钩子。 |
+| **`src/sdk/collections`** | `CancellableWriteQueue`<br>`ShortTtlTombstoneMap`<br>`PrefetchBuffer`<br>`runOptimisticUndoableRemoval` | 统一下一页缓冲池预取、短时防闪回墓碑、可中止限频写队列与 0ms 乐观删除/补位/撤销回滚协调器（已用于 B 站收藏夹与 GitHub Star）。 |
 | **`src/sdk/modules`** | `registerDockModule`<br>`dockModuleRegistry` | 内置模块唯一注册中心，提供轻量元数据与动态挂载契约。 |
 | **`src/sdk/notifications`** | `notifications.fetch`<br>`notifications.show` | 统一非模态通知队列与自动回收句柄，禁止自造遮挡屏幕的 alert/toast。 |
 | **`src/sdk/interactions`** | `useContextMenu`<br>`InlineTitleInput`<br>`useInlineTitleEdit` | 边缘自动避让右键菜单，与书签看板标题/URL 修改的无感内联编辑（防连击与 IME 冲突，严禁使用 `prompt()`）。 |

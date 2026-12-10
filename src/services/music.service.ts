@@ -12,8 +12,7 @@ import {
   subscribeOffscreenAudioState,
 } from "../offscreen/audio-client";
 import type { OffscreenMusicState } from "../offscreen/audio-protocol";
-
-declare const chrome: any;
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
 
 export const MONSTER_SIREN_API = "https://monster-siren.hypergryph.com/api";
 export const MUSIC_FAV_KEY = "msFavoriteSongs";
@@ -98,14 +97,11 @@ export class MusicService {
       this.bindAudioEvents();
     }
     this.initStorage();
-    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
-      chrome.storage.onChanged.addListener((changes: Record<string, any>, area: string) => {
-        if (area !== 'local' || !changes[MUSIC_FAV_KEY]) return;
-        const next = changes[MUSIC_FAV_KEY].newValue;
-        this.favorites = next && typeof next === 'object' && !Array.isArray(next) ? next : {};
-        this.notify();
-      });
-    }
+    watchLocalStorageKeys([MUSIC_FAV_KEY], (changes) => {
+      const next = changes[MUSIC_FAV_KEY]?.newValue;
+      this.favorites = next && typeof next === 'object' && !Array.isArray(next) ? next as Record<string, MusicSong> : {};
+      this.notify();
+    });
   }
 
   public static getInstance(): MusicService {
@@ -120,11 +116,13 @@ export class MusicService {
   }
 
   private async initStorage(): Promise<void> {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      const res = await chrome.storage.local.get([MUSIC_FAV_KEY]);
-      if (res[MUSIC_FAV_KEY]) {
-        this.favorites = res[MUSIC_FAV_KEY];
-      }
+    if (hasExtensionLocalStorage()) {
+      try {
+        const res = await readExtensionStorage([MUSIC_FAV_KEY]);
+        if (res[MUSIC_FAV_KEY] && typeof res[MUSIC_FAV_KEY] === "object") {
+          this.favorites = res[MUSIC_FAV_KEY] as Record<string, MusicSong>;
+        }
+      } catch {}
     }
   }
 
@@ -488,8 +486,8 @@ export class MusicService {
   }
 
   private persistFavorites(): void {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      chrome.storage.local.set({ [MUSIC_FAV_KEY]: this.favorites });
+    if (hasExtensionLocalStorage()) {
+      void writeExtensionStorage({ [MUSIC_FAV_KEY]: this.favorites }).catch(() => {});
     }
   }
 }

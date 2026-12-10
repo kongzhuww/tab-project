@@ -1,70 +1,73 @@
 <template>
-  <Teleport to="body">
-    <div
-      v-if="state.visible"
-      ref="menuRef"
-      class="bili-comment-img-menu"
-      :style="menuStyle"
-      role="menu"
-      aria-label="评论图片操作菜单"
-      @contextmenu.prevent.stop
-    >
-      <div class="bili-comment-img-menu-head">
-        <span class="bili-comment-img-menu-title" :title="state.name || '评论图片'">
-          {{ state.name || "评论图片" }}
-        </span>
-      </div>
+  <ContextMenuSurface
+    v-if="state.visible"
+    teleport
+    :anchor="state"
+    placement="below"
+    align="start"
+    :gap="2"
+    :radius="12"
+    :min-width="204"
+    :z-index="100020"
+    aria-label="评论图片操作菜单"
+    class="bili-comment-img-menu"
+    @close="closeBiliCommentImageMenu"
+  >
+    <div class="bili-comment-img-menu-head">
+      <span class="bili-comment-img-menu-title" :title="state.name || '评论图片'">
+        {{ state.name || "评论图片" }}
+      </span>
+    </div>
 
-      <div class="bili-comment-img-menu-section-label">保存到文件夹</div>
+    <div class="bili-comment-img-menu-section-label">保存到文件夹</div>
 
-      <div v-if="state.loadingFolders" class="bili-comment-img-menu-status">
-        正在读取文件夹…
-      </div>
-      <div v-else class="bili-comment-img-menu-folders">
-        <button
-          v-for="folder in state.folders"
-          :key="folder.id"
-          type="button"
-          class="bili-comment-img-menu-item"
-          role="menuitem"
-          :disabled="Boolean(state.savingFolderId)"
-          :style="{ paddingLeft: `${10 + Math.min(folder.depth, 4) * 14}px` }"
-          @click.stop="saveBiliCommentImageToFolder(folder.id)"
-        >
-          <span class="bili-comment-img-menu-icon" aria-hidden="true">{{ folder.depth > 0 ? "↳ 📁" : "📁" }}</span>
-          <span class="bili-comment-img-menu-label">{{ folder.name }}</span>
-          <span v-if="state.savingFolderId === folder.id" class="bili-comment-img-menu-busy">保存中…</span>
-        </button>
-      </div>
-
-      <div class="bili-comment-img-menu-divider" />
-
+    <div v-if="state.loadingFolders" class="bili-comment-img-menu-status">
+      正在读取文件夹…
+    </div>
+    <div v-else class="bili-comment-img-menu-folders">
       <button
+        v-for="folder in state.folders"
+        :key="folder.id"
         type="button"
         class="bili-comment-img-menu-item"
         role="menuitem"
-        :disabled="state.copying"
-        @click.stop="copyBiliCommentImage()"
+        :disabled="Boolean(state.savingFolderId)"
+        :style="{ paddingLeft: `${10 + Math.min(folder.depth, 4) * 14}px` }"
+        @click.stop="saveBiliCommentImageToFolder(folder.id)"
       >
-        <span class="bili-comment-img-menu-icon" aria-hidden="true">📋</span>
-        <span class="bili-comment-img-menu-label">{{ state.copying ? "正在复制…" : "复制图片" }}</span>
-      </button>
-
-      <button
-        type="button"
-        class="bili-comment-img-menu-item"
-        role="menuitem"
-        @click.stop="previewBiliCommentImage()"
-      >
-        <span class="bili-comment-img-menu-icon" aria-hidden="true">🔍</span>
-        <span class="bili-comment-img-menu-label">查看大图</span>
+        <span class="bili-comment-img-menu-icon" aria-hidden="true"><template v-if="folder.depth > 0">↳ </template><AppIcon name="folder" :size="13" /></span>
+        <span class="bili-comment-img-menu-label">{{ folder.name }}</span>
+        <span v-if="state.savingFolderId === folder.id" class="bili-comment-img-menu-busy">保存中…</span>
       </button>
     </div>
-  </Teleport>
+
+    <div class="bili-comment-img-menu-divider" />
+
+    <button
+      type="button"
+      class="bili-comment-img-menu-item"
+      role="menuitem"
+      :disabled="state.copying"
+      @click.stop="copyBiliCommentImage()"
+    >
+      <span class="bili-comment-img-menu-icon" aria-hidden="true"><AppIcon name="copy" :size="13" /></span>
+      <span class="bili-comment-img-menu-label">{{ state.copying ? "正在复制…" : "复制图片" }}</span>
+    </button>
+
+    <button
+      type="button"
+      class="bili-comment-img-menu-item"
+      role="menuitem"
+      @click.stop="previewBiliCommentImage()"
+    >
+      <span class="bili-comment-img-menu-icon" aria-hidden="true"><AppIcon name="search" :size="13" /></span>
+      <span class="bili-comment-img-menu-label">查看大图</span>
+    </button>
+  </ContextMenuSurface>
 </template>
 
 <script setup lang="ts">
-import { useContextMenu } from "../sdk/interactions";
+import { AppIcon, ContextMenuSurface } from "../sdk/ui";
 import {
   biliCommentImageMenuState as state,
   closeBiliCommentImageMenu,
@@ -72,32 +75,12 @@ import {
   previewBiliCommentImage,
   saveBiliCommentImageToFolder,
 } from "./comment-image-menu";
-
-const { menuRef, style: menuStyle } = useContextMenu({
-  visible: () => state.visible,
-  anchor: () => ({ x: state.x, y: state.y }),
-  placement: "below",
-  align: "start",
-  gap: 2,
-  dismiss: closeBiliCommentImageMenu,
-});
 </script>
 
 <style scoped>
 .bili-comment-img-menu {
-  z-index: 100020;
-  min-width: 204px;
   max-width: 268px;
   padding: 6px;
-  border-radius: 12px;
-  background: var(--panel, #ffffff);
-  color: var(--text, #1f2937);
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.12));
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  user-select: none;
 }
 
 .bili-comment-img-menu-head {
@@ -164,6 +147,9 @@ const { menuRef, style: menuStyle } = useContextMenu({
 }
 
 .bili-comment-img-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   flex-shrink: 0;
   font-size: 13px;
   line-height: 1;

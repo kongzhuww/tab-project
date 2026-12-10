@@ -2,6 +2,7 @@ import { bilibiliService } from '../services/bilibili.service';
 import { loadConfig, runOpenAiCompatibleToolTurn } from '../services/byok.service';
 import { runLocalAgent } from '../services/native-bridge.service';
 import { resolveEmployeeModel, type DigitalEmployee, type EmployeePeekSnapshot, type EmployeeSkillId, type EmployeeToolTraceStep } from './employee-contract';
+import { withDeadlineSignal } from '../core/http-timeout';
 
 export interface EmployeeToolDefinition {
   name: 'bili_get_video_info' | 'bili_get_comments' | 'bili_get_subtitle';
@@ -442,13 +443,13 @@ async function runDeepSeekToolLoop(
           : `第 ${step + 1} 轮思考：决定继续深入或收尾…`,
       toolHistory: [...toolTrace],
     });
-    const turn = await runOpenAiCompatibleToolTurn(
+    const turn = await withDeadlineSignal(90_000, signal => runOpenAiCompatibleToolTurn(
       config,
       chosenModel,
       messages as any,
       openAiTools.length && !isLastTurn ? openAiTools : [],
-      AbortSignal.timeout(90_000)
-    );
+      signal
+    ));
 
     if (turn.toolCalls.length > 0 && !isLastTurn) {
       messages.push({

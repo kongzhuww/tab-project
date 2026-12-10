@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from "vue";
+import { AppIcon } from "../sdk/ui";
 import type { GuideSpread } from "./book-guide-types";
 
 const props = withDefaults(defineProps<{
@@ -185,7 +186,7 @@ onUnmounted(() => {
             @click="emit('close')"
           >
             <span class="ribbon-tail"></span>
-            <span class="ribbon-icon">✕</span>
+            <span class="ribbon-icon"><AppIcon name="close" :size="14" /></span>
           </button>
 
           <!-- 展开的双页主体（100% 实心纸面） -->
@@ -317,17 +318,18 @@ onUnmounted(() => {
   pointer-events: auto;
 }
 
-/* 书本硬壳外封与多层立体投影：100% 实心纯白，坚决不透光 */
+/* 书本硬壳外封与多层立体投影：继承主题表面变量，适配明亮 / 暖纸 / 暗色 */
 .launcher-book-case {
   position: relative;
   width: 100%;
   border-radius: 12px;
-  background: #ffffff !important;
-  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: var(--panel, #ffffff);
+  color: var(--text, #334155);
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.4));
   box-shadow:
-    0 24px 64px -12px rgba(15, 23, 42, 0.4),
+    0 24px 64px -12px rgba(15, 23, 42, 0.36),
     0 4px 18px rgba(0, 0, 0, 0.12),
-    0 0 0 1px rgba(0, 0, 0, 0.05);
+    0 0 0 1px var(--border, rgba(0, 0, 0, 0.05));
   overflow: visible;
   display: flex;
   flex-direction: column;
@@ -380,25 +382,25 @@ onUnmounted(() => {
   display: flex;
   min-height: 490px;
   position: relative;
-  background: #ffffff !important;
+  background: var(--panel, #ffffff);
 }
 
-/* 单个书页：100% 实心纸面 */
+/* 单个书页 */
 .launcher-book-page {
   flex: 1;
   padding: 34px 34px 20px 34px;
   display: flex;
   flex-direction: column;
   position: relative;
-  background: #ffffff !important;
+  background: var(--panel, #ffffff);
 }
 .page-left {
   border-top-left-radius: 11px;
-  background: linear-gradient(to right, #ffffff 96%, rgba(0, 0, 0, 0.035) 100%) !important;
+  background: linear-gradient(to right, var(--panel, #ffffff) 96%, color-mix(in srgb, var(--border, rgba(0, 0, 0, 0.1)) 45%, var(--panel, #ffffff)) 100%);
 }
 .page-right {
   border-top-right-radius: 11px;
-  background: linear-gradient(to left, #ffffff 96%, rgba(0, 0, 0, 0.035) 100%) !important;
+  background: linear-gradient(to left, var(--panel, #ffffff) 96%, color-mix(in srgb, var(--border, rgba(0, 0, 0, 0.1)) 45%, var(--panel, #ffffff)) 100%);
 }
 
 /* 翻页角褶皱装饰 */
@@ -418,16 +420,16 @@ onUnmounted(() => {
   background: linear-gradient(225deg, rgba(0, 0, 0, 0.06) 45%, transparent 50%);
 }
 
-/* 书脊中轴线装订区 (Spine & Stitches)：100% 实心 */
+/* 书脊中轴线装订区 (Spine & Stitches) */
 .launcher-book-spine {
   width: 36px;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f1f5f9 !important;
-  border-left: 1px solid rgba(148, 163, 184, 0.25);
-  border-right: 1px solid rgba(148, 163, 184, 0.25);
+  background: var(--surface, #f1f5f9);
+  border-left: 1px solid var(--border, rgba(148, 163, 184, 0.25));
+  border-right: 1px solid var(--border, rgba(148, 163, 184, 0.25));
   box-shadow:
     inset 4px 0 8px -2px rgba(0, 0, 0, 0.08),
     inset -4px 0 8px -2px rgba(0, 0, 0, 0.08);
@@ -457,7 +459,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+  border-bottom: 1px dashed var(--border, rgba(148, 163, 184, 0.35));
   padding-bottom: 10px;
   margin-bottom: 18px;
 }
@@ -485,10 +487,10 @@ onUnmounted(() => {
   font-size: 13px;
   font-family: serif, ui-serif, Georgia;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--heading, #0f172a);
 }
 
-/* 页面内容与步骤卡片：100% 实心浅色背景 */
+/* 页面内容与步骤卡片 */
 .page-body {
   flex: 1;
   display: flex;
@@ -498,7 +500,7 @@ onUnmounted(() => {
   margin: 0 0 16px 0;
   font-size: 17px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--heading, #0f172a);
   letter-spacing: -0.2px;
 }
 .page-steps {
@@ -512,13 +514,13 @@ onUnmounted(() => {
   gap: 12px;
   padding: 11px 13px;
   border-radius: 8px;
-  background: #f8fafc !important;
-  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: var(--surface, #f8fafc);
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.3));
   transition: transform 0.15s ease, background 0.15s ease;
 }
 .step-card:hover {
   transform: translateX(2px);
-  background: #f1f5f9 !important;
+  background: var(--surface-hover, #f1f5f9);
 }
 .step-icon {
   font-size: 20px;
@@ -532,18 +534,18 @@ onUnmounted(() => {
 .step-title {
   font-size: 13px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--heading, #0f172a);
   margin-bottom: 3px;
 }
 .step-desc {
   font-size: 12px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--text, #334155);
 }
 .step-tip {
   margin-top: 6px;
   padding-top: 5px;
-  border-top: 1px dashed rgba(148, 163, 184, 0.3);
+  border-top: 1px dashed var(--border, rgba(148, 163, 184, 0.3));
   font-size: 11px;
   font-weight: 600;
   color: #0284c7;
@@ -559,14 +561,14 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-/* 一体化书页底栏：100% 实心纯净底色 */
+/* 一体化书页底栏 */
 .launcher-book-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 12px 24px;
-  background: #f8fafc !important;
-  border-top: 1px solid rgba(148, 163, 184, 0.3);
+  background: var(--surface, #f8fafc);
+  border-top: 1px solid var(--border, rgba(148, 163, 184, 0.3));
   border-bottom-left-radius: 11px;
   border-bottom-right-radius: 11px;
   gap: 12px;
@@ -577,9 +579,9 @@ onUnmounted(() => {
   gap: 6px;
   padding: 6px 16px;
   border-radius: 20px;
-  border: 1px solid rgba(148, 163, 184, 0.4);
-  background: #ffffff !important;
-  color: #0f172a;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.4));
+  background: var(--panel, #ffffff);
+  color: var(--heading, #0f172a);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -591,8 +593,8 @@ onUnmounted(() => {
   color: #0284c7;
 }
 .book-flip-btn:not(:disabled):hover {
-  background: #0284c7 !important;
-  color: #ffffff !important;
+  background: #0284c7;
+  color: #ffffff;
   border-color: #0284c7;
   box-shadow: 0 3px 10px rgba(2, 132, 199, 0.3);
 }
@@ -617,9 +619,9 @@ onUnmounted(() => {
   gap: 6px;
   padding: 6px 14px;
   border-radius: 16px;
-  border: 1px solid rgba(148, 163, 184, 0.3);
-  background: #ffffff !important;
-  color: #334155;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.3));
+  background: var(--panel, #ffffff);
+  color: var(--text, #334155);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -629,11 +631,11 @@ onUnmounted(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #94a3b8;
+  background: var(--muted, #94a3b8);
 }
 .chapter-tab .chapter-pages {
   font-size: 11px;
-  color: #64748b;
+  color: var(--muted, #64748b);
   opacity: 0.85;
 }
 .chapter-tab:hover {
@@ -641,9 +643,9 @@ onUnmounted(() => {
   color: #0284c7;
 }
 .chapter-tab.active {
-  background: #0284c7 !important;
+  background: #0284c7;
   border-color: #0284c7;
-  color: #ffffff !important;
+  color: #ffffff;
   font-weight: 700;
   box-shadow: 0 2px 8px rgba(2, 132, 199, 0.3);
 }
@@ -664,56 +666,5 @@ onUnmounted(() => {
 .book-fade-leave-to {
   opacity: 0;
   transform: translate(-50%, -48%) scale(0.96);
-}
-
-/* 暗色与终末地主题适配：实心质感纸张，严禁透明混叠 */
-:global(html[data-theme="dark"]) .launcher-book-case,
-:global(html[data-theme="dark"]) .launcher-book-page,
-:global(html[data-theme="dark"]) .launcher-book-spread {
-  background: #1e293b !important;
-  border-color: rgba(255, 255, 255, 0.15) !important;
-  box-shadow:
-    0 24px 64px -12px rgba(0, 0, 0, 0.8),
-    0 4px 18px rgba(0, 0, 0, 0.5),
-    0 0 0 1px rgba(255, 255, 255, 0.12);
-}
-:global(html[data-theme="dark"]) .page-left {
-  background: linear-gradient(to right, #1e293b 96%, rgba(0, 0, 0, 0.25) 100%) !important;
-}
-:global(html[data-theme="dark"]) .page-right {
-  background: linear-gradient(to left, #1e293b 96%, rgba(0, 0, 0, 0.25) 100%) !important;
-}
-:global(html[data-theme="dark"]) .launcher-book-spine {
-  background: #0f172a !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
-}
-:global(html[data-theme="dark"]) .launcher-book-footer {
-  background: #0f172a !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
-}
-:global(html[data-theme="dark"]) .step-card {
-  background: #273549 !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
-}
-:global(html[data-theme="dark"]) .step-card:hover {
-  background: #33435c !important;
-}
-:global(html[data-theme="dark"]) .page-title,
-:global(html[data-theme="dark"]) .step-title,
-:global(html[data-theme="dark"]) .page-number {
-  color: #f8fafc !important;
-}
-:global(html[data-theme="dark"]) .step-desc {
-  color: #cbd5e1 !important;
-}
-:global(html[data-theme="dark"]) .chapter-tab:not(.active) {
-  background: #273549 !important;
-  color: #cbd5e1 !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
-}
-:global(html[data-theme="dark"]) .book-flip-btn {
-  background: #273549 !important;
-  color: #f8fafc !important;
-  border-color: rgba(255, 255, 255, 0.15) !important;
 }
 </style>

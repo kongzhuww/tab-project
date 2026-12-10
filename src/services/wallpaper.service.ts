@@ -15,8 +15,7 @@ import {
   openBackgroundDb,
   openLegacyBackgroundDb
 } from "../wallpaper/background-db";
-
-declare const chrome: any;
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
 
 export interface WallpaperHistoryItem {
   id: string;
@@ -181,23 +180,21 @@ export function clearActiveWallpaperUrls(): void {
   activeObjectUrls = [];
 }
 
-function storageGet(keys: string[]): Promise<Record<string, any>> {
-  return new Promise((resolve, reject) => {
-    if (typeof chrome === "undefined" || !chrome.storage?.local?.get) { reject(new Error("壁纸存储不可用")); return; }
-    chrome.storage.local.get(keys, (res: any) => {
-      if (chrome.runtime?.lastError) reject(new Error("壁纸配置读取失败"));
-      else resolve(res || {});
-    });
-  });
+async function storageGet(keys: string[]): Promise<Record<string, any>> {
+  if (!hasExtensionLocalStorage()) throw new Error("壁纸存储不可用");
+  try {
+    return await readExtensionStorage(keys);
+  } catch {
+    throw new Error("壁纸配置读取失败");
+  }
 }
-function storageSet(items: Record<string, any>): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (typeof chrome === "undefined" || !chrome.storage?.local?.set) { reject(new Error("壁纸存储不可用")); return; }
-    chrome.storage.local.set(items, () => {
-      if (chrome.runtime?.lastError) reject(new Error("壁纸配置保存失败"));
-      else resolve();
-    });
-  });
+async function storageSet(items: Record<string, any>): Promise<void> {
+  if (!hasExtensionLocalStorage()) throw new Error("壁纸存储不可用");
+  try {
+    await writeExtensionStorage(items);
+  } catch {
+    throw new Error("壁纸配置保存失败");
+  }
 }
 
 export function isBackgroundMedia(file: any): boolean {
@@ -782,22 +779,18 @@ export const WallpaperService = {
   }
 };
 
-if (typeof chrome !== "undefined" && chrome?.storage?.onChanged) {
-  chrome.storage.onChanged.addListener((changes: any, area: string) => {
-    if (area === "local" && changes.heroBackground) {
-      const newVal = changes.heroBackground.newValue;
-      // 若当前页面刚刚已经应用了同一壁纸，避免二次无意义重载与竞态
-      if (
-        currentAppliedWallpaperValue &&
-        newVal &&
-        JSON.stringify(currentAppliedWallpaperValue) === JSON.stringify(newVal)
-      ) {
-        return;
-      }
-      void WallpaperService.applyWallpaper(newVal);
-    }
-  });
-}
+watchLocalStorageKeys(["heroBackground"], (changes) => {
+  const newVal = changes.heroBackground?.newValue;
+  // 若当前页面刚刚已经应用了同一壁纸，避免二次无意义重载与竞态
+  if (
+    currentAppliedWallpaperValue &&
+    newVal &&
+    JSON.stringify(currentAppliedWallpaperValue) === JSON.stringify(newVal)
+  ) {
+    return;
+  }
+  void WallpaperService.applyWallpaper(newVal);
+});
 
 if (typeof window !== "undefined") {
   window.addEventListener("logicweaver:wallpaper-blobs-restored", () => {

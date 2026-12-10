@@ -1,16 +1,7 @@
-/* GitHub repository search */
-.gh-integrated-search-wrap { margin-bottom: 10px; }
-.gh-search-header-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
-.gh-search-header-row .grow { flex: 1; min-width: 8px; }
-.gh-search-scope-pills { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
-.gh-scope-pill { padding: 4px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-family: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: all 0.15s; }
-.gh-scope-pill:hover { color: var(--heading); }
-.gh-scope-pill.active { background: linear-gradient(135deg, rgba(34, 197, 94, 0.22), rgba(6, 182, 212, 0.18)); color: var(--heading); font-weight: 750; }
+/* GitHub workspace search & header controls */
 .gh-rate { font-size: 12px; color: var(--muted); font-weight: 600; }
 html[data-theme="light"] .gh-rate { color: #475569; }
 
-/* GitHub Star 批量多选操作与 B 站收藏夹模式 */
-.gh-search-header-actions { display: flex; align-items: center; gap: 8px; }
 .gh-batch-toggle-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   height: 34px; padding: 0 12px; border: 1px solid var(--border-strong);
@@ -21,7 +12,6 @@ html[data-theme="light"] .gh-rate { color: #475569; }
 .gh-batch-toggle-btn:hover {
   color: var(--heading); border-color: #00aeec; background: rgba(0, 174, 236, 0.08);
 }
-/* 学习 B 站第二张截图右上角的“返回”按钮：亮蓝色背景、白色加粗文字、轻微圆角 */
 .gh-batch-toggle-btn.active {
   background: #00aeec !important; border-color: #00aeec !important;
   color: #ffffff !important; font-weight: 700 !important;
@@ -32,68 +22,6 @@ html[data-theme="light"] .gh-rate { color: #475569; }
   box-shadow: 0 4px 12px rgba(0, 174, 236, 0.45);
 }
 .gh-batch-toggle-btn.active .gh-batch-btn-icon { display: none; }
-
-/* 仿 B 站圆角小卡片风格操作按钮 */
-.gh-batch-action-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  height: 30px; padding: 0 13px; border: 1px solid var(--border);
-  border-radius: 8px; background: var(--surface); color: var(--text);
-  font-family: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
-  transition: all 0.15s ease; user-select: none;
-}
-.gh-batch-action-btn:hover {
-  background: var(--surface-hover); border-color: var(--border-strong); color: var(--heading);
-}
-.gh-batch-action-btn.danger {
-  color: #f87171; border-color: rgba(248, 113, 113, 0.3);
-}
-.gh-batch-action-btn.danger:hover {
-  background: rgba(248, 113, 113, 0.12); border-color: #ef4444; color: #ef4444;
-}
-.gh-batch-action-btn:disabled {
-  opacity: 0.4; cursor: not-allowed; pointer-events: none;
-}
-
-/* 批量多选模式下的卡片响应交互（点击卡片即可多选） */
-.gh-batch-active .repo.gh-card {
-  cursor: pointer !important; user-select: none;
-  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
-}
-.gh-batch-active .repo.gh-card:hover {
-  border-color: rgba(0, 174, 236, 0.5) !important; transform: translateY(-2px);
-}
-/* 选中态高亮边框与背景 */
-.repo.gh-card.selected {
-  border-color: #00aeec !important;
-  background: rgba(0, 174, 236, 0.08) !important;
-  box-shadow: 0 4px 16px rgba(0, 174, 236, 0.18) !important;
-}
-html[data-theme="dark"] .repo.gh-card.selected {
-  background: rgba(0, 174, 236, 0.12) !important;
-}
-.gh-batch-active .gh-card-hole { transform: scale(1.08); }
-.gh-batch-active .gh-hole-inner { border-color: rgba(0, 174, 236, 0.6); }
-.repo.gh-card.selected .gh-hole-inner {
-  border-color: #00aeec !important; background: #00aeec !important;
-  box-shadow: 0 0 6px rgba(0, 174, 236, 0.5) !important;
-}
-.repo.gh-card.selected .gh-hole-inner::after {
-  content: ""; position: absolute; top: 50%; left: 50%;
-  transform: translate(-50%, -50%); width: 5px; height: 5px;
-  border-radius: 50%; background: #ffffff !important;
-}
-
-.gh-search-options { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 9px; }
-.gh-search-options[hidden],
-.gh-search-suggest[hidden] { display: none !important; }
-.gh-search-options label {
-  display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px;
-  border: 1px solid var(--border-strong); border-radius: 999px; background: rgba(15, 23, 42, 0.04);
-  color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; user-select: none;
-}
-html[data-theme="dark"] .gh-search-options label { background: rgba(255,255,255,0.06); }
-.gh-search-options label:hover { color: var(--heading); border-color: rgba(34,197,94,0.55); }
-.gh-search-options input { accent-color: #22c55e; }
 .gh-search-box {
   display: flex;
   height: 34px;
@@ -156,36 +84,6 @@ html[data-theme="dark"] .gh-search-box input { background: transparent; color: v
   background: rgba(34, 197, 94, 0.12);
   color: #22c55e;
 }
-.gh-search-suggest { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 26px; margin-bottom: 10px; }
-.gh-suggest-chip {
-  border: 1px solid var(--border-strong); border-radius: 999px; padding: 4px 10px;
-  background: rgba(15,23,42,0.04); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
-}
-html[data-theme="dark"] .gh-suggest-chip { background: rgba(255,255,255,0.06); color: var(--muted); }
-.gh-suggest-chip:hover { color: var(--heading); border-color: rgba(34,197,94,0.45); }
-.gh-related-label { font-size: 12px; color: var(--dim); }
-.gh-search-results .repo:hover { border-color: rgba(34, 197, 94, 0.45); }
-.gh-search-result .desc { -webkit-line-clamp: 2; min-height: 34px; }
-.gh-search-result .meta { flex-wrap: wrap; row-gap: 5px; }
-.gh-search-result .gh-stars { color: #fbbf24; font-weight: 700; }
-.gh-result-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.gh-result-head .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.gh-source-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; flex: none; max-width: 45%; }
-.gh-source-tag {
-  padding: 2px 6px; border-radius: 999px; font-size: 10px; font-weight: 800;
-  color: #1e3a8a; background: rgba(59,130,246,0.18); border: 1px solid rgba(59,130,246,0.38);
-}
-html[data-theme="dark"] .gh-source-tag { color: #dbeafe; }
-.gh-source-tag.exact { color: #166534; background: rgba(34,197,94,0.18); border-color: rgba(34,197,94,0.42); }
-.gh-source-tag.loose { color: #075985; background: rgba(14,165,233,0.18); border-color: rgba(14,165,233,0.42); }
-.gh-source-tag.related { color: #5b21b6; background: rgba(139,92,246,0.18); border-color: rgba(139,92,246,0.42); }
-.gh-source-tag.topic { color: #9a3412; background: rgba(249,115,22,0.18); border-color: rgba(249,115,22,0.42); }
-.gh-source-tag.readme { color: #9f1239; background: rgba(244,63,94,0.18); border-color: rgba(244,63,94,0.42); }
-html[data-theme="dark"] .gh-source-tag.exact { color: #bbf7d0; }
-html[data-theme="dark"] .gh-source-tag.loose { color: #bae6fd; }
-html[data-theme="dark"] .gh-source-tag.related { color: #ddd6fe; }
-html[data-theme="dark"] .gh-source-tag.topic { color: #fed7aa; }
-html[data-theme="dark"] .gh-source-tag.readme { color: #fecdd3; }
 
 /* Retained utility windows: bookshelf and translator live in the toolbox, not the daily grid. */
 .utility-workspace { position:fixed;z-index:80;display:flex;min-width:300px;min-height:250px;flex-direction:column;overflow:auto;padding:0 20px 18px;border:1px solid var(--border);border-radius:15px;background:var(--panel);color:var(--text);box-shadow:0 28px 80px -26px rgba(0,0,0,.72); }
@@ -948,111 +846,6 @@ body.has-card-fullscreen .ms-tv {
 @media(max-width:900px){
   .gh-bili-layout { grid-template-columns: 180px minmax(0, 1fr); }
 }
-.gh-bili-cover .fo-folder-icon {
-  width: 28px;
-  height: 22px;
-  border: none !important;
-}
-.gh-bili-cover .fo-folder-icon::before,
-.gh-bili-cover .fo-folder-icon::after {
-  content: none !important;
-  display: none !important;
-}
-.gh-bili-heading {
-  min-width: 0;
-}
-.gh-bili-heading h3 {
-  margin: 0;
-  color: var(--heading);
-  font-size: 17px;
-  line-height: 1.3;
-}
-.gh-bili-heading p {
-  margin: 4px 0 0;
-  color: var(--dim);
-  font-size: 11px;
-}
-.gh-bili-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.gh-hero-btn {
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 11.5px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-.gh-hero-btn:hover {
-  border-color: #10b981;
-  color: #10b981;
-}
-.gh-hero-btn.primary {
-  background: #10b981;
-  border-color: #10b981;
-  color: #fff;
-  font-weight: 600;
-}
-.gh-hero-btn.primary:hover {
-  background: #059669;
-}
-/* Badges on card */
-.gh-card-badges {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 6px 0 8px;
-}
-.gh-badge-folder {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 7px;
-  border-radius: 5px;
-  font-size: 10.5px;
-  font-weight: 500;
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.25);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-.gh-badge-folder:hover {
-  background: rgba(16, 185, 129, 0.22);
-  border-color: #10b981;
-}
-.gh-badge-folder.uncat {
-  background: rgba(148, 163, 184, 0.1);
-  color: var(--dim);
-  border-color: rgba(148, 163, 184, 0.2);
-}
-.gh-badge-folder.uncat:hover {
-  background: rgba(148, 163, 184, 0.2);
-  color: var(--text);
-}
-.gh-badge-used {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 7px;
-  border-radius: 5px;
-  font-size: 10.5px;
-  font-weight: 600;
-  background: linear-gradient(135deg, rgba(234, 179, 8, 0.18), rgba(245, 158, 11, 0.24));
-  color: #f59e0b;
-  border: 1px solid rgba(245, 158, 11, 0.4);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-.gh-badge-used:hover {
-  background: linear-gradient(135deg, rgba(234, 179, 8, 0.28), rgba(245, 158, 11, 0.36));
-}
 /* 卡片右上角更多选项按钮 */
 .repo.gh-card .fo-card-more {
   position: absolute !important;
@@ -1087,63 +880,6 @@ body.has-card-fullscreen .ms-tv {
   padding-right: 28px !important; /* 为右上角更多按钮预留间距 */
   box-sizing: border-box !important;
   flex-shrink: 0 !important;
-}
-
-/* 左上角孔洞 (Checkbox) */
-.gh-card-hole {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  width: 16px;
-  height: 16px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.gh-card-hole input.gh-card-checkbox {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-  margin: 0;
-  pointer-events: none;
-}
-.gh-hole-inner {
-  display: block;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.28);
-  background: rgba(0, 0, 0, 0.25);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
-  transition: all 0.16s ease;
-  position: relative;
-  box-sizing: border-box;
-}
-html[data-theme="light"] .gh-hole-inner {
-  border-color: rgba(0, 0, 0, 0.24);
-  background: rgba(0, 0, 0, 0.05);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15);
-}
-.gh-card-hole:hover .gh-hole-inner {
-  border-color: #38bdf8;
-  transform: scale(1.08);
-}
-.gh-card-hole input:checked + .gh-hole-inner {
-  border-color: #38bdf8;
-  background: #38bdf8;
-  box-shadow: 0 0 6px rgba(56, 189, 248, 0.55);
-}
-.gh-card-hole input:checked + .gh-hole-inner::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #0f172a;
 }
 
 /* 仓库作者头像 */

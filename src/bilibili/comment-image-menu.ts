@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import { fetchWithTimeout } from "../core/http-timeout";
 import { sendRuntimeMessage } from "../core/runtime-protocol";
 import { listContextStickerFolders, saveContextSticker } from "../background/context-sticker";
 import { detectStickerImageType } from "../stickers/image-transfer";
@@ -58,10 +59,10 @@ async function fetchImageBlobLocally(rawUrl: string): Promise<Blob> {
   let lastError: unknown = null;
   for (const candidate of candidates) {
     try {
-      const resp = await fetch(candidate, {
+      const resp = await fetchWithTimeout(candidate, {
         credentials: "omit",
         referrerPolicy: "no-referrer",
-        signal: AbortSignal.timeout(15000),
+        timeoutMs: 15000,
       });
       if (!resp.ok) throw new Error(`图片读取失败（HTTP ${resp.status}）`);
       const blob = await resp.blob();

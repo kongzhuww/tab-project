@@ -2,9 +2,7 @@ declare const chrome: any;
 
 import {
   stickerBoardController,
-  StickerFolderNode,
   StickerCardItem,
-  StickerSubnavPill,
   type StickerBoardController
 } from "../stickers/sticker-board-store";
 
@@ -25,8 +23,20 @@ import { StickerLibraryRepository } from "../stickers/library-repository";
 import { scanStickerDirectory, supportedStickerFileName, findStickerNode, collectStickerFiles, countStickerFolders } from "../stickers/directory-reader";
 import { hasStickerReadPermission, requestStickerWritePermission, readStickerOriginal, writeStickerOriginal, deleteStickerOriginal } from "../stickers/original-files";
 import { withStickersWrite } from "../stickers/module-state";
+import { notifications } from "../sdk/notifications";
 import { ReadSessionSlot } from "../core/read-session";
-import { sendRuntimeMessage } from "../core/runtime-protocol";
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
+import {
+  buildDirectoryItemsBoardPatch,
+  buildDirectoryTreeBoardPatch,
+  buildIndexedDbFolderHierarchy,
+  formatStickerByteSize
+} from "./stickers-board-projection";
+import {
+  convertBlobToPngAndCopy,
+  fetchStickerRemoteBlob,
+  saveStickerToDiskSafeViaRuntime
+} from "./stickers-transfer";
 import { appDialog, appDialogState } from "../core/app-dialog.store";
 import { LIBRARY_CHANGE_KEY, projectLibraryTree,
   cloneLibraryIndex, addVirtualGroup, editVirtualGroup, assignLibraryImage, renameLibraryImage,
@@ -70,7 +80,7 @@ export class StickersService {
   private readonly libraryReads = new ReadSessionSlot();
   private thumbnailVersion = 0;
   private readWorkers = new Set<AbortController>();
-  private storageListener?: (changes: Record<string, unknown>, area: string) => void;
+  private unwatchStorage?: () => void;
   public isUsingIndexedDb = false;
   public isBoardPaging = true;
   public currentPage = 1;
@@ -104,14 +114,13 @@ export class StickersService {
   public dispose(): void {
     this.disposed = true; this.pauseReads();
     this.unsubscribeAction?.(); this.unsubscribeAction = undefined;
-    if (this.storageListener && typeof chrome !== "undefined") chrome.storage?.onChanged?.removeListener(this.storageListener);
-    this.storageListener = undefined;
-    clearTimeout(this.toastTimer); this.onToast = undefined;
+    this.unwatchStorage?.();
+    this.unwatchStorage = undefined;
+    this.onToast = undefined;
     this.clearBlobUrlCache(); this.tree = null; this.sourceTree = null; this.root = null;
     this.libraryIndex = null;
     this.board.reset();
   }
-  private toastTimer: number = 0;
   private unsubscribeAction?: () => void;
   public onToast?: (message: string, bad: boolean) => void;
 
@@ -120,29 +129,18 @@ export class StickersService {
   public getCachedFileUrl(path: string): string { return this.previews.get(path); }
 
   public formatSize(bytes: number): string {
-    const value = Number(bytes || 0);
-    if (value < 1024) return `${value} B`;
-    if (value < 1024 * 1024) return `${Math.round(value / 1024)} KB`;
-    return `${(value / 1024 / 1024).toFixed(1)} MB`;
+    return formatStickerByteSize(bytes);
   }
 
   public toast(message: string, bad = false): void {
     if (this.disposed) return;
     if (this.onToast) { this.onToast(message, bad); return; }
-    const node = document.getElementById("sticker-toast");
-    if (!node) {
-      if (bad) {
-        console.warn(`[StickersService] ${message}`);
-      }
-      return;
-    }
-    window.clearTimeout(this.toastTimer);
-    node.textContent = message;
-    node.classList.toggle("bad", bad);
-    node.hidden = false;
-    this.toastTimer = window.setTimeout(() => {
-      node.hidden = true;
-    }, 3200);
+    notifications.show({
+      appName: "表情包",
+      title: bad ? "操作提示" : "表情包",
+      subtitle: message,
+      appType: bad ? "error" : "info"
+    });
   }
 
   public clearBlobUrlCache(): void { this.previews.clear(); }
@@ -173,10 +171,10 @@ export class StickersService {
     await this.saveRootHandle(selected);
     this.root = selected;
     let customPath = selected.name;
-    if (typeof chrome !== "undefined" && chrome?.storage?.local) {
-      const stored = await chrome.storage.local.get([STICKER_PATH_KEY]);
+    if (hasExtensionLocalStorage()) {
+      await readExtensionStorage([STICKER_PATH_KEY]);
       customPath = selected.name;
-      await chrome.storage.local.set({
+      await writeExtensionStorage({
         [STICKER_ROOT_NAME_KEY]: selected.name,
         [STICKER_PATH_KEY]: customPath
       });
@@ -245,8 +243,8 @@ export class StickersService {
     this.board.updateState({ loading: true, items: [], libraryImageCount: null, needsReadPermission: false });
     const current = request.current;
     try {
-      const stored = await request.wait<Record<string, any>>(() => typeof chrome !== "undefined" && chrome?.storage?.local
-        ? chrome.storage.local.get([STICKER_ROOT_NAME_KEY, STICKER_PATH_KEY, STICKER_ACTIVE_PATH_KEY, STICKER_EXPANDED_PATHS_KEY]) : Promise.resolve({}));
+      const stored = await request.wait<Record<string, any>>(() => hasExtensionLocalStorage()
+        ? readExtensionStorage([STICKER_ROOT_NAME_KEY, STICKER_PATH_KEY, STICKER_ACTIVE_PATH_KEY, STICKER_EXPANDED_PATHS_KEY]) : Promise.resolve({}));
       if (!current()) return;
       const root = await request.wait(() => this.readSavedRoot());
       if (!current()) return;
@@ -312,49 +310,7 @@ export class StickersService {
   }
 
   public syncStickerTreeToVue(): void {
-    if (!this.tree) {
-      this.board.updateState({
-        hasFolder: false,
-        libraryImageCount: null,
-        folderSummary: "0 个分类",
-        folders: []
-      });
-      return;
-    }
-    const folderList: StickerFolderNode[] = [];
-    folderList.push({
-      name: `全部 / 根目录 (${this.tree.name})`,
-      path: "",
-      depth: 0,
-      itemCount: this.tree.totalCount || 0,
-      subDirs: (this.tree.subDirs as any) || [],
-      isExpanded: true
-    });
-
-    const collectNodes = (nodes: StickerDirectoryNode[], depth: number) => {
-      nodes.forEach((n) => {
-        const isExpanded = this.expandedPaths.has(n.path);
-        folderList.push({
-          name: n.name,
-          path: n.path,
-          depth,
-          itemCount: n.totalCount || (n.directItems ? n.directItems.length : 0),
-          subDirs: (n.subDirs as any) || [],
-          isExpanded
-        });
-        if (n.subDirs?.length > 0) {
-          collectNodes(n.subDirs, depth + 1);
-        }
-      });
-    };
-    collectNodes(this.tree.subDirs, 1);
-    this.board.updateState({
-      hasFolder: true,
-      libraryImageCount: this.tree.totalCount,
-      folderSummary: `${Math.max(0, folderList.length - 1)} 个分类 · ${this.tree.totalCount} 张图片`,
-      activePath: this.activePath,
-      folders: folderList
-    });
+    this.board.updateState(buildDirectoryTreeBoardPatch(this.tree, this.expandedPaths, this.activePath));
   }
 
   public renderItems(): void {
@@ -394,114 +350,25 @@ export class StickersService {
       });
       return;
     }
-    const displayTitle = activeNode.path ? activeNode.name : "根目录";
-    const breadcrumb = activeNode.path ? `(${activeNode.path.replace(/\//g, " > ")})` : "";
-    const dropPrompt = `明确导入才写入原图库，并归入「${displayTitle}」虚拟分类`;
-    const total = displayItems.length;
-
-    let totalPages = 1;
-    if (this.isBoardPaging) {
-      totalPages = Math.max(1, Math.ceil(total / this.pageSize));
-      if (this.currentPage > totalPages) this.currentPage = totalPages;
-      if (this.currentPage < 1) this.currentPage = 1;
-      const start = (this.currentPage - 1) * this.pageSize;
-      displayItems = displayItems.slice(start, start + this.pageSize);
-    } else {
-      displayItems = displayItems.slice(0, this.displayLimit);
-    }
-    this.totalPages = totalPages;
-
-    const totalCountText = this.isBoardPaging
-      ? (total > this.pageSize ? `${total} 张 · 第 ${this.currentPage} / ${totalPages} 页` : `${total} 张`)
-      : (total > displayItems.length ? `${total} 张 · 已显示 ${displayItems.length} 张` : `${total} 张`);
-    this.previews.retain(new Set(displayItems.map(item => item.relPath)));
-
-    // 构造类似 Windows / macOS 文件资源管理器的面包屑与层级关系
-    const breadcrumbs: { name: string; path: string }[] = [{ name: "根目录", path: "" }];
-    let parentPath: string | null = null;
-    if (activeNode.path) {
-      const parts = activeNode.path.split("/");
-      let accum = "";
-      parts.forEach((p, idx) => {
-        accum = accum ? `${accum}/${p}` : p;
-        breadcrumbs.push({ name: p, path: accum });
-        if (idx === parts.length - 2) {
-          parentPath = accum;
-        }
-      });
-      if (parts.length === 1) {
-        parentPath = "";
-      }
-    }
-
-    const subFolders: { name: string; path: string; count: number }[] = [];
-    if (activeNode.subDirs && activeNode.subDirs.length > 0) {
-      activeNode.subDirs.forEach((sub) => {
-        subFolders.push({
-          name: sub.name,
-          path: sub.path,
-          count: sub.totalCount || (sub.directItems || []).length
-        });
-      });
-    }
-
-    const subnavPills: StickerSubnavPill[] = [];
-    if (activeNode.subDirs && activeNode.subDirs.length > 0) {
-      subnavPills.push({
-        name: "当前文件夹",
-        path: activeNode.path,
-        count: (activeNode.directItems || []).length,
-        isActive: this.filterSubPath === ""
-      });
-      activeNode.subDirs.forEach((sub) => {
-        subnavPills.push({
-          name: sub.name,
-          path: sub.path,
-          count: (sub.directItems || []).length,
-          isActive: this.filterSubPath === sub.path
-        });
-      });
-    }
-
-    const items: StickerCardItem[] = displayItems.map((item) => {
-      const url = this.previews.get(item.relPath);
-      return {
-        id: item.id || item.relPath || item.file,
-        file: item.file,
-        relPath: item.relPath,
-        folderName: item.folderName && item.folderName !== activeNode.name ? item.folderName : "",
-        size: item.size || 0,
-        sizeText: this.formatSize(item.size),
-        modified: item.modified || 0,
-        url
-      };
-    });
-
-    this.board.updateState({
-      hasFolder: Boolean(this.root),
+    const projected = buildDirectoryItemsBoardPatch({
+      displayItems,
+      activeNode,
       activePath: this.activePath,
-      displayTitle,
-      breadcrumb,
-      breadcrumbs,
-      parentPath,
-      subFolders,
-      dropPrompt,
-      totalCountText,
-      hasMore: this.isBoardPaging ? this.currentPage < totalPages : total > displayItems.length,
+      filterSubPath: this.filterSubPath,
+      hasRoot: Boolean(this.root),
+      isBoardPaging: this.isBoardPaging,
       currentPage: this.currentPage,
       pageSize: this.pageSize,
-      totalPages,
-      totalCount: total,
-      subnavPills,
-      items,
-      emptyText: items.length || subFolders.length
-        ? ""
-        : this.root
-          ? "当前文件夹暂无图片 · 可直接拖入"
-          : "图片库尚未就绪，请重新加载页面或重载表情包模块后重试"
+      displayLimit: this.displayLimit,
+      getPreviewUrl: (relPath) => this.previews.get(relPath)
     });
+    this.currentPage = projected.currentPage;
+    this.totalPages = projected.totalPages;
+    const visibleItems = projected.visibleItems;
+    this.previews.retain(new Set(visibleItems.map(item => item.relPath)));
+    this.board.updateState(projected.boardPatch);
 
-    const missing = displayItems.filter(item => !this.previews.has(item.relPath));
+    const missing = visibleItems.filter(item => !this.previews.has(item.relPath));
     const generation = ++this.thumbnailVersion;
     void (async () => {
       for (let offset = 0; offset < missing.length; offset += 2) {
@@ -557,25 +424,14 @@ export class StickersService {
       this.deletingImage = false;
       if (removed) {
         // Notify even if metadata cleanup failed; other views must stop showing stale previews.
-        try { await chrome.storage.local.set({ [LIBRARY_CHANGE_KEY]: `${this.ownerId}:${crypto.randomUUID()}` }); } catch {}
+        try { await writeExtensionStorage({ [LIBRARY_CHANGE_KEY]: `${this.ownerId}:${crypto.randomUUID()}` }); } catch {}
         if (!this.disposed && this.canRead()) await this.loadLibrary();
       }
     }
   }
 
-  private async copyBlob(blob: Blob, version: number): Promise<boolean> {
-    if (this.disposed || !this.canRead() || version !== this.readVersion) return false;
-    if (blob.type !== "image/png") {
-      const bitmap = await createImageBitmap(blob);
-      try {
-        const canvas = document.createElement("canvas"); canvas.width = bitmap.width; canvas.height = bitmap.height;
-        canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
-        blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error("图片转换失败")), "image/png"));
-      } finally { bitmap.close(); }
-    }
-    if (this.disposed || !this.canRead() || version !== this.readVersion) return false;
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-    return !this.disposed && this.canRead() && version === this.readVersion;
+  private copyBlob(blob: Blob, version: number): Promise<boolean> {
+    return convertBlobToPngAndCopy(blob, () => !this.disposed && this.canRead() && version === this.readVersion);
   }
   public async copySticker(handle: FileSystemFileHandle): Promise<boolean> {
     const version = this.readVersion;
@@ -588,9 +444,8 @@ export class StickersService {
   public async copyStickerFromUrl(url: string): Promise<boolean> {
     const version = this.readVersion, request = new AbortController(); this.readWorkers.add(request);
     try {
-      const response = await fetch(url, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)]), credentials: "omit", redirect: "error" });
-      if (!response.ok) throw new Error("图片读取失败");
-      return await this.copyBlob(await response.blob(), version);
+      const blob = await fetchStickerRemoteBlob(url, { signal: request.signal });
+      return await this.copyBlob(blob, version);
     } catch { if (!this.disposed && this.canRead() && version === this.readVersion) this.toast("图片读取或复制失败。", true); return false; }
     finally { this.readWorkers.delete(request); }
   }
@@ -704,9 +559,8 @@ export class StickersService {
       }
       const url = this.assertPublicHttps(rawUrl);
       this.toast("正在读取图片…");
-      const response = await fetch(url, { credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) });
-      if (!response.ok) throw new Error(`图片请求失败（HTTP ${response.status}）`);
-      await this.saveBlobToDir(dirHandle, await response.blob(), folderLabel);
+      const blob = await fetchStickerRemoteBlob(url, { cache: "no-store", httpStatusError: true });
+      await this.saveBlobToDir(dirHandle, blob, folderLabel);
       await this.loadLibrary(this.activePath);
     } catch (error: any) {
       this.toast("图片读取或保存失败，未自动重试。", true);
@@ -747,45 +601,13 @@ export class StickersService {
    * 通过后台创建图片下载，保存到浏览器下载目录的「新标签页/收藏夹」。
    * 返回成功仅表示下载请求已创建，不保证文件已经下载完成。
    */
-  public async saveImageToDiskSafe(param: {
+  public saveImageToDiskSafe(param: {
     file?: File;
     blob?: Blob;
     url?: string;
     dataUrl?: string;
   }): Promise<{ ok: boolean; error?: string }> {
-    let finalDataUrl = param.dataUrl;
-
-    if (!finalDataUrl && param.file) {
-      finalDataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(reader.error || new Error("读取图片文件失败"));
-        reader.readAsDataURL(param.file!);
-      });
-    } else if (!finalDataUrl && param.blob) {
-      finalDataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(reader.error || new Error("读取图片数据失败"));
-        reader.readAsDataURL(param.blob!);
-      });
-    }
-
-    if (typeof chrome !== "undefined" && chrome?.runtime?.sendMessage) {
-      try {
-        const res = await sendRuntimeMessage({
-          type: "saveToFavorites",
-          url: param.url,
-          dataUrl: finalDataUrl
-        }, { throwOnError: true });
-        return { ok: Boolean(res?.ok), error: res?.error };
-      } catch (err: any) {
-        console.warn("[saveImageToDiskSafe] 写入异常:", err);
-        return { ok: false, error: err?.message };
-      }
-    }
-
-    return { ok: false, error: "环境不支持" };
+    return saveStickerToDiskSafeViaRuntime(param);
   }
 
   public async saveImageToFavoritesAny(param: {
@@ -803,9 +625,7 @@ export class StickersService {
       let blob: Blob | undefined = param.blob || param.file;
       if (!blob && (param.url || param.dataUrl)) {
         const source = param.dataUrl || this.assertPublicHttps(param.url!);
-        const response = await fetch(source, { credentials: "omit", redirect: "error", signal: AbortSignal.timeout(15000) });
-        if (!response.ok) throw new Error("图片读取失败");
-        blob = await response.blob();
+        blob = await fetchStickerRemoteBlob(source);
       }
       if (!blob) throw new Error("未提供图片");
       await this.detectImage(blob);
@@ -952,14 +772,14 @@ export class StickersService {
             return;
           }
           const path = String(payload || "");
-          if (typeof chrome !== "undefined" && chrome?.storage?.local) await chrome.storage.local.set({ [STICKER_ACTIVE_PATH_KEY]: path });
+          if (hasExtensionLocalStorage()) await writeExtensionStorage({ [STICKER_ACTIVE_PATH_KEY]: path });
           if (Number.isFinite(this.displayLimit)) this.displayLimit = 12;
           this.activePath = path; this.filterSubPath = "";
           this.renderTree(); this.renderItems();
         } else if (action === "toggle-expand") {
           const path = String(payload || ""), next = new Set(this.expandedPaths);
           if (next.has(path)) next.delete(path); else next.add(path);
-          if (typeof chrome !== "undefined" && chrome?.storage?.local) await chrome.storage.local.set({ [STICKER_EXPANDED_PATHS_KEY]: [...next] });
+          if (hasExtensionLocalStorage()) await writeExtensionStorage({ [STICKER_EXPANDED_PATHS_KEY]: [...next] });
           this.expandedPaths = next; this.renderTree();
         } else if (action === "pick-files") {
           document.getElementById("sticker-file-input")?.click();
@@ -1014,17 +834,17 @@ export class StickersService {
   public init(): void {
     if (this.initialized || this.disposed) return;
     this.initialized = true;
-    this.storageListener = (changes, area) => {
-      if (area !== "local") return;
-      const indexChange = (changes[LIBRARY_CHANGE_KEY] as any)?.newValue;
-      if (typeof indexChange === "string" && indexChange.startsWith(`${this.ownerId}:`)) return;
-      if (!(STICKER_ROOT_NAME_KEY in changes || STICKER_PATH_KEY in changes || STICKER_ROOT_REVISION_KEY in changes || LIBRARY_CHANGE_KEY in changes)) return;
-      this.pauseReads(); this.clearBlobUrlCache(); this.root = null; this.tree = null;
-      this.board.updateState({ hasFolder: false, rootName: "", libraryImageCount: null, needsReadPermission: false, items: [], folders: [], folderPath: "目录配置已变更，旧列表已失效" });
-      // Hidden views defer reads until their next explicit activation.
-      if (this.canRead()) void this.loadLibrary(this.activePath);
-    };
-    if (typeof chrome !== "undefined") chrome.storage?.onChanged?.addListener(this.storageListener);
+    this.unwatchStorage = watchLocalStorageKeys(
+      [STICKER_ROOT_NAME_KEY, STICKER_PATH_KEY, STICKER_ROOT_REVISION_KEY, LIBRARY_CHANGE_KEY],
+      (changes) => {
+        const indexChange = (changes[LIBRARY_CHANGE_KEY] as any)?.newValue;
+        if (typeof indexChange === "string" && indexChange.startsWith(`${this.ownerId}:`)) return;
+        this.pauseReads(); this.clearBlobUrlCache(); this.root = null; this.tree = null;
+        this.board.updateState({ hasFolder: false, rootName: "", libraryImageCount: null, needsReadPermission: false, items: [], folders: [], folderPath: "目录配置已变更，旧列表已失效" });
+        // Hidden views defer reads until their next explicit activation.
+        if (this.canRead()) void this.loadLibrary(this.activePath);
+      }
+    );
     void this.loadLibrary();
   }
 
@@ -1052,55 +872,8 @@ export class StickersService {
       const currentGroup = groups.includes(activeGroup) ? activeGroup : "";
       this.activePath = currentGroup;
 
-      const parentOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
-      const leafOf = (p: string) => (p.includes("/") ? p.slice(p.lastIndexOf("/") + 1) : p);
-      const subtreeCount = (folderPath: string): number => {
-        const prefix = `${folderPath}/`;
-        let sum = summary.groupCounts[folderPath] || 0;
-        for (const [k, cnt] of Object.entries(summary.groupCounts)) {
-          if (k.startsWith(prefix)) sum += cnt;
-        }
-        return sum;
-      };
-
-      // 按树层级顺序平铺文件夹，供“移动到文件夹”与左侧导航使用
-      const orderedFolders: StickerFolderNode[] = [];
-      const visitGroup = (parent: string, depth: number) => {
-        for (const g of groups) {
-          if (parentOf(g) !== parent) continue;
-          orderedFolders.push({
-            name: leafOf(g),
-            path: g,
-            depth,
-            itemCount: subtreeCount(g),
-            subDirs: [],
-            isExpanded: false
-          });
-          visitGroup(g, depth + 1);
-        }
-      };
-      visitGroup("", 1);
-
-      const directSubFolders = groups
-        .filter((g) => parentOf(g) === currentGroup)
-        .map((g) => ({
-          name: leafOf(g),
-          path: g,
-          count: subtreeCount(g)
-        }));
-
-      const breadcrumbs: { name: string; path: string }[] = [{ name: "图片", path: "" }];
-      let parentPath: string | null = null;
-      if (currentGroup) {
-        const parts = currentGroup.split("/");
-        let accum = "";
-        parts.forEach((seg, idx) => {
-          accum = accum ? `${accum}/${seg}` : seg;
-          breadcrumbs.push({ name: seg, path: accum });
-          if (idx === parts.length - 2) parentPath = accum;
-        });
-        if (parts.length === 1) parentPath = "";
-      }
+      const { orderedFolders, directSubFolders, breadcrumbs, parentPath, displayTitle } =
+        buildIndexedDbFolderHierarchy(groups, summary.groupCounts, currentGroup);
 
       const pageLimit = this.isBoardPaging ? this.pageSize : Math.min(this.displayLimit, 120);
       let totalRecords = 0;
@@ -1174,7 +947,7 @@ export class StickersService {
         folderPath: "内置本地沙箱 (免文件夹授权)",
         folderSummary: `${groups.length} 个文件夹 · ${summary.total} 张图片`,
         activePath: currentGroup,
-        displayTitle: currentGroup ? leafOf(currentGroup) : "图片",
+        displayTitle,
         breadcrumb: currentGroup,
         breadcrumbs,
         parentPath,
@@ -1296,9 +1069,7 @@ export class StickersService {
 
   public async saveUrlToIndexedDb(url: string): Promise<void> {
     if (!this.isUsingIndexedDb) throw new Error("已配置本地图库，未转存到内置库");
-    const res = await fetch(url.startsWith("data:image/") ? url : this.assertPublicHttps(url), { credentials: "omit", redirect: "error", signal: AbortSignal.timeout(15000) });
-    if (!res.ok) throw new Error("图片读取失败");
-    const blob = await res.blob();
+    const blob = await fetchStickerRemoteBlob(url.startsWith("data:image/") ? url : this.assertPublicHttps(url));
     await this.detectImage(blob);
     const group = this.activePath || "默认";
     const ext = blob.type.split("/")[1] || "png";

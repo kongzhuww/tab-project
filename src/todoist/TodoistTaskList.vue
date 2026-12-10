@@ -445,7 +445,7 @@ onUnmounted(() => {
   background: var(--surface-hover, rgba(127,127,127,.08));
 }
 .todoist-board-add-column-btn:focus-visible {
-  outline: 2px solid var(--accent, #3b82f6);
+  outline: 2px solid var(--brand-accent, #0284c7);
   outline-offset: 2px;
 }
 .todoist-board-add-column-btn > span:first-child { font-size: 18px; line-height: 1; }
@@ -461,7 +461,7 @@ onUnmounted(() => {
   gap: 6px;
   padding: 4px 8px;
   border-radius: 6px;
-  background: var(--panel-hover, rgba(0, 0, 0, 0.05));
+  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
   border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
   font-size: 12px;
   color: var(--text, #333);
@@ -480,7 +480,7 @@ onUnmounted(() => {
 }
 .todoist-composer-img-status {
   font-size: 11px;
-  color: var(--accent, #db4035);
+  color: #db4035;
 }
 .todoist-composer-img-remove {
   background: none;
@@ -494,7 +494,7 @@ onUnmounted(() => {
   justify-content: center;
 }
 .todoist-composer-img-remove:hover {
-  color: var(--accent, #db4035);
+  color: #db4035;
 }
 .todoist-composer-date-hint {
   display: flex;
@@ -561,7 +561,7 @@ onUnmounted(() => {
   transition: all 0.15s;
 }
 .date-hint-toggle-btn:hover {
-  background: var(--panel-hover, rgba(0, 0, 0, 0.05));
+  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
   color: var(--heading, #0f172a);
 }
 </style>

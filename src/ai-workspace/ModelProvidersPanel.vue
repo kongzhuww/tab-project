@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { AppSwitch } from '../sdk/ui';
 import {
   baseUrlRequiresKey,
   deleteProviderProfile,
@@ -25,7 +26,7 @@ import {
   type ModelMetadata,
 } from '../services/model-capabilities';
 import { ensureOriginPermission } from '../core/origin-permissions';
-import AppIcon from '../components/AppIcon.vue';
+import { AppIcon, SearchInput } from '../sdk/ui';
 
 const emit = defineEmits<{
   configChanged: [];
@@ -598,10 +599,15 @@ const JSON_IMPORT_EXAMPLE = `{
               </span>
             </div>
             <div class="mp-head-controls">
-              <label class="mp-switch">
-                <input v-model="editEnabled" type="checkbox" :disabled="busy" />
-                <span>启用</span>
-              </label>
+              <AppSwitch
+                v-model="editEnabled"
+                size="sm"
+                tone="emerald"
+                :disabled="busy"
+                aria-label="启用该模型提供商"
+              >
+                启用
+              </AppSwitch>
               <button
                 v-if="selectedProvider && selectedProvider.id !== activeProviderId"
                 type="button"
@@ -698,9 +704,9 @@ const JSON_IMPORT_EXAMPLE = `{
           </div>
 
           <div class="mp-pool-controls">
-            <input
+            <SearchInput
               v-model="modelSearch"
-              type="search"
+              size="sm"
               class="mp-search-input"
               placeholder="筛选模型 ID…"
               aria-label="筛选模型"
@@ -806,8 +812,8 @@ const JSON_IMPORT_EXAMPLE = `{
 .mp-field-grid{display:grid;grid-template-columns:1fr;gap:10px}
 .mp-field{display:flex;flex-direction:column;gap:4px}
 .mp-field label{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:650;color:var(--heading,#0f172a)}
-.mp-field input,.mp-json-area,.mp-search-input,.mp-manual-add input{width:100%;box-sizing:border-box;border:1px solid var(--border,#dce3ed);border-radius:9px;padding:8px 10px;background:var(--panel,#fff);color:var(--text,#26334b);font:inherit;font-size:12px;transition:border-color .15s,box-shadow .15s}
-.mp-field input:focus,.mp-json-area:focus,.mp-search-input:focus,.mp-manual-add input:focus,.mp-name-input:focus{outline:none;border-color:#0284c7;box-shadow:0 0 0 2px rgba(2,132,199,.15)}
+.mp-field input,.mp-json-area,.mp-manual-add input{width:100%;box-sizing:border-box;border:1px solid var(--border,#dce3ed);border-radius:9px;padding:8px 10px;background:var(--panel,#fff);color:var(--text,#26334b);font:inherit;font-size:12px;transition:border-color .15s,box-shadow .15s}
+.mp-field input:focus,.mp-json-area:focus,.mp-manual-add input:focus,.mp-name-input:focus{outline:none;border-color:#0284c7;box-shadow:0 0 0 2px rgba(2,132,199,.15)}
 .mp-field small{font-size:11px;color:var(--muted,#64748b);line-height:1.45}
 .mp-field small a{color:#0284c7;margin-left:4px;text-decoration:none}
 .mp-field small a:hover{text-decoration:underline}

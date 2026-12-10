@@ -277,7 +277,7 @@ onUnmounted(() => {
   font-size: 10px;
   font-weight: 700;
   color: #ffffff;
-  background: var(--window-focus-color, #0ea5e9);
+  background: #0284c7;
   padding: 1px 6px;
   border-radius: 999px;
   white-space: nowrap;
@@ -353,12 +353,12 @@ onUnmounted(() => {
 
 .gh-mc-nav-item:hover {
   background: var(--surface-hover);
-  color: var(--window-focus-color, #0ea5e9);
+  color: #0284c7;
 }
 
 .gh-mc-nav-item.is-active {
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  background: rgba(2, 132, 199, 0.12);
+  color: #0284c7;
   font-weight: 600;
 }
 
@@ -372,7 +372,7 @@ onUnmounted(() => {
 }
 
 .gh-mc-nav-item.is-active .gh-mc-nav-dot {
-  background: var(--window-focus-color, #0ea5e9);
+  background: #0284c7;
   transform: scale(1.2);
 }
 
@@ -399,7 +399,7 @@ onUnmounted(() => {
 }
 
 .gh-mc-count-badge.is-unread {
-  background: var(--window-focus-color, #0ea5e9);
+  background: #0284c7;
   color: #ffffff;
 }
 
@@ -501,8 +501,8 @@ onUnmounted(() => {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  border: 2.5px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 20%, transparent);
-  border-top-color: var(--window-focus-color, #0ea5e9);
+  border: 2.5px solid rgba(2, 132, 199, 0.2);
+  border-top-color: #0284c7;
   animation: ghSpin 0.8s linear infinite;
 }
 
@@ -524,8 +524,8 @@ onUnmounted(() => {
 }
 
 .gh-retry-btn:hover {
-  border-color: var(--window-focus-color, #0ea5e9);
-  color: var(--window-focus-color, #0ea5e9);
+  border-color: #0284c7;
+  color: #0284c7;
 }
 
 /* 独立分离卡片流（对齐 B 站系统通知） */
@@ -553,13 +553,18 @@ onUnmounted(() => {
 }
 
 .gh-mc-card:hover {
-  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 45%, var(--border));
-  background: color-mix(in srgb, var(--panel) 96%, var(--window-focus-color, #0ea5e9) 4%);
+  border-color: rgba(2, 132, 199, 0.45);
+  background: color-mix(in srgb, var(--panel) 96%, #0284c7 4%);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
 }
 
+.gh-mc-card:focus-visible {
+  outline: 2px solid var(--window-focus-color, #0ea5e9);
+  outline-offset: -2px;
+}
+
 .gh-mc-card.is-unread {
-  border-left: 3px solid var(--window-focus-color, #0ea5e9);
+  border-left: 3px solid #0284c7;
 }
 
 .gh-mc-card-head {
@@ -616,8 +621,8 @@ onUnmounted(() => {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--window-focus-color, #0ea5e9);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 22%, transparent);
+  background: #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.22);
   flex: none;
 }
 

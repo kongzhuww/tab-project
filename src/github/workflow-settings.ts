@@ -1,4 +1,6 @@
 /** GitHub owns its optional Archify webhook. Never use a personal fallback. */
+import { hasExtensionLocalStorage, readExtensionStorage } from "../core/storage-repo";
+
 export const GH_ARCHIFY_WEBHOOK_KEY = "ghArchifyWebhookUrl";
 export class ArchifyWebhookConfigError extends Error {}
 
@@ -19,8 +21,8 @@ export function normalizeArchifyWebhookUrl(value: unknown): string {
 
 /** Read just the endpoint, not the GitHub token or AI credentials. */
 export async function loadArchifyWebhookUrl(): Promise<string> {
-  const value = typeof chrome !== "undefined" && chrome.storage?.local
-    ? (await chrome.storage.local.get(GH_ARCHIFY_WEBHOOK_KEY))[GH_ARCHIFY_WEBHOOK_KEY]
+  const value = hasExtensionLocalStorage()
+    ? (await readExtensionStorage(GH_ARCHIFY_WEBHOOK_KEY))[GH_ARCHIFY_WEBHOOK_KEY]
     : localStorage.getItem(GH_ARCHIFY_WEBHOOK_KEY);
   return normalizeArchifyWebhookUrl(value);
 }

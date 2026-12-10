@@ -1,12 +1,14 @@
 import { bilibiliService } from "../services/bilibili.service";
+import { notifyBili as toast } from "./bili-notify";
 import { biliMiniPlayerController } from "./mini-player-store";
 import {
   getConfiguredCacheLocation, getCacheDirectoryById, getConfiguredCacheDirectory,
   rememberCacheDirectory, requireCacheDirectoryPermission
 } from "./cache-directory";
+import { readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
+import { withDeadlineSignal } from "../core/http-timeout";
 export { getConfiguredCacheDirectory, saveConfiguredCacheDirectory } from "./cache-directory";
 
-declare const chrome: any;
 export const CACHE_LIST_KEY = "biliCachedVideosV1";
 
 export interface CachedVideo {
@@ -20,22 +22,18 @@ export interface CachedVideo {
   cachedAt?: number;
 }
 
-function toast(text: string): void {
-  (window as any).showBiliToast?.(text);
-}
-
 const pending = new Set<string>();
 
 async function saveCacheRecord(item: CachedVideo): Promise<void> {
   if (!navigator.locks) throw new Error("缓存索引无法锁定");
-  await navigator.locks.request("logicweaver:bili-cache-index", { signal: AbortSignal.timeout(15000) }, async () => {
-    const stored = await chrome.storage.local.get(CACHE_LIST_KEY);
+  await withDeadlineSignal(15000, signal => navigator.locks.request("logicweaver:bili-cache-index", { signal }, async () => {
+    const stored = await readExtensionStorage(CACHE_LIST_KEY);
     if (stored[CACHE_LIST_KEY] !== undefined && !Array.isArray(stored[CACHE_LIST_KEY])) {
       throw new Error("缓存索引格式异常，未覆盖原记录");
     }
-    const previous: CachedVideo[] = stored[CACHE_LIST_KEY] || [];
-    await chrome.storage.local.set({ [CACHE_LIST_KEY]: [item, ...previous.filter(entry => entry?.bvid !== item.bvid)] });
-  });
+    const previous: CachedVideo[] = (stored[CACHE_LIST_KEY] as CachedVideo[]) || [];
+    await writeExtensionStorage({ [CACHE_LIST_KEY]: [item, ...previous.filter(entry => entry?.bvid !== item.bvid)] });
+  }));
 }
 
 export async function cacheBiliVideo(video: { bvid?: string; aid?: string | number; title?: string; cover?: string }): Promise<boolean> {

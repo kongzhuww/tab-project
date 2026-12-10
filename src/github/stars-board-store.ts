@@ -72,7 +72,7 @@ export class StarBoardController {
   }
 
   /**
-   * 未分类的所有 Star 仓库（带搜索过滤，按更新时间倒序）
+   * 未分类的所有 Star 仓库（带搜索过滤；全量加载时按更新时间倒序，分页缓冲模式下保持服务端顺序防止跳动）
    */
   public get filteredUncatRepos(): GitHubRawRepo[] {
     const q = starBoardData.searchQuery.trim().toLowerCase();
@@ -85,6 +85,9 @@ export class StarBoardController {
           (r.language && r.language.toLowerCase().includes(q)) ||
           (r.topics && r.topics.some(t => t.toLowerCase().includes(q)))
         );
+    if (starBoardData.pagedByServer && !q) {
+      return filtered;
+    }
     return sortReposByUpdatedAt(filtered);
   }
 

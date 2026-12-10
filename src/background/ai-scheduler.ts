@@ -19,6 +19,7 @@ import { loadConfig, saveConversation, streamOpenAiCompatible, type LocalConvers
 import { sessionTitle } from '../ai-workspace/session-content';
 import { pingNativeHost, runLocalAgent } from '../services/native-bridge.service';
 import { saveArticleFromBackground } from '../backpack/article-background';
+import { withDeadlineSignal } from '../core/http-timeout';
 import {
   buildGitHubTrendingDigestPrompt,
   buildGitHubTrendingFallbackDigest,
@@ -301,9 +302,8 @@ async function execute(item:AiSchedule):Promise<{
   if (kind==='github-trending') {
     const topN=clampTrendingTopN(item.githubConfig?.topN,10);
     trendingSince=normalizeTrendingPeriod(item.githubConfig?.since,'dedup');
-    const signal=AbortSignal.timeout(90_000);
     try {
-      const collected=await collectGitHubTrendingInspected({topN,since:trendingSince,signal});
+      const collected=await withDeadlineSignal(90_000, signal => collectGitHubTrendingInspected({topN,since:trendingSince,signal}));
       sourceLabel=collected.sourceLabel;
       collectedRepos=collected.repos;
       inspectedCount=collected.repos.length;
@@ -451,7 +451,7 @@ async function execute(item:AiSchedule):Promise<{
       return {outcome:'error',message:'会话未能保存，请求未发送。',notify:true,peekFrames};
     }
     try {
-      await streamOpenAiCompatible(target.config,target.model,[{role:'user',content:effectivePrompt}],AbortSignal.timeout(9*60*1000),text=>{chat.messages[1].content+=text;},undefined,text=>{chat.messages[1].reasoning=(chat.messages[1].reasoning||'')+text;});
+      await withDeadlineSignal(9*60*1000, signal => streamOpenAiCompatible(target.config,target.model,[{role:'user',content:effectivePrompt}],signal,text=>{chat.messages[1].content+=text;},undefined,text=>{chat.messages[1].reasoning=(chat.messages[1].reasoning||'')+text;}));
       if (!chat.messages[1].content.trim()) throw new Error('没有返回可显示的正文');
       chat.messages[0].incomplete=false; chat.messages[1].incomplete=false; chat.updatedAt=Date.now();
       reportText=chat.messages[1].content.trim();

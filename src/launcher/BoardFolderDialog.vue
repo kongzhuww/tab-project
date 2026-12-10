@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from "vue";
+import { AppIcon } from "../sdk/ui";
 import LauncherFolderSurface from "./LauncherFolderSurface.vue";
 import { useWindowDraggable } from "../core/useWindowDraggable";
 import type { BoardFolderItem } from "./board-types";
@@ -124,7 +125,7 @@ onUnmounted(() => window.removeEventListener("keydown", keydown));
           @pointerdown.stop
           @click="close"
         >
-          ✕
+          <AppIcon name="close" :size="14" />
         </button>
       </header>
       <span v-if="status" class="board-folder-status" role="status">
@@ -170,7 +171,7 @@ onUnmounted(() => window.removeEventListener("keydown", keydown));
   border-radius: 6px;
   padding: 2px 8px;
   background: var(--surface);
-  color: var(--window-focus-color, #0ea5e9);
+  color: #0284c7;
   font-size: 11px;
   cursor: pointer;
 }

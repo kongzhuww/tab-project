@@ -1,6 +1,6 @@
 import { reactive } from "vue";
 import { clockController, type HomeStyleTarget } from "./store";
-import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue } from "../core/storage-repo";
+import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, watchLocalStorageKeys } from "../core/storage-repo";
 
 declare const chrome: any;
 
@@ -266,29 +266,25 @@ export const clockSettingsController = {
   }
 };
 
-if (typeof window !== "undefined") {
-  window.addEventListener("logicweaver:sync-restored", (ev: any) => {
-    const detail = ev?.detail;
-    if (detail && typeof detail === "object") {
-      clockSettingsController.applyStoredPreferences(detail);
-    }
-  });
-  if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
-    const watchKeys = new Set([
+  if (typeof window !== "undefined") {
+    window.addEventListener("logicweaver:sync-restored", (ev: any) => {
+      const detail = ev?.detail;
+      if (detail && typeof detail === "object") {
+        clockSettingsController.applyStoredPreferences(detail);
+      }
+    });
+    watchLocalStorageKeys([
       STORAGE_KEYS.clock.font, STORAGE_KEYS.clock.color,
       STORAGE_KEYS.side.font, STORAGE_KEYS.side.color,
       STORAGE_KEYS.bottom.font, STORAGE_KEYS.bottom.color,
       "lw_clock_tz"
-    ]);
-    chrome.storage.onChanged.addListener((changes: Record<string, { newValue?: unknown }>, area: string) => {
-      if (area !== "local") return;
+    ], (changes) => {
       const patch: Record<string, unknown> = {};
-      for (const key of watchKeys) {
-        if (changes[key]) patch[key] = changes[key].newValue;
+      for (const [key, entry] of Object.entries(changes)) {
+        patch[key] = entry.newValue;
       }
       if (Object.keys(patch).length) {
         clockSettingsController.applyStoredPreferences(patch);
       }
     });
   }
-}

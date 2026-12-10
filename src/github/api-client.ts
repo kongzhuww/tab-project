@@ -1,4 +1,5 @@
 import { loadGitHubAccountSettings } from "./account-settings";
+import { deadlineSignal } from "../core/http-timeout";
 
 export type GitHubReadFailure = "account" | "auth" | "rate" | "forbidden" | "not-found" | "http" | "size" | "format" | "timeout" | "network" | "endpoint";
 export class GitHubReadError extends Error {
@@ -32,7 +33,8 @@ export function createGitHubReadHeaders(token = ""): Record<string, string> {
 
 export async function loadGitHubReadHeaders(parent: AbortSignal): Promise<Record<string, string>> {
   parent.throwIfAborted();
-  const signal = AbortSignal.any([parent, AbortSignal.timeout(10000)]);
+  const deadline = deadlineSignal(10000, { parent });
+  const signal = deadline.signal;
   try {
     const account = await new Promise<Awaited<ReturnType<typeof loadGitHubAccountSettings>>>((resolve, reject) => {
       const abort = () => reject(signal.reason);
@@ -48,6 +50,8 @@ export async function loadGitHubReadHeaders(parent: AbortSignal): Promise<Record
     parent.throwIfAborted();
     if (error instanceof GitHubReadError) throw error;
     throw new GitHubReadError("account", "GitHub 账号设置读取失败或超过10秒，未改用匿名请求；请检查浏览器存储后重读。");
+  } finally {
+    deadline.dispose();
   }
 }
 
@@ -105,19 +109,16 @@ async function request<T>(path: string, options: GitHubReadOptions, json: boolea
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000 || !Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > 8 * 1024 * 1024) {
     throw new GitHubReadError("format", "GitHub 读取预算无效，没有发送请求。");
   }
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  options.signal?.addEventListener("abort", abort, { once: true });
-  const timer = setTimeout(abort, timeoutMs);
+  const deadline = deadlineSignal(timeoutMs, { parent: options.signal });
   try {
-    const response = await fetch(url, { method: "GET", headers, signal: controller.signal, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", cache: "no-store" });
+    const response = await fetch(url, { method: "GET", headers, signal: deadline.signal, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", cache: "no-store" });
     if (!response.ok && !options.acceptedStatuses?.includes(response.status)) {
       void response.body?.cancel().catch(() => undefined);
       throw httpFailure(response, Boolean(headers.Authorization));
     }
     const info = metadata(response);
     if (!json || response.status === 204) {
-      void response.body?.cancel().catch(() => undefined); controller.signal.throwIfAborted();
+      void response.body?.cancel().catch(() => undefined); deadline.signal.throwIfAborted();
       return { ...info, data: undefined as T };
     }
     if (Number(response.headers.get("content-length")) > maxBytes) {
@@ -129,7 +130,7 @@ async function request<T>(path: string, options: GitHubReadOptions, json: boolea
     let size = 0, text = "";
     try {
       for (;;) {
-        controller.signal.throwIfAborted();
+        deadline.signal.throwIfAborted();
         const part = await reader.read();
         if (part.done) break;
         size += part.value.byteLength;
@@ -137,7 +138,7 @@ async function request<T>(path: string, options: GitHubReadOptions, json: boolea
         try { text += decoder.decode(part.value, { stream: true }); }
         catch { throw new GitHubReadError("format", "GitHub 响应不是有效的 UTF-8 文本。"); }
       }
-      controller.signal.throwIfAborted();
+      deadline.signal.throwIfAborted();
       try {
         const body = text + decoder.decode();
         return { ...info, data: (json === "text" ? body : JSON.parse(body)) as T };
@@ -147,9 +148,9 @@ async function request<T>(path: string, options: GitHubReadOptions, json: boolea
   } catch (error) {
     options.signal?.throwIfAborted();
     if (error instanceof GitHubReadError) throw error;
-    if (controller.signal.aborted) throw new GitHubReadError("timeout", `GitHub 请求超过 ${timeoutMs / 1000} 秒，已停止读取。`);
+    if (deadline.signal.aborted) throw new GitHubReadError("timeout", `GitHub 请求超过 ${timeoutMs / 1000} 秒，已停止读取。`);
     throw new GitHubReadError("network", "无法连接 GitHub API，或请求遇到被禁止的重定向；请检查网络后重读。");
-  } finally { clearTimeout(timer); options.signal?.removeEventListener("abort", abort); }
+  } finally { deadline.dispose(); }
 }
 export function readGitHubJson<T = unknown>(path: string, options: GitHubReadOptions): Promise<GitHubJsonResult<T>> { return request<T>(path, options, true); }
 export function readGitHubText(path: string, options: GitHubReadOptions): Promise<GitHubJsonResult<string>> { return request<string>(path, options, "text"); }

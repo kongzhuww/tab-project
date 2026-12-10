@@ -7,12 +7,15 @@ import { githubRepoDetailController } from "./repo-detail-store";
 import { githubTaskModalController } from "./github-task-modal-store";
 import { REPOSITORY_DRAG_TYPE, readRepositoryDrag } from "./repository-drag";
 import { BoardInteractionMachine } from "./stars-board-machine";
+import { githubBatchBarController, githubBatchBarState } from "./batch-bar";
+import MoveMenuTree from "../launcher/MoveMenuTree.vue";
+import { buildGitHubRepoMoveTree } from "./github-move-tree";
 import GitHubStarsRepoCard from "./GitHubStarsRepoCard.vue";
 import GitHubStarsContextMenus from "./GitHubStarsContextMenus.vue";
 import PaginationBar from "../sdk/ui/PaginationBar.vue";
+import { AppIcon, BatchActionBar, useViewportGridPageSize } from "../sdk/ui";
 import { parseFolderHierarchy } from "./github-stars-helpers";
 import { UNGROUPED_SECTION_NAME } from "./local-star-groups";
-import { useViewportGridPageSize } from "./useViewportGridPageSize";
 
 const props = defineProps<{
   active?: boolean;
@@ -38,12 +41,30 @@ const groupedLayout = useViewportGridPageSize(groupedGridRef, GRID_LAYOUT_OPTION
 
 const ungroupedGridPage = ref(1);
 const groupedGridPage = ref(1);
+const pageFetching = ref(false);
+const batchMoveMenuOpen = ref(false);
 
 const isLoading = computed(() => starBoardData.loading);
 const isUngroupedSection = computed(() => starBoardData.activeSection === UNGROUPED_SECTION_NAME);
+const batchMode = computed(() => githubBatchBarState.active);
+const selectedCount = computed(() => githubBatchBarState.selectedCount);
+const selectedRepoSet = computed(() => starBoardData.selectedRepos);
 
-// 「未分组」免滚轮按屏分页数据
-const ungroupedTotalCount = computed(() => controller.filteredUncatRepos.length);
+// 「未分组」免滚轮按屏分页数据（B站同款服务端计数 + 预取缓冲池翻页）
+const groupedLoadedCount = computed(() => {
+  let count = 0;
+  for (const repo of starBoardData.repos) {
+    if (getStarBoardRepoFolders(repo.full_name).length > 0) count++;
+  }
+  return count;
+});
+const ungroupedTotalCount = computed(() => {
+  const localCount = controller.filteredUncatRepos.length;
+  if (starBoardData.searchQuery.trim() || starBoardData.allStarsLoaded || !starBoardData.total) {
+    return localCount;
+  }
+  return Math.max(localCount, Math.max(0, starBoardData.total - groupedLoadedCount.value));
+});
 const ungroupedTotalPages = computed(() =>
   Math.max(1, Math.ceil(ungroupedTotalCount.value / ungroupedLayout.pageSize.value))
 );
@@ -57,7 +78,18 @@ const pagedUngroupedGridRepos = computed(() => {
 });
 
 function goToUngroupedPage(page: number): void {
-  ungroupedGridPage.value = Math.max(1, Math.min(page, ungroupedTotalPages.value));
+  const target = Math.max(1, Math.min(page, ungroupedTotalPages.value));
+  ungroupedGridPage.value = target;
+  if (starBoardData.allStarsLoaded || starBoardData.searchQuery.trim()) return;
+  const size = ungroupedLayout.pageSize.value;
+  if (controller.filteredUncatRepos.length >= target * size) {
+    void gitHubService.ensurePrefetchedNextPage(size);
+    return;
+  }
+  pageFetching.value = true;
+  void gitHubService.prepareBoardUncatPage(target, size).finally(() => {
+    pageFetching.value = false;
+  });
 }
 
 // 分组板块当前选中文件夹与子分组信息
@@ -344,6 +376,53 @@ function handleCreateTask(): void {
   });
 }
 
+function handleUnstarRepo(): void {
+  const repo = contextMenuState.repo;
+  closeContextMenu();
+  if (!repo) return;
+  void gitHubService.unstarRepositoryOptimistic(repo);
+}
+
+const batchMoveTreeNodes = computed(() =>
+  buildGitHubRepoMoveTree({
+    lists: starBoardData.lists,
+    sections: starBoardData.sections,
+    currentNames: [],
+    idOf: (list) => list.name,
+  })
+);
+
+function toggleCardSelect(fullName: string): void {
+  gitHubService.toggleSelectRepo(fullName);
+}
+
+function toggleBatchSelectPage(): void {
+  const visible = isUngroupedSection.value ? pagedUngroupedGridRepos.value : pagedGroupedGridRepos.value;
+  if (!visible.length) return;
+  const allSelected = visible.every((r) => selectedRepoSet.value.has(r.full_name));
+  for (const r of visible) {
+    gitHubService.setRepoSelection(r.full_name, !allSelected);
+  }
+}
+
+async function handleBatchMoveToFolder(folderName: string): Promise<void> {
+  batchMoveMenuOpen.value = false;
+  if (!selectedCount.value) return;
+  await gitHubService.batchMoveToFolder(folderName);
+  gitHubService.toggleBatchMode(false);
+}
+
+function handleBatchUnstar(): void {
+  batchMoveMenuOpen.value = false;
+  if (!selectedCount.value) return;
+  githubBatchBarController.unstar();
+}
+
+function exitBatchMode(): void {
+  batchMoveMenuOpen.value = false;
+  gitHubService.toggleBatchMode(false);
+}
+
 function onDragStart(event: DragEvent, repo: GitHubRawRepo, fromList: string | null): void {
   boardMachine.send({ type: "START_DRAG_REPO", repo, fromList });
   if (event.dataTransfer) {
@@ -399,11 +478,15 @@ function onGlobalPointerDown(event: PointerEvent): void {
   if (!target?.closest(".fo-cover-context-menu") && !target?.closest(".col-popover-menu") && !target?.closest(".gh-list-col-menu")) {
     boardMachine.send({ type: "RESET_IDLE" });
   }
+  if (!target?.closest(".gh-batch-move-anchor")) {
+    batchMoveMenuOpen.value = false;
+  }
 }
 
 function onGlobalKeyDown(event: KeyboardEvent): void {
   if (event.key === "Escape") {
     boardMachine.send({ type: "RESET_IDLE" });
+    batchMoveMenuOpen.value = false;
   }
 }
 
@@ -443,11 +526,33 @@ onUnmounted(() => {
           <span class="shelf-badge">{{ ungroupedTotalCount }}</span>
           <span class="shelf-sub-tip">按屏自适应免滚轮分页 · 点击查看详情，可拖到左侧文件夹或右键分配</span>
         </div>
+
+        <BatchActionBar
+          v-if="batchMode"
+          :selected-count="selectedCount"
+          :all-selected="pagedUngroupedGridRepos.length > 0 && pagedUngroupedGridRepos.every((r) => selectedRepoSet.has(r.full_name))"
+          select-all-label="全选当前页"
+          show-exit
+          @toggle-select-all="toggleBatchSelectPage"
+          @exit="exitBatchMode"
+        >
+          <div class="gh-batch-move-anchor">
+            <button type="button" :disabled="!selectedCount" @click.stop="batchMoveMenuOpen = !batchMoveMenuOpen">
+              <AppIcon name="folder" :size="12" />
+              <span>移动到</span>
+            </button>
+            <div v-if="batchMoveMenuOpen" class="gh-batch-move-popover" @click.stop>
+              <MoveMenuTree v-if="batchMoveTreeNodes.length" :nodes="batchMoveTreeNodes" @select="handleBatchMoveToFolder" />
+              <p v-else class="gh-batch-move-empty">暂无可移动分组</p>
+            </div>
+          </div>
+          <button type="button" class="danger" :disabled="!selectedCount" @click="handleBatchUnstar">取消 Star</button>
+        </BatchActionBar>
       </header>
 
       <div ref="ungroupedGridRef" class="ungrouped-grid-scroll">
         <div
-          v-if="isLoading && !ungroupedTotalCount"
+          v-if="(isLoading && !ungroupedTotalCount) || (pageFetching && !pagedUngroupedGridRepos.length)"
           class="ungrouped-cards-grid"
           :style="{ gridTemplateColumns: `repeat(${ungroupedLayout.columns.value}, minmax(0, 1fr))` }"
         >
@@ -468,12 +573,15 @@ onUnmounted(() => {
             :key="repo.full_name"
             :repo="repo"
             :list-name="null"
+            :batch-mode="batchMode"
+            :selected="selectedRepoSet.has(repo.full_name)"
             :is-dragging="activeDragRepo?.full_name === repo.full_name"
             :is-just-moved="justMovedRepo === repo.full_name"
             @open-detail="openRepoDetail"
             @drag-start="onDragStart"
             @drag-end="onDragEnd"
             @context-menu="handleOpenContextMenu"
+            @toggle-select="toggleCardSelect"
           />
         </div>
 
@@ -487,7 +595,7 @@ onUnmounted(() => {
           aria-label="未分组 Star 仓库分页"
           :current-page="currentUngroupedPage"
           :total-pages="ungroupedTotalPages"
-          :loading="isLoading"
+          :loading="pageFetching || (isLoading && !ungroupedTotalCount)"
           show-jumper
           :jumper-prefix="`共 ${ungroupedTotalPages} 页 / ${ungroupedTotalCount} 个，跳至`"
           jumper-aria-label="跳转页码"
@@ -523,7 +631,7 @@ onUnmounted(() => {
           <span v-else class="shelf-title">
             {{ selectedFolderName || `${starBoardData.activeSection || "默认"} · 全部已分组` }}
           </span>
-          <span v-if="selectedListObj?.pinned" class="col-pinned-icon" title="已置顶分组">📌</span>
+          <span v-if="selectedListObj?.pinned" class="col-pinned-icon" title="已置顶分组"><AppIcon name="pin" :size="12" /></span>
           <span class="shelf-badge">{{ groupedTotalCount }}</span>
           <span v-if="isGridDropActive && selectedFolderName" class="gh-grid-drop-hint">
             释放即可移入「{{ selectedFolderName }}」
@@ -534,6 +642,27 @@ onUnmounted(() => {
         </div>
 
         <div class="grouped-head-actions">
+          <BatchActionBar
+            v-if="batchMode"
+            :selected-count="selectedCount"
+            :all-selected="pagedGroupedGridRepos.length > 0 && pagedGroupedGridRepos.every((r) => selectedRepoSet.has(r.full_name))"
+            select-all-label="全选当前页"
+            show-exit
+            @toggle-select-all="toggleBatchSelectPage"
+            @exit="exitBatchMode"
+          >
+            <div class="gh-batch-move-anchor">
+              <button type="button" :disabled="!selectedCount" @click.stop="batchMoveMenuOpen = !batchMoveMenuOpen">
+                <AppIcon name="folder" :size="12" />
+                <span>移动到</span>
+              </button>
+              <div v-if="batchMoveMenuOpen" class="gh-batch-move-popover" @click.stop>
+                <button type="button" class="gh-batch-move-item" @click="handleBatchMoveToFolder('')">移出分组（未分类）</button>
+                <MoveMenuTree v-if="batchMoveTreeNodes.length" :nodes="batchMoveTreeNodes" @select="handleBatchMoveToFolder" />
+              </div>
+            </div>
+            <button type="button" class="danger" :disabled="!selectedCount" @click="handleBatchUnstar">取消 Star</button>
+          </BatchActionBar>
           <button
             v-if="selectedFolderName"
             type="button"
@@ -551,7 +680,7 @@ onUnmounted(() => {
             aria-label="管理当前分组"
             @click.stop="handleOpenListMenu($event, selectedListObj)"
           >
-            ⋮
+            <AppIcon name="more-vertical" :size="15" />
           </button>
         </div>
       </header>
@@ -602,6 +731,8 @@ onUnmounted(() => {
             :key="repo.full_name"
             :repo="repo"
             :list-name="resolveCardListName(repo)"
+            :batch-mode="batchMode"
+            :selected="selectedRepoSet.has(repo.full_name)"
             :is-dragging="activeDragRepo?.full_name === repo.full_name"
             :is-just-moved="justMovedRepo === repo.full_name"
             @open-detail="openRepoDetail"
@@ -609,6 +740,7 @@ onUnmounted(() => {
             @drag-end="onDragEnd"
             @context-menu="handleOpenContextMenu"
             @remove-from-list="controller.removeRepoFromList"
+            @toggle-select="toggleCardSelect"
           />
         </div>
 
@@ -636,7 +768,7 @@ onUnmounted(() => {
           aria-label="分组 Star 仓库分页"
           :current-page="currentGroupedPage"
           :total-pages="groupedTotalPages"
-          :loading="isLoading"
+          :loading="isLoading && !groupedTotalCount"
           show-jumper
           :jumper-prefix="`共 ${groupedTotalPages} 页 / ${groupedTotalCount} 个，跳至`"
           jumper-aria-label="跳转页码"
@@ -657,6 +789,7 @@ onUnmounted(() => {
       @move-to-default="handleMoveToDefault"
       @move-to-list="handleMoveToList"
       @create-task="handleCreateTask"
+      @unstar="handleUnstarRepo"
       @create-sub-list="handleCreateSubList"
       @rename-list="handleRenameList"
       @pin-list="handlePinList"

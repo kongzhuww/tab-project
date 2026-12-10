@@ -1,4 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
 import {
   checkNativeDir,
   execNativeCommand,
@@ -83,18 +84,18 @@ function formatToolStepsSummary(steps: PiToolStep[]): string {
 }
 
 async function loadNativeConversations(): Promise<NativeConversation[]> {
-  if (typeof chrome === 'undefined' || !chrome.storage?.local) return [];
-  const raw = (await chrome.storage.local.get(NATIVE_HISTORY_KEY))[NATIVE_HISTORY_KEY];
+  if (!hasExtensionLocalStorage()) return [];
+  const raw = (await readExtensionStorage(NATIVE_HISTORY_KEY))[NATIVE_HISTORY_KEY];
   return Array.isArray(raw)
     ? raw.filter((item: any) => item && typeof item.id === 'string' && Array.isArray(item.messages))
     : [];
 }
 
 async function saveNativeConversation(conversation: NativeConversation): Promise<void> {
-  if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+  if (!hasExtensionLocalStorage()) return;
   const run = async () => {
     const list = await loadNativeConversations();
-    await chrome.storage.local.set({ [NATIVE_HISTORY_KEY]: upsertConversationWithLifecycle(list, conversation) });
+    await writeExtensionStorage({ [NATIVE_HISTORY_KEY]: upsertConversationWithLifecycle(list, conversation) });
   };
   // Use a Web Lock to serialize read-modify-write history updates across open extension pages.
   if (typeof navigator !== 'undefined' && navigator.locks) {
@@ -105,10 +106,10 @@ async function saveNativeConversation(conversation: NativeConversation): Promise
 }
 
 async function updateNativeAnnotations(id: string, patch: Partial<ConversationAnnotations>): Promise<void> {
-  if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+  if (!hasExtensionLocalStorage()) return;
   const run = async () => {
     const list = await loadNativeConversations();
-    await chrome.storage.local.set({ [NATIVE_HISTORY_KEY]: applyConversationAnnotations(list, id, patch) });
+    await writeExtensionStorage({ [NATIVE_HISTORY_KEY]: applyConversationAnnotations(list, id, patch) });
   };
   if (typeof navigator !== 'undefined' && navigator.locks) {
     await navigator.locks.request('tab-project:native-history', run);
@@ -121,10 +122,10 @@ async function clearUnprotectedNativeConversations(
   mode: 'archive' | 'delete' = 'delete',
   scope: 'active' | 'archived' | 'all' = 'active'
 ): Promise<void> {
-  if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+  if (!hasExtensionLocalStorage()) return;
   const run = async () => {
     const list = await loadNativeConversations();
-    await chrome.storage.local.set({ [NATIVE_HISTORY_KEY]: clearUnprotectedConversations(list, mode, scope) });
+    await writeExtensionStorage({ [NATIVE_HISTORY_KEY]: clearUnprotectedConversations(list, mode, scope) });
   };
   if (typeof navigator !== 'undefined' && navigator.locks) {
     await navigator.locks.request('tab-project:native-history', run);
@@ -134,10 +135,10 @@ async function clearUnprotectedNativeConversations(
 }
 
 async function deleteNativeConversation(id: string): Promise<void> {
-  if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+  if (!hasExtensionLocalStorage()) return;
   const run = async () => {
     const list = await loadNativeConversations();
-    await chrome.storage.local.set({ [NATIVE_HISTORY_KEY]: list.filter(c => c.id !== id) });
+    await writeExtensionStorage({ [NATIVE_HISTORY_KEY]: list.filter(c => c.id !== id) });
   };
   if (typeof navigator !== 'undefined' && navigator.locks) {
     await navigator.locks.request('tab-project:native-history', run);

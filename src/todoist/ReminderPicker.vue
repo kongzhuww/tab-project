@@ -60,7 +60,7 @@ async function save(value: string) {
 header { display: flex; gap: 9px; align-items: center; padding: 4px 4px 10px; }
 header strong { font-size: 13px; color: var(--heading); }
 header small { display: block; font-size: 11px; color: var(--muted); }
-.reminder-symbol { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--surface); color: var(--accent); font-size: 20px; }
+.reminder-symbol { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--surface); color: var(--brand-accent, #0284c7); font-size: 20px; }
 button { color: var(--text); font: inherit; cursor: pointer; }
 button:disabled { cursor: default; opacity: .5; }
 .reminder-shortcuts { display: flex; gap: 5px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
@@ -72,5 +72,5 @@ fieldset { min-width: 0; padding: 7px 0 0; margin: 0; border: 0; }
 footer { display: flex; justify-content: flex-end; gap: 6px; padding-top: 10px; margin-top: 8px; border-top: 1px solid var(--border); }
 footer button { padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: transparent; font-size: 12px; }
 footer .remove { margin-right: auto; color: var(--muted); }
-footer .save { background: var(--surface); color: var(--accent); font-weight: 600; }
+footer .save { background: var(--surface); color: var(--brand-accent, #0284c7); font-weight: 600; }
 </style>

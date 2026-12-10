@@ -174,9 +174,9 @@ test("browser preview uses same-origin storage events and ignores unrelated data
 
 test("known UI regression points call translations rather than hardcoded labels", async () => {
   const todoist = await read("src/todoist/TodoistBoardModals.vue");
-  for (const action of ["closePromptModal", "closeConfirmModal"]) {
-    assert.ok(todoist.includes(`@click="${action}">{{ t('common.cancel') }}`));
-  }
+  assert.match(todoist, /appDialog\.prompt\(/);
+  assert.match(todoist, /appDialog\.confirm\(/);
+  assert.ok(todoist.includes('cancelText: t("common.cancel")'));
   const wheel = await read("src/nav-wheel/runtime.ts");
   assert.ok(wheel.includes('t("navwheel.editSites")'));
   assert.ok(wheel.includes('t("navwheel.finishEdit")'));

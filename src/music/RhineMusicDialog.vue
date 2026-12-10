@@ -9,6 +9,7 @@
     :default-height="600"
     :min-width="460"
     :min-height="360"
+    :show-maximize="false"
     custom-class="ms-panel ms-source-siren"
     @minimize="handleMinimize"
     @close="handleClose"
@@ -28,64 +29,19 @@
           class="ms-rhine-top-pager"
           aria-label="专辑分页"
         >
-          <span class="ms-pagination-info">{{ rhinePage }}/{{ rhineTotalPages }} 页</span>
-          <div class="ms-pagination-btns">
-            <button
-              type="button"
-              class="ms-page-btn"
-              :disabled="rhinePage <= 1"
-              title="首页"
-              @click="rhinePage = 1"
-            >
-              «
-            </button>
-            <button
-              type="button"
-              class="ms-page-btn"
-              :disabled="rhinePage <= 1"
-              title="上一页"
-              @click="rhinePage = Math.max(1, rhinePage - 1)"
-            >
-              ◀
-            </button>
-
-            <button
-              v-for="p in visibleRhinePages"
-              :key="'rpage-' + p"
-              type="button"
-              class="ms-page-btn"
-              :class="{ active: p === rhinePage }"
-              @click="rhinePage = p"
-            >
-              {{ p }}
-            </button>
-
-            <button
-              type="button"
-              class="ms-page-btn"
-              :disabled="rhinePage >= rhineTotalPages"
-              title="下一页"
-              @click="rhinePage = Math.min(rhineTotalPages, rhinePage + 1)"
-            >
-              ▶
-            </button>
-            <button
-              type="button"
-              class="ms-page-btn"
-              :disabled="rhinePage >= rhineTotalPages"
-              title="尾页"
-              @click="rhinePage = rhineTotalPages"
-            >
-              »
-            </button>
-          </div>
+          <PaginationBar
+            compact
+            :current-page="rhinePage"
+            :total-pages="rhineTotalPages"
+            :summary-text="`${rhinePage}/${rhineTotalPages} 页`"
+            @page="(p) => (rhinePage = p)"
+          />
         </div>
 
         <div v-if="!selectedRhineAlbum" class="ms-rhine-search-wrap">
-          <input
+          <SearchInput
             v-model="rhineSearchQuery"
-            type="text"
-            class="ms-rhine-search-input"
+            size="sm"
             placeholder="搜索专辑或艺术家…"
             aria-label="搜索莱茵唱片专辑"
           />
@@ -119,10 +75,12 @@
           </div>
         </header>
 
-        <div v-if="rhineSongsLoading" class="ms-rhine-loading-box">
-          <div class="ms-rhine-spinner"></div>
-          <div class="ms-rhine-loading-tip">正在调取专辑曲目列表…</div>
-        </div>
+        <EmptyState
+          v-if="rhineSongsLoading"
+          class="ms-rhine-loading-box"
+          variant="loading"
+          description="正在调取专辑曲目列表…"
+        />
 
         <div v-else class="ms-rhine-track-list">
           <button
@@ -162,13 +120,18 @@
 
       <!-- 专辑网格一览 (每页 8 张) -->
       <div v-else class="ms-rhine-grid-wrap">
-        <div v-if="albumsLoading" class="ms-rhine-loading-box">
-          <div class="ms-rhine-spinner"></div>
-          <div class="ms-rhine-loading-tip">正在加载官方专辑…</div>
-        </div>
-        <div v-else-if="!filteredRhineAlbums.length" class="ms-rhine-empty">
-          未找到匹配的官方专辑…
-        </div>
+        <EmptyState
+          v-if="albumsLoading"
+          class="ms-rhine-loading-box"
+          variant="loading"
+          description="正在加载官方专辑…"
+        />
+        <EmptyState
+          v-else-if="!filteredRhineAlbums.length"
+          class="ms-rhine-empty"
+          icon="💿"
+          description="未找到匹配的官方专辑…"
+        />
         <template v-else>
           <div class="ms-rhine-album-grid">
             <div
@@ -219,7 +182,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import AppWindowFrame from "../core/AppWindowFrame.vue";
+import { AppWindowFrame, EmptyState, PaginationBar, SearchInput } from "../sdk/ui";
 import MusicPlayerFooter from "./MusicPlayerFooter.vue";
 import { windowManagerController } from "../core/window-manager.store";
 import { t } from "../i18n";
@@ -257,17 +220,6 @@ const rhineTotalPages = computed(() =>
 const pagedRhineAlbums = computed(() => {
   const start = (rhinePage.value - 1) * rhinePageSize;
   return filteredRhineAlbums.value.slice(start, start + rhinePageSize);
-});
-
-const visibleRhinePages = computed(() => {
-  const total = rhineTotalPages.value;
-  const cur = rhinePage.value;
-  const pages: number[] = [];
-  let start = Math.max(1, cur - 1);
-  let end = Math.min(total, start + 2);
-  if (end - start < 2) start = Math.max(1, end - 2);
-  for (let i = start; i <= end; i++) pages.push(i);
-  return pages;
 });
 
 watch(rhineSearchQuery, () => {
@@ -397,6 +349,7 @@ onBeforeUnmount(() => {
 <style scoped>
 :global(#siren-workspace.lw-window-frame) {
   border-color: var(--border);
+  border-radius: 16px !important;
 }
 
 .ms-rhine-workspace {

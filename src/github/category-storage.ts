@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-declare const chrome: any;
+import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 export const categoryFeedback = reactive({ busy: false, message: "", error: false });
 export const CATEGORY_KEYS = ["ghCats", "ghMap", "ghUsed"];
 export const USED_FOLDER = "正在使用";
@@ -31,7 +31,7 @@ export function projectCategories(data: CategoryData) {
 }
 async function exclusive<T>(work: () => Promise<T>): Promise<T> {
   if (busy) throw new Error("分类正在读取或保存，请等待完成。");
-  if (typeof chrome === "undefined" || !chrome.storage?.local || typeof navigator === "undefined" || !navigator.locks) throw new Error("缺少分类存储或互斥保护，未写入。");
+  if (!hasExtensionLocalStorage() || typeof navigator === "undefined" || !navigator.locks) throw new Error("缺少分类存储或互斥保护，未写入。");
   busy = true;
   try {
     return await navigator.locks.request("logicweaver:github-categories:v1", { mode: "exclusive", ifAvailable: true }, async lock => {
@@ -42,7 +42,7 @@ async function exclusive<T>(work: () => Promise<T>): Promise<T> {
 }
 export async function readCategories(reconcile = false): Promise<CategoryData> {
   return exclusive(async () => {
-    const data = decodeCategories(await chrome.storage.local.get(CATEGORY_KEYS));
+    const data = decodeCategories(await readExtensionStorage(CATEGORY_KEYS));
     if (reconcile) uncertain = false;
     return data;
   });
@@ -50,13 +50,13 @@ export async function readCategories(reconcile = false): Promise<CategoryData> {
 export async function changeCategories(change: (data: CategoryData) => void, expected?: string): Promise<CategoryData> {
   return exclusive(async () => {
     if (uncertain) throw new Error("上次分类写入未确认，请先点击读取分类 / 核对，不要直接重试。");
-    const data = decodeCategories(await chrome.storage.local.get(CATEGORY_KEYS));
+    const data = decodeCategories(await readExtensionStorage(CATEGORY_KEYS));
     if (expected !== undefined && categoryFingerprint(data) !== expected) throw new Error("确认期间分类数据已变化，没有删除；请读取分类后重新确认。");
     change(data);
     try {
       uncertain = true;
-      await chrome.storage.local.set(data);
-      const actual = decodeCategories(await chrome.storage.local.get(CATEGORY_KEYS));
+      await writeExtensionStorage(data);
+      const actual = decodeCategories(await readExtensionStorage(CATEGORY_KEYS));
       if (categoryFingerprint(actual) !== categoryFingerprint(data)) throw new Error("Readback mismatch");
       uncertain = false;
       return actual;

@@ -4,6 +4,7 @@ import { aihotViewerController } from "../viewers/store";
 import { aiHotService } from "../services/aihot.service";
 import { clockState } from "../clock/store";
 import { getGlassSurfaceProps } from "../toolkit";
+import { withDeadlineSignal } from "../core/http-timeout";
 import { t, currentLanguage } from "../i18n";
 
 const aihotGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 18 });
@@ -214,7 +215,7 @@ async function fetchNews(force = false) {
 
   // 2. 异步网络拉取最新当天精选
   try {
-    const fresh = await aiHotService.fetchQuickSelectedItems(24, AbortSignal.timeout(5000));
+    const fresh = await withDeadlineSignal(5000, signal => aiHotService.fetchQuickSelectedItems(24, signal));
     if (fresh.length) {
       newsPool.value = fresh;
       pageOffset.value = 0;

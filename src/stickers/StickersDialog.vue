@@ -24,6 +24,7 @@ function handleMinimize() { windowManagerController.minimize("stickers"); }
     :default-height="520"
     :min-width="480"
     :min-height="360"
+    :show-maximize="false"
     custom-class="lw-stickers-window"
     @close="handleClose"
     @minimize="handleMinimize"

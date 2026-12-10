@@ -6,28 +6,37 @@
       </div>
 
       <div class="module-toggles" style="margin-bottom: 12px;">
-        <label v-for="item in homeModuleOptions" :key="item.key" class="toggle-card">
+        <div v-for="item in homeModuleOptions" :key="item.key" class="toggle-card">
           <span class="toggle-copy"><b>{{ item.label }}</b></span>
-          <input v-model="form[item.key]" type="checkbox" @change="saveImmediate(item.key)" />
-          <i class="switch"></i>
-        </label>
-        <label class="toggle-card">
+          <AppSwitch
+            v-model="form[item.key]"
+            :aria-label="item.label"
+            @change="saveImmediate(item.key)"
+          />
+        </div>
+        <div class="toggle-card">
           <span class="toggle-copy"><b>极速搜索显示壁纸</b><small>默认使用山景壁纸</small></span>
-          <input v-model="form.showQuickSearchWallpaper" type="checkbox" @change="saveImmediate('showQuickSearchWallpaper')" />
-          <i class="switch"></i>
-        </label>
-        <label v-if="githubInstalled" class="toggle-card">
+          <AppSwitch
+            v-model="form.showQuickSearchWallpaper"
+            aria-label="极速搜索显示壁纸"
+            @change="saveImmediate('showQuickSearchWallpaper')"
+          />
+        </div>
+        <div v-if="githubInstalled" class="toggle-card">
           <span class="toggle-copy"><b>GitHub 收藏夹</b><small>允许在首页书签看板切换 GitHub 星标</small></span>
-          <input v-model="form.showHomeGitHub" type="checkbox" @change="saveImmediate('showHomeGitHub')" />
-          <i class="switch"></i>
-        </label>
+          <AppSwitch
+            v-model="form.showHomeGitHub"
+            aria-label="GitHub 收藏夹"
+            @change="saveImmediate('showHomeGitHub')"
+          />
+        </div>
       </div>
       <div class="settings-subgroup-title">
         <span>主页底部布局</span>
         <small>可拖动排序</small>
       </div>
       <div class="module-toggles" style="margin-bottom: 12px;">
-        <label
+        <div
           v-for="item in homeBottomModuleOptions"
           :key="item.key"
           :data-bottom-id="item.id"
@@ -43,9 +52,12 @@
             <AppIcon name="grip" :size="14" />
           </span>
           <span class="toggle-copy"><b>{{ item.label }}</b></span>
-          <input v-model="form[item.key]" type="checkbox" @change="saveImmediate(item.key)" />
-          <i class="switch"></i>
-        </label>
+          <AppSwitch
+            v-model="form[item.key]"
+            :aria-label="item.label"
+            @change="saveImmediate(item.key)"
+          />
+        </div>
       </div>
       <div class="settings-subgroup-title transparency-subgroup-head">
         <span>背景透明度</span>
@@ -106,14 +118,17 @@
       </div>
 
       <div class="module-toggles" style="margin-top: 8px; margin-bottom: 4px;">
-        <label class="toggle-card">
+        <div class="toggle-card">
           <span class="toggle-copy">
             <b>自动隐藏 Dock 栏</b>
             <small>默认不动时自动收起，仅点击 Dock 边缘唤醒条时再弹出</small>
           </span>
-          <input v-model="form.dockAutoHide" type="checkbox" @change="onDockAutoHideChange" />
-          <i class="switch"></i>
-        </label>
+          <AppSwitch
+            v-model="form.dockAutoHide"
+            aria-label="自动隐藏 Dock 栏"
+            @change="onDockAutoHideChange"
+          />
+        </div>
       </div>
 
       <div class="field full-width" style="margin-top: 8px;">
@@ -133,27 +148,36 @@
       </div>
 
       <div class="module-toggles" style="margin-top: 10px;">
-        <label class="toggle-card">
+        <div class="toggle-card">
           <span class="toggle-copy">
             <b>{{ t('settings.toggle.startupAnim') }}</b>
             <small>{{ t('settings.toggle.startupAnimSub') }}</small>
           </span>
-          <input v-model="form.showStartupAnimation" type="checkbox" @change="handleToggleStartupAnimation" />
-          <i class="switch"></i>
-        </label>
-        <label class="toggle-card">
+          <AppSwitch
+            v-model="form.showStartupAnimation"
+            :aria-label="t('settings.toggle.startupAnim')"
+            @change="handleToggleStartupAnimation"
+          />
+        </div>
+        <div class="toggle-card">
           <span class="toggle-copy"><b>{{ t('settings.toggle.singleTab') }} <span class="settings-quick-help" tabindex="0" :title="t('settings.toggle.quickSearchHelp')" :aria-label="t('settings.toggle.quickSearchHelp')" @click.prevent.stop @keydown.space.prevent>?</span></b><small>{{ t('settings.toggle.singleTabSub') }}</small></span>
-          <input v-model="form.enableQuickSearch" type="checkbox" @change="saveImmediate('enableQuickSearch')" />
-          <i class="switch"></i>
-        </label>
-        <label class="toggle-card">
+          <AppSwitch
+            v-model="form.enableQuickSearch"
+            :aria-label="t('settings.toggle.singleTab')"
+            @change="saveImmediate('enableQuickSearch')"
+          />
+        </div>
+        <div class="toggle-card">
           <span class="toggle-copy">
             <b>AI 跳转网页时自动打开侧边栏</b>
             <small>开启后，仅由 AI 点击打开的新页面会自动展开侧边栏继续对话</small>
           </span>
-          <input v-model="form.autoOpenSideDrawerOnAiNav" type="checkbox" @change="onAutoOpenSideDrawerChange" />
-          <i class="switch"></i>
-        </label>
+          <AppSwitch
+            v-model="form.autoOpenSideDrawerOnAiNav"
+            aria-label="AI 跳转网页时自动打开侧边栏"
+            @change="onAutoOpenSideDrawerChange"
+          />
+        </div>
       </div>
     </div>
 
@@ -166,6 +190,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from "vue";
 import AppIcon from "../components/AppIcon.vue";
+import { AppSwitch } from "../sdk/ui";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
 import SettingsSearchSlots from "./SettingsSearchSlots.vue";
 import SettingsRssSection from "./SettingsRssSection.vue";

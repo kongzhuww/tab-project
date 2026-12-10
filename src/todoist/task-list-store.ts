@@ -2,6 +2,8 @@ import { reactive } from "vue";
 import { todoistModuleState, withTodoistWrite } from "./module-state";
 import { createTaskStartDateReader, parseDateKeyword } from "./task-date-helper";
 import { todoistCalendarSidebarController } from "./calendar-sidebar-store";
+import { ReadSessionSlot } from "../core/read-session";
+import { hasExtensionLocalStorage, writeExtensionStorage } from "../core/storage-repo";
 
 export interface TodoistTaskItem {
   id: string;
@@ -111,10 +113,9 @@ import { todoistService } from "../services/todoist.service";
 import { todoistErrorText } from "./api-error";
 
 const actionHandlers = new Set<TaskListActionHandler>();
-let loadWorkspaceSeq = 0;
-let workspaceAbort: AbortController | undefined;
+const workspaceReadSlot = new ReadSessionSlot();
 export function cancelTodoistWorkspaceReads() {
-  loadWorkspaceSeq++; workspaceAbort?.abort(); workspaceAbort = undefined;
+  workspaceReadSlot.cancel();
   todoistTaskListState.loading = false;
 }
 
@@ -147,11 +148,11 @@ export const todoistTaskListController = {
       todoistTaskListState.moveMessage = "位置已在本页移动，正在后台保存；完成后可刷新看板。";
       return;
     }
-    cancelTodoistWorkspaceReads();
-    const request = new AbortController(); workspaceAbort = request;
-    const session = todoistModuleState.session, sequence = loadWorkspaceSeq;
-    const current = () => !request.signal.aborted && (todoistModuleState.active || allowInactive) &&
-      session === todoistModuleState.session && sequence === loadWorkspaceSeq;
+    const sessionSnapshot = todoistModuleState.session;
+    const readSession = workspaceReadSlot.begin({
+      isCurrent: () => (todoistModuleState.active || allowInactive) && sessionSnapshot === todoistModuleState.session
+    });
+    const current = () => readSession.current();
     const targetView = view || todoistTaskListState.view || (typeof localStorage !== "undefined" && (localStorage.getItem("todoist_last_active_view") as any)) || "inbox";
     const targetProjectId = projectId || (targetView === "projects"
       ? (todoistTaskListState.activeProjectId || todoistService.getActiveProjectId()) : undefined);
@@ -161,8 +162,8 @@ export const todoistTaskListController = {
     if (typeof localStorage !== "undefined") {
       try { localStorage.setItem("todoist_last_active_view", targetView); } catch {}
     }
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      try { chrome.storage.local.set({ todoist_last_active_view: targetView }); } catch {}
+    if (hasExtensionLocalStorage()) {
+      void writeExtensionStorage({ todoist_last_active_view: targetView }).catch(() => {});
     }
 
     const apply = (data: any) => {
@@ -235,7 +236,7 @@ export const todoistTaskListController = {
       }
 
       // 若缓存有效且未失效，loadWorkspaceData 会直接返回同一份缓存对象，无需重复 apply 重绘看板
-      const data = await todoistService.loadWorkspaceData(targetView, targetProjectId, force, request.signal);
+      const data = await todoistService.loadWorkspaceData(targetView, targetProjectId, force, readSession.signal);
       if (data !== syncFast && data !== cachedFromStorage) {
         apply(data);
       }
@@ -245,7 +246,9 @@ export const todoistTaskListController = {
         this.updateState({ emptyText: todoistErrorText(err) });
       }
     } finally {
-      if (workspaceAbort === request) workspaceAbort = undefined;
+      if (readSession.finish()) {
+        todoistTaskListState.loading = false;
+      }
     }
   },
   async moveTask(taskId: string, target: { projectId?: string; sectionId?: string; dueDate?: string },

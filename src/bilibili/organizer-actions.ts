@@ -1,23 +1,10 @@
-declare const chrome: any;
-
+import { readStorageWithFallback } from "../core/storage-repo";
 import { biliFavoritesController, biliFavoritesState } from "./bili-favorites-store";
+import { notifyBili } from "./bili-notify";
 import { biliRadioPlayer } from "./radio-player";
 
 function storageGet(keys: string[]): Promise<Record<string, any>> {
-  return new Promise((resolve) => {
-    if (typeof chrome !== "undefined" && chrome?.storage?.local) {
-      chrome.storage.local.get(keys, resolve);
-    } else {
-      const res: Record<string, any> = {};
-      keys.forEach((k) => {
-        try {
-          const val = localStorage.getItem(k);
-          if (val) res[k] = JSON.parse(val);
-        } catch {}
-      });
-      resolve(res);
-    }
-  });
+  return readStorageWithFallback(keys).catch(() => ({}));
 }
 
 const organizer = () => biliFavoritesState.organizer;
@@ -43,7 +30,7 @@ export const biliOrganizerActions = {
       });
     } catch (error) {
       console.warn("[Bilibili] 读取缓存列表失败", error);
-      (window as any).showBiliToast?.("读取缓存列表失败");
+      notifyBili("读取缓存列表失败", { isError: true });
     } finally {
       biliFavoritesController.updateOrganizer({ cacheLoading: false });
     }
@@ -66,6 +53,6 @@ export const biliOrganizerActions = {
     biliFavoritesController.updateOrganizer({
       cachedVideos: organizer().cachedVideos.filter((video) => String(video.id) !== id)
     });
-    (window as any).showBiliToast?.("本地缓存已从列表移除");
+    notifyBili("本地缓存已从列表移除");
   }
 };

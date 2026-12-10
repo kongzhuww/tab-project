@@ -30,14 +30,16 @@
 
 ---
 
-## 3. 统一 SDK (`src/sdk/`)
+## 3. 统一 SDK 与共享底座 (`src/sdk/`, `src/core/`)
 
-新功能与模块重构必须优先复用 SDK，禁止重复造轮子：
-- `src/sdk/ui`：`AppWindowFrame`、`ModuleSettingsPanel`、`useWindowDraggable`（统一窗口骨架、设置容器与拖拽）
+新功能与模块重构必须优先复用 SDK 与核心工具，禁止重复造轮子：
+- `src/sdk/ui`：`AppWindowFrame`、`ModuleSettingsPanel`、`PaginationBar`（统一 `.sdk-pagination` / `.sdk-page-*` 样式）、`BatchActionBar`、`useWindowDraggable`、`useViewportGridPageSize`（统一窗口骨架、设置容器、按屏分页、批量 bar 与拖拽）
+- `src/sdk/collections`：`CancellableWriteQueue`、`ShortTtlTombstoneMap`、`PrefetchBuffer`、`runOptimisticUndoableRemoval`（统一分页缓冲池预取、短时防闪回墓碑与 0ms 乐观删除/补位/撤销回滚）
 - `src/sdk/images`：`images.open({ source, title })`（全局共享看图浮层）
-- `src/sdk/notifications`：`notifications.show` / `notifications.fetch`（统一非模态通知）
+- `src/sdk/notifications`：`notifications.show` / `notifications.fetch`（统一非模态通知，已退役 `globals.ts` 中的遗留全局 Toast 垫片）
 - `src/sdk/interactions`：`useContextMenu`、`InlineTitleInput`、`useInlineTitleEdit`（严禁使用浏览器 `prompt()`）
 - `src/sdk/modules` & `src/sdk/slots`：`registerDockModule`、`pluginSlots`
+- `src/core/`：`storage-repo.ts`（`readExtensionStorage` / `writeExtensionStorage` / `watchLocalStorageKeys`）、`http-timeout.ts`（`deadlineSignal` / `fetchWithTimeout`）、`read-session.ts`（`ReadSessionSlot`）、`runtime-protocol.ts`（`sendRuntimeMessage` / `createRuntimeMessageRouter`）、`url-utils.ts`（`toHttpsUrl`）
 
 ---
 
@@ -49,12 +51,12 @@
 | **搜索栏 / 急速搜索** | `src/search/SearchBox.vue`、`SearchLauncher.vue` | Web/B站/网易云/企查查、`/bm` 书签过滤；GitHub 模式本地检索不消耗 API |
 | **首页书签 / Dawn Launch** | `src/bookmarks/`、`src/launcher/` | 书签看板、文件夹弹层与内联编辑（禁止 `prompt()`） |
 | **dock / 设置** | `src/dock/MacDock.vue`、`src/settings/SettingsView.vue` | 支持 4 方位停靠、自动隐藏与模块管理 |
-| **todoist** | `src/todoist/TodoistWorkspace.vue` | 待办看板与日历联动（无优先级 P1–P4 编辑） |
-| **b站插件** | `src/bilibili/BilibiliWorkspace.vue`、`mini-player-store.ts` | 收藏夹整理、多标签并行小窗、AI 字幕、评论区 `@` 提及本地 UP 预览；**B站订阅不预置 UP 主** |
-| **github插件** | `src/github/GitHubWorkspaceCard.vue`、`GitHubStarsBoard.vue`、`api-client.ts` | 免滚轮按屏自适应 4 列分页（Stars / 我的仓库）、金黄文件夹树与 README 阅读（只读统一走 `api-client.ts`） |
+| **todoist** | `src/todoist/TodoistWorkspace.vue`、`src/services/todoist-core.ts` / `todoist-timers.ts` / `todoist-workspace-loader.ts` | 待办看板、日历联动、离线快照缓存与番茄钟计时（无优先级 P1–P4 编辑） |
+| **b站插件** | `src/bilibili/BilibiliWorkspace.vue`、`mini-player-store.ts`、`bili-notify.ts`、`src/services/bilibili.service.ts` / `bilibili-playback.ts` | 收藏夹预取缓冲与 0ms 乐观删除整理、多标签并行小窗、AI 字幕与评论区 `@` 提及预览；**B站订阅不预置 UP 主** |
+| **github插件** | `src/github/GitHubWorkspaceCard.vue`、`GitHubStarsBoard.vue`、`api-client.ts`、`src/services/github.service.ts` / `github-star-ops.ts` | 免滚轮按屏自适应 4 列分页（Stars / 我的仓库）、0ms 乐观取消 Star 与预取补位、金黄文件夹树与 README 阅读（只读统一走 `api-client.ts`） |
 | **ai hot插件** | `src/aihot/AihotFeed.vue` | AIHOT 精选与自选 RSS/Atom 频道 |
 | **网易云 / 塞壬唱片** | `src/music/MusicWorkspaceDialog.vue`、`RhineMusicDialog.vue` | 浏览器官网会话只读连接（无本地节点/扫码提 Cookie），详情见 `docs/NETEASE_WEBSITE_SESSION.md` |
-| **AI 工作区 / Multica** | `src/ai-workspace/AiWorkspaceDialog.vue`、`src/services/byok.service.ts`、`src/services/mcp-hub.service.ts` | 多提供商模型中心、双传输 MCP 工具中心（远程 HTTP/SSE + 本机 Stdio 与 `allow/ask/deny` 审批）、本机终端 Agent 与精简数字员工（含 GitHub 仓库分类专员） |
+| **AI 工作区 / Multica** | `src/ai-workspace/AiWorkspaceDialog.vue`、`src/services/byok.service.ts`（`byok-presets.ts` / `byok-streaming.ts`）、`src/services/mcp-hub.service.ts`（`mcp-schema.ts` / `mcp-transport.ts`） | 多提供商模型中心、双传输 MCP 工具中心（远程 HTTP/SSE + 本机 Stdio 与 `allow/ask/deny` 审批）、本机终端 Agent 与精简数字员工（含 GitHub 仓库分类专员） |
 | **表情包模块** | `src/stickers/StickersDialog.vue` | 仅作辅助窗口保留（12 张四列紧凑分页、同级排序、删除确认），详见 `docs/AGENT_MODULE_RULES.md` 第 9 节 |
 | **壁纸沙箱** | `src/wallpaper/`、`wallpaper-sandbox.html` | OPFS 缓存 + DPR 锁 1 + 40FPS 节流，详见 `docs/AGENT_MODULE_RULES.md` 第 10 节 |
 

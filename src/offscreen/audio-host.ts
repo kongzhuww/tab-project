@@ -40,6 +40,8 @@ const musicState: OffscreenMusicState = {
   queue: [],
   queueIndex: -1,
   currentLyric: "",
+  volume: 1,
+  muted: false,
 };
 
 function parseMusicLyrics(raw: string): OffscreenLyricCue[] {
@@ -66,6 +68,8 @@ function emitMusicState(force = false): void {
   const now = Date.now();
   if (!force && now - musicLastBroadcast < 380) return;
   musicLastBroadcast = now;
+  musicState.volume = musicAudio.volume;
+  musicState.muted = musicAudio.muted;
   broadcastState("music", { ...musicState });
 }
 
@@ -238,6 +242,8 @@ function getBiliSnapshot(): OffscreenBiliState {
     playing: Boolean(!biliAudio.paused && !biliAudio.ended && biliActive),
     error: biliError,
     mode: biliMode,
+    volume: biliAudio.volume,
+    muted: biliAudio.muted,
   };
 }
 
@@ -519,6 +525,26 @@ chrome.runtime.onMessage.addListener((message: any, _sender: any, sendResponse: 
       sendResponse({ ok: true });
       return true;
     }
+    if (action === "play-at") {
+      const idx = Number(payload?.index);
+      if (Number.isInteger(idx) && idx >= 0 && idx < musicState.queue.length) {
+        void resolveAndPlayMusicSong(musicState.queue[idx], true);
+      }
+      sendResponse({ ok: true });
+      return true;
+    }
+    if (action === "set-volume") {
+      if (typeof payload?.volume === "number" && Number.isFinite(payload.volume)) {
+        musicAudio.volume = Math.min(1, Math.max(0, payload.volume));
+        if (musicAudio.volume > 0 && payload?.muted === undefined) musicAudio.muted = false;
+      }
+      if (typeof payload?.muted === "boolean") {
+        musicAudio.muted = payload.muted;
+      }
+      emitMusicState(true);
+      sendResponse({ ok: true });
+      return true;
+    }
   }
 
   if (target === "bili") {
@@ -606,6 +632,18 @@ chrome.runtime.onMessage.addListener((message: any, _sender: any, sendResponse: 
     }
     if (action === "prev") {
       advanceBili(-1);
+      sendResponse({ ok: true });
+      return true;
+    }
+    if (action === "set-volume") {
+      if (typeof payload?.volume === "number" && Number.isFinite(payload.volume)) {
+        biliAudio.volume = Math.min(1, Math.max(0, payload.volume));
+        if (biliAudio.volume > 0 && payload?.muted === undefined) biliAudio.muted = false;
+      }
+      if (typeof payload?.muted === "boolean") {
+        biliAudio.muted = payload.muted;
+      }
+      emitBiliState(true);
       sendResponse({ ok: true });
       return true;
     }

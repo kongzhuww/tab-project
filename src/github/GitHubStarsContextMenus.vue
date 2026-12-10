@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import AppIcon from '../components/AppIcon.vue';
+import { AppIcon, ContextMenuSurface } from '../sdk/ui';
 import type { GitHubRawRepo } from '../services/github.service';
 import MoveMenuTree from '../launcher/MoveMenuTree.vue';
 import { buildGitHubRepoMoveTree } from './github-move-tree';
@@ -32,6 +32,7 @@ const emit = defineEmits<{
   'move-to-default': [];
   'move-to-list': [listName: string];
   'create-task': [];
+  'unstar': [];
   'create-sub-list': [];
   'rename-list': [];
   'pin-list': [];
@@ -55,14 +56,16 @@ const moveTreeNodes = computed(() => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <div
-      v-if="contextMenuState.visible && contextMenuState.repo"
-      class="fo-cover-context-menu gh-repo-context-menu"
-      :style="{ left: `${contextMenuState.x}px`, top: `${contextMenuState.y}px` }"
-      @click.stop
-      @contextmenu.prevent
-    >
+  <ContextMenuSurface
+    v-if="contextMenuState.visible && contextMenuState.repo"
+    teleport
+    :min-width="170"
+    :z-index="10000"
+    :overflow-visible="true"
+    class="fo-cover-context-menu gh-repo-context-menu"
+    :style="{ left: `${contextMenuState.x}px`, top: `${contextMenuState.y}px` }"
+    @click.stop
+  >
       <!-- 移动到 -->
       <div
         class="gh-menu-has-sub"
@@ -110,51 +113,70 @@ const moveTreeNodes = computed(() => {
       >
         创建任务
       </button>
-    </div>
 
-    <!-- 分组列更多操作菜单 (创建子分类、重命名、置顶、删除) -->
-    <div
-      v-if="listMenuState.visible && listMenuState.list"
-      class="fo-cover-context-menu gh-list-col-menu"
-      :style="{ left: `${listMenuState.x}px`, top: `${listMenuState.y}px` }"
-      @click.stop
-      @contextmenu.prevent
-    >
+      <div class="gh-context-divider"></div>
+      <button
+        class="fo-cover-menu-item danger"
+        type="button"
+        @mouseenter="emit('update:activeSubMenu', null)"
+        @click="emit('unstar')"
+      >
+        <span>取消 Star</span>
+      </button>
+  </ContextMenuSurface>
+
+  <!-- 分组列更多操作菜单 (创建子分类、重命名、置顶、删除) -->
+  <ContextMenuSurface
+    v-if="listMenuState.visible && listMenuState.list"
+    teleport
+    :min-width="140"
+    :z-index="10000"
+    class="fo-cover-context-menu gh-list-col-menu"
+    :style="{ left: `${listMenuState.x}px`, top: `${listMenuState.y}px` }"
+    @click.stop
+  >
       <button
         class="fo-cover-menu-item"
         type="button"
         @click="emit('create-sub-list')"
       >
-        ➕ 创建子分类
+        <AppIcon name="plus" :size="13" />
+        <span>创建子分类</span>
       </button>
       <button
         class="fo-cover-menu-item"
         type="button"
         @click="emit('rename-list')"
       >
-        ✏️ 重命名分组
+        <AppIcon name="edit" :size="13" />
+        <span>重命名分组</span>
       </button>
       <button
         class="fo-cover-menu-item"
         type="button"
         @click="emit('pin-list')"
       >
-        <span>{{ listMenuState.list?.pinned ? '📍 取消置顶' : '📌 置顶此分组' }}</span>
+        <AppIcon name="pin" :size="13" />
+        <span>{{ listMenuState.list?.pinned ? '取消置顶' : '置顶此分组' }}</span>
       </button>
       <button
         class="fo-cover-menu-item danger"
         type="button"
         @click="emit('delete-list')"
       >
-        🗑️ 删除分组
+        <AppIcon name="trash" :size="13" />
+        <span>删除分组</span>
       </button>
-    </div>
-  </Teleport>
+  </ContextMenuSurface>
 </template>
 
 <style scoped>
 .gh-list-col-menu {
   min-width: 140px;
+}
+.gh-list-col-menu .fo-cover-menu-item {
+  justify-content: flex-start;
+  gap: 7px;
 }
 .gh-list-col-menu .fo-cover-menu-item.danger {
   color: var(--danger, #ef4444);
@@ -189,8 +211,20 @@ const moveTreeNodes = computed(() => {
 .fo-cover-menu-item:hover {
   background: var(--surface, #f1f5f9);
 }
+.fo-cover-menu-item.danger {
+  color: var(--danger, #ef4444);
+}
+.fo-cover-menu-item.danger:hover {
+  background: rgba(239, 68, 68, 0.08);
+  color: #dc2626;
+}
+.gh-context-divider {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border, rgba(0, 0, 0, 0.08));
+}
 .fo-cover-menu-item.primary {
-  color: var(--window-focus-color, #0ea5e9);
+  color: #0284c7;
   font-weight: 600;
 }
 .fo-cover-menu-item:disabled {

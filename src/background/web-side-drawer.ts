@@ -3,8 +3,99 @@ import { hasOriginPermission } from "../core/origin-permissions";
 declare const chrome: any;
 
 const EMBED_KEY = "webSideDrawer:";
+const EMBED_TOKEN_KEY = "webSideDrawerToken:";
+const EMBED_GRANT_TTL_MS = 60_000;
 const PENDING_AI_RELAY_KEY = "webSideDrawerPendingAiRelay:";
 const PENDING_AI_RELAY_TTL_MS = 5 * 60_000;
+
+interface WebSideDrawerGrant {
+  token: string;
+  tabId: number;
+  issuedAt: number;
+  parentOrigin?: string;
+}
+
+const fallbackEmbedGrantsByTab = new Map<number, WebSideDrawerGrant>();
+const fallbackEmbedGrantsByToken = new Map<string, WebSideDrawerGrant>();
+
+function parseHttpOrigin(rawUrl: unknown): string {
+  if (typeof rawUrl !== "string" || !/^https?:\/\//i.test(rawUrl)) return "";
+  try {
+    return new URL(rawUrl).origin;
+  } catch {
+    return "";
+  }
+}
+
+async function saveEmbedGrant(grant: WebSideDrawerGrant): Promise<void> {
+  const prev = fallbackEmbedGrantsByTab.get(grant.tabId);
+  if (prev && prev.token !== grant.token) {
+    fallbackEmbedGrantsByToken.delete(prev.token);
+  }
+  fallbackEmbedGrantsByTab.set(grant.tabId, grant);
+  fallbackEmbedGrantsByToken.set(grant.token, grant);
+  if (chrome.storage?.session?.set) {
+    await chrome.storage.session
+      .set({
+        [EMBED_KEY + grant.tabId]: grant,
+        [EMBED_TOKEN_KEY + grant.token]: grant
+      })
+      .catch(() => {});
+  }
+}
+
+async function clearEmbedGrant(tabId?: number, token?: string): Promise<void> {
+  const keys: string[] = [];
+  if (Number.isInteger(tabId)) {
+    const existing = fallbackEmbedGrantsByTab.get(tabId!);
+    if (existing) {
+      fallbackEmbedGrantsByToken.delete(existing.token);
+      keys.push(EMBED_TOKEN_KEY + existing.token);
+    }
+    fallbackEmbedGrantsByTab.delete(tabId!);
+    keys.push(EMBED_KEY + tabId!);
+  }
+  if (token) {
+    const existing = fallbackEmbedGrantsByToken.get(token);
+    if (existing && Number.isInteger(existing.tabId)) {
+      fallbackEmbedGrantsByTab.delete(existing.tabId);
+      keys.push(EMBED_KEY + existing.tabId);
+    }
+    fallbackEmbedGrantsByToken.delete(token);
+    keys.push(EMBED_TOKEN_KEY + token);
+  }
+  if (keys.length && chrome.storage?.session?.remove) {
+    await chrome.storage.session.remove(Array.from(new Set(keys))).catch(() => {});
+  }
+}
+
+async function loadEmbedGrant(tabId: number | undefined, token: string): Promise<WebSideDrawerGrant | null> {
+  if (Number.isInteger(tabId)) {
+    const key = EMBED_KEY + tabId!;
+    if (chrome.storage?.session?.get) {
+      try {
+        const stored = await chrome.storage.session.get(key);
+        const grant = stored?.[key] as WebSideDrawerGrant | undefined;
+        if (grant && typeof grant.token === "string" && (!token || grant.token === token)) return grant;
+      } catch {}
+    }
+    const mem = fallbackEmbedGrantsByTab.get(tabId!);
+    if (mem && (!token || mem.token === token)) return mem;
+  }
+  if (token) {
+    const tokenKey = EMBED_TOKEN_KEY + token;
+    if (chrome.storage?.session?.get) {
+      try {
+        const stored = await chrome.storage.session.get(tokenKey);
+        const grant = stored?.[tokenKey] as WebSideDrawerGrant | undefined;
+        if (grant && typeof grant.token === "string") return grant;
+      } catch {}
+    }
+    const mem = fallbackEmbedGrantsByToken.get(token);
+    if (mem) return mem;
+  }
+  return null;
+}
 
 // Executed in the isolated content-script world, only after an explicit action.
 function toggleWebDrawer(frameUrl: string, token: string, openOnly = false): { open: boolean } {
@@ -59,10 +150,21 @@ function toggleWebDrawer(frameUrl: string, token: string, openOnly = false): { o
   return { open: true };
 }
 
-export async function toggleWebSideDrawer(tabId: number, openOnly = false): Promise<void> {
+export async function toggleWebSideDrawer(tabId: number, openOnly = false, tabUrlHint?: string): Promise<void> {
   const token = crypto.randomUUID();
-  const key = EMBED_KEY + tabId;
-  await chrome.storage.session.set({ [key]: { token, issuedAt: Date.now() } });
+  let parentOrigin = parseHttpOrigin(tabUrlHint);
+  if (!parentOrigin && chrome.tabs?.get) {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      parentOrigin = parseHttpOrigin(tab?.url || tab?.pendingUrl);
+    } catch {}
+  }
+  await saveEmbedGrant({
+    token,
+    tabId,
+    issuedAt: Date.now(),
+    ...(parentOrigin ? { parentOrigin } : {})
+  });
   try {
     const results = await chrome.scripting.executeScript({
       target: { tabId, frameIds: [0] },
@@ -70,11 +172,11 @@ export async function toggleWebSideDrawer(tabId: number, openOnly = false): Prom
       func: toggleWebDrawer,
       args: [chrome.runtime.getURL("sidepanel.html") + "#embed=" + token, token, openOnly]
     });
-    if (!results?.[0]?.result?.open) {
-      await chrome.storage.session.remove(key);
+    if (results?.[0]?.result?.open === false) {
+      await clearEmbedGrant(tabId, token);
     }
   } catch (error) {
-    await chrome.storage.session.remove(key);
+    await clearEmbedGrant(tabId, token);
     throw error;
   }
 }
@@ -153,30 +255,83 @@ export function initWebSideDrawer(): void {
           respond({ ok: false });
           return;
         }
-        await toggleWebSideDrawer(message.tabId, true);
+        await toggleWebSideDrawer(message.tabId, true, tab?.url || tab?.pendingUrl);
         respond({ ok: true });
       }).catch(() => respond({ ok: false }));
       return true;
     }
     if (message?.type !== "AUTHORIZE_SIDE_DRAWER_EMBED") return;
     // A web page cannot authorize an arbitrary privileged extension iframe.
-    if (sender.id !== chrome.runtime.id || !Number.isInteger(sender.tab?.id) || sender.frameId <= 0 ||
-        sender.url?.split("#")[0] !== chrome.runtime.getURL("sidepanel.html")) {
-      respond({ ok: false });
+    const expectedSidepanelUrl = chrome.runtime?.getURL?.("sidepanel.html") || "";
+    const extOrigin = expectedSidepanelUrl ? expectedSidepanelUrl.split("/").slice(0, 3).join("/") : "";
+    const senderUrlBase = typeof sender?.url === "string" ? sender.url.split(/[?#]/, 1)[0] : "";
+    const senderOrigin = typeof sender?.origin === "string" ? sender.origin : "";
+    const token = typeof message?.token === "string" ? message.token : "";
+    if (sender?.id !== chrome.runtime.id) {
+      respond({ ok: false, reason: "sender_id_mismatch" });
       return;
     }
-    const key = EMBED_KEY + sender.tab.id;
-    void chrome.storage.session.get(key).then(async (stored: any) => {
-      const grant = stored[key];
-      if (!grant || grant.token !== message.token || Date.now() - grant.issuedAt > 30000 ||
-          !/^https?:\/\//i.test(sender.tab.url || "")) {
-        respond({ ok: false });
+    if (!expectedSidepanelUrl) {
+      respond({ ok: false, reason: "missing_ext_url" });
+      return;
+    }
+    const urlTrusted =
+      senderUrlBase === expectedSidepanelUrl ||
+      (!senderUrlBase && Boolean(extOrigin) && senderOrigin === extOrigin);
+    if (!urlTrusted) {
+      respond({ ok: false, reason: "sender_url_mismatch" });
+      return;
+    }
+    // Reject top-level extension tab hijack (frameId === 0 on an extension tab),
+    // while allowing Chromium's kInvalidFrameId (-1) or omitted frameId on subframes.
+    const senderTabUrl = typeof sender?.tab?.url === "string" ? sender.tab.url : "";
+    if (sender.frameId === 0 && (!senderTabUrl || senderTabUrl.startsWith(extOrigin))) {
+      respond({ ok: false, reason: "top_level_frame" });
+      return;
+    }
+    if (!/^[a-f0-9-]{36}$/i.test(token)) {
+      respond({ ok: false, reason: "invalid_token_format" });
+      return;
+    }
+    const senderTabId =
+      Number.isInteger(sender.tab?.id) && (sender.tab.id as number) >= 0
+        ? (sender.tab.id as number)
+        : undefined;
+    void loadEmbedGrant(senderTabId, token).then(async (grant) => {
+      if (!grant || grant.token !== token) {
+        respond({ ok: false, reason: "grant_missing" });
+        return;
+      }
+      if (Date.now() - grant.issuedAt > EMBED_GRANT_TTL_MS) {
+        respond({ ok: false, reason: "grant_expired" });
+        return;
+      }
+      if (senderTabId !== undefined && Number.isInteger(grant.tabId) && grant.tabId !== senderTabId) {
+        respond({ ok: false, reason: "tab_mismatch" });
+        return;
+      }
+      let parentOrigin = parseHttpOrigin(sender.tab?.url || sender.tab?.pendingUrl);
+      if (!parentOrigin && Number.isInteger(grant.tabId) && chrome.tabs?.get) {
+        try {
+          const hostTab = await chrome.tabs.get(grant.tabId);
+          parentOrigin = parseHttpOrigin(hostTab?.url || hostTab?.pendingUrl);
+        } catch {}
+      }
+      if (!parentOrigin && grant.parentOrigin) {
+        parentOrigin = parseHttpOrigin(grant.parentOrigin);
+      }
+      if (!parentOrigin) {
+        respond({ ok: false, reason: "invalid_parent_origin" });
+        return;
+      }
+      if (grant.parentOrigin && parseHttpOrigin(grant.parentOrigin) && parentOrigin !== parseHttpOrigin(grant.parentOrigin)) {
+        respond({ ok: false, reason: "origin_mismatch" });
         return;
       }
       // One-time bootstrap grant; no account data is exposed through postMessage.
-      await chrome.storage.session.remove(key);
-      respond({ ok: true, parentOrigin: new URL(sender.tab.url).origin });
-    }).catch(() => respond({ ok: false }));
+      await clearEmbedGrant(grant.tabId, token);
+      respond({ ok: true, parentOrigin });
+    }).catch(() => respond({ ok: false, reason: "storage_error" }));
     return true;
   });
   chrome.tabs.onUpdated?.addListener((tabId: number, info: { status?: string }, tab: any) => {
@@ -187,12 +342,12 @@ export function initWebSideDrawer(): void {
         const enabled = await isAutoOpenOnAiNavEnabled();
         if (!enabled) return;
         if (!(await hasOriginPermission(tab.url))) return;
-        return toggleWebSideDrawer(tabId, true);
+        return toggleWebSideDrawer(tabId, true, tab.url);
       }).catch(() => {});
     }
   });
   chrome.tabs.onRemoved.addListener((tabId: number) => {
     void clearPendingAiRelayTab(tabId);
-    void chrome.storage.session?.remove?.(EMBED_KEY + tabId);
+    void clearEmbedGrant(tabId);
   });
 }

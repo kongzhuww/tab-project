@@ -89,8 +89,8 @@ function handleSelectSection(secId: string) {
 }
 
 watch(
-  () => [status.actionText, status.actionError] as const,
-  ([text, isError]) => {
+  () => [status.actionText, status.actionError, status.actionLabel, status.onAction] as const,
+  ([text, isError, actionLabel, onAction]) => {
     if (!text) return;
     notifications.show({
       appType: "github",
@@ -98,10 +98,13 @@ watch(
       title: isError ? "操作提示" : "已完成",
       message: text,
       level: isError ? "error" : "info",
-      duration: isError ? 4200 : 2400,
+      duration: isError || actionLabel ? 4200 : 2400,
+      showActions: Boolean(actionLabel),
+      actionLabel: actionLabel || "",
+      onClick: typeof onAction === "function" ? onAction : null,
       history: false
     });
-    githubStatusController.update({ actionText: "", actionError: false });
+    githubStatusController.update({ actionText: "", actionError: false, actionLabel: "", onAction: null });
   },
   { immediate: true }
 );

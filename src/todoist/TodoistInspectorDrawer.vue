@@ -27,16 +27,11 @@
           title="在 Todoist 官方网页中打开"
         >在 Todoist 中打开 ↗</a>
       </div>
-      <button
-        type="button"
-        class="inspector-close-btn no-drag"
-        aria-label="收起拓展栏"
-        title="关闭浮窗 (Esc)"
-        @pointerdown.stop
-        @click.stop="onClose"
-      >
-        <AppIcon name="close" :size="15" />
-      </button>
+      <WindowControls
+        :show-close="true"
+        close-title="关闭浮窗 (Esc)"
+        @close="onClose"
+      />
     </header>
 
     <TodoistInspectorBody
@@ -103,14 +98,13 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from "vue";
-import AppIcon from "../components/AppIcon.vue";
 import { getGlassSurfaceProps } from "../toolkit";
 import { todoistModuleState } from "./module-state";
 import { todoistInspectorState, todoistInspectorController } from "./inspector-store";
 import { todoistTaskListController, todoistTaskListState } from "./task-list-store";
 import { todoistService } from "../services/todoist.service";
 import { todoistTitleDrafts } from "./title-drafts";
-import { useWindowDraggable } from "../core/useWindowDraggable";
+import { useWindowDraggable, WindowControls } from "../sdk/ui";
 import { isImeComposing } from "../core/ime-keyboard";
 import TodoistInspectorBody from "./TodoistInspectorBody.vue";
 

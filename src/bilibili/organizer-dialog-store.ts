@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import { appDialog } from "../core/app-dialog.store";
 
 export interface BiliCreateDialogState { open: boolean; kind: "bili" | "plugin"; name: string; privacy: 0 | 1; submitting: boolean; status: string; error: boolean; }
 export interface BiliConfirmDialogState { open: boolean; title: string; message: string; confirmText: string; cancelText: string; danger: boolean; submitting: boolean; }
@@ -29,11 +30,27 @@ export const biliOrganizerDialogController = {
     biliOrganizerDialogState.create.submitting = true; biliOrganizerDialogState.create.error = false;
     try { await createSubmitter(payload); } finally { biliOrganizerDialogState.create.submitting = false; }
   },
-  openConfirm(options: Partial<BiliConfirmDialogState>, submitter: () => Promise<void> | void) {
-    confirmSubmitter = submitter;
-    Object.assign(biliOrganizerDialogState.confirm, { open: true, title: "确认提示", message: "", confirmText: "确定", cancelText: "取消", danger: true, submitting: false }, options);
+  async openConfirm(options: Partial<BiliConfirmDialogState>, submitter: () => Promise<void> | void) {
+    if (biliOrganizerDialogState.confirm.submitting) return;
+    const confirmed = await appDialog.confirm({
+      title: options.title || "确认提示",
+      message: options.message || "",
+      confirmText: options.confirmText || "确定",
+      cancelText: options.cancelText || "取消",
+      danger: options.danger ?? true,
+    });
+    if (!confirmed) return;
+    biliOrganizerDialogState.confirm.submitting = true;
+    try {
+      await submitter();
+    } finally {
+      biliOrganizerDialogState.confirm.submitting = false;
+    }
   },
-  closeConfirm() { if (!biliOrganizerDialogState.confirm.submitting) { biliOrganizerDialogState.confirm.open = false; confirmSubmitter = null; } },
+  closeConfirm() {
+    biliOrganizerDialogState.confirm.open = false;
+    confirmSubmitter = null;
+  },
   async submitConfirm() {
     if (!confirmSubmitter || biliOrganizerDialogState.confirm.submitting) return;
     biliOrganizerDialogState.confirm.submitting = true;

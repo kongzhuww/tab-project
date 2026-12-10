@@ -1,5 +1,6 @@
 import { reactive, readonly } from "vue";
 import { notificationController } from "../notifications/store";
+import { fetchWithTimeout } from "../core/http-timeout";
 import { sendRuntimeMessage } from "../core/runtime-protocol";
 
 export interface ImagePreviewHandle {
@@ -71,10 +72,10 @@ async function blobToPngBlob(srcBlob: Blob): Promise<Blob> {
 
 async function fetchViewerBlob(source: string): Promise<Blob> {
   try {
-    const resp = await fetch(source, {
+    const resp = await fetchWithTimeout(source, {
       credentials: source.startsWith("blob:") || source.startsWith("data:") ? "same-origin" : "omit",
       referrerPolicy: "no-referrer",
-      signal: AbortSignal.timeout(15000),
+      timeoutMs: 15000,
     });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const blob = await resp.blob();

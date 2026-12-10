@@ -52,38 +52,16 @@
       <div class="lw-window-header-right">
         <slot name="header-actions" />
         <slot name="window-controls">
-          <div class="lw-window-controls">
-            <button
-              v-if="showMinimize"
-              type="button"
-              class="lw-win-btn lw-win-minimize"
-              :title="t('window.minimize')"
-              :aria-label="t('window.minimize')"
-              @click.stop="handleMinimize"
-            >
-              <AppIcon name="minus" :size="14" />
-            </button>
-            <button
-              v-if="showMaximize && resizable"
-              type="button"
-              class="lw-win-btn lw-win-maximize"
-              :title="isMaximized ? t('window.restore') : t('window.maximize')"
-              :aria-label="isMaximized ? t('window.restore') : t('window.maximize')"
-              @click.stop="toggleMaximize"
-            >
-              <AppIcon :name="isMaximized ? 'restore' : 'maximize'" :size="13" />
-            </button>
-            <button
-              v-if="showClose"
-              type="button"
-              class="lw-win-btn lw-win-close"
-              :title="t('window.closeWindow')"
-              :aria-label="t('window.closeWindow')"
-              @click.stop="handleClose"
-            >
-              <AppIcon name="close" :size="14" />
-            </button>
-          </div>
+          <WindowControls
+            class="lw-window-frame-controls"
+            :show-minimize="showMinimize"
+            :show-maximize="showMaximize && resizable"
+            :show-close="showClose"
+            :is-maximized="isMaximized"
+            @minimize="handleMinimize"
+            @maximize="toggleMaximize"
+            @close="handleClose"
+          />
         </slot>
       </div>
     </header>
@@ -138,6 +116,7 @@ import { useWindowDraggable } from "./useWindowDraggable";
 import { windowManagerController, windowManagerState } from "./window-manager.store";
 import { t } from "../i18n";
 import AppIcon from "../components/AppIcon.vue";
+import WindowControls from "../sdk/ui/WindowControls.vue";
 import { isIconName } from "../icons";
 
 const props = withDefaults(
@@ -167,7 +146,7 @@ const props = withDefaults(
     minHeight: 260,
     resizable: true,
     showMinimize: true,
-    showMaximize: true,
+    showMaximize: false,
     showClose: true
   }
 );
@@ -423,39 +402,9 @@ defineExpose({
   flex-shrink: 0;
 }
 
-/* 控制按钮 */
-.lw-window-controls {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+/* 控制按钮间距（按钮本体由 SDK WindowControls 统一提供） */
+.lw-window-frame-controls {
   margin-left: 4px;
-}
-
-.lw-win-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted, #94a3b8);
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  padding: 0;
-  line-height: 1;
-}
-
-.lw-win-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text, #f1f5f9);
-}
-
-.lw-win-close:hover {
-  background: #ef4444 !important;
-  color: #ffffff !important;
 }
 
 /* 内容主体 */

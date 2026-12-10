@@ -43,10 +43,10 @@ test('following groups are in the header and recommendations have bottom paginat
     readFile(new URL('../src/bilibili/BiliRecommendationsPane.vue', import.meta.url), 'utf8'),
   ]);
   assert.match(following.split('</header>')[0], /fo-up-groups-bar/);
-  assert.match(following, /fo-bili-pagination/);
+  assert.match(following, /sdk-pagination/);
   assert.doesNotMatch(following, /class="fo-pager"/);
   assert.doesNotMatch(recommendations, /recommendations-refresh|special-play-page|fo-feed-badge|添加到收集箱|class="fo-pager"/);
   assert.match(recommendations, /recommendations-page/);
-  assert.match(recommendations, /fo-bili-pagination/);
+  assert.match(recommendations, /sdk-pagination/);
   assert.match(recommendations, /添加到收藏夹/);
 });

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AiSchedule } from './schedule-contract';
+import { AppIcon } from '../sdk/ui';
 import type { getGlassSurfaceProps } from '../toolkit';
 import { splitJobHeadline } from './ai-schedule-helpers';
 import MessageMarkdown from './MessageMarkdown.vue';
@@ -73,7 +74,7 @@ const emit = defineEmits<{
     >
       <header class="guide-head">
         <h3>{{ runGuide.title }}</h3>
-        <button type="button" class="pill-btn subtle" aria-label="关闭引导" @click="emit('close-guide')">✕</button>
+        <button type="button" class="pill-btn subtle" aria-label="关闭引导" @click="emit('close-guide')"><AppIcon name="close" :size="14" /></button>
       </header>
       <p class="guide-desc">{{ runGuide.desc }}</p>
       <div class="guide-actions">
@@ -134,11 +135,11 @@ const emit = defineEmits<{
   background: color-mix(in srgb, var(--text, #1e293b) 10%, transparent);
 }
 .pill-btn.primary {
-  background: var(--window-focus-color, #0ea5e9);
+  background: #0284c7;
   color: #ffffff;
 }
 .pill-btn.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 88%, #000000);
+  background: #0369a1;
 }
 .pill-btn:disabled {
   opacity: 0.55;
@@ -162,7 +163,7 @@ const emit = defineEmits<{
   gap: 12px;
   padding: 14px 18px;
   border-bottom: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 5%, var(--panel, #ffffff));
+  background: color-mix(in srgb, #0284c7 5%, var(--panel, #ffffff));
 }
 .auto-report-head strong {
   display: block;

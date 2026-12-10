@@ -111,6 +111,106 @@ test('initWebSideDrawer requires extension-origin sender.url on OPEN_AI_RELAY_DR
   assert.deepEqual(trustedReplies, [{ ok: true }]);
 });
 
+test('initWebSideDrawer authorizes valid web iframe embeds even when sender.tab.url or sender.tab is omitted, while blocking untrusted callers and replays', async (t) => {
+  const before = globalThis.chrome;
+  t.after(() => { globalThis.chrome = before; });
+
+  const sessionStore = new Map();
+  const listeners = [];
+  let injectedToken = '';
+  let activeTabUrl = 'https://docs.google.com/spreadsheets/d/123';
+
+  globalThis.chrome = {
+    runtime: {
+      id: 'ext-id',
+      getURL: (p = '') => `chrome-extension://ext-id/${p}`,
+      onMessage: { addListener: (fn) => listeners.push(fn) },
+    },
+    storage: {
+      local: { get: async () => ({}) },
+      session: {
+        get: async (key) => ({ [key]: sessionStore.get(key) }),
+        set: async (items) => {
+          for (const [k, v] of Object.entries(items)) sessionStore.set(k, v);
+        },
+        remove: async (keys) => {
+          for (const k of Array.isArray(keys) ? keys : [keys]) sessionStore.delete(k);
+        },
+      },
+    },
+    scripting: {
+      executeScript: async ({ args }) => {
+        injectedToken = args[1];
+        return [{ result: { open: true } }];
+      },
+    },
+    tabs: {
+      get: async (tabId) => ({ id: tabId, url: activeTabUrl }),
+      onUpdated: { addListener: () => {} },
+      onRemoved: { addListener: () => {} },
+    },
+  };
+
+  drawer.initWebSideDrawer();
+  const onMessage = listeners[0];
+
+  const sendAuth = (message, sender) =>
+    new Promise((resolve) => {
+      onMessage(message, sender, (reply) => resolve({ reply }));
+    });
+
+  // 1. Authorized when sender.tab.url is missing (falls back to recorded parentOrigin)
+  await drawer.toggleWebSideDrawer(77, false, activeTabUrl);
+  assert.match(injectedToken, /^[a-f0-9-]{36}$/i);
+
+  // Reject top-level frameId 0 (extension tab hijack) and foreign extension
+  const topFrameRes = await sendAuth(
+    { type: 'AUTHORIZE_SIDE_DRAWER_EMBED', token: injectedToken },
+    { id: 'ext-id', frameId: 0, tab: { id: 77, url: 'chrome-extension://ext-id/sidepanel.html' }, url: `chrome-extension://ext-id/sidepanel.html#embed=${injectedToken}` }
+  );
+  assert.equal(topFrameRes.reply.ok, false);
+  assert.equal(topFrameRes.reply.reason, 'top_level_frame');
+
+  const foreignRes = await sendAuth(
+    { type: 'AUTHORIZE_SIDE_DRAWER_EMBED', token: injectedToken },
+    { id: 'evil-ext', frameId: 5, tab: { id: 77 }, url: `chrome-extension://ext-id/sidepanel.html#embed=${injectedToken}` }
+  );
+  assert.equal(foreignRes.reply.ok, false);
+  assert.equal(foreignRes.reply.reason, 'sender_id_mismatch');
+
+  // Succeed for legitimate sidepanel iframe without sender.tab.url
+  const okWithoutTabUrl = await sendAuth(
+    { type: 'AUTHORIZE_SIDE_DRAWER_EMBED', token: injectedToken },
+    { id: 'ext-id', frameId: 9, tab: { id: 77 }, url: `chrome-extension://ext-id/sidepanel.html#embed=${injectedToken}` }
+  );
+  assert.deepEqual(okWithoutTabUrl.reply, { ok: true, parentOrigin: 'https://docs.google.com' });
+
+  // One-time token cannot be replayed
+  const replayRes = await sendAuth(
+    { type: 'AUTHORIZE_SIDE_DRAWER_EMBED', token: injectedToken },
+    { id: 'ext-id', frameId: 9, tab: { id: 77 }, url: `chrome-extension://ext-id/sidepanel.html#embed=${injectedToken}` }
+  );
+  assert.equal(replayRes.reply.ok, false);
+
+  // 2. Authorized when Chromium omits sender.tab for an extension-origin iframe, using 122-bit token lookup
+  await drawer.toggleWebSideDrawer(88, false, 'https://example.org/dashboard');
+  activeTabUrl = 'https://example.org/dashboard';
+  const okWithoutSenderTab = await sendAuth(
+    { type: 'AUTHORIZE_SIDE_DRAWER_EMBED', token: injectedToken },
+    { id: 'ext-id', frameId: 12, url: `chrome-extension://ext-id/sidepanel.html#embed=${injectedToken}` }
+  );
+  assert.deepEqual(okWithoutSenderTab.reply, { ok: true, parentOrigin: 'https://example.org' });
+
+  // 3. Authorized when Chromium reports kInvalidFrameId (-1) or TAB_ID_NONE (-1) on a valid extension iframe
+  await drawer.toggleWebSideDrawer(99, false, 'https://github.com/kongzhuww/tab-project');
+  activeTabUrl = 'https://github.com/kongzhuww/tab-project';
+  const okWithNegativeIds = await sendAuth(
+    { type: 'AUTHORIZE_SIDE_DRAWER_EMBED', token: injectedToken },
+    { id: 'ext-id', frameId: -1, tab: { id: -1 }, origin: 'chrome-extension://ext-id' }
+  );
+  assert.deepEqual(okWithNegativeIds.reply, { ok: true, parentOrigin: 'https://github.com' });
+});
+
 test('background worker guards runtime router sender and restricts native host name', async () => {
   const bgSrc = await readFile(new URL('../src/background/index.ts', import.meta.url), 'utf8');
   assert.match(bgSrc, /export function isTrustedExtensionSender\(sender: any\): boolean/);

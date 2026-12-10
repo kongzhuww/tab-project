@@ -1,4 +1,4 @@
-declare const chrome: any;
+import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 
 export const GH_REMARKS_KEY = "ghRepoRemarksV1";
 export type RemarkMap = Record<string, Record<string, any>>;
@@ -16,7 +16,7 @@ function validate(value: unknown): RemarkMap {
 
 async function exclusive<T>(work: () => Promise<T>): Promise<T> {
   if (busy) throw new Error("备注正在读取或保存，请等待完成。");
-  if (typeof chrome === "undefined" || !chrome.storage?.local || typeof navigator === "undefined" || !navigator.locks) {
+  if (!hasExtensionLocalStorage() || typeof navigator === "undefined" || !navigator.locks) {
     throw new Error("当前环境缺少备注存储或互斥保护，没有写入。");
   }
   busy = true;
@@ -30,7 +30,7 @@ async function exclusive<T>(work: () => Promise<T>): Promise<T> {
 
 export async function readRemarks(): Promise<RemarkMap> {
   return exclusive(async () => {
-    const result = validate((await chrome.storage.local.get(GH_REMARKS_KEY))[GH_REMARKS_KEY]);
+    const result = validate((await readExtensionStorage(GH_REMARKS_KEY))[GH_REMARKS_KEY]);
     uncertain = false;
     return result;
   });
@@ -46,7 +46,7 @@ export async function patchRemark(fullName: string, patch: Record<string, unknow
   const snapshot = structuredClone(patch);
   return exclusive(async () => {
     if (uncertain) throw new Error("上次写入结果未确认，请先点击读取已保存值核对，不要直接重试。");
-    const stored = validate((await chrome.storage.local.get(GH_REMARKS_KEY))[GH_REMARKS_KEY]);
+    const stored = validate((await readExtensionStorage(GH_REMARKS_KEY))[GH_REMARKS_KEY]);
     const previous = stored[fullName] || {};
     if (expectedUserRemark !== undefined && (previous.userRemark ?? "") !== expectedUserRemark) {
       throw new Error("已保存备注发生变化，未覆盖。请读取已保存值，与保留的草稿比较后再决定。");
@@ -55,8 +55,8 @@ export async function patchRemark(fullName: string, patch: Record<string, unknow
     beforeWrite?.();
     try {
       uncertain = true;
-      await chrome.storage.local.set({ [GH_REMARKS_KEY]: next });
-      const actual = validate((await chrome.storage.local.get(GH_REMARKS_KEY))[GH_REMARKS_KEY]);
+      await writeExtensionStorage({ [GH_REMARKS_KEY]: next });
+      const actual = validate((await readExtensionStorage(GH_REMARKS_KEY))[GH_REMARKS_KEY]);
       if (comparable(actual) !== comparable(next)) throw new Error("Readback mismatch");
       uncertain = false;
       return actual;

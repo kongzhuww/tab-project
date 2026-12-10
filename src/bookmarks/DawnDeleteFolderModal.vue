@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from "vue";
+import { AppIcon } from "../sdk/ui";
 import { getGlassSurfaceProps } from "../toolkit";
 import LauncherFavicon from "../launcher/LauncherFavicon.vue";
 import type { BookmarkBoardFolder, BookmarkBoardLink } from "./board-data";
@@ -103,7 +104,7 @@ function stepBackDeletePreview(toIndex?: number) {
           :disabled="saving"
           @click="emit('close')"
         >
-          ✕
+          <AppIcon name="close" :size="14" />
         </button>
       </header>
 
@@ -358,8 +359,8 @@ function stepBackDeletePreview(toIndex?: number) {
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 .dl-delete-item:hover {
-  border-color: var(--window-focus-color, #0ea5e9);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 6%, var(--surface));
+  border-color: #0284c7;
+  background: rgba(2, 132, 199, 0.06);
 }
 .dl-del-mini-folder {
   width: 36px;
@@ -448,7 +449,7 @@ function stepBackDeletePreview(toIndex?: number) {
 .dl-delete-item-act {
   flex: none;
   font-size: 11px;
-  color: var(--window-focus-color, #0ea5e9);
+  color: #0284c7;
 }
 .dl-delete-empty {
   margin: 24px 0;

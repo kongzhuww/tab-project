@@ -7,13 +7,11 @@ import { windowManagerController } from "../core/window-manager.store";
 import { settingsController } from "../settings/store";
 import { navWheelRuntime } from "../nav-wheel/runtime";
 import { fullscreenCardsController } from "../core/fullscreen-cards.store";
-import { readExtensionStorage } from "../core/storage-repo";
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
 
 import { getDockModule } from "../modules/registry";
 import { DEFAULT_TOOL_SHORTCUTS, isShortcutToolAvailable, parseShortcutEvent, shortcutCaptureState } from "./shortcut-catalog";
 export { DEFAULT_TOOL_SHORTCUTS, parseShortcutEvent } from "./shortcut-catalog";
-
-declare const chrome: any;
 
 export class ShortcutService {
   private static instance: ShortcutService;
@@ -68,11 +66,11 @@ export class ShortcutService {
   }
 
   public async initShortcuts(): Promise<void> {
-    if (typeof chrome === "undefined" || !chrome.storage?.local) return;
+    if (!hasExtensionLocalStorage()) return;
     try {
-      if (!this.storageListenerBound && chrome.storage?.onChanged?.addListener) {
-        chrome.storage.onChanged.addListener((changes: any, area: string) => {
-          if (area === "local" && Object.prototype.hasOwnProperty.call(changes, "customShortcuts")) {
+      if (!this.storageListenerBound) {
+        watchLocalStorageKeys(["customShortcuts"], (changes) => {
+          if (Object.prototype.hasOwnProperty.call(changes, "customShortcuts")) {
             ++this.shortcutReadVersion;
             this.applyShortcutOverrides(changes.customShortcuts.newValue);
           }

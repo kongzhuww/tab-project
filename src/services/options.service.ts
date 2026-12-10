@@ -13,9 +13,9 @@ import { mergeShortcutDraft, mergeIgnoredFolderDraft } from "../settings/entry-p
 import { extractSyncPayload, type SyncPayloadResult } from "./sync.service";
 import type { HomeBottomModuleId, HomeSkinId } from "../launcher/home-prefs-state";
 import { normalizeFocusColor, WINDOW_FOCUS_STORAGE_KEY } from "../theme/focus-color";
+import { deadlineSignal } from "../core/http-timeout";
+import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 export { SYNC_WHITELIST_KEYS } from "./sync.service";
-
-declare const chrome: any;
 
 export interface GlobalSettingsConfig {
   homeSkin?: HomeSkinId;
@@ -93,11 +93,11 @@ export class OptionsService {
 
   /** Global settings are explicitly scoped; community sources can contain Tokens. */
   public async loadGlobalSettings(): Promise<Record<string, any>> {
-    if (typeof chrome === "undefined" || !chrome.storage?.local) throw new Error("设置存储不可用，未读取配置");
-    const data = await chrome.storage.local.get([
+    if (!hasExtensionLocalStorage()) throw new Error("设置存储不可用，未读取配置");
+    const data = await readExtensionStorage([
       ...GLOBAL_SETTINGS_KEYS, SHORTCUT_STORAGE_KEY, CUSTOM_AVATAR_STORAGE_KEY,
       SEARCH_IGNORED_BOOKMARK_FOLDERS_STORAGE_KEY
-    ]);
+    ]) as Record<string, any>;
     if (typeof localStorage !== "undefined") {
       if (data.showStartupAnimation !== undefined) {
         localStorage.setItem("showStartupAnimation", data.showStartupAnimation ? "1" : "0");
@@ -116,7 +116,7 @@ export class OptionsService {
 
   /** Save only edited keys, rejecting stale drafts under a lock shared by new settings views. */
   public async saveSettings(data: Record<string, any>, expected: Record<string, unknown>): Promise<Record<string, any>> {
-    if (typeof chrome === "undefined" || !chrome.storage?.local) throw new Error("设置存储不可用，未保存");
+    if (!hasExtensionLocalStorage()) throw new Error("设置存储不可用，未保存");
     const allowed = new Set<string>([
       ...GLOBAL_SETTINGS_KEYS, SHORTCUT_STORAGE_KEY, CUSTOM_AVATAR_STORAGE_KEY,
       SEARCH_IGNORED_BOOKMARK_FOLDERS_STORAGE_KEY
@@ -131,14 +131,13 @@ export class OptionsService {
     }
     const submitted = cloneSettingValue(data);
     const baseline = cloneSettingValue(expected);
-    const controller = new AbortController();
-    const deadline = Date.now() + 10000;
-    const timer = setTimeout(() => controller.abort(), 10000);
+    const deadlineAt = Date.now() + 10000;
+    const lockDeadline = deadlineSignal(10000);
     let writeStarted = false;
     try {
-      return await navigator.locks.request("logicweaver:global-settings", { signal: controller.signal }, async () => {
-        const latest = await chrome.storage.local.get(keys);
-        if (controller.signal.aborted || Date.now() >= deadline) {
+      return await navigator.locks.request("logicweaver:global-settings", { signal: lockDeadline.signal }, async () => {
+        const latest = await readExtensionStorage(keys) as Record<string, any>;
+        if (lockDeadline.signal.aborted || Date.now() >= deadlineAt) {
           throw new Error("等待设置保存超时，未提交本次修改");
         }
         const accepted: Record<string, unknown> = {};
@@ -160,10 +159,10 @@ export class OptionsService {
         }
         if (Object.keys(patch).length) {
           // Once issued, do not timeout/release the lock while storage might still commit.
-          clearTimeout(timer);
+          lockDeadline.clearTimer();
           writeStarted = true;
-          await chrome.storage.local.set(patch);
-          const confirmed = await chrome.storage.local.get(keys);
+          await writeExtensionStorage(patch);
+          const confirmed = await readExtensionStorage(keys) as Record<string, any>;
           if (keys.some(key => !sameSettingValue(confirmed[key], accepted[key]))) {
             throw new Error("设置保存结果未确认，请重读核对；未自动重试");
           }
@@ -189,10 +188,10 @@ export class OptionsService {
     } catch (error) {
       if (error instanceof SettingsSaveUnconfirmedError) throw error;
       if (writeStarted) throw new SettingsSaveUnconfirmedError();
-      if (controller.signal.aborted) throw new Error("等待设置保存超时，未提交本次修改");
+      if (lockDeadline.signal.aborted) throw new Error("等待设置保存超时，未提交本次修改");
       throw error;
     } finally {
-      clearTimeout(timer);
+      lockDeadline.dispose();
     }
   }
 

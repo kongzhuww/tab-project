@@ -15,10 +15,10 @@
       <div v-else class="fo-bili-grid fo-favorites-grid" :style="{ '--favorite-columns': gridColumns }">
         <p v-if="!organizer.specialVideos.length" class="fo-bili-empty">暂无推荐视频。</p>
         <article v-for="video in organizer.specialVideos" :key="video.id" class="fo-bili-card" @contextmenu.prevent.stop="openMenuId = video.id">
-          <div class="fo-bili-thumb"><a class="fo-cover-link" draggable="false" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('special-play-video', video)"><img draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" :src="video.cover ? video.cover.replace(/^http:/, 'https:') : ''" alt="" /></a><span class="fo-bili-count">▣ {{ video.playCount }}</span><span class="fo-bili-duration">{{ video.duration }}</span></div>
+          <div class="fo-bili-thumb"><a class="fo-cover-link" draggable="false" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('special-play-video', video)"><img draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" :src="toHttpsUrl(video.cover)" alt="" /></a><span class="fo-bili-count">▣ {{ video.playCount }}</span><span class="fo-bili-duration">{{ video.duration }}</span></div>
           <div class="fo-bili-title-row">
             <a class="fo-title-link fo-bili-title" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('special-play-video', video)">{{ video.title }}</a>
-            <button class="fo-card-more" type="button" aria-label="更多操作" :aria-expanded="openMenuId === video.id" @click.stop="toggleVideoMenu(video.id)">⋮</button>
+            <button class="fo-card-more" type="button" aria-label="更多操作" :aria-expanded="openMenuId === video.id" @click.stop="toggleVideoMenu(video.id)"><AppIcon name="more-vertical" :size="14" /></button>
             <div v-if="openMenuId === video.id" class="fo-card-menu">
               <button type="button" @click="dispatch('special-video-action', { video, id: video.id, action: 'add-to-favorite' }); openMenuId = ''">⭐ 添加到收藏夹</button>
               <button type="button" @click="dispatch('special-video-action', { id: video.id, action: 'play' }); openMenuId = ''">本地播放与评论</button>
@@ -37,9 +37,9 @@
           </div>
         </article>
       </div>
-      <BiliPaginationBar
+      <PaginationBar
         v-if="organizer.specialPage > 1 || organizer.specialVideos.length > 0"
-        class="fo-bili-pagination"
+        class="sdk-pagination"
         aria-label="个性推荐分页"
         :current-page="organizer.specialPage"
         :total-pages="recommendationTotalPages"
@@ -57,9 +57,10 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { AppIcon, PaginationBar } from "../sdk/ui";
+import { toHttpsUrl } from "../core/url-utils";
 import BiliHeroSearchBar from "./BiliHeroSearchBar.vue";
 import BiliSearchResultsView from "./BiliSearchResultsView.vue";
-import BiliPaginationBar from "./BiliPaginationBar.vue";
 import { useBiliWorkspaceSession } from "./bili-workspace-session";
 
 const {

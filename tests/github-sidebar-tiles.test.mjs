@@ -261,7 +261,7 @@ test('folder window stays opaque and inline unclassified buttons are replaced by
   assert.match(sfc, /\.gh-shortcut-cell\.is-dragging\s*\{\s*opacity: 0\.25/);
   assert.match(sfc, /\.gh-shortcut-folder-window\.lw-window-frame\)\s*\{[^}]*opacity: 1 !important; background: var\(--panel\) !important/);
   assert.doesNotMatch(sfc, /<button[^>]*class="gh-tile-actions"/);
-  assert.match(sfc, /useContextMenu\(/);
+  assert.match(sfc, /<ContextMenuSurface\b|useContextMenu\(/);
   assert.match(sfc, /@contextmenu="openContextMenu\(\$event, repo\)"/);
   assert.match(sfc, /@click="moveMenuRepoToUnclassified">移到未分组/);
   assert.match(sfc, /\.gh-shortcut-context-menu\s*\{[^}]*background: var\(--panel\)/);

@@ -112,7 +112,7 @@ const {
 
           <div v-if="errorText" class="dl-toast error">
             <span>{{ errorText }}</span>
-            <button type="button" class="dl-toast-close" @click="errorText = ''">✕</button>
+            <button type="button" class="dl-toast-close" @click="errorText = ''"><AppIcon name="close" :size="12" /></button>
           </div>
 
           <div class="dl-scroll">

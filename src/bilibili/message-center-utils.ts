@@ -1,3 +1,5 @@
+import { toHttpsUrl } from "../core/url-utils";
+
 export interface BiliPrivateShareCard {
   title: string;
   cover?: string;
@@ -74,11 +76,7 @@ export const BILI_SYSTEM_MSG_TYPE_NAMES: Record<number, string> = {
 export const BILI_AUTO_REPLY_MSG_SOURCES = new Set([8, 9, 10, 11, 19]);
 
 export function normalizeHttpsUrl(raw: unknown): string {
-  if (typeof raw !== "string") return "";
-  const trimmed = raw.trim();
-  if (!trimmed) return "";
-  if (trimmed.startsWith("//")) return `https:${trimmed}`;
-  return trimmed.replace(/^http:/i, "https:");
+  return toHttpsUrl(raw);
 }
 
 /** 将 B站移动端 schema 或网页地址转换为桌面浏览器可打开的 https 链接 */

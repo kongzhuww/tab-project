@@ -437,7 +437,7 @@ html[data-theme="light"] .home-music-wave-bg {
 }
 .home-music-close-picker:hover {
   color: #fff;
-  border-color: var(--border-hover);
+  border-color: var(--border-strong);
 }
 
 .home-music-picker-list {

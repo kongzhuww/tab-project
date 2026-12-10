@@ -285,57 +285,9 @@ html[data-theme="dark"] .fo-upg-close-btn:hover {
 /* 分组管理底部分页栏 */
 .fo-upg-pagination { display:flex;align-items:center;justify-content:space-between;padding:10px 4px 2px;border-top:1px solid var(--border);margin-top:auto;gap:10px;flex-wrap:wrap;user-select:none;flex:none; }
 .fo-upg-page-info { font-size:11.5px;color:var(--dim);display:flex;align-items:center;gap:6px; }
-.fo-upg-page-btns { display:flex;align-items:center;gap:6px; }
-.fo-upg-page-btn { padding:4px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:11.5px;cursor:pointer;transition:all .15s;line-height:1.2; }
-.fo-upg-page-btn:hover:not(:disabled) { border-color:#00aeec;color:#00aeec;background:rgba(0,174,236,.06); }
-.fo-upg-page-btn:disabled { opacity:.4;cursor:not-allowed; }
-.fo-upg-page-cur { font-size:12px;font-weight:600;color:var(--heading);padding:0 6px; }
 
 /* UP主右键视频预览浮层 - 禁用文字选中触发复制 */
-.fo-up-preview-popover { position:fixed;inset:auto;margin:0;z-index:2147483647!important;width:320px;max-width:calc(100vw - 32px);background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,.5),0 0 0 1px var(--border);padding:12px;display:flex;flex-direction:column;gap:10px;animation:fo-pop-in .15s ease-out;user-select:none!important;-webkit-user-select:none!important;pointer-events:auto!important; }
-.fo-up-preview-popover * { user-select:none!important;-webkit-user-select:none!important; }
-.fo-up-preview-popover:popover-open { display:flex; }
-.fo-up-preview-popover::backdrop { background:transparent!important;pointer-events:none; }
-.fo-up-preview-head { display:flex;align-items:flex-start;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--border);position:relative;padding-right:38px; }
-.fo-up-preview-avatar { width:38px;height:38px;border-radius:50%;object-fit:cover;flex:none;margin-top:2px; }
-.fo-up-preview-meta { flex:1;min-width:0; }
-.fo-up-preview-name-row { display:flex;align-items:center;gap:8px;max-width:100%; }
-.fo-up-preview-name { font-size:13px;font-weight:700;color:#0f172a;text-decoration:none;display:inline-block;max-width:calc(100% - 70px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer; }
-html[data-theme="dark"] .fo-up-preview-name { color:#f8fafc; }
-.fo-up-preview-name:hover { color:#00aeec; }
-.fo-up-preview-unfollow { flex:none;font-size:10px;line-height:1;padding:3px 7px;border-radius:5px;border:1px solid rgba(244,63,94,.4);background:rgba(244,63,94,.1);color:#f43f5e;cursor:pointer!important;font-weight:550;transition:all .15s;user-select:none!important;-webkit-user-select:none!important;pointer-events:auto!important; }
-.fo-up-preview-unfollow:hover { background:#f43f5e;border-color:#f43f5e;color:#fff;box-shadow:0 2px 8px rgba(244,63,94,.25); }
-.fo-up-preview-follow { flex:none;font-size:10px;line-height:1;padding:3px 7px;border-radius:5px;border:1px solid rgba(0,174,236,.4);background:rgba(0,174,236,.1);color:#00aeec;cursor:pointer!important;font-weight:550;transition:all .15s;user-select:none!important;-webkit-user-select:none!important;pointer-events:auto!important; }
-.fo-up-preview-follow:hover { background:#00aeec;border-color:#00aeec;color:#fff;box-shadow:0 2px 8px rgba(0,174,236,.25); }
-.fo-up-preview-sign { margin:3px 0 0;font-size:10.5px;color:var(--dim);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-overflow:ellipsis;word-break:break-all; }
-.fo-up-preview-close { position:absolute;top:0;right:0;width:32px;height:32px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--muted);font-size:16px;font-weight:700;cursor:pointer!important;display:flex;align-items:center;justify-content:center;line-height:1;padding:0;flex:none;z-index:100!important;transition:all .15s;user-select:none!important;-webkit-user-select:none!important;pointer-events:auto!important; }
-.fo-up-preview-close:hover { background:rgba(244,63,94,.18);border-color:#f43f5e;color:#f43f5e; }
-.fo-up-preview-title-tag { font-size:10px;color:var(--dim);font-weight:600; }
-.fo-up-preview-videos { display:flex;flex-direction:column;gap:8px; }
-.fo-up-preview-video { display:flex;gap:9px;padding:4px;border-radius:6px;transition:background .12s; }
-.fo-up-preview-video:hover { background:var(--surface-hover); }
-.fo-up-preview-thumb { position:relative;width:88px;height:52px;border-radius:6px;overflow:hidden;flex:none;background:var(--surface); }
-.fo-up-preview-thumb img { width:100%;height:100%;object-fit:cover; }
-.fo-up-preview-video-info { flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between; }
-.fo-up-preview-video-title { font-size:11px;font-weight:600;line-height:1.35;color:#0f172a;text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden; }
-html[data-theme="dark"] .fo-up-preview-video-title { color:#e2e8f0; }
-.fo-up-preview-video-title:hover { color:#00aeec; }
-.fo-up-preview-video-meta { display:flex;align-items:center;gap:6px;font-size:9.5px;color:var(--dim); }
-.fo-up-preview-loading { display:flex;align-items:center;justify-content:center;gap:8px;padding:20px 0;font-size:11px;color:var(--muted); }
-.fo-up-preview-empty { font-size:11px;color:var(--dim);text-align:center;padding:16px 0; }
-
-/* 自定义确认弹窗（取消关注确认等，彻底避免使用浏览器 prompt/confirm） */
-.fo-custom-confirm-overlay { position:fixed;inset:0;z-index:2147483647!important;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;animation:fo-pop-in .15s ease-out;pointer-events:auto!important;user-select:none!important;-webkit-user-select:none!important; }
-.fo-custom-confirm-modal { width:360px;max-width:calc(100vw - 32px);background:var(--panel);border:1px solid var(--border);border-radius:14px;box-shadow:0 24px 64px rgba(0,0,0,.55);padding:20px;display:flex;flex-direction:column;gap:12px;color:var(--text);user-select:none!important;-webkit-user-select:none!important;pointer-events:auto!important; }
-.fo-custom-confirm-head h4 { margin:0;font-size:15px;font-weight:700;color:var(--heading);display:flex;align-items:center;gap:6px; }
-.fo-custom-confirm-body { font-size:13px;line-height:1.5;color:var(--text); }
-.fo-custom-confirm-body strong { color:var(--heading); }
-.fo-custom-confirm-actions { display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:6px; }
-.fo-confirm-btn { padding:6px 14px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;font-weight:600;cursor:pointer;transition:all .15s; }
-.fo-confirm-btn.cancel:hover { background:var(--surface-hover); }
-.fo-confirm-btn.confirm.danger { border-color:#f43f5e;background:#f43f5e;color:#fff;box-shadow:0 4px 12px rgba(244,63,94,.3); }
-.fo-confirm-btn.confirm.danger:hover { background:#e11d48; }
-.fo-confirm-btn:disabled { opacity:.5;cursor:not-allowed; }
+/* UP 主空间弹窗已迁移至 src/bilibili/BiliUpPreview.vue (AppModalShell) */
 
 /* 分组层级树形结构与拖拽排序/拖入子分组 */
 .fo-upg-root-dropzone { padding:6px 10px;margin:2px 6px 6px;border:1.5px dashed var(--border);border-radius:6px;font-size:11px;color:var(--dim);text-align:center;transition:all .15s;display:none;user-select:none; }

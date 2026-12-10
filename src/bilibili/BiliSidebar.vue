@@ -65,7 +65,8 @@
         title="取消移动 (按 Esc 也可取消)"
         @click="dispatch('organizer-cancel-move-target')"
       >
-        ✕ 取消
+        <AppIcon name="close" :size="11" />
+        <span>取消</span>
       </button>
     </div>
 
@@ -152,6 +153,7 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
+import { AppIcon } from "../sdk/ui";
 import { t } from "../i18n";
 import type { BiliOrganizerFolderView } from "./bili-favorites-store";
 import { useBiliWorkspaceSession } from "./bili-workspace-session";

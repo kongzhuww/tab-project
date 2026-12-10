@@ -11,6 +11,7 @@ import {
 } from "../styles/lazy-loaders";
 import { pluginMarketController } from "../modules/market-store";
 import NotificationHost from "../notifications/NotificationHost.vue";
+import StageManagerRail from "../core/StageManagerRail.vue";
 import DockModuleHost from "../modules/DockModuleHost.vue";
 import WebPluginHost from "../modules/WebPluginHost.vue";
 import { useRetainedMount } from "../core/useRetainedMount";
@@ -162,6 +163,9 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
     <!-- Compiled-in module views mount on first request; no account/network actions here. -->
     <DockModuleHost />
     <WebPluginHost />
+
+    <!-- macOS 台前调度风格：已最小化窗口侧边栏 -->
+    <StageManagerRail />
 
     <!-- 📝 B站纯文本白底黑字字幕独立视窗 -->
     <div id="vue-bili-subtitle-modal-root">

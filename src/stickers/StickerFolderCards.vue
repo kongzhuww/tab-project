@@ -190,8 +190,8 @@ onBeforeUnmount(cancelDrag);
 .folder-card, .folder-drag-ghost { display:flex; align-items:center; gap:8px; min-height:48px; padding:9px 10px; box-sizing:border-box; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text); user-select:none; }
 .folder-card { cursor:pointer; transition:opacity .15s, border-color .15s, background .15s; }
 .folder-card.can-sort { cursor:grab; touch-action:none; }
-.folder-card:focus-visible { outline:2px solid var(--accent, #38bdf8); outline-offset:2px; }
-.folder-card:hover { background:var(--surface-hover, var(--panel)); border-color:var(--accent, #38bdf8); }
+.folder-card:focus-visible { outline:2px solid var(--brand-accent, #0284c7); outline-offset:2px; }
+.folder-card:hover { background:var(--surface-hover, var(--panel)); border-color:var(--brand-accent, #0284c7); }
 .folder-card.active { background:color-mix(in srgb, #38bdf8 15%, var(--surface)); border-color:#38bdf8; }
 .folder-card.is-dragging { opacity:.22; border-style:dashed; }
 .folder-icon { flex:none; font-size:18px; }
@@ -200,7 +200,7 @@ onBeforeUnmount(cancelDrag);
 .folder-info small { font-size:10px; color:var(--muted); }
 .folder-arrow { flex:none; color:var(--muted); }
 .sticker-folder-move { transition:transform .2s cubic-bezier(.2,.8,.2,1); }
-.folder-drag-ghost { position:fixed; z-index:10010; pointer-events:none; opacity:.94; transform:scale(1.025); box-shadow:0 12px 28px rgba(0,0,0,.16); border-color:var(--accent, #38bdf8); }
+.folder-drag-ghost { position:fixed; z-index:10010; pointer-events:none; opacity:.94; transform:scale(1.025); box-shadow:0 12px 28px rgba(0,0,0,.16); border-color:var(--brand-accent, #0284c7); }
 .folder-context-menu { z-index:10020; width:260px; padding:7px; border:1px solid var(--border); border-radius:10px; background:var(--panel); color:var(--text); box-shadow:0 10px 32px rgba(0,0,0,.15); }
 .folder-context-menu button { display:block; width:100%; padding:8px 10px; border:0; border-radius:6px; background:transparent; color:var(--text); text-align:left; font:inherit; font-size:12px; cursor:pointer; }
 .folder-context-menu button:hover:not(:disabled) { background:var(--surface-hover, var(--surface)); }

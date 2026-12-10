@@ -4,6 +4,7 @@
  */
 import { bilibiliService } from "../services/bilibili.service";
 import type { BiliSubChannelInfo, BiliSubEdition, BiliSubState } from "./channel-types";
+import { toHttpsUrl } from "../core/url-utils";
 
 export interface SubscriptionReadInput {
   channelKey: string;
@@ -52,7 +53,7 @@ export async function readSubscriptionEditions(input: SubscriptionReadInput): Pr
         bvid,
         title: archiveModule.title || dynamic.desc?.text || "视频投稿",
         desc: dynamic.desc?.text || archiveModule.desc || "",
-        cover: (archiveModule.cover || "").replace(/^http:/, "https:"),
+        cover: toHttpsUrl(archiveModule.cover),
         pubTs: Number(author.pub_ts || item.pub_ts || 0),
         author: author.name || channel.fallbackName,
         play: archiveModule.stat?.play || 0,

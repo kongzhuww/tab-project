@@ -63,7 +63,9 @@ test('browser search helper uses chrome.search.query and web search slot has no 
     chrome: undefined,
   });
   vm.runInContext(
-    (await source('src/search/search-slots.store.ts')) +
+    (await source('src/core/storage-repo.ts')) +
+      '\n' +
+      (await source('src/search/search-slots.store.ts')) +
       '\nglobalThis.slots = DEFAULT_BUILTIN_SLOTS; globalThis.buildUrl = buildSlotSearchUrl;',
     ctx
   );

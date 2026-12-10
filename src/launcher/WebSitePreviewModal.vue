@@ -1,119 +1,109 @@
 <template>
-  <Teleport to="body">
-    <aside
-      v-if="state.isOpen && target"
-      ref="panelRef"
-      class="web-preview-window"
-      :style="initialStyle"
-      role="dialog"
-      aria-modal="false"
-      :aria-label="'网站预览 - ' + (target.title || target.url)"
-    >
-      <!-- 顶部可拖拽窗口标题栏 -->
-      <header ref="headerRef" class="wp-header" @pointerdown="onHeaderPointerDown">
-        <div class="wp-title-group">
-          <img
-            v-if="target.icon && !iconFailed"
-            :src="target.icon"
-            alt=""
-            class="wp-favicon"
-            @error="iconFailed = true"
-          />
-          <span v-else class="wp-favicon-fallback">🌐</span>
-          <div class="wp-title-meta">
-            <strong class="wp-title" :title="target.title || target.url">{{ target.title || hostname || target.url }}</strong>
-            <span class="wp-badge">{{ target.category || (target.source === "bookmark" ? "书签" : "常用网站") }}</span>
-          </div>
+  <AppModalShell
+    ref="shellRef"
+    :open="Boolean(state.isOpen && target)"
+    window-id="web-site-preview"
+    storage-key="webSitePreviewPositionV1"
+    :aria-label="'网站预览 - ' + (target?.title || target?.url || '')"
+    :default-width="defaultWidth"
+    :default-height="defaultHeight"
+    :default-left="defaultLeft"
+    :default-top="48"
+    :min-width="520"
+    :min-height="380"
+    :resizable="true"
+    :radius="14"
+    :z-index="10025"
+    :close-on-esc="!editingNote"
+    :no-body-padding="true"
+    shell-class="web-preview-window"
+    header-class="wp-header"
+    close-title="关闭预览 (Esc)"
+    @close="controller.close"
+  >
+    <template #header-left>
+      <div v-if="target" class="wp-title-group">
+        <img
+          v-if="target.icon && !iconFailed"
+          :src="target.icon"
+          alt=""
+          class="wp-favicon"
+          @error="iconFailed = true"
+        />
+        <span v-else class="wp-favicon-fallback">🌐</span>
+        <div class="wp-title-meta">
+          <strong class="wp-title" :title="target.title || target.url">{{ target.title || hostname || target.url }}</strong>
+          <span class="wp-badge">{{ target.category || (target.source === "bookmark" ? "书签" : "常用网站") }}</span>
         </div>
+      </div>
+    </template>
 
-        <!-- 中间地址栏 -->
-        <div class="wp-address-bar no-drag" @pointerdown.stop>
-          <span class="wp-lock-icon" aria-hidden="true">{{ isHttps ? "🔒" : "🔗" }}</span>
-          <button
-            type="button"
-            class="wp-url-copy-btn"
-            :title="copyTip || `点击复制链接：${target.url}`"
-            @click="copyUrl"
-          >
-            {{ copyTip || target.url }}
-          </button>
-          <button
-            type="button"
-            class="wp-icon-btn"
-            title="刷新预览"
-            aria-label="刷新预览"
-            @click="reloadPreview"
-          >↻</button>
-        </div>
+    <template #header-center>
+      <div v-if="target" class="wp-address-bar no-drag">
+        <span class="wp-lock-icon" aria-hidden="true">{{ isHttps ? "🔒" : "🔗" }}</span>
+        <button
+          type="button"
+          class="wp-url-copy-btn"
+          :title="copyTip || `点击复制链接：${target.url}`"
+          @click="copyUrl"
+        >
+          {{ copyTip || target.url }}
+        </button>
+        <button
+          type="button"
+          class="wp-icon-btn"
+          title="刷新预览"
+          aria-label="刷新预览"
+          @click="reloadPreview"
+        ><AppIcon name="refresh" :size="13" /></button>
+      </div>
+    </template>
 
-        <!-- 右侧模式切换与窗口控制 -->
-        <div class="wp-actions no-drag" @pointerdown.stop>
-          <div class="wp-segmented" role="tablist" aria-label="预览模式">
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="viewMode === 'live'"
-              :class="{ active: viewMode === 'live' }"
-              @click="viewMode = 'live'"
-            >🌐 实时网页</button>
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="viewMode === 'card'"
-              :class="{ active: viewMode === 'card' }"
-              @click="viewMode = 'card'"
-            >🪪 站点名片</button>
-          </div>
+    <template #header-actions>
+      <div class="wp-actions no-drag">
+        <SegmentedTabs
+          v-model="viewMode"
+          :options="viewModeOptions"
+          size="xs"
+          aria-label="预览模式"
+        />
 
-          <div v-if="viewMode === 'live'" class="wp-segmented wp-viewport-switch" role="group" aria-label="视口宽度">
-            <button
-              type="button"
-              :class="{ active: viewportMode === 'desktop' }"
-              title="桌面视口"
-              @click="viewportMode = 'desktop'"
-            >🖥</button>
-            <button
-              type="button"
-              :class="{ active: viewportMode === 'mobile' }"
-              title="手机视口 (390px)"
-              @click="viewportMode = 'mobile'"
-            >📱</button>
-          </div>
+        <SegmentedTabs
+          v-if="viewMode === 'live'"
+          v-model="viewportMode"
+          :options="viewportModeOptions"
+          size="xs"
+          aria-label="视口宽度"
+        />
 
-          <button
-            type="button"
-            class="wp-tool-btn"
-            :class="{ active: showDetails }"
-            title="展开或收起右侧站点详情"
-            @click="showDetails = !showDetails"
-          >ⓘ 详情</button>
+        <AppButton
+          variant="secondary"
+          size="xs"
+          :active="showDetails"
+          title="展开或收起右侧站点详情"
+          @click="showDetails = !showDetails"
+        >ⓘ 详情</AppButton>
 
-          <button
-            type="button"
-            class="wp-tool-btn primary"
-            title="在浏览器新标签页打开"
-            @click="openInNewTab"
-          >↗ 打开</button>
+        <AppButton
+          variant="primary"
+          size="xs"
+          title="在浏览器新标签页打开"
+          @click="openInNewTab"
+        >↗ 打开</AppButton>
+      </div>
+    </template>
 
-          <button
-            type="button"
-            class="wp-close-btn"
-            title="关闭预览 (Esc)"
-            aria-label="关闭预览"
-            @click="controller.close"
-          >✕</button>
-        </div>
-      </header>
-
+    <template #default="{ isDragging, isResizing }">
       <!-- 主内容区：左侧预览舞台 + 右侧详情栏 -->
-      <div class="wp-body">
+      <div v-if="target" class="wp-body">
         <div class="wp-stage" :class="{ 'is-mobile': viewMode === 'live' && viewportMode === 'mobile' }">
           <template v-if="!safeUrl">
-            <div class="wp-empty-state">
-              <div class="wp-empty-icon">🔗</div>
-              <h4>无法预览此链接</h4>
-              <p>仅支持预览 HTTP / HTTPS 协议的网站地址。</p>
-            </div>
+            <EmptyState
+              class="wp-empty-state"
+              icon="🔗"
+              title="无法预览此链接"
+              description="仅支持预览 HTTP / HTTPS 协议的网站地址。"
+            />
           </template>
 
           <!-- 实时网页模式 -->
@@ -188,8 +178,8 @@
                     {{ metaLoading ? "正在读取网站摘要与封面信息…" : (meta?.description || meta?.error || "该站点未提供公开摘要信息。") }}
                   </p>
                   <div class="wp-card-footer-btns">
-                    <button type="button" class="wp-tool-btn" @click="viewMode = 'live'">🌐 尝试实时网页预览</button>
-                    <button type="button" class="wp-tool-btn primary" @click="openInNewTab">↗ 在新标签页打开</button>
+                    <AppButton variant="secondary" size="sm" @click="viewMode = 'live'">🌐 尝试实时网页预览</AppButton>
+                    <AppButton variant="primary" size="sm" @click="openInNewTab">↗ 在新标签页打开</AppButton>
                   </div>
                 </div>
               </article>
@@ -219,7 +209,8 @@
             <div class="wp-side-label-row">
               <span>站点名片</span>
               <button type="button" class="wp-mini-link" :disabled="metaLoading" @click="controller.refreshMeta()">
-                {{ metaLoading ? "读取中…" : "↻ 更新" }}
+                <AppIcon name="refresh" :size="11" :spin="metaLoading" />
+                <span>{{ metaLoading ? "读取中…" : "更新" }}</span>
               </button>
             </div>
             <button type="button" class="wp-mini-browser" title="切换站点名片视图" @click="viewMode = viewMode === 'live' ? 'card' : 'live'">
@@ -264,7 +255,7 @@
                 type="button"
                 class="wp-mini-link"
                 @click="startEditNote"
-              >✏️ 编辑</button>
+              ><AppIcon name="edit" :size="11" /><span>编辑</span></button>
             </div>
 
             <div v-if="editingNote" class="wp-note-editor">
@@ -277,10 +268,10 @@
                 @keydown="onNoteKeydown"
               />
               <div class="wp-note-actions">
-                <button type="button" class="wp-tool-btn" :disabled="noteSaving" @click="editingNote = false">取消</button>
-                <button type="button" class="wp-tool-btn primary" :disabled="noteSaving" @click="saveNote">
+                <AppButton variant="secondary" size="xs" :disabled="noteSaving" @click="editingNote = false">取消</AppButton>
+                <AppButton variant="primary" size="xs" :loading="noteSaving" @click="saveNote">
                   {{ noteSaving ? "保存中…" : "保存" }}
-                </button>
+                </AppButton>
               </div>
               <p v-if="noteError" class="wp-note-error">{{ noteError }}</p>
             </div>
@@ -291,24 +282,18 @@
 
           <!-- 底部快捷操作 -->
           <div class="wp-side-footer">
-            <button type="button" class="wp-tool-btn" @click="copyUrl">{{ copyTip || "📋 复制网址" }}</button>
-            <button type="button" class="wp-tool-btn" @click="openTaskModal">✓ 创建任务</button>
+            <AppButton variant="secondary" size="xs" @click="copyUrl"><AppIcon :name="copyTip ? 'check' : 'copy'" :size="12" /><span>{{ copyTip || "复制网址" }}</span></AppButton>
+            <AppButton variant="secondary" size="xs" @click="openTaskModal"><AppIcon name="check" :size="12" /><span>创建任务</span></AppButton>
           </div>
         </aside>
       </div>
-
-      <!-- 四边缩放手柄 -->
-      <i class="wp-resize-handle n" aria-hidden="true" @pointerdown="onResizePointerDown($event, 'n')"></i>
-      <i class="wp-resize-handle e" aria-hidden="true" @pointerdown="onResizePointerDown($event, 'e')"></i>
-      <i class="wp-resize-handle s" aria-hidden="true" @pointerdown="onResizePointerDown($event, 's')"></i>
-      <i class="wp-resize-handle w" aria-hidden="true" @pointerdown="onResizePointerDown($event, 'w')"></i>
-    </aside>
-  </Teleport>
+    </template>
+  </AppModalShell>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { useWindowDraggable } from "../core/useWindowDraggable";
+import { computed, onUnmounted, ref, watch } from "vue";
+import { AppButton, AppIcon, AppModalShell, EmptyState, SegmentedTabs, type SegmentedTabOption } from "../sdk/ui";
 import { isImeComposing, onImeEnter } from "../core/ime-keyboard";
 import { webSiteTaskController } from "./web-task-store";
 import {
@@ -335,6 +320,14 @@ const isHttps = computed(() => safeUrl.value.startsWith("https://"));
 
 const viewMode = ref<"live" | "card">("live");
 const viewportMode = ref<"desktop" | "mobile">("desktop");
+const viewModeOptions: SegmentedTabOption[] = [
+  { value: "live", icon: "🌐", label: "实时网页" },
+  { value: "card", icon: "🪪", label: "站点名片" },
+];
+const viewportModeOptions: SegmentedTabOption[] = [
+  { value: "desktop", label: "🖥", title: "桌面视口" },
+  { value: "mobile", label: "📱", title: "手机视口 (390px)" },
+];
 const showDetails = ref(true);
 const frameKey = ref(0);
 const frameLoading = ref(false);
@@ -353,28 +346,12 @@ const noteError = ref("");
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
 let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
-const {
-  panelRef,
-  headerRef,
-  initialStyle,
-  isDragging,
-  isResizing,
-  stopInteractions,
-  onHeaderPointerDown,
-  onResizePointerDown,
-  bringToFront
-} = useWindowDraggable({
-  windowId: "web-site-preview",
-  managed: false,
-  storageKey: "webSitePreviewPositionV1",
-  defaultWidth: typeof window !== "undefined" ? Math.min(1120, Math.max(680, window.innerWidth - 120)) : 1040,
-  defaultHeight: typeof window !== "undefined" ? Math.min(720, Math.max(460, window.innerHeight - 100)) : 660,
-  defaultLeft: typeof window !== "undefined" ? Math.max(40, Math.floor((window.innerWidth - Math.min(1120, Math.max(680, window.innerWidth - 120))) / 2)) : 120,
-  defaultTop: 48,
-  minWidth: 520,
-  minHeight: 380,
-  active: () => state.isOpen
-});
+const shellRef = ref<InstanceType<typeof AppModalShell> | null>(null);
+const defaultWidth = typeof window !== "undefined" ? Math.min(1120, Math.max(680, window.innerWidth - 120)) : 1040;
+const defaultHeight = typeof window !== "undefined" ? Math.min(720, Math.max(460, window.innerHeight - 100)) : 660;
+const defaultLeft = typeof window !== "undefined" ? Math.max(40, Math.floor((window.innerWidth - defaultWidth) / 2)) : 120;
+const stopInteractions = () => shellRef.value?.stopInteractions();
+const bringToFront = () => shellRef.value?.bringToFront();
 
 function startFrameLoadWatch() {
   clearTimeout(slowTimer);
@@ -508,23 +485,10 @@ function onNoteKeydown(event: KeyboardEvent) {
   onImeEnter(event, () => { void saveNote(); });
 }
 
-function onGlobalKeydown(event: KeyboardEvent) {
-  if (!state.isOpen || event.key !== "Escape") return;
-  if (isImeComposing(event) || editingNote.value) return;
-  event.preventDefault();
-  event.stopPropagation();
-  controller.close();
-}
-
-onMounted(() => {
-  window.addEventListener("keydown", onGlobalKeydown);
-});
-
 onUnmounted(() => {
   clearTimeout(slowTimer);
   clearTimeout(copyTimer);
   stopInteractions();
-  window.removeEventListener("keydown", onGlobalKeydown);
 });
 </script>
 
@@ -601,8 +565,8 @@ onUnmounted(() => {
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent, #0284c7) 12%, transparent);
-  color: var(--accent, #0284c7);
+  background: color-mix(in srgb, var(--brand-accent, #0284c7) 12%, transparent);
+  color: var(--brand-accent, #0284c7);
   font-weight: 600;
 }
 
@@ -710,19 +674,19 @@ onUnmounted(() => {
 }
 
 .wp-tool-btn:hover {
-  border-color: var(--accent, #0284c7);
-  color: var(--accent, #0284c7);
+  border-color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent, #0284c7);
 }
 
 .wp-tool-btn.active {
-  background: color-mix(in srgb, var(--accent, #0284c7) 12%, transparent);
-  border-color: var(--accent, #0284c7);
-  color: var(--accent, #0284c7);
+  background: color-mix(in srgb, var(--brand-accent, #0284c7) 12%, transparent);
+  border-color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent, #0284c7);
 }
 
 .wp-tool-btn.primary {
-  background: var(--accent, #0284c7);
-  border-color: var(--accent, #0284c7);
+  background: var(--brand-accent, #0284c7);
+  border-color: var(--brand-accent, #0284c7);
   color: #ffffff;
 }
 
@@ -974,8 +938,8 @@ onUnmounted(() => {
 .wp-site-pill {
   padding: 2px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent, #0284c7) 12%, transparent);
-  color: var(--accent, #0284c7);
+  background: color-mix(in srgb, var(--brand-accent, #0284c7) 12%, transparent);
+  color: var(--brand-accent, #0284c7);
   font-weight: 600;
 }
 
@@ -1061,7 +1025,7 @@ onUnmounted(() => {
 
 .wp-side-link {
   font-size: 11px;
-  color: var(--accent, #0284c7);
+  color: var(--brand-accent, #0284c7);
   word-break: break-all;
   text-decoration: none;
 }
@@ -1082,7 +1046,7 @@ onUnmounted(() => {
 .wp-mini-link {
   border: 0;
   background: transparent;
-  color: var(--accent, #0284c7);
+  color: var(--brand-accent, #0284c7);
   font-size: 11px;
   cursor: pointer;
   padding: 0;

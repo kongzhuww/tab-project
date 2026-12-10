@@ -403,12 +403,12 @@ async function saveTodoist() {
 }
 
 .token-toggle-btn:hover:not(:disabled) {
-  color: var(--window-focus-color, #0ea5e9);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 10%, transparent);
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.1);
 }
 
 .account-ext-link {
-  color: var(--window-focus-color, #0ea5e9);
+  color: #0284c7;
   text-decoration: none;
   font-weight: 600;
 }

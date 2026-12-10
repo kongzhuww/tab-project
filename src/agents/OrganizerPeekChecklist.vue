@@ -177,8 +177,8 @@ const emit = defineEmits<{
   cursor: pointer;
 }
 .org-btn.primary {
-  background: var(--window-focus-color, #0ea5e9);
-  border-color: var(--window-focus-color, #0ea5e9);
+  background: #0284c7;
+  border-color: #0284c7;
   color: #fff;
   font-weight: 600;
 }

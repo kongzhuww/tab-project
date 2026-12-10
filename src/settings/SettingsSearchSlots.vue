@@ -55,7 +55,7 @@
             class="btn-slot-del"
             title="删除此自定义栏位"
             @click="deleteSearchSlot(slot.id)"
-          >✕</button>
+          ><AppIcon name="close" :size="12" /></button>
 
           <label class="slot-switch-label" :title="slot.enabled ? '已启用，点击禁用' : '已禁用，点击启用'">
             <input
@@ -193,6 +193,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { appDialog } from "../core/app-dialog.store";
+import { AppIcon } from "../sdk/ui";
 import {
   searchSlots,
   SEARCH_SLOT_TEMPLATES,

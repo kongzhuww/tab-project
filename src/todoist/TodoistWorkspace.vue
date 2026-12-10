@@ -4,7 +4,7 @@ import { todoistModuleState, onTodoistPause, pauseTodoistReads } from "./module-
 import { todoistTaskListController, todoistTaskListState, cancelTodoistWorkspaceReads } from "./task-list-store";
 import { cancelTodoistDateReads } from "./calendar-sidebar-store";
 import { cancelTodoistLabelReads } from "./labels";
-import { useWindowDraggable } from "../core/useWindowDraggable";
+import { useWindowDraggable, WindowControls } from "../sdk/ui";
 import { windowManagerController } from "../core/window-manager.store";
 import {
   todoistMainWorkspaceState,
@@ -209,29 +209,17 @@ function handleClose() {
 
         <span class="muted small" role="status">{{ todoistModuleState.pendingWrites ? t('todoist.pendingWrites') : t('todoist.idleStatus') }}</span>
 
-        <button
-          id="todoist-workspace-minimize"
+        <WindowControls
           v-if="!props.embedded"
-          class="no-drag"
-          type="button"
-          :title="t('todoist.minimizeHint')"
-          @pointerdown.stop
-          @click.stop="handleMinimize"
-        >
-          −
-        </button>
-
-        <button
-          id="todoist-workspace-close"
-          v-if="!props.embedded"
-          class="no-drag"
-          type="button"
-          :title="t('todoist.closeHint')"
-          @pointerdown.stop
-          @click.stop="handleClose"
-        >
-          ✕
-        </button>
+          :show-minimize="true"
+          :show-close="true"
+          minimize-id="todoist-workspace-minimize"
+          close-id="todoist-workspace-close"
+          :minimize-title="t('todoist.minimizeHint')"
+          :close-title="t('todoist.closeHint')"
+          @minimize="handleMinimize"
+          @close="handleClose"
+        />
       </header>
 
       <AccountSetupGuide
@@ -254,8 +242,6 @@ function handleClose() {
 
       <!-- 独立无模态任务属性浮动窗口 (可在屏幕任意位置自由移动摆放，不再挤占看板) -->
       <TodoistInspectorDrawer />
-
-      <div id="todoist-toast-container" class="todoist-toast-container" aria-live="polite"></div>
 
       <template v-if="!isFullscreen && !props.embedded">
         <i class="todoist-resize-handle todoist-resize-n" data-resize-edge="n" aria-hidden="true" @pointerdown="onResizePointerDown($event, 'n')"></i>

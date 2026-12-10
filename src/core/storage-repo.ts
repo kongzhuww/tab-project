@@ -112,6 +112,83 @@ export async function syncMirroredValue(
   }
 }
 
+/** Read extension storage when available, falling back to `localStorage` JSON values, with optional abort cancellation. */
+export async function readStorageWithFallback(
+  keys: string | string[],
+  options: { signal?: AbortSignal } = {}
+): Promise<Record<string, any>> {
+  const signal = options.signal;
+  if (signal?.aborted) {
+    throw new DOMException("Storage read cancelled", "AbortError");
+  }
+  const run = async (): Promise<Record<string, any>> => {
+    if (hasExtensionLocalStorage()) {
+      return readExtensionStorage(keys);
+    }
+    const list = Array.isArray(keys) ? keys : [keys];
+    const result: Record<string, any> = {};
+    for (const key of list) {
+      const val = readLocalMirrorJson(key);
+      if (val !== undefined) result[key] = val;
+    }
+    return result;
+  };
+  if (!signal) return run();
+  return new Promise<Record<string, any>>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      reject(new DOMException("Storage read cancelled", "AbortError"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    void run().then(
+      (res) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        resolve(res);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
+/** Write extension storage when available, or serialize entries into `localStorage` outside extension contexts. */
+export async function writeStorageWithFallback(
+  values: Record<string, unknown>,
+  options: { rawStringValues?: boolean } = {}
+): Promise<void> {
+  if (hasExtensionLocalStorage()) {
+    await writeExtensionStorage(values);
+    return;
+  }
+  if (typeof localStorage === "undefined") return;
+  for (const [key, value] of Object.entries(values)) {
+    const serialized =
+      options.rawStringValues && typeof value === "string" ? value : JSON.stringify(value);
+    localStorage.setItem(key, serialized);
+  }
+}
+
+/** Remove keys from extension storage when available, or from `localStorage`. */
+export async function removeStorageWithFallback(keys: string | string[]): Promise<void> {
+  if (hasExtensionLocalStorage()) {
+    await removeExtensionStorage(keys);
+    return;
+  }
+  if (typeof localStorage === "undefined") return;
+  const list = Array.isArray(keys) ? keys : [keys];
+  for (const key of list) {
+    localStorage.removeItem(key);
+  }
+}
+
 export function collectLegacyLocalValues(
   keys: readonly string[],
   existing: Record<string, unknown>
@@ -130,4 +207,46 @@ export function collectLegacyLocalValues(
     }
   }
   return migrated;
+}
+
+export interface StorageChangeEntry<T = unknown> {
+  newValue?: T;
+  oldValue?: T;
+}
+
+export interface WatchLocalStorageOptions {
+  /** Key prefixes matched alongside exact `keys`. */
+  prefixes?: readonly string[];
+}
+
+/**
+ * Subscribe to `chrome.storage.onChanged` for the `local` area.
+ * Pass `keys = null` to observe all local keys (optionally filtered by `prefixes`),
+ * or an explicit key array. Returns an unsubscribe cleanup callback.
+ */
+export function watchLocalStorageKeys(
+  keys: readonly string[] | null,
+  handler: (changes: Record<string, StorageChangeEntry>) => void,
+  options: WatchLocalStorageOptions = {}
+): () => void {
+  if (typeof chrome === "undefined" || !chrome.storage?.onChanged?.addListener) {
+    return () => {};
+  }
+  const keySet = keys ? new Set(keys) : null;
+  const prefixes = options.prefixes || [];
+  const listener = (changes: Record<string, StorageChangeEntry>, areaName: string) => {
+    if (areaName !== "local" || !changes || typeof changes !== "object") return;
+    if (!keySet && !prefixes.length) {
+      handler(changes);
+      return;
+    }
+    const hasMatch = Object.keys(changes).some(
+      (k) => (keySet?.has(k) ?? false) || prefixes.some((prefix) => k.startsWith(prefix))
+    );
+    if (hasMatch) handler(changes);
+  };
+  chrome.storage.onChanged.addListener(listener);
+  return () => {
+    chrome.storage?.onChanged?.removeListener?.(listener);
+  };
 }

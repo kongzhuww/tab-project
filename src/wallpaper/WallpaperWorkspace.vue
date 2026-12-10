@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, reactive, watch } from "vue";
+import { AppButton, AppIcon, EmptyState, PaginationBar, SearchInput, SegmentedTabs, type SegmentedTabOption } from "../sdk/ui";
 import { onImeEnter } from "../core/ime-keyboard";
 import { WallpaperService, DEFAULT_MOUNTAIN_VALUE, type WallpaperHistoryItem } from "../services/wallpaper.service";
 import { windowManagerController } from "../core/window-manager.store";
@@ -54,6 +55,15 @@ watch(active, (isActive) => {
 // Steam 创意工坊本地关联状态
 const activeTab = ref<"library" | "workshop">("library");
 const workshopItems = ref<WorkshopItemInfo[]>([]);
+const wallpaperTabOptions = computed<SegmentedTabOption[]>(() => [
+  { value: "library", icon: "📂", label: "我的收藏与历史" },
+  {
+    value: "workshop",
+    icon: "⚡",
+    label: "Steam 创意工坊",
+    count: workshopItems.value.length || undefined,
+  },
+]);
 const workshopSearchQuery = ref("");
 const connectedFolderName = ref<string>("");
 
@@ -221,8 +231,6 @@ async function loadHistory(afterWrite = false) {
 }
 function initialRead() { if (!firstRequested && active.value) { firstRequested = true; void loadHistory(); } }
 function getPreview(item: any): string | null { return item.thumb || item.previewUrl || previewMap[item.id] || null; }
-function prevPage() { if (currentPage.value > 1) currentPage.value--; }
-function nextPage() { if (currentPage.value < totalPages.value) currentPage.value++; }
 watch(currentPage, () => { confirmingDelete.value = null; void preloadPreviews(); });
 watch(active, value => {
   if (!value) pause();
@@ -388,38 +396,28 @@ function handleDrop(event: DragEvent) {
           @pointerdown.stop
           @click.stop="handleClose"
         >
-          ✕
+          <AppIcon name="close" :size="14" />
         </button>
       </div>
     </header>
 
     <!-- 视图模式切换 -->
-    <nav class="wallpaper-ws-tabs no-drag">
-      <button
-        type="button"
-        class="wallpaper-tab-btn"
-        :class="{ active: activeTab === 'library' }"
-        @click="activeTab = 'library'"
-      >
-        📂 我的收藏与历史
-      </button>
-      <button
-        type="button"
-        class="wallpaper-tab-btn"
-        :class="{ active: activeTab === 'workshop' }"
-        @click="activeTab = 'workshop'"
-      >
-        ⚡ Steam 创意工坊
-        <span v-if="workshopItems.length" class="tab-badge">{{ workshopItems.length }}</span>
-      </button>
-    </nav>
+    <div class="wallpaper-ws-tabs no-drag">
+      <SegmentedTabs
+        v-model="activeTab"
+        :options="wallpaperTabOptions"
+        size="sm"
+        block
+        aria-label="壁纸来源切换"
+      />
+    </div>
 
     <p class="wallpaper-library-status" role="status">{{ state.statusText }}</p>
 
     <!-- 1. 我的收藏与历史列表视图 -->
     <template v-if="activeTab === 'library'">
       <div class="wallpaper-ws-subactions">
-        <button type="button" class="wallpaper-refresh-btn" :disabled="wallpaperModuleState.pendingWrites > 0 || loading" @click="loadHistory()">↻ 刷新壁纸库</button>
+        <button type="button" class="wallpaper-refresh-btn" :disabled="wallpaperModuleState.pendingWrites > 0 || loading" @click="loadHistory()"><AppIcon name="refresh" :size="12" :spin="loading" /><span>刷新壁纸库</span></button>
       </div>
     <!-- 一行刚好两个壁纸的纵向卡片流 -->
     <div class="wallpaper-ws-body">
@@ -470,7 +468,8 @@ function handleDrop(event: DragEvent) {
 :title="isCurrentActive(item) ? '删除当前壁纸会恢复纯色，需再次确认' : '删除该壁纸，需再次确认'"
               @click.stop="handleDeleteWallpaper(item)"
             >
-              {{ confirmingDelete === item.id ? "确认" : "×" }}
+              <template v-if="confirmingDelete === item.id">确认</template>
+              <AppIcon v-else name="close" :size="11" />
             </button>
           </div>
 
@@ -488,8 +487,8 @@ function handleDrop(event: DragEvent) {
                   @keydown="onImeEnter($event, e => saveRename(item, e))"
                   @keydown.esc="cancelRename($event)"
                 />
-                <button class="wallpaper-rename-action save" type="button" @click.stop="saveRename(item, $event)">✓</button>
-                <button class="wallpaper-rename-action cancel" type="button" @click.stop="cancelRename($event)">✕</button>
+                <button class="wallpaper-rename-action save" type="button" @click.stop="saveRename(item, $event)"><AppIcon name="check" :size="12" /></button>
+                <button class="wallpaper-rename-action cancel" type="button" @click.stop="cancelRename($event)"><AppIcon name="close" :size="12" /></button>
               </template>
               <template v-else>
                 <strong :title="item.title">{{ getDisplayTitle(item) }}</strong>
@@ -500,7 +499,7 @@ function handleDrop(event: DragEvent) {
                   title="点击给该壁纸取名/重命名"
                   @click.stop="startRename(item, $event)"
                 >
-                  ✏️
+                  <AppIcon name="edit" :size="12" />
                 </button>
               </template>
             </div>
@@ -522,23 +521,13 @@ function handleDrop(event: DragEvent) {
     <!-- 底部每页 8 个的翻页控制器 -->
     <footer class="wallpaper-ws-footer">
       <div class="wallpaper-ws-pager">
-        <button
-          type="button"
-          class="wallpaper-pager-btn"
-          :disabled="currentPage <= 1"
-          @click="prevPage"
-        >
-          ‹ 上一页
-        </button>
-        <span class="wallpaper-pager-text">第 {{ currentPage }} / {{ totalPages }} 页</span>
-        <button
-          type="button"
-          class="wallpaper-pager-btn"
-          :disabled="currentPage >= totalPages"
-          @click="nextPage"
-        >
-          下一页 ›
-        </button>
+        <PaginationBar
+          compact
+          :current-page="currentPage"
+          :total-pages="totalPages"
+          :summary-text="`第 ${currentPage} / ${totalPages} 页`"
+          @page="(p) => (currentPage = p)"
+        />
       </div>
       <small class="wallpaper-ws-total">共 {{ allWallpapers.length }} 款壁纸</small>
     </footer>
@@ -546,29 +535,35 @@ function handleDrop(event: DragEvent) {
 
     <!-- 2. Steam 创意工坊联动视图 -->
     <template v-else>
-      <div v-if="!workshopItems.length && !isScanningWorkshop" class="workshop-empty-panel">
-        <div class="workshop-empty-icon">🎮</div>
-        <h4>关联本地 Steam 创意工坊壁纸库</h4>
+      <EmptyState
+        v-if="!workshopItems.length && !isScanningWorkshop"
+        class="workshop-empty-panel"
+        icon="🎮"
+        title="关联本地 Steam 创意工坊壁纸库"
+      >
         <p>
           选择你电脑上的工坊目录或任意存放壁纸的本地文件夹：<br>
           <b>• macOS (WallpaperMachine):</b> <code>~/Library/Application Support/WallpaperMachine/Library</code> (Finder 快捷键 <code>Cmd+Shift+G</code> 直达)<br>
           <b>• Windows Steam:</b> <code>Steam/steamapps/workshop/content/431960</code><br>
           <b>• 自定义:</b> 任意解压后的壁纸文件夹或移动硬盘目录。
         </p>
-        <div class="workshop-empty-actions">
-          <button type="button" class="workshop-connect-btn" @click="handleConnectWorkshop">
-            ⚡ 关联 Steam 工坊目录 (431960)
-          </button>
-          <a
-            class="workshop-discover-link"
-            href="https://steamcommunity.com/app/431960/workshop/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            🔍 浏览 Steam 创意工坊
-          </a>
-        </div>
-      </div>
+        <template #actions>
+          <div class="workshop-empty-actions">
+            <AppButton variant="primary" size="md" @click="handleConnectWorkshop">
+              ⚡ 关联 Steam 工坊目录 (431960)
+            </AppButton>
+            <a
+              class="workshop-discover-link"
+              href="https://steamcommunity.com/app/431960/workshop/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <AppIcon name="search" :size="13" />
+              <span>浏览 Steam 创意工坊</span>
+            </a>
+          </div>
+        </template>
+      </EmptyState>
 
       <template v-else>
         <div class="workshop-toolbar">
@@ -577,11 +572,12 @@ function handleDrop(event: DragEvent) {
             <span class="count-pill">{{ filteredWorkshopItems.length }} 款壁纸</span>
           </div>
           <div class="workshop-actions">
-            <input
+            <SearchInput
               v-model="workshopSearchQuery"
-              type="text"
-              class="workshop-search-input"
+              size="sm"
+              class="workshop-search-input-wrap"
               placeholder="搜索本地工坊壁纸..."
+              aria-label="搜索本地工坊壁纸"
             />
             <button
               type="button"
@@ -590,7 +586,8 @@ function handleDrop(event: DragEvent) {
               title="重新扫描目录"
               @click="handleRescanWorkshop"
             >
-              {{ isScanningWorkshop ? '⏳ 扫描中...' : '↻ 刷新' }}
+              <AppIcon name="refresh" :size="12" :spin="isScanningWorkshop" />
+              <span>{{ isScanningWorkshop ? '扫描中...' : '刷新' }}</span>
             </button>
           </div>
         </div>
@@ -1226,20 +1223,8 @@ function handleDrop(event: DragEvent) {
   gap: 8px;
 }
 
-.workshop-search-input {
-  width: 170px;
-  padding: 4px 10px;
-  font-size: 11.5px;
-  border-radius: 6px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text);
-  outline: none;
-  transition: border-color 0.15s;
-}
-
-.workshop-search-input:focus {
-  border-color: #38bdf8;
+.workshop-search-input-wrap {
+  width: 190px;
 }
 
 .workshop-rescan-btn {

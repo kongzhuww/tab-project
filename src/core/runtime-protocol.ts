@@ -19,8 +19,13 @@ export type BackgroundRuntimeRequest =
   | { type: "audio-bg:command"; target: string; action: string; [key: string]: unknown }
   | { type: "offscreen-audio:get-state" }
   | { type: "offscreen-audio:command"; target: string; action: string; [key: string]: unknown }
+  | { type: "newtab-video:get-state" }
+  | { type: "newtab-video:command"; action: string; payload?: Record<string, unknown> }
+  | { type: "newtab-video:state"; state: unknown }
   | { type: "TOGGLE_SIDE_DRAWER"; targetTabId?: number }
-  | { type: "AUTHORIZE_SIDE_DRAWER_EMBED"; token: string };
+  | { type: "OPEN_AI_RELAY_DRAWER"; tabId?: number; waitForLoad?: boolean }
+  | { type: "AUTHORIZE_SIDE_DRAWER_EMBED"; token: string }
+  | { type: "tab-project:quick-workspace-search"; targetTabId?: number; expires?: number; request: unknown };
 
 export interface BackgroundRuntimeResponseMap {
   routeNewTab: { ok?: boolean; action?: string } | undefined;
@@ -32,12 +37,17 @@ export interface BackgroundRuntimeResponseMap {
   "stickers:fetch-image-data-url": { ok?: boolean; dataUrl?: string; mime?: string; error?: string } | undefined;
   bookmarkCurrentPage: { ok?: boolean; existed?: boolean; error?: string } | undefined;
   "native-bridge:send": { ok?: boolean; response?: unknown; error?: string } | undefined;
-  "audio-bg:get-state": { ok?: boolean; available?: boolean; state?: unknown; error?: string } | undefined;
-  "audio-bg:command": { ok?: boolean; state?: unknown; error?: string } | undefined;
-  "offscreen-audio:get-state": { ok?: boolean; state?: unknown; error?: string } | undefined;
-  "offscreen-audio:command": { ok?: boolean; state?: unknown; error?: string } | undefined;
+  "audio-bg:get-state": { ok?: boolean; available?: boolean; state?: unknown; music?: any; bili?: any; error?: string } | undefined;
+  "audio-bg:command": { ok?: boolean; state?: unknown; music?: any; bili?: any; error?: string } | undefined;
+  "offscreen-audio:get-state": { ok?: boolean; state?: unknown; music?: any; bili?: any; error?: string } | undefined;
+  "offscreen-audio:command": { ok?: boolean; state?: unknown; music?: any; bili?: any; error?: string } | undefined;
+  "newtab-video:get-state": { ok?: boolean; video?: any; error?: string } | undefined;
+  "newtab-video:command": { ok?: boolean; video?: any; error?: string } | undefined;
+  "newtab-video:state": { ok?: boolean } | undefined;
   TOGGLE_SIDE_DRAWER: { ok?: boolean } | undefined;
-  AUTHORIZE_SIDE_DRAWER_EMBED: { ok?: boolean } | undefined;
+  OPEN_AI_RELAY_DRAWER: { ok?: boolean } | undefined;
+  AUTHORIZE_SIDE_DRAWER_EMBED: { ok?: boolean; parentOrigin?: string; reason?: string } | undefined;
+  "tab-project:quick-workspace-search": { ok?: boolean } | undefined;
 }
 
 export type BackgroundMessageType = BackgroundRuntimeRequest["type"];

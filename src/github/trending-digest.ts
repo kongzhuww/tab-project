@@ -1,13 +1,13 @@
 import { readGitHubJson, createGitHubReadHeaders, loadGitHubReadHeaders, GitHubReadError } from './api-client';
 import { readAiReadme } from './ai-request';
 import { fetchGitHubTrendingViaNative } from '../services/native-bridge.service';
+import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
+import { withDeadlineSignal } from '../core/http-timeout';
 
 export type TrendingSincePeriod = 'daily' | 'weekly' | 'monthly' | 'dedup' | 'rising';
 
 const SEEN_REPOS_STORAGE_KEY = 'ghTrendingSeenReposV1';
 const SEEN_TTL_MS = 7 * 86_400_000;
-
-declare const chrome: any;
 
 export function normalizeTrendingPeriod(value: unknown, fallback: TrendingSincePeriod = 'dedup'): TrendingSincePeriod {
   if (value === 'dedup' || value === 'rising' || value === 'daily' || value === 'weekly' || value === 'monthly') {
@@ -17,9 +17,9 @@ export function normalizeTrendingPeriod(value: unknown, fallback: TrendingSinceP
 }
 
 async function readSeenTrendingRepos(now = Date.now()): Promise<Record<string, number>> {
-  if (typeof chrome === 'undefined' || !chrome.storage?.local) return {};
+  if (!hasExtensionLocalStorage()) return {};
   try {
-    const res = await chrome.storage.local.get(SEEN_REPOS_STORAGE_KEY);
+    const res = await readExtensionStorage(SEEN_REPOS_STORAGE_KEY);
     const raw = res?.[SEEN_REPOS_STORAGE_KEY];
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
     const pruned: Record<string, number> = {};
@@ -35,13 +35,13 @@ async function readSeenTrendingRepos(now = Date.now()): Promise<Record<string, n
 }
 
 export async function recordSeenTrendingRepos(fullNames: readonly string[], now = Date.now()): Promise<void> {
-  if (!fullNames.length || typeof chrome === 'undefined' || !chrome.storage?.local) return;
+  if (!fullNames.length || !hasExtensionLocalStorage()) return;
   try {
     const existing = await readSeenTrendingRepos(now);
     for (const name of fullNames) {
       if (name) existing[name] = now;
     }
-    await chrome.storage.local.set({ [SEEN_REPOS_STORAGE_KEY]: existing });
+    await writeExtensionStorage({ [SEEN_REPOS_STORAGE_KEY]: existing });
   } catch {}
 }
 
@@ -242,7 +242,9 @@ export async function fetchGitHubTrendingTopRepos(options: {
   const date = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
   let headers: Record<string, string>;
   try {
-    headers = await loadGitHubReadHeaders(options.signal || AbortSignal.timeout(10_000));
+    headers = options.signal
+      ? await loadGitHubReadHeaders(options.signal)
+      : await withDeadlineSignal(10_000, signal => loadGitHubReadHeaders(signal));
   } catch {
     headers = createGitHubReadHeaders('');
   }
@@ -330,7 +332,9 @@ export async function inspectGitHubTrendingRepos(
   const perRepoMaxChars = options.perRepoMaxChars ?? 1400;
   let headers: Record<string, string>;
   try {
-    headers = await loadGitHubReadHeaders(options.signal || AbortSignal.timeout(10_000));
+    headers = options.signal
+      ? await loadGitHubReadHeaders(options.signal)
+      : await withDeadlineSignal(10_000, signal => loadGitHubReadHeaders(signal));
   } catch {
     headers = createGitHubReadHeaders('');
   }

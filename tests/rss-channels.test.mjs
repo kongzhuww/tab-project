@@ -31,7 +31,8 @@ test('Atom alternate links and relative URLs resolve against the feed', () => {
 
 test('AIHOT remains the default and custom feeds use local settings without credentials', async () => {
   const component = await readFile('src/aihot/RssChannels.vue', 'utf8');
-  assert.match(component, /<option value="">AI HOT<\/option>/);
+  assert.match(component, /<CustomSelect\b/);
+  assert.match(component, /\{\s*value:\s*'',\s*label:\s*'AI HOT'\s*\}/);
   assert.match(component, /credentials: 'omit'/);
   assert.match(component, /lw-rss-channels-v1/);
   assert.match(component, /request\?\.abort\(\)/);

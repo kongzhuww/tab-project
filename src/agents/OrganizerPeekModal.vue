@@ -9,7 +9,8 @@ import {
 } from './employee-contract';
 import { callEmployeeBackend } from './employee-client';
 import { cleanHttpUrl, computeOrganizerPreview, refreshOrganizerStepTitles, resolveOrganizerParams } from './workspace-organizer';
-import { useWindowDraggable } from '../sdk/ui';
+import { AppIcon, useWindowDraggable } from '../sdk/ui';
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from '../core/storage-repo';
 import { getGlassSurfaceProps } from '../toolkit';
 import LauncherTileContent from '../launcher/LauncherTileContent.vue';
 import OrganizerPeekChecklist from './OrganizerPeekChecklist.vue';
@@ -582,10 +583,12 @@ function onOutsidePointer(event: PointerEvent) {
 function onEscape(event: KeyboardEvent) {
   if (event.key === 'Escape' && !busyStepId.value && !applyingAll.value) emit('close');
 }
+let unwatchOrganizerPeekStorage: (() => void) | undefined;
+
 async function loadLivePeek() {
-  if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+  if (!hasExtensionLocalStorage()) return;
   try {
-    const res = await chrome.storage.local.get(EMPLOYEE_LIVE_PEEK_KEY);
+    const res = await readExtensionStorage(EMPLOYEE_LIVE_PEEK_KEY);
     const snap = res?.[EMPLOYEE_LIVE_PEEK_KEY] as EmployeePeekSnapshot | undefined;
     if (snap && snap.employeeId === props.employeeId && snap.mode === 'organizer') {
       liveSnapshot.value = snap;
@@ -593,23 +596,17 @@ async function loadLivePeek() {
   } catch {}
 }
 
-function onStorageChanged(changes: Record<string, { newValue?: any }>, area: string) {
-  if (area === 'local' && changes[EMPLOYEE_LIVE_PEEK_KEY]?.newValue) {
-    const snap = changes[EMPLOYEE_LIVE_PEEK_KEY].newValue as EmployeePeekSnapshot;
-    if (snap.employeeId === props.employeeId && snap.mode === 'organizer') {
-      liveSnapshot.value = snap;
-    }
-  }
-}
-
 onMounted(() => {
   document.addEventListener('pointerdown', onOutsidePointer);
   document.addEventListener('keydown', onEscape);
   window.addEventListener('resize', updateConnectorLines);
   void loadLivePeek();
-  if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
-    chrome.storage.onChanged.addListener(onStorageChanged);
-  }
+  unwatchOrganizerPeekStorage = watchLocalStorageKeys([EMPLOYEE_LIVE_PEEK_KEY], (changes) => {
+    const snap = changes[EMPLOYEE_LIVE_PEEK_KEY]?.newValue as EmployeePeekSnapshot | undefined;
+    if (snap && snap.employeeId === props.employeeId && snap.mode === 'organizer') {
+      liveSnapshot.value = snap;
+    }
+  });
   pollTimer = setInterval(() => {
     if (props.running && !document.hidden) void loadLivePeek();
   }, 450);
@@ -619,9 +616,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onOutsidePointer);
   document.removeEventListener('keydown', onEscape);
   window.removeEventListener('resize', updateConnectorLines);
-  if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
-    chrome.storage.onChanged.removeListener(onStorageChanged);
-  }
+  unwatchOrganizerPeekStorage?.();
+  unwatchOrganizerPeekStorage = undefined;
   if (pollTimer) clearInterval(pollTimer);
 });
 </script>
@@ -645,7 +641,8 @@ onBeforeUnmount(() => {
             class="org-btn warn"
             @click="emit('reloadExtension')"
           >
-            🔄 热重载扩展
+            <AppIcon name="refresh" :size="13" />
+            <span>热重载扩展</span>
           </button>
           <button
             type="button"
@@ -653,9 +650,10 @@ onBeforeUnmount(() => {
             :disabled="isLiveGenerating || Boolean(busyStepId) || applyingAll"
             @click="emit('runNow', employeeId)"
           >
-            {{ isLiveGenerating ? '盘点规划中…' : '↻ 重新盘点提案' }}
+            <AppIcon name="refresh" :size="13" :spin="isLiveGenerating" />
+            <span>{{ isLiveGenerating ? '盘点规划中…' : '重新盘点提案' }}</span>
           </button>
-          <button type="button" class="org-btn subtle" :disabled="Boolean(busyStepId) || applyingAll" aria-label="关闭审批窗" @click="emit('close')">✕</button>
+          <button type="button" class="org-btn subtle" :disabled="Boolean(busyStepId) || applyingAll" aria-label="关闭审批窗" @click="emit('close')"><AppIcon name="close" :size="14" /></button>
         </div>
       </header>
 
@@ -862,7 +860,7 @@ onBeforeUnmount(() => {
                         aria-label="关闭文件夹"
                         @click="openedBookmarkFolderId = ''"
                       >
-                        ×
+                        <AppIcon name="close" :size="13" />
                       </button>
                     </div>
                   </header>

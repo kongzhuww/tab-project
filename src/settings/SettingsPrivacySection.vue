@@ -17,7 +17,7 @@
         <div class="ignored-folders-list" style="margin-top: 14px;">
           <div v-for="folder in visibleIgnoredFolders" :key="folder.rowKey" class="ignored-folder-row">
             <span class="folder-path">{{ folder.path }}</span>
-            <button type="button" class="icon-btn-danger" @click="removeIgnoredFolder(folder.id)">✕</button>
+            <button type="button" class="icon-btn-danger" @click="removeIgnoredFolder(folder.id)"><AppIcon name="close" :size="12" /></button>
           </div>
           <p v-if="legacyIgnoredCount" class="hint">{{ t('settings.privacy.legacyCount', { count: legacyIgnoredCount }) }}</p>
         </div>
@@ -28,6 +28,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { AppIcon } from "../sdk/ui";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
 import { SEARCH_IGNORED_BOOKMARK_FOLDERS_STORAGE_KEY } from "../services/options.service";
 import { ignoredFolderId } from "./entry-preferences";

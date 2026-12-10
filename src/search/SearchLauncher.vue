@@ -4,10 +4,12 @@ import SearchBox from "./SearchBox.vue";
 import { searchController } from "./store";
 import { bindSideDrawerMessages, sideDrawerController, sideDrawerState } from "../sidepanel/drawer-store";
 import { useRetainedMount } from "../core/useRetainedMount";
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
 
 const InPageSideDrawer = defineAsyncComponent(() => import("../sidepanel/InPageSideDrawer.vue"));
 const mountSideDrawer = useRetainedMount(() => sideDrawerState.isOpen);
 let unbindSideDrawer: (() => void) | undefined;
+let unwatchLauncherStorage: (() => void) | undefined;
 
 const now = ref(new Date());
 let clockTimer = 0;
@@ -20,12 +22,6 @@ async function updateWallpaper(show: boolean) {
   await nextTick();
   const { WallpaperService } = await import('../services/wallpaper.service');
   if (mounted && showWallpaper.value && version === wallpaperVersion) await WallpaperService.initWallpaper({ fallbackWhenNone: true });
-}
-function onStorageChanged(changes: Record<string, { newValue?: unknown }>, area: string) {
-  if (area !== 'local') return;
-  if (changes.showQuickSearchWallpaper) showWallpaper.value = changes.showQuickSearchWallpaper.newValue !== false;
-  const background = changes.heroBackground?.newValue as any;
-  if (showWallpaper.value && (background === 'none' || background?.type === 'none')) void updateWallpaper(true);
 }
 watch(showWallpaper, show => { if (mounted) void updateWallpaper(show); });
 
@@ -52,13 +48,17 @@ function onKeyDown(event: KeyboardEvent): void {
 onMounted(() => {
   mounted = true;
   unbindSideDrawer = bindSideDrawerMessages();
-  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-    chrome.storage.onChanged.addListener(onStorageChanged);
-    void chrome.storage.local.get('showQuickSearchWallpaper').then((values: Record<string, unknown>) => {
+  if (hasExtensionLocalStorage()) {
+    unwatchLauncherStorage = watchLocalStorageKeys(['showQuickSearchWallpaper', 'heroBackground'], (changes) => {
+      if (changes.showQuickSearchWallpaper) showWallpaper.value = changes.showQuickSearchWallpaper.newValue !== false;
+      const background = changes.heroBackground?.newValue as any;
+      if (showWallpaper.value && (background === 'none' || background?.type === 'none')) void updateWallpaper(true);
+    });
+    void readExtensionStorage('showQuickSearchWallpaper').then((values) => {
       if (!mounted) return;
       showWallpaper.value = values.showQuickSearchWallpaper !== false;
       if (showWallpaper.value) void updateWallpaper(true);
-    });
+    }).catch(() => {});
   } else void updateWallpaper(true);
   clockTimer = window.setInterval(tick, 1000);
   document.addEventListener("visibilitychange", tick);
@@ -73,7 +73,8 @@ onUnmounted(() => {
   unbindSideDrawer?.();
   sideDrawerController.close();
   wallpaperVersion++;
-  if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) chrome.storage.onChanged.removeListener(onStorageChanged);
+  unwatchLauncherStorage?.();
+  unwatchLauncherStorage = undefined;
   clearInterval(clockTimer);
   document.removeEventListener("visibilitychange", tick);
   window.removeEventListener("keydown", onKeyDown);

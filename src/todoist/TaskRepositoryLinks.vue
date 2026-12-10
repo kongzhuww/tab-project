@@ -9,10 +9,13 @@
 
     <!-- 1. GitHub 仓库关联输入框 -->
     <form v-if="selecting" class="association-form" @submit.prevent="linkRepo(query)">
-      <input
+      <SearchInput
         v-model="query"
+        class="association-search-input"
+        size="xs"
         placeholder="搜索已加载仓库，或粘贴 GitHub 仓库链接"
         aria-label="仓库名称或链接"
+        @enter="linkRepo(query)"
       />
       <button type="submit">添加</button>
     </form>
@@ -40,7 +43,7 @@
         <div class="bili-assoc-thumb-wrap">
           <img
             v-if="video.cover"
-            :src="video.cover.replace(/^http:/, 'https:')"
+            :src="toHttpsUrl(video.cover)"
             alt=""
             class="bili-assoc-thumb"
             referrerpolicy="no-referrer"
@@ -57,7 +60,7 @@
               title="移除该视频关联"
               @click.stop="handleUnlinkBili(video.bvid)"
             >
-              ×
+              <AppIcon name="close" :size="11" />
             </button>
           </header>
           <div class="bili-assoc-sub">
@@ -85,7 +88,7 @@
             :aria-label="'移除关联 ' + repo.fullName"
             @click="unlink(repo.fullName)"
           >
-            ×
+            <AppIcon name="close" :size="11" />
           </button>
         </header>
         <p>{{ repo.description || 'GitHub 仓库' }}</p>
@@ -125,7 +128,7 @@
           title="移除关联"
           @click.stop="handleUnlinkWeb(site.url)"
         >
-          ×
+          <AppIcon name="close" :size="11" />
         </button>
       </article>
     </div>
@@ -134,6 +137,8 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { AppIcon, SearchInput } from '../sdk/ui';
+import { toHttpsUrl } from '../core/url-utils';
 import { gitHubService } from '../services/github.service';
 import { readRepositoryLinks, writeRepositoryLinks, validRepositoryName as valid, getTaskRepositoryLinks, type RepositoryLink as RepoLink } from './repository-links';
 import { readBiliVideoLinks, unlinkBiliVideo, getTaskBiliVideoLinks, type BiliVideoLink } from './bili-video-links';
@@ -366,19 +371,12 @@ function openGitHubDetail(fullName: string, e: MouseEvent) {
   margin-top: 8px;
 }
 
-.association-form input {
+.association-search-input {
   min-width: 0;
   flex: 1;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
 }
 
-.association-form button {
+.association-form > button {
   padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;

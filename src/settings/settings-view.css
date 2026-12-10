@@ -147,15 +147,15 @@
 }
 
 .settings-view-root .nav-tab-btn.active {
-  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 26%, transparent);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 11%, transparent);
+  border-color: rgba(2, 132, 199, 0.28);
+  background: rgba(2, 132, 199, 0.11);
   color: var(--heading);
   font-weight: 650;
 }
 
 .settings-view-root .nav-tab-btn.active .nav-tab-icon {
-  color: var(--window-focus-color, #0ea5e9);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent);
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.14);
 }
 
 /* 主内容区 */
@@ -184,36 +184,8 @@
   z-index: 90;
   display: flex;
   align-items: center;
-  gap: 8px;
   flex-shrink: 0;
   user-select: none;
-}
-
-.settings-view-root .settings-win-btn {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--muted);
-  border-radius: 9px;
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  font-size: 13px;
-  transition: all 0.15s ease;
-}
-
-.settings-view-root .settings-win-btn:hover {
-  background: var(--surface-hover, var(--panel));
-  color: var(--heading);
-  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, var(--border));
-}
-
-.settings-view-root .settings-win-btn.close:hover {
-  background: rgba(239, 68, 68, 0.14);
-  color: #ef4444;
-  border-color: rgba(239, 68, 68, 0.35);
 }
 
 .settings-view-root .settings-hero h1 {
@@ -550,8 +522,8 @@ html[data-theme="dark"] .settings-view-root .switch {
   border-radius: 999px;
   background: linear-gradient(
     to right,
-    var(--window-focus-color, #0ea5e9) 0%,
-    var(--window-focus-color, #0ea5e9) var(--range-pct, 0%),
+    #0284c7 0%,
+    #0284c7 var(--range-pct, 0%),
     color-mix(in srgb, var(--border) 90%, transparent) var(--range-pct, 0%),
     color-mix(in srgb, var(--border) 90%, transparent) 100%
   );
@@ -565,21 +537,21 @@ html[data-theme="dark"] .settings-view-root .switch {
   height: 14px;
   border-radius: 50%;
   background: var(--panel, #ffffff);
-  border: 2px solid var(--window-focus-color, #0ea5e9);
+  border: 2px solid #0284c7;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
   transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
 .settings-view-root .transparency-range::-webkit-slider-thumb:hover {
   transform: scale(1.12);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 18%, transparent);
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.18);
 }
 .settings-view-root .transparency-value {
   display: inline-flex;
   align-items: center;
   gap: 1px;
-  color: var(--window-focus-color, #0ea5e9);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 24%, transparent);
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.12);
+  border: 1px solid rgba(2, 132, 199, 0.26);
   padding: 2px 7px;
   border-radius: 999px;
   font-size: 10.5px;
@@ -642,7 +614,7 @@ html[data-theme="dark"] .settings-view-root .switch {
   padding: 7px 15px !important;
   border: 1px solid transparent;
   border-radius: 9px;
-  background: var(--window-focus-color, #0ea5e9);
+  background: #0284c7;
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 650;
@@ -652,8 +624,8 @@ html[data-theme="dark"] .settings-view-root .switch {
 }
 
 .settings-view-root .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.06);
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 28%, transparent);
+  background: #0369a1;
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.28);
   transform: translateY(-1px);
 }
 
@@ -758,13 +730,13 @@ html[data-theme="dark"] .settings-view-root .switch {
 
 .settings-view-root .shortcut-row:hover,
 .settings-view-root .fixed-row:hover {
-  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 42%, var(--border));
+  border-color: rgba(2, 132, 199, 0.42);
 }
 
 .settings-view-root .shortcut-row.is-expanded,
 .settings-view-root .fixed-row.is-expanded {
-  border-color: var(--window-focus-color, #0ea5e9);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
+  border-color: #0284c7;
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.12);
 }
 
 .settings-view-root .shortcut-row-head {
@@ -800,7 +772,7 @@ html[data-theme="dark"] .settings-view-root .switch {
 .settings-view-root .shortcut-row.is-expanded .shortcut-expand-arrow,
 .settings-view-root .fixed-row.is-expanded .shortcut-expand-arrow {
   transform: rotate(180deg);
-  color: var(--window-focus-color, #0ea5e9);
+  color: #0284c7;
 }
 
 .settings-view-root .shortcut-actions {
@@ -824,9 +796,9 @@ html[data-theme="dark"] .settings-view-root .switch {
 }
 
 .settings-view-root .shortcut-key-btn.recording {
-  border-color: var(--window-focus-color, #0ea5e9);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  border-color: #0284c7;
+  background: rgba(2, 132, 199, 0.14);
+  color: #0284c7;
 }
 
 .settings-view-root .shortcut-clear-btn {
@@ -1553,16 +1525,16 @@ html[data-theme="dark"] .settings-view-root .switch {
 }
 
 .settings-view-root .lang-pill-btn:hover {
-  border-color: var(--window-focus-color, #0ea5e9);
+  border-color: #0284c7;
   background: var(--panel);
 }
 
 .settings-view-root .lang-pill-btn.is-active {
-  border-color: var(--window-focus-color, #0ea5e9);
+  border-color: #0284c7;
   background: var(--panel);
   color: var(--heading);
   font-weight: 700;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 24%, transparent);
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.24);
 }
 
 .settings-view-root .lang-pill-flag {
@@ -1573,7 +1545,7 @@ html[data-theme="dark"] .settings-view-root .switch {
 .settings-view-root .lang-pill-badge {
   font-size: 10.5px;
   font-weight: 600;
-  color: var(--window-focus-color, #0ea5e9);
+  color: #0284c7;
   margin-left: 4px;
 }
 
@@ -1599,15 +1571,15 @@ html[data-theme="dark"] .settings-view-root .switch {
 }
 
 .settings-view-root .theme-preset-card:hover {
-  border-color: var(--window-focus-color, #0ea5e9);
+  border-color: #0284c7;
   transform: translateY(-2px);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
 }
 
 .settings-view-root .theme-preset-card.is-active {
-  border-color: var(--window-focus-color, #0ea5e9);
+  border-color: #0284c7;
   background: var(--panel);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 28%, transparent);
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.28);
 }
 
 .settings-view-root .theme-preset-header {
@@ -1633,7 +1605,7 @@ html[data-theme="dark"] .settings-view-root .switch {
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 999px;
-  background: var(--window-focus-color, #0ea5e9);
+  background: #0284c7;
   color: #ffffff;
 }
 

@@ -12,6 +12,7 @@ import { WallpaperService } from "../services/wallpaper.service";
 import { weatherState, weatherController } from "../weather/store";
 import { clockSettingsController } from "../clock/settings-store";
 import { getGlassSurfaceProps } from "../toolkit";
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
 import { t } from "../i18n";
 
 const searchGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 16 });
@@ -20,23 +21,24 @@ const showBottomTodo = computed(() => pluginMarketController.isInstalled("todois
 
 const transparency = reactive({ sitesTransparency: 6, weatherTransparency: 6, newsTransparency: 6, playerTransparency: 6 });
 const keys = Object.keys(transparency) as Array<keyof typeof transparency>;
+let unwatchTransparency: (() => void) | undefined;
 function setTransparency(key: keyof typeof transparency, value: unknown) {
   transparency[key] = typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(80, value)) : 6;
 }
-function onStorageChanged(changes: Record<string, { newValue?: unknown }>, area: string) {
-  if (area === 'local') for (const key of keys) if (changes[key]) setTransparency(key, changes[key].newValue);
-}
 onMounted(() => {
   void WallpaperService.initWallpaper();
-  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-    void chrome.storage.local.get(keys).then((values: Record<string, unknown>) => {
+  if (hasExtensionLocalStorage()) {
+    void readExtensionStorage(keys).then((values) => {
       for (const key of keys) setTransparency(key, values[key]);
+    }).catch(() => {});
+    unwatchTransparency = watchLocalStorageKeys(keys, (changes) => {
+      for (const key of keys) if (changes[key]) setTransparency(key, changes[key].newValue);
     });
-    chrome.storage.onChanged.addListener(onStorageChanged);
   }
 });
 onUnmounted(() => {
-  if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) chrome.storage.onChanged.removeListener(onStorageChanged);
+  unwatchTransparency?.();
+  unwatchTransparency = undefined;
 });
 </script>
 

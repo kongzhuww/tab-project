@@ -21,9 +21,10 @@
               type="button"
               class="app-dialog-close"
               title="关闭 (Esc)"
+              aria-label="关闭"
               @click="appDialog.handleCancel()"
             >
-              ✕
+              <AppIcon name="close" :size="14" />
             </button>
           </header>
 
@@ -67,7 +68,8 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref, watch } from "vue";
+import { nextTick, onBeforeUnmount, ref, watch } from "vue";
+import AppIcon from "../components/AppIcon.vue";
 import { onImeEnter } from "./ime-keyboard";
 import { appDialog, appDialogState } from "./app-dialog.store";
 import { getGlassSurfaceProps } from "../toolkit";
@@ -77,9 +79,20 @@ const modalGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 1
 const state = appDialogState;
 const inputRef = ref<HTMLInputElement | null>(null);
 
+function onGlobalKeyDown(event: KeyboardEvent) {
+  if (event.key === "Escape" && state.isOpen && state.type !== "alert") {
+    event.preventDefault();
+    appDialog.handleCancel();
+  }
+}
+
 watch(
   () => state.isOpen,
   (open) => {
+    if (typeof window !== "undefined") {
+      if (open) window.addEventListener("keydown", onGlobalKeyDown);
+      else window.removeEventListener("keydown", onGlobalKeyDown);
+    }
     if (open && state.type === "prompt") {
       nextTick(() => {
         inputRef.value?.focus();
@@ -89,6 +102,12 @@ watch(
   },
   { immediate: true }
 );
+
+onBeforeUnmount(() => {
+  if (typeof window !== "undefined") {
+    window.removeEventListener("keydown", onGlobalKeyDown);
+  }
+});
 </script>
 
 <style scoped>
@@ -216,14 +235,14 @@ watch(
 }
 
 .app-dialog-btn.confirm {
-  background: var(--window-focus-color, #0ea5e9);
+  background: #0284c7;
   color: #ffffff;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, transparent);
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.3);
 }
 
 .app-dialog-btn.confirm:hover {
-  filter: brightness(1.06);
-  box-shadow: 0 3px 12px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 48%, transparent);
+  background: #0369a1;
+  box-shadow: 0 3px 12px rgba(2, 132, 199, 0.42);
 }
 
 .app-dialog-btn.confirm.danger {

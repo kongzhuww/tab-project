@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
-import AppIcon from "../components/AppIcon.vue";
 import { onImeEnter } from "../core/ime-keyboard";
-import { useContextMenu } from "../sdk/interactions";
+import { AppIcon, ContextMenuSurface, CustomSelect, SearchInput } from "../sdk/ui";
 import { documents } from "../sdk/documents";
 import { documentViewerController, documentViewerState } from "../viewers/document-viewer-store";
 import BackpackFrame from "./BackpackFrame.vue";
@@ -29,7 +28,7 @@ import {
   type LibraryFolderNode
 } from "./backpack-helpers";
 
-type ExplorerSection = "root" | "starred" | "prompts" | "articles" | "stickers";
+type ExplorerSection = "root" | "prompts" | "articles" | "stickers";
 type ExplorerViewMode = "details" | "large" | "medium";
 type SortKey = "name" | "date" | "type" | "size";
 type TopMenuId = "new" | "move" | "delete" | "sort" | "view" | "more" | null;
@@ -81,7 +80,7 @@ interface UnifiedFolderRow {
   count: number;
   isProtected: boolean;
   targetSection?: ExplorerSection;
-  accent?: "prompts" | "articles" | "stickers" | "starred";
+  accent?: "prompts" | "articles" | "stickers";
 }
 
 interface StickerNavFolder {
@@ -186,7 +185,6 @@ function onStickerTotalChange(count: number) {
 
 function getLocationLabel(loc: Pick<ExplorerLocation, "section" | "promptFolderId" | "articleFolderId" | "stickerPath">): string {
   if (loc.section === "root") return "个人文件夹";
-  if (loc.section === "starred") return "星标置顶";
   if (loc.section === "prompts") {
     if (!loc.promptFolderId) return "提示词";
     return backpackState.categories.find((c) => c.id === loc.promptFolderId)?.name || "提示词";
@@ -343,6 +341,9 @@ function onClickColumnSort(key: SortKey) {
 // 顶部下拉菜单 & 状态提示
 const openTopMenu = ref<TopMenuId>(null);
 function toggleTopMenu(id: Exclude<TopMenuId, null>) {
+  closeBlankMenu();
+  closeContextMenu();
+  closeFolderMenu();
   openTopMenu.value = openTopMenu.value === id ? null : id;
 }
 function closeTopMenus() {
@@ -369,10 +370,6 @@ const promptFolderTree = computed<LibraryFolderNode[]>(() =>
 const articleFolderTree = computed<LibraryFolderNode[]>(() =>
   buildLibraryFolderTree(articleState.categories, articleState.articles)
 );
-const starredTotalCount = computed(() =>
-  backpackState.prompts.filter((p) => p.pinned).length +
-  articleState.articles.filter((a) => a.pinned).length
-);
 
 const canCreateFolderHere = computed(() =>
   activeSection.value === "prompts" || activeSection.value === "articles"
@@ -387,9 +384,7 @@ const explorerBreadcrumbs = computed<ExplorerCrumb[]>(() => {
   const crumbs: ExplorerCrumb[] = [
     { label: "个人文件夹", action: navigateToRoot }
   ];
-  if (activeSection.value === "starred") {
-    crumbs.push({ label: "星标置顶", action: navigateToStarred });
-  } else if (activeSection.value === "prompts") {
+  if (activeSection.value === "prompts") {
     crumbs.push({ label: "提示词", action: () => navigateToPrompts(null) });
     for (const seg of buildCategoryTrail(backpackState.categories, activePromptFolderId.value)) {
       crumbs.push({ label: seg.name, action: () => navigateToPrompts(seg.id) });
@@ -437,8 +432,6 @@ function navigateUp() {
     } else {
       navigateToRoot();
     }
-  } else if (activeSection.value === "starred") {
-    navigateToRoot();
   }
 }
 
@@ -449,21 +442,13 @@ function resetViewTransientState() {
   cancelInlineFolderRename();
   closeContextMenu();
   closeFolderMenu();
+  closeBlankMenu();
   closeTopMenus();
 }
 
 function navigateToRoot() {
   pushLocation({
     section: "root",
-    promptFolderId: null,
-    articleFolderId: null,
-    stickerPath: ""
-  });
-}
-
-function navigateToStarred() {
-  pushLocation({
-    section: "starred",
     promptFolderId: null,
     articleFolderId: null,
     stickerPath: ""
@@ -614,16 +599,6 @@ const visibleFolders = computed<UnifiedFolderRow[]>(() => {
         isProtected: true,
         targetSection: "stickers",
         accent: "stickers"
-      },
-      {
-        key: "sec:starred",
-        kind: "section",
-        id: "starred",
-        name: "星标置顶",
-        count: starredTotalCount.value,
-        isProtected: true,
-        targetSection: "starred",
-        accent: "starred"
       }
     ];
   } else if (activeSection.value === "prompts") {
@@ -690,11 +665,6 @@ const visibleItems = computed<UnifiedExplorerItem[]>(() => {
         ...articleState.articles.map(toUnifiedArticle)
       ];
     }
-  } else if (activeSection.value === "starred") {
-    items = [
-      ...backpackState.prompts.filter((p) => p.pinned).map(toUnifiedPrompt),
-      ...articleState.articles.filter((a) => a.pinned).map(toUnifiedArticle)
-    ];
   } else if (activeSection.value === "prompts") {
     items = filterItemsForExplorerFolder(
       backpackState.categories,
@@ -720,7 +690,6 @@ const visibleItems = computed<UnifiedExplorerItem[]>(() => {
 
   const mul = sortDir.value === "asc" ? 1 : -1;
   items.sort((a, b) => {
-    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
     if (sortKey.value === "date") return (a.updatedAt - b.updatedAt) * mul;
     if (sortKey.value === "size") return (a.charCount - b.charCount) * mul;
     if (sortKey.value === "type") return a.typeLabel.localeCompare(b.typeLabel, "zh-CN") * mul;
@@ -759,25 +728,27 @@ function selectItemRow(item: UnifiedExplorerItem) {
   selectedItemKey.value = item.key;
   selectedFolderKey.value = null;
   closeTopMenus();
+  closeBlankMenu();
 }
 function selectFolderRow(folder: UnifiedFolderRow) {
   selectedFolderKey.value = folder.key;
   selectedItemKey.value = null;
   closeTopMenus();
+  closeBlankMenu();
 }
 function clearSelection() {
   selectedItemKey.value = null;
   selectedFolderKey.value = null;
   closeTopMenus();
+  closeBlankMenu();
 }
 
-// ==================== 打开 / 复制 / 置顶 / 移动 / 删除 ====================
+// ==================== 打开 / 复制 / 移动 / 删除 ====================
 function openFolderRow(folder: UnifiedFolderRow) {
   if (folder.kind === "section" && folder.targetSection) {
     if (folder.targetSection === "prompts") navigateToPrompts(null);
     else if (folder.targetSection === "articles") navigateToArticles(null);
     else if (folder.targetSection === "stickers") navigateToStickers("");
-    else if (folder.targetSection === "starred") navigateToStarred();
     return;
   }
   if (folder.kind === "prompt-folder") {
@@ -822,11 +793,6 @@ function editSelectedItem() {
   }
 }
 
-function openSelectedFromBar() {
-  if (selectedFolder.value) openFolderRow(selectedFolder.value);
-  else if (selectedItem.value) openItemRow(selectedItem.value);
-}
-
 async function copyItemRow(item: UnifiedExplorerItem) {
   if (item.kind === "prompt" && item.rawPrompt) {
     const ok = await backpackService.copyPromptText(item.rawPrompt);
@@ -834,14 +800,6 @@ async function copyItemRow(item: UnifiedExplorerItem) {
   } else if (item.kind === "article" && item.rawArticle) {
     const ok = await articleService.copyArticleText(item.rawArticle);
     if (ok) showNotice("已复制文章全文到剪贴板");
-  }
-}
-
-function togglePinItemRow(item: UnifiedExplorerItem) {
-  if (item.kind === "prompt") {
-    backpackService.togglePin(item.id);
-  } else {
-    articleService.togglePin(item.id);
   }
 }
 
@@ -903,6 +861,7 @@ const inlineCreateInput = ref<HTMLInputElement | null>(null);
 async function openInlineCreateFolder(kind: "prompt" | "article", parentId?: string) {
   closeTopMenus();
   closeFolderMenu();
+  closeBlankMenu();
   inlineCreateTarget.value = { kind, parentId };
   showInlineCreate.value = true;
   inlineFolderName.value = "";
@@ -911,6 +870,7 @@ async function openInlineCreateFolder(kind: "prompt" | "article", parentId?: str
 }
 
 function startCreateFolderFromBar() {
+  closeBlankMenu();
   if (activeSection.value === "prompts") {
     void openInlineCreateFolder("prompt", activePromptFolderId.value || undefined);
   } else if (activeSection.value === "articles") {
@@ -1044,13 +1004,12 @@ function onItemDragEnd() {
   draggingItem.value = null;
   dragOverTargetKey.value = null;
 }
-function canDropItemOnFolder(targetKind: "prompt" | "article" | "starred"): boolean {
+function canDropItemOnFolder(targetKind: "prompt" | "article"): boolean {
   const dragged = draggingItem.value;
   if (!dragged) return false;
-  if (targetKind === "starred") return true;
   return dragged.kind === targetKind;
 }
-function onFolderDragOver(targetKey: string, targetKind: "prompt" | "article" | "starred", event: DragEvent) {
+function onFolderDragOver(targetKey: string, targetKind: "prompt" | "article", event: DragEvent) {
   if (!canDropItemOnFolder(targetKind)) return;
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
   dragOverTargetKey.value = targetKey;
@@ -1058,21 +1017,33 @@ function onFolderDragOver(targetKey: string, targetKind: "prompt" | "article" | 
 function onFolderDragLeave(targetKey: string) {
   if (dragOverTargetKey.value === targetKey) dragOverTargetKey.value = null;
 }
-function onDropItemToFolder(targetKind: "prompt" | "article" | "starred", targetFolderId: string) {
+function onDropItemToFolder(targetKind: "prompt" | "article", targetFolderId: string) {
   const dragged = draggingItem.value;
   draggingItem.value = null;
   dragOverTargetKey.value = null;
   if (!dragged) return;
-  if (targetKind === "starred") {
-    if (!dragged.pinned) togglePinItemRow(dragged);
-    showNotice(`已星标置顶「${dragged.title}」`);
-    return;
-  }
   if (dragged.kind !== targetKind) return;
   moveItemToFolder(dragged, targetFolderId);
 }
 
-// ==================== 右键菜单（文件 + 文件夹） ====================
+// ==================== 右键菜单（空白处新建 + 文件 + 文件夹） ====================
+const blankContextMenu = reactive({
+  visible: false,
+  x: 0,
+  y: 0
+});
+function closeBlankMenu() {
+  blankContextMenu.visible = false;
+}
+function openBlankContextMenu(event: MouseEvent) {
+  closeContextMenu();
+  closeFolderMenu();
+  closeTopMenus();
+  blankContextMenu.x = event.clientX;
+  blankContextMenu.y = event.clientY;
+  blankContextMenu.visible = true;
+}
+
 const itemContextMenu = reactive({
   visible: false,
   x: 0,
@@ -1086,13 +1057,9 @@ function closeContextMenu() {
   itemContextMenu.item = null;
   itemContextMenu.isConfirmingDelete = false;
 }
-const { menuRef: itemMenuRef, style: itemMenuStyle } = useContextMenu({
-  visible: () => itemContextMenu.visible,
-  anchor: () => itemContextMenu,
-  dismiss: closeContextMenu
-});
 function openItemContextMenu(item: UnifiedExplorerItem, event: MouseEvent) {
   closeFolderMenu();
+  closeBlankMenu();
   closeTopMenus();
   itemContextMenu.item = item;
   itemContextMenu.isConfirmingDelete = false;
@@ -1132,11 +1099,6 @@ function handleCtxRename() {
   const item = itemContextMenu.item;
   closeContextMenu();
   if (item) void startInlineRename(item);
-}
-function handleCtxPin() {
-  const item = itemContextMenu.item;
-  closeContextMenu();
-  if (item) togglePinItemRow(item);
 }
 function handleCtxMove() {
   const item = itemContextMenu.item;
@@ -1183,17 +1145,13 @@ function closeFolderMenu() {
   folderContextMenu.visible = false;
   folderContextMenu.error = "";
 }
-const { menuRef: folderMenuRef, style: folderMenuStyle } = useContextMenu({
-  visible: () => folderContextMenu.visible,
-  anchor: () => folderContextMenu,
-  dismiss: closeFolderMenu
-});
 function openFolderContextMenu(
   kind: "prompt" | "article",
   folder: { id: string; name: string; isProtected: boolean },
   event: MouseEvent
 ) {
   closeContextMenu();
+  closeBlankMenu();
   closeTopMenus();
   Object.assign(folderContextMenu, {
     visible: true,
@@ -1294,18 +1252,20 @@ function onExplorerKeyDown(event: KeyboardEvent) {
     closeTopMenus();
     closeContextMenu();
     closeFolderMenu();
+    closeBlankMenu();
   }
 }
 
 // ==================== 统一记事本视窗入口（新建 / 编辑 / 变量填空） ====================
 function handleCreateNewPrompt() {
   closeTopMenus();
+  closeBlankMenu();
   const category = activeSection.value === "prompts" && activePromptFolderId.value
     ? activePromptFolderId.value
     : (promptFolderTree.value[0]?.id || "default");
   documents.createPrompt({
     category,
-    pinned: activeSection.value === "starred"
+    pinned: false
   });
 }
 
@@ -1339,12 +1299,13 @@ function handleOpenVariables(item: PromptItem) {
 
 function handleCreateNewArticle() {
   closeTopMenus();
+  closeBlankMenu();
   const category = activeSection.value === "articles" && activeArticleFolderId.value
     ? activeArticleFolderId.value
     : (articleFolderTree.value[0]?.id || "default");
   documents.createArticle({
     category,
-    pinned: activeSection.value === "starred"
+    pinned: false
   });
 }
 
@@ -1448,17 +1409,18 @@ function getExcerpt(item: UnifiedExplorerItem): string {
           @auxclick.middle.prevent="closeExplorerTab(tab.id)"
         >
           <span class="win-tab-icon" aria-hidden="true">
-            <svg v-if="tab.section === 'starred'" viewBox="0 0 18 18" fill="none">
-              <path d="m9 2.6 1.9 3.85 4.25.62-3.08 3 .73 4.23L9 12.3l-3.8 2 .73-4.23-3.08-3 4.25-.62L9 2.6Z" stroke="#d97706" stroke-width="1.35" stroke-linejoin="round" fill="rgba(245, 158, 11, 0.2)" />
-            </svg>
-            <svg v-else-if="tab.section === 'prompts'" viewBox="0 0 18 18" fill="none">
-              <path d="M2.5 5A1.5 1.5 0 0 1 4 3.5h3.2l1.6 1.6H14A1.5 1.5 0 0 1 15.5 6.6v6.9A1.5 1.5 0 0 1 14 15H4a1.5 1.5 0 0 1-1.5-1.5V5Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.15" />
+            <svg v-if="tab.section === 'prompts'" viewBox="0 0 18 18" fill="none">
+              <path d="M2.5 5A1.5 1.5 0 0 1 4 3.5h3.1l1.55 1.55H14A1.5 1.5 0 0 1 15.5 6.55v6.95A1.5 1.5 0 0 1 14 15H4a1.5 1.5 0 0 1-1.5-1.5V5Z" fill="#38bdf8" fill-opacity="0.22" stroke="#0284c7" stroke-width="1.25" />
+              <path d="M6.2 9.2h5.6M6.2 11.7h3.6" stroke="#0284c7" stroke-width="1.2" stroke-linecap="round" />
             </svg>
             <svg v-else-if="tab.section === 'articles'" viewBox="0 0 18 18" fill="none">
-              <path d="M2.5 5A1.5 1.5 0 0 1 4 3.5h3.2l1.6 1.6H14A1.5 1.5 0 0 1 15.5 6.6v6.9A1.5 1.5 0 0 1 14 15H4a1.5 1.5 0 0 1-1.5-1.5V5Z" fill="#fde047" stroke="#ca8a04" stroke-width="1.15" />
+              <path d="M2.5 5A1.5 1.5 0 0 1 4 3.5h3.1l1.55 1.55H14A1.5 1.5 0 0 1 15.5 6.55v6.95A1.5 1.5 0 0 1 14 15H4a1.5 1.5 0 0 1-1.5-1.5V5Z" fill="#34d399" fill-opacity="0.22" stroke="#059669" stroke-width="1.25" />
+              <path d="M6.2 9.2h5.6M6.2 11.7h4.2" stroke="#059669" stroke-width="1.2" stroke-linecap="round" />
             </svg>
             <svg v-else-if="tab.section === 'stickers'" viewBox="0 0 18 18" fill="none">
-              <path d="M2.5 5A1.5 1.5 0 0 1 4 3.5h3.2l1.6 1.6H14A1.5 1.5 0 0 1 15.5 6.6v6.9A1.5 1.5 0 0 1 14 15H4a1.5 1.5 0 0 1-1.5-1.5V5Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.15" />
+              <path d="M2.5 5A1.5 1.5 0 0 1 4 3.5h3.1l1.55 1.55H14A1.5 1.5 0 0 1 15.5 6.55v6.95A1.5 1.5 0 0 1 14 15H4a1.5 1.5 0 0 1-1.5-1.5V5Z" fill="#818cf8" fill-opacity="0.24" stroke="#6366f1" stroke-width="1.25" />
+              <circle cx="7" cy="9.3" r="1.1" fill="#6366f1" />
+              <path d="m5.5 12.8 2.4-2.2 1.8 1.6 1.6-1.5 1.7 2.1" stroke="#6366f1" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
             <svg v-else viewBox="0 0 18 18" fill="none">
               <path d="M2.5 5A1.5 1.5 0 0 1 4 3.5h3.2l1.6 1.6H14A1.5 1.5 0 0 1 15.5 6.6v6.9A1.5 1.5 0 0 1 14 15H4a1.5 1.5 0 0 1-1.5-1.5V5Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.15" />
@@ -1560,7 +1522,9 @@ function getExcerpt(item: UnifiedExplorerItem): string {
             </svg>
           </span>
           <template v-for="(crumb, idx) in explorerBreadcrumbs" :key="`${idx}:${crumb.label}`">
-            <span class="win-addr-sep" aria-hidden="true">›</span>
+            <svg class="win-addr-sep" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M4.5 2.8 7.8 6 4.5 9.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
             <button
               type="button"
               class="win-addr-crumb"
@@ -1572,28 +1536,13 @@ function getExcerpt(item: UnifiedExplorerItem): string {
         </nav>
 
         <div class="win-search-box">
-          <input
+          <SearchInput
             v-model="explorerSearch"
-            type="search"
-            class="win-search-input"
+            size="sm"
+            :stop-keydown="true"
             :placeholder="`在${currentLocationLabel}中搜索`"
             :aria-label="`在${currentLocationLabel}中搜索`"
-            @keydown.stop
           />
-          <button
-            v-if="explorerSearch"
-            type="button"
-            class="win-search-clear"
-            title="清除搜索"
-            aria-label="清除搜索"
-            @click="explorerSearch = ''"
-          >
-            <AppIcon name="close" :size="11" />
-          </button>
-          <svg class="win-search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <circle cx="7" cy="7" r="4.5" />
-            <path d="m10.5 10.5 3 3" stroke-linecap="round" />
-          </svg>
         </div>
       </div>
 
@@ -1616,23 +1565,39 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                 <path d="M3 4.5 6 7.5 9 4.5" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
             </button>
-            <div v-if="openTopMenu === 'new'" class="win-popover-menu">
+            <div v-if="openTopMenu === 'new'" class="win-popover-menu win-new-menu">
               <button
-                v-if="canCreateFolderHere"
                 type="button"
                 class="win-popover-item"
+                :disabled="!canCreateFolderHere"
+                :title="canCreateFolderHere ? '在当前目录下新建文件夹' : '请先进入「提示词」或「文章」目录后再新建文件夹'"
                 @click="startCreateFolderFromBar"
               >
-                <span>📁</span>
-                <span>新建文件夹</span>
+                <span class="win-menu-ico is-folder" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="none">
+                    <path d="M2.5 5.6A1.6 1.6 0 0 1 4.1 4h3.5l1.65 1.65H15.9A1.6 1.6 0 0 1 17.5 7.25v7.15A1.6 1.6 0 0 1 15.9 16H4.1a1.6 1.6 0 0 1-1.6-1.6V5.6Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.35" stroke-linejoin="round" />
+                    <path d="M2.8 8.3h14.4" stroke="#ca8a04" stroke-opacity="0.45" stroke-width="1.1" />
+                  </svg>
+                </span>
+                <span class="win-popover-label">新建文件夹</span>
               </button>
               <button type="button" class="win-popover-item" @click="handleCreateNewPrompt">
-                <span>💬</span>
-                <span>新建提示词</span>
+                <span class="win-menu-ico is-prompt" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="none">
+                    <path d="M3.5 5.2A1.7 1.7 0 0 1 5.2 3.5h9.6a1.7 1.7 0 0 1 1.7 1.7v7.1a1.7 1.7 0 0 1-1.7 1.7H8.8l-3.4 2.5a.4.4 0 0 1-.65-.32V14H5.2a1.7 1.7 0 0 1-1.7-1.7V5.2Z" fill="#38bdf8" fill-opacity="0.22" stroke="#0284c7" stroke-width="1.45" stroke-linejoin="round" />
+                    <path d="M6.8 7.7h6.4M6.8 10.4h4.2" stroke="#0284c7" stroke-width="1.35" stroke-linecap="round" />
+                  </svg>
+                </span>
+                <span class="win-popover-label">新建提示词</span>
               </button>
               <button type="button" class="win-popover-item" @click="handleCreateNewArticle">
-                <span>📄</span>
-                <span>保存新文章</span>
+                <span class="win-menu-ico is-article" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="none">
+                    <path d="M5 3.3h6.4L15.6 7.5v8.9a1.6 1.6 0 0 1-1.6 1.6H5a1.6 1.6 0 0 1-1.6-1.6V4.9A1.6 1.6 0 0 1 5 3.3Z" fill="#34d399" fill-opacity="0.22" stroke="#059669" stroke-width="1.45" stroke-linejoin="round" />
+                    <path d="M11.2 3.5v4h4M6.8 10.7h6.4M6.8 13.7h4.4" stroke="#059669" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+                <span class="win-popover-label">保存新文章</span>
               </button>
             </div>
           </div>
@@ -1665,7 +1630,11 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                 :style="{ paddingLeft: `${10 + Math.min(folder.depth, 4) * 12}px` }"
                 @click="moveSelectedToFolder(folder.id)"
               >
-                <span>📁</span>
+                <span class="win-menu-ico is-folder is-sm" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="none">
+                    <path d="M2.5 5.6A1.6 1.6 0 0 1 4.1 4h3.5l1.65 1.65H15.9A1.6 1.6 0 0 1 17.5 7.25v7.15A1.6 1.6 0 0 1 15.9 16H4.1a1.6 1.6 0 0 1-1.6-1.6V5.6Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.35" />
+                  </svg>
+                </span>
                 <span class="win-popover-label">{{ folder.name }}</span>
               </button>
             </div>
@@ -1702,21 +1671,6 @@ function getExcerpt(item: UnifiedExplorerItem): string {
             </svg>
           </button>
 
-          <!-- 打开 / 阅读 -->
-          <button
-            type="button"
-            class="win-cmd-icon-btn"
-            :title="selectedItem?.kind === 'article' ? '阅读全文' : '在记事本中打开'"
-            aria-label="打开或阅读"
-            :disabled="!selectedItem && !selectedFolder"
-            @click="openSelectedFromBar"
-          >
-            <svg class="win-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
-              <path d="M1.8 8s2.3-4.2 6.2-4.2S14.2 8 14.2 8s-2.3 4.2-6.2 4.2S1.8 8 1.8 8Z" />
-              <circle cx="8" cy="8" r="1.9" />
-            </svg>
-          </button>
-
           <!-- 编辑 -->
           <button
             type="button"
@@ -1727,21 +1681,6 @@ function getExcerpt(item: UnifiedExplorerItem): string {
             @click="editSelectedItem"
           >
             <AppIcon name="edit" :size="15" />
-          </button>
-
-          <!-- 星标置顶 -->
-          <button
-            type="button"
-            class="win-cmd-icon-btn"
-            :class="{ 'is-starred-active': selectedItem?.pinned }"
-            :title="selectedItem?.pinned ? '取消星标置顶' : '星标置顶'"
-            aria-label="星标置顶"
-            :disabled="!selectedItem"
-            @click="selectedItem && togglePinItemRow(selectedItem)"
-          >
-            <svg class="win-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35">
-              <path d="m8 2.4 1.7 3.45 3.8.55-2.75 2.68.65 3.78L8 11.08l-3.4 1.78.65-3.78L2.5 6.4l3.8-.55L8 2.4Z" stroke-linejoin="round" :fill="selectedItem?.pinned ? 'currentColor' : 'none'" />
-            </svg>
           </button>
 
           <!-- 删除（无模态内联确认弹层） -->
@@ -1848,7 +1787,12 @@ function getExcerpt(item: UnifiedExplorerItem): string {
             <div v-if="openTopMenu === 'more'" class="win-popover-menu win-popover-more">
               <template v-if="selectedItem?.rawPrompt && selectedItem.variables.length > 0">
                 <button type="button" class="win-popover-item" @click="handleOpenVariables(selectedItem.rawPrompt)">
-                  <span>⚡</span><span>填充变量并使用</span>
+                  <span class="win-menu-ico is-amber is-sm" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45">
+                      <path d="M9.2 1.8 3.8 8.7h4.1l-1.1 5.5 5.4-6.9H8.1l1.1-5.5Z" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                  <span>填充变量并使用</span>
                 </button>
                 <div class="win-popover-sep" />
               </template>
@@ -1868,16 +1812,36 @@ function getExcerpt(item: UnifiedExplorerItem): string {
               </template>
               <div class="win-popover-title">备份与迁移</div>
               <button type="button" class="win-popover-item" @click="triggerPromptImport">
-                <span>📥</span><span>导入提示词 (.json)</span>
+                <span class="win-menu-ico is-prompt is-sm" aria-hidden="true">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45">
+                    <path d="M8 2.5v7.5m0 0 2.6-2.6M8 10 5.4 7.4M2.8 11.2v1.3a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1v-1.3" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+                <span>导入提示词 (.json)</span>
               </button>
               <button type="button" class="win-popover-item" @click="exportPromptBackup">
-                <span>📤</span><span>导出提示词备份</span>
+                <span class="win-menu-ico is-prompt is-sm" aria-hidden="true">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45">
+                    <path d="M8 10V2.5m0 0 2.6 2.6M8 2.5 5.4 5.1M2.8 11.2v1.3a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1v-1.3" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+                <span>导出提示词备份</span>
               </button>
               <button type="button" class="win-popover-item" @click="triggerArticleImport">
-                <span>📥</span><span>导入文章 (.json)</span>
+                <span class="win-menu-ico is-article is-sm" aria-hidden="true">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45">
+                    <path d="M8 2.5v7.5m0 0 2.6-2.6M8 10 5.4 7.4M2.8 11.2v1.3a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1v-1.3" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+                <span>导入文章 (.json)</span>
               </button>
               <button type="button" class="win-popover-item" @click="exportArticleBackup">
-                <span>📤</span><span>导出文章备份</span>
+                <span class="win-menu-ico is-article is-sm" aria-hidden="true">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45">
+                    <path d="M8 10V2.5m0 0 2.6 2.6M8 2.5 5.4 5.1M2.8 11.2v1.3a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1v-1.3" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+                <span>导出文章备份</span>
               </button>
             </div>
           </div>
@@ -1910,98 +1874,9 @@ function getExcerpt(item: UnifiedExplorerItem): string {
 
       <!-- 主体分栏：左侧导航树 + 中间主内容区 + 可选右侧预览窗格 -->
       <section class="bp-explorer-shell" :class="{ 'is-narrow': isNarrow }">
-        <!-- 1. 左侧导航栏（严格垂直对齐的快速访问 + 可折叠资料库目录） -->
+        <!-- 1. 左侧导航栏（精简聚焦：仅保留可折叠「资料库目录」树） -->
         <aside class="win-nav-pane" aria-label="资料库文件夹导航">
           <div class="win-nav-list">
-            <!-- 个人文件夹（根节点） -->
-            <button
-              type="button"
-              class="win-nav-item win-nav-quick"
-              :class="{ active: activeSection === 'root' }"
-              @click="navigateToRoot"
-            >
-              <svg class="win-nav-ico" viewBox="0 0 20 20" fill="none">
-                <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#c89228" stroke-width="1.45" fill="rgba(234, 179, 8, 0.14)" />
-              </svg>
-              <span class="win-nav-label">个人文件夹</span>
-            </button>
-
-            <div class="win-nav-divider" />
-
-            <!-- 快速访问：严格垂直对齐 + 右侧柔和图钉 -->
-            <button
-              type="button"
-              class="win-nav-item win-nav-quick"
-              :class="{
-                active: activeSection === 'starred',
-                'is-drop-target': dragOverTargetKey === 'nav:starred'
-              }"
-              @click="navigateToStarred"
-              @dragover.prevent="onFolderDragOver('nav:starred', 'starred', $event)"
-              @dragleave="onFolderDragLeave('nav:starred')"
-              @drop.prevent="onDropItemToFolder('starred', '')"
-            >
-              <svg class="win-nav-ico" viewBox="0 0 20 20" fill="none">
-                <path d="m10 3.2 2.05 4.15 4.58.67-3.31 3.23.78 4.56L10 13.65l-4.1 2.16.78-4.56-3.31-3.23 4.58-.67L10 3.2Z" stroke="#d97706" stroke-width="1.4" stroke-linejoin="round" fill="rgba(245, 158, 11, 0.12)" />
-              </svg>
-              <span class="win-nav-label">星标置顶</span>
-              <svg class="win-nav-pin-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
-                <path d="M9.8 2.8 13.2 6.2l-1.4 1.4-.9-.3-2.1 2.1.6 1.9-1.1 1.1-2.5-2.5L3 12.7l-.7-.7 2.8-2.8-2.5-2.5 1.1-1.1 1.9.6 2.1-2.1-.3-.9 1.4-1.4Z" stroke-linejoin="round" />
-              </svg>
-            </button>
-
-            <button
-              type="button"
-              class="win-nav-item win-nav-quick"
-              :class="{ active: activeSection === 'prompts' && !activePromptFolderId }"
-              @click="navigateToPrompts(null)"
-            >
-              <svg class="win-nav-ico" viewBox="0 0 20 20" fill="none">
-                <path d="M3.5 5.2A1.7 1.7 0 0 1 5.2 3.5h9.6a1.7 1.7 0 0 1 1.7 1.7v7.1a1.7 1.7 0 0 1-1.7 1.7H8.8l-3.4 2.5a.4.4 0 0 1-.65-.32V14H5.2a1.7 1.7 0 0 1-1.7-1.7V5.2Z" stroke="#0284c7" stroke-width="1.4" fill="rgba(2, 132, 199, 0.1)" />
-                <path d="M6.8 7.5h6.4M6.8 10.3h4.2" stroke="#0284c7" stroke-width="1.3" stroke-linecap="round" />
-              </svg>
-              <span class="win-nav-label">提示词</span>
-              <svg class="win-nav-pin-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
-                <path d="M9.8 2.8 13.2 6.2l-1.4 1.4-.9-.3-2.1 2.1.6 1.9-1.1 1.1-2.5-2.5L3 12.7l-.7-.7 2.8-2.8-2.5-2.5 1.1-1.1 1.9.6 2.1-2.1-.3-.9 1.4-1.4Z" stroke-linejoin="round" />
-              </svg>
-            </button>
-
-            <button
-              type="button"
-              class="win-nav-item win-nav-quick"
-              :class="{ active: activeSection === 'articles' && !activeArticleFolderId }"
-              @click="navigateToArticles(null)"
-            >
-              <svg class="win-nav-ico" viewBox="0 0 20 20" fill="none">
-                <path d="M5 3.5h6.5L15.5 7.5v9A1.5 1.5 0 0 1 14 18H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5Z" stroke="#059669" stroke-width="1.4" fill="rgba(16, 185, 129, 0.1)" />
-                <path d="M11.3 3.7v3.8h3.8M6.8 10.5h6.4M6.8 13.5h4.5" stroke="#059669" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              <span class="win-nav-label">文章</span>
-              <svg class="win-nav-pin-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
-                <path d="M9.8 2.8 13.2 6.2l-1.4 1.4-.9-.3-2.1 2.1.6 1.9-1.1 1.1-2.5-2.5L3 12.7l-.7-.7 2.8-2.8-2.5-2.5 1.1-1.1 1.9.6 2.1-2.1-.3-.9 1.4-1.4Z" stroke-linejoin="round" />
-              </svg>
-            </button>
-
-            <button
-              type="button"
-              class="win-nav-item win-nav-quick"
-              :class="{ active: activeSection === 'stickers' && stickerCurrentPath === '' }"
-              @click="navigateToStickers('')"
-            >
-              <svg class="win-nav-ico" viewBox="0 0 20 20" fill="none">
-                <rect x="3" y="4" width="14" height="12" rx="1.8" stroke="#6366f1" stroke-width="1.4" fill="rgba(99, 102, 241, 0.1)" />
-                <circle cx="7.4" cy="8.1" r="1.2" fill="#6366f1" />
-                <path d="m4.5 14.2 3.7-3.6 2.5 2.4 2.1-2.1 2.7 3.3" stroke="#6366f1" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              <span class="win-nav-label">图片</span>
-              <svg class="win-nav-pin-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
-                <path d="M9.8 2.8 13.2 6.2l-1.4 1.4-.9-.3-2.1 2.1.6 1.9-1.1 1.1-2.5-2.5L3 12.7l-.7-.7 2.8-2.8-2.5-2.5 1.1-1.1 1.9.6 2.1-2.1-.3-.9 1.4-1.4Z" stroke-linejoin="round" />
-              </svg>
-            </button>
-
-            <div class="win-nav-divider" />
-
-            <!-- 底部可折叠「资料库目录」树（仿 Win11「此电脑」区块，收纳全部子文件夹） -->
             <div class="win-nav-tree-root">
               <div class="win-nav-branch-row">
                 <button
@@ -2010,19 +1885,22 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                   :aria-label="expandedNav.libraryTree ? '收起资料库目录' : '展开资料库目录'"
                   @click.stop="expandedNav.libraryTree = !expandedNav.libraryTree"
                 >
-                  <svg class="win-chevron-svg" :class="{ open: expandedNav.libraryTree }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <svg class="win-chevron-svg" :class="{ open: expandedNav.libraryTree }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
                     <path d="M4.5 3 7.5 6 4.5 9" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
                 </button>
                 <button
                   type="button"
                   class="win-nav-item win-nav-tree-head"
-                  @click="expandedNav.libraryTree = !expandedNav.libraryTree"
+                  :class="{ active: activeSection === 'root' }"
+                  @click="navigateToRoot"
                 >
-                  <svg class="win-nav-ico" viewBox="0 0 20 20" fill="none">
-                    <rect x="3" y="4" width="14" height="10" rx="1.6" stroke="#0284c7" stroke-width="1.4" fill="rgba(2, 132, 199, 0.08)" />
-                    <path d="M7.5 16.5h5M10 14v2.5" stroke="#0284c7" stroke-width="1.4" stroke-linecap="round" />
-                  </svg>
+                  <span class="win-nav-ico-wrap is-root" aria-hidden="true">
+                    <svg class="win-nav-ico" viewBox="0 0 20 20" fill="none">
+                      <rect x="3" y="4" width="14" height="10" rx="1.8" stroke="#0284c7" stroke-width="1.45" fill="rgba(2, 132, 199, 0.14)" />
+                      <path d="M7.5 16.5h5M10 14v2.5" stroke="#0284c7" stroke-width="1.45" stroke-linecap="round" />
+                    </svg>
+                  </span>
                   <span class="win-nav-label">资料库目录</span>
                 </button>
               </div>
@@ -2037,20 +1915,21 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                       :aria-label="expandedNav.prompts ? '收起提示词子文件夹' : '展开提示词子文件夹'"
                       @click.stop="expandedNav.prompts = !expandedNav.prompts"
                     >
-                      <svg class="win-chevron-svg" :class="{ open: expandedNav.prompts }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5">
+                      <svg class="win-chevron-svg" :class="{ open: expandedNav.prompts }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
                         <path d="M4.5 3 7.5 6 4.5 9" stroke-linecap="round" stroke-linejoin="round" />
                       </svg>
                     </button>
                     <button
                       type="button"
-                      class="win-nav-item win-nav-sub"
+                      class="win-nav-item win-nav-sub is-section-prompts"
                       :class="{ active: activeSection === 'prompts' && !activePromptFolderId }"
                       @click="navigateToPrompts(null)"
                     >
                       <svg class="win-nav-sub-ico" viewBox="0 0 20 20" fill="none">
-                        <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#0284c7" stroke-width="1.35" fill="rgba(2, 132, 199, 0.1)" />
+                        <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#0284c7" stroke-width="1.4" fill="rgba(56, 189, 248, 0.2)" />
                       </svg>
                       <span class="win-nav-label">提示词</span>
+                      <span class="win-nav-count">{{ backpackState.prompts.length }}</span>
                     </button>
                   </div>
                   <div v-show="expandedNav.prompts" class="win-nav-children">
@@ -2058,7 +1937,7 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                       v-for="folder in promptFolderTree"
                       :key="`nav-p:${folder.id}`"
                       type="button"
-                      class="win-nav-item win-nav-sub"
+                      class="win-nav-item win-nav-sub win-nav-leaf"
                       :class="{
                         active: activeSection === 'prompts' && activePromptFolderId === folder.id,
                         'is-drop-target': dragOverTargetKey === `nav-p:${folder.id}`
@@ -2072,9 +1951,10 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                       @drop.prevent="onDropItemToFolder('prompt', folder.id)"
                     >
                       <svg class="win-nav-sub-ico" viewBox="0 0 20 20" fill="none">
-                        <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#ca8a04" stroke-width="1.3" fill="rgba(250, 204, 21, 0.25)" />
+                        <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#ca8a04" stroke-width="1.3" fill="rgba(250, 204, 21, 0.34)" />
                       </svg>
                       <span class="win-nav-label">{{ folder.name }}</span>
+                      <span v-if="folder.totalCount > 0" class="win-nav-count">{{ folder.totalCount }}</span>
                     </button>
                   </div>
                 </div>
@@ -2088,20 +1968,21 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                       :aria-label="expandedNav.articles ? '收起文章子文件夹' : '展开文章子文件夹'"
                       @click.stop="expandedNav.articles = !expandedNav.articles"
                     >
-                      <svg class="win-chevron-svg" :class="{ open: expandedNav.articles }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5">
+                      <svg class="win-chevron-svg" :class="{ open: expandedNav.articles }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
                         <path d="M4.5 3 7.5 6 4.5 9" stroke-linecap="round" stroke-linejoin="round" />
                       </svg>
                     </button>
                     <button
                       type="button"
-                      class="win-nav-item win-nav-sub"
+                      class="win-nav-item win-nav-sub is-section-articles"
                       :class="{ active: activeSection === 'articles' && !activeArticleFolderId }"
                       @click="navigateToArticles(null)"
                     >
                       <svg class="win-nav-sub-ico" viewBox="0 0 20 20" fill="none">
-                        <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#059669" stroke-width="1.35" fill="rgba(16, 185, 129, 0.1)" />
+                        <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#059669" stroke-width="1.4" fill="rgba(52, 211, 153, 0.2)" />
                       </svg>
                       <span class="win-nav-label">文章</span>
+                      <span class="win-nav-count">{{ articleState.articles.length }}</span>
                     </button>
                   </div>
                   <div v-show="expandedNav.articles" class="win-nav-children">
@@ -2109,7 +1990,7 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                       v-for="folder in articleFolderTree"
                       :key="`nav-a:${folder.id}`"
                       type="button"
-                      class="win-nav-item win-nav-sub"
+                      class="win-nav-item win-nav-sub win-nav-leaf"
                       :class="{
                         active: activeSection === 'articles' && activeArticleFolderId === folder.id,
                         'is-drop-target': dragOverTargetKey === `nav-a:${folder.id}`
@@ -2123,9 +2004,10 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                       @drop.prevent="onDropItemToFolder('article', folder.id)"
                     >
                       <svg class="win-nav-sub-ico" viewBox="0 0 20 20" fill="none">
-                        <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#ca8a04" stroke-width="1.3" fill="rgba(250, 204, 21, 0.25)" />
+                        <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#ca8a04" stroke-width="1.3" fill="rgba(250, 204, 21, 0.34)" />
                       </svg>
                       <span class="win-nav-label">{{ folder.name }}</span>
+                      <span v-if="folder.totalCount > 0" class="win-nav-count">{{ folder.totalCount }}</span>
                     </button>
                   </div>
                 </div>
@@ -2147,21 +2029,22 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                         viewBox="0 0 12 12"
                         fill="none"
                         stroke="currentColor"
-                        stroke-width="1.5"
+                        stroke-width="1.6"
                       >
                         <path d="M4.5 3 7.5 6 4.5 9" stroke-linecap="round" stroke-linejoin="round" />
                       </svg>
                     </button>
                     <button
                       type="button"
-                      class="win-nav-item win-nav-sub"
+                      class="win-nav-item win-nav-sub is-section-stickers"
                       :class="{ active: activeSection === 'stickers' && stickerCurrentPath === '' }"
                       @click="navigateToStickers('')"
                     >
                       <svg class="win-nav-sub-ico" viewBox="0 0 20 20" fill="none">
-                        <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#6366f1" stroke-width="1.35" fill="rgba(99, 102, 241, 0.1)" />
+                        <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#6366f1" stroke-width="1.4" fill="rgba(129, 140, 248, 0.22)" />
                       </svg>
                       <span class="win-nav-label">图片</span>
+                      <span v-if="stickerTotalCount !== null" class="win-nav-count">{{ stickerTotalCount }}</span>
                     </button>
                   </div>
                   <div v-show="expandedNav.stickers && stickerNavFolders.length > 0" class="win-nav-children">
@@ -2169,16 +2052,17 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                       v-for="folder in stickerNavFolders"
                       :key="`nav-s:${folder.path}`"
                       type="button"
-                      class="win-nav-item win-nav-sub"
+                      class="win-nav-item win-nav-sub win-nav-leaf"
                       :class="{ active: activeSection === 'stickers' && stickerCurrentPath === folder.path }"
                       :style="{ paddingLeft: `${42 + Math.max(0, folder.depth - 1) * 14}px` }"
                       :title="folder.path"
                       @click="navigateToStickers(folder.path)"
                     >
                       <svg class="win-nav-sub-ico" viewBox="0 0 20 20" fill="none">
-                        <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#ca8a04" stroke-width="1.3" fill="rgba(250, 204, 21, 0.25)" />
+                        <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#ca8a04" stroke-width="1.3" fill="rgba(250, 204, 21, 0.34)" />
                       </svg>
                       <span class="win-nav-label">{{ folder.name }}</span>
+                      <span v-if="folder.itemCount > 0" class="win-nav-count">{{ folder.itemCount }}</span>
                     </button>
                   </div>
                 </div>
@@ -2204,29 +2088,41 @@ function getExcerpt(item: UnifiedExplorerItem): string {
           />
         </div>
 
-        <!-- 3. 右侧工作区：统一的 个人文件夹 / 提示词 / 文章 / 星标置顶 -->
+        <!-- 3. 右侧工作区：统一的 个人文件夹 / 提示词 / 文章 -->
         <div v-show="activeSection !== 'stickers'" class="bp-right-stage">
           <div class="win-workspace-split">
-            <!-- 主文件区 -->
-            <main class="win-main-pane" @click="clearSelection">
+            <!-- 主文件区（空白处右键打开与「新建」一致的三项菜单） -->
+            <main
+              class="win-main-pane"
+              @click="clearSelection"
+              @contextmenu.prevent="openBlankContextMenu($event)"
+            >
               <!-- 视图 A：详细信息（Windows 11 默认表格视图） -->
               <div v-if="viewMode === 'details'" class="win-details-view">
                 <div class="win-details-head" role="row">
                   <button type="button" class="win-col-head win-col-name" @click.stop="onClickColumnSort('name')">
                     <span>名称</span>
-                    <span v-if="sortKey === 'name'" class="win-sort-arrow">{{ sortDir === 'asc' ? '∧' : '∨' }}</span>
+                    <svg v-if="sortKey === 'name'" class="win-sort-arrow" :class="{ desc: sortDir === 'desc' }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
+                      <path d="M3 7.5 6 4.5l3 3" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
                   </button>
                   <button type="button" class="win-col-head win-col-date" @click.stop="onClickColumnSort('date')">
                     <span>修改日期</span>
-                    <span v-if="sortKey === 'date'" class="win-sort-arrow">{{ sortDir === 'asc' ? '∧' : '∨' }}</span>
+                    <svg v-if="sortKey === 'date'" class="win-sort-arrow" :class="{ desc: sortDir === 'desc' }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
+                      <path d="M3 7.5 6 4.5l3 3" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
                   </button>
                   <button type="button" class="win-col-head win-col-type" @click.stop="onClickColumnSort('type')">
                     <span>类型</span>
-                    <span v-if="sortKey === 'type'" class="win-sort-arrow">{{ sortDir === 'asc' ? '∧' : '∨' }}</span>
+                    <svg v-if="sortKey === 'type'" class="win-sort-arrow" :class="{ desc: sortDir === 'desc' }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
+                      <path d="M3 7.5 6 4.5l3 3" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
                   </button>
                   <button type="button" class="win-col-head win-col-size" @click.stop="onClickColumnSort('size')">
                     <span>大小</span>
-                    <span v-if="sortKey === 'size'" class="win-sort-arrow">{{ sortDir === 'asc' ? '∧' : '∨' }}</span>
+                    <svg v-if="sortKey === 'size'" class="win-sort-arrow" :class="{ desc: sortDir === 'desc' }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
+                      <path d="M3 7.5 6 4.5l3 3" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
                   </button>
                 </div>
 
@@ -2234,7 +2130,8 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                 <div v-if="showInlineCreate" class="win-details-row win-new-folder-row" @click.stop>
                   <div class="win-cell-name">
                     <svg class="win-row-folder-svg" viewBox="0 0 24 24" fill="none">
-                      <path d="M3 6.5A2 2 0 0 1 5 4.5h4.2l2 2H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-11Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.2" />
+                      <path d="M3 7.2A2.2 2.2 0 0 1 5.2 5h4l1.8 1.9h7.8A2.2 2.2 0 0 1 21 9.1v8.7a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V7.2Z" fill="#f59e0b" />
+                      <path d="M3 9.6A1.6 1.6 0 0 1 4.6 8h14.8A1.6 1.6 0 0 1 21 9.6v8.2a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V9.6Z" fill="#facc15" stroke="#ca8a04" stroke-width="1" />
                     </svg>
                     <input
                       ref="inlineCreateInput"
@@ -2274,21 +2171,21 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                 >
                   <div class="win-cell-name">
                     <svg v-if="folder.accent === 'prompts'" class="win-row-folder-svg" viewBox="0 0 24 24" fill="none">
-                      <path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-7.2L6.6 19.6a.5.5 0 0 1-.8-.4v-2.7H6a2 2 0 0 1-2-2V6Z" stroke="#0284c7" stroke-width="1.5" fill="rgba(2, 132, 199, 0.14)" />
+                      <path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-7.2L6.6 19.6a.5.5 0 0 1-.8-.4v-2.7H6a2 2 0 0 1-2-2V6Z" stroke="#0284c7" stroke-width="1.5" fill="rgba(56, 189, 248, 0.2)" />
+                      <path d="M8 9.2h8M8 12.4h5.2" stroke="#0284c7" stroke-width="1.4" stroke-linecap="round" />
                     </svg>
                     <svg v-else-if="folder.accent === 'articles'" class="win-row-folder-svg" viewBox="0 0 24 24" fill="none">
-                      <path d="M6 4h8l4 4v12a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V5.5A1.5 1.5 0 0 1 6 4Z" stroke="#059669" stroke-width="1.5" fill="rgba(16, 185, 129, 0.14)" />
+                      <path d="M6 4h8l4 4v12a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V5.5A1.5 1.5 0 0 1 6 4Z" stroke="#059669" stroke-width="1.5" fill="rgba(52, 211, 153, 0.2)" />
+                      <path d="M8 12h8M8 15.5h5.5" stroke="#059669" stroke-width="1.4" stroke-linecap="round" />
                     </svg>
                     <svg v-else-if="folder.accent === 'stickers'" class="win-row-folder-svg" viewBox="0 0 24 24" fill="none">
-                      <rect x="3.5" y="4.5" width="17" height="15" rx="2" stroke="#6366f1" stroke-width="1.5" fill="rgba(99, 102, 241, 0.14)" />
+                      <rect x="3.5" y="4.5" width="17" height="15" rx="2.2" stroke="#6366f1" stroke-width="1.5" fill="rgba(129, 140, 248, 0.2)" />
                       <circle cx="8.8" cy="9.5" r="1.4" fill="#6366f1" />
                       <path d="m5.5 17 4.2-4.2 3 2.8 2.4-2.4 3.4 3.8" stroke="#6366f1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
                     </svg>
-                    <svg v-else-if="folder.accent === 'starred'" class="win-row-folder-svg" viewBox="0 0 24 24" fill="none">
-                      <path d="m12 3.6 2.5 5.1 5.6.8-4.05 3.95.96 5.58L12 16.4l-5.01 2.63.96-5.58L3.9 9.5l5.6-.8L12 3.6Z" stroke="#d97706" stroke-width="1.5" fill="rgba(245, 158, 11, 0.16)" />
-                    </svg>
                     <svg v-else class="win-row-folder-svg" viewBox="0 0 24 24" fill="none">
-                      <path d="M3 6.5A2 2 0 0 1 5 4.5h4.2l2 2H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-11Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.2" />
+                      <path d="M3 7.2A2.2 2.2 0 0 1 5.2 5h4l1.8 1.9h7.8A2.2 2.2 0 0 1 21 9.1v8.7a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V7.2Z" fill="#eab308" />
+                      <path d="M3 9.7A1.5 1.5 0 0 1 4.5 8.2h15a1.5 1.5 0 0 1 1.5 1.5v8.1a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V9.7Z" fill="#facc15" stroke="#ca8a04" stroke-width="0.9" />
                     </svg>
 
                     <input
@@ -2309,7 +2206,9 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                   </div>
                   <div class="win-cell-date">—</div>
                   <div class="win-cell-type">{{ folder.kind === 'section' ? '资料库文件夹' : '文件夹' }}</div>
-                  <div class="win-cell-size">{{ folder.count }} 项</div>
+                  <div class="win-cell-size">
+                    <span class="win-count-pill">{{ folder.count }} 项</span>
+                  </div>
                 </div>
 
                 <!-- 统一提示词 & 文章条目行 -->
@@ -2355,7 +2254,6 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                       @blur="commitInlineRename(item)"
                     />
                     <template v-else>
-                      <span v-if="item.pinned" class="win-star-flag" title="已星标置顶">★</span>
                       <span class="win-name-text" :title="item.title">{{ item.title }}</span>
                       <button
                         v-if="item.variables.length > 0 && item.rawPrompt"
@@ -2381,18 +2279,38 @@ function getExcerpt(item: UnifiedExplorerItem): string {
 
                 <!-- 空状态 -->
                 <div v-if="visibleFolders.length === 0 && visibleItems.length === 0 && !showInlineCreate" class="win-empty-state">
-                  <div class="win-empty-icon">📁</div>
+                  <div class="win-empty-illustration" aria-hidden="true">
+                    <svg viewBox="0 0 64 64" fill="none">
+                      <rect x="8" y="16" width="48" height="36" rx="8" fill="rgba(250, 204, 21, 0.16)" />
+                      <path d="M13 22.5A3.5 3.5 0 0 1 16.5 19h9.8l3.6 3.6h17.6a3.5 3.5 0 0 1 3.5 3.5v19.4a3.5 3.5 0 0 1-3.5 3.5h-31a3.5 3.5 0 0 1-3.5-3.5v-23Z" fill="#eab308" />
+                      <path d="M13 27a2.5 2.5 0 0 1 2.5-2.5h33A2.5 2.5 0 0 1 51 27v18.5a3.5 3.5 0 0 1-3.5 3.5h-31a3.5 3.5 0 0 1-3.5-3.5V27Z" fill="#fde047" stroke="#ca8a04" stroke-width="1.4" />
+                    </svg>
+                  </div>
                   <p class="win-empty-title">{{ explorerSearch || activeTagFilter ? '没有匹配的资料' : '此文件夹为空' }}</p>
                   <p class="win-empty-sub">
-                    {{ explorerSearch || activeTagFilter ? '试试更换搜索关键词或清除标签筛选' : '点击左上角「+ 新建」创建文件夹、提示词或保存文章' }}
+                    {{ explorerSearch || activeTagFilter ? '试试更换搜索关键词或清除标签筛选' : '右键空白处或点击下方快捷按钮开始整理资料' }}
                   </p>
+                  <div v-if="!explorerSearch && !activeTagFilter" class="win-empty-actions" @click.stop>
+                    <button v-if="canCreateFolderHere" type="button" class="win-empty-cta is-folder" @click="startCreateFolderFromBar">
+                      新建文件夹
+                    </button>
+                    <button type="button" class="win-empty-cta is-prompt" @click="handleCreateNewPrompt">
+                      新建提示词
+                    </button>
+                    <button type="button" class="win-empty-cta is-article" @click="handleCreateNewArticle">
+                      保存新文章
+                    </button>
+                  </div>
                 </div>
               </div>
 
               <!-- 视图 B/C：大图标 / 中图标 卡片网格视图 -->
               <div v-else class="win-icon-view" :class="`is-${viewMode}-icons`">
                 <div v-if="showInlineCreate" class="win-grid-create-bar" @click.stop>
-                  <span>📁</span>
+                  <svg class="win-row-folder-svg" viewBox="0 0 24 24" fill="none">
+                    <path d="M3 7.2A2.2 2.2 0 0 1 5.2 5h4l1.8 1.9h7.8A2.2 2.2 0 0 1 21 9.1v8.7a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V7.2Z" fill="#eab308" />
+                    <path d="M3 9.7A1.5 1.5 0 0 1 4.5 8.2h15a1.5 1.5 0 0 1 1.5 1.5v8.1a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V9.7Z" fill="#facc15" stroke="#ca8a04" stroke-width="0.9" />
+                  </svg>
                   <input
                     ref="inlineCreateInput"
                     v-model="inlineFolderName"
@@ -2414,10 +2332,13 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                     v-for="folder in visibleFolders"
                     :key="`g:${folder.key}`"
                     class="win-icon-tile explorer-folder-tile"
-                    :class="{
-                      selected: selectedFolderKey === folder.key,
-                      'is-drop-target': dragOverTargetKey === folder.key
-                    }"
+                    :class="[
+                      folder.accent ? `is-accent-${folder.accent}` : 'is-folder-tile',
+                      {
+                        selected: selectedFolderKey === folder.key,
+                        'is-drop-target': dragOverTargetKey === folder.key
+                      }
+                    ]"
                     @click.stop="selectFolderRow(folder)"
                     @dblclick.stop="renamingFolderKey !== folder.key && openFolderRow(folder)"
                     @contextmenu.prevent.stop="folder.kind !== 'section' && (selectFolderRow(folder), openFolderContextMenu(folder.kind === 'prompt-folder' ? 'prompt' : 'article', { id: folder.id, name: folder.name, isProtected: folder.isProtected }, $event))"
@@ -2426,8 +2347,22 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                     @drop.prevent="folder.kind !== 'section' && onDropItemToFolder(folder.kind === 'prompt-folder' ? 'prompt' : 'article', folder.id)"
                   >
                     <div class="win-tile-head">
-                      <svg class="win-tile-folder-svg" viewBox="0 0 48 48" fill="none">
-                        <path d="M5 13a4 4 0 0 1 4-4h9.2l4 4H39a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V13Z" fill="#fde047" stroke="#ca8a04" stroke-width="1.8" />
+                      <svg v-if="folder.accent === 'prompts'" class="win-tile-folder-svg" viewBox="0 0 48 48" fill="none">
+                        <rect x="6" y="8" width="36" height="30" rx="7" fill="rgba(56, 189, 248, 0.16)" stroke="#0284c7" stroke-width="2" />
+                        <path d="M15 19h18M15 26h12" stroke="#0284c7" stroke-width="2.4" stroke-linecap="round" />
+                      </svg>
+                      <svg v-else-if="folder.accent === 'articles'" class="win-tile-folder-svg" viewBox="0 0 48 48" fill="none">
+                        <path d="M12 7h15l10 10v22a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V10a3 3 0 0 1 3-3Z" fill="rgba(52, 211, 153, 0.16)" stroke="#059669" stroke-width="2" stroke-linejoin="round" />
+                        <path d="M27 7v10h10M16 25h16M16 32h11" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                      <svg v-else-if="folder.accent === 'stickers'" class="win-tile-folder-svg" viewBox="0 0 48 48" fill="none">
+                        <rect x="7" y="9" width="34" height="30" rx="5" fill="rgba(129, 140, 248, 0.18)" stroke="#6366f1" stroke-width="2" />
+                        <circle cx="17.5" cy="19" r="3" fill="#6366f1" />
+                        <path d="m11 34 8.5-8.5 6 5.5 5-5 6.5 8" stroke="#6366f1" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                      <svg v-else class="win-tile-folder-svg" viewBox="0 0 48 48" fill="none">
+                        <path d="M5 14a4 4 0 0 1 4-4h9.2l4 4H39a4 4 0 0 1 4 4v17a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V14Z" fill="#eab308" />
+                        <path d="M5 19a3 3 0 0 1 3-3h32a3 3 0 0 1 3 3v16a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V19Z" fill="#fde047" stroke="#ca8a04" stroke-width="1.5" />
                       </svg>
                       <span class="win-tile-badge">{{ folder.count }} 项</span>
                     </div>
@@ -2454,7 +2389,10 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                     v-for="item in visibleItems"
                     :key="`g:${item.key}`"
                     class="win-icon-tile explorer-doc-tile"
-                    :class="{ selected: selectedItemKey === item.key }"
+                    :class="[
+                      item.kind === 'prompt' ? 'is-prompt-tile' : 'is-article-tile',
+                      { selected: selectedItemKey === item.key }
+                    ]"
                     draggable="true"
                     @click.stop="selectItemRow(item)"
                     @dblclick.stop="renamingItemKey !== item.key && openItemRow(item)"
@@ -2466,7 +2404,6 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                       <span class="win-file-badge" :class="item.kind === 'prompt' ? 'is-prompt' : 'is-article'">
                         {{ item.kind === 'prompt' ? 'Prompt' : '文章' }}
                       </span>
-                      <span v-if="item.pinned" class="win-star-flag">★</span>
                       <span v-if="isItemCopied(item)" class="win-copied-pill">已复制</span>
                     </div>
                     <input
@@ -2493,9 +2430,26 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                 </div>
 
                 <div v-if="visibleFolders.length === 0 && visibleItems.length === 0 && !showInlineCreate" class="win-empty-state">
-                  <div class="win-empty-icon">📁</div>
+                  <div class="win-empty-illustration" aria-hidden="true">
+                    <svg viewBox="0 0 64 64" fill="none">
+                      <rect x="8" y="16" width="48" height="36" rx="8" fill="rgba(250, 204, 21, 0.16)" />
+                      <path d="M13 22.5A3.5 3.5 0 0 1 16.5 19h9.8l3.6 3.6h17.6a3.5 3.5 0 0 1 3.5 3.5v19.4a3.5 3.5 0 0 1-3.5 3.5h-31a3.5 3.5 0 0 1-3.5-3.5v-23Z" fill="#eab308" />
+                      <path d="M13 27a2.5 2.5 0 0 1 2.5-2.5h33A2.5 2.5 0 0 1 51 27v18.5a3.5 3.5 0 0 1-3.5 3.5h-31a3.5 3.5 0 0 1-3.5-3.5V27Z" fill="#fde047" stroke="#ca8a04" stroke-width="1.4" />
+                    </svg>
+                  </div>
                   <p class="win-empty-title">{{ explorerSearch || activeTagFilter ? '没有匹配的资料' : '此文件夹为空' }}</p>
-                  <p class="win-empty-sub">{{ explorerSearch || activeTagFilter ? '请尝试更换关键词' : '点击左上角「+ 新建」开始整理资料库' }}</p>
+                  <p class="win-empty-sub">{{ explorerSearch || activeTagFilter ? '请尝试更换关键词' : '右键空白处或点击下方快捷按钮开始整理资料库' }}</p>
+                  <div v-if="!explorerSearch && !activeTagFilter" class="win-empty-actions" @click.stop>
+                    <button v-if="canCreateFolderHere" type="button" class="win-empty-cta is-folder" @click="startCreateFolderFromBar">
+                      新建文件夹
+                    </button>
+                    <button type="button" class="win-empty-cta is-prompt" @click="handleCreateNewPrompt">
+                      新建提示词
+                    </button>
+                    <button type="button" class="win-empty-cta is-article" @click="handleCreateNewArticle">
+                      保存新文章
+                    </button>
+                  </div>
                 </div>
               </div>
             </main>
@@ -2503,7 +2457,7 @@ function getExcerpt(item: UnifiedExplorerItem): string {
             <!-- 右侧 Win11 风格预览窗格（点击命令栏「预览」开关切换） -->
             <aside v-if="previewPaneOpen" class="win-preview-pane" aria-label="文件预览窗格" @click.stop>
               <template v-if="selectedItem">
-                <div class="win-preview-head">
+                <div class="win-preview-head" :class="selectedItem.kind === 'prompt' ? 'is-prompt' : 'is-article'">
                   <span class="win-file-badge" :class="selectedItem.kind === 'prompt' ? 'is-prompt' : 'is-article'">
                     {{ selectedItem.kind === 'prompt' ? '提示词' : '文章' }}
                   </span>
@@ -2533,7 +2487,8 @@ function getExcerpt(item: UnifiedExplorerItem): string {
               <template v-else-if="selectedFolder">
                 <div class="win-preview-empty">
                   <svg class="win-preview-folder-ico" viewBox="0 0 48 48" fill="none">
-                    <path d="M5 13a4 4 0 0 1 4-4h9.2l4 4H39a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V13Z" fill="#fde047" stroke="#ca8a04" stroke-width="1.6" />
+                    <path d="M5 14a4 4 0 0 1 4-4h9.2l4 4H39a4 4 0 0 1 4 4v17a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V14Z" fill="#eab308" />
+                    <path d="M5 19a3 3 0 0 1 3-3h32a3 3 0 0 1 3 3v16a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V19Z" fill="#fde047" stroke="#ca8a04" stroke-width="1.6" />
                   </svg>
                   <strong>{{ selectedFolder.name }}</strong>
                   <p>{{ selectedFolder.count }} 个项目</p>
@@ -2542,7 +2497,12 @@ function getExcerpt(item: UnifiedExplorerItem): string {
               </template>
               <template v-else>
                 <div class="win-preview-empty">
-                  <span class="win-preview-placeholder-ico">◫</span>
+                  <span class="win-preview-placeholder-ico" aria-hidden="true">
+                    <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.5">
+                      <rect x="4" y="6" width="28" height="24" rx="4" />
+                      <path d="M19 6v24M23 13h5M23 18h4M23 23h5" stroke-linecap="round" />
+                    </svg>
+                  </span>
                   <p>选择要预览的提示词或文章</p>
                 </div>
               </template>
@@ -2570,30 +2530,91 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                   class="win-qv-btn"
                   :class="{ active: viewMode === 'details' }"
                   title="详细信息"
+                  aria-label="详细信息视图"
                   @click="setViewMode('details')"
-                >☰</button>
+                >
+                  <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4">
+                    <path d="M2 3.5h10M2 7h10M2 10.5h10" stroke-linecap="round" />
+                  </svg>
+                </button>
                 <button
                   type="button"
                   class="win-qv-btn"
                   :class="{ active: viewMode !== 'details' }"
-                  title="大图标"
+                  title="图标网格"
+                  aria-label="图标网格视图"
                   @click="setViewMode('large')"
-                >⊞</button>
+                >
+                  <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.35">
+                    <rect x="2" y="2" width="4" height="4" rx="0.8" />
+                    <rect x="8" y="2" width="4" height="4" rx="0.8" />
+                    <rect x="2" y="8" width="4" height="4" rx="0.8" />
+                    <rect x="8" y="8" width="4" height="4" rx="0.8" />
+                  </svg>
+                </button>
               </div>
             </div>
           </footer>
 
-          <!-- 条目右键菜单 -->
-          <div
-            v-if="itemContextMenu.visible && itemContextMenu.item"
-            ref="itemMenuRef"
-            class="win-context-menu"
-            :style="itemMenuStyle"
+          <!-- 空白处右键菜单（与顶部「+ 新建」菜单完全一致的三项） -->
+          <ContextMenuSurface
+            v-if="blankContextMenu.visible"
+            :anchor="blankContextMenu"
+            :min-width="196"
+            class="win-context-menu win-blank-context-menu"
             @click.stop
-            @contextmenu.prevent.stop
+            @close="closeBlankMenu"
+          >
+            <button
+              type="button"
+              class="win-ctx-item"
+              :disabled="!canCreateFolderHere"
+              :title="canCreateFolderHere ? '在当前目录下新建文件夹' : '请先进入「提示词」或「文章」目录后再新建文件夹'"
+              @click="startCreateFolderFromBar"
+            >
+              <span class="win-menu-ico is-folder" aria-hidden="true">
+                <svg viewBox="0 0 20 20" fill="none">
+                  <path d="M2.5 5.6A1.6 1.6 0 0 1 4.1 4h3.5l1.65 1.65H15.9A1.6 1.6 0 0 1 17.5 7.25v7.15A1.6 1.6 0 0 1 15.9 16H4.1a1.6 1.6 0 0 1-1.6-1.6V5.6Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.35" stroke-linejoin="round" />
+                  <path d="M2.8 8.3h14.4" stroke="#ca8a04" stroke-opacity="0.45" stroke-width="1.1" />
+                </svg>
+              </span>
+              <span>新建文件夹</span>
+            </button>
+            <button type="button" class="win-ctx-item" @click="handleCreateNewPrompt">
+              <span class="win-menu-ico is-prompt" aria-hidden="true">
+                <svg viewBox="0 0 20 20" fill="none">
+                  <path d="M3.5 5.2A1.7 1.7 0 0 1 5.2 3.5h9.6a1.7 1.7 0 0 1 1.7 1.7v7.1a1.7 1.7 0 0 1-1.7 1.7H8.8l-3.4 2.5a.4.4 0 0 1-.65-.32V14H5.2a1.7 1.7 0 0 1-1.7-1.7V5.2Z" fill="#38bdf8" fill-opacity="0.22" stroke="#0284c7" stroke-width="1.45" stroke-linejoin="round" />
+                  <path d="M6.8 7.7h6.4M6.8 10.4h4.2" stroke="#0284c7" stroke-width="1.35" stroke-linecap="round" />
+                </svg>
+              </span>
+              <span>新建提示词</span>
+            </button>
+            <button type="button" class="win-ctx-item" @click="handleCreateNewArticle">
+              <span class="win-menu-ico is-article" aria-hidden="true">
+                <svg viewBox="0 0 20 20" fill="none">
+                  <path d="M5 3.3h6.4L15.6 7.5v8.9a1.6 1.6 0 0 1-1.6 1.6H5a1.6 1.6 0 0 1-1.6-1.6V4.9A1.6 1.6 0 0 1 5 3.3Z" fill="#34d399" fill-opacity="0.22" stroke="#059669" stroke-width="1.45" stroke-linejoin="round" />
+                  <path d="M11.2 3.5v4h4M6.8 10.7h6.4M6.8 13.7h4.4" stroke="#059669" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </span>
+              <span>保存新文章</span>
+            </button>
+          </ContextMenuSurface>
+
+          <!-- 条目右键菜单 -->
+          <ContextMenuSurface
+            v-if="itemContextMenu.visible && itemContextMenu.item"
+            :anchor="itemContextMenu"
+            :min-width="196"
+            class="win-context-menu"
+            @click.stop
+            @close="closeContextMenu"
           >
             <button type="button" class="win-ctx-item" @click="handleCtxOpen">
-              <span>{{ itemContextMenu.item.kind === 'article' ? '📖' : '👁' }}</span>
+              <span class="win-menu-ico is-sm" :class="itemContextMenu.item.kind === 'article' ? 'is-article' : 'is-prompt'" aria-hidden="true">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+                  <path d="M3 3.2h4.2a1.8 1.8 0 0 1 1.8 1.8v8.2a1.5 1.5 0 0 0-1.5-1.5H3V3.2Zm10 0H8.8A1.8 1.8 0 0 0 7 5v8.2a1.5 1.5 0 0 1 1.5-1.5H13V3.2Z" stroke-linejoin="round" />
+                </svg>
+              </span>
               <span>{{ itemContextMenu.item.kind === 'article' ? '阅读全文' : '打开 / 编辑' }}</span>
             </button>
             <button
@@ -2602,20 +2623,37 @@ function getExcerpt(item: UnifiedExplorerItem): string {
               class="win-ctx-item"
               @click="handleCtxFillVars"
             >
-              <span>⚡</span><span>填充变量并使用</span>
+              <span class="win-menu-ico is-amber is-sm" aria-hidden="true">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45">
+                  <path d="M9.2 1.8 3.8 8.7h4.1l-1.1 5.5 5.4-6.9H8.1l1.1-5.5Z" stroke-linejoin="round" />
+                </svg>
+              </span>
+              <span>填充变量并使用</span>
             </button>
             <button type="button" class="win-ctx-item" @click="handleCtxCopy">
-              <span>📋</span><span>复制全文</span>
+              <span class="win-menu-ico is-neutral is-sm" aria-hidden="true">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+                  <rect x="5.5" y="5.5" width="7.5" height="8" rx="1.2" />
+                  <path d="M10.5 5.5V3.7A1.2 1.2 0 0 0 9.3 2.5H3.7A1.2 1.2 0 0 0 2.5 3.7v6.6a1.2 1.2 0 0 0 1.2 1.2h1.8" />
+                </svg>
+              </span>
+              <span>复制全文</span>
             </button>
             <button type="button" class="win-ctx-item" @click="handleCtxEdit">
-              <span>✏️</span><span>编辑详情</span>
+              <span class="win-menu-ico is-prompt is-sm" aria-hidden="true">
+                <AppIcon name="edit" :size="13" />
+              </span>
+              <span>编辑详情</span>
             </button>
             <button type="button" class="win-ctx-item" @click="handleCtxRename">
-              <span>🏷</span><span>重命名 (F2)</span>
-            </button>
-            <button type="button" class="win-ctx-item" @click="handleCtxPin">
-              <span>{{ itemContextMenu.item.pinned ? '☆' : '★' }}</span>
-              <span>{{ itemContextMenu.item.pinned ? '取消星标置顶' : '星标置顶' }}</span>
+              <span class="win-menu-ico is-neutral is-sm" aria-hidden="true">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35">
+                  <path d="M9.5 2.5h2M9.5 13.5h2M10.5 2.5v11" stroke-linecap="round" />
+                  <rect x="2" y="4.5" width="6.5" height="7" rx="1" />
+                  <path d="M12.5 4.5H14a.8.8 0 0 1 .8.8v5.4a.8.8 0 0 1-.8.8h-1.5" stroke-linecap="round" />
+                </svg>
+              </span>
+              <span>重命名 (F2)</span>
             </button>
             <a
               v-if="itemContextMenu.item.url"
@@ -2625,46 +2663,82 @@ function getExcerpt(item: UnifiedExplorerItem): string {
               class="win-ctx-item"
               @click="closeContextMenu"
             >
-              <span>↗</span><span>打开原文链接</span>
+              <span class="win-menu-ico is-prompt is-sm" aria-hidden="true">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45">
+                  <path d="M6.5 3.5h6v6M12.5 3.5l-7 7" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M11 9.5v2.3a1.2 1.2 0 0 1-1.2 1.2H4.2A1.2 1.2 0 0 1 3 11.8V6.2A1.2 1.2 0 0 1 4.2 5h2.3" stroke-linecap="round" />
+                </svg>
+              </span>
+              <span>打开原文链接</span>
             </a>
             <div class="win-popover-sep" />
             <div class="win-ctx-move-box">
               <label class="win-ctx-move-label">移动到文件夹</label>
-              <select v-model="contextMoveTarget" class="win-ctx-select" @change="handleCtxMove">
-                <option value="__choose__">选择目标文件夹…</option>
-                <option v-for="folder in contextMoveFolders" :key="folder.id" :value="folder.id">
-                  {{ `${'　'.repeat(Math.min(folder.depth, 4))}${folder.name}` }}
-                </option>
-              </select>
+              <CustomSelect
+                class="win-ctx-select"
+                size="xs"
+                :model-value="contextMoveTarget"
+                :options="[
+                  { value: '__choose__', label: '选择目标文件夹…' },
+                  ...contextMoveFolders.map((folder) => ({
+                    value: folder.id,
+                    label: `${'　'.repeat(Math.min(folder.depth, 4))}${folder.name}`
+                  }))
+                ]"
+                @update:model-value="(val) => { contextMoveTarget = String(val); handleCtxMove(); }"
+              />
             </div>
             <div class="win-popover-sep" />
             <button type="button" class="win-ctx-item danger" @click="handleCtxDelete($event)">
-              <span>🗑</span>
+              <span class="win-menu-ico is-danger is-sm" aria-hidden="true">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+                  <path d="M3 4.5h10M6 4.5V3.2c0-.4.3-.7.7-.7h2.6c.4 0 .7.3.7.7v1.3M4.5 4.5l.6 8.3c0 .4.4.7.8.7h4.2c.4 0 .8-.3.8-.7l.6-8.3" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </span>
               <span>{{ itemContextMenu.isConfirmingDelete ? '再次点击确认删除' : '删除' }}</span>
             </button>
-          </div>
+          </ContextMenuSurface>
 
           <!-- 文件夹右键菜单 -->
-          <div
+          <ContextMenuSurface
             v-if="folderContextMenu.visible"
-            ref="folderMenuRef"
+            :anchor="folderContextMenu"
+            :min-width="196"
             class="win-context-menu"
-            :style="folderMenuStyle"
             @click.stop
-            @contextmenu.prevent.stop
+            @close="closeFolderMenu"
           >
             <template v-if="folderContextMenu.mode === 'menu'">
               <button type="button" class="win-ctx-item" @click="openFolderFromCtx">
-                <span>📂</span><span>打开</span>
+                <span class="win-menu-ico is-folder is-sm" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="none">
+                    <path d="M2.5 5.6A1.6 1.6 0 0 1 4.1 4h3.5l1.65 1.65H15.9A1.6 1.6 0 0 1 17.5 7.25v7.15A1.6 1.6 0 0 1 15.9 16H4.1a1.6 1.6 0 0 1-1.6-1.6V5.6Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.35" />
+                  </svg>
+                </span>
+                <span>打开</span>
               </button>
               <button type="button" class="win-ctx-item" @click="createSubFolderFromCtx">
-                <span>📁</span><span>在此新建子文件夹</span>
+                <span class="win-menu-ico is-folder is-sm" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="none">
+                    <path d="M2.5 5.6A1.6 1.6 0 0 1 4.1 4h3.5l1.65 1.65H15.9A1.6 1.6 0 0 1 17.5 7.25v7.15A1.6 1.6 0 0 1 15.9 16H4.1a1.6 1.6 0 0 1-1.6-1.6V5.6Z" fill="#fde047" stroke="#ca8a04" stroke-width="1.35" />
+                    <path d="M10 8.5v4.5M7.75 10.75h4.5" stroke="#a16207" stroke-width="1.5" stroke-linecap="round" />
+                  </svg>
+                </span>
+                <span>在此新建子文件夹</span>
               </button>
               <button v-if="!folderContextMenu.isProtected" type="button" class="win-ctx-item" @click="startFolderCtxRename">
-                <span>✏️</span><span>重命名文件夹</span>
+                <span class="win-menu-ico is-prompt is-sm" aria-hidden="true">
+                  <AppIcon name="edit" :size="13" />
+                </span>
+                <span>重命名文件夹</span>
               </button>
               <button v-if="!folderContextMenu.isProtected" type="button" class="win-ctx-item danger" @click="folderContextMenu.mode = 'delete'">
-                <span>🗑</span><span>删除文件夹</span>
+                <span class="win-menu-ico is-danger is-sm" aria-hidden="true">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+                    <path d="M3 4.5h10M6 4.5V3.2c0-.4.3-.7.7-.7h2.6c.4 0 .7.3.7.7v1.3M4.5 4.5l.6 8.3c0 .4.4.7.8.7h4.2c.4 0 .8-.3.8-.7l.6-8.3" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+                <span>删除文件夹</span>
               </button>
             </template>
             <template v-else-if="folderContextMenu.mode === 'rename'">
@@ -2697,7 +2771,7 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                 </div>
               </div>
             </template>
-          </div>
+          </ContextMenuSurface>
         </div>
       </section>
     </div>

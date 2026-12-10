@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import AppIcon from "../components/AppIcon.vue";
+import { PaginationBar } from "../sdk/ui";
 import { starBoardData } from "./stars-board-data";
 import { githubRepoDetailController } from "./repo-detail-store";
 import { REPOSITORY_DRAG_TYPE, readRepositoryDrag } from "./repository-drag";
@@ -150,21 +151,13 @@ async function onSidebarDrop(event: DragEvent) {
     </TransitionGroup>
 
     <div v-if="totalPages > 1" class="gh-uncat-pager">
-      <button
-        type="button"
-        class="gh-uncat-page-btn"
-        :disabled="page <= 1"
-        aria-label="上一页"
-        @click="page = Math.max(1, page - 1)"
-      >‹</button>
-      <span class="gh-uncat-page-text">{{ page }} / {{ totalPages }}</span>
-      <button
-        type="button"
-        class="gh-uncat-page-btn"
-        :disabled="page >= totalPages"
-        aria-label="下一页"
-        @click="page = Math.min(totalPages, page + 1)"
-      >›</button>
+      <PaginationBar
+        :current-page="page"
+        :total-pages="totalPages"
+        compact
+        aria-label="未分组仓库分页"
+        @page="page = $event"
+      />
     </div>
   </div>
 </template>
@@ -310,31 +303,8 @@ async function onSidebarDrop(event: DragEvent) {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  justify-content: center;
   padding-top: 4px;
   border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
-}
-.gh-uncat-page-btn {
-  width: 24px;
-  height: 22px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--heading);
-  font-size: 13px;
-  line-height: 1;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-.gh-uncat-page-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.gh-uncat-page-text {
-  font-size: 11px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }
 </style>

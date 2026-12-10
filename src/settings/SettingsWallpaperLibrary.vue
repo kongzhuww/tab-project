@@ -53,20 +53,22 @@
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
       <label style="margin-bottom: 0;">Steam 创意工坊壁纸 <span style="font-weight: 500; color: var(--muted);">({{ settingsWorkshopItems.length }})</span></label>
       <div v-if="settingsWorkshopItems.length" style="display: flex; gap: 8px; align-items: center;">
-        <input
+        <SearchInput
           v-model="settingsWorkshopSearchQuery"
-          type="text"
+          size="xs"
           placeholder="搜索工坊壁纸..."
-          style="font-size: 11px; padding: 3px 8px; border-radius: 4px; background: var(--panel); border: 1px solid var(--border); color: var(--text);"
+          aria-label="搜索工坊壁纸"
+          style="width: 170px;"
         />
         <button
           type="button"
           class="btn-secondary"
-          style="padding: 2px 8px; font-size: 11px;"
+          style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; font-size: 11px;"
           :disabled="isScanningWorkshopSettings"
           @click="handleRescanSteamWorkshop"
         >
-          {{ isScanningWorkshopSettings ? '扫描中...' : '↻ 重新扫描' }}
+          <AppIcon name="refresh" :size="11" :spin="isScanningWorkshopSettings" />
+          <span>{{ isScanningWorkshopSettings ? '扫描中...' : '重新扫描' }}</span>
         </button>
       </div>
     </div>
@@ -196,7 +198,7 @@
             :title="confirmingWallpaperDelete === item.id ? '再次点击确认删除' : '删除该壁纸'"
             @click.stop="handleDeleteWallpaper(item)"
           >
-            {{ confirmingWallpaperDelete === item.id ? '✓' : '×' }}
+            <AppIcon :name="confirmingWallpaperDelete === item.id ? 'check' : 'close'" :size="11" />
           </button>
         </div>
 
@@ -209,12 +211,12 @@
               @keydown="onImeEnter($event, () => saveRenameWallpaper(item))"
               @keydown.esc="cancelRenameWallpaper"
             />
-            <button type="button" class="wallpaper-card-edit-btn" title="保存" @click="saveRenameWallpaper(item)">✓</button>
-            <button type="button" class="wallpaper-card-edit-btn" title="取消" @click="cancelRenameWallpaper">✕</button>
+            <button type="button" class="wallpaper-card-edit-btn" title="保存" @click="saveRenameWallpaper(item)"><AppIcon name="check" :size="12" /></button>
+            <button type="button" class="wallpaper-card-edit-btn" title="取消" @click="cancelRenameWallpaper"><AppIcon name="close" :size="12" /></button>
           </template>
           <template v-else>
             <span class="wallpaper-card-title" :title="item.title">{{ item.title || '自定义壁纸' }}</span>
-            <button type="button" class="wallpaper-card-edit-btn" title="重命名" @click="startRenameWallpaper(item)">✏️</button>
+            <button type="button" class="wallpaper-card-edit-btn" title="重命名" @click="startRenameWallpaper(item)"><AppIcon name="edit" :size="12" /></button>
           </template>
         </div>
       </div>
@@ -237,6 +239,7 @@ import {
 import { applyWorkshopWallpaper } from "../wallpaper/workshop-applier";
 import { selectHistoryPreview } from "../wallpaper/history-preview";
 import { t } from "../i18n";
+import { AppIcon, SearchInput } from "../sdk/ui";
 import { useSettingsSession } from "./settings-session";
 
 const { isAlive, isCurrentTab, notify } = useSettingsSession();

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
+import { AppIcon, ContextMenuSurface } from "../sdk/ui";
 import { starBoardData, getStarBoardRepoFolders } from "./stars-board-data";
 import { starBoardController as controller, starBoardState } from "./stars-board-store";
 import { parseFolderHierarchy } from "./github-stars-helpers";
@@ -216,11 +217,9 @@ async function onRowDrop(event: DragEvent, list: GitHubUserList): Promise<void> 
 function openFolderMenu(event: MouseEvent, list: GitHubUserList): void {
   event.preventDefault();
   event.stopPropagation();
-  const menuW = 160;
-  const menuH = 164;
   menuState.visible = true;
-  menuState.x = Math.min(event.clientX, window.innerWidth - menuW - 10);
-  menuState.y = Math.min(event.clientY, window.innerHeight - menuH - 10);
+  menuState.x = event.clientX;
+  menuState.y = event.clientY;
   menuState.list = list;
 }
 
@@ -260,19 +259,6 @@ async function handleDeleteList(): Promise<void> {
   await gitHubService.deleteFolder(target.name);
 }
 
-function onGlobalPointerDown(event: PointerEvent): void {
-  const target = event.target as HTMLElement | null;
-  if (!target?.closest(".gh-sf-context-menu")) {
-    closeFolderMenu();
-  }
-}
-
-function onGlobalKeyDown(event: KeyboardEvent): void {
-  if (event.key === "Escape" && menuState.visible) {
-    closeFolderMenu();
-  }
-}
-
 function onGlobalDragEnd(): void {
   hoverDropFolder.value = null;
   hoverReorderFolderId.value = null;
@@ -291,15 +277,11 @@ watch(
 );
 
 onMounted(() => {
-  window.addEventListener("pointerdown", onGlobalPointerDown);
-  window.addEventListener("keydown", onGlobalKeyDown);
   window.addEventListener("dragend", onGlobalDragEnd);
   window.addEventListener("drop", onGlobalDragEnd);
 });
 
 onUnmounted(() => {
-  window.removeEventListener("pointerdown", onGlobalPointerDown);
-  window.removeEventListener("keydown", onGlobalKeyDown);
   window.removeEventListener("dragend", onGlobalDragEnd);
   window.removeEventListener("drop", onGlobalDragEnd);
 });
@@ -371,7 +353,7 @@ onUnmounted(() => {
               <span class="gh-sf-label">
                 <i class="fo-folder-icon" aria-hidden="true"></i>
                 <span class="gh-sf-name">{{ list.name }}</span>
-                <span v-if="list.pinned" class="gh-sf-pin col-pinned-icon" title="已置顶">📌</span>
+                <span v-if="list.pinned" class="gh-sf-pin col-pinned-icon" title="已置顶"><AppIcon name="pin" :size="11" /></span>
               </span>
 
               <span class="gh-sf-right">
@@ -382,7 +364,7 @@ onUnmounted(() => {
                   aria-label="分组操作"
                   title="重命名 / 子分组 / 删除"
                   @click.stop="openFolderMenu($event, list)"
-                >⋮</button>
+                ><AppIcon name="more-vertical" :size="13" /></button>
               </span>
             </div>
 
@@ -419,7 +401,7 @@ onUnmounted(() => {
                     aria-label="子分组操作"
                     title="更多操作"
                     @click.stop="openFolderMenu($event, child)"
-                  >⋮</button>
+                  ><AppIcon name="more-vertical" :size="13" /></button>
                 </span>
               </div>
             </div>
@@ -436,28 +418,29 @@ onUnmounted(() => {
     </div>
 
     <!-- 分组右键/更多菜单 -->
-    <Teleport to="body">
-      <div
-        v-if="menuState.visible && menuState.list"
-        class="gh-sf-context-menu"
-        :style="{ left: `${menuState.x}px`, top: `${menuState.y}px` }"
-        role="menu"
-      >
-        <button type="button" class="gh-sf-menu-item" role="menuitem" @click="handleCreateSubList">
-          <span>📂</span><span>新建子分组</span>
-        </button>
-        <button type="button" class="gh-sf-menu-item" role="menuitem" @click="handleRenameList">
-          <span>✏️</span><span>重命名</span>
-        </button>
-        <button type="button" class="gh-sf-menu-item" role="menuitem" @click="handlePinList">
-          <span>📌</span><span>{{ menuState.list.pinned ? "取消置顶" : "置顶分组" }}</span>
-        </button>
-        <div class="gh-sf-menu-sep"></div>
-        <button type="button" class="gh-sf-menu-item danger" role="menuitem" @click="handleDeleteList">
-          <span>🗑️</span><span>删除分组</span>
-        </button>
-      </div>
-    </Teleport>
+    <ContextMenuSurface
+      v-if="menuState.visible && menuState.list"
+      teleport
+      :anchor="menuState"
+      :min-width="152"
+      :z-index="10050"
+      class="gh-sf-context-menu"
+      @close="closeFolderMenu"
+    >
+      <button type="button" class="gh-sf-menu-item" role="menuitem" @click="handleCreateSubList">
+        <AppIcon name="folder" :size="13" /><span>新建子分组</span>
+      </button>
+      <button type="button" class="gh-sf-menu-item" role="menuitem" @click="handleRenameList">
+        <AppIcon name="edit" :size="13" /><span>重命名</span>
+      </button>
+      <button type="button" class="gh-sf-menu-item" role="menuitem" @click="handlePinList">
+        <AppIcon name="pin" :size="13" /><span>{{ menuState.list.pinned ? "取消置顶" : "置顶分组" }}</span>
+      </button>
+      <div class="gh-sf-menu-sep"></div>
+      <button type="button" class="gh-sf-menu-item danger" role="menuitem" @click="handleDeleteList">
+        <AppIcon name="trash" :size="13" /><span>删除分组</span>
+      </button>
+    </ContextMenuSurface>
   </div>
 </template>
 
@@ -695,22 +678,8 @@ onUnmounted(() => {
 }
 
 .gh-sf-empty-add:hover {
-  border-color: var(--window-focus-color, #0ea5e9);
-  color: var(--window-focus-color, #0ea5e9);
-}
-
-.gh-sf-context-menu {
-  position: fixed;
-  z-index: 10050;
-  min-width: 152px;
-  padding: 5px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  border-color: #0284c7;
+  color: #0284c7;
 }
 
 .gh-sf-menu-item {

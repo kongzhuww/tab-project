@@ -222,8 +222,7 @@
 
 ### 通知中心B站目标（历史记录，主页通知中心入口已移除）
 
-- 视频通知保存受限的bili-video目标（BV或AV编号），通知中心与即时通知均打开对应插件视频小窗；私信/回复/提及汇总显式保存bili-messages，仍打开消息面板。普通B站操作不再仅凭appType一律跳消息中心。
-- showBiliToast兼容(text, options)和(text, duration, options)，透传target/url/视频编号，不能把即时onClick回调误当成可持久化目标。
+- 视频通知保存受限的bili-video目标（BV或AV编号），通知中心与即时通知均打开对应插件视频小窗；私信/回复/提及汇总显式保存bili-messages，仍打开消息面板。普通B站操作不再仅凭appType一律跳消息中心。现由 `src/bilibili/bili-notify.ts`（通过 `sdk/notifications`）统一派发与透传 target/url/视频编号（原 `globals.ts` 全局 `showBiliToast` 垫片已退役），不能把即时onClick回调误当成可持久化目标。
 - 旧通知仅在自身包含唯一、合法的B站视频完整链接时恢复视频目标；没有编号或有多个候选时不猜当前视频、不自动联网补全。未保存目标的历史记录不保证可修复，禁止为演示清空用户通知。
 
 ### GitHub 读取架构
@@ -315,7 +314,7 @@
 | `src/stickers/StickerBoard.vue` | 固定导航卡片、当前层级目录、图片网格、分页、导入与图片交互 |
 | `src/stickers/StickerFolderCards.vue` | 分类卡片、SDK 右键菜单、就地重命名/删除确认、指针拖动与让位动画 |
 | `src/stickers/sticker-board-store.ts` | 展示状态、`storageKind` 与分类动作契约 |
-| `src/services/stickers.service.ts` | 兼容门面：目录/内置库模式、用户确认、分页、分类与展示协调；底层操作委托下方模块 |
+| `src/services/stickers.service.ts` | 兼容门面：目录/内置库模式、用户确认、分页、分类与展示协调；未绑定视图 `onToast` 时转交 `sdk/notifications`；底层操作委托下方模块 |
 | `src/stickers/sticker-types.ts` / `directory-reader.ts` | 独立元数据契约、只读扫描与树查询，不反向依赖service |
 | `src/stickers/original-files.ts` | 原图读写、权限与真实单文件删除；不修改索引或UI |
 | `src/stickers/library-repository.ts` | 句柄连接/根句柄/索引协调与CAS保存；不读写磁盘原图 |

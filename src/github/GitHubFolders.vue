@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, reactive, watch, onMounted, onBeforeUnmount } from "vue";
-import { AppWindowFrame } from "../sdk/ui";
-import { useContextMenu } from "../sdk/interactions";
+import { AppWindowFrame, ContextMenuSurface } from "../sdk/ui";
 import LauncherTileContent from "../launcher/LauncherTileContent.vue";
 import { TILE_DRAG_THRESHOLD, TILE_SWAP_COOLDOWN, inFolderDropCore, inTileSwapCore } from "../launcher/tile-drag-geometry";
 import { REPOSITORY_DRAG_TYPE, readRepositoryDrag } from "./repository-drag";
@@ -33,11 +32,6 @@ const menuRepo = computed(() => contextTarget.value?.ownerKey === starBoardData.
   ? starBoardData.repos.find(repo => repo.full_name === contextTarget.value?.fullName) : undefined);
 const menuHasGroups = computed(() => Boolean(menuRepo.value && starBoardData.repoListNames.get(menuRepo.value.full_name.toLowerCase())?.length));
 function closeContextMenu() { contextTarget.value = null; }
-const { menuRef, style: menuStyle } = useContextMenu({
-  visible: () => props.active && Boolean(menuRepo.value),
-  anchor: () => contextTarget.value || { x: 0, y: 0 },
-  dismiss: closeContextMenu
-});
 function openContextMenu(event: MouseEvent, repo: GitHubRawRepo) {
   event.preventDefault(); event.stopPropagation();
   if (!props.active) return;
@@ -412,11 +406,21 @@ onBeforeUnmount(() => {
           <p v-if="!openFolder.children.length && !openRepos.length" class="gh-shortcut-help">{{ starBoardData.loading ? '正在读取…' : '空文件夹，可拖入仓库' }}</p>
         </div>
       </AppWindowFrame>
-      <div v-if="menuRepo && active" ref="menuRef" class="gh-shortcut-context-menu" :style="menuStyle" role="menu" :aria-label="menuRepo.full_name + ' 操作'" @pointerdown.stop @click.stop @contextmenu.prevent>
+      <ContextMenuSurface
+        v-if="menuRepo && active"
+        :anchor="contextTarget"
+        :min-width="180"
+        :z-index="2147483646"
+        :aria-label="menuRepo.full_name + ' 操作'"
+        class="gh-shortcut-context-menu"
+        @pointerdown.stop
+        @click.stop
+        @close="closeContextMenu"
+      >
         <div class="gh-shortcut-menu-title">{{ menuRepo.full_name }}</div>
         <button type="button" role="menuitem" @click="openMenuRepo">查看仓库详情</button>
         <button type="button" role="menuitem" :disabled="categoryFeedback.busy || !menuHasGroups" title="从所有本地分组移出，保留 GitHub 收藏" @click="moveMenuRepoToUnclassified">移到未分组</button>
-      </div>
+      </ContextMenuSurface>
       <div v-if="ghost.visible && ghost.tile" class="gh-shortcut-ghost gh-shortcut-tile" :style="{ left: `${ghost.x - ghost.offsetX}px`, top: `${ghost.y - ghost.offsetY}px` }">
         <LauncherTileContent :link="ghost.tile.kind === 'repo' ? repositoryShortcut(ghost.tile.repo) : undefined" :folder="folderPreview(ghost.tile)" />
       </div>
@@ -434,7 +438,7 @@ onBeforeUnmount(() => {
 .gh-shortcut-cell { position: relative; min-width: 0; border-radius: 12px; }
 .gh-shortcut-tile { display: flex; position: relative; flex-direction: column; align-items: center; justify-content: start; gap: 6px; width: 100%; min-width: 0; padding: 6px 2px; color: var(--text); border: 0; border-radius: 12px; background: transparent; cursor: pointer; user-select: none; touch-action: none; }
 .gh-shortcut-tile:hover { background: var(--surface); }
-.gh-shortcut-tile:focus-visible { outline: 2px solid var(--accent, #0284c7); outline-offset: 1px; }
+.gh-shortcut-tile:focus-visible { outline: 2px solid var(--brand-accent, #0284c7); outline-offset: 1px; }
 .gh-shortcut-tile :deep(.launcher-title) { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 11px; line-height: 16px; font-weight: 600; }
 .gh-shortcut-tile :deep(.launcher-favicon) { background: var(--panel) !important; border: 1px solid var(--border); box-shadow: 0 2px 5px var(--border); box-sizing: border-box; }
 .gh-shortcut-tile :deep(.launcher-folder-preview) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); width: 48px; height: 48px; padding: 5px; gap: 3px; border: 1px solid var(--border); border-radius: 13px; background: var(--panel) !important; box-sizing: border-box; box-shadow: 0 2px 5px var(--border); }
@@ -462,7 +466,7 @@ onBeforeUnmount(() => {
 .gh-shortcut-context-menu button:disabled { opacity: 0.45; cursor: default; }
 .gh-folder-back-action,
 .gh-folder-delete-action { border: 1px solid var(--border); border-radius: 5px; background: var(--panel); color: var(--muted); font-size: 10px; padding: 3px 6px; cursor: pointer; }
-.gh-folder-back-action:hover { color: var(--window-focus-color, #0ea5e9); border-color: var(--window-focus-color, #0ea5e9); }
+.gh-folder-back-action:hover { color: #0284c7; border-color: #0284c7; }
 .gh-folder-delete-action:hover { color: var(--danger, #ef4444); }
 @media (prefers-reduced-motion: reduce) { .gh-shortcut-move, .gh-shortcut-enter-active, .gh-shortcut-leave-active { transition: none; } }
 </style>

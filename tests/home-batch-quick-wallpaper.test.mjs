@@ -44,7 +44,7 @@ test('transparency settings align to 2-column theme UI and wire homepage glass c
   assert.match(modules, /class="field transparency-card"/);
   assert.match(modules, /class="transparency-range"/);
   assert.match(settingsCss, /\.settings-view-root \.transparency-grid\s*\{[^}]*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(settingsCss, /\.settings-view-root \.transparency-value\s*\{[^}]*var\(--window-focus-color/);
+  assert.match(settingsCss, /\.settings-view-root \.transparency-value\s*\{[^}]*#0284c7/);
   assert.doesNotMatch(settingsCss, /\.settings-view-root \.transparency-value\s*\{[^}]*#8b5cf6/);
   assert.doesNotMatch(settingsCss, /\.settings-view-root \.field label em\s*\{[^}]*#c4b5fd/);
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount } from "vue";
+import { AppIcon } from "../sdk/ui";
 import { navWheelState, navWheelController, type NavWheelSector } from "./store";
 import { navWheelRuntime } from "./runtime";
 
@@ -266,7 +267,7 @@ function handleContextMenu(sector: NavWheelSector, e: MouseEvent) {
             @pointerdown.stop
             @click.stop.prevent="handleSectorDelete(sector)"
           >
-            ✕
+            <AppIcon name="close" :size="10" />
           </span>
 
           <span class="nav-wheel-sector-icon">

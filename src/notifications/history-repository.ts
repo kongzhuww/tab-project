@@ -1,5 +1,5 @@
-import { NOTIFICATION_HISTORY_KEY, HISTORY_LIMIT, safeArchive, safeSnapshot, type HistorySnapshot, type ArchivedNotification } from './history-contract';
-declare const chrome: any;
+import { NOTIFICATION_HISTORY_KEY, HISTORY_LIMIT, safeArchive, safeSnapshot, type HistorySnapshot } from './history-contract';
+import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
 
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -9,10 +9,10 @@ let queue: Promise<unknown> = Promise.resolve();
  */
 export function notificationHistoryOperation(action: 'list' | 'append' | 'read-all' | 'read' | 'remove' | 'clear', payload?: unknown): Promise<HistorySnapshot> {
   const run = async () => {
-    if (typeof chrome === 'undefined' || !chrome.storage?.local) {
+    if (!hasExtensionLocalStorage()) {
       throw new Error('Chrome storage API unavailable');
     }
-    const stored = await chrome.storage.local.get(NOTIFICATION_HISTORY_KEY);
+    const stored = await readExtensionStorage(NOTIFICATION_HISTORY_KEY);
     const snapshot = safeSnapshot(stored[NOTIFICATION_HISTORY_KEY]);
 
     if (action === 'list') {
@@ -45,7 +45,7 @@ export function notificationHistoryOperation(action: 'list' | 'append' | 'read-a
     }
 
     snapshot.version++;
-    await chrome.storage.local.set({ [NOTIFICATION_HISTORY_KEY]: snapshot });
+    await writeExtensionStorage({ [NOTIFICATION_HISTORY_KEY]: snapshot });
     return snapshot;
   };
   // UI pages and the background worker have separate module queues.

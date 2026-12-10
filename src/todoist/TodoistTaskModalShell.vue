@@ -1,45 +1,37 @@
 <template>
-  <Teleport to="body">
-    <div v-if="open" class="ttm-overlay">
-      <aside
-        ref="panelRef"
-        class="ttm-window"
-        :class="[effectiveGlass.class, { 'is-dragging': isDragging }]"
-        :style="[effectiveGlass.style, initialStyle]"
-        role="dialog"
-        aria-modal="false"
-        :aria-label="dialogLabel"
-      >
-        <header
-          ref="headerRef"
-          class="ttm-header"
-          @pointerdown="onHeaderPointerDown"
-          @click.capture="onHeaderClickCapture"
-        >
-          <div class="ttm-header-title">
-            <span class="ttm-badge" :class="badgeVariant ? `is-${badgeVariant}` : ''">
-              <AppIcon :name="badgeIcon" :size="14" />
-              {{ badgeLabel }}
-            </span>
-            <small>{{ subtitle }}</small>
-          </div>
-          <div class="ttm-header-actions">
-            <button
-              type="button"
-              class="ttm-close-btn"
-              :disabled="saving"
-              title="关闭 (Esc)"
-              aria-label="关闭"
-              @click="emit('close')"
-            >
-              <AppIcon name="close" :size="14" />
-            </button>
-          </div>
-        </header>
+  <AppModalShell
+    :open="open"
+    :window-id="windowId"
+    :aria-label="dialogLabel"
+    :default-width="448"
+    :default-height="540"
+    :min-width="360"
+    :min-height="320"
+    :radius="12"
+    :z-index="99999"
+    :glass="glass"
+    :close-disabled="saving"
+    :close-on-esc="!dateOpen"
+    :close-on-outside="!dateOpen"
+    :outside-ignore-selector="outsideIgnoreSelector"
+    shell-class="ttm-window"
+    header-class="ttm-header"
+    body-class="ttm-body"
+    close-title="关闭 (Esc)"
+    @close="emit('close')"
+  >
+    <template #header-left>
+      <div class="ttm-header-title">
+        <span class="ttm-badge" :class="badgeVariant ? `is-${badgeVariant}` : ''">
+          <AppIcon :name="badgeIcon" :size="14" />
+          {{ badgeLabel }}
+        </span>
+        <small>{{ subtitle }}</small>
+      </div>
+    </template>
 
-        <div class="ttm-body">
-          <slot name="before-preview" />
-          <slot name="preview" />
+    <slot name="before-preview" />
+    <slot name="preview" />
 
           <div class="ttm-destination-grid">
             <div class="ttm-selector-field">
@@ -120,27 +112,26 @@
 
               <p v-if="localNote" class="ttm-local-note">{{ localNote }}</p>
 
-              <button
+              <AppButton
                 type="submit"
+                variant="primary"
+                size="md"
+                block
                 class="ttm-submit-btn"
+                :loading="saving"
                 :disabled="!content.trim() || !selectedProjectId || !timeValid || loadingProjects || saving"
               >
                 {{ saving ? submittingLabel : submitLabel }}
-              </button>
+              </AppButton>
             </fieldset>
           </form>
-        </div>
-      </aside>
-    </div>
-  </Teleport>
+  </AppModalShell>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import AppIcon from "../components/AppIcon.vue";
-import { getGlassSurfaceProps, type GlassSurfaceBindings } from "../toolkit";
-import { useWindowDraggable } from "../sdk/ui";
-import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
+import { onMounted, onUnmounted, ref, watch } from "vue";
+import type { GlassSurfaceBindings } from "../toolkit";
+import { AppButton, AppIcon, AppModalShell, CustomSelect, type CustomSelectOption } from "../sdk/ui";
 import TodoistDatePickerPopover from "./TodoistDatePickerPopover.vue";
 
 const props = withDefaults(defineProps<{
@@ -202,28 +193,6 @@ const emit = defineEmits<{
   timeValidity: [valid: boolean];
 }>();
 
-const fallbackGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 12 });
-const effectiveGlass = computed(() => props.glass || fallbackGlass);
-
-const {
-  panelRef,
-  headerRef,
-  initialStyle,
-  isDragging,
-  onHeaderPointerDown,
-  onHeaderClickCapture,
-  restoreSavedPosition
-} = useWindowDraggable({
-  windowId: props.windowId,
-  managed: false,
-  resizable: false,
-  defaultWidth: 448,
-  defaultHeight: 540,
-  minWidth: 360,
-  minHeight: 320,
-  active: () => props.open
-});
-
 const dateAnchor = ref<HTMLElement | null>(null);
 const dateOpen = ref(false);
 const timeValid = ref(true);
@@ -243,38 +212,23 @@ watch(() => props.open, (isOpen) => {
   if (isOpen) {
     dateOpen.value = false;
     timeValid.value = true;
-    restoreSavedPosition();
   }
 });
 
-function handleKeydown(e: KeyboardEvent) {
-  if (e.key === "Escape" && props.open) {
-    if (dateOpen.value) {
-      dateOpen.value = false;
-      return;
-    }
-    if (!props.saving) emit("close");
-  }
-}
-
-function handleGlobalPointerDown(e: PointerEvent) {
-  if (!props.open || !panelRef.value || dateOpen.value || props.saving) return;
-  if (!panelRef.value.contains(e.target as Node)) {
-    const targetEl = e.target as HTMLElement | null;
-    if (targetEl?.closest(".todoist-date-picker-popover, .custom-select-dropdown")) return;
-    if (props.outsideIgnoreSelector && targetEl?.closest(props.outsideIgnoreSelector)) return;
-    emit("close");
+function handleDateEscape(e: KeyboardEvent) {
+  if (e.key === "Escape" && props.open && dateOpen.value) {
+    e.preventDefault();
+    e.stopPropagation();
+    dateOpen.value = false;
   }
 }
 
 onMounted(() => {
-  window.addEventListener("keydown", handleKeydown);
-  window.addEventListener("pointerdown", handleGlobalPointerDown, true);
+  window.addEventListener("keydown", handleDateEscape, true);
 });
 
 onUnmounted(() => {
-  window.removeEventListener("keydown", handleKeydown);
-  window.removeEventListener("pointerdown", handleGlobalPointerDown, true);
+  window.removeEventListener("keydown", handleDateEscape, true);
 });
 </script>
 

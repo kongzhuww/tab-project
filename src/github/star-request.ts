@@ -1,20 +1,20 @@
 import { readGitHubStatus } from "./api-client";
+import { fetchWithTimeout } from "../core/http-timeout";
 
 export type GitHubStarResult = { state: "confirmed" } | { state: "rejected"; status: number } | { state: "unknown" };
 
 // Writes are never retried or tied to the visibility signal. Aborting the wait
 // does not prove that GitHub did not process the request.
 async function requestStatus(url: string, headers: Record<string, string>, method: "PUT" | "DELETE"): Promise<number> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 25000);
-  try {
-    const response = await fetch(url, { method, headers, signal: controller.signal, credentials: "omit", redirect: "error" });
-    void response.body?.cancel().catch(() => undefined);
-    controller.signal.throwIfAborted();
-    return response.status;
-  } finally {
-    clearTimeout(timer);
-  }
+  const response = await fetchWithTimeout(url, {
+    method,
+    headers,
+    timeoutMs: 25000,
+    credentials: "omit",
+    redirect: "error"
+  });
+  void response.body?.cancel().catch(() => undefined);
+  return response.status;
 }
 
 function starUrl(fullName: string): string {

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { AppIcon, WindowControls } from "../sdk/ui";
 import { imageViewerState as state, imageViewerController as controller } from "./image-viewer-store";
 import { notificationController } from "../notifications/store";
+import { fetchWithTimeout } from "../core/http-timeout";
 import { sendRuntimeMessage } from "../core/runtime-protocol";
 
 const windowRef = ref<HTMLElement | null>(null);
@@ -276,7 +278,7 @@ async function saveCurrentImageToFolder(folderId: string) {
         import("../stickers/image-transfer"),
       ]);
       const normalized = state.src.replace(/^http:\/\/([^/]*(?:hdslb\.com|bilibili\.com)\/)/i, "https://$1");
-      const resp = await fetch(normalized, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(15000) });
+      const resp = await fetchWithTimeout(normalized, { credentials: "omit", referrerPolicy: "no-referrer", timeoutMs: 15000 });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       let blob = await resp.blob();
       const header = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
@@ -413,7 +415,7 @@ onUnmounted(() => {
             <span class="floating-zoom-tag">{{ Math.round(state.zoom * 100) }}%</span>
             <button type="button" class="floating-tool-btn" title="放大 (+)" @click="controller.zoomIn">+</button>
             <button type="button" class="floating-tool-btn text-btn" title="适应窗口并居中 (0)" @click="resetPanAndZoom">适应</button>
-            <button type="button" class="floating-tool-btn" title="顺时针旋转 90°" @click="controller.rotateRight">↻</button>
+            <button type="button" class="floating-tool-btn" title="顺时针旋转 90°" @click="controller.rotateRight"><AppIcon name="refresh" :size="14" /></button>
 
             <div class="floating-divider" />
 
@@ -425,7 +427,7 @@ onUnmounted(() => {
                 title="保存到表情包文件夹"
                 @click.stop="toggleSaveFolderMenu"
               >
-                📁 保存
+                <AppIcon name="folder" :size="13" /> 保存
               </button>
               <div v-if="saveMenuOpen" class="viewer-save-popover" @click.stop>
                 <div class="viewer-save-head">保存到文件夹</div>
@@ -440,7 +442,7 @@ onUnmounted(() => {
                     :style="{ paddingLeft: `${10 + Math.min(folder.depth, 4) * 12}px` }"
                     @click="saveCurrentImageToFolder(folder.id)"
                   >
-                    <span>{{ folder.depth > 0 ? '↳ 📁' : '📁' }}</span>
+                    <span class="viewer-save-ico"><template v-if="folder.depth > 0">↳ </template><AppIcon name="folder" :size="13" /></span>
                     <span class="viewer-save-name">{{ folder.name }}</span>
                     <span v-if="savingFolderId === folder.id" class="viewer-save-busy">保存中…</span>
                   </button>
@@ -449,11 +451,13 @@ onUnmounted(() => {
             </div>
 
             <button type="button" class="floating-action-btn" title="复制图片到剪贴板" @click="controller.copyImage">
-              📋 复制
+              <AppIcon name="copy" :size="13" /> 复制
             </button>
-            <button type="button" class="floating-close-btn" title="关闭 (Esc)" @click="controller.close">
-              ✕
-            </button>
+            <WindowControls
+              :show-close="true"
+              close-title="关闭 (Esc)"
+              @close="controller.close"
+            />
           </div>
         </header>
 

@@ -239,7 +239,7 @@ function onDrop(date: string, event: DragEvent) {
 </script>
 
 <style scoped>
-.todoist-cal-retry { border: 0; background: transparent; color: var(--accent); font: inherit; cursor: pointer; }
+.todoist-cal-retry { border: 0; background: transparent; color: var(--brand-accent, #0284c7); font: inherit; cursor: pointer; }
 .todoist-cal-retry:disabled { opacity: .5; cursor: default; }
 .todoist-cal-agenda-title { font-size: 12px; color: var(--heading); }
 .todoist-cal-task-time { flex-shrink: 0; font-size: 10px; color: var(--muted); }
@@ -261,7 +261,7 @@ function onDrop(date: string, event: DragEvent) {
 }
 
 .todoist-cal-todo-card:hover {
-  background: var(--panel-hover, rgba(0, 0, 0, 0.03));
+  background: var(--surface-hover, rgba(0, 0, 0, 0.03));
   border-color: var(--border-strong, rgba(0, 0, 0, 0.15));
 }
 
@@ -281,7 +281,7 @@ function onDrop(date: string, event: DragEvent) {
 }
 
 .todoist-cal-check:hover {
-  border-color: var(--accent, #db4035);
+  border-color: #db4035;
 }
 
 .todoist-cal-check.checked {
@@ -313,7 +313,7 @@ function onDrop(date: string, event: DragEvent) {
 
 .todoist-cal-todo-card.completed {
   opacity: 0.8;
-  background: var(--panel-hover, rgba(0, 0, 0, 0.02));
+  background: var(--surface, rgba(0, 0, 0, 0.02));
 }
 
 .todoist-cal-completed-tag {

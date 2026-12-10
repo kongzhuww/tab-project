@@ -1,5 +1,6 @@
 import { reactive, ref } from "vue";
 import { PlaybackSession } from "./playback-request";
+import { notifyBili } from "./bili-notify";
 import {
   bilibiliService,
   getBiliQualityShortLabel,
@@ -308,21 +309,10 @@ function releaseRuntimeCachedObjectUrl(runtime: SessionRuntime): void {
 
 function notifyToast(text: string, isError = false, sessionState?: BiliMiniPlayerState) {
   const targetState = sessionState || biliMiniPlayerState;
-  const g = globalThis as any;
-  if (typeof g.showBiliToast === "function") {
-    g.showBiliToast(text, 3200, { isError, target: { type: "bili-video", bvid: targetState.bvid, aid: targetState.aid } });
-  } else if (typeof g.showWindowsToast === "function") {
-    g.showWindowsToast({
-      id: `bili_mini_${Date.now()}`,
-      appName: "哔哩哔哩",
-      icon: "assets/bilibili.svg",
-      title: "B站迷你播放器",
-      appType: "bili",
-      target: { type: "bili-video", bvid: targetState.bvid, aid: targetState.aid },
-      message: text,
-      duration: 3200
-    });
-  }
+  notifyBili(text, 3200, {
+    isError,
+    target: { type: "bili-video", bvid: targetState.bvid, aid: targetState.aid }
+  });
 }
 
 function isBiliStreamExpired(url?: string): boolean {

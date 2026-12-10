@@ -15,6 +15,19 @@ import {
 import { t } from "../i18n";
 import { normalizeSystemTheme } from "../theme/system-theme";
 import { initFocusColorRuntime } from "../theme/focus-color";
+import AppIcon from "../components/AppIcon.vue";
+import { WindowControls } from "../sdk/ui";
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
+import {
+  isSidePanelViewTab,
+  persistSidePanelViewTab,
+  readCachedSidePanelViewTab,
+  restorePersistedSidePanelViewTab,
+  SIDE_PANEL_VIEW_ORDER,
+  SIDEPANEL_ACTIVE_TAB_KEY,
+  stepSidePanelViewTab,
+  type SidePanelViewTab
+} from "./view-state";
 
 const props = withDefaults(defineProps<{ inDrawer?: boolean }>(), { inDrawer: false });
 const emit = defineEmits<{ (e: "close"): void }>();
@@ -22,10 +35,14 @@ const emit = defineEmits<{ (e: "close"): void }>();
 // ============================================================================
 // 0. 全网标签页智能聚合中心 (取代就地汉化)
 // ============================================================================
-// 底部视图分段切换: "tabs" (打开的标签页，默认)、"todoist" (Todoist 挂载板块) 或 "ai" (侧边栏 AI 助手)
-const SIDEPANEL_TAB_SESSION_KEY = "lw_sidepanel_active_tab_v1";
-const activeViewTab = ref<"tabs" | "todoist" | "ai">("tabs");
-const aiTabMounted = ref(false);
+// 底部视图分段切换: "tabs" (打开的标签页，默认)、"todoist" (Todoist 挂载板块)、"music" (影音中控) 或 "ai" (侧边栏 AI 助手)
+const initialViewTab = readCachedSidePanelViewTab();
+const activeViewTab = ref<SidePanelViewTab>(initialViewTab);
+const musicTabMounted = ref(initialViewTab === "music");
+const aiTabMounted = ref(initialViewTab === "ai");
+const viewTransitionDir = ref<"prev" | "next" | "">("");
+let viewTransitionTimer: ReturnType<typeof setTimeout> | null = null;
+const SidePanelMusicControl = defineResilientAsyncComponent(() => import("./SidePanelMusicControl.vue"));
 const SidePanelAiChat = defineResilientAsyncComponent(() => import("./SidePanelAiChat.vue"));
 const FloatingImageViewer = defineAsyncComponent(() => import("../viewers/FloatingImageViewer.vue"));
 const FloatingDocumentViewer = defineAsyncComponent(() => import("../viewers/FloatingDocumentViewer.vue"));
@@ -33,14 +50,49 @@ if (!props.inDrawer) ensureDocumentViewerBridges();
 const mountStandaloneImageViewer = useRetainedMount(() => !props.inDrawer && imageViewerState.isOpen);
 const mountStandaloneDocumentViewer = useRetainedMount(() => !props.inDrawer && documentViewerState.isOpen);
 
-function switchViewTab(tab: "tabs" | "todoist" | "ai") {
+function getViewTabLabel(tab: SidePanelViewTab): string {
+  if (tab === "todoist") return t("sidepanel.viewTodoist");
+  if (tab === "music") return t("sidepanel.viewMusic");
+  if (tab === "ai") return t("sidepanel.viewAi");
+  return t("sidepanel.viewTabs");
+}
+
+const currentViewLabel = computed(() => getViewTabLabel(activeViewTab.value));
+const prevViewTab = computed(() => stepSidePanelViewTab(activeViewTab.value, -1));
+const nextViewTab = computed(() => stepSidePanelViewTab(activeViewTab.value, 1));
+const prevViewTip = computed(() => t("sidepanel.switchPrevViewTip", { view: getViewTabLabel(prevViewTab.value) }));
+const nextViewTip = computed(() => t("sidepanel.switchNextViewTip", { view: getViewTabLabel(nextViewTab.value) }));
+
+function applyViewTab(tab: SidePanelViewTab, options?: { persist?: boolean; direction?: "prev" | "next" | "" }) {
+  if (tab === "music") musicTabMounted.value = true;
   if (tab === "ai") aiTabMounted.value = true;
-  activeViewTab.value = tab;
-  if (typeof chrome !== "undefined" && chrome.storage?.session) {
-    void chrome.storage.session.set({
-      [SIDEPANEL_TAB_SESSION_KEY]: tab
-    }).catch(() => {});
+  if (activeViewTab.value !== tab) {
+    sectionPickerOpen.value = false;
+    pagePickerOpen.value = false;
   }
+  activeViewTab.value = tab;
+
+  if (viewTransitionTimer) {
+    clearTimeout(viewTransitionTimer);
+    viewTransitionTimer = null;
+  }
+  const dir = options?.direction ?? "";
+  viewTransitionDir.value = dir;
+  if (dir) {
+    viewTransitionTimer = setTimeout(() => {
+      viewTransitionDir.value = "";
+      viewTransitionTimer = null;
+    }, 200);
+  }
+
+  if (options?.persist !== false) {
+    persistSidePanelViewTab(tab);
+  }
+}
+
+function stepViewTab(delta: -1 | 1) {
+  const next = stepSidePanelViewTab(activeViewTab.value, delta);
+  applyViewTab(next, { persist: true, direction: delta < 0 ? "prev" : "next" });
 }
 const tabLoading = ref(false);
 const flatTabs = ref<any[]>([]);
@@ -491,8 +543,8 @@ function syncTheme(): void {
     initFocusColorRuntime();
     const t = normalizeSystemTheme(localStorage.getItem("theme"));
     document.documentElement.dataset.theme = t;
-    if (typeof chrome !== "undefined" && chrome?.storage?.local) {
-      Promise.resolve(chrome.storage.local.get("theme"))
+    if (hasExtensionLocalStorage()) {
+      void readExtensionStorage("theme")
         .then((data: any) => {
           if (data?.theme) document.documentElement.dataset.theme = normalizeSystemTheme(data.theme);
         })
@@ -515,32 +567,31 @@ const refreshPages = () => {
   loadLauncherPages().then(({ pages, labels }) => {
     if (pages && pages.length) launcherPages.value = pages;
     launcherPageLabels.value = labels || {};
-    const saved = localStorage.getItem("lw_target_bookmark_page");
+    let saved: string | null = null;
+    try { saved = localStorage.getItem("lw_target_bookmark_page"); } catch {}
     if (saved && launcherPages.value.includes(saved)) targetPage.value = saved;
     else if (!launcherPages.value.includes(targetPage.value)) targetPage.value = launcherPages.value[0] || "1";
   });
 };
 
 let bootTimer: ReturnType<typeof setTimeout> | null = null;
-function onThemeStorageChanged(changes: any, areaName: string) {
-  if (areaName !== "local") return;
-  if (changes?.theme?.newValue) {
-    document.documentElement.dataset.theme = normalizeSystemTheme(changes.theme.newValue);
+let unwatchSidePanelStorage: (() => void) | undefined;
+
+function onWindowStorageChanged(event: StorageEvent) {
+  if (event.key !== SIDEPANEL_ACTIVE_TAB_KEY) return;
+  if (isSidePanelViewTab(event.newValue) && event.newValue !== activeViewTab.value) {
+    applyViewTab(event.newValue, { persist: false });
   }
 }
 
 onMounted(() => {
   syncTheme();
   void refreshActiveTabInfo();
-  if (typeof chrome !== "undefined" && chrome.storage?.session) {
-    void chrome.storage.session.get(SIDEPANEL_TAB_SESSION_KEY).then((stored: any) => {
-      const savedTab = stored?.[SIDEPANEL_TAB_SESSION_KEY];
-      if (savedTab === "ai" || savedTab === "todoist" || savedTab === "tabs") {
-        if (savedTab === "ai") aiTabMounted.value = true;
-        activeViewTab.value = savedTab;
-      }
-    }).catch(() => {});
-  }
+  void restorePersistedSidePanelViewTab().then((savedTab) => {
+    if (savedTab && savedTab !== activeViewTab.value) {
+      applyViewTab(savedTab, { persist: false });
+    }
+  });
 
   // 保证浏览器侧边栏滑出展开动画（~150ms）跑满 60fps：让出主线程，在首帧绘制完成后再装载重型标签页树与待办列表
   requestAnimationFrame(() => {
@@ -564,21 +615,32 @@ onMounted(() => {
     chrome.bookmarks.onChanged?.addListener(refreshPages);
     chrome.bookmarks.onMoved?.addListener(refreshPages);
   }
-  if (typeof chrome !== "undefined" && chrome?.storage?.onChanged) {
-    chrome.storage.onChanged.addListener(onThemeStorageChanged);
-  }
+  unwatchSidePanelStorage = watchLocalStorageKeys(["theme", SIDEPANEL_ACTIVE_TAB_KEY], (changes) => {
+    if (changes?.theme?.newValue) {
+      document.documentElement.dataset.theme = normalizeSystemTheme(changes.theme.newValue);
+    }
+    const nextTab = changes?.[SIDEPANEL_ACTIVE_TAB_KEY]?.newValue;
+    if (isSidePanelViewTab(nextTab) && nextTab !== activeViewTab.value) {
+      applyViewTab(nextTab, { persist: false });
+    }
+  });
+  window.addEventListener("storage", onWindowStorageChanged);
 });
 
 onUnmounted(() => {
   clearTimeout(noticeTimer);
   clearTimeout(tabsDebounceTimer);
+  if (viewTransitionTimer) {
+    clearTimeout(viewTransitionTimer);
+    viewTransitionTimer = null;
+  }
   if (bootTimer) {
     clearTimeout(bootTimer);
     bootTimer = null;
   }
-  if (typeof chrome !== "undefined" && chrome?.storage?.onChanged) {
-    chrome.storage.onChanged.removeListener(onThemeStorageChanged);
-  }
+  window.removeEventListener("storage", onWindowStorageChanged);
+  unwatchSidePanelStorage?.();
+  unwatchSidePanelStorage = undefined;
   if (typeof chrome !== "undefined" && chrome?.bookmarks) {
     chrome.bookmarks.onCreated?.removeListener(refreshPages);
     chrome.bookmarks.onRemoved?.removeListener(refreshPages);
@@ -603,46 +665,31 @@ onUnmounted(() => {
         <span class="sp-nav-title-text">{{ t('sidepanel.title') }}</span>
       </div>
       <div class="sp-nav-actions">
+        <div class="sp-nav-view-indicator" aria-live="polite">
+          <span class="sp-nav-view-label">{{ currentViewLabel }}</span>
+          <span class="sp-nav-view-dots" aria-hidden="true">
+            <span
+              v-for="tab in SIDE_PANEL_VIEW_ORDER"
+              :key="tab"
+              class="sp-nav-view-dot"
+              :class="{ active: activeViewTab === tab }"
+            />
+          </span>
+        </div>
+        <WindowControls
+          v-if="props.inDrawer"
+          :show-close="true"
+          :close-title="t('sidepanel.closeDrawerTip')"
+          @close="openDashboard"
+        />
         <button
-          type="button"
-          class="sp-nav-icon-btn sp-nav-tab-btn"
-          :class="{ active: activeViewTab === 'tabs' }"
-          :title="t('sidepanel.tabOpen', { count: flatTabs.length })"
-          :aria-label="t('sidepanel.tabOpen', { count: flatTabs.length })"
-          @click="switchViewTab('tabs')"
-        >
-          <span>📑</span>
-          <span v-if="activeViewTab === 'tabs'" class="sp-nav-tab-label">网页</span>
-        </button>
-        <button
-          type="button"
-          class="sp-nav-icon-btn sp-nav-tab-btn"
-          :class="{ active: activeViewTab === 'todoist' }"
-          :title="t('sidepanel.todoistOpen')"
-          :aria-label="t('sidepanel.todoistOpen')"
-          @click="switchViewTab('todoist')"
-        >
-          <span>📋</span>
-          <span v-if="activeViewTab === 'todoist'" class="sp-nav-tab-label">清单</span>
-        </button>
-        <button
-          type="button"
-          class="sp-nav-icon-btn sp-nav-tab-btn"
-          :class="{ active: activeViewTab === 'ai' }"
-          title="AI 助手"
-          aria-label="AI 助手"
-          @click="switchViewTab('ai')"
-        >
-          <span>✨</span>
-          <span v-if="activeViewTab === 'ai'" class="sp-nav-tab-label">AI</span>
-        </button>
-        <button
+          v-else
           type="button"
           class="sp-nav-icon-btn"
-          :title="props.inDrawer ? t('sidepanel.closeDrawerTip') : t('sidepanel.openDashboardTip')"
+          :title="t('sidepanel.openDashboardTip')"
           @click="openDashboard"
         >
-          {{ props.inDrawer ? '✕' : '⌂' }}
+          ⌂
         </button>
       </div>
     </header>
@@ -687,7 +734,7 @@ onUnmounted(() => {
       <div v-show="pagePickerOpen" class="sp-page-picker-dropdown">
         <div class="dropdown-header">
           <span>{{ t('sidepanel.switchTargetPartition') }}</span>
-          <button type="button" :title="t('common.close')" @click="pagePickerOpen = false">✕</button>
+          <button type="button" :title="t('common.close')" @click="pagePickerOpen = false"><AppIcon name="close" :size="13" /></button>
         </div>
         <div class="dropdown-list">
           <button
@@ -709,7 +756,7 @@ onUnmounted(() => {
       <div v-show="manualOpen" class="sp-manual-panel">
         <div class="manual-head">
           <span>{{ t('sidepanel.manualInputTitle') }}</span>
-          <button type="button" @click="manualOpen = false">✕</button>
+          <button type="button" @click="manualOpen = false"><AppIcon name="close" :size="13" /></button>
         </div>
         <input
           ref="manualUrlInput"
@@ -732,7 +779,11 @@ onUnmounted(() => {
       <!-- 3. 下半区切换：打开的标签页、Todoist 待办 与 AI 助手 -->
       <div class="sp-tab-switcher-card">
         <!-- 视图 A：打开的标签页（默认激活） -->
-        <div v-show="activeViewTab === 'tabs'" class="sp-switcher-view-content">
+        <div
+          v-show="activeViewTab === 'tabs'"
+          class="sp-switcher-view-content"
+          :class="{ 'sp-enter-prev': viewTransitionDir === 'prev', 'sp-enter-next': viewTransitionDir === 'next' }"
+        >
           <div class="sp-view-subheader">
             <span class="subheader-title">{{ t('sidepanel.aggregation', { count: domainGroups.length }) }}</span>
             <button
@@ -797,7 +848,7 @@ onUnmounted(() => {
                     :title="t('sidepanel.closeTabTip')"
                     @click.stop="handleCloseTab(tab.id)"
                   >
-                    ✕
+                    <AppIcon name="close" :size="11" />
                   </button>
                 </div>
               </div>
@@ -806,7 +857,11 @@ onUnmounted(() => {
         </div>
 
         <!-- 视图 B：Todoist 待办看板 -->
-        <div v-show="activeViewTab === 'todoist'" class="sp-switcher-view-content todoist-view-body">
+        <div
+          v-show="activeViewTab === 'todoist'"
+          class="sp-switcher-view-content todoist-view-body"
+          :class="{ 'sp-enter-prev': viewTransitionDir === 'prev', 'sp-enter-next': viewTransitionDir === 'next' }"
+        >
           <div class="sp-view-subheader">
             <span class="subheader-title">{{ currentMountedColumn ? currentMountedColumn.title : t('common.loading') }}</span>
             <button
@@ -823,7 +878,7 @@ onUnmounted(() => {
           <div v-show="sectionPickerOpen" class="sp-page-picker-dropdown todoist-section-dropdown">
             <div class="dropdown-header">
               <span>{{ t('sidepanel.todoistSectionHeader') }}</span>
-              <button type="button" :title="t('common.close')" @click="sectionPickerOpen = false">✕</button>
+              <button type="button" :title="t('common.close')" @click="sectionPickerOpen = false"><AppIcon name="close" :size="13" /></button>
             </div>
             <div class="dropdown-list">
               <button
@@ -890,12 +945,47 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- 视图 C：侧边栏 AI 助手 -->
-        <div v-if="aiTabMounted" v-show="activeViewTab === 'ai'" class="sp-switcher-view-content sp-ai-view-wrap">
+        <!-- 视图 C：新标签页影音控制（网易云 / 莱茵唱片 / B站电台 / B站视频） -->
+        <div
+          v-if="musicTabMounted"
+          v-show="activeViewTab === 'music'"
+          class="sp-switcher-view-content sp-music-view-wrap"
+          :class="{ 'sp-enter-prev': viewTransitionDir === 'prev', 'sp-enter-next': viewTransitionDir === 'next' }"
+        >
+          <SidePanelMusicControl :active="activeViewTab === 'music'" :in-drawer="props.inDrawer" @notify="showNotice" />
+        </div>
+
+        <!-- 视图 D：侧边栏 AI 助手 -->
+        <div
+          v-if="aiTabMounted"
+          v-show="activeViewTab === 'ai'"
+          class="sp-switcher-view-content sp-ai-view-wrap"
+          :class="{ 'sp-enter-prev': viewTransitionDir === 'prev', 'sp-enter-next': viewTransitionDir === 'next' }"
+        >
           <SidePanelAiChat :active="activeViewTab === 'ai'" @notify="showNotice" />
         </div>
       </div>
     </main>
+
+    <!-- 左右边缘悬浮点击切换按钮（循环切换 网页 / 清单 / AI 视图） -->
+    <button
+      type="button"
+      class="sp-edge-switch-btn is-prev"
+      :title="prevViewTip"
+      :aria-label="prevViewTip"
+      @click="stepViewTab(-1)"
+    >
+      <AppIcon name="chevron-left" :size="14" />
+    </button>
+    <button
+      type="button"
+      class="sp-edge-switch-btn is-next"
+      :title="nextViewTip"
+      :aria-label="nextViewTip"
+      @click="stepViewTab(1)"
+    >
+      <AppIcon name="chevron-right" :size="14" />
+    </button>
 
     <!-- 底部拟物通知气泡 -->
     <div v-show="notice" class="sp-toast" :class="{ bad: noticeBad }">

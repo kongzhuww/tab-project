@@ -6,46 +6,22 @@ import { bilibiliService } from "../services/bilibili.service";
 import { formatBiliCompactNumber, formatBiliDuration } from "./channel-format";
 import type { BiliFollowedUp, BiliUpGroup } from "./channel-types";
 import { followBiliUp, unfollowBiliUp } from "./up-relation";
-import { clearUpRecentVideosCache, fetchUpLatestVideos } from "./up-videos";
+import {
+  clearUpRecentVideosCache,
+  fetchUpLatestVideos,
+  fetchUpSpaceProfile,
+  fetchUpSpaceVideos,
+  type BiliUpVideoOrder
+} from "./up-videos";
 
-declare const chrome: any;
+import { readStorageWithFallback, writeStorageWithFallback } from "../core/storage-repo";
 
 function storageGet(keys: string[]): Promise<Record<string, any>> {
-  return new Promise((resolve) => {
-    if (typeof chrome !== "undefined" && chrome?.storage?.local) {
-      chrome.storage.local.get(keys, resolve);
-    } else {
-      const res: Record<string, any> = {};
-      keys.forEach((k) => {
-        try {
-          const val = localStorage.getItem(k);
-          if (val) res[k] = JSON.parse(val);
-        } catch {}
-      });
-      resolve(res);
-    }
-  });
+  return readStorageWithFallback(keys).catch(() => ({}));
 }
 
 function storageSet(items: Record<string, any>): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (typeof chrome !== "undefined" && chrome?.storage?.local) {
-      chrome.storage.local.set(items, () => {
-        const error = chrome.runtime?.lastError;
-        if (error) reject(new Error(error.message || "存储写入失败"));
-        else resolve();
-      });
-    } else {
-      try {
-        Object.entries(items).forEach(([k, v]) => {
-          localStorage.setItem(k, JSON.stringify(v));
-        });
-        resolve();
-      } catch (err) {
-        reject(err);
-      }
-    }
-  });
+  return writeStorageWithFallback(items);
 }
 
 export interface CustomConfirmOptions {
@@ -120,15 +96,99 @@ export function showUpRecentVideosPreview(
   const g = globalThis as any;
   if (!g.LogicWeaverBiliUpPreview) return;
 
-  const popWidth = 320;
-  const popHeight = 280;
+  const popWidth = 336;
+  const popHeight = 336;
   let left = event.clientX + 10;
   let top = event.clientY + 10;
   if (left + popWidth > window.innerWidth - 12) left = Math.max(12, event.clientX - popWidth - 10);
   if (top + popHeight > window.innerHeight - 12) top = Math.max(12, event.clientY - popHeight - 10);
 
+  const sessionAbort = new AbortController();
+  let videosAbort: AbortController | null = null;
+  let videoReqSeq = 0;
+  let spaceInitialized = false;
+
+  const loadSpaceVideos = async (query: { page: number; order: BiliUpVideoOrder; keyword: string }) => {
+    videosAbort?.abort();
+    videosAbort = new AbortController();
+    const signal = videosAbort.signal;
+    const reqId = ++videoReqSeq;
+
+    g.LogicWeaverBiliUpPreview.update({
+      spaceLoading: true,
+      spaceError: "",
+      page: query.page,
+      order: query.order,
+      keyword: query.keyword
+    });
+
+    try {
+      const res = await fetchUpSpaceVideos({
+        mid: midStr,
+        page: query.page,
+        pageSize: 20,
+        order: query.order,
+        keyword: query.keyword,
+        signal
+      });
+      if (reqId !== videoReqSeq || sessionAbort.signal.aborted) return;
+      g.LogicWeaverBiliUpPreview.update({
+        spaceLoading: false,
+        spaceError: "",
+        spaceVideos: res.videos,
+        page: res.page,
+        pageSize: res.pageSize,
+        totalCount: res.totalCount,
+        sourceNote: res.sourceNote
+      });
+    } catch (error: any) {
+      if (signal.aborted || sessionAbort.signal.aborted || reqId !== videoReqSeq) return;
+      g.LogicWeaverBiliUpPreview.update({
+        spaceLoading: false,
+        spaceError: error?.message || "加载投稿列表失败，请重试",
+        spaceVideos: []
+      });
+    }
+  };
+
+  const openFullSpace = async () => {
+    if (spaceInitialized) return;
+    spaceInitialized = true;
+    g.LogicWeaverBiliUpPreview.update({
+      profileLoading: true,
+      spaceLoading: true,
+      spaceError: ""
+    });
+
+    void fetchUpSpaceProfile(midStr, sessionAbort.signal)
+      .then((profile) => {
+        if (sessionAbort.signal.aborted) return;
+        g.LogicWeaverBiliUpPreview.update({
+          profileLoading: false,
+          name: profile.name || up.name || "UP主",
+          face: profile.face || up.face || fallbackAvatar,
+          sign: profile.sign || up.sign || "",
+          level: profile.level || 0,
+          topPhoto: profile.topPhoto || "",
+          officialTitle: profile.officialTitle || "",
+          followingCount: profile.followingCount,
+          followerCount: profile.followerCount,
+          likesCount: profile.likesCount,
+          viewsCount: profile.viewsCount,
+          ...(typeof profile.isFollowed === "boolean" ? { followed: profile.isFollowed } : {})
+        });
+      })
+      .catch(() => {
+        if (sessionAbort.signal.aborted) return;
+        g.LogicWeaverBiliUpPreview.update({ profileLoading: false });
+      });
+
+    await loadSpaceVideos({ page: 1, order: "pubdate", keyword: "" });
+  };
+
   g.LogicWeaverBiliUpPreview.open(
     {
+      mode: "popover",
       mid: midStr,
       name: up.name || "UP主",
       face: up.face || fallbackAvatar,
@@ -203,24 +263,32 @@ export function showUpRecentVideosPreview(
           return false;
         }
       }
+    },
+    {
+      onOpenSpace: openFullSpace,
+      onQuery: loadSpaceVideos,
+      onClose: () => {
+        sessionAbort.abort();
+        videosAbort?.abort();
+      }
     }
   );
 
   if (!up.face || !up.sign) {
     bilibiliService
-      .api<any>(`https://api.bilibili.com/x/space/wbi/acc/info?mid=${midStr}`)
+      .api<any>(`https://api.bilibili.com/x/space/wbi/acc/info?mid=${midStr}`, { signal: sessionAbort.signal })
       .then((info) => {
-        if (info) {
-          const face = info.face ? String(info.face).replace(/^http:/, "https:") : up.face;
-          const sign = info.sign || up.sign;
-          g.LogicWeaverBiliUpPreview.update({ face, sign });
-        }
+        if (sessionAbort.signal.aborted || !info) return;
+        const face = info.face ? String(info.face).replace(/^http:/, "https:") : up.face;
+        const sign = info.sign || up.sign;
+        g.LogicWeaverBiliUpPreview.update({ face, sign });
       })
       .catch(() => {});
   }
 
-  fetchUpLatestVideos(up.mid, 3)
+  fetchUpLatestVideos(up.mid, 3, sessionAbort.signal)
     .then((videos) => {
+      if (sessionAbort.signal.aborted) return;
       if (!videos.length) {
         g.LogicWeaverBiliUpPreview.update({ loading: false, videos: [] });
         return;
@@ -239,6 +307,7 @@ export function showUpRecentVideosPreview(
       });
     })
     .catch(() => {
+      if (sessionAbort.signal.aborted) return;
       g.LogicWeaverBiliUpPreview.update({ loading: false, error: "加载失败，请重试" });
     });
 }

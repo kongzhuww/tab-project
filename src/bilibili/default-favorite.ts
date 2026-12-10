@@ -2,12 +2,10 @@
  * 保存视频到默认 B站 收藏夹（优先收集箱/收件箱/默认收藏夹）。
  */
 import { bilibiliService, type BiliFolderData } from "../services/bilibili.service";
+import { notifyBili } from "./bili-notify";
 
 function notifyToast(text: string): void {
-  const g = globalThis as any;
-  if (typeof g.showBiliToast === "function") {
-    g.showBiliToast(text);
-  }
+  notifyBili(text);
 }
 
 export interface SaveDefaultFavoriteResult {

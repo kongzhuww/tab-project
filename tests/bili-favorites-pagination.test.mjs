@@ -69,8 +69,8 @@ test('classic Bilibili favorites pagination builds numbered list with ellipses a
     readFile(new URL('../src/bilibili/BiliFavoritesPane.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/sdk/ui/PaginationBar.vue', import.meta.url), 'utf8'),
   ]);
-  assert.ok(workspaceVue.includes('class="fo-bili-pagination"'));
+  assert.ok(workspaceVue.includes('class="sdk-pagination"'));
   assert.ok(workspaceVue.includes('跳至'));
-  assert.ok(biliCss.includes('.fo-bili-page-btn.active'));
-  assert.ok(biliCss.includes('.fo-bili-page-jumper'));
+  assert.ok(biliCss.includes('.sdk-page-btn.active'));
+  assert.ok(biliCss.includes('.sdk-page-jumper'));
 });

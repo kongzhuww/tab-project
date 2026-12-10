@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { attachNestedWheelScroll } from "../toolkit";
+import { CustomSelect } from "../sdk/ui";
 import { onImeEnter } from "../core/ime-keyboard";
 import {
   fetchOpenAiCompatibleModels,
@@ -756,21 +757,20 @@ onUnmounted(() => {
         <div class="sp-ai-ctx-status" :class="{ ok: pageCtx?.ok }" :title="pageStatusText">
           {{ pageStatusText }}
         </div>
-        <select
+        <CustomSelect
           v-if="hasAnyEngine"
-          v-model="selectedTarget"
           class="sp-ai-model-select"
+          size="xs"
+          :grouped="nativeTargetOptions.length > 0 && apiTargetOptions.length > 0"
+          :model-value="selectedTarget"
+          :options="[
+            ...nativeTargetOptions.map((opt) => ({ value: opt.value, label: opt.label, group: '本机终端' })),
+            ...apiTargetOptions.map((opt) => ({ value: opt.value, label: opt.label, group: '模型服务' }))
+          ]"
           :disabled="streaming || loadingModels"
           aria-label="选择 AI 模型或本机终端"
-          @change="onTargetChange"
-        >
-          <optgroup v-if="nativeTargetOptions.length" label="本机终端（Agent 工作台）">
-            <option v-for="opt in nativeTargetOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-          </optgroup>
-          <optgroup v-if="apiTargetOptions.length" label="模型服务（API）">
-            <option v-for="opt in apiTargetOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-          </optgroup>
-        </select>
+          @update:model-value="(val) => { selectedTarget = String(val); onTargetChange(); }"
+        />
         <span v-else class="sp-ai-provider-badge warn">未配置模型</span>
         <button
           ref="hudBtnRef"

@@ -1,91 +1,51 @@
 <script setup lang="ts">
-import { ref, watch, nextTick } from "vue";
-import AppIcon from "../components/AppIcon.vue";
-import { getGlassSurfaceProps } from "../toolkit";
-import { useWindowDraggable } from "../core/useWindowDraggable";
+import { computed } from "vue";
+import { AppModalShell, SegmentedTabs, type SegmentedTabOption } from "../sdk/ui";
 import { pluginMarketController } from "./market-store";
 import PluginMarketPanel from "./PluginMarketPanel.vue";
 import { t } from "../i18n";
 
-const modalGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 14 });
 const state = pluginMarketController.state;
 const topbarHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-height")) || 48;
 const width = Math.min(920, Math.max(1, window.innerWidth - 40));
-const { panelRef: windowRef, headerRef, initialStyle, onHeaderPointerDown, onHeaderClickCapture, restoreSavedPosition } = useWindowDraggable({
-  windowId: "market",
-  managed: false,
-  defaultWidth: width,
-  defaultHeight: Math.min(680, Math.max(260, window.innerHeight - topbarHeight - 110)),
-  defaultLeft: window.innerWidth - width - 20,
-  defaultTop: topbarHeight + 12,
-  active: () => state.isOpen,
-  onFocus: () => windowRef.value?.focus({ preventScroll: true })
-});
-let openVersion = 0;
-watch(() => state.isOpen, async open => {
-  const version = ++openVersion;
-  if (!open) return;
-  await nextTick();
-  if (!state.isOpen || version !== openVersion) return;
-  restoreSavedPosition();
-  windowRef.value?.focus({ preventScroll: true });
-}, { immediate: true });
-
-function handleKeydown(e: KeyboardEvent) {
-  if (e.key === "Escape" && state.isOpen) {
-    e.preventDefault();
-    e.stopPropagation();
-    pluginMarketController.close();
-  }
-}
+const height = Math.min(680, Math.max(260, window.innerHeight - topbarHeight - 110));
+const defaultLeft = Math.max(20, window.innerWidth - width - 20);
+const kindTabOptions = computed<SegmentedTabOption[]>(() => [
+  { value: "plugin", label: t("market.tab.plugins") },
+  { value: "module", label: t("market.tab.modules") },
+]);
 </script>
 
 <template>
-  <div
-    v-if="state.isOpen"
-    ref="windowRef"
-    class="plugin-market-window"
-    :class="modalGlass.class"
-    :style="[modalGlass.style, initialStyle]"
-    :aria-busy="state.isSaving"
-    role="dialog"
-    aria-modal="false"
+  <AppModalShell
+    :open="state.isOpen"
+    window-id="market"
     :aria-label="t('market.dialogLabel')"
-    tabindex="-1"
-    @keydown="handleKeydown"
+    :aria-busy="state.isSaving"
+    :default-width="width"
+    :default-height="height"
+    :default-left="defaultLeft"
+    :default-top="topbarHeight + 12"
+    :teleport="false"
+    :radius="14"
+    :no-body-padding="true"
+    shell-class="plugin-market-window"
+    header-class="pm-header"
+    close-title="关闭 (Esc)"
+    @close="pluginMarketController.close()"
   >
-    <header ref="headerRef" class="pm-header" @pointerdown="onHeaderPointerDown" @click.capture="onHeaderClickCapture">
+    <template #header-left>
       <div class="pm-header-left">
-        <div class="pm-kind-tabs">
-          <button
-            type="button"
-            class="pm-kind-tab"
-            :class="{ active: state.kindFilter === 'plugin' }"
-            @click="pluginMarketController.setKindFilter('plugin')"
-          >
-            {{ t('market.tab.plugins') }}
-          </button>
-          <button
-            type="button"
-            class="pm-kind-tab"
-            :class="{ active: state.kindFilter === 'module' }"
-            @click="pluginMarketController.setKindFilter('module')"
-          >
-            {{ t('market.tab.modules') }}
-          </button>
-        </div>
+        <SegmentedTabs
+          :model-value="state.kindFilter"
+          :options="kindTabOptions"
+          size="sm"
+          aria-label="市场分类"
+          @update:model-value="pluginMarketController.setKindFilter($event as 'plugin' | 'module')"
+        />
       </div>
-      <button
-        type="button"
-        class="pm-close-btn"
-        title="关闭 (Esc)"
-        aria-label="关闭"
-        @click="pluginMarketController.close()"
-      >
-        <AppIcon name="close" :size="15" />
-      </button>
-    </header>
+    </template>
 
     <PluginMarketPanel />
-  </div>
+  </AppModalShell>
 </template>

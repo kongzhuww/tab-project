@@ -1,32 +1,15 @@
 /**
  * 嵌入式/画中画视频播放进度记忆与跨区域播放暂停。
  */
-export const BILI_EMBEDDED_POS_KEY = "biliEmbeddedPlaybackPositionsV1";
+import { writeStorageWithFallback } from "../core/storage-repo";
 
-declare const chrome: any;
+export const BILI_EMBEDDED_POS_KEY = "biliEmbeddedPlaybackPositionsV1";
 
 const embeddedPlaybackPositions = new Map<string, number>();
 let embeddedPositionWriteTimer = 0;
 
 function storageSet(items: Record<string, any>): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (typeof chrome !== "undefined" && chrome?.storage?.local) {
-      chrome.storage.local.set(items, () => {
-        const error = chrome.runtime?.lastError;
-        if (error) reject(new Error(error.message || "存储写入失败"));
-        else resolve();
-      });
-    } else {
-      try {
-        Object.entries(items).forEach(([k, v]) => {
-          localStorage.setItem(k, JSON.stringify(v));
-        });
-        resolve();
-      } catch (err) {
-        reject(err);
-      }
-    }
-  });
+  return writeStorageWithFallback(items);
 }
 
 export function rememberEmbeddedPosition(media: HTMLMediaElement): void {

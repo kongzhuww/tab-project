@@ -499,10 +499,11 @@ test('stars board supports sidebar folder tree selection and card-grid aggregati
   board.selectFolder(null);
   assert.equal(board.selectedFolder, null);
 
-  const [workspaceSrc, sidebarFoldersSrc, boardSrc] = await Promise.all([
+  const [workspaceSrc, sidebarFoldersSrc, boardSrc, repoCardSrc] = await Promise.all([
     read('src/github/GitHubWorkspaceCard.vue'),
     read('src/github/GitHubSidebarFolders.vue'),
     read('src/github/GitHubStarsBoard.vue'),
+    read('src/github/GitHubStarsRepoCard.vue'),
   ]);
   assert.match(workspaceSrc, /<GitHubSidebarFolders/);
   assert.match(sidebarFoldersSrc, /controller\.selectFolder\(/);
@@ -511,6 +512,8 @@ test('stars board supports sidebar folder tree selection and card-grid aggregati
   assert.match(boardSrc, /useViewportGridPageSize/);
   assert.match(boardSrc, /if \(starBoardData\.searchQuery\.trim\(\)\)\s*\{\s*return controller\.getReposForListTree\(sel, true\);\s*\}\s*return controller\.getReposForList\(sel\);/);
   assert.doesNotMatch(boardSrc, /board-columns-track/);
+  assert.doesNotMatch(repoCardSrc, /gh-badge-topic-chip|repo\.topics/);
+  assert.match(repoCardSrc, /gh-badge-folder-label/);
 
   const myReposSrc = await read('src/github/GitHubMyRepos.vue');
   assert.match(myReposSrc, /useViewportGridPageSize/);

@@ -7,7 +7,7 @@
   >
     <div class="clock-menu-head">
       <span class="clock-menu-title">{{ t('clock.menuTitle') }}</span>
-      <button class="clock-menu-close" type="button" :title="t('common.close')" @click="handleClose">✕</button>
+      <button class="clock-menu-close" type="button" :title="t('common.close')" @click="handleClose"><AppIcon name="close" :size="14" /></button>
     </div>
 
     <div class="clock-settings-grid">
@@ -202,7 +202,7 @@
               class="clock-motto-del"
               :title="t('motto.deleteEntry')"
               @click.stop="mottoController.deleteEntry(item.id)"
-            >×</button>
+            ><AppIcon name="close" :size="11" /></button>
           </div>
         </div>
         <div v-else class="clock-motto-empty">{{ t('motto.historyEmpty') }}</div>
@@ -227,6 +227,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
+import { AppIcon } from "../sdk/ui";
 import "./clock-menu.css";
 import {
   clockSettingsController,

@@ -11,7 +11,8 @@
 | 子路径 | 能力 | 唯一实现 / 试点 |
 | --- | --- | --- |
 | `sdk/images` | `images.open({ source, title })` | `viewers/image-viewer-store.ts` + 原 `FloatingImageViewer.vue`；github插件README图片已接入 |
-| `sdk/ui` | `AppWindowFrame`、`ModuleSettingsPanel`、`useWindowDraggable` | 直接导出现有组件；todoist设置已接入 |
+| `sdk/ui` | `AppWindowFrame`、`AppModalShell`、`WindowControls`、`CustomSelect`、`AppIcon`、`AppPromptModal`、`AccountSetupGuide`、`ModuleSettingsPanel`、`PaginationBar`（含 `compact`，统一 `.sdk-pagination` / `.sdk-page-*` 样式）、`BatchActionBar`、`ContextMenuSurface`、`SearchInput`、`EmptyState`、`SegmentedTabs`、`AppButton`、`AppSwitch`、`useWindowDraggable`、`useViewportGridPageSize` | 统一主窗口骨架、非模态次级浮窗壳、右上角 `-`/`□`/`×` 控制按钮、下拉选择、图标、模态输入、账号引导、设置面板、分页栏、批量操作栏、右键菜单壳、搜索框、空状态/加载态、分段切换胶囊、标准按钮、标准开关与视口自适应分页计算 |
+| `sdk/collections` | `CancellableWriteQueue`、`ShortTtlTombstoneMap`、`PrefetchBuffer`、`runOptimisticUndoableRemoval` | 统一分页缓冲池预取、短时防闪回墓碑、可中止限频写队列与 0ms 乐观移出/补位/撤销回滚协调器（纯 TS，不含接口或鉴权逻辑） |
 | `sdk/modules` | `registerDockModule`、元数据查询、`DockModuleDefinition` | 原 `modules/registry.ts`；builtins通过此入口登记，无第二个注册表 |
 | `sdk/notifications` | `notifications.show` / `fetch`，返回可关闭通知的句柄 | 原通知队列；没有重复队列或计时器 |
 | `sdk/interactions` | `useContextMenu`、`InlineTitleInput`、`useInlineTitleEdit`、`InlineEditStatus` | Dock菜单几何/监听与常用网站三个标题编辑入口已接入；不接管业务写入 |

@@ -1,7 +1,7 @@
 import { computed, reactive } from 'vue';
 import { NOTIFICATION_HISTORY_KEY, safeSnapshot, safeTarget, type ArchivedNotification, type HistorySnapshot, type NotificationTarget } from './history-contract';
 import { notificationHistoryOperation } from './history-repository';
-declare const chrome: any;
+import { watchLocalStorageKeys } from '../core/storage-repo';
 
 export const notificationHistoryState = reactive({
   isOpen: false,
@@ -32,16 +32,13 @@ export const notificationHistoryController = {
     started = true;
 
     // 跨页面与 Background 状态实时同步
-    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
-      chrome.storage.onChanged.addListener((changes: any, area: string) => {
-        if (area !== 'local' || !changes[NOTIFICATION_HISTORY_KEY]) return;
-        try {
-          apply(safeSnapshot(changes[NOTIFICATION_HISTORY_KEY].newValue));
-        } catch {
-          notificationHistoryState.error = '通知历史格式异常，未覆盖当前记录。';
-        }
-      });
-    }
+    watchLocalStorageKeys([NOTIFICATION_HISTORY_KEY], (changes) => {
+      try {
+        apply(safeSnapshot(changes[NOTIFICATION_HISTORY_KEY].newValue));
+      } catch {
+        notificationHistoryState.error = '通知历史格式异常，未覆盖当前记录。';
+      }
+    });
 
     void this.refresh();
   },

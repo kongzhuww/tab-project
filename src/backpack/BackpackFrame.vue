@@ -23,6 +23,7 @@ function handleMinimize() {
     :default-height="680"
     :min-width="720"
     :min-height="460"
+    :show-maximize="false"
     custom-class="lw-backpack-window"
     @close="handleClose"
     @minimize="handleMinimize"
@@ -37,11 +38,11 @@ function handleMinimize() {
 <style scoped>
 /* 还原 Windows 11 资源管理器顶部多标签标题栏 */
 :deep(.lw-window-header) {
-  height: 40px;
-  padding: 6px 8px 0 10px;
+  height: 42px;
+  padding: 7px 10px 0 12px;
   gap: 8px;
-  background: color-mix(in srgb, var(--surface, #f1f5f9) 85%, var(--border, #e2e8f0));
-  border-bottom: none;
+  background: color-mix(in srgb, var(--surface, #f1f5f9) 88%, var(--border, #e2e8f0));
+  border-bottom: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 65%, transparent);
   align-items: flex-end;
 }
 

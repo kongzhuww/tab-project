@@ -706,7 +706,7 @@ onUnmounted(() => {
 }
 .bookmark-progress-pct {
   font-variant-numeric: tabular-nums;
-  color: var(--accent, #3b82f6);
+  color: var(--brand-accent, #0284c7);
 }
 .bookmark-progress-track {
   width: 100%;
@@ -719,7 +719,7 @@ onUnmounted(() => {
 .bookmark-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent, #38bdf8), var(--window-focus-color, #0ea5e9));
+  background: linear-gradient(90deg, #38bdf8, #0284c7);
   transition: width 0.16s ease-out;
 }
 .bookmark-progress-folder {

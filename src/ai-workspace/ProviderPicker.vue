@@ -8,6 +8,7 @@ import {
 import { formatContextBadge } from '../services/model-capabilities';
 import type { AcpProfile, DiscoveredLocalAgent, PiModelInfo, PiThinkingLevel } from '../services/native-bridge.service';
 import { attachNestedWheelScroll, getGlassSurfaceProps } from '../toolkit';
+import { SearchInput } from '../sdk/ui';
 
 const menuGlass = getGlassSurfaceProps({ role: 'menu', active: true, radius: 14 });
 
@@ -44,7 +45,7 @@ const emit = defineEmits<{
 const root = ref<HTMLElement | null>(null);
 const trigger = ref<HTMLButtonElement | null>(null);
 const menu = ref<HTMLElement | null>(null);
-const searchInput = ref<HTMLInputElement | null>(null);
+const searchInput = ref<InstanceType<typeof SearchInput> | null>(null);
 const open = ref(false);
 const opensUp = ref(false);
 const menuHeight = ref(380);
@@ -262,11 +263,10 @@ onBeforeUnmount(() => {
     >
       <!-- Search Bar -->
       <div v-if="showSearchBox && !showEffort" class="search-wrap">
-        <input
+        <SearchInput
           ref="searchInput"
           v-model="query"
-          type="search"
-          class="search-input"
+          size="xs"
           placeholder="搜索模型、提供商或本机 Agent…"
           aria-label="搜索模型"
         />

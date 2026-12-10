@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { t } from '../i18n';
+import { CustomSelect } from '../sdk/ui';
 import { parseRss, rssUrl, type RssArticle } from './rss';
 import { ensureOriginPermission } from '../core/origin-permissions';
 import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
@@ -107,6 +108,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('logicweaver:sync-restored', onSyncRestored);
   window.removeEventListener('logicweaver:rss-channels-updated', refreshSavedChannels);
 });
+const channelSelectOptions = computed(() => [
+  { value: '', label: 'AI HOT' },
+  ...channels.value.map((channel) => ({ value: channel.url, label: channel.name }))
+]);
 function clearSelection() {
   if (selected.value) select('');
 }
@@ -117,10 +122,13 @@ defineExpose({ clearSelection });
   <section v-if="channels.length > 0" class="rss-channels" :aria-label="t('rss.channels')">
     <div class="rss-toolbar">
       <label for="rss-channel-select">{{ t('rss.channels') }}</label>
-      <select id="rss-channel-select" :value="selected" @change="select(($event.target as HTMLSelectElement).value)">
-        <option value="">AI HOT</option>
-        <option v-for="channel in channels" :key="channel.url" :value="channel.url">{{ channel.name }}</option>
-      </select>
+      <CustomSelect
+        id="rss-channel-select"
+        size="sm"
+        :model-value="selected"
+        :options="channelSelectOptions"
+        @update:model-value="(val) => select(String(val))"
+      />
       <button v-if="current" type="button" :disabled="loading || !active" @click="() => void refresh(true)">{{ t('rss.refresh') }}</button>
     </div>
     <p v-if="error" class="notice" role="alert">{{ error }}</p>

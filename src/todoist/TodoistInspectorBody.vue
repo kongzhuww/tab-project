@@ -67,7 +67,7 @@
             <button type="button" class="attached-img-link" @click="openImageViewer(img.url, img.name)">
               <img :src="img.url" :alt="img.name" loading="lazy" />
             </button>
-            <div class="attached-img-info"><span>{{ img.name }}</span><button type="button" title="移除图片" @click="emit('removeAttachedImage', img.url)">×</button></div>
+            <div class="attached-img-info"><span>{{ img.name }}</span><button type="button" title="移除图片" @click="emit('removeAttachedImage', img.url)"><AppIcon name="close" :size="11" /></button></div>
           </div>
         </div>
       </section>
@@ -95,7 +95,7 @@
               class="subtask-del-btn"
               :title="t('todoist.subtask.delete')"
               @click="emit('removeSubtask', st.id)"
-            >×</button>
+            ><AppIcon name="close" :size="11" /></button>
           </div>
         </div>
 
@@ -204,7 +204,7 @@
             class="row-clear-btn"
             title="清除日期"
             @click.stop="emit('clearStartDate')"
-          >×</span>
+          ><AppIcon name="close" :size="11" /></span>
         </button>
 
         <TodoistDatePickerPopover
@@ -238,7 +238,7 @@
             class="row-clear-btn"
             :title="t('todoist.prop.clearDueDate')"
             @click.stop="emit('clearDueDate')"
-          >×</span>
+          ><AppIcon name="close" :size="11" /></span>
         </button>
 
         <TodoistDatePickerPopover
@@ -265,7 +265,13 @@
         <button ref="labelsBtnRef" type="button" class="side-item-row" @click="machine.send({ type: 'TOGGLE_POPOVER', popover: 'labels' })"><span class="row-text">{{ state.labels.join('、') || t('todoist.prop.addLabels') }}</span><span>＋</span></button>
         <InspectorPopover v-if="isLabelsMenuOpen" :anchor="labelsBtnRef" @close="machine.send({ type: 'CLOSE_POPOVER' })">
           <div class="inspector-menu">
-            <input v-model="labelSearchText" :placeholder="t('todoist.prop.searchOrCreateLabel')" :aria-label="t('todoist.prop.searchLabelAria')" @keydown="onImeEnter($event, createOrSelectLabel)" />
+            <SearchInput
+              v-model="labelSearchText"
+              size="xs"
+              :placeholder="t('todoist.prop.searchOrCreateLabel')"
+              :aria-label="t('todoist.prop.searchLabelAria')"
+              @enter="createOrSelectLabel"
+            />
             <small v-if="labelsLoading">{{ t('todoist.prop.readingLabels') }}</small><p v-if="labelsError" role="alert">{{ labelsError }}</p>
             <div class="label-options-list"><label v-for="opt in filteredLabels" :key="opt" class="label-option-row"><span>◇ {{ opt }}</span><input type="checkbox" :checked="state.labels.includes(opt)" :disabled="!!todoistModuleState.pendingWrites" @change="emit('toggleLabelSelect', opt)" /></label></div>
             <button v-if="labelSearchText.trim() && !allKnownLabels.includes(labelSearchText.trim())" type="button" :disabled="!!todoistModuleState.pendingWrites" @click="createOrSelectLabel">{{ t('todoist.prop.createLabelBtn', { name: labelSearchText.trim() }) }}</button>
@@ -300,6 +306,7 @@ import { todoistService } from "../services/todoist.service";
 import { todoistModuleState } from "./module-state";
 import type { TodoistInspectorState } from "./inspector-store";
 import { images } from "../sdk/images";
+import { AppIcon, SearchInput } from "../sdk/ui";
 import { markdownAstEngine } from "../utils/markdown-ast";
 import TodoistDatePickerPopover from "./TodoistDatePickerPopover.vue";
 

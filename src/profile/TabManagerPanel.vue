@@ -3,14 +3,14 @@
     <template #header-actions><button type="button" class="tabs-refresh" :disabled="loading" @click="refresh">{{ t('tabs.refresh') }}</button></template>
     <div class="tabs-body"><p class="tabs-note">{{ t('tabs.note') }}</p><p v-if="error" role="alert">{{ error }}</p><p v-if="loading && !tabs.length">{{ t('tabs.reading') }}</p><p v-else-if="!tabs.length">{{ t('tabs.empty') }}</p>
       <section v-for="group in groups" :key="group.domain" class="tabs-group"><h3>{{ group.domain }} <small>{{ group.tabs.length }}</small></h3>
-        <div v-for="tab in group.tabs" :key="tab.id" class="tab-row" :class="{ active: tab.active }"><button type="button" class="tab-open" :title="tab.title || t('tabs.untitled')" @click="activate(tab)">{{ tab.title || t('tabs.untitled') }}</button><button type="button" class="tab-close" :aria-label="t('tabs.closeTab', { title: tab.title || '' })" @click="remove(tab)">×</button></div>
+        <div v-for="tab in group.tabs" :key="tab.id" class="tab-row" :class="{ active: tab.active }"><button type="button" class="tab-open" :title="tab.title || t('tabs.untitled')" @click="activate(tab)">{{ tab.title || t('tabs.untitled') }}</button><button type="button" class="tab-close" :aria-label="t('tabs.closeTab', { title: tab.title || '' })" @click="remove(tab)"><AppIcon name="close" :size="12" /></button></div>
       </section>
     </div>
   </AppWindowFrame>
 </template>
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from 'vue';
-import { AppWindowFrame } from '../sdk/ui';
+import { AppIcon, AppWindowFrame } from '../sdk/ui';
 import { tabManagerController as controller, tabManagerState as state } from './tab-manager-store';
 import { t } from '../i18n';
 declare const chrome: any;
@@ -59,5 +59,5 @@ h3 small { color: var(--muted); font-weight: 400; }
 .tab-row { display: flex; align-items: center; gap: 5px; padding: 3px 5px; }
 .tab-row:hover, .tab-row.active { background: var(--surface); }
 .tab-open { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px; }
-.tab-row .tab-close { padding: 3px 7px; color: var(--muted); }
+.tab-row .tab-close { display: inline-flex; align-items: center; justify-content: center; padding: 4px 6px; color: var(--muted); }
 </style>

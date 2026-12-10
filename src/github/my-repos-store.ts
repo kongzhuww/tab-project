@@ -22,6 +22,7 @@ import {
   syncMirroredValue,
   writeExtensionStorage
 } from "../core/storage-repo";
+import { ReadSessionSlot } from "../core/read-session";
 
 declare const chrome: any;
 
@@ -82,7 +83,7 @@ export function sanitizeGroupName(input: string): string {
 
 export class MyReposController {
   private static instance: MyReposController;
-  private abortController: AbortController | null = null;
+  private readonly readSlot = new ReadSessionSlot();
   private inFlightPromise: Promise<void> | null = null;
 
   public static getInstance(): MyReposController {
@@ -101,12 +102,12 @@ export class MyReposController {
     }
 
     if (forceRemote) {
-      this.abortController?.abort();
+      this.readSlot.cancel();
       this.inFlightPromise = null;
     }
 
-    this.abortController = new AbortController();
-    const signal = this.abortController.signal;
+    const session = this.readSlot.begin();
+    const signal = session.signal;
 
     const task = (async () => {
       // 1. 读取本地分组与本地仓库映射
@@ -132,10 +133,13 @@ export class MyReposController {
           myReposState.errorMessage = err.message || "获取个人仓库失败";
         } finally {
           myReposState.loading = false;
+          session.finish();
         }
       } else {
         // SWR 后台静默刷新，不打扰当前界面
-        void this.fetchRemote(signal).catch(() => {});
+        void this.fetchRemote(signal).catch(() => {}).finally(() => {
+          session.finish();
+        });
       }
     })();
 

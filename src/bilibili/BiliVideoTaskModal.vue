@@ -77,7 +77,7 @@
       <div v-if="video" class="bili-video-reference">
         <img
           v-if="video.cover"
-          :src="video.cover.replace(/^http:/, 'https:')"
+          :src="toHttpsUrl(video.cover)"
           class="bili-ref-cover"
           alt=""
           referrerpolicy="no-referrer"
@@ -94,6 +94,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { getGlassSurfaceProps } from "../toolkit";
+import { toHttpsUrl } from "../core/url-utils";
 import {
   biliVideoTaskState as state,
   biliVideoTaskController as controller,

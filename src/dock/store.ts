@@ -8,16 +8,10 @@ import { defaultDockCards } from "./default-order";
 import { pluginMarketController } from "../modules/market-store";
 import { getDockModule } from "../modules/registry";
 import { listEnabledWebPluginDockTools } from "../modules/web-plugin-store";
-
-declare const chrome: any;
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
 
 function writeDockExtensionStorage(values: Record<string, unknown>): void {
-  try {
-    if (typeof chrome !== "undefined" && chrome.storage?.local?.set) {
-      const maybePromise = chrome.storage.local.set(values, () => { void chrome.runtime?.lastError; });
-      if (maybePromise && typeof maybePromise.catch === "function") maybePromise.catch(() => {});
-    }
-  } catch {}
+  void writeExtensionStorage(values).catch(() => {});
 }
 
 export interface DockCardItem {
@@ -238,16 +232,13 @@ if (typeof window !== "undefined") {
     const detail = ev?.detail;
     if (detail && typeof detail === "object") applyDockSyncedValues(detail);
   });
-  if (typeof chrome !== "undefined" && chrome.storage?.local?.get) {
-    try {
-      chrome.storage.local.get(["dockPosition", "dockAutoHide", DOCK_ORDER_KEY], (stored: Record<string, unknown>) => {
-        if (!chrome.runtime?.lastError && stored && typeof stored === "object") {
-          applyDockSyncedValues(stored);
-        }
-      });
-    } catch {}
-    chrome.storage?.onChanged?.addListener?.((changes: Record<string, { newValue?: unknown }>, area: string) => {
-      if (area !== "local") return;
+  if (hasExtensionLocalStorage()) {
+    void readExtensionStorage(["dockPosition", "dockAutoHide", DOCK_ORDER_KEY])
+      .then((stored) => {
+        if (stored && typeof stored === "object") applyDockSyncedValues(stored);
+      })
+      .catch(() => {});
+    watchLocalStorageKeys(["dockPosition", "dockAutoHide", DOCK_ORDER_KEY], (changes) => {
       const patch: Record<string, unknown> = {};
       if (changes.dockPosition) patch.dockPosition = changes.dockPosition.newValue;
       if (changes.dockAutoHide) patch.dockAutoHide = changes.dockAutoHide.newValue;

@@ -20,9 +20,9 @@
         <div class="fo-bili-meta"><span>{{ item.upper }}</span></div>
       </article>
     </div>
-    <BiliPaginationBar
+    <PaginationBar
       v-if="searchPageNumber > 1 || searchPageHasNext"
-      class="fo-bili-pagination"
+      class="sdk-pagination"
       aria-label="搜索结果分页"
       :current-page="searchPageNumber"
       :total-pages="searchTotalPages"
@@ -35,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-import BiliPaginationBar from "./BiliPaginationBar.vue";
+import { PaginationBar } from "../sdk/ui";
 import { useBiliWorkspaceSession } from "./bili-workspace-session";
 
 const { scrollOrganizerTop, search } = useBiliWorkspaceSession();

@@ -5,6 +5,7 @@ import { todoistService, isTodoistTaskCompleted } from "../services/todoist.serv
 import { todoistTaskListState, todoistTaskListController } from "./task-list-store";
 import { createTaskStartDateReader, parseDateAndTime } from "./task-date-helper";
 import { t } from "../i18n";
+import { ReadSessionSlot } from "../core/read-session";
 
 export interface CalendarCellItem {
   date: string; dayNumber: number; isOutside: boolean; isToday: boolean;
@@ -116,10 +117,9 @@ export type CalendarSidebarAction = "init" | "toggle-collapsed" | "today" | "pre
   "prev-year" | "next-year" | "select-date" | "context-date" | "drop-task" | "open-inspector";
 export type CalendarSidebarActionHandler = (action: CalendarSidebarAction, payload?: any) => void;
 const actionHandlers = new Set<CalendarSidebarActionHandler>();
-let dateVersion = 0;
-let dateAbort: AbortController | undefined;
+const dateReadSlot = new ReadSessionSlot();
 export function cancelTodoistDateReads() {
-  dateVersion++; dateAbort?.abort(); dateAbort = undefined;
+  dateReadSlot.cancel();
   todoistCalendarSidebarState.todoLoading = false;
 }
 function projectTasks() {
@@ -194,12 +194,8 @@ export const todoistCalendarSidebarController = {
     if (!todoistModuleState.active || todoistModuleState.pendingWrites) return;
     hydrateCalendarCache();
     cancelTodoistDateReads();
-    const request = new AbortController(); dateAbort = request;
-    const version = dateVersion, session = todoistModuleState.session;
     dateStr ||= getLocalTodayDateStr();
     const todayStr = getLocalTodayDateStr();
-    const current = () => !request.signal.aborted && version === dateVersion && session === todoistModuleState.session &&
-      todoistModuleState.active && todoistCalendarSidebarState.selectedDate === dateStr && !todoistModuleState.pendingWrites;
     todoistCalendarSidebarState.selectedDate = dateStr;
     todoistCalendarSidebarState.emptyText = "";
     projectTasks();
@@ -208,13 +204,21 @@ export const todoistCalendarSidebarController = {
     const needsHistoryFetch = force || calendarInvalidated || !cachedHistory || savedDay !== todayStr;
     if (!needsActiveFetch && !needsHistoryFetch) {
       todoistCalendarSidebarState.todoLoading = false;
-      if (dateAbort === request) dateAbort = undefined;
       return;
     }
+    const sessionSnapshot = todoistModuleState.session;
+    const readSession = dateReadSlot.begin({
+      isCurrent: () =>
+        sessionSnapshot === todoistModuleState.session &&
+        todoistModuleState.active &&
+        todoistCalendarSidebarState.selectedDate === dateStr &&
+        !todoistModuleState.pendingWrites
+    });
+    const current = () => readSession.current();
     todoistCalendarSidebarState.todoLoading = true;
     try {
       if (needsActiveFetch) {
-        const tasks = await todoistService.listCalendarTasks(request.signal);
+        const tasks = await todoistService.listCalendarTasks(readSession.signal);
         if (!current()) return;
         activeTasks = tasks; savedAt = Date.now(); savedDay = todayStr; calendarInvalidated = false;
         persistCalendarCache();
@@ -223,7 +227,7 @@ export const todoistCalendarSidebarController = {
       if (needsHistoryFetch) {
         const nextDay = new Date(`${dateStr}T00:00:00`); nextDay.setDate(nextDay.getDate() + 1);
         try {
-          const response = await todoistService.getCompletedTasks({ since: new Date(`${dateStr}T00:00:00`).toISOString(), until: nextDay.toISOString(), limit: 200 }, request.signal);
+          const response = await todoistService.getCompletedTasks({ since: new Date(`${dateStr}T00:00:00`).toISOString(), until: nextDay.toISOString(), limit: 200 }, readSession.signal);
           if (!current()) return;
           const items = response.items.filter(t => completedDay(t) === dateStr).map(t => ({
             ...mapTask(t), completed: true, completedAt: t.completed_at
@@ -242,8 +246,7 @@ export const todoistCalendarSidebarController = {
     } catch (error) {
       if (current()) todoistCalendarSidebarState.emptyText = todoistErrorText(error) + " 当前日期的已有数据保留。";
     } finally {
-      if (current()) todoistCalendarSidebarState.todoLoading = false;
-      if (dateAbort === request) dateAbort = undefined;
+      if (readSession.finish()) todoistCalendarSidebarState.todoLoading = false;
     }
   },
   async toggleTodoItem(item: CalendarTodoItem) {

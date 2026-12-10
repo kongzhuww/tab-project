@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { AppIcon } from "../sdk/ui";
 import { notificationController, notificationItems, type NotificationItem } from "./store";
 import { notificationHistoryController } from "./history-store";
 import { t } from "../i18n";
@@ -114,7 +115,7 @@ onBeforeUnmount(() => {
           <img :src="item.icon" class="win-toast-icon" alt="">
           <span class="win-toast-app">{{ item.appName }}</span>
           <span class="win-toast-time">{{ t('notifications.justNow') }}</span>
-          <button type="button" class="win-toast-close" :title="t('common.close')" :aria-label="t('common.close')" @click="close(item)">✕</button>
+          <button type="button" class="win-toast-close" :title="t('common.close')" :aria-label="t('common.close')" @click="close(item)"><AppIcon name="close" :size="12" /></button>
         </header>
         <button type="button" class="win-toast-body win-toast-body-button" @click="activate(item)">
           <span class="win-toast-title">{{ item.title }}</span>

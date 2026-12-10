@@ -78,7 +78,7 @@
           </article>
           <p v-if="!biliFavoritesState.radioVideos.length" class="muted small">{{ biliFavoritesState.radioLoading ? '读取视频中…' : '此收藏夹暂无可播放视频' }}</p>
         </div>
-        <BiliPaginationBar
+        <PaginationBar
           v-if="radioTotalPages > 1"
           class="bili-radio-pagination"
           aria-label="电台收藏夹分页"
@@ -135,7 +135,8 @@
                 title="复制全部字幕文本"
                 @click="copyRadioSubtitles"
               >
-                {{ subtitleCopied ? '✓ 已复制' : '📋 复制' }}
+                <AppIcon :name="subtitleCopied ? 'check' : 'copy'" :size="12" />
+                <span>{{ subtitleCopied ? '已复制' : '复制' }}</span>
               </button>
               <button
                 v-if="activeSubtitleFullText"
@@ -144,7 +145,8 @@
                 title="下载为 .txt 纯文本文件"
                 @click="downloadRadioSubtitles"
               >
-                💾 TXT
+                <AppIcon name="download" :size="12" />
+                <span>TXT</span>
               </button>
             </div>
           </div>
@@ -185,7 +187,7 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, reactive, ref, watch } from "vue";
-import BiliPaginationBar from "./BiliPaginationBar.vue";
+import { AppIcon, PaginationBar } from "../sdk/ui";
 import BiliSubtitleCuesView, { type SubtitleCueItem } from "./BiliSubtitleCuesView.vue";
 import MusicPlayerFooter from "../music/MusicPlayerFooter.vue";
 import { biliFavoritesState } from "./bili-favorites-store";

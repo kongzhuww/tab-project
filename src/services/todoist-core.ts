@@ -10,10 +10,9 @@ import type {
   TodoistProjectOption
 } from "../todoist/task-list-store";
 import { createTodoistChangeChannel } from "../todoist/change-channel";
-import { TodoistApiError, todoistHttpError, todoistErrorText } from "../todoist/api-error";
+import { TodoistApiError, todoistHttpError } from "../todoist/api-error";
 import { storageCache } from "./storage-cache.service";
 import {
-  TODOIST_PROJECT_COLORS,
   formatDueText,
   isTodoistTaskCompleted,
   mapTodoistTasks,
@@ -25,6 +24,23 @@ import {
   type TodoistTimerSnapshot
 } from "../todoist/task-mapping";
 import { uploadTodoistFile } from "../todoist/file-upload";
+import { deadlineSignal } from "../core/http-timeout";
+import {
+  hasExtensionLocalStorage,
+  readExtensionStorage,
+  removeExtensionStorage,
+  writeExtensionStorage
+} from "../core/storage-repo";
+import {
+  TodoistTimerManager,
+  TODOIST_TIMED_TASKS_KEY,
+  TODOIST_TIMER_DURATION_KEY
+} from "./todoist-timers";
+import {
+  fetchTodoistWorkspaceOnline,
+  readCachedTodoistWorkspace,
+  TODOIST_WORKSPACE_CACHE_KEY
+} from "./todoist-workspace-loader";
 
 export { isTodoistTaskCompleted };
 export type {
@@ -64,8 +80,8 @@ export function setDefaultSectionName(name: string): void {
   try {
     localStorage.setItem(DEFAULT_SECTION_NAME_KEY, clean);
   } catch {}
-  if (typeof chrome !== "undefined" && chrome.storage?.local) {
-    try { void chrome.storage.local.set({ [DEFAULT_SECTION_NAME_KEY]: clean }); } catch {}
+  if (hasExtensionLocalStorage()) {
+    try { void writeExtensionStorage({ [DEFAULT_SECTION_NAME_KEY]: clean }).catch(() => {}); } catch {}
   }
 }
 
@@ -79,22 +95,14 @@ export interface TodoistWorkspaceData {
   availableLabels: string[];
 }
 
-declare const chrome: any;
-
+export { TODOIST_TIMED_TASKS_KEY, TODOIST_TIMER_DURATION_KEY, TODOIST_WORKSPACE_CACHE_KEY };
 export const TODOIST_TOKEN_KEY = "todoistToken";
-export const TODOIST_WORKSPACE_CACHE_KEY = "todoistWorkspaceCacheV3";
-export const TODOIST_TIMED_TASKS_KEY = "todoistTimedTasksV1";
-export const TODOIST_TIMER_DURATION_KEY = "todoistTimerDurationV1";
 export const TODOIST_ACTIVE_PROJECT_ID_KEY = "todoistActiveProjectIdV1";
 
 export class TodoistService {
   private static instance: TodoistService;
   private token: string = "";
-  // 定时器番茄钟状态
-  private timerDuration: number = 30;
-  private timedTasks: TodoistTimedTask[] = [];
-  private timerLoaded: boolean = false;
-  private timerListeners: Set<(snapshot: TodoistTimerSnapshot) => void> = new Set();
+  private readonly timers = new TodoistTimerManager();
 
   // 任务变更监听器 (日历等协同)
   private taskListeners: Set<(change: { type: string; task?: any; date?: string }) => void> = new Set();
@@ -116,7 +124,7 @@ export class TodoistService {
 
   private constructor() {
     this.initToken();
-    this.initTimers();
+    void this.timers.init();
   }
 
   public static getInstance(): TodoistService {
@@ -127,17 +135,17 @@ export class TodoistService {
   }
 
   public async initToken(): Promise<string> {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+    if (hasExtensionLocalStorage()) {
       // 迁移并清除可能残留错误任务计数的历史脏缓存
-      chrome.storage.local.remove([
+      void removeExtensionStorage([
         "todoistWorkspaceCacheV1",
         "todoistWorkspaceCacheV2",
         "lw_cache_inbox",
         "lw_cache_today",
         "lw_cache_projects:default"
-      ]).catch?.(() => {});
-      const res = await chrome.storage.local.get([TODOIST_TOKEN_KEY, TODOIST_ACTIVE_PROJECT_ID_KEY]);
-      this.token = res[TODOIST_TOKEN_KEY] || "";
+      ]).catch(() => {});
+      const res = await readExtensionStorage([TODOIST_TOKEN_KEY, TODOIST_ACTIVE_PROJECT_ID_KEY]);
+      this.token = typeof res[TODOIST_TOKEN_KEY] === "string" ? res[TODOIST_TOKEN_KEY] : "";
       if (res[TODOIST_ACTIVE_PROJECT_ID_KEY]) {
         this.activeProjectId = String(res[TODOIST_ACTIVE_PROJECT_ID_KEY]);
       }
@@ -150,9 +158,9 @@ export class TodoistService {
     if (typeof localStorage !== "undefined") {
       try { localStorage.setItem("todoist_active_project_id", this.activeProjectId); } catch {}
     }
-    if (typeof chrome !== "undefined" && chrome.storage?.local && this.activeProjectId) {
+    if (hasExtensionLocalStorage() && this.activeProjectId) {
       const value = this.activeProjectId;
-      void stateHooks.withWrite(async () => { await chrome.storage.local.set({ [TODOIST_ACTIVE_PROJECT_ID_KEY]: value }); })
+      void stateHooks.withWrite(async () => { await writeExtensionStorage({ [TODOIST_ACTIVE_PROJECT_ID_KEY]: value }); })
         .catch(() => console.warn("[Todoist] Project preference persistence failed."));
     }
   }
@@ -167,16 +175,16 @@ export class TodoistService {
 
   public setToken(token: string): void {
     this.token = token.trim();
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+    if (hasExtensionLocalStorage()) {
       const value = this.token;
-      void stateHooks.withWrite(async () => { await chrome.storage.local.set({ [TODOIST_TOKEN_KEY]: value }); })
+      void stateHooks.withWrite(async () => { await writeExtensionStorage({ [TODOIST_TOKEN_KEY]: value }); })
         .catch(() => console.warn("[Todoist] Account configuration persistence failed."));
     }
   }
 
   public async loadAccountToken(): Promise<string> {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      const data = await chrome.storage.local.get(TODOIST_TOKEN_KEY);
+    if (hasExtensionLocalStorage()) {
+      const data = await readExtensionStorage(TODOIST_TOKEN_KEY);
       return typeof data[TODOIST_TOKEN_KEY] === "string" ? data[TODOIST_TOKEN_KEY] : "";
     }
     return typeof localStorage !== "undefined" ? (localStorage.getItem(TODOIST_TOKEN_KEY) || "") : "";
@@ -186,13 +194,13 @@ export class TodoistService {
   public async saveAccountToken(token: string): Promise<void> {
     const value = token.trim();
     if (!value) throw new Error("请填写 Todoist Token");
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      const previous = await chrome.storage.local.get(TODOIST_TOKEN_KEY);
-      await chrome.storage.local.set({ [TODOIST_TOKEN_KEY]: value });
+    if (hasExtensionLocalStorage()) {
+      const previous = await readExtensionStorage(TODOIST_TOKEN_KEY);
+      await writeExtensionStorage({ [TODOIST_TOKEN_KEY]: value });
       if (previous[TODOIST_TOKEN_KEY] !== value) {
-        const keys = Object.keys(await chrome.storage.local.get(null))
+        const keys = Object.keys(await readExtensionStorage(null))
           .filter(key => key.startsWith("todoistSnapshot:"));
-        await chrome.storage.local.remove([TODOIST_WORKSPACE_CACHE_KEY, ...keys]);
+        await removeExtensionStorage([TODOIST_WORKSPACE_CACHE_KEY, ...keys]);
         if (typeof localStorage !== "undefined") {
           try {
             Object.keys(localStorage)
@@ -222,17 +230,13 @@ export class TodoistService {
    */
   private rateLimit: { token: string; until: number } | undefined;
   public async api<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
-    const controller = new AbortController();
-    const abort = () => controller.abort(options.signal?.reason);
-    if (options.signal?.aborted) abort();
-    else options.signal?.addEventListener("abort", abort, { once: true });
-    let timedOut = false, submitted = false;
-    const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 15000);
+    const deadline = deadlineSignal(15000, { parent: options.signal ?? undefined });
+    let submitted = false;
     try {
-      controller.signal.throwIfAborted();
+      deadline.signal.throwIfAborted();
       if (!this.token) {
         try { await this.initToken(); } catch { throw new TodoistApiError("configuration"); }
-        controller.signal.throwIfAborted();
+        deadline.signal.throwIfAborted();
         if (!this.token) throw new TodoistApiError("configuration");
       }
       const requestToken = this.token;
@@ -249,7 +253,7 @@ export class TodoistService {
         throw new TodoistApiError("configuration");
       const method = String(options.method || "GET").toUpperCase();
       const writing = !["GET", "HEAD"].includes(method);
-      const init = { ...options, headers, signal: controller.signal, credentials: "omit" as const, redirect: "error" as const };
+      const init = { ...options, headers, signal: deadline.signal, credentials: "omit" as const, redirect: "error" as const };
       submitted = true;
       let resp = await fetch(url, init);
       if (resp.status === 404 && !endpoint.startsWith("http") && !writing) {
@@ -273,17 +277,16 @@ export class TodoistService {
       }
       if (resp.status === 204) return null as T;
       try { return await resp.json(); } catch (error) {
-        if (controller.signal.aborted) throw error;
+        if (deadline.signal.aborted) throw error;
         throw new TodoistApiError("invalid-response", resp.status, undefined, submitted);
       }
     } catch (error) {
       if (error instanceof TodoistApiError) throw error;
-      if (controller.signal.aborted) throw new TodoistApiError(
-        options.signal?.aborted ? "cancelled" : timedOut ? "timeout" : "cancelled", undefined, undefined, submitted);
+      if (deadline.signal.aborted) throw new TodoistApiError(
+        deadline.wasExternallyAborted() ? "cancelled" : deadline.timedOut() ? "timeout" : "cancelled", undefined, undefined, submitted);
       throw new TodoistApiError("network", undefined, undefined, submitted);
     } finally {
-      clearTimeout(timeout);
-      options.signal?.removeEventListener("abort", abort);
+      deadline.dispose();
     }
   }
 
@@ -364,60 +367,16 @@ export class TodoistService {
     targetProjectId?: string
   ): Promise<TodoistWorkspaceData | null> {
     const key = this.getWorkspaceCacheKey(view, targetProjectId);
-
-    // 1. 优先读取内存缓存 (0ms 极速呈现)
-    const mem = this.workspaceMemoryCache.get(key);
-    if (mem && mem.data) {
-      return mem.data;
-    }
-
-    if (this.workspaceCacheInvalidated) return null;
-    const version = this.workspaceMutationVersion;
-    // One canonical Chrome snapshot per view; old cache is read-only compatibility.
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      try {
-        const storageKey = `todoistSnapshot:${key}`;
-        const stored = await chrome.storage.local.get(storageKey);
-        if (this.workspaceCacheInvalidated || version !== this.workspaceMutationVersion) return null;
-        const entry = stored[storageKey];
-        // 允许 30 天内的本地离线缓存作为底包直出，绝不在超过 15 分钟后强行清空/阻断离线呈现
-        if (entry?.data?.columns && Array.isArray(entry.data.columns) && Date.now() - entry.timestamp < 30 * 86400000) {
-          this.workspaceMemoryCache.set(key, entry);
-          if (typeof localStorage !== "undefined") {
-            try { localStorage.setItem(`todoist_fast_snapshot:${key}`, JSON.stringify(entry)); } catch {}
-          }
-          return entry.data;
-        }
-      } catch {}
-    }
-    // 2. 读取持久化 storage 本地缓存
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      try {
-        const stored = await chrome.storage.local.get([TODOIST_WORKSPACE_CACHE_KEY]);
-        if (this.workspaceCacheInvalidated || version !== this.workspaceMutationVersion) return null;
-        const cache = stored[TODOIST_WORKSPACE_CACHE_KEY] || {};
-        const entry = cache[key] || (view !== "projects" ? cache[view] : null);
-        if (entry?.columns && Array.isArray(entry.columns)) {
-          const result: TodoistWorkspaceData = {
-            columns: entry.columns,
-            projects: (cache.projectsMeta?.projects || []).map((p: any) => ({
-              id: String(p.id),
-              name: p.name,
-              color: p.color,
-              colorHex: TODOIST_PROJECT_COLORS[p.color || ""] || "#0ea5e9"
-            })),
-            activeProjectId: cache.projectsMeta?.activeProjectId || targetProjectId || this.activeProjectId || "",
-            activeProjectName: cache.projectsMeta?.activeProjectName || this.activeProjectName || "",
-            availableLabels: Array.from(
-              new Set(entry.columns.flatMap((c: any) => c.tasks.flatMap((t: any) => t.labels || [])))
-            ).filter(Boolean) as string[]
-          };
-          this.workspaceMemoryCache.set(key, { data: result, timestamp: entry.savedAt || Date.now() });
-          return result;
-        }
-      } catch {}
-    }
-    return null;
+    return readCachedTodoistWorkspace({
+      view,
+      targetProjectId,
+      cacheKey: key,
+      activeProjectId: this.activeProjectId,
+      activeProjectName: this.activeProjectName,
+      memoryCache: this.workspaceMemoryCache,
+      isCacheInvalidated: () => this.workspaceCacheInvalidated,
+      getMutationVersion: () => this.workspaceMutationVersion
+    });
   }
 
   public async loadWorkspaceData(
@@ -454,223 +413,37 @@ export class TodoistService {
     targetProjectId?: string,
     signal?: AbortSignal
   ): Promise<TodoistWorkspaceData> {
-    const version = this.workspaceMutationVersion;
-    const ensureCurrent = () => {
-      signal?.throwIfAborted();
-      if (version !== this.workspaceMutationVersion) throw new Error("任务位置已变化，旧看板读取失效");
-    };
-    ensureCurrent();
-    const cacheKey = this.getWorkspaceCacheKey(view, targetProjectId);
-
-    try {
-      const effectiveProjId = targetProjectId || this.activeProjectId;
-      const nowStr = new Date().toLocaleDateString("en-CA");
-
-      // 并行化拉取：不再串行等待 projects 结束后才拉取任务和板块
-      const projectsPromise = this.getProjects(signal);
-
-      let sectionsPromise: Promise<TodoistRawSection[]>;
-      let tasksPromise: Promise<TodoistRawTask[]>;
-
-      if (view === "projects" && effectiveProjId) {
-        sectionsPromise = this.getSections(effectiveProjId, signal);
-        tasksPromise = this.getTasksByProject(effectiveProjId, signal);
-      } else if (view === "today") {
-        sectionsPromise = Promise.resolve([]);
-        tasksPromise = this.getTasks("today | overdue", signal);
-      } else {
-        // Inbox 视图：若已知 Inbox ID 则直接并行拉取
-        const inboxId = this.inboxProjectId;
-        if (inboxId) {
-          sectionsPromise = this.getSections(inboxId, signal);
-          tasksPromise = this.getTasksByProject(inboxId, signal);
-        } else {
-          sectionsPromise = Promise.resolve([]);
-          tasksPromise = Promise.resolve([]);
-        }
-      }
-
-      // 等待第一波并行网络请求
-      const [rawProjects, initialSections, initialTasks] = await Promise.all([
-        projectsPromise,
-        sectionsPromise,
-        tasksPromise
-      ]);
-      ensureCurrent();
-
-      const userProjects = rawProjects.filter(
-        (p) => !p.inbox_project && !p.is_inbox_project && !/^(Inbox|收件箱)$/i.test(p.name) && !p.is_archived && !p.is_deleted
-      );
-      this.cachedProjects = userProjects;
-
-      const projectOptions: TodoistProjectOption[] = userProjects.map((p) => ({
-        id: String(p.id),
-        name: p.name,
-        color: p.color,
-        colorHex: TODOIST_PROJECT_COLORS[p.color || ""] || "#0ea5e9"
-      }));
-
-      if (targetProjectId) {
-        this.setActiveProjectId(String(targetProjectId));
-        const found = userProjects.find((p) => String(p.id) === String(targetProjectId));
-        this.activeProjectName = found?.name || "";
-      } else if (this.activeProjectId && userProjects.some((p) => String(p.id) === String(this.activeProjectId))) {
-        const found = userProjects.find((p) => String(p.id) === String(this.activeProjectId));
-        this.activeProjectName = found?.name || this.activeProjectName || "";
-      } else if (userProjects.length > 0) {
-        this.setActiveProjectId(String(userProjects[0].id));
-        this.activeProjectName = userProjects[0].name;
-      } else {
-        this.setActiveProjectId("");
-        this.activeProjectName = "";
-      }
-
-      let columns: TodoistColumnItem[] = [];
-
-      // 2. 根据不同视图装配任务
-      if (view === "projects" && this.activeProjectId) {
-        let sections = initialSections;
-        let tasks = initialTasks;
-        // 如果预取的 effectiveProjId 与最终确定的 activeProjectId 不一致，重新拉取
-        if (effectiveProjId !== this.activeProjectId || (initialSections.length === 0 && initialTasks.length === 0)) {
-          const [sec, tsk] = await Promise.all([
-            this.getSections(this.activeProjectId, signal),
-            this.getTasksByProject(this.activeProjectId, signal)
-          ]);
-          sections = sec;
-          tasks = tsk;
-        }
-
-        const defaultCol: TodoistColumnItem = {
-          projectId: this.activeProjectId,
-          sectionId: "",
-          title: this.getDefaultSectionName(),
-          tasks: this.mapTasks(tasks.filter((t) => !t.section_id), nowStr)
-        };
-        columns.push(defaultCol);
-
-        for (const sec of sections) {
-          columns.push({
-            projectId: this.activeProjectId,
-            sectionId: String(sec.id),
-            title: sec.name,
-            tasks: this.mapTasks(tasks.filter((t) => String(t.section_id) === String(sec.id)), nowStr)
-          });
-        }
-      } else if (view === "today") {
-        const tasks = initialTasks;
-        const overdueTasks = tasks.filter((t) => {
-          const d = t.due?.date ? String(t.due.date).slice(0, 10) : "";
-          return d && d < nowStr;
-        });
-        const todayTasks = tasks.filter((t) => {
-          const d = t.due?.date ? String(t.due.date).slice(0, 10) : "";
-          return d === nowStr || (!d && t.due?.string);
-        });
-
-        columns = [
-          { sectionId: "overdue", title: "已逾期", tasks: this.mapTasks(overdueTasks, nowStr, "day_order") },
-          { sectionId: "today", title: "今天", tasks: this.mapTasks(todayTasks, nowStr, "day_order") }
-        ];
-      } else {
-        // 默认 Inbox
-        const inbox = rawProjects.find((p) => p.inbox_project || p.is_inbox_project) || rawProjects.find((p) => /^(Inbox|收件箱)$/i.test(p.name));
-        if (inbox) {
-          const actualInboxId = String(inbox.id);
-          this.inboxProjectId = actualInboxId;
-          if (typeof localStorage !== "undefined") {
-            try { localStorage.setItem("todoist_inbox_project_id", actualInboxId); } catch {}
-          }
-
-          let sections = initialSections;
-          let tasks = initialTasks;
-          if (!this.inboxProjectId || (initialSections.length === 0 && initialTasks.length === 0)) {
-            const [sec, tsk] = await Promise.all([
-              this.getSections(actualInboxId, signal),
-              this.getTasksByProject(actualInboxId, signal)
-            ]);
-            sections = sec;
-            tasks = tsk;
-          }
-
-          const defaultCol: TodoistColumnItem = {
-            projectId: actualInboxId,
-            sectionId: "",
-            title: this.getDefaultSectionName(),
-            tasks: this.mapTasks(tasks.filter((t) => !t.section_id), nowStr)
-          };
-          columns.push(defaultCol);
-          for (const sec of sections) {
-            columns.push({
-              projectId: actualInboxId,
-              sectionId: String(sec.id),
-              title: sec.name,
-              tasks: this.mapTasks(tasks.filter((t) => String(t.section_id) === String(sec.id)), nowStr)
-            });
-          }
-        } else {
-          const tasks = await this.getTasks(undefined, signal);
-          const inboxTasks = tasks.filter((t) => !t.section_id);
-          columns = [
-            { sectionId: "", title: "收件箱", tasks: this.mapTasks(inboxTasks, nowStr) }
-          ];
-        }
-      }
-
-      ensureCurrent();
-      const availableLabels = Array.from(
-        new Set(columns.flatMap((c) => c.tasks.flatMap((t) => t.labels || [])))
-      ).filter(Boolean);
-
-      const result: TodoistWorkspaceData = {
-        columns,
-        projects: projectOptions,
-        activeProjectId: this.activeProjectId,
-        activeProjectName: this.activeProjectName,
-        availableLabels
-      };
-
-      const specificCacheKey = this.getWorkspaceCacheKey(view, this.activeProjectId);
-      const entry = { data: result, timestamp: Date.now() };
-      this.workspaceMemoryCache.set(specificCacheKey, entry);
-      if (cacheKey !== specificCacheKey) this.workspaceMemoryCache.set(cacheKey, entry);
-      this.workspaceCacheInvalidated = false;
-
-      if (typeof localStorage !== "undefined") {
-        try {
-          const entryJson = JSON.stringify(entry);
-          localStorage.setItem(`todoist_fast_snapshot:${specificCacheKey}`, entryJson);
-          if (cacheKey !== specificCacheKey) {
-            localStorage.setItem(`todoist_fast_snapshot:${cacheKey}`, entryJson);
-          }
-        } catch {}
-      }
-
-      // Persist once, with fallback to legacy cache key for backward compatibility.
-      if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        try {
-          await chrome.storage.local.set({
-            [`todoistSnapshot:${specificCacheKey}`]: entry,
-            [`todoistSnapshot:${cacheKey}`]: entry
-          });
-        } catch (error) { console.warn("[Todoist] Snapshot persistence failed", error); }
-        ensureCurrent();
-      }
-      void this.changeChannel.markSynced?.(this.token);
-
-      return result;
-    } catch (netErr: any) {
-      ensureCurrent();
-      console.warn("[TodoistService] Online fetch failed, fallback to local cache:", netErr);
-      if (this.workspaceCacheInvalidated) throw netErr;
-      const cached = await this.getCachedWorkspaceData(view, targetProjectId);
-      if (cached) return { ...cached, readWarning: todoistErrorText(netErr) };
-      throw netErr;
-    }
+    return fetchTodoistWorkspaceOnline({
+      view,
+      targetProjectId,
+      signal,
+      getWorkspaceCacheKey: (v, p) => this.getWorkspaceCacheKey(v, p),
+      getMutationVersion: () => this.workspaceMutationVersion,
+      isCacheInvalidated: () => this.workspaceCacheInvalidated,
+      setCacheInvalidated: (val) => { this.workspaceCacheInvalidated = val; },
+      setMemoryCache: (k, entry) => { this.workspaceMemoryCache.set(k, entry); },
+      getActiveProjectId: () => this.activeProjectId,
+      getActiveProjectName: () => this.activeProjectName,
+      setActiveProject: (id, name) => {
+        this.setActiveProjectId(id);
+        this.activeProjectName = name;
+      },
+      getInboxProjectId: () => this.inboxProjectId,
+      setInboxProjectId: (id) => { this.inboxProjectId = id; },
+      setCachedProjects: (projects) => { this.cachedProjects = projects; },
+      getDefaultSectionName: () => this.getDefaultSectionName(),
+      getProjects: (sig) => this.getProjects(sig),
+      getSections: (pid, sig) => this.getSections(pid, sig),
+      getTasks: (filter, sig) => this.getTasks(filter, sig),
+      getTasksByProject: (pid, sig) => this.getTasksByProject(pid, sig),
+      mapTasks: (rawTasks, nowStr, orderField) => this.mapTasks(rawTasks, nowStr, orderField),
+      markSynced: () => { void this.changeChannel.markSynced?.(this.token); },
+      getCachedWorkspaceData: (v, p) => this.getCachedWorkspaceData(v, p)
+    });
   }
 
   public mapTasks(rawTasks: TodoistRawTask[], nowStr: string, orderField: "child_order" | "day_order" = "child_order"): TodoistTaskItem[] {
-    return mapTodoistTasks(rawTasks, nowStr, orderField, this.timedTasks, (timed) => this.formatTimerDeadline(timed));
+    return mapTodoistTasks(rawTasks, nowStr, orderField, this.timers.timedTasks, (timed) => this.timers.formatDeadline(timed));
   }
 
   // ==========================================================================
@@ -723,112 +496,36 @@ export class TodoistService {
   // 番茄钟与限时任务管理 (`window.LogicWeaverTodoistTimer`)
   // ==========================================================================
 
-  private async initTimers(): Promise<void> {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      try {
-        const stored = await chrome.storage.local.get([TODOIST_TIMED_TASKS_KEY, TODOIST_TIMER_DURATION_KEY]);
-        if (Array.isArray(stored[TODOIST_TIMED_TASKS_KEY])) {
-          this.timedTasks = stored[TODOIST_TIMED_TASKS_KEY];
-        }
-        if (stored[TODOIST_TIMER_DURATION_KEY]) {
-          this.timerDuration = Number(stored[TODOIST_TIMER_DURATION_KEY]) || 30;
-        }
-        this.timerLoaded = true;
-        this.emitTimerState();
-      } catch {}
-    }
-  }
-
   public getTimerSnapshot(): TodoistTimerSnapshot {
-    return {
-      items: [...this.timedTasks].sort((a, b) => a.deadlineAt - b.deadlineAt),
-      duration: this.timerDuration,
-      loaded: this.timerLoaded
-    };
+    return this.timers.getSnapshot();
   }
 
   public async setTimerDuration(minutes: number): Promise<number> {
-    this.timerDuration = Math.max(5, Math.min(480, Math.round(minutes / 5) * 5));
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      await chrome.storage.local.set({ [TODOIST_TIMER_DURATION_KEY]: this.timerDuration });
-    }
-    this.emitTimerState();
-    return this.timerDuration;
+    return this.timers.setDuration(minutes);
   }
 
-  public async createTimer(title: string, duration = this.timerDuration): Promise<TodoistTimedTask> {
-    const content = title.trim();
-    if (!content) throw new Error("请输入任务名称");
-    const rawTask = await this.createTask({ content });
-    const now = Date.now();
-    const item: TodoistTimedTask = {
-      id: `timer-${rawTask.id}`,
-      taskId: String(rawTask.id),
-      title: content,
-      durationMinutes: duration,
-      createdAt: now,
-      deadlineAt: now + duration * 60000,
-      alertedAt: 0,
-      url: rawTask.url
-    };
-    this.timedTasks.push(item);
-    await this.persistTimers();
-    return item;
+  public async createTimer(title: string, duration = this.timers.duration): Promise<TodoistTimedTask> {
+    return this.timers.createTimer(title, duration, (payload) => this.createTask(payload));
   }
 
   public async completeTimer(timerId: string): Promise<void> {
-    const item = this.timedTasks.find((t) => t.id === timerId);
-    if (!item) return;
-    await this.toggleTaskCompletion(item.taskId, true);
-    this.timedTasks = this.timedTasks.filter((t) => t.id !== timerId);
-    await this.persistTimers();
-    this.broadcastTaskChange({ type: "removed", task: { id: item.taskId } });
+    return this.timers.completeTimer(
+      timerId,
+      (taskId) => this.toggleTaskCompletion(taskId, true),
+      (taskId) => this.broadcastTaskChange({ type: "removed", task: { id: taskId } })
+    );
   }
 
   public async snoozeTimer(timerId: string, minutes = 5): Promise<TodoistTimedTask> {
-    const item = this.timedTasks.find((t) => t.id === timerId);
-    if (!item) throw new Error("限时任务不存在");
-    item.deadlineAt = Date.now() + Math.max(1, minutes) * 60000;
-    item.alertedAt = 0;
-    await this.persistTimers();
-    return item;
+    return this.timers.snoozeTimer(timerId, minutes);
   }
 
   public async claimExpiredTimer(timerId: string): Promise<TodoistTimedTask | null> {
-    const item = this.timedTasks.find((t) => t.id === timerId);
-    if (!item || item.deadlineAt > Date.now() || item.alertedAt > 0) return null;
-    item.alertedAt = Date.now();
-    await this.persistTimers();
-    return { ...item };
+    return this.timers.claimExpiredTimer(timerId);
   }
 
   public subscribeTimer(listener: (snapshot: TodoistTimerSnapshot) => void): () => void {
-    this.timerListeners.add(listener);
-    listener(this.getTimerSnapshot());
-    return () => this.timerListeners.delete(listener);
-  }
-
-  private async persistTimers(): Promise<void> {
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      await chrome.storage.local.set({ [TODOIST_TIMED_TASKS_KEY]: this.timedTasks });
-    }
-    this.emitTimerState();
-  }
-
-  private emitTimerState(): void {
-    const snap = this.getTimerSnapshot();
-    this.timerListeners.forEach((l) => {
-      try { l(snap); } catch {}
-    });
-  }
-
-  private formatTimerDeadline(item: TodoistTimedTask): string {
-    const date = new Date(item.deadlineAt);
-    if (!Number.isFinite(date.getTime())) return "";
-    const now = new Date();
-    const clock = date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
-    if (date.toDateString() === now.toDateString()) return `截止 ${clock}`;
-    return `截止 ${date.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" })} ${clock}`;
+    return this.timers.subscribe(listener);
   }
 
   // ==========================================================================
@@ -1104,8 +801,8 @@ export class TodoistService {
           try { localStorage.removeItem(`todoist_fast_snapshot:${k}`); } catch {}
         }
       }
-      if (typeof chrome !== "undefined" && chrome.storage?.local?.remove) {
-        await chrome.storage.local.remove(snapshotKeys.map(k => `todoistSnapshot:${k}`));
+      if (hasExtensionLocalStorage()) {
+        await removeExtensionStorage(snapshotKeys.map(k => `todoistSnapshot:${k}`));
       }
     } catch (_) {}
   }

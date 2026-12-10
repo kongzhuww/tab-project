@@ -8,7 +8,7 @@
         <p>tab-Project 直接复用当前浏览器的 B站 网页会话，无需输入账号密码或扫码授权。</p>
         <div class="fo-bili-login-actions">
           <a class="fo-bili-btn-login" href="https://passport.bilibili.com/login" target="_blank" rel="noreferrer">前往 bilibili.com 登录 ↗</a>
-          <button type="button" class="fo-bili-btn-refresh" @click="dispatch('organizer-refresh')">已登录，点击刷新 ↻</button>
+          <button type="button" class="fo-bili-btn-refresh" @click="dispatch('organizer-refresh')"><span>已登录，点击刷新</span><AppIcon name="refresh" :size="13" /></button>
         </div>
       </div>
     </div>
@@ -34,7 +34,7 @@
             :title="t('bili.workspace.msgCenterTip')"
             @click="toggleMessagePanel"
           >
-            <span class="bili-header-msg-icon">🔔</span>
+            <span class="bili-header-msg-icon"><AppIcon name="bell" :size="14" /></span>
             <span class="bili-header-msg-label">{{ t('bili.workspace.msgBtn') }}</span>
           </button>
 
@@ -68,7 +68,7 @@
                 title="关闭视频"
                 @click.stop="handleTabCloseVideo(tab)"
               >
-                ✕
+                <AppIcon name="close" :size="11" />
               </button>
               <button
                 type="button"
@@ -89,29 +89,34 @@
             </div>
           </div>
         </div>
-        <form v-if="!organizer.batchMode" class="fo-bili-search" @submit.prevent="submitSearch">
-          <input
-            v-model="searchQuery"
-            type="search"
-            placeholder="请输入关键词"
-            aria-label="搜索当前收藏夹"
-            @input="onSearchInput"
-            @search="onSearchInput"
-          /><button type="submit" title="搜索">⌕</button>
-        </form>
-        <div v-else class="fo-bili-batch-actions">
-          <span class="fo-batch-count">已选择 {{ organizer.selectedCount }} 项</span>
-          <button type="button" @click="dispatch('organizer-batch-all')">全选/取消全选</button>
+        <SearchInput
+          v-if="!organizer.batchMode"
+          v-model="searchQuery"
+          class="fo-bili-search-bar"
+          size="sm"
+          placeholder="请输入关键词"
+          aria-label="搜索当前收藏夹"
+          @enter="submitSearch"
+          @clear="submitSearch"
+        />
+        <BatchActionBar
+          v-else
+          class="fo-bili-batch-actions"
+          :selected-count="organizer.selectedCount"
+          :all-selected="organizer.videos.length > 0 && organizer.videos.every((v) => v.selected)"
+          @toggle-select-all="dispatch('organizer-batch-all')"
+        >
           <button
             type="button"
             :class="{ 'picking-target': organizer.isTargetPickMode }"
             @click="organizer.isTargetPickMode ? dispatch('organizer-cancel-move-target') : dispatch('organizer-batch-move')"
           >
-            {{ organizer.isTargetPickMode ? '✕ 取消移动' : '移动到' }}
+            <AppIcon v-if="organizer.isTargetPickMode" name="close" :size="11" />
+            <span>{{ organizer.isTargetPickMode ? '取消移动' : '移动到' }}</span>
           </button>
           <button type="button" @click="dispatch('organizer-batch-cache')">缓存所选</button>
-          <button type="button" @click="dispatch('organizer-batch-unfavorite')">取消收藏</button>
-        </div>
+          <button type="button" class="danger" @click="dispatch('organizer-batch-unfavorite')">取消收藏</button>
+        </BatchActionBar>
       </div>
 
       <p v-if="organizer.error" class="muted small" role="status">{{ organizer.error }}</p>
@@ -120,12 +125,12 @@
         <article v-for="video in organizer.videos" :key="video.id" class="fo-bili-card" :class="{ 'batch-selected': video.selected, 'fo-single-moving': organizer.movingVideoId === video.id }" :data-batch-id="video.id" @contextmenu.prevent.stop="openVideoContextMenu($event, video)">
           <div class="fo-bili-thumb">
             <label v-if="organizer.batchMode" class="fo-batch-check" title="选择此视频"><input type="checkbox" :checked="video.selected" @change="dispatch('organizer-batch-select', video.id)" /><span>✓</span></label>
-            <a class="fo-cover-link" draggable="false" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('organizer-play-video', video)"><img draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" :src="video.cover ? video.cover.replace(/^http:/, 'https:') : ''" alt="" /></a>
+            <a class="fo-cover-link" draggable="false" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('organizer-play-video', video)"><img draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" :src="toHttpsUrl(video.cover)" alt="" /></a>
             <span class="fo-bili-count">▣ {{ video.playCount }}</span><span class="fo-bili-duration">{{ video.duration }}</span>
           </div>
           <div class="fo-bili-title-row">
             <a class="fo-title-link fo-bili-title" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('organizer-play-video', video)">{{ video.title }}</a>
-            <button class="fo-card-more" type="button" aria-label="更多操作" :aria-expanded="openMenuId === video.id" @click.stop="toggleVideoMenu(video.id)">⋮</button>
+            <button class="fo-card-more" type="button" aria-label="更多操作" :aria-expanded="openMenuId === video.id" @click.stop="toggleVideoMenu(video.id)"><AppIcon name="more-vertical" :size="14" /></button>
             <div v-if="openMenuId === video.id" class="fo-card-menu">
               <button v-if="video.writable" type="button" class="danger" @click="runVideoAction(video.id, 'delete')">取消收藏</button>
               <button v-if="video.writable" type="button" @click="runVideoAction(video.id, 'move')">移动到</button>
@@ -143,9 +148,9 @@
         </article>
       </div>
 
-      <BiliPaginationBar
+      <PaginationBar
         v-if="organizer.totalPages > 1"
-        class="fo-bili-pagination"
+        class="sdk-pagination"
         aria-label="收藏夹分页"
         :current-page="organizer.page"
         :total-pages="organizer.totalPages"
@@ -172,7 +177,8 @@ import {
 import { subtitleModalController } from "./subtitle-modal-store";
 import { biliMessagePanelController, biliMessagePanelState } from "./message-panel-store";
 import BiliHeroSearchBar from "./BiliHeroSearchBar.vue";
-import BiliPaginationBar from "./BiliPaginationBar.vue";
+import { AppIcon, BatchActionBar, PaginationBar, SearchInput } from "../sdk/ui";
+import { toHttpsUrl } from "../core/url-utils";
 import { useBiliWorkspaceSession } from "./bili-workspace-session";
 
 const {
@@ -201,12 +207,6 @@ watch(searchQuery, (newVal) => {
 
 function submitSearch(): void {
   dispatch("organizer-search", searchQuery.value.trim());
-}
-
-function onSearchInput(): void {
-  if (!searchQuery.value.trim() && organizer.value.query) {
-    dispatch("organizer-search", "");
-  }
 }
 
 function goToOrganizerPage(page: number): void {

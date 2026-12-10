@@ -123,7 +123,7 @@ function onRowClick(node: MoveTreeNode, event: MouseEvent) {
 .move-tree-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .move-tree-tag { flex-shrink: 0; font-size: 10px; color: var(--muted); }
 .move-tree-arrow { flex-shrink: 0; color: var(--muted); font-size: 14px; line-height: 1; }
-.move-tree-self .move-tree-text { color: var(--window-focus-color, #0ea5e9); font-weight: 600; }
+.move-tree-self .move-tree-text { color: #0284c7; font-weight: 600; }
 .move-tree-divider { height: 1px; margin: 3px 4px; background: var(--border); }
 .move-tree-panel {
   position: fixed;

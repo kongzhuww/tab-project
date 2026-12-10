@@ -1,15 +1,15 @@
 /* Task detail body: one set of compact rules, no legacy overrides. */
-.inspector-body { flex: 1; min-height: 0; color: var(--text); font: 13px/1.55 var(--font-family, 'Segoe UI', sans-serif); }
+.inspector-body { flex: 1; min-height: 0; color: var(--text); font: 13px/1.55 system-ui, -apple-system, 'Segoe UI', sans-serif; }
 .inspector-split-layout { display: grid; grid-template-columns: minmax(0, 1fr) 200px; overflow: hidden; }
 .inspector-main-col { min-width: 0; overflow: auto; padding: 18px 22px; scrollbar-width: thin; }
 .inspector-side-col { min-width: 0; overflow: auto; padding: 14px 12px; border-left: 1px solid var(--border); background: var(--surface); scrollbar-width: thin; }
 .inspector-section { min-width: 0; margin: 0 0 10px; }
 .task-title-row { display: flex; align-items: flex-start; gap: 10px; }
-.inspector-body button, .inspector-menu button { font: inherit; color: inherit; cursor: pointer; }
-.inspector-body button:disabled, .inspector-menu button:disabled { opacity: .5; cursor: default; }
+.inspector-body button, .inspector-menu > button { font: inherit; color: inherit; cursor: pointer; }
+.inspector-body button:disabled, .inspector-menu > button:disabled { opacity: .5; cursor: default; }
 .task-complete-circle-btn, .subtask-check-circle { display: grid; place-items: center; flex: 0 0 auto; width: 19px; height: 19px; margin-top: 5px; padding: 0; border: 1px solid var(--muted); border-radius: 50%; background: transparent; }
-.task-complete-circle-btn.completed, .subtask-check-circle.checked { color: var(--panel); background: var(--accent); border-color: var(--accent); }
-.inspector-input-title { display: block; flex: 1; width: 100%; min-width: 0; box-sizing: border-box; resize: none; overflow: hidden; border: 0; outline: 0; padding: 0; margin: 0; background: transparent; color: var(--heading); font: 650 18px/1.5 var(--font-family, 'Segoe UI', sans-serif); overflow-wrap: anywhere; }
+.task-complete-circle-btn.completed, .subtask-check-circle.checked { color: var(--panel); background: var(--brand-accent, #0284c7); border-color: var(--brand-accent, #0284c7); }
+.inspector-input-title { display: block; flex: 1; width: 100%; min-width: 0; box-sizing: border-box; resize: none; overflow: hidden; border: 0; outline: 0; padding: 0; margin: 0; background: transparent; color: var(--heading); font: 650 18px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; overflow-wrap: anywhere; }
 .title-done, .subtask-row-item.done .subtask-content-text { text-decoration: line-through; color: var(--muted); }
 .inspector-desc-section { margin-left: 29px; }
 .desc-display-mode { min-height: 24px; cursor: text; overflow-wrap: anywhere; }
@@ -19,7 +19,7 @@
 .rendered-markdown :deep(ul), .rendered-markdown :deep(ol) { margin: 3px 0; padding-left: 22px; }
 .rendered-markdown :deep(li) { margin: 2px 0; }
 .rendered-markdown :deep(pre) { white-space: pre-wrap; overflow-wrap: anywhere; }
-.rendered-markdown :deep(a) { color: var(--accent); }
+.rendered-markdown :deep(a) { color: var(--brand-accent, #0284c7); }
 .rendered-markdown :deep(img) { max-width: 100%; }
 .attached-img-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin: 8px 0; }
 .attached-img-card { min-width: 0; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
@@ -60,27 +60,27 @@
 .row-icon { color: var(--muted); font-size: 13px; }
 .row-clear-btn { color: var(--muted); padding: 0 3px; }
 .inspector-menu { display: flex; flex-direction: column; gap: 6px; }
-.inspector-menu input:not([type='checkbox']) { box-sizing: border-box; width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 5px; color: var(--text); background: var(--panel); font: inherit; }
-.inspector-menu button { border: 0; border-radius: 5px; padding: 6px 8px; background: transparent; text-align: left; }
-.inspector-menu button:hover { background: var(--surface); }
+.inspector-menu > input:not([type='checkbox']) { box-sizing: border-box; width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 5px; color: var(--text); background: var(--panel); font: inherit; }
+.inspector-menu > button { border: 0; border-radius: 5px; padding: 6px 8px; background: transparent; text-align: left; }
+.inspector-menu > button:hover { background: var(--surface); }
 .inspector-menu small { color: var(--muted); font-size: 11px; }
 .inspector-menu p { margin: 0; color: var(--text); }
 .label-options-list { max-height: 220px; overflow: auto; }
 .label-option-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px; cursor: pointer; }
 .label-option-row span { min-width: 0; overflow-wrap: anywhere; }
 .label-option-row:hover { background: var(--surface); }
-.label-option-row input { flex-shrink: 0; accent-color: var(--accent); }
+.label-option-row input { flex-shrink: 0; accent-color: var(--brand-accent, #0284c7); }
 .menu-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .draft-status { margin: 0 0 10px; padding: 7px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); font-size: 11px; }
 
 /* 🐙 关联 GitHub 仓库标识 */
 .inspector-repo-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .inspector-repo-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); color: var(--heading); font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s ease; user-select: none; }
-.inspector-repo-btn:hover { background: var(--surface-hover, var(--border)); color: var(--accent); border-color: var(--accent); }
+.inspector-repo-btn:hover { background: var(--surface-hover, var(--border)); color: var(--brand-accent, #0284c7); border-color: var(--brand-accent, #0284c7); }
 .inspector-repo-btn .repo-badge-icon { font-size: 13px; line-height: 1; flex-shrink: 0; }
 .inspector-repo-btn .repo-badge-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .inspector-repo-btn .repo-badge-jump { font-size: 11px; color: var(--muted); line-height: 1; transition: color 0.15s ease; }
-.inspector-repo-btn:hover .repo-badge-jump { color: var(--accent); }
+.inspector-repo-btn:hover .repo-badge-jump { color: var(--brand-accent, #0284c7); }
 @container (max-width: 560px) {
   .inspector-split-layout { grid-template-columns: minmax(0, 1fr) 165px; }
   .inspector-main-col { padding: 12px; }

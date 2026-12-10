@@ -4,6 +4,8 @@ export interface GitHubStatusSnapshot {
   accountConfigured: boolean | null;
   actionText: string;
   actionError: boolean;
+  actionLabel?: string;
+  onAction?: (() => void | Promise<void>) | null;
 }
 
 export interface GitHubStatusController {
@@ -18,7 +20,9 @@ let active = false;
 const state = reactive<GitHubStatusSnapshot>({
   accountConfigured: null,
   actionText: "",
-  actionError: false
+  actionError: false,
+  actionLabel: "",
+  onAction: null
 });
 
 function update(snapshot: Partial<GitHubStatusSnapshot>): void {

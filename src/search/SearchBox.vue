@@ -352,7 +352,7 @@ onUnmounted(() => {
     :hidden="!searchState.hasQuery"
     @click="onClearClick"
   >
-    ✕
+    <AppIcon name="close" :size="12" />
   </button>
   <div
     id="search-suggestions"
@@ -416,14 +416,16 @@ onUnmounted(() => {
         class="search-suggestion-menu-btn highlight-locate-bookmark-btn"
         @click="onLocateBookmark()"
       >
-        <span>🔖 定位到书签</span>
+        <AppIcon name="bookmark" :size="13" />
+        <span>定位到书签</span>
       </button>
       <button
         type="button"
         class="search-suggestion-menu-btn"
         @click="onSuggestionClick(contextItem)"
       >
-        <span>{{ contextItem?.type === 'browser-search' ? '🔍 使用浏览器默认搜索引擎搜索' : '🔗 打开此网页' }}</span>
+        <AppIcon :name="contextItem?.type === 'browser-search' ? 'search' : 'link'" :size="13" />
+        <span>{{ contextItem?.type === 'browser-search' ? '使用浏览器默认搜索引擎搜索' : '打开此网页' }}</span>
       </button>
     </div>
   </Teleport>

@@ -111,11 +111,10 @@ export function useDawnLauncherGitHub(options: {
         if (
           starBoardData.ownerKey &&
           !gitHubService.allStarsLoaded &&
-          !gitHubService.loadingAllStars &&
           gitHubService.baseUrl &&
           gitHubService.total
         ) {
-          void gitHubService.ensureAllStarsLoaded();
+          void gitHubService.ensurePrefetchedNextPage();
         }
         return;
       }
@@ -128,11 +127,10 @@ export function useDawnLauncherGitHub(options: {
         !localReadScope.signal.aborted &&
         starBoardData.ownerKey &&
         !gitHubService.allStarsLoaded &&
-        !gitHubService.loadingAllStars &&
         gitHubService.baseUrl &&
         gitHubService.total
       ) {
-        void gitHubService.ensureAllStarsLoaded();
+        void gitHubService.ensurePrefetchedNextPage();
       }
     },
     onSelectTopCategory: (id) => {

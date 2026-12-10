@@ -21,7 +21,7 @@
       <p v-if="!organizer.specialVideos.length" class="fo-bili-empty">暂无最新关注视频动态。</p>
       <article v-for="video in organizer.specialVideos" :key="video.id" class="fo-bili-card">
         <div class="fo-bili-thumb"><a class="fo-cover-link" draggable="false" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('special-play-video', video)"><img draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" :src="video.cover" alt="" /></a><span class="fo-bili-count">▣ {{ video.playCount }}</span><span class="fo-bili-duration">{{ video.duration }}</span></div>
-        <div class="fo-bili-title-row"><a class="fo-title-link fo-bili-title" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('special-play-video', video)">{{ video.title }}</a><button class="fo-card-more" type="button" aria-label="更多操作" :aria-expanded="openMenuId === video.id" @click.stop="toggleVideoMenu(video.id)">⋮</button><div v-if="openMenuId === video.id" class="fo-card-menu"><button type="button" @click="dispatch('special-video-action', { video, id: video.id, action: 'play' }); openMenuId = ''">本地播放与评论</button><button type="button" @click="dispatch('special-video-action', { video, id: video.id, action: 'subtitle' }); openMenuId = ''">字幕提取</button><button type="button" @click="dispatch('special-video-action', { video, id: video.id, action: 'cache' }); openMenuId = ''">缓存视频</button><button type="button" @click="dispatch('special-video-action', { video, id: video.id, action: 'open' }); openMenuId = ''">打开网页</button></div></div>
+        <div class="fo-bili-title-row"><a class="fo-title-link fo-bili-title" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('special-play-video', video)">{{ video.title }}</a><button class="fo-card-more" type="button" aria-label="更多操作" :aria-expanded="openMenuId === video.id" @click.stop="toggleVideoMenu(video.id)"><AppIcon name="more-vertical" :size="14" /></button><div v-if="openMenuId === video.id" class="fo-card-menu"><button type="button" @click="dispatch('special-video-action', { video, id: video.id, action: 'play' }); openMenuId = ''">本地播放与评论</button><button type="button" @click="dispatch('special-video-action', { video, id: video.id, action: 'subtitle' }); openMenuId = ''">字幕提取</button><button type="button" @click="dispatch('special-video-action', { video, id: video.id, action: 'cache' }); openMenuId = ''">缓存视频</button><button type="button" @click="dispatch('special-video-action', { video, id: video.id, action: 'open' }); openMenuId = ''">打开网页</button></div></div>
         <div class="fo-bili-meta">
           <span
             class="fo-bili-author clickable"
@@ -32,9 +32,9 @@
         </div>
       </article>
     </div>
-    <BiliPaginationBar
+    <PaginationBar
       v-if="followingTotalPages > 1 || organizer.specialPage > 1"
-      class="fo-bili-pagination"
+      class="sdk-pagination"
       aria-label="正在关注分页"
       :current-page="organizer.specialPage"
       :total-pages="followingTotalPages"
@@ -48,9 +48,9 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { AppIcon, PaginationBar } from "../sdk/ui";
 import { t } from "../i18n";
 import { onFollowingGroupsWheel } from "./horizontal-wheel";
-import BiliPaginationBar from "./BiliPaginationBar.vue";
 import { useBiliWorkspaceSession } from "./bili-workspace-session";
 
 const {

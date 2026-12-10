@@ -362,7 +362,7 @@ function handleCloseModal(): void {
                   :title="t('common.close')"
                   @click="handleCloseModal"
                 >
-                  ✕
+                  <AppIcon name="close" :size="14" />
                 </button>
               </div>
             </header>
@@ -385,7 +385,7 @@ function handleCloseModal(): void {
                   type="button"
                   class="weather-input-clear"
                   @click="cityInput = ''; inputRef?.focus()"
-                >✕</button>
+                ><AppIcon name="close" :size="12" /></button>
               </div>
               <button type="submit" class="weather-location-submit">{{ t('common.confirm') }}</button>
             </form>
@@ -697,7 +697,7 @@ function handleCloseModal(): void {
   margin-bottom: 14px;
   border-radius: 12px;
   border: 1px solid var(--lw-border-subtle, rgba(255, 255, 255, 0.12));
-  background: var(--lw-surface-muted, rgba(255, 255, 255, 0.04));
+  background: var(--surface, rgba(255, 255, 255, 0.04));
 }
 
 .weather-forecast-btn {
@@ -707,8 +707,8 @@ function handleCloseModal(): void {
 }
 
 .weather-forecast-btn.active {
-  border-color: var(--accent, #38bdf8);
-  background: color-mix(in srgb, var(--accent, #38bdf8) 12%, transparent);
+  border-color: var(--brand-accent, #38bdf8);
+  background: color-mix(in srgb, var(--brand-accent, #38bdf8) 12%, transparent);
 }
 
 .weather-forecast-inline {

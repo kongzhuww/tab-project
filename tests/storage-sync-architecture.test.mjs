@@ -8,7 +8,11 @@ const {
   writeExtensionStorage,
   removeExtensionStorage,
   readLocalMirrorJson,
-  writeLocalMirrorJson
+  writeLocalMirrorJson,
+  readStorageWithFallback,
+  writeStorageWithFallback,
+  removeStorageWithFallback,
+  watchLocalStorageKeys
 } = await loadTsModule('src/core/storage-repo.ts');
 
 const {
@@ -78,6 +82,68 @@ test('sync-schema canonicalJson is deterministic and schema excludes retired key
   assert.equal(SENSITIVE_SYNC_KEYS.has('lw_webdav_config'), false);
   assert.ok(SENSITIVE_SYNC_KEYS.has('ghToken'));
   assert.ok(SYNC_CONNECTION_GROUPS.some(group => group.includes('todoistToken')));
+});
+
+test('storage-repo fallback helpers support non-extension localStorage and AbortSignal', async t => {
+  const prevChrome = globalThis.chrome;
+  const prevLocalStorage = globalThis.localStorage;
+  t.after(() => {
+    if (prevChrome === undefined) delete globalThis.chrome; else globalThis.chrome = prevChrome;
+    if (prevLocalStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = prevLocalStorage;
+  });
+
+  delete globalThis.chrome;
+  const backing = new Map();
+  globalThis.localStorage = {
+    getItem: k => (backing.has(k) ? backing.get(k) : null),
+    setItem: (k, v) => backing.set(k, String(v)),
+    removeItem: k => backing.delete(k)
+  };
+
+  await writeStorageWithFallback({ objKey: { ok: true }, strKey: 'plain' }, { rawStringValues: true });
+  assert.equal(backing.get('strKey'), 'plain');
+  assert.deepEqual(await readStorageWithFallback(['objKey', 'strKey']), { objKey: { ok: true }, strKey: 'plain' });
+
+  const aborted = new AbortController();
+  aborted.abort();
+  await assert.rejects(() => readStorageWithFallback(['objKey'], { signal: aborted.signal }), { name: 'AbortError' });
+
+  await removeStorageWithFallback(['objKey', 'strKey']);
+  assert.deepEqual(await readStorageWithFallback(['objKey', 'strKey']), {});
+});
+
+test('watchLocalStorageKeys filters local area, exact keys, and prefixes with clean unsubscribe', async t => {
+  const prevChrome = globalThis.chrome;
+  t.after(() => {
+    if (prevChrome === undefined) delete globalThis.chrome; else globalThis.chrome = prevChrome;
+  });
+
+  const listeners = new Set();
+  globalThis.chrome = {
+    storage: {
+      onChanged: {
+        addListener: fn => listeners.add(fn),
+        removeListener: fn => listeners.delete(fn)
+      }
+    }
+  };
+
+  const received = [];
+  const unwatch = watchLocalStorageKeys(['alpha'], changes => received.push(changes), { prefixes: ['pref:'] });
+  const dispatch = (changes, area) => listeners.forEach(fn => fn(changes, area));
+
+  dispatch({ alpha: { newValue: 1 } }, 'sync');
+  dispatch({ unrelated: { newValue: 2 } }, 'local');
+  assert.equal(received.length, 0);
+
+  dispatch({ alpha: { newValue: 10 } }, 'local');
+  dispatch({ 'pref:123': { newValue: 'ok' } }, 'local');
+  assert.equal(received.length, 2);
+
+  unwatch();
+  assert.equal(listeners.size, 0);
+  dispatch({ alpha: { newValue: 99 } }, 'local');
+  assert.equal(received.length, 2);
 });
 
 test('SettingsView delegates WebDAV section cleanly to WebDavSyncCard without self-update UI', async () => {

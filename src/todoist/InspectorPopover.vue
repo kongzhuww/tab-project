@@ -26,6 +26,6 @@ onMounted(async () => {
 onUnmounted(() => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); });
 </script>
 <style scoped>
-.inspector-popover { box-sizing: border-box; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); box-shadow: 0 8px 28px #0002; overflow: auto; font: 13px/1.5 var(--font-family, 'Segoe UI', sans-serif); }
+.inspector-popover { box-sizing: border-box; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); box-shadow: 0 8px 28px #0002; overflow: auto; font: 13px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
 .inspector-popover::backdrop { background: transparent; pointer-events: none; }
 </style>

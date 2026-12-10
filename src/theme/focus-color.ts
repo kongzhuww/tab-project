@@ -1,4 +1,4 @@
-declare const chrome: any;
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
 
 export const DEFAULT_WINDOW_FOCUS_COLOR = "#0ea5e9";
 export const WINDOW_FOCUS_STORAGE_KEY = "windowFocusColor";
@@ -69,20 +69,17 @@ export function initFocusColorRuntime(): void {
   if (runtimeInitialized) return;
   runtimeInitialized = true;
 
-  if (typeof chrome !== "undefined" && chrome?.storage?.local) {
-    try {
-      void chrome.storage.local.get([WINDOW_FOCUS_STORAGE_KEY]).then((data: Record<string, unknown>) => {
-        if (data?.[WINDOW_FOCUS_STORAGE_KEY]) {
-          applyFocusColor(data[WINDOW_FOCUS_STORAGE_KEY], { persistLocal: true });
-        }
-      }).catch(() => {});
-    } catch {}
+  if (hasExtensionLocalStorage()) {
+    void readExtensionStorage([WINDOW_FOCUS_STORAGE_KEY]).then((data) => {
+      if (data?.[WINDOW_FOCUS_STORAGE_KEY]) {
+        applyFocusColor(data[WINDOW_FOCUS_STORAGE_KEY], { persistLocal: true });
+      }
+    }).catch(() => {});
   }
 
-  if (typeof chrome !== "undefined" && chrome?.storage?.onChanged) {
-    chrome.storage.onChanged.addListener((changes: Record<string, { newValue?: unknown }>, areaName: string) => {
-      if (areaName !== "local" || !changes?.[WINDOW_FOCUS_STORAGE_KEY]) return;
+  watchLocalStorageKeys([WINDOW_FOCUS_STORAGE_KEY], (changes) => {
+    if (changes?.[WINDOW_FOCUS_STORAGE_KEY]) {
       applyFocusColor(changes[WINDOW_FOCUS_STORAGE_KEY].newValue, { persistLocal: true });
-    });
-  }
+    }
+  });
 }

@@ -1,13 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { EmployeeRunRecord, SiteFinderResult } from './employee-contract';
 import { callEmployeeBackend } from './employee-client';
 import { onImeEnter } from '../core/ime-keyboard';
-import { useWindowDraggable } from '../sdk/ui';
-import { getGlassSurfaceProps } from '../toolkit';
+import { AppButton, AppIcon, AppModalShell, EmptyState } from '../sdk/ui';
 import { saveUrlToBookmarks } from '../bookmarks/save-bookmark';
-
-const modalGlass = getGlassSurfaceProps({ role: 'modal', active: true, radius: 18 });
 
 declare const chrome: any;
 
@@ -21,15 +18,6 @@ const emit = defineEmits<{
   close: [];
   updated: [];
 }>();
-
-const { panelRef, headerRef, initialStyle, onHeaderPointerDown } = useWindowDraggable({
-  windowId: 'site-finder-modal',
-  managed: false,
-  defaultWidth: 860,
-  defaultHeight: 620,
-  minWidth: 360,
-  minHeight: 320,
-});
 
 const query = ref('');
 const searching = ref(false);
@@ -115,47 +103,35 @@ function selectHistory(run: EmployeeRunRecord) {
   activeEngine.value = run.engine;
   if (run.siteFinderQuery) query.value = run.siteFinderQuery;
 }
-
-function onEscape(event: KeyboardEvent) {
-  if (event.key === 'Escape' && !searching.value) emit('close');
-}
-function onOutsidePointer(event: PointerEvent) {
-  if (panelRef.value && !event.composedPath().includes(panelRef.value) && !searching.value) emit('close');
-}
-
-onMounted(() => {
-  document.addEventListener('keydown', onEscape);
-  document.addEventListener('pointerdown', onOutsidePointer);
-});
-onBeforeUnmount(() => {
-  document.removeEventListener('keydown', onEscape);
-  document.removeEventListener('pointerdown', onOutsidePointer);
-});
 </script>
 
 <template>
-  <Teleport to="body">
-    <section
-      ref="panelRef"
-      class="sf-modal"
-      :class="modalGlass.class"
-      :style="[modalGlass.style, initialStyle]"
-      role="dialog"
-      aria-modal="false"
-      :aria-label="`${employeeName} · 记忆找站`"
-    >
-      <header ref="headerRef" class="sf-head" @pointerdown="onHeaderPointerDown">
-        <div class="sf-head-left">
-          <span class="sf-badge">🔍</span>
-          <div>
-            <strong>{{ employeeName }}</strong>
-            <small>先用本地多路关键词初筛，再由大模型推理找回收藏或推荐入口</small>
-          </div>
+  <AppModalShell
+    window-id="site-finder-modal"
+    :aria-label="`${employeeName} · 记忆找站`"
+    :default-width="860"
+    :default-height="620"
+    :min-width="360"
+    :min-height="320"
+    :radius="18"
+    :close-disabled="searching"
+    :close-on-outside="true"
+    close-label="关闭找站窗口"
+    shell-class="sf-modal"
+    header-class="sf-head"
+    body-class="sf-body"
+    @close="emit('close')"
+  >
+    <template #header-left>
+      <div class="sf-head-left">
+        <span class="sf-badge"><AppIcon name="search" :size="16" /></span>
+        <div>
+          <strong>{{ employeeName }}</strong>
+          <small>先用本地多路关键词初筛，再由大模型推理找回收藏或推荐入口</small>
         </div>
-        <button type="button" class="sf-close" aria-label="关闭找站窗口" @click="emit('close')">✕</button>
-      </header>
+      </div>
+    </template>
 
-      <div class="sf-body">
         <div class="sf-search-card">
           <textarea
             v-model="query"
@@ -169,9 +145,17 @@ onBeforeUnmount(() => {
                 {{ ex }}
               </button>
             </div>
-            <button type="button" class="sf-submit" :disabled="!query.trim() || searching" @click="runSearch()">
-              {{ searching ? '正在回忆检索…' : '🔍 帮我找回' }}
-            </button>
+            <AppButton
+              variant="primary"
+              size="md"
+              class="sf-submit"
+              :loading="searching"
+              :disabled="!query.trim() || searching"
+              @click="runSearch()"
+            >
+              <AppIcon v-if="!searching" name="search" :size="14" />
+              <span>{{ searching ? '正在回忆检索…' : '帮我找回' }}</span>
+            </AppButton>
           </div>
         </div>
 
@@ -250,12 +234,14 @@ onBeforeUnmount(() => {
           </section>
         </div>
 
-        <div v-else-if="!searching" class="sf-empty">
-          <p>输入一段零碎印象（例如「记得以前存过一个做在线画图或者图标的网站」），专员会自动帮你翻找全部浏览器书签。</p>
-        </div>
-      </div>
-    </section>
-  </Teleport>
+        <EmptyState
+          v-else-if="!searching"
+          class="sf-empty"
+          icon-name="search"
+          bordered
+          description="输入一段零碎印象（例如「记得以前存过一个做在线画图或者图标的网站」），专员会自动帮你翻找全部浏览器书签。"
+        />
+  </AppModalShell>
 </template>
 
 <style scoped>
@@ -289,7 +275,7 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent);
+  background: rgba(2, 132, 199, 0.14);
   font-size: 15px;
 }
 .sf-head-left strong {
@@ -366,14 +352,14 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .sf-examples button:hover {
-  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 60%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  border-color: rgba(2, 132, 199, 0.6);
+  color: #0284c7;
 }
 .sf-submit {
   border: 0;
   border-radius: 9px;
   padding: 7px 14px;
-  background: var(--window-focus-color, #0ea5e9);
+  background: #0284c7;
   color: #ffffff;
   font-size: 12px;
   font-weight: 600;
@@ -409,9 +395,9 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .sf-history-strip button.active {
-  border-color: var(--window-focus-color, #0ea5e9);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  border-color: #0284c7;
+  background: rgba(2, 132, 199, 0.12);
+  color: #0284c7;
   font-weight: 600;
 }
 .sf-summary-bar {
@@ -453,7 +439,7 @@ onBeforeUnmount(() => {
   background: var(--panel, #ffffff);
 }
 .sf-card.match {
-  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, transparent);
+  border-color: rgba(2, 132, 199, 0.35);
 }
 .sf-card-top {
   display: flex;
@@ -523,8 +509,8 @@ onBeforeUnmount(() => {
 .sf-open-btn {
   padding: 4px 9px;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  background: rgba(2, 132, 199, 0.12);
+  color: #0284c7;
   font-size: 11px;
   font-weight: 600;
   text-decoration: none;

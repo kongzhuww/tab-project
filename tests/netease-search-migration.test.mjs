@@ -10,7 +10,7 @@ test('home music mode and saved preferences are preserved without storage writes
  let writes=0;const stored=JSON.stringify(old);
  const ctx=vm.createContext({console,JSON,ref:value=>({value}),computed:fn=>({get value(){return fn();}}),
   localStorage:{getItem:()=>stored,setItem:()=>{writes++;}},chrome:{storage:{local:{get(_keys,cb){cb({tab_project_search_slots:old});},set(){writes++;}}}},getActiveSearchEngine:()=>({})});
- vm.runInContext(await source('src/search/search-slots.store.ts')+'\nglobalThis.testSlots=searchSlots;globalThis.defaults=DEFAULT_BUILTIN_SLOTS;',ctx);
+ vm.runInContext(await source('src/core/storage-repo.ts')+'\n'+await source('src/search/search-slots.store.ts')+'\nglobalThis.testSlots=searchSlots;globalThis.defaults=DEFAULT_BUILTIN_SLOTS;',ctx);
  assert.deepEqual(Array.from(ctx.testSlots.value,x=>x.id),['netease','github','custom_x']);
  assert.equal(ctx.defaults.some(x=>x.id==='netease'),true);assert.equal(writes,0);
 });

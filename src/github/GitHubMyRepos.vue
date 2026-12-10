@@ -4,8 +4,7 @@ import { onImeEnter } from "../core/ime-keyboard";
 import { myReposState, myReposController, type MyRepoItem } from "./my-repos-store";
 import { notifications } from "../sdk/notifications";
 import { githubTaskModalController } from "./github-task-modal-store";
-import PaginationBar from "../sdk/ui/PaginationBar.vue";
-import { useViewportGridPageSize } from "./useViewportGridPageSize";
+import { AppIcon, ContextMenuSurface, PaginationBar, SearchInput, useViewportGridPageSize } from "../sdk/ui";
 import { t } from "../i18n";
 
 const props = defineProps<{
@@ -70,18 +69,13 @@ function handleOpenContextMenu(e: MouseEvent, repo: MyRepoItem, fromGroup: strin
   e.preventDefault();
   e.stopPropagation();
 
-  let x = e.clientX;
-  let y = e.clientY;
-  if (x > window.innerWidth - 200) x = window.innerWidth - 210;
-  if (y > window.innerHeight - 240) y = window.innerHeight - 245;
-
-  contextMenuState.x = x;
-  contextMenuState.y = y;
+  contextMenuState.x = e.clientX;
+  contextMenuState.y = e.clientY;
   contextMenuState.repo = repo;
   contextMenuState.fromGroup = fromGroup;
   contextMenuState.visible = true;
   activeSubMenu.value = "folder";
-  isFlyoutLeft.value = x > window.innerWidth - 380;
+  isFlyoutLeft.value = e.clientX > window.innerWidth - 380;
 }
 
 async function handleMoveToDefault(): Promise<void> {
@@ -382,21 +376,13 @@ onUnmounted(() => {
       </div>
 
       <div class="myrepos-head-right">
-        <div class="myrepos-search">
-          <input
-            v-model="searchQuery"
-            type="text"
-            placeholder="筛选我的仓库..."
-            aria-label="筛选我的仓库"
-          />
-          <button
-            v-if="searchQuery"
-            type="button"
-            class="myrepos-search-clear"
-            aria-label="清空筛选"
-            @click="searchQuery = ''"
-          >✕</button>
-        </div>
+        <SearchInput
+          v-model="searchQuery"
+          class="myrepos-search-input"
+          size="sm"
+          placeholder="筛选我的仓库..."
+          aria-label="筛选我的仓库"
+        />
 
         <div v-if="isCreatingGroup" class="myrepos-inline-create">
           <input
@@ -468,8 +454,8 @@ onUnmounted(() => {
             @keydown="onImeEnter($event, () => handleConfirmRename(group))"
             @keydown.esc="renamingGroup = null"
           />
-          <button type="button" class="myrepos-btn primary" @click="handleConfirmRename(group)">✓</button>
-          <button type="button" class="myrepos-btn" @click="renamingGroup = null">✕</button>
+          <button type="button" class="myrepos-btn primary" @click="handleConfirmRename(group)"><AppIcon name="check" :size="12" /></button>
+          <button type="button" class="myrepos-btn" @click="renamingGroup = null"><AppIcon name="close" :size="12" /></button>
         </div>
 
         <button
@@ -491,7 +477,7 @@ onUnmounted(() => {
             tabindex="0"
             title="管理分组"
             @click.stop="activeMenuGroup = activeMenuGroup === group ? null : group"
-          >⋮</span>
+          ><AppIcon name="more-vertical" :size="12" /></span>
         </button>
 
         <div v-if="activeMenuGroup === group" class="myrepo-group-menu">
@@ -529,7 +515,7 @@ onUnmounted(() => {
               aria-label="更多操作"
               title="更多操作"
               @click.stop="handleOpenContextMenu($event, repo, repo.localGroups[0] || 'default')"
-            >⋮</button>
+            ><AppIcon name="more-vertical" :size="14" /></button>
           </div>
 
           <div class="myrepo-badges">
@@ -537,25 +523,19 @@ onUnmounted(() => {
               v-for="grp in repo.localGroups.slice(0, 2)"
               :key="grp"
               class="myrepo-group-chip"
+              :title="grp"
             >
               <i class="fo-folder-icon myrepos-chip-ico" aria-hidden="true"></i>
-              {{ grp }}
+              <span class="myrepo-group-label">{{ grp }}</span>
               <span
                 class="remove-chip-btn"
                 title="从该分组移出"
                 role="button"
                 tabindex="0"
                 @click.stop="handleRemoveRepoFromGroup(repo, grp)"
-              >×</span>
+              ><AppIcon name="close" :size="10" /></span>
             </span>
             <span v-if="!repo.localGroups.length" class="myrepo-uncat-chip">未分类</span>
-            <span
-              v-for="topic in repo.topics.slice(0, 2)"
-              :key="topic"
-              class="myrepo-topic-chip"
-            >
-              #{{ topic }}
-            </span>
           </div>
 
           <p class="myrepo-desc" :title="repo.description || ''">
@@ -591,92 +571,94 @@ onUnmounted(() => {
     </footer>
 
     <!-- 右键上下文菜单 -->
-    <Teleport to="body">
+    <ContextMenuSurface
+      v-if="contextMenuState.visible && contextMenuState.repo"
+      teleport
+      :anchor="contextMenuState"
+      :min-width="170"
+      :z-index="10000"
+      :overflow-visible="true"
+      class="fo-cover-context-menu gh-repo-context-menu"
+      @click.stop
+      @close="closeContextMenu"
+    >
       <div
-        v-if="contextMenuState.visible && contextMenuState.repo"
-        class="fo-cover-context-menu gh-repo-context-menu"
-        :style="{ left: `${contextMenuState.x}px`, top: `${contextMenuState.y}px` }"
-        @click.stop
-        @contextmenu.prevent
+        class="gh-menu-has-sub"
+        :class="{ 'is-active': activeSubMenu === 'folder' }"
+        @mouseenter="activeSubMenu = 'folder'"
       >
+        <button
+          class="fo-cover-menu-item with-sub-arrow"
+          type="button"
+          @click.stop="activeSubMenu = activeSubMenu === 'folder' ? null : 'folder'"
+        >
+          <span>移动到分组</span>
+          <span class="sub-arrow">›</span>
+        </button>
+
         <div
-          class="gh-menu-has-sub"
-          :class="{ 'is-active': activeSubMenu === 'folder' }"
-          @mouseenter="activeSubMenu = 'folder'"
+          class="gh-sub-flyout"
+          :class="{ 'flyout-left': isFlyoutLeft }"
+          @click.stop
         >
           <button
-            class="fo-cover-menu-item with-sub-arrow"
+            class="fo-cover-menu-item"
+            :class="{ primary: !contextMenuState.repo.localGroups.length }"
             type="button"
-            @click.stop="activeSubMenu = activeSubMenu === 'folder' ? null : 'folder'"
+            @click="handleMoveToDefault"
           >
-            <span>移动到分组</span>
-            <span class="sub-arrow">›</span>
+            {{ !contextMenuState.repo.localGroups.length ? "✓ " : "  " }}设为未分类
           </button>
 
-          <div
-            class="gh-sub-flyout"
-            :class="{ 'flyout-left': isFlyoutLeft }"
-            @click.stop
+          <button
+            v-for="grp in activeGroupColumns"
+            :key="grp"
+            class="fo-cover-menu-item"
+            :class="{ primary: contextMenuState.repo.localGroups.includes(grp) }"
+            type="button"
+            @click="handleMoveToGroup(grp)"
           >
-            <button
-              class="fo-cover-menu-item"
-              :class="{ primary: !contextMenuState.repo.localGroups.length }"
-              type="button"
-              @click="handleMoveToDefault"
-            >
-              {{ !contextMenuState.repo.localGroups.length ? "✓ " : "  " }}设为未分类
-            </button>
-
-            <button
-              v-for="grp in activeGroupColumns"
-              :key="grp"
-              class="fo-cover-menu-item"
-              :class="{ primary: contextMenuState.repo.localGroups.includes(grp) }"
-              type="button"
-              @click="handleMoveToGroup(grp)"
-            >
-              {{ contextMenuState.repo.localGroups.includes(grp) ? "✓ " : "  " }}{{ grp }}
-            </button>
-          </div>
+            {{ contextMenuState.repo.localGroups.includes(grp) ? "✓ " : "  " }}{{ grp }}
+          </button>
         </div>
-
-        <button
-          class="fo-cover-menu-item"
-          type="button"
-          @mouseenter="activeSubMenu = null"
-          @click="handleCopyRepoUrl"
-        >
-          {{ t('github.myRepos.copyRepoUrl') }}
-        </button>
-
-        <button
-          class="fo-cover-menu-item"
-          type="button"
-          @mouseenter="activeSubMenu = null"
-          @click="handleCopyCloneCommand"
-        >
-          {{ t('github.myRepos.copyCloneCmd') }}
-        </button>
-
-        <button
-          class="fo-cover-menu-item"
-          type="button"
-          @mouseenter="activeSubMenu = null"
-          @click="handleCreateTask"
-        >
-          创建任务
-        </button>
-
-        <button
-          class="fo-cover-menu-item"
-          type="button"
-          @mouseenter="activeSubMenu = null"
-          @click="handleOpenInGitHub"
-        >
-          {{ t('github.myRepos.openInGitHub') }}
-        </button>
       </div>
-    </Teleport>
+
+      <button
+        class="fo-cover-menu-item"
+        type="button"
+        @mouseenter="activeSubMenu = null"
+        @click="handleCopyRepoUrl"
+      >
+        {{ t('github.myRepos.copyRepoUrl') }}
+      </button>
+
+      <button
+        class="fo-cover-menu-item"
+        type="button"
+        @mouseenter="activeSubMenu = null"
+        @click="handleCopyCloneCommand"
+      >
+        {{ t('github.myRepos.copyCloneCmd') }}
+      </button>
+
+      <button
+        class="fo-cover-menu-item"
+        type="button"
+        @mouseenter="activeSubMenu = null"
+        @click="handleCreateTask"
+      >
+        创建任务
+      </button>
+
+      <button
+        class="fo-cover-menu-item"
+        type="button"
+        @mouseenter="activeSubMenu = null"
+        @click="handleOpenInGitHub"
+      >
+        {{ t('github.myRepos.openInGitHub') }}
+      </button>
+    </ContextMenuSurface>
   </div>
 </template>
 
@@ -763,38 +745,9 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-.myrepos-search {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.myrepos-search input {
-  width: 180px;
-  height: 30px;
-  padding: 0 24px 0 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  outline: none;
-}
-
-.myrepos-search input:focus {
-  border-color: #0284c7;
-  background: var(--panel);
-  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.12);
-}
-
-.myrepos-search-clear {
-  position: absolute;
-  right: 6px;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  font-size: 11px;
-  cursor: pointer;
+.myrepos-search-input {
+  width: 196px;
+  flex-shrink: 0;
 }
 
 .myrepos-inline-create,
@@ -1064,6 +1017,8 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  max-width: 100%;
+  min-width: 0;
   padding: 1px 7px;
   border-radius: 6px;
   background: rgba(16, 185, 129, 0.1);
@@ -1074,23 +1029,31 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
+.myrepo-group-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .myrepos-chip-ico {
   width: 12px !important;
   height: 10px !important;
+  flex-shrink: 0;
 }
 
 .remove-chip-btn {
   margin-left: 2px;
   opacity: 0.7;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .remove-chip-btn:hover {
   opacity: 1;
 }
 
-.myrepo-uncat-chip,
-.myrepo-topic-chip {
+.myrepo-uncat-chip {
   padding: 1px 6px;
   border-radius: 5px;
   background: var(--surface);

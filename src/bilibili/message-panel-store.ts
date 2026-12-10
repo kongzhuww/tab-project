@@ -1,4 +1,5 @@
 import { reactive, computed } from "vue";
+import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 import { bilibiliService } from "../services/bilibili.service";
 import {
   buildBiliReplyTarget,
@@ -11,8 +12,6 @@ import {
   type BiliCommentReplyTarget,
   type BiliPrivateThreadMessage
 } from "./message-center-utils";
-
-declare const chrome: any;
 
 export const BILI_LOCAL_KNOWN_KEY = "biliLocallyKnownMessageIdsV1";
 
@@ -105,30 +104,30 @@ export type BiliMessageActionHandler = (action: BiliMessageAction, payload?: any
 const actionHandlers = new Set<BiliMessageActionHandler>();
 
 export async function getStoredKnownIds(): Promise<Record<string, string[]>> {
-  if (typeof chrome !== "undefined" && chrome?.storage?.local) {
+  if (hasExtensionLocalStorage()) {
     try {
-      const data = await chrome.storage.local.get([BILI_LOCAL_KNOWN_KEY]);
+      const data = await readExtensionStorage([BILI_LOCAL_KNOWN_KEY]);
       const res = data?.[BILI_LOCAL_KNOWN_KEY];
-      if (res && typeof res === "object") return res;
+      if (res && typeof res === "object") return res as Record<string, string[]>;
     } catch {}
   }
   return {};
 }
 
 async function saveLocallyKnownId(kind: BiliMessageKind, id: string, talkerId?: string): Promise<void> {
-  if (typeof chrome === "undefined" || !chrome?.storage?.local) return;
+  if (!hasExtensionLocalStorage()) return;
   try {
     const map = await getStoredKnownIds();
     const list = Array.isArray(map[kind]) ? [...map[kind]] : [];
     if (id && !list.includes(id)) list.push(id);
     if (talkerId && !list.includes(talkerId)) list.push(talkerId);
     map[kind] = list;
-    await chrome.storage.local.set({ [BILI_LOCAL_KNOWN_KEY]: map });
+    await writeExtensionStorage({ [BILI_LOCAL_KNOWN_KEY]: map });
   } catch {}
 }
 
 async function saveAllLocallyKnown(kind: BiliMessageKind, ids: string[], talkerIds: string[] = []): Promise<void> {
-  if (typeof chrome === "undefined" || !chrome?.storage?.local) return;
+  if (!hasExtensionLocalStorage()) return;
   try {
     const map = await getStoredKnownIds();
     const set = new Set<string>(Array.isArray(map[kind]) ? map[kind] : []);
@@ -140,7 +139,7 @@ async function saveAllLocallyKnown(kind: BiliMessageKind, ids: string[], talkerI
       for (let i = 0; i < diff; i++) set.add(`__pad_${Date.now()}_${i}`);
     }
     map[kind] = Array.from(set);
-    await chrome.storage.local.set({ [BILI_LOCAL_KNOWN_KEY]: map });
+    await writeExtensionStorage({ [BILI_LOCAL_KNOWN_KEY]: map });
   } catch {}
 }
 

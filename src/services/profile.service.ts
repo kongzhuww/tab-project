@@ -4,8 +4,9 @@ import { biliMessagePanelController } from "../bilibili/message-panel-store";
 import { notificationHistoryController } from "../notifications/history-store";
 import { tabManagerController } from "../profile/tab-manager-store";
 import { notificationController } from "../notifications/store";
-import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
 import { topProfileState, profileMenuState, profileMenuController } from "../profile/store";
+import { toHttpsUrl } from "../core/url-utils";
 
 export const BILI_PROFILE_CACHE_KEY = "biliProfileCacheV1";
 export const BILI_LOCAL_KNOWN_KEY = "biliLocallyKnownMessageIdsV1";
@@ -177,7 +178,7 @@ export class ProfileService {
     this.profile = profile || null;
     this.unread = unread || {};
     const fallback = "assets/bilibili.svg";
-    const avatar = this.customAvatar || String(profile?.face || fallback).replace(/^http:/, "https:");
+    const avatar = this.customAvatar || toHttpsUrl(profile?.face) || fallback;
 
     const visibleUnread = this.getVisibleUnread();
 
@@ -408,20 +409,16 @@ export class ProfileService {
         }
       }).catch(() => {});
 
-      if (chrome.storage.onChanged) {
-        chrome.storage.onChanged.addListener((changes: any, area: string) => {
-          if (area === "local") {
-            if (changes[CUSTOM_NEWTAB_AVATAR_KEY]) {
-              this.customAvatar = changes[CUSTOM_NEWTAB_AVATAR_KEY].newValue || "";
-              this.applyBiliProfile(this.profile, this.unread);
-            }
-            if (changes[BILI_LOCAL_KNOWN_KEY]) {
-              this.locallyKnownIds = changes[BILI_LOCAL_KNOWN_KEY].newValue || {};
-              this.applyBiliProfile(this.profile, this.unread);
-            }
-          }
-        });
-      }
+      watchLocalStorageKeys([CUSTOM_NEWTAB_AVATAR_KEY, BILI_LOCAL_KNOWN_KEY], (changes) => {
+        if (changes[CUSTOM_NEWTAB_AVATAR_KEY]) {
+          this.customAvatar = String(changes[CUSTOM_NEWTAB_AVATAR_KEY].newValue || "");
+          this.applyBiliProfile(this.profile, this.unread);
+        }
+        if (changes[BILI_LOCAL_KNOWN_KEY]) {
+          this.locallyKnownIds = (changes[BILI_LOCAL_KNOWN_KEY].newValue as Record<string, string[]>) || {};
+          this.applyBiliProfile(this.profile, this.unread);
+        }
+      });
     }
 
     biliMessagePanelController.onAction((action, payload) => {

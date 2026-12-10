@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
 import CustomSelect from '../core/CustomSelect.vue';
+import { AppIcon } from '../sdk/ui';
+import { appDialog } from '../core/app-dialog.store';
 import { limitResourceText, RESOURCE_TEXT_LIMIT, type ResourceAttachment } from './resource-content';
 const props = defineProps<{ resource: ResourceAttachment; disabled: boolean }>();
 const emit = defineEmits<{ update: [resource: ResourceAttachment]; remove: [] }>();
@@ -35,7 +37,15 @@ function changePart() {
 async function readText() {
   if (busy.value) return;
   const item = props.resource;
-  if (item.kind === 'github' && item.visibility !== 'public' && !window.confirm('该仓库是私有或可见性未知。读取后可预览，只有勾选附带并发送时才会传给 AI 助手。继续读取吗？')) return;
+  if (item.kind === 'github' && item.visibility !== 'public') {
+    const confirmed = await appDialog.confirm({
+      title: '读取私有仓库 README',
+      message: '该仓库是私有或可见性未知。读取后可预览，只有勾选附带并发送时才会传给 AI 助手。继续读取吗？',
+      confirmText: '继续读取',
+      danger: false,
+    });
+    if (!confirmed || !alive) return;
+  }
   const ctl = new AbortController(); request = ctl; busy.value = true; error.value = '';
   const timer = setTimeout(() => ctl.abort(), 25000);
   try {
@@ -61,16 +71,27 @@ async function readText() {
   } catch (e) { if (alive && request === ctl) error.value = ctl.signal.aborted ? '读取超时或已取消' : e instanceof Error ? e.message : '读取失败'; }
   finally { clearTimeout(timer); if (alive && request === ctl) { request = null; busy.value = false; } }
 }
-function setInclude(event: Event) {
-  const checked = (event.target as HTMLInputElement).checked;
-  if (checked && props.resource.kind === 'github' && props.resource.visibility !== 'public' && !window.confirm('确认将该仓库的 README 随消息发送给所选 AI 助手？请检查是否包含敏感内容。')) { (event.target as HTMLInputElement).checked = false; return; }
-  patch({ includeText:checked });
+async function setInclude(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const checked = input.checked;
+  if (checked && props.resource.kind === 'github' && props.resource.visibility !== 'public') {
+    input.checked = false;
+    const confirmed = await appDialog.confirm({
+      title: '附带私有仓库 README',
+      message: '确认将该仓库的 README 随消息发送给所选 AI 助手？请检查是否包含敏感内容。',
+      confirmText: '确认附带',
+      danger: false,
+    });
+    if (!confirmed || !alive) return;
+    input.checked = true;
+  }
+  patch({ includeText: checked });
 }
 onBeforeUnmount(() => { alive = false; request?.abort(); request = null; });
 </script>
 <template>
   <section class="resource-attachment" :aria-label="`附件 ${resource.title}`">
-    <header><strong>{{ resource.kind === 'bilibili' ? '▶ B站' : resource.kind === 'todoist' ? '✓ Todoist' : '⌘ GitHub' }} · {{ resource.title }}</strong><span v-if="resource.kind === 'github' && resource.visibility !== 'public'" class="private">{{ resource.visibility === 'private' ? '私有' : '可见性未知' }}</span><button type="button" :disabled="disabled" :aria-label="`移除 ${resource.title}`" @click="emit('remove')">×</button></header>
+    <header><strong>{{ resource.kind === 'bilibili' ? '▶ B站' : resource.kind === 'todoist' ? '✓ Todoist' : '⌘ GitHub' }} · {{ resource.title }}</strong><span v-if="resource.kind === 'github' && resource.visibility !== 'public'" class="private">{{ resource.visibility === 'private' ? '私有' : '可见性未知' }}</span><button type="button" :disabled="disabled" :aria-label="`移除 ${resource.title}`" @click="emit('remove')"><AppIcon name="close" :size="12" /></button></header>
     <p>{{ resource.url }}</p>
     <template v-if="resource.kind === 'todoist'"><p v-if="resource.dueDate">截止：{{ resource.dueDate }}</p><p v-if="resource.description" class="task-description">{{ resource.description }}<span v-if="resource.truncated">（描述已截断）</span></p><p class="status">任务名称、链接{{ resource.dueDate ? '、截止日期' : '' }}{{ resource.description ? '和上方描述' : '' }}将在发送时共享。</p></template>
     <template v-else>

@@ -12,6 +12,9 @@ import {
 } from "../services/bilibili.service";
 import type { BiliFavResourceRef } from "./bili-api-guards";
 import { appDialog } from "../core/app-dialog.store";
+import { PrefetchBuffer, ShortTtlTombstoneMap, runOptimisticUndoableRemoval } from "../sdk/collections";
+import { computeViewportGridLayout } from "../sdk/ui/useViewportGridPageSize";
+import { notifyBili as notifyToast } from "./bili-notify";
 import { t } from "../i18n";
 
 export interface BiliVideoItem {
@@ -358,22 +361,6 @@ let cachedRawFolders: BiliFolderData[] = [];
 let currentTree: BiliFavTreeNode = { id: "root", type: "folder", children: [] };
 let cachedCollapsedGroups = new Set<string>();
 
-function notifyToast(text: string, opts?: any): void {
-  const g = globalThis as any;
-  if (typeof g.showBiliToast === "function") {
-    g.showBiliToast(text, 3200, opts);
-  } else if (typeof g.showWindowsToast === "function") {
-    g.showWindowsToast({
-      id: `bili_${Date.now()}`,
-      appName: "哔哩哔哩",
-      icon: "assets/bilibili.svg",
-      title: "哔哩哔哩",
-      message: text,
-      duration: 3200
-    });
-  }
-}
-
 export function resolveBiliVideoFullUrl(video: any): string {
   if (!video) return "https://www.bilibili.com";
 
@@ -452,8 +439,191 @@ function mapBiliVideoToView(item: BiliVideoData): BiliOrganizerVideoView {
 let organizerPageSize = 21;
 let folderRequest = 0;
 
+const PREFETCH_DELAY_MS = 120;
+const TOMBSTONE_TTL_MS = 12_000;
+const ORDER_MAP: Record<string, string> = {
+  fav_time: "mtime",
+  view: "click",
+  pubtime: "pubtime"
+};
+
+const nextPageBuffer = new PrefetchBuffer<BiliOrganizerVideoView>();
+
+let prefetchTimer: ReturnType<typeof setTimeout> | null = null;
+const recentlyRemoved = new ShortTtlTombstoneMap(TOMBSTONE_TTL_MS);
+const pendingDeletes = new Map<string, boolean>();
+
+function makeBufferKey(
+  folderId: string | number,
+  pageSize: number,
+  sort: "fav_time" | "view" | "pubtime",
+  query: string
+): string {
+  return `${String(folderId)}|${pageSize}|${sort}|${query}`;
+}
+
+function currentBufferKey(): string {
+  const org = biliFavoritesState.organizer;
+  return makeBufferKey(org.loadedFolderId, org.pageSize, org.sort, org.query);
+}
+
+function videoIdentityKeys(video: Pick<BiliOrganizerVideoView, "id" | "aid">): string[] {
+  const keys: string[] = [];
+  if (video.id) keys.push(String(video.id));
+  if (video.aid && String(video.aid) !== String(video.id)) keys.push(String(video.aid));
+  return keys;
+}
+
+function hasVideoInList(list: readonly BiliOrganizerVideoView[], target: Pick<BiliOrganizerVideoView, "id" | "aid">): boolean {
+  const targetKeys = videoIdentityKeys(target);
+  if (!targetKeys.length) return false;
+  return list.some((item) => {
+    const itemId = String(item.id);
+    const itemAid = String(item.aid || "");
+    return targetKeys.some((k) => k === itemId || (itemAid !== "" && k === itemAid));
+  });
+}
+
+function addTombstone(folderId: string | number, video: Pick<BiliOrganizerVideoView, "id" | "aid">): void {
+  recentlyRemoved.mark(folderId, videoIdentityKeys(video));
+}
+
+function removeTombstone(folderId: string | number, video: Pick<BiliOrganizerVideoView, "id" | "aid">): void {
+  recentlyRemoved.unmark(folderId, videoIdentityKeys(video));
+}
+
+function isTombstoned(folderId: string | number, video: Pick<BiliOrganizerVideoView, "id" | "aid">): boolean {
+  return recentlyRemoved.has(folderId, videoIdentityKeys(video));
+}
+
+function cancelScheduledPrefetch(): void {
+  if (prefetchTimer !== null) {
+    clearTimeout(prefetchTimer);
+    prefetchTimer = null;
+  }
+}
+
+function resetNextPageBuffer(): void {
+  cancelScheduledPrefetch();
+  nextPageBuffer.reset();
+}
+
+function bufferLowWatermark(pageSize: number): number {
+  return Math.max(1, Math.min(6, Math.floor(pageSize / 2)));
+}
+
+function adjustFolderCount(folderId: string | number, delta: number): void {
+  if (!delta) return;
+  const fid = String(folderId);
+  const raw = cachedRawFolders.find((f) => String(f.id || f.fid) === fid);
+  if (raw && typeof raw.media_count === "number") {
+    raw.media_count = Math.max(0, raw.media_count + delta);
+  }
+  const view = biliFavoritesState.organizer.folders.find((f) => !f.group && String(f.id) === fid);
+  if (view && typeof view.count === "number") {
+    view.count = Math.max(0, view.count + delta);
+  }
+}
+
+async function replenishNextPageBuffer(): Promise<void> {
+  const org = biliFavoritesState.organizer;
+  const fid = org.loadedFolderId;
+  const size = org.pageSize;
+  const sort = org.sort;
+  const query = org.query;
+  if (!fid || !nextPageBuffer.hasMore || nextPageBuffer.fetching) return;
+
+  const expectedKey = makeBufferKey(fid, size, sort, query);
+  if (nextPageBuffer.key !== expectedKey || nextPageBuffer.basePage !== org.page) return;
+  if (org.videos.length >= size && nextPageBuffer.items.length >= size) return;
+
+  const generation = nextPageBuffer.generation;
+  const order = ORDER_MAP[sort] || "mtime";
+  nextPageBuffer.fetching = true;
+  let addedAny = false;
+
+  try {
+    const neededIndex = (org.page - 1) * size + org.videos.length + nextPageBuffer.items.length;
+    let targetPage = Math.max(1, Math.floor(neededIndex / size) + 1);
+
+    for (let hop = 0; hop < 2; hop++) {
+      const res = await bilibiliService.getFolderVideos(fid, targetPage, size, order, query);
+      if (
+        generation !== nextPageBuffer.generation ||
+        nextPageBuffer.key !== expectedKey ||
+        org.loadedFolderId !== fid ||
+        org.pageSize !== size
+      ) {
+        return;
+      }
+
+      const mapped = res.medias.map(mapBiliVideoToView);
+      const fresh: BiliOrganizerVideoView[] = [];
+      for (const item of mapped) {
+        if (isTombstoned(fid, item)) continue;
+        if (hasVideoInList(org.videos, item)) continue;
+        if (hasVideoInList(nextPageBuffer.items, item)) continue;
+        if (hasVideoInList(fresh, item)) continue;
+        fresh.push(item);
+      }
+
+      nextPageBuffer.hasMore = Boolean(res.hasMore && res.medias.length > 0);
+
+      if (fresh.length > 0) {
+        addedAny = true;
+        // 若当前页在预取完成前就已经出现空位，立刻优先补满当前页
+        while (org.videos.length < size && fresh.length > 0) {
+          org.videos.push(fresh.shift()!);
+        }
+        if (fresh.length > 0) {
+          nextPageBuffer.items.push(...fresh);
+        }
+        break;
+      }
+
+      if (nextPageBuffer.hasMore) {
+        targetPage++;
+      } else {
+        break;
+      }
+    }
+  } catch {
+    // 后台静默预取失败不打扰当前浏览
+  } finally {
+    if (generation === nextPageBuffer.generation) {
+      nextPageBuffer.fetching = false;
+    }
+  }
+
+  if (
+    addedAny &&
+    generation === nextPageBuffer.generation &&
+    nextPageBuffer.hasMore &&
+    (org.videos.length < size || nextPageBuffer.items.length <= bufferLowWatermark(size))
+  ) {
+    scheduleNextPagePrefetch(PREFETCH_DELAY_MS);
+  }
+}
+
+function scheduleNextPagePrefetch(delayMs = PREFETCH_DELAY_MS): void {
+  cancelScheduledPrefetch();
+  if (!nextPageBuffer.hasMore || nextPageBuffer.fetching) return;
+  prefetchTimer = setTimeout(() => {
+    prefetchTimer = null;
+    void replenishNextPageBuffer();
+  }, delayMs);
+  (prefetchTimer as any)?.unref?.();
+}
+
 export function favoriteGridColumns(width: number, minimumWidth: number): number {
-  return Math.max(1, Math.min(7, Math.floor((width + 14) / (minimumWidth + 14))));
+  return computeViewportGridLayout(width, 0, {
+    minCardWidth: minimumWidth,
+    gapX: 14,
+    minCols: 1,
+    maxCols: 7,
+    defaultCols: 7,
+    defaultRows: 3
+  }).columns;
 }
 
 function organizerLoadError(error: { status?: number; code?: number; message?: string } | undefined, fallback: string): string {
@@ -470,20 +640,131 @@ function toFavResourceRef(video: Pick<BiliOrganizerVideoView, "id" | "aid" | "re
   };
 }
 
-function optimisticRemoveVideos(folderId: string | number, removedIds: readonly string[]): void {
+interface OptimisticRemovalRecord {
+  fid: string;
+  viewKey: string;
+  page: number;
+  video: BiliOrganizerVideoView;
+  originalIndex: number;
+  rolledBack: boolean;
+}
+
+function optimisticRemoveAndBackfill(
+  folderId: string | number,
+  targets: readonly BiliOrganizerVideoView[]
+): OptimisticRemovalRecord[] {
   const org = biliFavoritesState.organizer;
-  if (!removedIds.length || String(biliFavoritesState.activeFolderId) !== String(folderId) || org.loadedFolderId !== String(folderId)) {
-    return;
+  const fid = String(folderId);
+  if (!targets.length) return [];
+
+  const sameLoadedFolder =
+    String(biliFavoritesState.activeFolderId) === fid && org.loadedFolderId === fid;
+  const viewKey = currentBufferKey();
+  const page = org.page;
+  const records: OptimisticRemovalRecord[] = [];
+
+  for (const target of targets) {
+    addTombstone(fid, target);
+    const idx = sameLoadedFolder
+      ? org.videos.findIndex(
+          (v) => String(v.id) === String(target.id) || (target.aid && String(v.aid) === String(target.aid))
+        )
+      : -1;
+    records.push({
+      fid,
+      viewKey,
+      page,
+      video: idx >= 0 ? org.videos[idx] : target,
+      originalIndex: idx,
+      rolledBack: false
+    });
   }
-  const removed = new Set(removedIds.map(String));
+
+  if (!sameLoadedFolder) {
+    adjustFolderCount(fid, -targets.length);
+    return records;
+  }
+
+  const removedIds = new Set<string>();
+  for (const target of targets) {
+    for (const k of videoIdentityKeys(target)) removedIds.add(k);
+  }
   const before = org.videos.length;
-  org.videos = org.videos.filter((v) => !removed.has(String(v.id)) && !removed.has(String(v.aid)));
+  org.videos = org.videos.filter(
+    (v) => !removedIds.has(String(v.id)) && (!v.aid || !removedIds.has(String(v.aid)))
+  );
   const delta = before - org.videos.length;
   if (delta > 0) {
     org.totalItems = Math.max(0, org.totalItems - delta);
     org.totalPages = Math.max(1, Math.ceil(org.totalItems / Math.max(1, org.pageSize)));
     org.folderSubtitle = `共 ${org.totalItems} 个内容`;
     org.selectedCount = org.videos.filter((v) => v.selected).length;
+    adjustFolderCount(fid, -delta);
+  }
+
+  // 立刻从预取缓冲池队头补位，0ms 填满末尾空位
+  if (nextPageBuffer.key === viewKey && nextPageBuffer.basePage === page && org.videos.length < org.pageSize) {
+    const promoted = nextPageBuffer.take(
+      org.pageSize - org.videos.length,
+      (candidate) => !isTombstoned(fid, candidate) && !hasVideoInList(org.videos, candidate)
+    );
+    org.videos.push(...promoted);
+  }
+
+  // 若当前页删空且前面还有页，自动回退上一页；否则检查是否需要后台静默补货
+  if (org.videos.length === 0 && org.page > 1) {
+    void loadFolderVideos(fid, Math.min(org.page - 1, org.totalPages), org.sort, org.query, { force: true });
+  } else if (
+    nextPageBuffer.key === viewKey &&
+    nextPageBuffer.basePage === page &&
+    nextPageBuffer.hasMore &&
+    (org.videos.length < org.pageSize || nextPageBuffer.items.length <= bufferLowWatermark(org.pageSize))
+  ) {
+    cancelScheduledPrefetch();
+    void replenishNextPageBuffer();
+  }
+
+  return records;
+}
+
+function rollbackOptimisticRemoval(record: OptimisticRemovalRecord): void {
+  if (record.rolledBack) return;
+  record.rolledBack = true;
+  removeTombstone(record.fid, record.video);
+  adjustFolderCount(record.fid, 1);
+
+  const org = biliFavoritesState.organizer;
+  const stillSameFolder =
+    String(biliFavoritesState.activeFolderId) === record.fid && org.loadedFolderId === record.fid;
+  if (!stillSameFolder) return;
+
+  org.totalItems += 1;
+  org.totalPages = Math.max(1, Math.ceil(org.totalItems / Math.max(1, org.pageSize)));
+  org.folderSubtitle = `共 ${org.totalItems} 个内容`;
+
+  if (currentBufferKey() !== record.viewKey) return;
+
+  if (org.page === record.page) {
+    if (!hasVideoInList(org.videos, record.video)) {
+      const insertAt = record.originalIndex >= 0
+        ? Math.min(record.originalIndex, org.videos.length)
+        : 0;
+      const restored: BiliOrganizerVideoView = { ...record.video, selected: false };
+      org.videos.splice(insertAt, 0, restored);
+      while (org.videos.length > org.pageSize) {
+        const overflow = org.videos.pop()!;
+        if (nextPageBuffer.key === record.viewKey && nextPageBuffer.basePage === org.page) {
+          if (!hasVideoInList(nextPageBuffer.items, overflow)) {
+            nextPageBuffer.items.unshift(overflow);
+          }
+        }
+      }
+    }
+    org.selectedCount = org.videos.filter((v) => v.selected).length;
+  } else if (org.page === record.page - 1 && nextPageBuffer.key === record.viewKey && nextPageBuffer.basePage === org.page) {
+    if (!hasVideoInList(nextPageBuffer.items, record.video)) {
+      nextPageBuffer.items.unshift({ ...record.video, selected: false });
+    }
   }
 }
 
@@ -491,39 +772,84 @@ export async function loadFolderVideos(
   folderId: string | number,
   page = 1,
   sort: "fav_time" | "view" | "pubtime" = "fav_time",
-  query = ""
+  query = "",
+  options?: { force?: boolean; skipPrefetch?: boolean }
 ): Promise<void> {
   const org = biliFavoritesState.organizer;
+  const fid = String(folderId);
+  const size = organizerPageSize;
+  const viewKey = makeBufferKey(fid, size, sort, query);
+
+  // 点击“下一页”命中预取缓冲池：0ms 秒切，不置 loading
+  if (
+    !options?.force &&
+    org.loadedFolderId === fid &&
+    org.pageSize === size &&
+    org.sort === sort &&
+    org.query === query &&
+    page === org.page + 1 &&
+    nextPageBuffer.key === viewKey &&
+    nextPageBuffer.basePage === org.page &&
+    nextPageBuffer.items.length > 0
+  ) {
+    cancelScheduledPrefetch();
+    ++folderRequest;
+    const nextItems = nextPageBuffer.items.splice(0, size);
+    org.videos = nextItems;
+    org.selectedCount = 0;
+    org.page = page;
+    org.error = "";
+    org.loading = false;
+    org.totalPages = Math.max(1, Math.ceil(org.totalItems / Math.max(1, size)));
+    nextPageBuffer.basePage = page;
+    if (!options?.skipPrefetch && nextPageBuffer.hasMore) {
+      if (org.videos.length < size) {
+        void replenishNextPageBuffer();
+      } else if (nextPageBuffer.items.length < size) {
+        scheduleNextPagePrefetch(PREFETCH_DELAY_MS);
+      }
+    }
+    return;
+  }
+
+  resetNextPageBuffer();
   org.loading = true;
   org.error = "";
 
-  const orderMap: Record<string, string> = {
-    fav_time: "mtime",
-    view: "click",
-    pubtime: "pubtime"
-  };
-  const order = orderMap[sort] || "mtime";
+  const order = ORDER_MAP[sort] || "mtime";
   const request = ++folderRequest;
-  const size = organizerPageSize;
 
   try {
-    await bilibiliService.waitForFolderReadCooldown(folderId);
-    if (request !== folderRequest) return;
     const res = await bilibiliService.getFolderVideos(folderId, page, size, order, query);
     if (request !== folderRequest) return;
-    org.videos = res.medias.map(mapBiliVideoToView);
+    const mapped = res.medias.map(mapBiliVideoToView);
+    const filtered = mapped.filter((item) => !isTombstoned(fid, item));
+    const droppedByTombstone = mapped.length - filtered.length;
+    const effectiveTotal = Math.max(filtered.length, res.total - droppedByTombstone);
+
+    org.videos = filtered;
     org.selectedCount = 0;
-    org.loadedFolderId = String(folderId);
+    org.loadedFolderId = fid;
     org.page = page;
     org.pageSize = size;
-    org.totalItems = res.total;
-    org.totalPages = Math.max(1, Math.ceil(res.total / size));
+    org.totalItems = effectiveTotal;
+    org.totalPages = Math.max(1, Math.ceil(effectiveTotal / size));
     org.sort = sort;
     org.query = query;
 
-    const matchedFolder = cachedRawFolders.find((f) => String(f.id || f.fid) === String(folderId));
+    const matchedFolder = cachedRawFolders.find((f) => String(f.id || f.fid) === fid);
     org.folderTitle = matchedFolder?.title || res.info?.title || "收藏夹";
-    org.folderSubtitle = `共 ${res.total} 个内容`;
+    org.folderSubtitle = `共 ${effectiveTotal} 个内容`;
+
+    nextPageBuffer.key = viewKey;
+    nextPageBuffer.basePage = page;
+    nextPageBuffer.items = [];
+    nextPageBuffer.hasMore = Boolean(res.hasMore || page * size < effectiveTotal);
+    nextPageBuffer.fetching = false;
+
+    if (!options?.skipPrefetch && nextPageBuffer.hasMore) {
+      scheduleNextPagePrefetch(PREFETCH_DELAY_MS);
+    }
   } catch (err: any) {
     if (request === folderRequest) org.error = organizerLoadError(err, "加载视频列表失败");
   } finally {
@@ -587,7 +913,7 @@ export async function loadOrganizer(forceReload = false): Promise<void> {
     );
 
     if (activeId) {
-      await loadFolderVideos(activeId, 1, org.sort, org.query);
+      await loadFolderVideos(activeId, 1, org.sort, org.query, { force: forceReload });
     } else {
       org.folderSubtitle = "暂无可用收藏夹";
     }
@@ -619,6 +945,7 @@ export const biliFavoritesController = {
   },
   loadOrganizer,
   loadFolderVideos,
+  prefetchNextPage: replenishNextPageBuffer,
   setOrganizerColumns(columns: number) {
     organizerPageSize = columns * 3;
     const { organizer: org, activeFolderId } = biliFavoritesState;
@@ -653,32 +980,36 @@ export const biliFavoritesController = {
       org.movingVideoId = "";
 
       if (movingId) {
-        // 单个移动
+        // 单个移动（0ms 乐观移出 + 缓冲池补位，失败自动回滚）
+        const srcFid = biliFavoritesState.activeFolderId;
         const movingVideo = org.videos.find((v) => v.id === movingId || v.aid === movingId);
         const moveRef = movingVideo ? toFavResourceRef(movingVideo) : movingId;
-        notifyToast(`正在移动视频至「${targetFolder.title}」…`);
-        const res = await bilibiliService.moveVideo(biliFavoritesState.activeFolderId, idStr, moveRef);
+        const [record] = movingVideo ? optimisticRemoveAndBackfill(srcFid, [movingVideo]) : [];
+        notifyToast(`已移动至「${targetFolder.title}」`);
+        const res = await bilibiliService.moveVideo(srcFid, idStr, moveRef);
         if (res.ok) {
-          notifyToast(`已移动至「${targetFolder.title}」`);
-          if (movingVideo) optimisticRemoveVideos(biliFavoritesState.activeFolderId, [movingVideo.id]);
-          await loadFolderVideos(biliFavoritesState.activeFolderId, org.page, org.sort, org.query);
+          adjustFolderCount(idStr, 1);
         } else {
+          if (record) rollbackOptimisticRemoval(record);
           notifyToast(`移动失败：${res.reason || "未知错误"}`, { isError: true });
         }
       } else if (org.batchMode) {
-        // 批量移动
+        // 批量移动（0ms 乐观移出 + 缓冲池补位，失败自动回滚）
+        const srcFid = biliFavoritesState.activeFolderId;
         const selected = org.videos.filter((v) => v.selected);
         if (!selected.length) return;
         const moveRefs = selected.map((v) => toFavResourceRef(v));
-        notifyToast(`正在批量移动 ${moveRefs.length} 个视频至「${targetFolder.title}」…`);
-        const res = await bilibiliService.moveVideo(biliFavoritesState.activeFolderId, idStr, moveRefs);
+        org.videos.forEach((v) => (v.selected = false));
+        org.selectedCount = 0;
+        const records = optimisticRemoveAndBackfill(srcFid, selected);
+        notifyToast(`已将 ${moveRefs.length} 个视频移动至「${targetFolder.title}」`);
+        const res = await bilibiliService.moveVideo(srcFid, idStr, moveRefs);
         if (res.ok) {
-          notifyToast(`已将 ${moveRefs.length} 个视频移动至「${targetFolder.title}」`);
-          org.videos.forEach((v) => (v.selected = false));
-          org.selectedCount = 0;
-          optimisticRemoveVideos(biliFavoritesState.activeFolderId, selected.map((v) => v.id));
-          await loadFolderVideos(biliFavoritesState.activeFolderId, 1, org.sort, org.query);
+          adjustFolderCount(idStr, moveRefs.length);
         } else {
+          for (let i = records.length - 1; i >= 0; i--) {
+            rollbackOptimisticRemoval(records[i]);
+          }
           notifyToast(`批量移动失败：${res.reason || "未知错误"}`, { isError: true });
         }
       }
@@ -868,26 +1199,57 @@ export const biliFavoritesController = {
     } else if (action === "delete") {
       const resourceRef = toFavResourceRef(video);
       const fid = biliFavoritesState.activeFolderId;
-      const res = await bilibiliService.deleteVideo(fid, resourceRef);
-      if (res.ok) {
-        optimisticRemoveVideos(fid, [video.id]);
-        notifyToast(`已取消收藏《${video.title}》`, {
-          title: "已取消收藏",
-          actionLabel: "撤销还原",
-          onClick: async () => {
+      if (!fid) return;
+      const pendingKey = `${fid}:${String(video.id || video.aid)}`;
+      if (pendingDeletes.has(pendingKey)) return;
+      pendingDeletes.set(pendingKey, true);
+
+      try {
+        await runOptimisticUndoableRemoval({
+          applyOptimistic: () => {
+            const [record] = optimisticRemoveAndBackfill(fid, [video]);
+            return {
+              rollback: () => {
+                if (record) rollbackOptimisticRemoval(record);
+              }
+            };
+          },
+          executeWrite: ({ signal, markDispatched }) =>
+            bilibiliService.deleteVideo(fid, resourceRef, 2, {
+              signal,
+              onDispatch: markDispatched
+            }),
+          classifyWrite: (res) => {
+            if (res.cancelled) return "cancelled";
+            return res.ok ? "confirmed" : "rejected";
+          },
+          executeRestore: () => bilibiliService.addVideoToFavorite(fid, resourceRef),
+          classifyRestore: (res) => Boolean(res.ok),
+          notifyUndo: (onUndo) => {
+            notifyToast(`已取消收藏《${video.title}》`, {
+              title: "已取消收藏",
+              actionLabel: "撤销还原",
+              onClick: onUndo
+            });
+          },
+          onWaitingRestore: () => {
             notifyToast(`正在还原《${video.title}》…`);
-            const restore = await bilibiliService.addVideoToFavorite(fid, resourceRef);
-            if (restore.ok) {
-              notifyToast(`已还原《${video.title}》`);
-              await loadFolderVideos(fid, org.page, org.sort, org.query);
-            } else {
-              notifyToast(`还原失败：${restore.reason || "未知错误"}`, { isError: true });
-            }
+          },
+          onLocalUndoSuccess: () => {
+            notifyToast(`已撤销取消收藏《${video.title}》`);
+          },
+          onRemoteRestoreSuccess: () => {
+            notifyToast(`已还原《${video.title}》`);
+          },
+          onRemoteRestoreError: (res) => {
+            notifyToast(`还原失败：${res.reason || "未知错误"}`, { isError: true });
+          },
+          onWriteRejected: (res) => {
+            notifyToast(`取消收藏失败：${res.reason || "未知错误"}`, { isError: true });
           }
         });
-        await loadFolderVideos(fid, org.page, org.sort, org.query);
-      } else {
-        notifyToast(`取消收藏失败：${res.reason || "未知错误"}`, { isError: true });
+      } finally {
+        pendingDeletes.delete(pendingKey);
       }
     } else if (action === "subtitle") {
       const realBvid = bvid || (String(video.id || "").startsWith("BV") ? video.id : "");
@@ -1099,21 +1461,30 @@ export const biliFavoritesController = {
           });
           if (ok) {
             const fid = biliFavoritesState.activeFolderId;
-            notifyToast(`正在批量移除 ${selected.length} 个视频…`);
+            org.batchMode = false;
+            org.selectedCount = 0;
+            const records = optimisticRemoveAndBackfill(fid, selected);
+            notifyToast(`正在后台移除 ${selected.length} 个视频…`);
             let success = 0;
-            const deletedIds: string[] = [];
-            for (const video of selected) {
+            const failedRecords: OptimisticRemovalRecord[] = [];
+            for (let i = 0; i < selected.length; i++) {
+              const video = selected[i];
               const r = await bilibiliService.deleteVideo(fid, toFavResourceRef(video));
               if (r.ok) {
                 success++;
-                deletedIds.push(video.id);
+              } else if (records[i]) {
+                failedRecords.push(records[i]);
               }
             }
-            notifyToast(`已移除 ${success}/${selected.length} 个视频`);
-            org.batchMode = false;
-            org.selectedCount = 0;
-            optimisticRemoveVideos(fid, deletedIds);
-            await loadFolderVideos(fid, org.page, org.sort, org.query);
+            for (let i = failedRecords.length - 1; i >= 0; i--) {
+              rollbackOptimisticRemoval(failedRecords[i]);
+            }
+            notifyToast(
+              failedRecords.length
+                ? `已移除 ${success}/${selected.length} 个视频，失败项已恢复`
+                : `已移除 ${success}/${selected.length} 个视频`,
+              { isError: failedRecords.length > 0 }
+            );
           }
         })();
         break;

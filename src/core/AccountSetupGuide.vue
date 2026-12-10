@@ -31,7 +31,7 @@ h3 { margin:0; font-size:16px; font-weight:700; color:var(--heading); }
 p { margin:0; font-size:13px; line-height:1.6; color:var(--muted); }
 .account-setup-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin-top:8px; }
 button, a { display:inline-flex; align-items:center; justify-content:center; padding:9px 18px; border:1px solid var(--border); border-radius:9px; background:var(--panel); color:var(--text); font:inherit; font-size:13px; font-weight:600; text-decoration:none; cursor:pointer; }
-button { background:var(--accent, #00aeec); border-color:transparent; color:var(--accent-contrast, #fff); }
+button { background:#00aeec; border-color:transparent; color:#ffffff; }
 button:hover { filter:brightness(1.06); }
 a:hover { background:var(--surface-hover, var(--surface)); }
 </style>

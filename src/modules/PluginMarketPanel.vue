@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from "vue";
-import AppIcon from "../components/AppIcon.vue";
+import { AppIcon, AppSwitch, EmptyState, SearchInput, SegmentedTabs, type SegmentedTabOption } from "../sdk/ui";
 import ExternalWebPluginsSection from "./ExternalWebPluginsSection.vue";
 import { pluginMarketController, PLUGIN_CATALOG } from "./market-store";
 import { t } from "../i18n";
@@ -33,6 +33,12 @@ const counts = computed(() => ({
   module: PLUGIN_CATALOG.filter((p) => (p.kind || "module") === "module").length,
   enabled: PLUGIN_CATALOG.filter((p) => pluginMarketController.isInstalled(p.id)).length
 }));
+
+const kindTabOptions = computed<SegmentedTabOption[]>(() => [
+  { value: "all", label: t("market.tab.all"), count: counts.value.all },
+  { value: "plugin", label: t("market.tab.plugins"), count: counts.value.plugin },
+  { value: "module", label: t("market.tab.modules"), count: counts.value.module },
+]);
 
 const filteredPlugins = computed(() => {
   const kind = activeKind.value;
@@ -128,42 +134,23 @@ function getItemTags(id: string, fallback: string[]): string[] {
 <template>
   <div class="pm-panel" :class="{ 'is-embedded': embedded }">
     <div v-if="embedded" class="pm-toolbar">
-      <div class="pm-kind-tabs">
-        <button
-          type="button"
-          class="pm-kind-tab"
-          :class="{ active: activeKind === 'all' }"
-          @click="activeKind = 'all'"
-        >
-          <span>{{ t('market.tab.all') }}</span>
-          <small>{{ counts.all }}</small>
-        </button>
-        <button
-          type="button"
-          class="pm-kind-tab"
-          :class="{ active: activeKind === 'plugin' }"
-          @click="activeKind = 'plugin'"
-        >
-          <span>{{ t('market.tab.plugins') }}</span>
-          <small>{{ counts.plugin }}</small>
-        </button>
-        <button
-          type="button"
-          class="pm-kind-tab"
-          :class="{ active: activeKind === 'module' }"
-          @click="activeKind = 'module'"
-        >
-          <span>{{ t('market.tab.modules') }}</span>
-          <small>{{ counts.module }}</small>
-        </button>
-      </div>
+      <SegmentedTabs
+        v-model="activeKind"
+        :options="kindTabOptions"
+        size="sm"
+        aria-label="插件与模块分类"
+      />
 
       <div class="pm-toolbar-right">
         <span class="pm-enabled-summary">{{ counts.enabled }} / {{ counts.all }} 已启用</span>
-        <label class="pm-search-box">
-          <AppIcon name="search" :size="13" />
-          <input v-model="searchQuery" type="search" placeholder="筛选插件或模块…" aria-label="筛选插件或模块" />
-        </label>
+        <div class="pm-search-box-wrap">
+          <SearchInput
+            v-model="searchQuery"
+            size="sm"
+            placeholder="筛选插件或模块…"
+            aria-label="筛选插件或模块"
+          />
+        </div>
       </div>
     </div>
 
@@ -173,11 +160,13 @@ function getItemTags(id: string, fallback: string[]): string[] {
     <div class="pm-body">
       <ExternalWebPluginsSection :search-query="searchQuery" />
 
-      <div v-if="filteredPlugins.length === 0" class="pm-empty">
-        <AppIcon name="search" :size="30" class="pm-empty-icon" />
-        <p>{{ t('market.empty') }}</p>
-        <small>{{ t('market.emptyHint') }}</small>
-      </div>
+      <EmptyState
+        v-if="filteredPlugins.length === 0"
+        class="pm-empty"
+        icon-name="search"
+        :title="t('market.empty')"
+        :description="t('market.emptyHint')"
+      />
 
       <div v-else class="pm-grid">
         <article
@@ -238,18 +227,13 @@ function getItemTags(id: string, fallback: string[]): string[] {
                 <span>{{ t('market.runtime') }}</span>
                 <AppIcon name="external-link" :size="11" />
               </a>
-              <button
-                type="button"
-                class="pm-switch"
-                :class="{ on: pluginMarketController.isInstalled(item.id) }"
-                role="switch"
-                :aria-checked="pluginMarketController.isInstalled(item.id)"
+              <AppSwitch
+                :model-value="pluginMarketController.isInstalled(item.id)"
+                size="sm"
                 :aria-label="`${item.title}开关`"
                 :disabled="state.isSaving"
-                @click="pluginMarketController.isInstalled(item.id) ? handleUninstall(item.id) : handleInstall(item.id)"
-              >
-                <span />
-              </button>
+                @change="pluginMarketController.isInstalled(item.id) ? handleUninstall(item.id) : handleInstall(item.id)"
+              />
             </div>
           </footer>
         </article>
@@ -319,6 +303,9 @@ function getItemTags(id: string, fallback: string[]): string[] {
   font-weight: 600;
   color: var(--muted, #64748b);
   white-space: nowrap;
+}
+.pm-search-box-wrap {
+  width: 210px;
 }
 .pm-search-box {
   display: inline-flex;
@@ -432,8 +419,8 @@ function getItemTags(id: string, fallback: string[]): string[] {
   font-size: 10px;
   padding: 1px 5px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  background: rgba(2, 132, 199, 0.12);
+  color: #0284c7;
   font-weight: 700;
   font-family: ui-monospace, SFMono-Regular, monospace;
 }
@@ -483,7 +470,7 @@ function getItemTags(id: string, fallback: string[]): string[] {
 .pm-footer-right { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
 .pm-card-download-link {
   font-size: 11px;
-  color: var(--window-focus-color, #0ea5e9);
+  color: #0284c7;
   text-decoration: none;
   font-weight: 500;
   display: inline-flex;

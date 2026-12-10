@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onBeforeUnmount, defineAsyncComponent } from "vue";
+import { AppIcon } from "../sdk/ui";
 import { useCardActivity } from "../core/useCardActivity";
 import { useRetainedMount } from "../core/useRetainedMount";
 import { documentViewerState } from "../viewers/document-viewer-store";
@@ -246,11 +247,11 @@ watch(
   () => [active.value, activeChannel.value, starBoardData.loading, starBoardData.ownerKey, accountRevision.value] as const,
   ([visible, channel, loading, ownerKey, rev]) => {
     if (!visible || channel !== "stars" || loading || !ownerKey) return;
-    if (gitHubService.allStarsLoaded || gitHubService.loadingAllStars || !gitHubService.baseUrl || !gitHubService.total) return;
+    if (gitHubService.allStarsLoaded || !gitHubService.baseUrl || !gitHubService.total) return;
     const key = `${ownerKey}:${rev}`;
     if (autoFullLoadKey === key) return;
     autoFullLoadKey = key;
-    void gitHubService.ensureAllStarsLoaded();
+    void gitHubService.ensurePrefetchedNextPage();
   },
   { immediate: true }
 );
@@ -442,7 +443,7 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
                   </button>
                   <input v-model="searchText" :placeholder="searchPlaceholder" aria-label="搜索 GitHub 仓库" autocomplete="off" />
                   <button v-if="searchScope === 'local'" type="button" class="gh-search-rule-btn" :class="`rule-${activeRuleMeta.id}`" :title="t('github.ruleHint', { rule: activeRuleMeta.name, desc: activeRuleMeta.desc })" @click.stop="cycleSearchRule"><span class="gh-search-rule-icon">{{ activeRuleMeta.icon }}</span><span class="gh-search-rule-text">{{ activeRuleMeta.name }}</span></button>
-                  <button v-show="searchText" type="button" class="gh-search-clear-btn" :title="t('github.clearSearch')" @click="clearSearch">✕</button>
+                  <button v-show="searchText" type="button" class="gh-search-clear-btn" :title="t('github.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="12" /></button>
                   <button type="submit" title="搜索" aria-label="搜索">⌕</button>
                 </form>
               </div>
@@ -488,7 +489,7 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
                         <span class="gh-search-rule-text">{{ activeRuleMeta.name }}</span>
                       </button>
 
-                      <button v-show="searchText" type="button" id="gh-search-clear-btn" class="gh-search-clear-btn" :title="t('github.clearSearch')" @click="clearSearch">✕</button>
+                      <button v-show="searchText" type="button" id="gh-search-clear-btn" class="gh-search-clear-btn" :title="t('github.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="12" /></button>
                       <button type="submit" id="gh-search-submit-btn" title="搜索">⌕</button>
                     </form>
                   </div>

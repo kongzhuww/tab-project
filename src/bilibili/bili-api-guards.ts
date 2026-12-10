@@ -1,4 +1,5 @@
 import type { BiliSubtitleCue, BiliVideoData } from "../services/bilibili.service";
+import { toHttpsUrl } from "../core/url-utils";
 
 export const DEFAULT_FOLDER_READ_COOLDOWN_MS = 3000;
 
@@ -56,9 +57,7 @@ export function parseFavDealResource(input: BiliFavResourceInput): { rid: string
 }
 
 function normalizeHttpsUrl(raw: unknown): string {
-  const s = typeof raw === "string" ? raw.trim() : "";
-  if (!s) return "";
-  return s.replace(/^http:/i, "https:");
+  return toHttpsUrl(raw);
 }
 
 function extractBangumiEpId(link?: string): string | undefined {

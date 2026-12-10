@@ -399,8 +399,8 @@ onUnmounted(() => {
 }
 
 .lw-select-groups button[aria-pressed="true"] {
-  border-color: var(--window-focus-color, #0ea5e9);
-  color: var(--window-focus-color, #0ea5e9);
+  border-color: #0284c7;
+  color: #0284c7;
   font-weight: 600;
 }
 
@@ -437,8 +437,8 @@ onUnmounted(() => {
 }
 
 .lw-select-item.is-active {
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, transparent);
-  color: var(--window-focus-color, #0ea5e9);
+  background: rgba(2, 132, 199, 0.12);
+  color: #0284c7;
   font-weight: 600;
 }
 
@@ -469,6 +469,6 @@ onUnmounted(() => {
   flex-shrink: 0;
   font-size: 11px;
   font-weight: bold;
-  color: var(--window-focus-color, #0ea5e9);
+  color: #0284c7;
 }
 </style>

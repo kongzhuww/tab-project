@@ -206,9 +206,9 @@ onBeforeUnmount(() => {
 .rss-settings-add-btn {
   padding: 7px 14px;
   border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--window-focus-color, #0ea5e9) 45%, var(--border));
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, var(--panel));
-  color: var(--window-focus-color, #0ea5e9);
+  border: 1px solid rgba(2, 132, 199, 0.45);
+  background: rgba(2, 132, 199, 0.12);
+  color: #0284c7;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;

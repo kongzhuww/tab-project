@@ -191,7 +191,8 @@ test('background hardening, modeless dialogs, SDK PaginationBar, CSS ownership, 
     ['GitHubStarsBoard.vue', ghStars],
     ['GitHubMyRepos.vue', ghMyReposView],
   ]) {
-    assert.match(src, /\.\.\/sdk\/ui\/PaginationBar\.vue/, `${name} should import SDK PaginationBar`);
+    assert.match(src, /\.\.\/sdk\/ui(?:\/PaginationBar\.vue)?["']/, `${name} should import SDK PaginationBar`);
+    assert.match(src, /\bPaginationBar\b/, `${name} should reference SDK PaginationBar`);
     assert.doesNotMatch(src, /\.\.\/bilibili\/BiliPaginationBar\.vue/, `${name} must not import from bilibili`);
   }
   assert.match(baseCss, /html\[data-theme="lonetrail"\]/);
