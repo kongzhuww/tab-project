@@ -43,6 +43,7 @@ export function useContextMenu(options: ContextMenuOptions) {
   }
   function outside(event: PointerEvent) {
     if (!menuRef.value || event.composedPath().includes(menuRef.value)) return;
+    if ((event.target as Element | null)?.closest?.("[data-move-tree-panel]")) return;
     options.dismiss();
   }
   function key(event: KeyboardEvent) {

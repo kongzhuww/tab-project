@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import { AppIcon } from "../sdk/ui";
+import { InlineEditStatus, InlineTitleInput, useInlineTitleEdit } from "../sdk/interactions";
+import { notifications } from "../sdk/notifications";
 import LauncherFolderSurface from "./LauncherFolderSurface.vue";
 import { useWindowDraggable } from "../core/useWindowDraggable";
 import type { BoardFolderItem } from "./board-types";
@@ -18,6 +20,7 @@ const props = withDefaults(
     storageKeyPrefix?: string;
     ariaLabel?: string;
     canGoUp?: boolean;
+    renameFolder?: (folder: BoardFolderItem, nextTitle: string) => Promise<string>;
   }>(),
   {
     status: "",
@@ -70,11 +73,31 @@ watch(
   }
 );
 
+const titleEdit = useInlineTitleEdit<BoardFolderItem>({
+  save: (folder, draft) => {
+    if (!props.renameFolder) return Promise.resolve(folder.title);
+    return props.renameFolder(folder, draft);
+  },
+  apply: () => {},
+  detachedError: (message) => notifications.show({ appName: "书签", title: "保存未完成", message }),
+});
+
+function startRename() {
+  if (props.busy || !props.renameFolder) return;
+  titleEdit.start(props.folder, props.folder.title);
+}
+
+watch(
+  () => props.folder.id,
+  () => titleEdit.reset()
+);
+
 function close() {
   if (!props.busy) emit("close");
 }
 
 function keydown(event: KeyboardEvent) {
+  if (titleEdit.editing.value) return;
   if (event.key === "Escape" && props.isTopMost !== false) {
     event.preventDefault();
     event.stopPropagation();
@@ -114,7 +137,28 @@ onUnmounted(() => window.removeEventListener("keydown", keydown));
           ‹
         </button>
         <div class="launcher-folder-title-box">
-          <h2 :title="folder.path">{{ folder.title }}</h2>
+          <div v-if="titleEdit.editing.value" class="board-folder-title-edit" @pointerdown.stop @click.stop>
+            <InlineTitleInput
+              v-model="titleEdit.draft.value"
+              :busy="titleEdit.busy.value"
+              :revision="titleEdit.revision.value"
+              :aria-invalid="titleEdit.failed.value || undefined"
+              class="board-folder-title-input"
+              maxlength="100"
+              @commit="titleEdit.commit"
+              @cancel="titleEdit.cancel"
+            />
+            <InlineEditStatus :message="titleEdit.message.value" :failed="titleEdit.failed.value" />
+          </div>
+          <h2
+            v-else
+            :class="{ 'is-renamable': Boolean(renameFolder) && !busy }"
+            :title="renameFolder ? `${folder.path || folder.title}（点击重命名）` : folder.path"
+            @pointerdown.stop
+            @click.stop="renameFolder && startRename()"
+          >
+            {{ folder.title }}
+          </h2>
         </div>
         <div class="launcher-folder-drag-spacer" aria-hidden="true"></div>
         <button
@@ -174,5 +218,31 @@ onUnmounted(() => window.removeEventListener("keydown", keydown));
   color: #0284c7;
   font-size: 11px;
   cursor: pointer;
+}
+.launcher-folder-title-box h2.is-renamable {
+  cursor: text;
+  line-height: 1.4;
+  transition: background-color 0.14s ease;
+}
+.launcher-folder-title-box h2.is-renamable:hover {
+  background: color-mix(in srgb, var(--surface, #f1f5f9) 85%, #0284c7 15%);
+}
+.board-folder-title-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 140px;
+}
+.board-folder-title-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #0284c7;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--heading, #0f172a);
+  background: var(--panel, #ffffff);
+  outline: none;
 }
 </style>

@@ -34,14 +34,15 @@ function launcherHidden(document) {
   }
   return false;
 }
-function fixture({ hash = '', saved = null, path = '/newtab.html' } = {}) {
+function fixture({ hash = '', saved = null, path = '/newtab.html', companionHost = false, dockModules = {} } = {}) {
   const scope = vue.effectScope(), modules = new Map(), calls = [];
   const location = new URL('https://fixture.invalid' + path + hash);
   const document = { documentElement: { classList: classList(), dataset: {} }, body: { classList: classList(), dataset: {} },
-    getElementById: () => null, querySelector: () => null };
+    getElementById: id => (companionHost && id === 'vue-bili-companions-root' ? {} : null), querySelector: () => null };
   const session = storage(saved ? [['lw_active_card', saved]] : []);
   const local = storage();
   const window = { location, addEventListener() {}, scrollTo: () => calls.push('scroll'),
+    exitFullscreenCard: () => { calls.push('exit-fullscreen'); controller.exit(); },
     chrome: { runtime: { getURL: target => 'https://fixture.invalid/' + target }, tabs: {
       query: (_options, callback) => callback([{ id: 11, url: 'https://fixture.invalid/newtab.html', windowId: 1 }]),
       update: (id, values) => calls.push(['tab', id, values.active]), create: () => calls.push('create-tab')
@@ -49,11 +50,15 @@ function fixture({ hash = '', saved = null, path = '/newtab.html' } = {}) {
   const context = vm.createContext({ window, document, location, sessionStorage: session, localStorage: local,
     history: { replaceState(_state, _title, url) { location.href = new URL(url, location.href).href; } },
     requestAnimationFrame: callback => { callback(); return 1; }, clearTimeout() {} });
-  const windowManager = { releaseFocus: id => calls.push(['release', id]), onStateChange() {} };
+  const windowManager = {
+    releaseFocus: id => calls.push(['release', id]),
+    toggle: id => calls.push(['toggle', id]),
+    onStateChange() {}
+  };
   const dependencies = {
     'src/core/window-manager.store.ts': { windowManagerController: windowManager },
     'src/core/navigation-state.ts': { getStandaloneCardId: () => null },
-    'src/modules/registry.ts': { getDockModule: () => undefined, touchDockModuleTransition: () => {} },
+    'src/modules/registry.ts': { getDockModule: id => dockModules[id], touchDockModuleTransition: () => {} },
     'src/modules/builtins.ts': { mergeBuiltinDockCards: () => [], mergeBuiltinDockTools: () => [] },
     'src/modules/market-store.ts': { pluginMarketController: { isInstalled: () => true } },
     'src/modules/web-plugin-store.ts': { listEnabledWebPluginDockTools: () => [] }
@@ -152,4 +157,51 @@ test('fullscreen-card-state never strips non-card hashes like sidepanel #embed=<
     assert.equal(genericFixture.state.activeId, null);
     assert.equal(genericFixture.location.hash, embedHash);
   } finally { genericFixture.dispose(); }
+});
+
+test('opening backpack or any new floating tool inside fullscreen cards does not jump back home', () => {
+  for (const card of ['daily-bilibili', 'card-github', 'daily-aihot']) {
+    for (const toolId of ['backpack', 'brand-new-module']) {
+      const f = fixture({
+        hash: '#' + card,
+        dockModules: {
+          backpack: { id: 'backpack', presentation: 'window' },
+          'brand-new-module': { id: 'brand-new-module', presentation: 'window' }
+        }
+      });
+      try {
+        assert.equal(f.state.activeId, card);
+        f.dock.triggerItem('tool', toolId);
+        assert.equal(f.state.activeId, card);
+        assert.equal(f.calls.includes('exit-fullscreen'), false);
+        assert.deepEqual(f.calls.find(call => Array.isArray(call) && call[0] === 'toggle'), ['toggle', toolId]);
+      } finally { f.dispose(); }
+    }
+  }
+});
+
+test('dock tool only exits fullscreen card when module metadata explicitly sets exitFullscreenOnOpen', () => {
+  const f = fixture({
+    hash: '#card-github',
+    dockModules: { 'legacy-exit-tool': { id: 'legacy-exit-tool', exitFullscreenOnOpen: true } }
+  });
+  try {
+    assert.equal(f.state.activeId, 'card-github');
+    f.dock.triggerItem('tool', 'legacy-exit-tool');
+    assert.equal(f.calls.includes('exit-fullscreen'), true);
+    assert.equal(f.state.activeId, null);
+  } finally { f.dispose(); }
+});
+
+test('standalone workspace pages mount companion host and open tools without jumping to newtab.html', async () => {
+  for (const page of ['bilibili.html', 'github.html', 'aihot.html']) {
+    const html = await read(page);
+    assert.match(html, /id="vue-bili-companions-root"/, `${page} must mount vue-bili-companions-root`);
+    const f = fixture({ path: '/' + page, companionHost: true });
+    try {
+      f.dock.triggerItem('tool', 'backpack');
+      assert.equal(f.calls.some(call => Array.isArray(call) && call[0] === 'tab'), false);
+      assert.deepEqual(f.calls.find(call => Array.isArray(call) && call[0] === 'toggle'), ['toggle', 'backpack']);
+    } finally { f.dispose(); }
+  }
 });

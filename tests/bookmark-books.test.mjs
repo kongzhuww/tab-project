@@ -1,0 +1,165 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
+import ts from 'typescript';
+
+async function loadBookmarkBooks() {
+  const folderSizeSrc = await readFile(new URL('../src/bookmarks/folder-size.ts', import.meta.url), 'utf8');
+  const booksSrc = await readFile(new URL('../src/bookmarks/bookmark-books.ts', import.meta.url), 'utf8');
+  const folderSizeJs = ts.transpileModule(folderSizeSrc, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const booksJs = ts.transpileModule(booksSrc, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+
+  const store = new Map();
+  const context = vm.createContext({
+    URL,
+    chrome: {
+      runtime: {},
+      bookmarks: {
+        getTree: (cb) => cb([{ id: '0', children: [{ id: '1', title: '书签栏' }] }]),
+        get: (id, cb) => cb([{ id, title: '发布工作流' }]),
+        create: ({ parentId, title, url }, cb) => cb({ id: `bm-${Math.random().toString(36).slice(2, 8)}`, parentId, title, url }),
+      },
+    },
+    localStorage: {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => store.set(k, String(v)),
+    },
+  });
+
+  const folderSizeMod = { exports: {} };
+  vm.runInContext(`(function(require, module, exports){ ${folderSizeJs} })`, context)(() => ({}), folderSizeMod, folderSizeMod.exports);
+
+  const booksMod = { exports: {} };
+  vm.runInContext(`(function(require, module, exports){ ${booksJs} })`, context)((id) => {
+    if (id === 'vue') return { ref: (v) => ({ value: v }) };
+    if (id === './folder-size') return folderSizeMod.exports;
+    throw new Error('Unexpected import: ' + id);
+  }, booksMod, booksMod.exports);
+
+  return booksMod.exports;
+}
+
+const books = await loadBookmarkBooks();
+const bookDialog = await readFile(new URL('../src/bookmarks/BookmarkBookDialog.vue', import.meta.url), 'utf8');
+const tileContent = await readFile(new URL('../src/launcher/LauncherTileContent.vue', import.meta.url), 'utf8');
+const boardTiles = await readFile(new URL('../src/launcher/BoardTiles.vue', import.meta.url), 'utf8');
+const boardMenu = await readFile(new URL('../src/bookmarks/BookmarkBoardMenu.vue', import.meta.url), 'utf8');
+const pointerDrag = await readFile(new URL('../src/launcher/useLauncherPointerDrag.ts', import.meta.url), 'utf8');
+const backpackDialog = await readFile(new URL('../src/backpack/BackpackDialog.vue', import.meta.url), 'utf8');
+const folderDialog = await readFile(new URL('../src/launcher/BoardFolderDialog.vue', import.meta.url), 'utf8');
+const ghMenu = await readFile(new URL('../src/github/HomeGitHubMenu.vue', import.meta.url), 'utf8');
+const ghStarsMenu = await readFile(new URL('../src/github/GitHubStarsContextMenus.vue', import.meta.url), 'utf8');
+const moveTree = await readFile(new URL('../src/launcher/MoveMenuTree.vue', import.meta.url), 'utf8');
+const aihotMenu = await readFile(new URL('../src/aihot/AihotArticleContextMenu.vue', import.meta.url), 'utf8');
+const aihotFeed = await readFile(new URL('../src/aihot/AihotFeed.vue', import.meta.url), 'utf8');
+const rssChannels = await readFile(new URL('../src/aihot/RssChannels.vue', import.meta.url), 'utf8');
+
+test('bookmark-books store marks, unmarks, and persists Markdown slot notes', async () => {
+  books.markBookFolder('book-1', '书签栏 / 书籍 / 发布流程');
+  assert.equal(books.isBookFolder({ id: 'book-1', path: '' }), true);
+  assert.equal(books.isBookFolder({ id: 'other-id', path: '书签栏 / 书籍 / 发布流程' }), true);
+  assert.equal(books.isBookFolder({ id: 'regular-folder', path: '书签栏 / 常用' }), false);
+
+  const item = { id: 'link-1', url: 'https://github.com/kongzhuww/tab-project' };
+  books.setBookSlotNote('book-1', item, '**第一步**：检查 PR 与单测');
+  assert.equal(books.getBookSlotNote('book-1', item), '**第一步**：检查 PR 与单测');
+
+  books.setBookSlotNote('book-1', item, '   ');
+  assert.equal(books.getBookSlotNote('book-1', item), '');
+
+  books.syncBookAsset({
+    id: 'book-1',
+    title: '发布流程',
+    path: '书签栏 / 书籍 / 发布流程',
+    items: [{ id: 'link-1', title: 'GitHub', url: 'https://github.com/kongzhuww/tab-project' }],
+  });
+  const assetsAfterSync = books.listBookAssets();
+  assert.equal(assetsAfterSync.length, 1);
+  assert.equal(assetsAfterSync[0].title, '发布流程');
+  assert.equal(assetsAfterSync[0].items.length, 1);
+
+  books.renameBookAsset('book-1', '发布工作流');
+  assert.equal(books.listBookAssets()[0].title, '发布工作流');
+
+  const items = [
+    { id: 'link-1', title: 'GitHub', url: 'https://github.com/kongzhuww/tab-project' },
+  ];
+  books.setBookSlotPosition('book-1', items[0], 2, items);
+  const resolved = books.resolveBookSlots('book-1', items);
+  assert.equal(resolved.bySlot.get(0), undefined);
+  assert.equal(resolved.bySlot.get(2)?.id, 'link-1');
+  assert.equal(resolved.maxSlot, 2);
+
+  books.setBookSlotImage('book-1', items[0], 'data:image/png;base64,AAA');
+  assert.equal(books.getBookSlotImage('book-1', items[0]), 'data:image/png;base64,AAA');
+  books.setBookSlotImage('book-1', items[0], '');
+  assert.equal(books.getBookSlotImage('book-1', items[0]), '');
+
+  assert.equal(books.getBookPickerNodes().length, 1);
+  const tree = books.buildBookMenuTree();
+  assert.equal(tree[0].name, '以此创建');
+  assert.equal(tree[1].name, '添加到');
+  assert.equal(tree[1].children?.length, 1);
+
+  const added = await books.addExternalLinkToBook('book-1', { title: 'owner/repo', url: 'https://github.com/owner/repo' });
+  assert.equal(added.bookTitle, '发布工作流');
+  assert.equal(books.listBookAssets()[0].items.length, 2);
+
+  const createdExt = await books.createBookFromExternalLink({ title: 'AI HOT 测试', url: 'https://example.com/aihot' });
+  assert.equal(createdExt.bookTitle, 'AI HOT 测试');
+  assert.equal(books.isBookFolder({ id: createdExt.bookId }), true);
+  books.unmarkBookFolder(createdExt.bookId, '书签栏 / AI HOT 测试');
+
+  books.unmarkBookFolder('book-1', '书签栏 / 书籍 / 发布流程');
+  assert.equal(books.isBookFolder({ id: 'book-1', path: '书签栏 / 书籍 / 发布流程' }), false);
+  assert.equal(books.listBookAssets().length, 0);
+});
+
+test('BookmarkBookDialog renders 3+3 spread slots, Markdown editor, drag-out, and no inline add form', () => {
+  assert.match(bookDialog, /leftSlots = computed\(\(\) => currentSpreadSlots\.value\.slice\(0, 3\)\)/);
+  assert.match(bookDialog, /rightSlots = computed\(\(\) => currentSpreadSlots\.value\.slice\(3, 6\)\)/);
+  assert.match(bookDialog, /Math\.floor\(count \/ 6\) \+ 1/);
+  assert.match(bookDialog, /data-board-folder-dialog="folder\.id"/);
+  assert.match(bookDialog, /data-board-drop="folder\.id"/);
+  assert.match(bookDialog, /bk-note-textarea/);
+  assert.match(bookDialog, /markdownAstEngine\.renderMarkdown/);
+  assert.match(bookDialog, /@pointerdown="emit\('dragStart', slot\.item, \$event\)"/);
+  assert.match(bookDialog, /data-book-slot/);
+  assert.match(bookDialog, /is-drag-over/);
+  assert.match(bookDialog, /handleSlotPaste/);
+  assert.match(bookDialog, /-webkit-line-clamp:\s*2/);
+  assert.doesNotMatch(bookDialog, /上移一位/);
+  assert.doesNotMatch(bookDialog, /bk-add-form/);
+  assert.match(pointerDrag, /isOpenedContainer\?\.\(sourceParent\)/);
+  assert.match(pointerDrag, /rect\.width > 96 \|\| rect\.height > 96/);
+  assert.doesNotMatch(ghMenu, /在 GitHub 打开/);
+  assert.match(ghMenu, /label="书籍"/);
+  assert.match(ghStarsMenu, /<span>书籍<\/span>/);
+  assert.match(aihotMenu, /label="书籍"/);
+  assert.match(aihotFeed, /<AihotArticleContextMenu/);
+  assert.match(rssChannels, /<AihotArticleContextMenu/);
+  assert.match(moveTree, /<Teleport to="body">/);
+  assert.match(moveTree, /data-move-tree-panel="1"/);
+  assert.match(moveTree, /#facc15/);
+  assert.doesNotMatch(moveTree, /move-tree-self/);
+  assert.doesNotMatch(moveTree, /📁|🗂️|📂/);
+});
+
+test('BackpackDialog integrates 书籍 section and opens BookmarkBookDialog', () => {
+  assert.match(backpackDialog, /is-section-books/);
+  assert.match(backpackDialog, /<BookmarkBookDialog/);
+});
+
+test('book tiles stay 1x1 size-small with fixed book cover and clean context menu', () => {
+  assert.match(tileContent, /launcher-book-cover/);
+  assert.match(boardTiles, /isBook\?\.\(item\) \? 'small'/);
+  assert.match(boardMenu, /link-menu-create-book/);
+  assert.match(boardMenu, /label="书籍"/);
+  assert.match(boardMenu, /id="link-menu-copy"[^>]*>复制</);
+  assert.doesNotMatch(boardMenu, /📖/);
+  assert.doesNotMatch(boardMenu, /link-menu-edit/);
+  assert.doesNotMatch(boardMenu, /link-menu-rename/);
+  assert.match(folderDialog, /InlineTitleInput/);
+  assert.match(folderDialog, /renameFolder/);
+});

@@ -55,6 +55,12 @@ let hubStartY = 0;
 let hubInitialBallX = 0;
 let hubInitialBallY = 0;
 let hubHasMoved = false;
+let capturedHubEl: HTMLElement | null = null;
+let capturedPointerId: number | null = null;
+
+function onHubVisibilityChange() {
+  if (document.hidden) onHubPointerUp();
+}
 
 function onHubPointerDown(e: PointerEvent) {
   if (e.button !== 0) return;
@@ -65,13 +71,17 @@ function onHubPointerDown(e: PointerEvent) {
   hubStartY = e.clientY;
   hubInitialBallX = state.ballPosition.x;
   hubInitialBallY = state.ballPosition.y;
+  capturedHubEl = e.currentTarget as HTMLElement | null;
+  capturedPointerId = e.pointerId;
 
   try {
-    (e.currentTarget as HTMLElement)?.setPointerCapture?.(e.pointerId);
+    capturedHubEl?.setPointerCapture?.(e.pointerId);
   } catch {}
   window.addEventListener("pointermove", onHubPointerMove);
   window.addEventListener("pointerup", onHubPointerUp);
   window.addEventListener("pointercancel", onHubPointerUp);
+  window.addEventListener("blur", onHubPointerUp);
+  document.addEventListener("visibilitychange", onHubVisibilityChange);
 }
 
 function onHubPointerMove(e: PointerEvent) {
@@ -89,19 +99,35 @@ function onHubPointerMove(e: PointerEvent) {
   }
 }
 
-function onHubPointerUp(e: PointerEvent) {
+function releaseHubCapture() {
+  try {
+    if (capturedHubEl && capturedPointerId !== null) {
+      capturedHubEl.releasePointerCapture?.(capturedPointerId);
+    }
+  } catch {}
+  capturedHubEl = null;
+  capturedPointerId = null;
+}
+
+function onHubPointerUp() {
   if (!isDraggingHub) return;
   isDraggingHub = false;
+  releaseHubCapture();
   window.removeEventListener("pointermove", onHubPointerMove);
   window.removeEventListener("pointerup", onHubPointerUp);
   window.removeEventListener("pointercancel", onHubPointerUp);
+  window.removeEventListener("blur", onHubPointerUp);
+  document.removeEventListener("visibilitychange", onHubVisibilityChange);
 }
 
 onBeforeUnmount(() => {
   isDraggingHub = false;
+  releaseHubCapture();
   window.removeEventListener("pointermove", onHubPointerMove);
   window.removeEventListener("pointerup", onHubPointerUp);
   window.removeEventListener("pointercancel", onHubPointerUp);
+  window.removeEventListener("blur", onHubPointerUp);
+  document.removeEventListener("visibilitychange", onHubVisibilityChange);
 });
 
 function handleHubClick(e: MouseEvent) {

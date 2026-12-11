@@ -571,11 +571,16 @@ function onPointerDown(e: PointerEvent) {
     }
   };
 
+  const onVisibilityChange = () => {
+    if (document.hidden) onPointerUp();
+  };
   const onPointerUp = () => {
     finishDrag = null;
     window.removeEventListener("pointermove", onPointerMove);
     window.removeEventListener("pointerup", onPointerUp);
     window.removeEventListener("pointercancel", onPointerUp);
+    window.removeEventListener("blur", onPointerUp);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
 
     if (dragRafId) {
       cancelAnimationFrame(dragRafId);
@@ -604,6 +609,8 @@ function onPointerDown(e: PointerEvent) {
   window.addEventListener("pointermove", onPointerMove, { passive: true });
   window.addEventListener("pointerup", onPointerUp, { once: true });
   window.addEventListener("pointercancel", onPointerUp, { once: true });
+  window.addEventListener("blur", onPointerUp, { once: true });
+  document.addEventListener("visibilitychange", onVisibilityChange);
 }
 
 function onResizePointerDown(e: PointerEvent) {
@@ -665,11 +672,16 @@ function onResizePointerDown(e: PointerEvent) {
     }
   };
 
+  const onResizeVisibilityChange = () => {
+    if (document.hidden) onResizePointerUp();
+  };
   const onResizePointerUp = () => {
     finishResize = null;
     window.removeEventListener("pointermove", onResizePointerMove);
     window.removeEventListener("pointerup", onResizePointerUp);
     window.removeEventListener("pointercancel", onResizePointerUp);
+    window.removeEventListener("blur", onResizePointerUp);
+    document.removeEventListener("visibilitychange", onResizeVisibilityChange);
 
     if (resizeRafId) {
       cancelAnimationFrame(resizeRafId);
@@ -696,6 +708,8 @@ function onResizePointerDown(e: PointerEvent) {
   window.addEventListener("pointermove", onResizePointerMove, { passive: true });
   window.addEventListener("pointerup", onResizePointerUp, { once: true });
   window.addEventListener("pointercancel", onResizePointerUp, { once: true });
+  window.addEventListener("blur", onResizePointerUp, { once: true });
+  document.addEventListener("visibilitychange", onResizeVisibilityChange);
 }
 
 // 播放控制

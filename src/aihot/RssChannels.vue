@@ -5,6 +5,7 @@ import { CustomSelect } from '../sdk/ui';
 import { parseRss, rssUrl, type RssArticle } from './rss';
 import { ensureOriginPermission } from '../core/origin-permissions';
 import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
+import AihotArticleContextMenu from './AihotArticleContextMenu.vue';
 
 const props = defineProps<{ active: boolean }>();
 const emit = defineEmits<{ (event: 'custom-selected', selected: boolean): void }>();
@@ -24,6 +25,11 @@ const error = ref('');
 const loading = ref(false);
 const articles = ref<RssArticle[]>([]);
 const current = computed(() => channels.value.find(channel => channel.url === selected.value));
+const articleMenu = ref<{ title: string; url: string; x: number; y: number } | null>(null);
+function openArticleMenu(article: RssArticle, event: MouseEvent) {
+  if (!article.url) return;
+  articleMenu.value = { title: article.title || article.url, url: article.url, x: event.clientX, y: event.clientY };
+}
 let request: AbortController | null = null;
 
 function select(url: string) {
@@ -135,7 +141,15 @@ defineExpose({ clearSelection });
     <template v-if="current">
       <p v-if="loading" class="muted small" role="status">{{ t('rss.loading') }}</p>
       <div v-else class="aihot-grid">
-        <a v-for="(article, index) in articles" :key="article.url + index" class="aihot-item" :href="article.url" target="_blank" rel="noopener noreferrer">
+        <a
+          v-for="(article, index) in articles"
+          :key="article.url + index"
+          class="aihot-item"
+          :href="article.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          @contextmenu.prevent.stop="openArticleMenu(article, $event)"
+        >
           <div style="min-width:0;flex:1">
             <div class="aihot-t">{{ article.title }}</div>
             <p v-if="article.summary" class="aihot-s">{{ article.summary }}</p>
@@ -145,6 +159,12 @@ defineExpose({ clearSelection });
         <p v-if="!articles.length && !error" class="muted small">{{ t('rss.empty') }}</p>
       </div>
     </template>
+    <AihotArticleContextMenu
+      v-if="articleMenu"
+      :key="`${articleMenu.url}:${articleMenu.x}:${articleMenu.y}`"
+      :target="{ title: articleMenu.title, url: articleMenu.url, x: articleMenu.x, y: articleMenu.y }"
+      @close="articleMenu = null"
+    />
   </section>
 </template>
 

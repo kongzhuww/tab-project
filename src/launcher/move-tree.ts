@@ -1,8 +1,8 @@
 /**
  * 通用「移动到」多级菜单节点。
- * - selectable=false 的节点只是容器（例如 GitHub 的分区），点击只会展开下一级；
+ * - selectable=false 的节点只是容器（例如 GitHub 的分区），点击或悬停展开下一级；
  * - selectable=true 且带 children 的节点（例如带子文件夹的文件夹），
- *   展开后会在下一级首行提供「移到此文件夹」，再列出子文件夹。
+ *   悬停展开子文件夹列表，直接点击自身即可选中该文件夹。
  */
 export interface MoveTreeNode {
   id: string;
@@ -11,6 +11,7 @@ export interface MoveTreeNode {
   disabled?: boolean;
   /** 仓库当前已在此处，展示「当前」标记且不可选 */
   current?: boolean;
+  icon?: "folder" | "book" | "create";
   children?: MoveTreeNode[];
 }
 

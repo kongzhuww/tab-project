@@ -12,6 +12,7 @@ import { aiHotService } from "../services/aihot.service";
 import { fullscreenCardState } from "../core/fullscreen-card-state";
 import { t, currentLanguage } from "../i18n";
 import RssChannels from "./RssChannels.vue";
+import AihotArticleContextMenu from "./AihotArticleContextMenu.vue";
 import PaginationBar from "../sdk/ui/PaginationBar.vue";
 import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, writeExtensionStorage } from "../core/storage-repo";
 
@@ -20,12 +21,29 @@ const FEED_PAGE_SIZE = 20;
 const feedPage = ref(1);
 const aihotBodyRef = ref<HTMLElement | null>(null);
 
-const { active } = useCardActivity("daily-aihot", "/aihot.html");
+const active = useCardActivity("daily-aihot", "/aihot.html").active;
+const articleMenu = ref<{
+  article: AiHotFeedArticle;
+  title: string;
+  url: string;
+  x: number;
+  y: number;
+} | null>(null);
+function openArticleMenu(article: AiHotFeedArticle, event: MouseEvent) {
+  if (!article.url) return;
+  articleMenu.value = {
+    article,
+    title: getArticleTitle(article),
+    url: article.url,
+    x: event.clientX,
+    y: event.clientY,
+  };
+}
 const owner = Symbol("aihot-feed-view");
 const rssActive = ref(false);
 let initialized = false;
 watch(active, visible => {
-  if (!visible) { aiHotService.pause(owner); return; }
+  if (!visible) { articleMenu.value = null; aiHotService.pause(owner); return; }
   if (!initialized) {
     initialized = true;
     state.currentView = "feed";
@@ -204,6 +222,7 @@ function handleSelectWindow(win: "24h" | "7d") {
             rel="noreferrer"
             class="aihot-item"
             @click.prevent="handleOpenFeedArticle(item)"
+            @contextmenu.prevent.stop="openArticleMenu(item, $event)"
           >
             <span class="aihot-rank" :class="{ top: (currentFeedPage - 1) * FEED_PAGE_SIZE + itemIdx < 3 }">
               {{ (currentFeedPage - 1) * FEED_PAGE_SIZE + itemIdx + 1 }}
@@ -247,6 +266,19 @@ function handleSelectWindow(win: "24h" | "7d") {
       </div>
       </main>
       </div>
+      <AihotArticleContextMenu
+        v-if="articleMenu"
+        :key="`${articleMenu.url}:${articleMenu.x}:${articleMenu.y}`"
+        :target="{
+          title: articleMenu.title,
+          url: articleMenu.url,
+          x: articleMenu.x,
+          y: articleMenu.y,
+          hasViewer: true,
+        }"
+        @open-viewer="handleOpenFeedArticle(articleMenu.article)"
+        @close="articleMenu = null"
+      />
     </section>
   </div>
 

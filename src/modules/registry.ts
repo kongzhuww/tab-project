@@ -10,6 +10,8 @@ export interface DockModuleDefinition {
   readonly dockBefore?: string;
   /** Fullscreen cards stay in their original workspace slot, not the floating window host. */
   readonly presentation?: "window" | "card";
+  /** Floating windows keep the current fullscreen card open by default; set true only if opening from Dock must exit it. */
+  readonly exitFullscreenOnOpen?: boolean;
   /** Card-only migration policy; default on-open. workspace-ready preserves legacy startup timing. */
   readonly mountPolicy?: "on-open" | "workspace-ready";
   /** Auxiliary registered windows share lifecycle without adding a Dock icon. */

@@ -63,12 +63,15 @@ export async function createBookmarkFolder(parentId: string, draft: string): Pro
   if (!result?.id || result.parentId !== parentId || result.title !== title) throw new Error('创建结果未确认，请刷新核对，不要重复提交。');
   return result;
 }
-export async function createBookmarkLink(parentId: string, titleDraft: string, urlDraft: string): Promise<ChromeBookmarkNode> {
+export async function createBookmarkLink(parentId: string, titleDraft: string, urlDraft: string, index?: number): Promise<ChromeBookmarkNode> {
   const title = cleanBookmarkTitle(titleDraft);
   const url = cleanBookmarkUrl(urlDraft);
   const parent = (await apiCall<ChromeBookmarkNode[]>(callback => chrome.bookmarks.get(parentId, callback)))[0];
   if (!parent || parent.url || parentId === '0') throw new Error('无法在该分类下添加网站，请刷新核对。');
-  const result = await apiCall<ChromeBookmarkNode>(callback => chrome.bookmarks.create({ parentId, title, url }, callback));
+  const payload = typeof index === 'number' && Number.isInteger(index) && index >= 0
+    ? { parentId, title, url, index }
+    : { parentId, title, url };
+  const result = await apiCall<ChromeBookmarkNode>(callback => chrome.bookmarks.create(payload, callback));
   if (!result?.id || result.parentId !== parentId || result.url !== url) throw new Error('添加结果未确认，请刷新核对，不要重复提交。');
   return result;
 }

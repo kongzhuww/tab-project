@@ -17,9 +17,17 @@ import {
   cleanBookmarkTitle,
   cleanBookmarkUrl,
   createBookmarkFolder,
+  createBookmarkLink,
   deleteBookmarkItem,
   saveBookmarkText,
 } from "./board-actions";
+import {
+  initBookmarkBooksStore,
+  isBookFolder,
+  markBookFolder,
+  syncBookAsset,
+  unmarkBookFolder,
+} from "./bookmark-books";
 import {
   BOOKMARK_FOLDER_SIZE_PREFIX,
   BOOKMARK_FOLDER_SIZES_SYNC_KEY,
@@ -282,6 +290,9 @@ async function refreshBoard(retainPreview = false) {
       }
       const validFolderIds = new Set(board.value.folders.keys());
       boardRef.value?.syncOpenedFolders(validFolderIds);
+      for (const folder of board.value.folders.values()) {
+        if (isBookFolder(folder)) syncBookAsset(folder);
+      }
       const resolvedSizes = resolveBookmarkFolderSizes(
         board.value.folders.entries(),
         typeof localStorage === "undefined" ? undefined : localStorage,
@@ -444,8 +455,58 @@ async function createSection(rawTitle: string): Promise<void> {
 function remove(item: BookmarkBoardItem): Promise<void> {
   return mutate(async () => {
     await deleteBookmarkItem(item);
-    if (item.kind === "folder") deleteFolderRecursiveIcons(item);
+    if (item.kind === "folder") {
+      deleteFolderRecursiveIcons(item);
+      if (isBookFolder(item)) unmarkBookFolder(item.id, item.path);
+    }
   });
+}
+
+async function duplicateLink(link: BookmarkBoardLink): Promise<void> {
+  const parentId = link.parentId || sectionId.value || source.value?.id;
+  if (!parentId || parentId === "0") {
+    throw new Error("当前位置不可复制网站。");
+  }
+  await mutate(async () => {
+    const siblings = board.value.folders.get(parentId)?.items || [];
+    const idx = siblings.findIndex((item) => item.id === link.id);
+    await createBookmarkLink(parentId, link.title || link.url, link.url, idx >= 0 ? idx + 1 : undefined);
+  });
+}
+
+async function createBookFromLink(link: BookmarkBoardLink): Promise<void> {
+  const targetParentId = link.parentId || sectionId.value || source.value?.id;
+  if (!targetParentId || targetParentId === "0") {
+    throw new Error("当前书签目录不可创建书籍。");
+  }
+  const bookTitle = cleanBookmarkTitle(link.title || "新书籍");
+  const bookId = await mutate(async () => {
+    const createdBook = await createBookmarkFolder(targetParentId, bookTitle);
+    const createdLink = await createBookmarkLink(createdBook.id, link.title || link.url, link.url);
+    const parentPath = board.value.folders.get(targetParentId)?.path;
+    const bookPath = parentPath ? `${parentPath} / ${createdBook.title || bookTitle}` : createdBook.title || bookTitle;
+    markBookFolder(createdBook.id, bookPath, {
+      title: createdBook.title || bookTitle,
+      items: [{ id: createdLink.id, title: link.title || link.url, url: link.url }],
+    });
+    return createdBook.id;
+  });
+  const openedBook = board.value.folders.get(bookId);
+  if (openedBook) {
+    boardRef.value?.openFolder(openedBook);
+  }
+}
+
+async function moveBookItem(item: BookmarkBoardLink, targetIndex: number): Promise<void> {
+  const folder = board.value.folders.get(item.parentId);
+  if (!folder) return;
+  const links = folder.items.filter((i): i is BookmarkBoardLink => i.kind === "link");
+  const currentIdx = links.findIndex((i) => i.id === item.id);
+  if (currentIdx < 0 || targetIndex < 0 || targetIndex >= links.length || currentIdx === targetIndex) return;
+  const targetNode = links[targetIndex];
+  const atEnd = targetIndex > currentIdx && targetIndex === links.length - 1;
+  const beforeId = atEnd ? undefined : (targetIndex > currentIdx ? links[targetIndex + 1]?.id : targetNode.id);
+  await moveItem(item, item.parentId, beforeId, atEnd);
 }
 
 async function locateBookmark(targetNodeId?: string, targetUrl?: string): Promise<boolean> {
@@ -568,6 +629,7 @@ function onSyncRestoredEvent(e: Event) {
 }
 
 onMounted(() => {
+  void initBookmarkBooksStore();
   boardRef.value?.resolveHeaderTarget();
   if (!boardRef.value) void nextTick(() => boardRef.value?.resolveHeaderTarget());
   unsubscribe = subscribeBookmarkBoard(scheduleRefresh);
@@ -622,7 +684,11 @@ onUnmounted(() => {
     create-section-placeholder="输入板块名称回车创建"
     :create-section="source?.id ? createSection : undefined"
     :is-link-highlighted="(item) => navWheelRuntime.isEditingShortcuts && navWheelRuntime.isLinkInWheel(item.url)"
-    :folder-title="(folder) => `${folder.path}\n${folder.count} 个书签；拖动排序，右键管理`"
+    :is-book="isBookFolder"
+    :rename-folder="(folder, title) => saveText(folder, 'title', title)"
+    :move-book-item="moveBookItem"
+    :remove-book-item="remove"
+    :folder-title="(folder) => isBookFolder(folder) ? `${folder.title}\n📖 书籍 · ${folder.count} 个站点；拖动排序，右键管理` : `${folder.path}\n${folder.count} 个书签；拖动排序，右键管理`"
     :accepts-drop="accepts"
     :before-interaction="closeMenu"
     :commit-tile-move="moveItem"
@@ -669,10 +735,13 @@ onUnmounted(() => {
         :busy="saving"
         :blocked="loading || writeUncertain"
         :size="sizes[menu.item?.id || ''] || 'small'"
+        :is-book="menu.item?.kind === 'folder' ? isBookFolder(menu.item) : false"
         :outer-parent-id="outerParentId"
         :destinations="destinations"
         :save-text="saveText"
         :create-folder="createFolder"
+        :create-book-from-link="createBookFromLink"
+        :duplicate-link="duplicateLink"
         :remove="remove"
         :move="moveItem"
         @close="menu = null"

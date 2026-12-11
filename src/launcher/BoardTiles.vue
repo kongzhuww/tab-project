@@ -11,6 +11,7 @@ const props = withDefaults(
     draggedId: string;
     overFolder: string;
     sizes?: Record<string, "small" | "large">;
+    isBook?: (folder: BoardFolderItem) => boolean;
     ghost?: boolean;
     isLinkHighlighted?: (item: BoardLinkItem) => boolean;
     folderTitle?: (folder: BoardFolderItem) => string;
@@ -84,8 +85,8 @@ function resolveLinkTitle(link: BoardLinkItem): string {
         class="launcher-folder"
         :data-board-node="item.id"
         :class="[
-          `size-${sizes[item.id] || 'small'}`,
-          { 'is-dragging': !ghost && draggedId === item.id, 'drop-target': overFolder === item.id },
+          `size-${isBook?.(item) ? 'small' : (sizes[item.id] || 'small')}`,
+          { 'is-book-tile': isBook?.(item), 'is-dragging': !ghost && draggedId === item.id, 'drop-target': overFolder === item.id },
         ]"
         :title="resolveFolderTitle(item)"
         draggable="false"
@@ -96,7 +97,7 @@ function resolveLinkTitle(link: BoardLinkItem): string {
         @keydown.space.prevent="emit('activate', item, $event)"
         @contextmenu.prevent.stop="emit('menu', item, $event)"
       >
-        <LauncherTileContent :folder="item" :size="sizes[item.id] || 'small'" />
+        <LauncherTileContent :folder="item" :size="isBook?.(item) ? 'small' : (sizes[item.id] || 'small')" :is-book="isBook?.(item)" />
       </div>
     </template>
   </TransitionGroup>

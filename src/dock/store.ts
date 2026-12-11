@@ -423,9 +423,10 @@ export const macDockController: MacDockController = {
         return;
       }
 
-      // 桌面级轻量浮层工具窗口，绝不退出当前全屏卡片，允许在 B站收藏夹、GitHub 等任意视图中就地打开伴随！
-      const keepCurrentViewTools = ["todoist", "music", "siren", "wallpaper", "stickers", "sync", "multica"];
-      if (!id.startsWith("web-plugin-") && !keepCurrentViewTools.includes(id) && typeof window !== "undefined") {
+      // 桌面级浮层工具窗口默认保持当前视图，允许在 B站、GitHub、AIHOT 等任意视图中就地打开；
+      // 仅当模块在注册元数据中显式声明 exitFullscreenOnOpen 时才退出全屏卡片。
+      const dockModule = getDockModule(id);
+      if (dockModule?.exitFullscreenOnOpen && typeof window !== "undefined") {
         const win = window as any;
         if (typeof win.exitFullscreenCard === "function") {
           win.exitFullscreenCard();

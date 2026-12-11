@@ -5,7 +5,6 @@
   min-height: 0;
   display: flex;
   color: #fff;
-  contain: paint;
 }
 html[data-theme="light"] .launcher {
   background-color: #ffffff;

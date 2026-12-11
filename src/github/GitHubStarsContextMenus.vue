@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import { AppIcon, ContextMenuSurface } from '../sdk/ui';
 import type { GitHubRawRepo } from '../services/github.service';
 import MoveMenuTree from '../launcher/MoveMenuTree.vue';
 import { buildGitHubRepoMoveTree } from './github-move-tree';
+import { buildBookMenuTree, initBookmarkBooksStore } from '../bookmarks/bookmark-books';
 
 const props = defineProps<{
   contextMenuState: {
@@ -31,6 +32,7 @@ const emit = defineEmits<{
   'update:activeSubMenu': [val: string | null];
   'move-to-default': [];
   'move-to-list': [listName: string];
+  'add-to-book': [bookId: string];
   'create-task': [];
   'unstar': [];
   'create-sub-list': [];
@@ -38,6 +40,9 @@ const emit = defineEmits<{
   'pin-list': [];
   'delete-list': [];
 }>();
+
+const bookTreeNodes = computed(() => buildBookMenuTree());
+onMounted(() => { void initBookmarkBooksStore(); });
 
 const moveTreeNodes = computed(() => {
   const repo = props.contextMenuState.repo;
@@ -102,6 +107,33 @@ const moveTreeNodes = computed(() => {
           <p v-else-if="getRepoFolders(contextMenuState.repo.full_name).length === 0" class="gh-move-empty">
             暂无可移动分组
           </p>
+        </div>
+      </div>
+
+      <!-- 书籍 -->
+      <div
+        class="gh-menu-has-sub"
+        :class="{ 'is-active': activeSubMenu === 'books' }"
+        @mouseenter="emit('update:activeSubMenu', 'books')"
+      >
+        <button
+          class="fo-cover-menu-item with-sub-arrow"
+          type="button"
+          @click.stop="emit('update:activeSubMenu', activeSubMenu === 'books' ? null : 'books')"
+        >
+          <span>书籍</span>
+          <span class="sub-arrow">›</span>
+        </button>
+
+        <div
+          class="gh-sub-flyout gh-sub-flyout-sections"
+          :class="{ 'flyout-left': isFlyoutLeft }"
+          @click.stop
+        >
+          <MoveMenuTree
+            :nodes="bookTreeNodes"
+            @select="emit('add-to-book', $event)"
+          />
         </div>
       </div>
 

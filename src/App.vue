@@ -63,6 +63,7 @@ import { installQuickSearchReceiver, type QuickSearchRequest } from './search/qu
 import { requestWorkspaceSearch } from './search/workspace-search';
 import { fullscreenCardsController } from './core/fullscreen-cards.store';
 import { setGitHubSearchRule } from './github/search-rule';
+import { introController } from './intro/controller';
 
 interface ViewMeta {
   title: string;
@@ -293,7 +294,20 @@ const activeWorkspaceId = computed(() => activeViewId.value === "home" ? "" : ac
 
 watch(() => fullscreenCardState.activeId, syncFullscreenPresentation, { immediate: true, flush: "sync" });
 
+function onAppVisibilityChange(): void {
+  if (typeof document === "undefined" || document.hidden) return;
+  // 切回标签页时校准全屏/启动标记，避免后台恢复后残留遮挡或指针禁用状态
+  syncFullscreenPresentation(fullscreenCardState.activeId);
+  if (introController.finished && document.body?.classList.contains("is-starting")) {
+    document.body.classList.remove("is-starting");
+    document.getElementById("endfield-loader")?.remove();
+  }
+}
+
 onMounted(() => {
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onAppVisibilityChange);
+  }
   if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) removeQuickSearchReceiver = installQuickSearchReceiver(acceptQuickWorkspaceSearch);
   if (typeof document !== "undefined") {
     document.body.dataset.spa = "1";
@@ -334,6 +348,9 @@ onMounted(() => {
   }
 });
 onUnmounted(() => {
+  if (typeof document !== "undefined") {
+    document.removeEventListener("visibilitychange", onAppVisibilityChange);
+  }
   clearDockHideTimer();
   if (typeof window !== "undefined" && dockAutoHideListenerBound) {
     window.removeEventListener("pointerdown", onGlobalPointerDownForDock, { capture: true });

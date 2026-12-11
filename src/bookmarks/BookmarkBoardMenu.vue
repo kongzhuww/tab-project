@@ -1,24 +1,28 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue';
+import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import BoardContextMenuShell from '../launcher/BoardContextMenuShell.vue';
 import LauncherMenuUrl from '../launcher/LauncherMenuUrl.vue';
 import LauncherMoveMenu from '../launcher/LauncherMoveMenu.vue';
 import { pluginSlots, type MenuSlotAction } from '../sdk/slots';
 import { InlineTitleInput, InlineEditStatus, useInlineTitleEdit } from '../sdk/interactions';
 import { notifications } from '../sdk/notifications';
-import type { BookmarkBoardItem } from './board-data';
+import type { BookmarkBoardItem, BookmarkBoardLink } from './board-data';
 import { webSiteTaskController } from '../launcher/web-task-store';
 import { webSitePreviewController } from '../launcher/web-preview-store';
+import { BOOK_CREATE_NODE_ID, addExternalLinkToBook, buildBookMenuTree, initBookmarkBooksStore } from './bookmark-books';
 
 const props = defineProps<{
   target: { item?: BookmarkBoardItem; parentId: string; x: number; y: number; section?: boolean };
   busy: boolean;
   blocked: boolean;
   size: 'small' | 'large';
+  isBook?: boolean;
   outerParentId?: string;
   destinations: { id: string; title: string; disabled: boolean }[];
   saveText: (item: BookmarkBoardItem, field: 'title' | 'url', value: string) => Promise<string>;
   createFolder: (parentId: string, title: string, size?: 'small' | 'large') => Promise<string>;
+  createBookFromLink?: (item: BookmarkBoardLink) => Promise<void>;
+  duplicateLink?: (item: BookmarkBoardLink) => Promise<void>;
   remove: (item: BookmarkBoardItem) => Promise<void>;
   move: (item: BookmarkBoardItem, parentId: string) => Promise<void>;
 }>();
@@ -26,9 +30,14 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; toggleSize: [id: string]; refresh: [] }>();
 const confirming = ref(false);
 const flyout = ref(false);
+const bookFlyout = ref(false);
 const actionError = ref('');
 const creationSize = ref<'small' | 'large'>('small');
 const shellRef = ref<{ canDismiss: boolean } | null>(null);
+const bookTree = computed(() => buildBookMenuTree());
+watch(flyout, (open) => { if (open) bookFlyout.value = false; });
+watch(bookFlyout, (open) => { if (open) flyout.value = false; });
+onMounted(() => { void initBookmarkBooksStore(); });
 
 const detachedError = (message: string) => notifications.show({ appName: '书签', title: '保存未完成', message });
 const liveItem = shallowRef(props.target.item);
@@ -88,6 +97,40 @@ function handlePreviewLink() {
     source: 'bookmark',
   });
   emit('close');
+}
+
+async function handleBookMenuSelect(selectionId: string) {
+  if (!liveItem.value || liveItem.value.kind !== 'link' || actionsBlocked.value) return;
+  try {
+    if (selectionId === BOOK_CREATE_NODE_ID) {
+      if (!props.createBookFromLink) return;
+      await props.createBookFromLink(liveItem.value);
+      emit('close');
+      return;
+    }
+    const { bookTitle } = await addExternalLinkToBook(selectionId, {
+      title: displayTitle.value || liveItem.value.title || liveItem.value.url,
+      url: displayUrl.value || liveItem.value.url,
+    });
+    notifications.show({
+      appName: '书籍',
+      title: '已添加到书籍',
+      message: `${displayTitle.value || liveItem.value.url} → ${bookTitle}`,
+    });
+    emit('close');
+  } catch (err) {
+    actionError.value = err instanceof Error ? err.message : '书籍操作失败，请重试。';
+  }
+}
+
+async function handleDuplicateLink() {
+  if (!liveItem.value || liveItem.value.kind !== 'link' || !props.duplicateLink || actionsBlocked.value) return;
+  try {
+    await props.duplicateLink(liveItem.value);
+    emit('close');
+  } catch (err) {
+    actionError.value = err instanceof Error ? err.message : '复制失败，请重试。';
+  }
 }
 
 function startTitle() {
@@ -167,7 +210,7 @@ async function runPluginAction(action: MenuSlotAction, target: { id: string; tit
     :anchor="target"
     :locked="locked"
     :editing="editing"
-    :flyout-open="flyout"
+    :flyout-open="flyout || bookFlyout"
     :error="actionError"
     :show-title-editor="Boolean(target.item)"
     :title="displayTitle"
@@ -205,9 +248,9 @@ async function runPluginAction(action: MenuSlotAction, target: { id: string; tit
       <!-- 文件夹右键菜单 -->
       <template v-if="target.item?.kind === 'folder'">
         <button id="folder-menu-rename" type="button" :disabled="actionsBlocked" @click="startTitle">
-          {{ target.section ? '重命名板块' : '重命名收藏夹' }}
+          {{ isBook ? '重命名书籍' : (target.section ? '重命名板块' : '重命名收藏夹') }}
         </button>
-        <button v-if="!target.section" id="folder-menu-size" type="button" :disabled="actionsBlocked" @click="handleToggleSize(target.item.id)">
+        <button v-if="!target.section && !isBook" id="folder-menu-size" type="button" :disabled="actionsBlocked" @click="handleToggleSize(target.item.id)">
           {{ size === 'small' ? '扩大为大收藏夹' : '收缩为中收藏夹' }}
         </button>
         <LauncherMoveMenu
@@ -233,7 +276,7 @@ async function runPluginAction(action: MenuSlotAction, target: { id: string; tit
           <span>{{ action.label }}</span>
         </button>
         <button id="folder-menu-delete" type="button" class="danger" :class="{ 'is-confirming': confirming }" :disabled="actionsBlocked" @click="remove">
-          {{ confirming ? `确认删除整个文件夹及 ${target.item.count} 个书签？` : (target.section ? '删除板块' : '删除文件夹') }}
+          {{ confirming ? `确认删除${isBook ? '书籍' : '整个文件夹'}及 ${target.item.count} 个书签？` : (isBook ? '删除书籍' : (target.section ? '删除板块' : '删除文件夹')) }}
         </button>
       </template>
 
@@ -252,9 +295,22 @@ async function runPluginAction(action: MenuSlotAction, target: { id: string; tit
           @select="moveTo"
         />
         <button id="link-menu-preview" type="button" :disabled="actionsBlocked" @click="handlePreviewLink">预览</button>
-        <button id="link-menu-rename" type="button" :disabled="actionsBlocked" @click="startTitle">重命名</button>
+        <button v-if="duplicateLink" id="link-menu-copy" type="button" :disabled="actionsBlocked" @click="handleDuplicateLink">复制</button>
+        <LauncherMoveMenu
+          v-if="createBookFromLink"
+          v-model:open="bookFlyout"
+          button-id="link-menu-create-book"
+          :visible="true"
+          :disabled="actionsBlocked"
+          label="书籍"
+          :tree="bookTree"
+          :x="menuLeft"
+          :y="menuTop"
+          :vertical-budget="240"
+          empty-text="暂无可用书籍"
+          @select="handleBookMenuSelect"
+        />
         <button id="link-menu-create-task" type="button" :disabled="actionsBlocked" @click="handleCreateTask">创建任务</button>
-        <button id="link-menu-edit" type="button" :disabled="actionsBlocked" @click="startUrl">编辑</button>
         <button
           v-for="action in pluginLinkActions"
           :key="action.id"

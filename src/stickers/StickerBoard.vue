@@ -358,19 +358,27 @@
             <div class="win-details-head" role="row">
               <button type="button" class="win-col-head win-col-name" @click.stop="onClickColumnSort('name')">
                 <span>名称</span>
-                <span v-if="sortKey === 'name'" class="win-sort-arrow">{{ sortDir === 'asc' ? '∧' : '∨' }}</span>
+                <svg v-if="sortKey === 'name'" class="win-sort-arrow" :class="{ desc: sortDir === 'desc' }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M3 7.5 6 4.5l3 3" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
               </button>
               <button type="button" class="win-col-head win-col-date" @click.stop="onClickColumnSort('date')">
                 <span>修改日期</span>
-                <span v-if="sortKey === 'date'" class="win-sort-arrow">{{ sortDir === 'asc' ? '∧' : '∨' }}</span>
+                <svg v-if="sortKey === 'date'" class="win-sort-arrow" :class="{ desc: sortDir === 'desc' }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M3 7.5 6 4.5l3 3" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
               </button>
               <button type="button" class="win-col-head win-col-type" @click.stop="onClickColumnSort('type')">
                 <span>类型</span>
-                <span v-if="sortKey === 'type'" class="win-sort-arrow">{{ sortDir === 'asc' ? '∧' : '∨' }}</span>
+                <svg v-if="sortKey === 'type'" class="win-sort-arrow" :class="{ desc: sortDir === 'desc' }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M3 7.5 6 4.5l3 3" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
               </button>
               <button type="button" class="win-col-head win-col-size" @click.stop="onClickColumnSort('size')">
                 <span>大小</span>
-                <span v-if="sortKey === 'size'" class="win-sort-arrow">{{ sortDir === 'asc' ? '∧' : '∨' }}</span>
+                <svg v-if="sortKey === 'size'" class="win-sort-arrow" :class="{ desc: sortDir === 'desc' }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M3 7.5 6 4.5l3 3" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
               </button>
             </div>
 
@@ -378,7 +386,8 @@
             <div v-if="showInlineCreate" class="win-details-row win-new-folder-row" @click.stop>
               <div class="win-cell-name">
                 <svg class="win-row-folder-svg" viewBox="0 0 24 24" fill="none">
-                  <path d="M3 6.5A2 2 0 0 1 5 4.5h4.2l2 2H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-11Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.2" />
+                  <path d="M3 7.2A2.2 2.2 0 0 1 5.2 5h4l1.8 1.9h7.8A2.2 2.2 0 0 1 21 9.1v8.7a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V7.2Z" fill="#eab308" />
+                  <path d="M3 9.7A1.5 1.5 0 0 1 4.5 8.2h15a1.5 1.5 0 0 1 1.5 1.5v8.1a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V9.7Z" fill="#facc15" stroke="#ca8a04" stroke-width="0.9" />
                 </svg>
                 <input
                   ref="inlineCreateInput"
@@ -418,7 +427,8 @@
             >
               <div class="win-cell-name">
                 <svg class="win-row-folder-svg" viewBox="0 0 24 24" fill="none">
-                  <path d="M3 6.5A2 2 0 0 1 5 4.5h4.2l2 2H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-11Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.2" />
+                  <path d="M3 7.2A2.2 2.2 0 0 1 5.2 5h4l1.8 1.9h7.8A2.2 2.2 0 0 1 21 9.1v8.7a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V7.2Z" fill="#eab308" />
+                  <path d="M3 9.7A1.5 1.5 0 0 1 4.5 8.2h15a1.5 1.5 0 0 1 1.5 1.5v8.1a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V9.7Z" fill="#facc15" stroke="#ca8a04" stroke-width="0.9" />
                 </svg>
                 <input
                   v-if="renamingFolderPath === folder.path"
@@ -438,7 +448,9 @@
               </div>
               <div class="win-cell-date">—</div>
               <div class="win-cell-type">文件夹</div>
-              <div class="win-cell-size">{{ folder.count }} 项</div>
+              <div class="win-cell-size">
+                <span class="win-count-pill">{{ folder.count }} 项</span>
+              </div>
             </div>
 
             <!-- 图片文件行 -->
@@ -1516,6 +1528,8 @@ function handleMenuDelete(event: MouseEvent) {
 </script>
 
 <style scoped>
+@import "../styles/win-explorer.css";
+
 .vue-sticker-board-wrapper {
   width: 100%;
   height: 100%;
@@ -1537,112 +1551,7 @@ function handleMenuDelete(event: MouseEvent) {
   user-select: none;
 }
 
-/* ==================== 1. Windows 11 命令栏 ==================== */
-.win-cmd-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-height: 46px;
-  padding: 6px 14px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.win-cmd-group {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-wrap: wrap;
-}
-
-.win-cmd-dropdown-wrap {
-  position: relative;
-  display: inline-flex;
-}
-
-.win-cmd-btn {
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 400;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
-  white-space: nowrap;
-}
-.win-cmd-btn:hover:not(:disabled) {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.05));
-}
-.win-cmd-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.win-cmd-btn.win-cmd-primary .win-ico {
-  color: var(--brand-accent, #0284c7);
-}
-
-.win-cmd-icon-btn {
-  width: 32px;
-  height: 32px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-.win-cmd-icon-btn:hover:not(:disabled) {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.06));
-  color: var(--heading);
-}
-.win-cmd-icon-btn.win-cmd-danger:hover:not(:disabled) {
-  color: #ef4444;
-  background: rgba(239, 68, 68, 0.08);
-}
-.win-cmd-icon-btn:disabled {
-  opacity: 0.34;
-  cursor: default;
-}
-
-.win-ico {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-.win-caret {
-  width: 11px;
-  height: 11px;
-  opacity: 0.65;
-}
-
-.win-cmd-sep {
-  width: 1px;
-  height: 20px;
-  margin: 0 6px;
-  background: var(--border);
-  flex-shrink: 0;
-}
-
-/* 右侧面包屑与搜索框 */
-.win-cmd-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  min-width: 0;
-}
+/* 命令栏公共样式已抽离至 src/styles/win-explorer.css */
 
 .win-address-crumbs {
   display: flex;
@@ -1934,7 +1843,7 @@ function handleMenuDelete(event: MouseEvent) {
   overflow-y: auto;
   overflow-x: auto;
   background: var(--panel);
-  padding: 6px 14px 16px;
+  padding: 6px 16px 20px;
   box-sizing: border-box;
   position: relative;
 }
@@ -1944,103 +1853,7 @@ function handleMenuDelete(event: MouseEvent) {
   background: var(--brand-accent-soft, rgba(2, 132, 199, 0.05));
 }
 
-/* ==================== 详细信息表格视图（Windows 11 核心样式） ==================== */
-.win-details-view {
-  width: 100%;
-  min-width: 520px;
-  display: flex;
-  flex-direction: column;
-}
-
-.win-details-head {
-  display: grid;
-  grid-template-columns: minmax(220px, 1fr) 152px 116px 88px;
-  align-items: center;
-  height: 32px;
-  position: sticky;
-  top: 0;
-  z-index: 4;
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 4px;
-}
-
-.win-col-head {
-  height: 24px;
-  padding: 0 10px;
-  border: none;
-  border-right: 1px solid var(--border);
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 400;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  text-align: left;
-  transition: color 0.12s ease, background-color 0.12s ease;
-}
-.win-col-head:last-child {
-  border-right: none;
-}
-.win-col-head:hover {
-  color: var(--heading);
-  background: var(--surface-hover, rgba(15, 23, 42, 0.04));
-}
-.win-sort-arrow {
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.win-details-row {
-  display: grid;
-  grid-template-columns: minmax(220px, 1fr) 152px 116px 88px;
-  align-items: center;
-  min-height: 36px;
-  border-radius: 5px;
-  font-size: 13px;
-  color: var(--text);
-  cursor: default;
-  transition: background-color 0.1s ease;
-}
-.win-details-row:hover {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.04));
-}
-.win-details-row.selected {
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.13));
-}
-.win-details-row.is-drop-target {
-  outline: 1.5px dashed var(--brand-accent, #0284c7);
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.16));
-}
-
-.win-cell-name {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 10px;
-  min-width: 0;
-}
-.win-cell-date,
-.win-cell-type,
-.win-cell-size {
-  padding: 4px 10px;
-  font-size: 12.5px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.win-cell-size {
-  text-align: right;
-}
-
-.win-row-folder-svg {
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-}
+/* ==================== 详细信息表格视图（公共样式已抽离至 src/styles/win-explorer.css） ==================== */
 .win-row-thumb-wrap {
   width: 24px;
   height: 24px;
@@ -2064,13 +1877,6 @@ function handleMenuDelete(event: MouseEvent) {
   opacity: 0.6;
 }
 
-.win-name-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--heading);
-}
 .win-copied-pill {
   flex-shrink: 0;
   font-size: 11px;
@@ -2253,65 +2059,7 @@ function handleMenuDelete(event: MouseEvent) {
   cursor: pointer;
 }
 
-/* ==================== 3. 底部状态栏 ==================== */
-.win-status-bar {
-  height: 30px;
-  padding: 0 14px;
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 12px;
-  color: var(--muted);
-  flex-shrink: 0;
-}
-.win-status-left,
-.win-status-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.win-status-sep {
-  opacity: 0.45;
-}
-.win-status-notice {
-  margin-left: 6px;
-  color: var(--brand-accent, #0284c7);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.win-status-notice.bad {
-  color: #ef4444;
-}
-
-.win-quick-views {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-.win-qv-btn {
-  width: 24px;
-  height: 22px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.win-qv-btn.active {
-  background: var(--panel);
-  border-color: var(--border);
-  color: var(--brand-accent, #0284c7);
-}
+/* 底部状态栏公共样式已抽离至 src/styles/win-explorer.css */
 
 /* ==================== 右键菜单与大图预览 ==================== */
 .win-context-menu {

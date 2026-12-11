@@ -27,8 +27,17 @@ import {
   formatTextCharSize,
   type LibraryFolderNode
 } from "./backpack-helpers";
+import BookmarkBookDialog from "../bookmarks/BookmarkBookDialog.vue";
+import {
+  bookmarkBooksState,
+  initBookmarkBooksStore,
+  listBookAssets,
+  renameBookAsset,
+  unmarkBookFolder,
+  type BookAssetRecord,
+} from "../bookmarks/bookmark-books";
 
-type ExplorerSection = "root" | "prompts" | "articles" | "stickers";
+type ExplorerSection = "root" | "prompts" | "articles" | "stickers" | "books";
 type ExplorerViewMode = "details" | "large" | "medium";
 type SortKey = "name" | "date" | "type" | "size";
 type TopMenuId = "new" | "move" | "delete" | "sort" | "view" | "more" | null;
@@ -53,7 +62,7 @@ interface ExplorerTab {
 
 interface UnifiedExplorerItem {
   key: string;
-  kind: "prompt" | "article";
+  kind: "prompt" | "article" | "book";
   id: string;
   title: string;
   content: string;
@@ -70,6 +79,7 @@ interface UnifiedExplorerItem {
   url?: string;
   rawPrompt?: PromptItem;
   rawArticle?: SavedArticleItem;
+  rawBook?: BookAssetRecord;
 }
 
 interface UnifiedFolderRow {
@@ -80,7 +90,7 @@ interface UnifiedFolderRow {
   count: number;
   isProtected: boolean;
   targetSection?: ExplorerSection;
-  accent?: "prompts" | "articles" | "stickers";
+  accent?: "prompts" | "articles" | "stickers" | "books";
 }
 
 interface StickerNavFolder {
@@ -198,6 +208,7 @@ function getLocationLabel(loc: Pick<ExplorerLocation, "section" | "promptFolderI
     const segs = loc.stickerPath.split("/").filter(Boolean);
     return segs[segs.length - 1] || "图片";
   }
+  if (loc.section === "books") return "书籍";
   return "资料库";
 }
 
@@ -290,7 +301,7 @@ async function refreshCurrentView() {
     showNotice("已刷新图片目录");
     return;
   }
-  await Promise.all([backpackService.init(), articleService.init()]);
+  await Promise.all([backpackService.init(), articleService.init(), initBookmarkBooksStore()]);
   showNotice("已刷新资料库");
 }
 
@@ -403,6 +414,8 @@ const explorerBreadcrumbs = computed<ExplorerCrumb[]>(() => {
       const target = acc;
       crumbs.push({ label: part, action: () => navigateToStickers(target) });
     }
+  } else if (activeSection.value === "books") {
+    crumbs.push({ label: "书籍", action: navigateToBooks });
   }
   return crumbs;
 });
@@ -432,6 +445,8 @@ function navigateUp() {
     } else {
       navigateToRoot();
     }
+  } else if (activeSection.value === "books") {
+    navigateToRoot();
   }
 }
 
@@ -481,6 +496,62 @@ function navigateToStickers(path = "") {
     articleFolderId: currentTab.value.articleFolderId,
     stickerPath: path
   });
+}
+
+function navigateToBooks() {
+  pushLocation({
+    section: "books",
+    promptFolderId: currentTab.value.promptFolderId,
+    articleFolderId: currentTab.value.articleFolderId,
+    stickerPath: currentTab.value.stickerPath
+  });
+}
+
+const bookAssets = computed(() => {
+  void bookmarkBooksState.value;
+  return listBookAssets();
+});
+const openedBookId = ref<string | null>(null);
+const openedBookFolder = computed(() => {
+  if (!openedBookId.value) return null;
+  const book = bookAssets.value.find((b) => b.id === openedBookId.value);
+  if (!book) return null;
+  return {
+    kind: "folder" as const,
+    id: book.id,
+    title: book.title,
+    path: book.path || `书籍 / ${book.title}`,
+    count: book.items.length,
+    preview: [],
+    items: book.items.map((entry) => ({
+      kind: "link" as const,
+      id: entry.id,
+      parentId: book.id,
+      title: entry.title,
+      url: entry.url,
+    })),
+  };
+});
+
+function toUnifiedBook(book: BookAssetRecord): UnifiedExplorerItem {
+  const notesText = book.items.map((i) => `${i.title} ${i.url} ${i.note}`).join("\n");
+  return {
+    key: `book:${book.id}`,
+    kind: "book",
+    id: book.id,
+    title: book.title,
+    content: notesText,
+    description: `${book.items.length} 个串联网站`,
+    category: "books",
+    tags: [],
+    pinned: false,
+    updatedAt: book.updatedAt || 0,
+    charCount: book.items.length,
+    sizeText: `${book.items.length} 项`,
+    typeLabel: "书籍",
+    variables: [],
+    rawBook: book,
+  };
 }
 
 // ==================== 统一文件与文件夹行 ====================
@@ -599,6 +670,16 @@ const visibleFolders = computed<UnifiedFolderRow[]>(() => {
         isProtected: true,
         targetSection: "stickers",
         accent: "stickers"
+      },
+      {
+        key: "sec:books",
+        kind: "section",
+        id: "books",
+        name: "书籍",
+        count: bookAssets.value.length,
+        isProtected: true,
+        targetSection: "books",
+        accent: "books"
       }
     ];
   } else if (activeSection.value === "prompts") {
@@ -662,7 +743,8 @@ const visibleItems = computed<UnifiedExplorerItem[]>(() => {
     if (isAggregating) {
       items = [
         ...backpackState.prompts.map(toUnifiedPrompt),
-        ...articleState.articles.map(toUnifiedArticle)
+        ...articleState.articles.map(toUnifiedArticle),
+        ...bookAssets.value.map(toUnifiedBook),
       ];
     }
   } else if (activeSection.value === "prompts") {
@@ -679,6 +761,8 @@ const visibleItems = computed<UnifiedExplorerItem[]>(() => {
       activeArticleFolderId.value,
       isAggregating
     ).map(toUnifiedArticle);
+  } else if (activeSection.value === "books") {
+    items = bookAssets.value.map(toUnifiedBook);
   }
 
   if (tag) {
@@ -749,6 +833,7 @@ function openFolderRow(folder: UnifiedFolderRow) {
     if (folder.targetSection === "prompts") navigateToPrompts(null);
     else if (folder.targetSection === "articles") navigateToArticles(null);
     else if (folder.targetSection === "stickers") navigateToStickers("");
+    else if (folder.targetSection === "books") navigateToBooks();
     return;
   }
   if (folder.kind === "prompt-folder") {
@@ -774,6 +859,8 @@ function openItemRow(item: UnifiedExplorerItem) {
     });
   } else if (item.kind === "prompt" && item.rawPrompt) {
     handleEditPrompt(item.rawPrompt);
+  } else if (item.kind === "book" && item.rawBook) {
+    openedBookId.value = item.rawBook.id;
   }
 }
 
@@ -933,6 +1020,8 @@ function commitInlineRename(item: UnifiedExplorerItem) {
   try {
     if (item.kind === "prompt") {
       backpackService.updatePrompt(item.id, { title: nextTitle });
+    } else if (item.kind === "book") {
+      renameBookAsset(item.id, nextTitle);
     } else {
       articleService.updateArticle(item.id, { title: nextTitle });
     }
@@ -1121,6 +1210,10 @@ function handleCtxDelete(event: MouseEvent) {
     backpackService.deletePrompt(item.id);
     documentViewerController.syncEntityRemoved("prompt", item.id);
     showNotice("已删除提示词");
+  } else if (item.kind === "book") {
+    if (openedBookId.value === item.id) openedBookId.value = null;
+    unmarkBookFolder(item.id, item.rawBook?.path);
+    showNotice("已删除书籍");
   } else {
     articleService.deleteArticle(item.id);
     documentViewerController.syncEntityRemoved("article", item.id);
@@ -1371,6 +1464,7 @@ watch(() => activeSection.value, () => {
 onMounted(() => {
   void backpackService.init();
   void articleService.init();
+  void initBookmarkBooksStore();
   checkNarrow();
   window.addEventListener("resize", checkNarrow);
 });
@@ -2066,6 +2160,26 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                     </button>
                   </div>
                 </div>
+
+                <!-- 书籍分支 -->
+                <div class="win-nav-branch">
+                  <div class="win-nav-row">
+                    <span class="win-nav-chevron" aria-hidden="true" />
+                    <button
+                      type="button"
+                      class="win-nav-item win-nav-sub is-section-books"
+                      :class="{ active: activeSection === 'books' }"
+                      @click="navigateToBooks"
+                    >
+                      <svg class="win-nav-sub-ico" viewBox="0 0 20 20" fill="none">
+                        <path d="M4 3.5h10.5A1.5 1.5 0 0 1 16 5v11.5H5.5A1.5 1.5 0 0 1 4 15V3.5Z" stroke="#d97706" stroke-width="1.4" fill="rgba(251, 191, 36, 0.24)" />
+                        <path d="M7 3.5v13" stroke="#d97706" stroke-width="1.2" />
+                      </svg>
+                      <span class="win-nav-label">书籍</span>
+                      <span class="win-nav-count">{{ bookAssets.length }}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -2183,6 +2297,10 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                       <circle cx="8.8" cy="9.5" r="1.4" fill="#6366f1" />
                       <path d="m5.5 17 4.2-4.2 3 2.8 2.4-2.4 3.4 3.8" stroke="#6366f1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
                     </svg>
+                    <svg v-else-if="folder.accent === 'books'" class="win-row-folder-svg" viewBox="0 0 24 24" fill="none">
+                      <path d="M5 4.5h12a2 2 0 0 1 2 2v13H6.5A1.5 1.5 0 0 1 5 18V4.5Z" stroke="#d97706" stroke-width="1.5" fill="rgba(251, 191, 36, 0.24)" />
+                      <path d="M8.5 4.5v15" stroke="#d97706" stroke-width="1.3" />
+                    </svg>
                     <svg v-else class="win-row-folder-svg" viewBox="0 0 24 24" fill="none">
                       <path d="M3 7.2A2.2 2.2 0 0 1 5.2 5h4l1.8 1.9h7.8A2.2 2.2 0 0 1 21 9.1v8.7a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V7.2Z" fill="#eab308" />
                       <path d="M3 9.7A1.5 1.5 0 0 1 4.5 8.2h15a1.5 1.5 0 0 1 1.5 1.5v8.1a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V9.7Z" fill="#facc15" stroke="#ca8a04" stroke-width="0.9" />
@@ -2229,9 +2347,13 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                   @dragend="onItemDragEnd"
                 >
                   <div class="win-cell-name">
-                    <span class="win-file-badge" :class="item.kind === 'prompt' ? 'is-prompt' : 'is-article'" aria-hidden="true">
+                    <span class="win-file-badge" :class="item.kind === 'prompt' ? 'is-prompt' : (item.kind === 'book' ? 'is-book' : 'is-article')" aria-hidden="true">
                       <svg v-if="item.kind === 'prompt'" viewBox="0 0 16 16" fill="none">
                         <path d="M2.5 4.2A1.7 1.7 0 0 1 4.2 2.5h7.6a1.7 1.7 0 0 1 1.7 1.7v5.4a1.7 1.7 0 0 1-1.7 1.7H7.2l-2.8 2a.35.35 0 0 1-.55-.28V11.3h-.65a1.7 1.7 0 0 1-1.7-1.7V4.2Z" stroke="currentColor" stroke-width="1.35" />
+                      </svg>
+                      <svg v-else-if="item.kind === 'book'" viewBox="0 0 16 16" fill="none">
+                        <path d="M3.5 2.5h8.2A1.3 1.3 0 0 1 13 3.8v9.7H4.8A1.3 1.3 0 0 1 3.5 12.2V2.5Z" stroke="currentColor" stroke-width="1.35" />
+                        <path d="M5.8 2.5v11" stroke="currentColor" stroke-width="1.2" />
                       </svg>
                       <svg v-else viewBox="0 0 16 16" fill="none">
                         <path d="M4 2.5h5.2L12.5 5.8v7.7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.35" />
@@ -2775,6 +2897,12 @@ function getExcerpt(item: UnifiedExplorerItem): string {
         </div>
       </section>
     </div>
+  <BookmarkBookDialog
+    v-if="openedBookFolder"
+    :folder="openedBookFolder"
+    :busy="false"
+    @close="openedBookId = null"
+  />
   </BackpackFrame>
 </template>
 

@@ -4,10 +4,12 @@ import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue"
 import { useSectionTabDrag, type SectionMoveCommit } from "../bookmarks/section-tab-drag";
 import type { BoardFolderItem, BoardLinkItem, BoardNodeItem } from "./board-types";
 import BoardFolderDialog from "./BoardFolderDialog.vue";
+import BookmarkBookDialog from "../bookmarks/BookmarkBookDialog.vue";
 import BoardTiles from "./BoardTiles.vue";
 import LauncherTileContent from "./LauncherTileContent.vue";
 import SectionCreatePopover from "./SectionCreatePopover.vue";
 import { useLauncherPointerDrag, type LauncherTileHit } from "./useLauncherPointerDrag";
+import { setBookSlotPosition } from "../bookmarks/bookmark-books";
 
 export interface BoardSectionTab {
   id: string;
@@ -46,6 +48,10 @@ const props = withDefaults(
     createSectionMaxlength?: number;
     createSection?: (name: string) => Promise<void>;
     isLinkHighlighted?: (item: BoardLinkItem) => boolean;
+    isBook?: (folder: BoardFolderItem) => boolean;
+    renameFolder?: (folder: BoardFolderItem, nextTitle: string) => Promise<string>;
+    moveBookItem?: (item: BoardLinkItem, targetIndex: number) => Promise<void>;
+    removeBookItem?: (item: BoardLinkItem) => Promise<void>;
     folderTitle?: (folder: BoardFolderItem) => string;
     linkTitle?: (link: BoardLinkItem) => string;
     acceptsDrop: (item: BoardNodeItem, targetId: string) => boolean;
@@ -148,6 +154,8 @@ function hitTest(x: number, y: number): LauncherTileHit<BoardNodeItem> | null {
     const dialog = el.closest<HTMLElement>("[data-board-folder-dialog]");
     if (dialog) {
       const tile = el.closest<HTMLElement>("[data-board-node]");
+      const slotEl = el.closest<HTMLElement>("[data-book-slot]");
+      const parsedSlot = slotEl ? Number(slotEl.dataset.bookSlot) : NaN;
       const grid =
         tile?.closest<HTMLElement>("[data-board-grid]") ||
         el.closest<HTMLElement>("[data-board-grid], [data-board-drop]");
@@ -155,9 +163,10 @@ function hitTest(x: number, y: number): LauncherTileHit<BoardNodeItem> | null {
         grid?.dataset.boardGrid || grid?.dataset.boardDrop || dialog.dataset.boardFolderDialog!;
       return {
         parentId,
-        element: tile || grid || dialog,
+        element: slotEl || tile || grid || dialog,
         item: tile ? findItem(tile.dataset.boardNode!) : undefined,
         openedDialog: true,
+        bookSlot: Number.isInteger(parsedSlot) && parsedSlot >= 0 ? parsedSlot : undefined,
       };
     }
     const tab = el.closest<HTMLElement>("[data-board-section]");
@@ -190,14 +199,20 @@ const drag = useLauncherPointerDrag<BoardNodeItem>({
   isFolder: (item) => item.kind === "folder",
   accepts: props.acceptsDrop,
   hit: hitTest,
+  isOpenedContainer: (parentId) => openedFolderIds.value.includes(parentId),
   hasOpenedContainer: () => openedFolderIds.value.length > 0,
   beforeStart: () => {
     if (props.beforeInteraction && !props.beforeInteraction()) return false;
     tabDrag.cancel();
     return true;
   },
-  commit: async (item, parentId, beforeId, atEnd) => {
+  commit: async (item, parentId, beforeId, atEnd, bookSlot) => {
     try {
+      if (bookSlot !== undefined && item.kind === "link") {
+        const currentLinks = getContainerItems(parentId).filter((node): node is BoardLinkItem => node.kind === "link");
+        setBookSlotPosition(parentId, item, bookSlot, currentLinks);
+        if (item.parentId === parentId) return;
+      }
       await props.commitTileMove(item, parentId, beforeId, atEnd);
     } catch {
       /* caller status owns failure */
@@ -226,6 +241,7 @@ const tabDrag = useSectionTabDrag<BoardSectionTab>({
 
 const draggedId = drag.activeId;
 const overFolder = drag.overFolder;
+const overBookSlot = drag.overBookSlot;
 const ghost = drag.ghost;
 const previews = drag.previews;
 const tabDragId = tabDrag.activeId;
@@ -498,6 +514,7 @@ defineExpose({
           :dragged-id="draggedId"
           :over-folder="overFolder"
           :sizes="sizes"
+          :is-book="isBook"
           :is-link-highlighted="isLinkHighlighted"
           :folder-title="folderTitle"
           :link-title="linkTitle"
@@ -519,57 +536,75 @@ defineExpose({
       </template>
     </div>
 
-    <BoardFolderDialog
-      v-for="(df, idx) in dialogFolders"
-      :key="df.id"
-      :folder="df"
-      :busy="busy || sourceSelectDisabled"
-      :status="statusText"
-      :can-refresh="canRefresh && !loading"
-      :can-go-up="canGoUpFolder(df.id)"
-      :stack-index="idx"
-      :drop-active="overFolder === df.id"
-      :is-top-most="idx === dialogFolders.length - 1"
-      :window-id="dialogWindowId"
-      :storage-key-prefix="dialogStoragePrefix"
-      :aria-label="dialogAriaLabel"
-      @focus="focusFolder(df.id)"
-      @close="closeFolder(df.id)"
-      @up="goUp(df.id)"
-      @refresh="emit('refresh')"
-    >
-      <div
-        class="bookmark-folder-drop-area"
-        :data-board-drop="df.id"
-        @contextmenu="handleBlankContextMenu(df.id, $event)"
+    <template v-for="(df, idx) in dialogFolders" :key="df.id">
+      <BoardFolderDialog
+        v-if="!isBook?.(df)"
+        :folder="df"
+        :busy="busy || sourceSelectDisabled"
+        :status="statusText"
+        :can-refresh="canRefresh && !loading"
+        :can-go-up="canGoUpFolder(df.id)"
+        :stack-index="idx"
+        :drop-active="overFolder === df.id"
+        :is-top-most="idx === dialogFolders.length - 1"
+        :window-id="dialogWindowId"
+        :storage-key-prefix="dialogStoragePrefix"
+        :aria-label="dialogAriaLabel"
+        :rename-folder="renameFolder"
+        @focus="focusFolder(df.id)"
+        @close="closeFolder(df.id)"
+        @up="goUp(df.id)"
+        @refresh="emit('refresh')"
       >
-        <BoardTiles
-          :items="getFolderItems(df).slice(0, getFolderLimit(df.id))"
-          :folder-id="df.id"
-          :busy="busy"
-          :dragged-id="draggedId"
-          :over-folder="overFolder"
-          :sizes="sizes"
-          :is-link-highlighted="isLinkHighlighted"
-          :folder-title="folderTitle"
-          :link-title="linkTitle"
-          @pointer-down="drag.start"
-          @activate="activate"
-          @menu="(item, e) => emit('tileMenu', item, e)"
-        />
-        <button
-          v-if="getFolderItems(df).length > getFolderLimit(df.id)"
-          class="bookmark-board-more"
-          type="button"
-          @click="showMoreFolderItems(df.id)"
+        <div
+          class="bookmark-folder-drop-area"
+          :data-board-drop="df.id"
+          @contextmenu="handleBlankContextMenu(df.id, $event)"
         >
-          显示更多
-        </button>
-        <p v-if="!getFolderItems(df).length" class="bookmark-board-empty">
-          {{ folderEmptyText }}
-        </p>
-      </div>
-    </BoardFolderDialog>
+          <BoardTiles
+            :items="getFolderItems(df).slice(0, getFolderLimit(df.id))"
+            :folder-id="df.id"
+            :busy="busy"
+            :dragged-id="draggedId"
+            :over-folder="overFolder"
+            :sizes="sizes"
+            :is-book="isBook"
+            :is-link-highlighted="isLinkHighlighted"
+            :folder-title="folderTitle"
+            :link-title="linkTitle"
+            @pointer-down="drag.start"
+            @activate="activate"
+            @menu="(item, e) => emit('tileMenu', item, e)"
+          />
+          <button
+            v-if="getFolderItems(df).length > getFolderLimit(df.id)"
+            class="bookmark-board-more"
+            type="button"
+            @click="showMoreFolderItems(df.id)"
+          >
+            显示更多
+          </button>
+          <p v-if="!getFolderItems(df).length" class="bookmark-board-empty">
+            {{ folderEmptyText }}
+          </p>
+        </div>
+      </BoardFolderDialog>
+
+      <BookmarkBookDialog
+        v-else
+        :folder="df"
+        :busy="busy || sourceSelectDisabled"
+        :stack-index="idx"
+        :drag-over-slot="overBookSlot?.parentId === df.id ? overBookSlot.slot : null"
+        :drop-active="overFolder === df.id"
+        :is-top-most="idx === dialogFolders.length - 1"
+        :move-item-order="moveBookItem"
+        :remove-from-book="removeBookItem"
+        @focus="focusFolder(df.id)"
+        @close="closeFolder(df.id)"
+        @drag-start="(item, e) => drag.start(item, e)"
+      />
+    </template>
 
     <slot name="overlays" />
 
@@ -598,9 +633,9 @@ defineExpose({
         <div
           v-if="ghost.item.kind === 'folder'"
           class="launcher-folder"
-          :class="'size-' + (sizes[ghost.item.id] || 'small')"
+          :class="'size-' + (isBook?.(ghost.item) ? 'small' : (sizes[ghost.item.id] || 'small'))"
         >
-          <LauncherTileContent :folder="ghost.item" :size="sizes[ghost.item.id] || 'small'" />
+          <LauncherTileContent :folder="ghost.item" :size="isBook?.(ghost.item) ? 'small' : (sizes[ghost.item.id] || 'small')" :is-book="isBook?.(ghost.item)" />
         </div>
         <div v-else class="launcher-link">
           <LauncherTileContent :link="ghost.item" />

@@ -6,11 +6,12 @@ import FloatingDocumentViewer from "../viewers/FloatingDocumentViewer.vue";
 import { ensureDocumentViewerBridges } from "../viewers/document-bridges";
 
 ensureDocumentViewerBridges();
+const hasExternalDocViewer = typeof document !== "undefined" && Boolean(document.getElementById("vue-aihot-viewer-root"));
 </script>
 
 <template>
   <DockModuleHost />
   <AppPromptModal />
   <FloatingImageViewer />
-  <FloatingDocumentViewer />
+  <FloatingDocumentViewer v-if="!hasExternalDocViewer" />
 </template>

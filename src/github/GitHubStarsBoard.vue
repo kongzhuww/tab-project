@@ -14,6 +14,8 @@ import GitHubStarsRepoCard from "./GitHubStarsRepoCard.vue";
 import GitHubStarsContextMenus from "./GitHubStarsContextMenus.vue";
 import PaginationBar from "../sdk/ui/PaginationBar.vue";
 import { AppIcon, BatchActionBar, useViewportGridPageSize } from "../sdk/ui";
+import { notifications } from "../sdk/notifications";
+import { BOOK_CREATE_NODE_ID, addExternalLinkToBook, createBookFromExternalLink } from "../bookmarks/bookmark-books";
 import { parseFolderHierarchy } from "./github-stars-helpers";
 import { UNGROUPED_SECTION_NAME } from "./local-star-groups";
 
@@ -361,6 +363,42 @@ async function handleMoveToList(targetList: string): Promise<void> {
   if (!repo) return;
   await controller.moveRepoToList(repo.full_name, targetList, fromList);
   void focusMovedCard(targetList, repo.full_name);
+}
+
+async function handleAddToBook(selectionId: string): Promise<void> {
+  const repo = contextMenuState.repo;
+  closeContextMenu();
+  if (!repo) return;
+  try {
+    const repoUrl = repo.html_url || `https://github.com/${repo.full_name}`;
+    if (selectionId === BOOK_CREATE_NODE_ID) {
+      const { bookTitle } = await createBookFromExternalLink({
+        title: repo.full_name,
+        url: repoUrl,
+      });
+      notifications.show({
+        appName: "书籍",
+        title: "已创建书籍",
+        message: `${repo.full_name} → ${bookTitle}`,
+      });
+      return;
+    }
+    const { bookTitle } = await addExternalLinkToBook(selectionId, {
+      title: repo.full_name,
+      url: repoUrl,
+    });
+    notifications.show({
+      appName: "书籍",
+      title: "已添加到书籍",
+      message: `${repo.full_name} → ${bookTitle}`,
+    });
+  } catch (err) {
+    notifications.show({
+      appName: "书籍",
+      title: "书籍操作失败",
+      message: err instanceof Error ? err.message : "请重试",
+    });
+  }
 }
 
 function handleCreateTask(): void {
@@ -788,6 +826,7 @@ onUnmounted(() => {
       :get-repo-folders="getStarBoardRepoFolders"
       @move-to-default="handleMoveToDefault"
       @move-to-list="handleMoveToList"
+      @add-to-book="handleAddToBook"
       @create-task="handleCreateTask"
       @unstar="handleUnstarRepo"
       @create-sub-list="handleCreateSubList"

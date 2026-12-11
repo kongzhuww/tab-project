@@ -1,7 +1,7 @@
 import { onBeforeUnmount, ref, shallowRef } from "vue";
 import { TILE_DRAG_THRESHOLD, TILE_SWAP_COOLDOWN, inFolderDropCore, inTileSwapCore } from './tile-drag-geometry';
 
-export interface LauncherTileHit<T> { parentId: string; item?: T; element: HTMLElement; container?: boolean; openedDialog?: boolean; }
+export interface LauncherTileHit<T> { parentId: string; item?: T; element: HTMLElement; container?: boolean; openedDialog?: boolean; bookSlot?: number; }
 // UI-only adapter of FavoriteSites' pointer/ghost/live-swap interaction.
 // The caller owns the tree, target hit-testing and persistence. Never writes during hover.
 export function useLauncherPointerDrag<T extends { id: string }>(options: {
@@ -11,12 +11,14 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
   isFolder: (item: T) => boolean;
   accepts: (item: T, parentId: string) => boolean;
   hit: (x: number, y: number) => LauncherTileHit<T> | null;
+  isOpenedContainer?: (parentId: string) => boolean;
   hasOpenedContainer?: () => boolean;
   beforeStart?: () => boolean;
-  commit: (item: T, parentId: string, beforeId?: string, atEnd?: boolean) => Promise<void>;
+  commit: (item: T, parentId: string, beforeId?: string, atEnd?: boolean, bookSlot?: number) => Promise<void>;
 }) {
   const activeId = ref('');
   const overFolder = ref('');
+  const overBookSlot = ref<{ parentId: string; slot: number } | null>(null);
   const previews = shallowRef<Record<string, T[]>>({});
   const ghost = shallowRef<{ item: T; x: number; y: number; width: number; height: number } | null>(null);
   let source: T | null = null, pointer: number | null = null;
@@ -38,7 +40,7 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
   function cancel() {
     if (moved) suppressedUntil = Date.now() + 600;
     detach(); source = null; pointer = null; moved = false; destination = null;
-    activeId.value = ''; overFolder.value = ''; previews.value = {}; ghost.value = null;
+    activeId.value = ''; overFolder.value = ''; overBookSlot.value = null; previews.value = {}; ghost.value = null;
     lastKey = ''; lastTime = 0;
   }
   function keydown(event: KeyboardEvent) {
@@ -51,8 +53,14 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
     cancel(); source = item; pointer = event.pointerId; startX = event.clientX; startY = event.clientY;
     captured = event.currentTarget as HTMLElement;
     const rect = captured.getBoundingClientRect();
-    offsetX = event.clientX - rect.left; offsetY = event.clientY - rect.top; width = rect.width; height = rect.height;
-    try { captured.setPointerCapture(event.pointerId); } catch {}
+    if (!options.isFolder(item) && (rect.width > 96 || rect.height > 96)) {
+      width = 68;
+      height = 76;
+      offsetX = width / 2;
+      offsetY = 28;
+    } else {
+      offsetX = event.clientX - rect.left; offsetY = event.clientY - rect.top; width = rect.width; height = rect.height;
+    }
     window.addEventListener('pointermove', move, { passive: false });
     window.addEventListener('pointerup', finish);
     window.addEventListener('pointercancel', cancel);
@@ -65,13 +73,25 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
     if (!source || event.pointerId !== pointer) return;
     if (!options.enabled()) { cancel(); return; }
     if (!moved && Math.hypot(event.clientX - startX, event.clientY - startY) <= TILE_DRAG_THRESHOLD) return;
+    if (!moved && captured) {
+      try { captured.setPointerCapture(event.pointerId); } catch {}
+    }
     event.preventDefault(); moved = true; activeId.value = source.id;
     ghost.value = { item: source, x: event.clientX - offsetX, y: event.clientY - offsetY, width, height };
     const hit = options.hit(event.clientX, event.clientY);
-    if (!hit) { destination = null; overFolder.value = ''; return; }
+    if (!hit) { destination = null; overFolder.value = ''; overBookSlot.value = null; return; }
     const rect = hit.element.getBoundingClientRect();
     const hasOpenDialog = Boolean(options.hasOpenedContainer?.());
     const sourceParent = options.parentOf(source);
+    if (hit.openedDialog && hit.bookSlot !== undefined && !options.isFolder(source) && options.accepts(source, hit.parentId)) {
+      destination = hit.parentId;
+      containerDrop = sourceParent !== hit.parentId;
+      overFolder.value = sourceParent !== hit.parentId ? hit.parentId : '';
+      overBookSlot.value = { parentId: hit.parentId, slot: hit.bookSlot };
+      if (Object.keys(previews.value).length) previews.value = {};
+      return;
+    }
+    overBookSlot.value = null;
     // 有已打开文件夹窗口时，从外部拖进窗口内或拖过外层背景板均不与其它图标换位，仅高亮目标文件夹直接放入
     if (hit.openedDialog && sourceParent !== hit.parentId) {
       if (!options.accepts(source, hit.parentId)) { destination = null; overFolder.value = ''; return; }
@@ -81,7 +101,8 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
       if (Object.keys(previews.value).length) previews.value = {};
       return;
     }
-    if (hasOpenDialog && !hit.openedDialog && !hit.container) {
+    // 允许从已打开的书籍/文件夹弹窗往外层看板拖拽移出；阻止外层图标在弹窗开启时穿透重排
+    if (hasOpenDialog && !hit.openedDialog && !hit.container && !options.isOpenedContainer?.(sourceParent)) {
       destination = null;
       overFolder.value = '';
       if (Object.keys(previews.value).length) previews.value = {};
@@ -137,14 +158,15 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
     const preview = target && !containerDrop ? previews.value[target] : undefined;
     const nextIndex = item && preview ? preview.findIndex(node => node.id === item.id) + 1 : 0;
     const beforeId = preview && nextIndex > 0 ? preview[nextIndex]?.id : undefined;
-    const changed = containerDrop ? target !== (item && options.parentOf(item)) : !!preview;
+    const targetBookSlot = overBookSlot.value && overBookSlot.value.parentId === target ? overBookSlot.value.slot : undefined;
+    const changed = targetBookSlot !== undefined ? true : (containerDrop ? target !== (item && options.parentOf(item)) : !!preview);
     const pendingPreview = previews.value;
     const atEnd = !containerDrop && !beforeId;
     cancel();
     if (shouldWrite && changed) {
       // 保持当前预览插槽，直到持久化与回读彻底就绪，消除松手时的瞬时回弹
       previews.value = pendingPreview;
-      try { await options.commit(item!, target!, beforeId, atEnd); }
+      try { await options.commit(item!, target!, beforeId, atEnd, targetBookSlot); }
       finally { previews.value = {}; }
     } else {
       previews.value = {};
@@ -152,5 +174,5 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
   }
   function suppressClick() { return moved || Date.now() < suppressedUntil; }
   onBeforeUnmount(cancel);
-  return { start, cancel, activeId, overFolder, previews, ghost, suppressClick };
+  return { start, cancel, activeId, overFolder, overBookSlot, previews, ghost, suppressClick };
 }

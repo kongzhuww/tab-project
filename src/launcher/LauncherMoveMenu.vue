@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, watch } from 'vue';
+import { computed, onUnmounted, provide, watch } from 'vue';
 import MoveMenuTree from './MoveMenuTree.vue';
 import type { MoveTreeNode } from './move-tree';
 // Extracted from LauncherMenus: same wrapper, side flyout, skin and hover delay.
@@ -21,6 +21,7 @@ const flyoutClasses = computed(() => ({
 function clearTimer() { clearTimeout(timer); timer = undefined; }
 function openFlyout() { clearTimer(); if (props.visible && !props.disabled) emit('update:open', true); }
 function closeFlyout() { clearTimer(); timer = setTimeout(() => { emit('update:open', false); timer = undefined; }, 280); }
+provide('moveMenuKeepOpen', { openFlyout, closeFlyout });
 function toggle() { clearTimer(); if (!props.disabled) emit('update:open', !props.open); }
 function select(id: string) { clearTimer(); emit('update:open', false); emit('select', id); }
 watch(() => [props.open, props.visible, props.disabled], () => {
@@ -40,7 +41,10 @@ onUnmounted(clearTimer);
       <MoveMenuTree v-else-if="tree" :nodes="tree" @select="select" />
       <template v-else>
         <button v-for="item in items" :key="item.id" class="folder-submenu-item" type="button" :disabled="item.disabled || disabled" :title="item.name" @click.stop="select(item.id)">
-          <span class="folder-submenu-icon">📁</span><span class="folder-submenu-text">{{ item.name }}</span>
+          <svg class="folder-submenu-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 7.2A2.2 2.2 0 0 1 5.2 5h4l1.8 1.9h7.8A2.2 2.2 0 0 1 21 9.1v8.7a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V7.2Z" fill="#eab308" />
+            <path d="M3 9.7A1.5 1.5 0 0 1 4.5 8.2h15a1.5 1.5 0 0 1 1.5 1.5v8.1a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V9.7Z" fill="#facc15" stroke="#ca8a04" stroke-width="0.9" />
+          </svg><span class="folder-submenu-text">{{ item.name }}</span>
         </button>
       </template>
     </div>
@@ -49,6 +53,7 @@ onUnmounted(clearTimer);
 
 <style scoped>
 .folder-submenu-item { flex-shrink: 0; }
+.folder-submenu-svg { width: 15px; height: 15px; flex-shrink: 0; display: block; }
 .folder-submenu-text { min-width: 0; }
 .folder-submenu-empty { padding: 8px 10px; font-size: 11px; color: var(--dim, var(--muted)); text-align: center; }
 </style>
