@@ -716,8 +716,10 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 .bk-slot-site {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
   padding-right: 8px;
   border-right: 1px dashed var(--border, #e2e8f0);
 }
@@ -752,6 +754,12 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   font-size: 12.5px;
 }
 
+.bk-slot-link :deep(.launcher-folder-mini) {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+}
+
 .bk-slot-link:hover .bk-slot-title {
   color: #0284c7;
   text-decoration: underline;
@@ -760,22 +768,18 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 .bk-slot-title {
   flex: 1;
   min-width: 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   white-space: normal;
-  word-break: break-word;
-  line-height: 1.3;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
 }
 
 .bk-slot-url {
   font-size: 10.5px;
   color: var(--muted, #64748b);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-top: 2px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  margin-top: 6px;
 }
 
 .bk-slot-actions {
