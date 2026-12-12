@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { AppIcon, AppSwitch, EmptyState, SearchInput, SegmentedTabs, type SegmentedTabOption } from "../sdk/ui";
+import HomeSkinPicker from "./HomeSkinPicker.vue";
 import ExternalWebPluginsSection from "./ExternalWebPluginsSection.vue";
-import { pluginMarketController, PLUGIN_CATALOG } from "./market-store";
+import { openWidgetSettings } from "./widget-settings-store";
+import { pluginMarketController, PLUGIN_CATALOG, type StoreItemKind } from "./market-store";
+import { enterHeroGridEditMode, startAddHeroWidget } from "../launcher/hero-placement-store";
+import { WIDGET_MARKET_TO_HERO_ID } from "../launcher/hero-grid";
 import { t } from "../i18n";
 
 const props = withDefaults(
@@ -13,12 +17,21 @@ const props = withDefaults(
 );
 
 const state = pluginMarketController.state;
-const filterKind = ref<"all" | "plugin" | "module">(props.embedded ? "all" : state.kindFilter);
+const filterKind = ref<"all" | StoreItemKind>(props.embedded ? "all" : state.kindFilter);
 const searchQuery = ref("");
+
+watch(
+  () => state.kindFilterRequest,
+  () => {
+    if (props.embedded) {
+      filterKind.value = state.kindFilter;
+    }
+  }
+);
 
 const activeKind = computed({
   get: () => (props.embedded ? filterKind.value : state.kindFilter),
-  set: (val: "all" | "plugin" | "module") => {
+  set: (val: "all" | StoreItemKind) => {
     if (props.embedded) {
       filterKind.value = val;
     } else if (val !== "all") {
@@ -31,6 +44,7 @@ const counts = computed(() => ({
   all: PLUGIN_CATALOG.length,
   plugin: PLUGIN_CATALOG.filter((p) => (p.kind || "module") === "plugin").length,
   module: PLUGIN_CATALOG.filter((p) => (p.kind || "module") === "module").length,
+  widget: PLUGIN_CATALOG.filter((p) => p.kind === "widget").length,
   enabled: PLUGIN_CATALOG.filter((p) => pluginMarketController.isInstalled(p.id)).length
 }));
 
@@ -38,6 +52,7 @@ const kindTabOptions = computed<SegmentedTabOption[]>(() => [
   { value: "all", label: t("market.tab.all"), count: counts.value.all },
   { value: "plugin", label: t("market.tab.plugins"), count: counts.value.plugin },
   { value: "module", label: t("market.tab.modules"), count: counts.value.module },
+  { value: "widget", label: t("market.tab.widgets"), count: counts.value.widget },
 ]);
 
 const filteredPlugins = computed(() => {
@@ -158,7 +173,8 @@ function getItemTags(id: string, fallback: string[]): string[] {
     <p v-if="state.errorMessage" role="alert" class="pm-operation-error">{{ state.errorMessage }}</p>
 
     <div class="pm-body">
-      <ExternalWebPluginsSection :search-query="searchQuery" />
+      <HomeSkinPicker v-if="activeKind === 'widget'" />
+      <ExternalWebPluginsSection v-if="activeKind !== 'widget'" :search-query="searchQuery" />
 
       <EmptyState
         v-if="filteredPlugins.length === 0"
@@ -190,10 +206,20 @@ function getItemTags(id: string, fallback: string[]): string[] {
               <div class="pm-card-name-row">
                 <h3 class="pm-card-title">{{ getItemTitle(item.id, item.title) }}</h3>
                 <span class="pm-card-version">{{ item.version }}</span>
+                <button
+                  v-if="item.kind === 'widget'"
+                  type="button"
+                  class="pm-widget-gear-btn"
+                  :title="`设置「${getItemTitle(item.id, item.title)}」`"
+                  :aria-label="`设置 ${getItemTitle(item.id, item.title)}`"
+                  @click.stop="openWidgetSettings(item.id)"
+                >
+                  <AppIcon name="settings" :size="14" />
+                </button>
               </div>
               <div class="pm-card-meta-row">
                 <span class="pm-card-kind-badge" :class="item.kind || 'module'">
-                  {{ item.kind === 'plugin' ? t('market.pluginBadge') : t('market.moduleBadge') }}
+                  {{ item.kind === 'widget' ? t('market.widgetBadge') : item.kind === 'plugin' ? t('market.pluginBadge') : t('market.moduleBadge') }}
                 </span>
                 <span v-if="item.isDev" class="pm-card-dev-badge">{{ t('market.experimentalBadge') }}</span>
                 <span class="pm-card-cat-badge">{{ getItemCategory(item.id, item.categoryLabel) }}</span>
@@ -212,33 +238,71 @@ function getItemTags(id: string, fallback: string[]): string[] {
           </div>
 
           <footer class="pm-card-footer">
-            <span class="pm-installed-pill" :class="{ off: !pluginMarketController.isInstalled(item.id) }">
-              {{ pluginMarketController.isInstalled(item.id) ? '已开启' : '已关闭' }}
-            </span>
-            <div class="pm-footer-right">
-              <a
-                v-if="item.downloadUrl"
-                :href="item.downloadUrl"
-                target="_blank"
-                rel="noreferrer"
-                class="pm-card-download-link"
-                @click.stop
-              >
-                <span>{{ t('market.runtime') }}</span>
-                <AppIcon name="external-link" :size="11" />
-              </a>
-              <AppSwitch
-                :model-value="pluginMarketController.isInstalled(item.id)"
-                size="sm"
-                :aria-label="`${item.title}开关`"
-                :disabled="state.isSaving"
-                @change="pluginMarketController.isInstalled(item.id) ? handleUninstall(item.id) : handleInstall(item.id)"
-              />
-            </div>
+            <template v-if="item.kind === 'widget'">
+              <span class="pm-installed-pill" :class="{ off: !pluginMarketController.isInstalled(item.id) }">
+                {{ pluginMarketController.isInstalled(item.id) ? '已添加到首页' : '未添加' }}
+              </span>
+              <div class="pm-footer-right">
+                <button
+                  v-if="!pluginMarketController.isInstalled(item.id)"
+                  type="button"
+                  class="pm-widget-add-btn"
+                  :disabled="state.isSaving"
+                  @click.stop="startAddHeroWidget(item.id)"
+                >
+                  <AppIcon name="plus" :size="12" />
+                  <span>添加</span>
+                </button>
+                <template v-else>
+                  <button
+                    type="button"
+                    class="pm-widget-move-btn"
+                    :disabled="state.isSaving"
+                    @click.stop="enterHeroGridEditMode(WIDGET_MARKET_TO_HERO_ID[item.id] ?? null)"
+                  >
+                    调整位置
+                  </button>
+                  <button
+                    type="button"
+                    class="pm-widget-remove-btn"
+                    :disabled="state.isSaving"
+                    @click.stop="handleUninstall(item.id)"
+                  >
+                    移出
+                  </button>
+                </template>
+              </div>
+            </template>
+            <template v-else>
+              <span class="pm-installed-pill" :class="{ off: !pluginMarketController.isInstalled(item.id) }">
+                {{ pluginMarketController.isInstalled(item.id) ? '已开启' : '已关闭' }}
+              </span>
+              <div class="pm-footer-right">
+                <a
+                  v-if="item.downloadUrl"
+                  :href="item.downloadUrl"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="pm-card-download-link"
+                  @click.stop
+                >
+                  <span>{{ t('market.runtime') }}</span>
+                  <AppIcon name="external-link" :size="11" />
+                </a>
+                <AppSwitch
+                  :model-value="pluginMarketController.isInstalled(item.id)"
+                  size="sm"
+                  :aria-label="`${item.title}开关`"
+                  :disabled="state.isSaving"
+                  @change="pluginMarketController.isInstalled(item.id) ? handleUninstall(item.id) : handleInstall(item.id)"
+                />
+              </div>
+            </template>
           </footer>
         </article>
       </div>
     </div>
+
   </div>
 </template>
 
@@ -406,6 +470,25 @@ function getItemTags(id: string, fallback: string[]): string[] {
 .pm-card-icon-emoji { font-size: 20px; line-height: 1; }
 .pm-card-title-col { flex: 1; min-width: 0; }
 .pm-card-name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pm-widget-gear-btn {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.28));
+  background: var(--panel, #ffffff);
+  color: var(--muted, #64748b);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  transition: all 0.15s ease;
+}
+.pm-widget-gear-btn:hover {
+  border-color: #0284c7;
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.08);
+}
 .pm-card-title {
   margin: 0;
   font-size: 13.5px;
@@ -433,6 +516,17 @@ function getItemTags(id: string, fallback: string[]): string[] {
 }
 .pm-card-kind-badge.plugin { background: rgba(59, 130, 246, 0.12); color: #3b82f6; }
 .pm-card-kind-badge.module { background: rgba(16, 185, 129, 0.12); color: #10b981; }
+.pm-card-kind-badge.widget { background: rgba(2, 132, 199, 0.12); color: #0284c7; }
+.pm-widget-hint {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.25));
+  background: var(--surface, rgba(0, 0, 0, 0.02));
+  color: var(--muted, #64748b);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
 .pm-card-dev-badge { font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: rgba(239, 68, 68, 0.12); color: #ef4444; }
 .pm-card-cat-badge { font-size: 10.5px; color: var(--muted, #64748b); }
 .pm-card-author { font-size: 10px; color: var(--dim, #94a3b8); }
@@ -467,7 +561,54 @@ function getItemTags(id: string, fallback: string[]): string[] {
 }
 .pm-installed-pill { font-size: 11px; font-weight: 700; color: #10b981; }
 .pm-installed-pill.off { color: var(--muted, #94a3b8); font-weight: 500; }
-.pm-footer-right { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.pm-footer-right { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.pm-widget-add-btn,
+.pm-widget-move-btn,
+.pm-widget-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.28));
+  transition: all 0.15s ease;
+}
+.pm-widget-add-btn {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+.pm-widget-add-btn:hover:not(:disabled) {
+  background: #0369a1;
+  border-color: #0369a1;
+}
+.pm-widget-move-btn {
+  background: var(--panel, #ffffff);
+  color: #0284c7;
+  border-color: rgba(2, 132, 199, 0.35);
+}
+.pm-widget-move-btn:hover:not(:disabled) {
+  background: rgba(2, 132, 199, 0.08);
+  border-color: #0284c7;
+}
+.pm-widget-remove-btn {
+  background: transparent;
+  color: var(--muted, #64748b);
+}
+.pm-widget-remove-btn:hover:not(:disabled) {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.08);
+}
+.pm-widget-add-btn:disabled,
+.pm-widget-move-btn:disabled,
+.pm-widget-remove-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
 .pm-card-download-link {
   font-size: 11px;
   color: #0284c7;

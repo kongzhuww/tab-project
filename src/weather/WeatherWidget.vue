@@ -27,7 +27,7 @@ const {
 
 const weatherGlass = computed(() =>
   getGlassSurfaceProps({
-    active: isChartHovered.value || weatherState.forecastModalOpen,
+    active: true,
     dense: weatherState.forecastModalOpen,
     radius: 18,
   }),
@@ -248,7 +248,7 @@ function handleCloseModal(): void {
     </template>
 
     <template v-else-if="weatherState.state === 'ready' && weatherState.data">
-      <!-- 统一天气卡片：默认纯透明，悬停横向拉开，左键向下延展同一张毛玻璃卡片 -->
+      <!-- 悬停横向拉开，点击向下展开预报。 -->
       <div
         class="weather-hero-card"
         :class="[
@@ -510,9 +510,8 @@ function handleCloseModal(): void {
   flex-direction: column;
   align-items: stretch;
   pointer-events: none;
-  clip-path: inset(0 60% 0 0 round 18px);
+  clip-path: inset(0 0 0 0 round 18px);
   transition:
-    clip-path 0.24s cubic-bezier(0.22, 1, 0.36, 1),
     background 0.18s ease,
     border-color 0.18s ease,
     box-shadow 0.18s ease;
@@ -618,24 +617,32 @@ function handleCloseModal(): void {
   opacity: 0.9;
 }
 
-/* 同框横向向右拉开（clip-path + transform） */
+/* 同框横向向右拉开（收起时宽度折叠为 0，确保未悬停时胶囊在格内正居中） */
 .weather-hourly-expand {
+  max-width: 0;
+  overflow: hidden;
   visibility: hidden;
   opacity: 0;
-  padding: 6px 10px 6px 0;
-  transform: translateX(-10px);
+  padding: 6px 0;
+  transform: translateX(-8px);
   transition:
+    max-width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.24s cubic-bezier(0.22, 1, 0.36, 1),
     transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.18s ease,
-    visibility 0s linear 0.22s;
+    visibility 0s linear 0.24s;
   pointer-events: none;
 }
 
 .weather-hero-card.is-expanded .weather-hourly-expand {
+  max-width: min(332px, 33vw);
+  padding: 6px 10px 6px 0;
   visibility: visible;
   opacity: 1;
   transform: translateX(0);
   transition:
+    max-width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.24s cubic-bezier(0.22, 1, 0.36, 1),
     transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.18s ease,
     visibility 0s linear 0s;

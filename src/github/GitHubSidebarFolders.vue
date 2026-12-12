@@ -2,9 +2,13 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { AppIcon, ContextMenuSurface } from "../sdk/ui";
 import { starBoardData, getStarBoardRepoFolders } from "./stars-board-data";
-import { starBoardController as controller, starBoardState } from "./stars-board-store";
-import { parseFolderHierarchy } from "./github-stars-helpers";
-import { UNGROUPED_SECTION_NAME } from "./local-star-groups";
+import { starBoardController as controller, starBoardState, UNGROUPED_FOLDER_KEY } from "./stars-board-store";
+import {
+  DEFAULT_STAR_FOLDER_NAME,
+  flattenGitHubGroupTree,
+  resolveGitHubGroupParentMap,
+  type FlattenedGitHubGroupRow,
+} from "./local-star-groups";
 import { REPOSITORY_DRAG_TYPE, readRepositoryDrag } from "./repository-drag";
 import { gitHubService } from "../services/github.service";
 import type { GitHubUserList } from "./lists-client";
@@ -17,123 +21,97 @@ const emit = defineEmits<{
 
 const FOLDER_DRAG_TYPE = "application/x-gh-sidebar-folder-id";
 
-const isUngroupedSection = computed(() => starBoardData.activeSection === UNGROUPED_SECTION_NAME);
-const expandedParents = ref<Record<string, boolean>>({});
 const hoverDropFolder = ref<string | null>(null);
-const draggingFolderId = ref<string | null>(null);
-const hoverReorderFolderId = ref<string | null>(null);
+const hoverDefaultDrop = ref(false);
+const draggingNodeId = ref<string | null>(null);
+const dragOverNodeId = ref<string | null>(null);
+const dragOverMode = ref<"before" | "after" | "into">("before");
+const dragOverRoot = ref(false);
 
 const menuState = reactive<{
   visible: boolean;
   x: number;
   y: number;
-  list: GitHubUserList | null;
+  isDefault?: boolean;
+  row: FlattenedGitHubGroupRow<GitHubUserList> | null;
 }>({
   visible: false,
   x: 0,
   y: 0,
-  list: null
+  isDefault: false,
+  row: null,
 });
 
-const sectionTotalRepoCount = computed(() => controller.getReposForActiveSection().length);
+const defaultFolderName = computed(() => starBoardData.defaultFolderName || DEFAULT_STAR_FOLDER_NAME);
 
-interface SidebarFolderSectionGroup {
-  section: string;
-  topLists: GitHubUserList[];
-}
+const ungroupedCount = computed(() =>
+  starBoardData.repos.filter((r) => getStarBoardRepoFolders(r.full_name).length === 0).length
+);
 
-function getListsInSection(section: string): GitHubUserList[] {
-  return starBoardData.lists.filter(l => (l.section || "默认") === section);
-}
+const treeRows = computed(() =>
+  flattenGitHubGroupTree(starBoardData.lists, starBoardData.collapsedIds)
+);
 
-function getParentInPool(name: string, pool: GitHubUserList[]): string | null {
-  const parsed = parseFolderHierarchy(name);
-  if (!parsed) return null;
-  const target = parsed.parentPrefix.toLowerCase();
-  const parent = pool.find(l => l.name.trim().toLowerCase() === target);
-  return parent ? parent.name : null;
-}
+const parentById = computed(() => resolveGitHubGroupParentMap(starBoardData.lists));
 
-function getChildrenInPool(parentName: string, pool: GitHubUserList[]): GitHubUserList[] {
-  const target = parentName.trim().toLowerCase();
-  return pool.filter(l => {
-    const parsed = parseFolderHierarchy(l.name);
-    return parsed !== null && parsed.parentPrefix.toLowerCase() === target;
-  });
-}
-
-function getDisplayChildLabel(listName: string): string {
-  return parseFolderHierarchy(listName)?.childName || listName;
-}
-
-const sectionGroups = computed<SidebarFolderSectionGroup[]>(() => {
-  if (!isUngroupedSection.value) {
-    const sec = starBoardData.activeSection || "默认";
-    const pool = getListsInSection(sec);
-    return [{ section: sec, topLists: pool.filter(l => getParentInPool(l.name, pool) === null) }];
-  }
-  const userSections = starBoardData.sections.filter(s => s !== UNGROUPED_SECTION_NAME);
-  return userSections.map(sec => {
-    const pool = getListsInSection(sec);
-    return {
-      section: sec,
-      topLists: pool.filter(l => getParentInPool(l.name, pool) === null)
-    };
-  });
-});
-
-function getFolderRepoCount(listName: string, section: string): number {
-  const pool = getListsInSection(section);
+function getBranchRepoCount(nodeId: string): number {
+  const byId = new Map(starBoardData.lists.map((l) => [l.id, l]));
+  const pMap = parentById.value;
+  const folderNames = new Set<string>();
   const visited = new Set<string>();
-  const queue = [listName];
-  const branchNames = new Set<string>();
+  const queue = [nodeId];
   while (queue.length) {
     const cur = queue.shift()!;
-    const key = cur.toLowerCase();
-    if (visited.has(key)) continue;
-    visited.add(key);
-    branchNames.add(cur);
-    for (const child of getChildrenInPool(cur, pool)) {
-      queue.push(child.name);
+    if (visited.has(cur)) continue;
+    visited.add(cur);
+    const node = byId.get(cur);
+    if (node && node.kind !== "container") {
+      folderNames.add(node.name);
+    }
+    for (const [childId, pId] of pMap.entries()) {
+      if (pId === cur && !visited.has(childId)) {
+        queue.push(childId);
+      }
     }
   }
-  return starBoardData.repos.filter(repo =>
-    getStarBoardRepoFolders(repo.full_name).some(f => branchNames.has(f))
+  if (!folderNames.size) return 0;
+  return starBoardData.repos.filter((repo) =>
+    getStarBoardRepoFolders(repo.full_name).some((f) => folderNames.has(f))
   ).length;
 }
 
-function isParentExpanded(listName: string, section: string): boolean {
-  if (expandedParents.value[listName] !== undefined) {
-    return expandedParents.value[listName];
-  }
-  if (starBoardData.activeSection !== section) return false;
-  const sel = starBoardState.selectedFolder;
-  if (!sel) return false;
-  if (sel === listName) return true;
-  const parsed = parseFolderHierarchy(sel);
-  return parsed !== null && parsed.parentPrefix.toLowerCase() === listName.trim().toLowerCase();
-}
-
-function toggleExpand(listName: string, section: string): void {
-  const next = !isParentExpanded(listName, section);
-  expandedParents.value = { ...expandedParents.value, [listName]: next };
-}
-
-function handleSelectAll(): void {
+function handleSelectDefault(): void {
+  if (starBoardState.isTargetPickMode) return;
   emit("ensure-stars-channel");
-  controller.selectFolder(null);
+  controller.selectFolder(UNGROUPED_FOLDER_KEY);
 }
 
-async function handleSelectFolder(listName: string, section: string): Promise<void> {
+function isTargetCandidate(row: FlattenedGitHubGroupRow<GitHubUserList>): boolean {
+  if (!starBoardState.isTargetPickMode) return false;
+  if (row.isContainer) return false;
+  if (starBoardState.movingFromList && row.name === starBoardState.movingFromList) return false;
+  return true;
+}
+
+async function handleClickRow(row: FlattenedGitHubGroupRow<GitHubUserList>): Promise<void> {
+  if (starBoardState.isTargetPickMode) {
+    if (row.isContainer) {
+      await gitHubService.toggleCollapsedFolder(row.id);
+      return;
+    }
+    if (isTargetCandidate(row)) {
+      await controller.pickTargetFolder(row.name);
+    }
+    return;
+  }
+
+  if (row.isContainer) {
+    await gitHubService.toggleCollapsedFolder(row.id);
+    return;
+  }
+
   emit("ensure-stars-channel");
-  if (starBoardData.activeSection !== section) {
-    await gitHubService.switchSection(section);
-  }
-  controller.selectFolder(listName);
-  const pool = getListsInSection(section);
-  if (getChildrenInPool(listName, pool).length > 0) {
-    expandedParents.value = { ...expandedParents.value, [listName]: true };
-  }
+  controller.selectFolder(row.name);
 }
 
 function isRepoDrag(event: DragEvent): boolean {
@@ -141,44 +119,7 @@ function isRepoDrag(event: DragEvent): boolean {
 }
 
 function isFolderDrag(event: DragEvent): boolean {
-  return Boolean(draggingFolderId.value) || Array.from(event.dataTransfer?.types || []).includes(FOLDER_DRAG_TYPE);
-}
-
-function onFolderDragStart(event: DragEvent, list: GitHubUserList): void {
-  draggingFolderId.value = list.id;
-  if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData(FOLDER_DRAG_TYPE, list.id);
-  }
-}
-
-function onFolderDragEnd(): void {
-  draggingFolderId.value = null;
-  hoverReorderFolderId.value = null;
-}
-
-function onRowDragOver(event: DragEvent, list: GitHubUserList): void {
-  if (!props.active) return;
-  if (isRepoDrag(event)) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-    hoverDropFolder.value = list.name;
-    return;
-  }
-  if (isFolderDrag(event) && draggingFolderId.value && draggingFolderId.value !== list.id) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-    hoverReorderFolderId.value = list.id;
-  }
-}
-
-function onRowDragLeave(event: DragEvent, list: GitHubUserList): void {
-  const current = event.currentTarget as HTMLElement | null;
-  if (current && event.relatedTarget instanceof Node && current.contains(event.relatedTarget)) return;
-  if (hoverDropFolder.value === list.name) hoverDropFolder.value = null;
-  if (hoverReorderFolderId.value === list.id) hoverReorderFolderId.value = null;
+  return Boolean(draggingNodeId.value) || Array.from(event.dataTransfer?.types || []).includes(FOLDER_DRAG_TYPE);
 }
 
 function readDragFromList(event: DragEvent): string | null {
@@ -190,88 +131,221 @@ function readDragFromList(event: DragEvent): string | null {
   return from;
 }
 
-async function onRowDrop(event: DragEvent, list: GitHubUserList): Promise<void> {
+function onDefaultDragOver(event: DragEvent): void {
+  if (!props.active || !isRepoDrag(event)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  hoverDefaultDrop.value = true;
+}
+
+function onDefaultDragLeave(event: DragEvent): void {
+  const current = event.currentTarget as HTMLElement | null;
+  if (current && event.relatedTarget instanceof Node && current.contains(event.relatedTarget)) return;
+  hoverDefaultDrop.value = false;
+}
+
+async function onDefaultDrop(event: DragEvent): Promise<void> {
+  hoverDefaultDrop.value = false;
+  if (!props.active || !isRepoDrag(event)) return;
+  const fullName = readRepositoryDrag(event.dataTransfer);
+  if (!fullName) return;
+  event.preventDefault();
+  event.stopPropagation();
+  await controller.moveRepoToList(fullName, gitHubService.UNCAT);
+}
+
+function onNodeDragStart(event: DragEvent, row: FlattenedGitHubGroupRow<GitHubUserList>): void {
+  draggingNodeId.value = row.id;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(FOLDER_DRAG_TYPE, row.id);
+    event.dataTransfer.setData("text/plain", row.id);
+  }
+}
+
+function onNodeDragEnd(): void {
+  draggingNodeId.value = null;
+  dragOverNodeId.value = null;
+  dragOverRoot.value = false;
+}
+
+function onRowDragOver(event: DragEvent, row: FlattenedGitHubGroupRow<GitHubUserList>): void {
+  if (!props.active) return;
+  if (isRepoDrag(event)) {
+    if (row.isContainer) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    hoverDropFolder.value = row.name;
+    return;
+  }
+  if (isFolderDrag(event) && draggingNodeId.value && draggingNodeId.value !== row.id) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    const target = event.currentTarget as HTMLElement | null;
+    if (!target) return;
+    const bounds = target.getBoundingClientRect();
+    const ratio = (event.clientY - bounds.top) / Math.max(1, bounds.height);
+    const mode = ratio > 0.25 && ratio < 0.75 ? "into" : ratio >= 0.5 ? "after" : "before";
+    dragOverNodeId.value = row.id;
+    dragOverMode.value = mode;
+  }
+}
+
+function onRowDragLeave(event: DragEvent, row: FlattenedGitHubGroupRow<GitHubUserList>): void {
+  const current = event.currentTarget as HTMLElement | null;
+  if (current && event.relatedTarget instanceof Node && current.contains(event.relatedTarget)) return;
+  if (hoverDropFolder.value === row.name) hoverDropFolder.value = null;
+  if (dragOverNodeId.value === row.id) dragOverNodeId.value = null;
+}
+
+async function onRowDrop(event: DragEvent, row: FlattenedGitHubGroupRow<GitHubUserList>): Promise<void> {
   hoverDropFolder.value = null;
-  hoverReorderFolderId.value = null;
   if (!props.active) return;
 
   if (isRepoDrag(event)) {
+    if (row.isContainer) return;
     const fullName = readRepositoryDrag(event.dataTransfer);
     if (!fullName) return;
     event.preventDefault();
     event.stopPropagation();
     const fromList = readDragFromList(event);
-    await controller.moveRepoToList(fullName, list.name, fromList);
+    await controller.moveRepoToList(fullName, row.name, fromList);
     return;
   }
 
-  if (draggingFolderId.value && draggingFolderId.value !== list.id) {
-    event.preventDefault();
-    event.stopPropagation();
-    const fromId = draggingFolderId.value;
-    onFolderDragEnd();
-    await gitHubService.reorderFolders(fromId, list.id);
-  }
+  const sourceId = draggingNodeId.value || event.dataTransfer?.getData(FOLDER_DRAG_TYPE) || "";
+  const mode = dragOverMode.value || (row.isContainer ? "into" : "after");
+  onNodeDragEnd();
+  if (!sourceId || sourceId === row.id) return;
+  event.preventDefault();
+  event.stopPropagation();
+  await gitHubService.moveFolderNode(sourceId, row.id, mode);
 }
 
-function openFolderMenu(event: MouseEvent, list: GitHubUserList): void {
+function onRootDragOver(event: DragEvent): void {
+  if (!props.active || !draggingNodeId.value) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  dragOverRoot.value = true;
+}
+
+function onRootDragLeave(event: DragEvent): void {
+  const current = event.currentTarget as HTMLElement | null;
+  if (current && event.relatedTarget instanceof Node && current.contains(event.relatedTarget)) return;
+  dragOverRoot.value = false;
+}
+
+async function onRootDrop(event: DragEvent): Promise<void> {
+  const sourceId = draggingNodeId.value || event.dataTransfer?.getData(FOLDER_DRAG_TYPE) || "";
+  onNodeDragEnd();
+  if (!props.active || !sourceId) return;
+  event.preventDefault();
+  event.stopPropagation();
+  await gitHubService.moveFolderNode(sourceId, "root", "into");
+}
+
+function openDefaultMenu(event: MouseEvent): void {
   event.preventDefault();
   event.stopPropagation();
   menuState.visible = true;
   menuState.x = event.clientX;
   menuState.y = event.clientY;
-  menuState.list = list;
+  menuState.isDefault = true;
+  menuState.row = null;
 }
 
-function closeFolderMenu(): void {
+function openNodeMenu(event: MouseEvent, row: FlattenedGitHubGroupRow<GitHubUserList>): void {
+  event.preventDefault();
+  event.stopPropagation();
+  menuState.visible = true;
+  menuState.x = event.clientX;
+  menuState.y = event.clientY;
+  menuState.isDefault = false;
+  menuState.row = row;
+}
+
+function closeNodeMenu(): void {
   menuState.visible = false;
-  menuState.list = null;
+  menuState.isDefault = false;
+  menuState.row = null;
 }
 
-async function handleCreateSubList(): Promise<void> {
-  const target = menuState.list;
-  closeFolderMenu();
+async function handleRenameDefault(): Promise<void> {
+  closeNodeMenu();
+  await gitHubService.renameDefaultFolder();
+}
+
+async function handleCreateSubFolder(): Promise<void> {
+  const target = menuState.row;
+  closeNodeMenu();
   if (!target) return;
   await gitHubService.promptCreateFolder(target.name);
 }
 
-async function handleRenameList(): Promise<void> {
-  const target = menuState.list;
-  closeFolderMenu();
+async function handleCreateSubContainer(): Promise<void> {
+  const target = menuState.row;
+  closeNodeMenu();
+  if (!target) return;
+  await gitHubService.promptCreateContainer(target.id);
+}
+
+async function handleRenameNode(): Promise<void> {
+  const target = menuState.row;
+  closeNodeMenu();
   if (!target) return;
   await gitHubService.renameFolder(target.id, target.name);
 }
 
-async function handlePinList(): Promise<void> {
-  const target = menuState.list;
-  closeFolderMenu();
+async function handlePinNode(): Promise<void> {
+  const target = menuState.row;
+  closeNodeMenu();
   if (!target) return;
   await gitHubService.pinFolder(target.id);
 }
 
-async function handleDeleteList(): Promise<void> {
-  const target = menuState.list;
-  closeFolderMenu();
+async function handleMoveToRoot(): Promise<void> {
+  const target = menuState.row;
+  closeNodeMenu();
+  if (!target) return;
+  await gitHubService.moveFolderNode(target.id, "root", "into");
+}
+
+async function handleUnwrapContainer(): Promise<void> {
+  const target = menuState.row;
+  closeNodeMenu();
+  if (!target) return;
+  await gitHubService.unwrapContainer(target.id);
+}
+
+async function handleDeleteNode(): Promise<void> {
+  const target = menuState.row;
+  closeNodeMenu();
   if (!target) return;
   if (starBoardState.selectedFolder === target.name) {
-    controller.selectFolder(null);
+    controller.selectFolder(UNGROUPED_FOLDER_KEY);
   }
   await gitHubService.deleteFolder(target.name);
 }
 
 function onGlobalDragEnd(): void {
   hoverDropFolder.value = null;
-  hoverReorderFolderId.value = null;
-  draggingFolderId.value = null;
+  hoverDefaultDrop.value = false;
+  dragOverNodeId.value = null;
+  dragOverRoot.value = false;
+  draggingNodeId.value = null;
 }
 
 watch(
-  () => [starBoardData.activeSection, starBoardData.lists.length],
+  () => starBoardData.lists.length,
   () => {
     const sel = starBoardState.selectedFolder;
-    if (!sel) return;
-    if (!controller.lists.some(l => l.name === sel)) {
-      controller.selectFolder(null);
+    if (!sel || sel === UNGROUPED_FOLDER_KEY) return;
+    if (!controller.lists.some((l) => l.name === sel)) {
+      controller.selectFolder(UNGROUPED_FOLDER_KEY);
     }
   }
 );
@@ -289,157 +363,232 @@ onUnmounted(() => {
 
 <template>
   <div class="gh-sf-tree">
-    <!-- 全部已分组（非未分组板块时显示） -->
-    <button
-      v-if="!isUngroupedSection"
-      type="button"
-      class="gh-sf-row gh-sf-all-row"
-      :class="{ active: starBoardState.selectedFolder === null }"
-      title="查看当前板块下全部已分组仓库"
-      @click="handleSelectAll"
+    <!-- B站同款目标选择横幅 -->
+    <div v-if="starBoardState.isTargetPickMode" class="fo-move-target-banner">
+      <div class="fo-move-target-tip">
+        <span class="fo-move-target-dot"></span>
+        <span>请点击<strong>目标收藏夹</strong>移入</span>
+      </div>
+      <button
+        type="button"
+        class="fo-move-target-cancel"
+        title="取消移动 (按 Esc 也可取消)"
+        @click="controller.cancelTargetPickMode()"
+      >
+        <AppIcon name="close" :size="11" />
+        <span>取消</span>
+      </button>
+    </div>
+
+    <!-- B站同款极简头部：标题 + 新建收藏夹 / 新建目录分组；拖动嵌套项到此回顶层 -->
+    <div
+      class="gh-sf-section-head"
+      :class="{ 'drag-into': dragOverRoot }"
+      title="拖动嵌套收藏夹到此处可回到顶层"
+      @dragover="onRootDragOver"
+      @dragleave="onRootDragLeave"
+      @drop="onRootDrop"
     >
-      <span class="gh-sf-chevron-spacer" aria-hidden="true"></span>
-      <span class="gh-sf-label">
-        <i class="fo-folder-icon" aria-hidden="true"></i>
-        <span class="gh-sf-name">全部已分组</span>
-      </span>
-      <small class="gh-sf-count">{{ sectionTotalRepoCount }}</small>
-    </button>
-
-    <p v-else class="gh-sf-drop-tip">
-      点选进入分组 · 可把右侧未分组卡片拖到下方任意文件夹归类
-    </p>
-
-    <div class="gh-sf-scroll">
-      <template v-for="group in sectionGroups" :key="group.section">
-        <div v-if="isUngroupedSection" class="gh-sf-section-label">
-          <span>{{ group.section }}</span>
-          <small class="gh-sf-section-count">{{ group.topLists.length }}</small>
-        </div>
-
-        <template v-for="list in group.topLists" :key="list.id">
-          <div class="gh-sf-node">
-            <div
-              class="gh-sf-row"
-              :class="{
-                'is-parent': getChildrenInPool(list.name, getListsInSection(group.section)).length > 0,
-                active: !isUngroupedSection && starBoardState.selectedFolder === list.name,
-                'is-drop-target': hoverDropFolder === list.name,
-                'is-reorder-target': hoverReorderFolderId === list.id,
-                'is-dragging': draggingFolderId === list.id
-              }"
-              draggable="true"
-              :title="list.description || `文件夹：${list.name}（点击查看，右键管理，可拖入仓库）`"
-              @click="handleSelectFolder(list.name, group.section)"
-              @contextmenu="openFolderMenu($event, list)"
-              @dragstart="onFolderDragStart($event, list)"
-              @dragend="onFolderDragEnd"
-              @dragover="onRowDragOver($event, list)"
-              @dragleave="onRowDragLeave($event, list)"
-              @drop="onRowDrop($event, list)"
-            >
-              <button
-                v-if="getChildrenInPool(list.name, getListsInSection(group.section)).length"
-                type="button"
-                class="gh-sf-chevron"
-                :aria-expanded="isParentExpanded(list.name, group.section)"
-                aria-label="展开或收起子分组"
-                @click.stop="toggleExpand(list.name, group.section)"
-              >
-                {{ isParentExpanded(list.name, group.section) ? "⌄" : "›" }}
-              </button>
-              <span v-else class="gh-sf-chevron-spacer" aria-hidden="true"></span>
-
-              <span class="gh-sf-label">
-                <i class="fo-folder-icon" aria-hidden="true"></i>
-                <span class="gh-sf-name">{{ list.name }}</span>
-                <span v-if="list.pinned" class="gh-sf-pin col-pinned-icon" title="已置顶"><AppIcon name="pin" :size="11" /></span>
-              </span>
-
-              <span class="gh-sf-right">
-                <small class="gh-sf-count">{{ getFolderRepoCount(list.name, group.section) }}</small>
-                <button
-                  type="button"
-                  class="gh-sf-more"
-                  aria-label="分组操作"
-                  title="重命名 / 子分组 / 删除"
-                  @click.stop="openFolderMenu($event, list)"
-                ><AppIcon name="more-vertical" :size="13" /></button>
-              </span>
-            </div>
-
-            <!-- 子分组（对齐 B站 收藏夹纯洁缩进树） -->
-            <div
-              v-if="getChildrenInPool(list.name, getListsInSection(group.section)).length && isParentExpanded(list.name, group.section)"
-              class="gh-sf-children"
-            >
-              <div
-                v-for="child in getChildrenInPool(list.name, getListsInSection(group.section))"
-                :key="child.id"
-                class="gh-sf-row gh-sf-child-row"
-                :class="{
-                  active: !isUngroupedSection && starBoardState.selectedFolder === child.name,
-                  'is-drop-target': hoverDropFolder === child.name,
-                  'is-reorder-target': hoverReorderFolderId === child.id
-                }"
-                :title="`子分组：${child.name}`"
-                @click="handleSelectFolder(child.name, group.section)"
-                @contextmenu="openFolderMenu($event, child)"
-                @dragover="onRowDragOver($event, child)"
-                @dragleave="onRowDragLeave($event, child)"
-                @drop="onRowDrop($event, child)"
-              >
-                <span class="gh-sf-label">
-                  <i class="fo-folder-icon" aria-hidden="true"></i>
-                  <span class="gh-sf-name">{{ getDisplayChildLabel(child.name) }}</span>
-                </span>
-                <span class="gh-sf-right">
-                  <small class="gh-sf-count">{{ getFolderRepoCount(child.name, group.section) }}</small>
-                  <button
-                    type="button"
-                    class="gh-sf-more"
-                    aria-label="子分组操作"
-                    title="更多操作"
-                    @click.stop="openFolderMenu($event, child)"
-                  ><AppIcon name="more-vertical" :size="13" /></button>
-                </span>
-              </div>
-            </div>
-          </div>
-        </template>
-      </template>
-
-      <div v-if="!sectionGroups.some(g => g.topLists.length)" class="gh-sf-empty">
-        <p>当前板块暂无文件夹</p>
-        <button type="button" class="gh-sf-empty-add" @click="gitHubService.promptCreateFolder()">
-          ＋ 新建本地分组
+      <span class="gh-sf-section-title">我创建的收藏夹</span>
+      <div class="gh-sf-head-actions">
+        <button
+          type="button"
+          class="gh-sf-head-btn"
+          title="新建目录分组（只整理左侧树，可拖入多个收藏夹收纳）"
+          aria-label="新建目录分组"
+          @click.stop="gitHubService.promptCreateContainer()"
+        >
+          <AppIcon name="folder" :size="13" />
+        </button>
+        <button
+          id="gh-folder-add-btn"
+          type="button"
+          class="gh-sf-head-btn"
+          title="新建本地收藏夹"
+          aria-label="新建本地收藏夹"
+          @click.stop="gitHubService.promptCreateFolder()"
+        >
+          ＋
         </button>
       </div>
     </div>
 
-    <!-- 分组右键/更多菜单 -->
+    <!-- 极简列表：首行为可改名的默认仓库（收纳全部未分类星标），其余为自建分组树 -->
+    <div class="gh-sf-scroll">
+      <div
+        role="button"
+        tabindex="0"
+        class="gh-sf-row"
+        :class="{
+          active: starBoardState.selectedFolder === UNGROUPED_FOLDER_KEY,
+          'is-drop-target': hoverDefaultDrop,
+          'is-pick-disabled': starBoardState.isTargetPickMode,
+        }"
+        :title="`${defaultFolderName}（默认收纳未单独分组的 Star 仓库；右键可改名，可拖入仓库移回默认）`"
+        @click="handleSelectDefault"
+        @keydown.enter.prevent="handleSelectDefault"
+        @keydown.space.prevent="handleSelectDefault"
+        @contextmenu="openDefaultMenu($event)"
+        @dragover="onDefaultDragOver"
+        @dragleave="onDefaultDragLeave"
+        @drop="onDefaultDrop"
+      >
+        <span class="gh-sf-label">
+          <i class="fo-folder-icon" aria-hidden="true"></i>
+          <span class="gh-sf-name">{{ defaultFolderName }}</span>
+        </span>
+        <span class="gh-sf-right">
+          <small class="gh-sf-count">{{ ungroupedCount }}</small>
+          <button
+            v-if="!starBoardState.isTargetPickMode"
+            type="button"
+            class="gh-sf-more"
+            aria-label="重命名默认仓库"
+            title="重命名默认仓库"
+            @click.stop="openDefaultMenu($event)"
+          >
+            <AppIcon name="more-vertical" :size="13" />
+          </button>
+        </span>
+      </div>
+
+      <div
+        v-for="row in treeRows"
+        :key="row.id"
+        role="button"
+        tabindex="0"
+        class="gh-sf-row"
+        :class="{
+          'is-container': row.isContainer,
+          'is-nested': row.depth > 0,
+          active: !row.isContainer && starBoardState.selectedFolder === row.name,
+          'is-drop-target': hoverDropFolder === row.name,
+          'drag-before': dragOverNodeId === row.id && dragOverMode === 'before',
+          'drag-after': dragOverNodeId === row.id && dragOverMode === 'after',
+          'drag-into': dragOverNodeId === row.id && dragOverMode === 'into',
+          'is-dragging': draggingNodeId === row.id,
+          'target-candidate': isTargetCandidate(row),
+          'is-pick-disabled': starBoardState.isTargetPickMode && !row.isContainer && !isTargetCandidate(row),
+        }"
+        :style="{ '--gh-depth': row.depth }"
+        draggable="true"
+        :title="
+          row.isContainer
+            ? `目录分组：${row.name}（点击展开/收起，可拖入收藏夹，右键管理）`
+            : `收藏夹：${row.name}（点击查看，拖动排序或嵌套，可拖入仓库）`
+        "
+        @click="handleClickRow(row)"
+        @keydown.enter.prevent="handleClickRow(row)"
+        @keydown.space.prevent="handleClickRow(row)"
+        @contextmenu="openNodeMenu($event, row)"
+        @dragstart="onNodeDragStart($event, row)"
+        @dragend="onNodeDragEnd"
+        @dragover="onRowDragOver($event, row)"
+        @dragleave="onRowDragLeave($event, row)"
+        @drop="onRowDrop($event, row)"
+      >
+        <span class="gh-sf-label">
+          <i
+            v-if="row.hasChildren || row.isContainer"
+            class="gh-sf-caret"
+            aria-hidden="true"
+            @click.stop="gitHubService.toggleCollapsedFolder(row.id)"
+          >{{ row.collapsed ? "›" : "⌄" }}</i>
+          <i class="fo-folder-icon" aria-hidden="true"></i>
+          <span class="gh-sf-name">{{ row.displayName }}</span>
+          <span v-if="row.pinned && !row.isContainer" class="gh-sf-pin col-pinned-icon" title="已置顶">
+            <AppIcon name="pin" :size="11" />
+          </span>
+        </span>
+
+        <span class="gh-sf-right">
+          <small class="gh-sf-count">{{ getBranchRepoCount(row.id) }}</small>
+          <button
+            v-if="!starBoardState.isTargetPickMode"
+            type="button"
+            class="gh-sf-more"
+            aria-label="操作菜单"
+            title="新建子分组 / 重命名 / 删除"
+            @click.stop="openNodeMenu($event, row)"
+          >
+            <AppIcon name="more-vertical" :size="13" />
+          </button>
+        </span>
+      </div>
+    </div>
+
+    <!-- 默认仓库或自建分组右键/更多菜单 -->
     <ContextMenuSurface
-      v-if="menuState.visible && menuState.list"
+      v-if="menuState.visible && (menuState.isDefault || menuState.row)"
       teleport
       :anchor="menuState"
-      :min-width="152"
+      :min-width="164"
       :z-index="10050"
       class="gh-sf-context-menu"
-      @close="closeFolderMenu"
+      @close="closeNodeMenu"
     >
-      <button type="button" class="gh-sf-menu-item" role="menuitem" @click="handleCreateSubList">
-        <AppIcon name="folder" :size="13" /><span>新建子分组</span>
-      </button>
-      <button type="button" class="gh-sf-menu-item" role="menuitem" @click="handleRenameList">
-        <AppIcon name="edit" :size="13" /><span>重命名</span>
-      </button>
-      <button type="button" class="gh-sf-menu-item" role="menuitem" @click="handlePinList">
-        <AppIcon name="pin" :size="13" /><span>{{ menuState.list.pinned ? "取消置顶" : "置顶分组" }}</span>
-      </button>
-      <div class="gh-sf-menu-sep"></div>
-      <button type="button" class="gh-sf-menu-item danger" role="menuitem" @click="handleDeleteList">
-        <AppIcon name="trash" :size="13" /><span>删除分组</span>
-      </button>
+      <template v-if="menuState.isDefault">
+        <button type="button" class="gh-sf-menu-item" role="menuitem" @click="handleRenameDefault">
+          <AppIcon name="edit" :size="13" />
+          <span>重命名</span>
+        </button>
+      </template>
+
+      <template v-else-if="menuState.row">
+        <button type="button" class="gh-sf-menu-item" role="menuitem" @click="handleCreateSubFolder">
+          <AppIcon name="folder" :size="13" />
+          <span>{{ menuState.row.isContainer ? "新建子收藏夹" : "新建子分类" }}</span>
+        </button>
+        <button
+          v-if="menuState.row.isContainer"
+          type="button"
+          class="gh-sf-menu-item"
+          role="menuitem"
+          @click="handleCreateSubContainer"
+        >
+          <AppIcon name="plus" :size="13" />
+          <span>新建子目录</span>
+        </button>
+        <button type="button" class="gh-sf-menu-item" role="menuitem" @click="handleRenameNode">
+          <AppIcon name="edit" :size="13" />
+          <span>重命名</span>
+        </button>
+        <button
+          v-if="!menuState.row.isContainer"
+          type="button"
+          class="gh-sf-menu-item"
+          role="menuitem"
+          @click="handlePinNode"
+        >
+          <AppIcon name="pin" :size="13" />
+          <span>{{ menuState.row.pinned ? "取消置顶" : "置顶分组" }}</span>
+        </button>
+        <button
+          v-if="menuState.row.depth > 0"
+          type="button"
+          class="gh-sf-menu-item"
+          role="menuitem"
+          @click="handleMoveToRoot"
+        >
+          <AppIcon name="upload" :size="13" />
+          <span>移到顶层</span>
+        </button>
+        <div class="gh-sf-menu-sep"></div>
+        <button
+          v-if="menuState.row.isContainer"
+          type="button"
+          class="gh-sf-menu-item"
+          role="menuitem"
+          @click="handleUnwrapContainer"
+        >
+          <AppIcon name="folder" :size="13" />
+          <span>解散目录（保留下级）</span>
+        </button>
+        <button type="button" class="gh-sf-menu-item danger" role="menuitem" @click="handleDeleteNode">
+          <AppIcon name="trash" :size="13" />
+          <span>{{ menuState.row.isContainer ? "删除目录及子项" : "删除分组" }}</span>
+        </button>
+      </template>
     </ContextMenuSurface>
   </div>
 </template>
@@ -448,21 +597,112 @@ onUnmounted(() => {
 .gh-sf-tree {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-height: 0;
   height: 100%;
 }
 
-.gh-sf-drop-tip {
-  margin: 0;
-  padding: 5px 8px;
+.fo-move-target-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 9px;
+  background: rgba(0, 174, 236, 0.12);
+  border: 1px solid rgba(0, 174, 236, 0.4);
   border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 10.5px;
-  line-height: 1.4;
+  gap: 6px;
   flex-shrink: 0;
+}
+
+.fo-move-target-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #00aeec;
+  font-weight: 500;
+}
+
+.fo-move-target-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #00aeec;
+  box-shadow: 0 0 6px #00aeec;
+  flex-shrink: 0;
+}
+
+.fo-move-target-cancel {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  color: #f43f5e;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fo-move-target-cancel:hover {
+  background: #f43f5e;
+  color: #fff;
+}
+
+/* 对齐 B 站 .fo-bili-section-head 极简顶部标题行 */
+.gh-sf-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 4px 6px 8px;
+  border-radius: 7px;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.gh-sf-section-head.drag-into {
+  background: rgba(0, 174, 236, 0.12);
+  box-shadow: inset 0 0 0 1px #00aeec;
+}
+
+.gh-sf-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--heading);
+}
+
+.gh-sf-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gh-sf-head-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.gh-sf-head-btn:hover {
+  border-color: #00aeec;
+  color: #00aeec;
+  background: rgba(0, 174, 236, 0.08);
 }
 
 .gh-sf-scroll {
@@ -471,60 +711,34 @@ onUnmounted(() => {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   padding-right: 2px;
 }
 
-.gh-sf-section-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 6px 2px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--muted);
-  letter-spacing: 0.02em;
-}
-
-.gh-sf-section-count {
-  font-weight: 600;
-  opacity: 0.8;
-}
-
-.gh-sf-node {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
+/* 对齐 B 站 .fo-bili-folder：干净无边框行 + #00aeec 选中高亮 + 右侧紧凑计数 */
 .gh-sf-row {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 7px;
+  gap: 6px;
   width: 100%;
-  padding: 8px 9px;
-  border-radius: 8px;
+  padding: 8px 10px 8px calc(10px + var(--gh-depth, 0) * 14px);
+  border-radius: 7px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   user-select: none;
   text-align: left;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
 }
 
-.gh-sf-row.is-parent {
+.gh-sf-row.is-container {
   color: var(--heading);
   font-weight: 700;
-}
-
-.gh-sf-all-row {
-  flex-shrink: 0;
-  color: var(--heading);
-  font-weight: 600;
 }
 
 .gh-sf-row:hover {
@@ -533,50 +747,84 @@ onUnmounted(() => {
 }
 
 .gh-sf-row.active {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.08));
-  color: var(--heading);
-  font-weight: 700;
+  background: #00aeec;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 5px 14px rgba(0, 174, 236, 0.22);
 }
 
-.gh-sf-row.active .gh-sf-count {
-  color: #0284c7;
-  font-weight: 700;
+.gh-sf-row.active .gh-sf-count,
+.gh-sf-row.active .gh-sf-caret,
+.gh-sf-row.active .gh-sf-more {
+  color: rgba(255, 255, 255, 0.92);
 }
 
-.gh-sf-row.is-drop-target {
-  border-color: var(--window-focus-color, #0ea5e9);
+.gh-sf-row.is-drop-target,
+.gh-sf-row.drag-into {
+  border-color: #00aeec;
   border-style: dashed;
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 12%, var(--panel));
+  background: rgba(0, 174, 236, 0.11);
   color: var(--heading);
 }
 
-.gh-sf-row.is-reorder-target {
-  border-top: 2px solid var(--window-focus-color, #0ea5e9);
+.gh-sf-row.drag-before {
+  box-shadow: inset 0 2px 0 0 #00aeec;
+}
+
+.gh-sf-row.drag-after {
+  box-shadow: inset 0 -2px 0 0 #00aeec;
 }
 
 .gh-sf-row.is-dragging {
+  opacity: 0.4;
+}
+
+.gh-sf-row.target-candidate {
+  border: 1px dashed rgba(0, 174, 236, 0.65);
+  background: rgba(0, 174, 236, 0.08);
+  animation: ghTargetPulse 1.5s ease-in-out infinite alternate;
+}
+
+.gh-sf-row.target-candidate:hover {
+  background: #00aeec !important;
+  color: #ffffff !important;
+  border-color: #00aeec;
+  transform: translateX(4px);
+  box-shadow: 0 4px 12px rgba(0, 174, 236, 0.35);
+}
+
+.gh-sf-row.target-candidate:hover * {
+  color: #ffffff !important;
+}
+
+.gh-sf-row.target-candidate:hover::after {
+  content: "移入 ➔";
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.22);
+  padding: 1px 6px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.gh-sf-row.is-pick-disabled {
   opacity: 0.45;
+  cursor: default;
 }
 
-.gh-sf-chevron {
-  width: 14px;
-  height: 14px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--dim, #94a3b8);
-  font-size: 15px;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.gh-sf-chevron-spacer {
-  width: 14px;
-  flex-shrink: 0;
+@keyframes ghTargetPulse {
+  from {
+    border-color: rgba(0, 174, 236, 0.4);
+  }
+  to {
+    border-color: #00aeec;
+    box-shadow: 0 0 8px rgba(0, 174, 236, 0.28);
+  }
 }
 
 .gh-sf-label {
@@ -584,7 +832,17 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  flex: 1;
+}
+
+.gh-sf-caret {
+  width: 10px;
+  color: var(--dim, #94a3b8);
+  font-size: 14px;
+  font-style: normal;
+  line-height: 1;
+  text-align: center;
+  flex-shrink: 0;
+  cursor: pointer;
 }
 
 .gh-sf-name {
@@ -606,7 +864,7 @@ onUnmounted(() => {
 }
 
 .gh-sf-count {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 500;
   color: var(--dim, #94a3b8);
   font-variant-numeric: tabular-nums;
@@ -637,49 +895,6 @@ onUnmounted(() => {
 
 .gh-sf-more:hover {
   background: rgba(128, 128, 128, 0.16);
-}
-
-.gh-sf-children {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.gh-sf-child-row {
-  padding: 7px 9px 7px 31px;
-  font-size: 12px;
-  color: var(--muted, #64748b);
-}
-
-.gh-sf-empty {
-  padding: 20px 10px;
-  text-align: center;
-  color: var(--muted);
-  font-size: 11.5px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-
-.gh-sf-empty p {
-  margin: 0;
-}
-
-.gh-sf-empty-add {
-  padding: 6px 12px;
-  border-radius: 8px;
-  border: 1px dashed var(--border);
-  background: var(--panel);
-  color: var(--heading);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.gh-sf-empty-add:hover {
-  border-color: #0284c7;
-  color: #0284c7;
 }
 
 .gh-sf-menu-item {

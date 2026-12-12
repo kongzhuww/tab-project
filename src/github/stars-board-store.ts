@@ -1,27 +1,39 @@
 /**
- * Star Repositories Kanban Board Store
- * Star 收藏多列看板响应式数据模型
- * - 顶部未分类 Star 仓库（单排 10 个一页，支持滑至末尾快捷卡片与顶栏翻页器）
- * - 下方各本地分组横向多列看板
- * - 收藏从 GitHub 读取，拖拽归类只保存到本机
+ * Star Repositories Board Store
+ * Star 收藏看板响应式数据模型（统一单树，无大分区）
+ * - UNGROUPED_FOLDER_KEY ("__uncat__") 表示「未分组」视图
+ * - null 表示「全部已分组」视图
+ * - 其余字符串表示选中某个本地收藏夹名
  */
 
 import { reactive } from "vue";
 import { gitHubService, type GitHubRawRepo } from "../services/github.service";
 import { starBoardData, getStarBoardRepoFolders } from "./stars-board-data";
-import { parseFolderHierarchy } from "./github-stars-helpers";
+import { resolveGitHubGroupParentMap } from "./local-star-groups";
+import { notifications } from "../sdk/notifications";
+
+export const UNGROUPED_FOLDER_KEY = "__uncat__";
 
 interface StarBoardState {
   uncatPage: number;
-  pageSize: number; // 默认 10 个一页
-  /** 当前在左侧文件夹树中选中的本地分组名；null 表示当前板块下的「全部已分组」 */
+  pageSize: number;
+  /** 当前在左侧文件夹树中选中的视图：UNGROUPED_FOLDER_KEY = 未分组，null = 全部已分组，其余为本地收藏夹名 */
   selectedFolder: string | null;
+  /** 是否处于“点击左侧目标收藏夹移入”的拾取模式（对齐 B站 isTargetPickMode） */
+  isTargetPickMode: boolean;
+  /** 单条移动模式下的目标仓库 full_name（空字符串表示批量移动） */
+  movingRepoFullName: string;
+  /** 单条移动模式下的原收藏夹名（若来自具体收藏夹则移出原收藏夹） */
+  movingFromList: string | null;
 }
 
 export const starBoardState = reactive<StarBoardState>({
   uncatPage: 1,
   pageSize: 10,
-  selectedFolder: null
+  selectedFolder: UNGROUPED_FOLDER_KEY,
+  isTargetPickMode: false,
+  movingRepoFullName: "",
+  movingFromList: null
 });
 
 function parseRepoUpdatedAt(raw: unknown): number {
@@ -92,7 +104,7 @@ export class StarBoardController {
   }
 
   /**
-   * 当前页切片的 10 个未分类 Star 仓库
+   * 当前页切片的未分类 Star 仓库
    */
   public get pagedUncatRepos(): GitHubRawRepo[] {
     const all = this.filteredUncatRepos;
@@ -102,11 +114,17 @@ export class StarBoardController {
   }
 
   /**
-   * 各个本地分组板块列表（根据当前激活的大分组标签过滤）
+   * 全部可容纳仓库的本地收藏夹列表（排除纯目录容器）
    */
   public get lists() {
-    const sec = starBoardData.activeSection || "默认";
-    return starBoardData.lists.filter(l => (l.section || "默认") === sec);
+    return starBoardData.lists.filter(l => l.kind !== "container");
+  }
+
+  /**
+   * 全部树节点（含纯目录容器与收藏夹）
+   */
+  public get allListNodes() {
+    return starBoardData.lists;
   }
 
   public get selectedFolder(): string | null {
@@ -115,6 +133,100 @@ export class StarBoardController {
 
   public selectFolder(folderName: string | null): void {
     starBoardState.selectedFolder = folderName;
+  }
+
+  public startTargetPickMode(repoFullName?: string, fromList: string | null = null): void {
+    if (repoFullName) {
+      starBoardState.isTargetPickMode = true;
+      starBoardState.movingRepoFullName = repoFullName;
+      starBoardState.movingFromList = fromList;
+      notifications.show({
+        appType: "github",
+        appName: "GitHub 收藏",
+        title: "选择目标收藏夹",
+        message: `请点击左侧收藏夹，将「${repoFullName}」移动过去（按 Esc 取消）`,
+        duration: 3200,
+        history: false
+      });
+      return;
+    }
+    const count = starBoardData.selectedRepos.size;
+    if (!count) return;
+    starBoardState.isTargetPickMode = true;
+    starBoardState.movingRepoFullName = "";
+    starBoardState.movingFromList = null;
+    notifications.show({
+      appType: "github",
+      appName: "GitHub 收藏",
+      title: "选择目标收藏夹",
+      message: `请点击左侧目标收藏夹，将选中的 ${count} 个仓库移入（按 Esc 取消）`,
+      duration: 3200,
+      history: false
+    });
+  }
+
+  public cancelTargetPickMode(silent = false): void {
+    if (!starBoardState.isTargetPickMode) return;
+    starBoardState.isTargetPickMode = false;
+    starBoardState.movingRepoFullName = "";
+    starBoardState.movingFromList = null;
+    if (!silent) {
+      notifications.show({
+        appType: "github",
+        appName: "GitHub 收藏",
+        title: "已取消",
+        message: "已退出目标选择模式",
+        duration: 1800,
+        history: false
+      });
+    }
+  }
+
+  public async pickTargetFolder(targetFolderName: string): Promise<boolean> {
+    if (!starBoardState.isTargetPickMode) return false;
+    const target = this.lists.find(l => l.name === targetFolderName);
+    if (!target) {
+      notifications.show({
+        appType: "github",
+        appName: "GitHub 收藏",
+        title: "无法移入",
+        message: "请选择具体的收藏夹（纯目录分组不能直接放入仓库）",
+        level: "error",
+        duration: 2400,
+        history: false
+      });
+      return false;
+    }
+
+    const movingRepo = starBoardState.movingRepoFullName;
+    const fromList = starBoardState.movingFromList;
+    if (movingRepo && fromList === target.name) {
+      notifications.show({
+        appType: "github",
+        appName: "GitHub 收藏",
+        title: "提示",
+        message: "所选仓库已在当前收藏夹中，请选择其他收藏夹",
+        level: "error",
+        duration: 2400,
+        history: false
+      });
+      return false;
+    }
+
+    starBoardState.isTargetPickMode = false;
+    starBoardState.movingRepoFullName = "";
+    starBoardState.movingFromList = null;
+
+    if (movingRepo) {
+      await this.moveRepoToList(movingRepo, target.name, fromList);
+      return true;
+    }
+
+    const ok = await gitHubService.batchMoveToFolder(target.name);
+    if (ok) {
+      gitHubService.toggleBatchMode(false);
+    }
+    return ok;
   }
 
   private matchesSearchQuery(repo: GitHubRawRepo, query: string): boolean {
@@ -128,56 +240,72 @@ export class StarBoardController {
   }
 
   /**
-   * 获取指定父分组在当前板块下的直接子分组
+   * 获取指定父分组的直接子收藏夹（不含纯目录容器）
    */
   public getChildLists(parentName: string) {
-    const targetParentLower = parentName.trim().toLowerCase();
-    return this.lists.filter(l => {
-      const parsed = parseFolderHierarchy(l.name);
-      return parsed !== null && parsed.parentPrefix.toLowerCase() === targetParentLower;
-    });
+    const parentNode = starBoardData.lists.find(
+      l => l.name.trim().toLowerCase() === parentName.trim().toLowerCase()
+    );
+    if (!parentNode) return [];
+    const parentById = resolveGitHubGroupParentMap(starBoardData.lists);
+    return starBoardData.lists.filter(
+      l => l.kind !== "container" && parentById.get(l.id) === parentNode.id
+    );
   }
 
   /**
-   * 判断某分组在当前板块下是否存在父分组
+   * 判断某分组是否存在父分组
    */
   public getParentFolderName(name: string): string | null {
-    const parsed = parseFolderHierarchy(name);
-    if (!parsed) return null;
-    const targetParentLower = parsed.parentPrefix.toLowerCase();
-    const parent = this.lists.find(l => l.name.trim().toLowerCase() === targetParentLower);
-    return parent ? parent.name : null;
+    const node = starBoardData.lists.find(
+      l => l.name.trim().toLowerCase() === name.trim().toLowerCase()
+    );
+    if (!node) return null;
+    const parentById = resolveGitHubGroupParentMap(starBoardData.lists);
+    const parentId = parentById.get(node.id);
+    if (!parentId) return null;
+    return starBoardData.lists.find(l => l.id === parentId)?.name || null;
   }
 
   /**
-   * 当前板块的顶层分组列表
+   * 顶层收藏夹列表
    */
   public getTopLevelLists() {
-    return this.lists.filter(l => this.getParentFolderName(l.name) === null);
+    const parentById = resolveGitHubGroupParentMap(starBoardData.lists);
+    return this.lists.filter(l => !parentById.has(l.id));
   }
 
   /**
-   * 收集某分组及其所有后代子分组名称（在当前板块范围内）
+   * 收集某分组及其所有后代子分组名称
    */
   public collectFolderBranchNames(rootName: string): string[] {
-    const visited = new Set<string>();
-    const queue = [rootName];
+    const rootNode = starBoardData.lists.find(
+      l => l.name.trim().toLowerCase() === rootName.trim().toLowerCase()
+    );
+    if (!rootNode) return [rootName];
+    const parentById = resolveGitHubGroupParentMap(starBoardData.lists);
     const result: string[] = [];
+    const visited = new Set<string>();
+    const queue = [rootNode.id];
     while (queue.length) {
-      const current = queue.shift()!;
-      const key = current.toLowerCase();
-      if (visited.has(key)) continue;
-      visited.add(key);
-      result.push(current);
-      for (const child of this.getChildLists(current)) {
-        queue.push(child.name);
+      const curId = queue.shift()!;
+      if (visited.has(curId)) continue;
+      visited.add(curId);
+      const node = starBoardData.lists.find(l => l.id === curId);
+      if (node && node.kind !== "container") {
+        result.push(node.name);
+      }
+      for (const [childId, pId] of parentById.entries()) {
+        if (pId === curId && !visited.has(childId)) {
+          queue.push(childId);
+        }
       }
     }
-    return result;
+    return result.length ? result : [rootName];
   }
 
   /**
-   * 获取归属于指定 GitHub List 的 Star 仓库（带搜索过滤，按更新时间倒序）
+   * 获取归属于指定收藏夹的 Star 仓库（带搜索过滤，按更新时间倒序）
    */
   public getReposForList(listName: string): GitHubRawRepo[] {
     const q = starBoardData.searchQuery.trim().toLowerCase();
@@ -202,22 +330,27 @@ export class StarBoardController {
   }
 
   /**
-   * 获取当前板块下所有已分组仓库（去重、带搜索过滤、按更新时间倒序）
+   * 获取全部已分组仓库（去重、带搜索过滤、按更新时间倒序）
    */
-  public getReposForActiveSection(): GitHubRawRepo[] {
-    const sectionListNames = new Set(this.lists.map(l => l.name));
-    if (!sectionListNames.size) return [];
+  public getReposForAllGrouped(): GitHubRawRepo[] {
+    const listNames = new Set(this.lists.map(l => l.name));
+    if (!listNames.size) return [];
     const q = starBoardData.searchQuery.trim().toLowerCase();
     const list = starBoardData.repos.filter(r => {
       const folders = getStarBoardRepoFolders(r.full_name);
-      return folders.some(f => sectionListNames.has(f));
+      return folders.some(f => listNames.has(f));
     });
     const filtered = !q ? list : list.filter(r => this.matchesSearchQuery(r, q));
     return sortReposByUpdatedAt(filtered);
   }
 
+  /** @deprecated Keep alias for callers; returns all grouped repos. */
+  public getReposForActiveSection(): GitHubRawRepo[] {
+    return this.getReposForAllGrouped();
+  }
+
   /**
-   * 当查看当前板块「全部」或父分组汇总时，返回该仓库在当前板块下最合适的展示分组名
+   * 当查看「全部已分组」或父分组汇总时，返回该仓库最合适的展示分组名
    */
   public getDisplayFolderForRepo(fullName: string, preferredNames?: readonly string[]): string | null {
     const folders = getStarBoardRepoFolders(fullName);
@@ -227,12 +360,12 @@ export class StarBoardController {
       const matched = folders.find(f => preferredSet.has(f));
       if (matched) return matched;
     }
-    const sectionSet = new Set(this.lists.map(l => l.name));
-    return folders.find(f => sectionSet.has(f)) || folders[0] || null;
+    const validSet = new Set(this.lists.map(l => l.name));
+    return folders.find(f => validSet.has(f)) || folders[0] || null;
   }
 
   /**
-   * 拖拽归入指定 List（若提供 fromList 则执行剪切移动，若 target 为 'uncategorized' 则从所有 List 移出）
+   * 拖拽归入指定 List（若提供 fromList 则执行剪切移动，若 target 为 '未分类' 则从所有 List 移出）
    */
   public async moveRepoToList(fullName: string, targetList: string, fromList?: string | null): Promise<void> {
     await gitHubService.dropRepositoryIntoFolder(fullName, targetList, fromList);

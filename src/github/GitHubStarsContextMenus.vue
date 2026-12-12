@@ -22,7 +22,7 @@ const props = defineProps<{
   };
   lists: any[];
   allLists?: any[];
-  sections?: string[];
+  defaultFolderName?: string;
   activeSubMenu: string | null;
   isFlyoutLeft: boolean;
   getRepoFolders: (fullName: string) => string[];
@@ -53,7 +53,6 @@ const moveTreeNodes = computed(() => {
     : existing;
   return buildGitHubRepoMoveTree({
     lists: props.allLists ?? props.lists,
-    sections: props.sections || [],
     currentNames,
     idOf: (list) => list.name,
   });
@@ -97,7 +96,7 @@ const moveTreeNodes = computed(() => {
             type="button"
             @click="emit('move-to-default')"
           >
-            <span>移出分组（未分类）</span>
+            <span>移回{{ defaultFolderName || "默认" }}（移出分组）</span>
           </button>
           <MoveMenuTree
             v-if="moveTreeNodes.length"

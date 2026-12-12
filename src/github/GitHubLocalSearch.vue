@@ -10,7 +10,7 @@ const emit = defineEmits<{ back: [] }>();
 const page = ref(1);
 const results = computed(() => {
   // The service publishes fresh board snapshots after any category, data or search change.
-  void starBoardData.repos; void starBoardData.repoListNames; void starBoardData.searchQuery; void starBoardData.activeSection; void starBoardData.loading;
+  void starBoardData.repos; void starBoardData.lists; void starBoardData.repoListNames; void starBoardData.searchQuery; void starBoardData.loading;
   return gitHubService.getDashboardSearchResults();
 });
 const items = computed(() => results.value.slice((page.value - 1) * 20, page.value * 20));

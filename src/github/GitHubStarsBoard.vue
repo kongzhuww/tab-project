@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick } from "vue";
 import { gitHubService, type GitHubRawRepo } from "../services/github.service";
-import { starBoardController as controller, starBoardState } from "./stars-board-store";
+import { starBoardController as controller, starBoardState, UNGROUPED_FOLDER_KEY } from "./stars-board-store";
 import { starBoardData, getStarBoardRepoFolders } from "./stars-board-data";
 import { githubRepoDetailController } from "./repo-detail-store";
 import { githubTaskModalController } from "./github-task-modal-store";
 import { REPOSITORY_DRAG_TYPE, readRepositoryDrag } from "./repository-drag";
 import { BoardInteractionMachine } from "./stars-board-machine";
 import { githubBatchBarController, githubBatchBarState } from "./batch-bar";
-import MoveMenuTree from "../launcher/MoveMenuTree.vue";
-import { buildGitHubRepoMoveTree } from "./github-move-tree";
 import GitHubStarsRepoCard from "./GitHubStarsRepoCard.vue";
 import GitHubStarsContextMenus from "./GitHubStarsContextMenus.vue";
 import PaginationBar from "../sdk/ui/PaginationBar.vue";
@@ -17,7 +15,6 @@ import { AppIcon, BatchActionBar, useViewportGridPageSize } from "../sdk/ui";
 import { notifications } from "../sdk/notifications";
 import { BOOK_CREATE_NODE_ID, addExternalLinkToBook, createBookFromExternalLink } from "../bookmarks/bookmark-books";
 import { parseFolderHierarchy } from "./github-stars-helpers";
-import { UNGROUPED_SECTION_NAME } from "./local-star-groups";
 
 const props = defineProps<{
   active?: boolean;
@@ -44,10 +41,10 @@ const groupedLayout = useViewportGridPageSize(groupedGridRef, GRID_LAYOUT_OPTION
 const ungroupedGridPage = ref(1);
 const groupedGridPage = ref(1);
 const pageFetching = ref(false);
-const batchMoveMenuOpen = ref(false);
 
 const isLoading = computed(() => starBoardData.loading);
-const isUngroupedSection = computed(() => starBoardData.activeSection === UNGROUPED_SECTION_NAME);
+const defaultFolderName = computed(() => starBoardData.defaultFolderName || "默认");
+const isUngroupedView = computed(() => starBoardState.selectedFolder === UNGROUPED_FOLDER_KEY);
 const batchMode = computed(() => githubBatchBarState.active);
 const selectedCount = computed(() => githubBatchBarState.selectedCount);
 const selectedRepoSet = computed(() => starBoardData.selectedRepos);
@@ -95,7 +92,10 @@ function goToUngroupedPage(page: number): void {
 }
 
 // 分组板块当前选中文件夹与子分组信息
-const selectedFolderName = computed(() => starBoardState.selectedFolder);
+const selectedFolderName = computed(() => {
+  const sel = starBoardState.selectedFolder;
+  return sel && sel !== UNGROUPED_FOLDER_KEY ? sel : null;
+});
 const selectedListObj = computed(() => {
   const sel = selectedFolderName.value;
   if (!sel) return null;
@@ -128,7 +128,7 @@ function getSubFolderLabel(name: string): string {
 const groupedRepos = computed<GitHubRawRepo[]>(() => {
   const sel = selectedFolderName.value;
   if (!sel) {
-    return controller.getReposForActiveSection();
+    return controller.getReposForAllGrouped();
   }
   // 严格目录边界：常规浏览仅展示当前文件夹直接归属的仓库；仅搜索时跨子文件夹递归匹配
   if (starBoardData.searchQuery.trim()) {
@@ -177,18 +177,19 @@ function resolveCardListName(repo: GitHubRawRepo): string | null {
   return controller.getDisplayFolderForRepo(repo.full_name, branchNames) || sel;
 }
 
-watch(() => starBoardData.activeSection, (sec) => {
-  controller.selectFolder(null);
+watch(() => starBoardState.selectedFolder, (sel) => {
   groupedGridPage.value = 1;
-  if (sec === UNGROUPED_SECTION_NAME) {
+  if (sel === UNGROUPED_FOLDER_KEY) {
     ungroupedGridPage.value = 1;
+  }
+  if (groupedGridRef.value) {
+    groupedGridRef.value.scrollTop = 0;
   }
 });
 
-watch(() => starBoardState.selectedFolder, () => {
-  groupedGridPage.value = 1;
-  if (groupedGridRef.value) {
-    groupedGridRef.value.scrollTop = 0;
+watch(batchMode, (active) => {
+  if (!active) {
+    controller.cancelTargetPickMode(true);
   }
 });
 
@@ -341,7 +342,7 @@ async function focusMovedCard(_targetList: string, fullName: string): Promise<vo
   }, 2400);
 
   await nextTick();
-  const root = isUngroupedSection.value ? ungroupedGridRef.value : groupedGridRef.value;
+  const root = isUngroupedView.value ? ungroupedGridRef.value : groupedGridRef.value;
   if (!root || typeof CSS === "undefined") return;
   const escapedRepo = CSS.escape(fullName);
   const cardEl = root.querySelector<HTMLElement>(`[data-repo-full-name="${escapedRepo}"]`);
@@ -421,21 +422,12 @@ function handleUnstarRepo(): void {
   void gitHubService.unstarRepositoryOptimistic(repo);
 }
 
-const batchMoveTreeNodes = computed(() =>
-  buildGitHubRepoMoveTree({
-    lists: starBoardData.lists,
-    sections: starBoardData.sections,
-    currentNames: [],
-    idOf: (list) => list.name,
-  })
-);
-
 function toggleCardSelect(fullName: string): void {
   gitHubService.toggleSelectRepo(fullName);
 }
 
 function toggleBatchSelectPage(): void {
-  const visible = isUngroupedSection.value ? pagedUngroupedGridRepos.value : pagedGroupedGridRepos.value;
+  const visible = isUngroupedView.value ? pagedUngroupedGridRepos.value : pagedGroupedGridRepos.value;
   if (!visible.length) return;
   const allSelected = visible.every((r) => selectedRepoSet.value.has(r.full_name));
   for (const r of visible) {
@@ -443,21 +435,30 @@ function toggleBatchSelectPage(): void {
   }
 }
 
-async function handleBatchMoveToFolder(folderName: string): Promise<void> {
-  batchMoveMenuOpen.value = false;
+function handleToggleBatchTargetPick(): void {
   if (!selectedCount.value) return;
-  await gitHubService.batchMoveToFolder(folderName);
+  if (starBoardState.isTargetPickMode) {
+    controller.cancelTargetPickMode();
+  } else {
+    controller.startTargetPickMode();
+  }
+}
+
+async function handleBatchClearGroups(): Promise<void> {
+  if (!selectedCount.value) return;
+  controller.cancelTargetPickMode(true);
+  await gitHubService.batchMoveToFolder("");
   gitHubService.toggleBatchMode(false);
 }
 
 function handleBatchUnstar(): void {
-  batchMoveMenuOpen.value = false;
+  controller.cancelTargetPickMode(true);
   if (!selectedCount.value) return;
   githubBatchBarController.unstar();
 }
 
 function exitBatchMode(): void {
-  batchMoveMenuOpen.value = false;
+  controller.cancelTargetPickMode(true);
   gitHubService.toggleBatchMode(false);
 }
 
@@ -516,15 +517,12 @@ function onGlobalPointerDown(event: PointerEvent): void {
   if (!target?.closest(".fo-cover-context-menu") && !target?.closest(".col-popover-menu") && !target?.closest(".gh-list-col-menu")) {
     boardMachine.send({ type: "RESET_IDLE" });
   }
-  if (!target?.closest(".gh-batch-move-anchor")) {
-    batchMoveMenuOpen.value = false;
-  }
 }
 
 function onGlobalKeyDown(event: KeyboardEvent): void {
   if (event.key === "Escape") {
     boardMachine.send({ type: "RESET_IDLE" });
-    batchMoveMenuOpen.value = false;
+    controller.cancelTargetPickMode();
   }
 }
 
@@ -556,13 +554,22 @@ onUnmounted(() => {
 <template>
   <div class="stars-board-workspace">
     <!-- 0. 「未分组」专属视图：纯卡片网格 + 分页栏 -->
-    <section v-if="isUngroupedSection" class="ungrouped-grid-view">
+    <section v-if="isUngroupedView" class="ungrouped-grid-view">
       <header class="ungrouped-grid-head">
         <div class="shelf-left">
           <i class="fo-folder-icon" aria-hidden="true"></i>
-          <span class="shelf-title">未分组 Star 收藏</span>
+          <span class="shelf-title">{{ defaultFolderName }}</span>
+          <button
+            type="button"
+            class="gh-grid-head-btn icon-only"
+            title="重命名默认仓库"
+            aria-label="重命名默认仓库"
+            @click="gitHubService.renameDefaultFolder()"
+          >
+            <AppIcon name="edit" :size="12" />
+          </button>
           <span class="shelf-badge">{{ ungroupedTotalCount }}</span>
-          <span class="shelf-sub-tip">按屏自适应免滚轮分页 · 点击查看详情，可拖到左侧文件夹或右键分配</span>
+          <span class="shelf-sub-tip">默认收纳未单独分组的 Star 仓库 · 拖到左侧自建收藏夹或使用批量移动</span>
         </div>
 
         <BatchActionBar
@@ -574,16 +581,15 @@ onUnmounted(() => {
           @toggle-select-all="toggleBatchSelectPage"
           @exit="exitBatchMode"
         >
-          <div class="gh-batch-move-anchor">
-            <button type="button" :disabled="!selectedCount" @click.stop="batchMoveMenuOpen = !batchMoveMenuOpen">
-              <AppIcon name="folder" :size="12" />
-              <span>移动到</span>
-            </button>
-            <div v-if="batchMoveMenuOpen" class="gh-batch-move-popover" @click.stop>
-              <MoveMenuTree v-if="batchMoveTreeNodes.length" :nodes="batchMoveTreeNodes" @select="handleBatchMoveToFolder" />
-              <p v-else class="gh-batch-move-empty">暂无可移动分组</p>
-            </div>
-          </div>
+          <button
+            type="button"
+            :class="{ 'picking-target': starBoardState.isTargetPickMode }"
+            :disabled="!selectedCount && !starBoardState.isTargetPickMode"
+            @click="handleToggleBatchTargetPick"
+          >
+            <AppIcon :name="starBoardState.isTargetPickMode ? 'close' : 'folder'" :size="12" />
+            <span>{{ starBoardState.isTargetPickMode ? "取消移动" : "移动到" }}</span>
+          </button>
           <button type="button" class="danger" :disabled="!selectedCount" @click="handleBatchUnstar">取消 Star</button>
         </BatchActionBar>
       </header>
@@ -624,7 +630,7 @@ onUnmounted(() => {
         </div>
 
         <p v-else class="ungrouped-grid-empty" role="status">
-          {{ starBoardData.searchQuery ? "没有匹配的未分组仓库" : "暂无未分组 Star 仓库，所有收藏已归入本地分组" }}
+          {{ starBoardData.searchQuery ? "没有匹配的仓库" : `「${defaultFolderName}」暂无待整理仓库，所有 Star 均已归入自建收藏夹` }}
         </p>
       </div>
 
@@ -667,7 +673,7 @@ onUnmounted(() => {
             <span class="shelf-title">{{ getSubFolderLabel(selectedFolderName || "") }}</span>
           </template>
           <span v-else class="shelf-title">
-            {{ selectedFolderName || `${starBoardData.activeSection || "默认"} · 全部已分组` }}
+            {{ selectedFolderName || "全部已分组" }}
           </span>
           <span v-if="selectedListObj?.pinned" class="col-pinned-icon" title="已置顶分组"><AppIcon name="pin" :size="12" /></span>
           <span class="shelf-badge">{{ groupedTotalCount }}</span>
@@ -689,23 +695,23 @@ onUnmounted(() => {
             @toggle-select-all="toggleBatchSelectPage"
             @exit="exitBatchMode"
           >
-            <div class="gh-batch-move-anchor">
-              <button type="button" :disabled="!selectedCount" @click.stop="batchMoveMenuOpen = !batchMoveMenuOpen">
-                <AppIcon name="folder" :size="12" />
-                <span>移动到</span>
-              </button>
-              <div v-if="batchMoveMenuOpen" class="gh-batch-move-popover" @click.stop>
-                <button type="button" class="gh-batch-move-item" @click="handleBatchMoveToFolder('')">移出分组（未分类）</button>
-                <MoveMenuTree v-if="batchMoveTreeNodes.length" :nodes="batchMoveTreeNodes" @select="handleBatchMoveToFolder" />
-              </div>
-            </div>
+            <button
+              type="button"
+              :class="{ 'picking-target': starBoardState.isTargetPickMode }"
+              :disabled="!selectedCount && !starBoardState.isTargetPickMode"
+              @click="handleToggleBatchTargetPick"
+            >
+              <AppIcon :name="starBoardState.isTargetPickMode ? 'close' : 'folder'" :size="12" />
+              <span>{{ starBoardState.isTargetPickMode ? "取消移动" : "移动到" }}</span>
+            </button>
+            <button type="button" :disabled="!selectedCount" @click="handleBatchClearGroups">移出分组</button>
             <button type="button" class="danger" :disabled="!selectedCount" @click="handleBatchUnstar">取消 Star</button>
           </BatchActionBar>
           <button
             v-if="selectedFolderName"
             type="button"
             class="gh-grid-head-btn"
-            title="返回当前板块全部已分组仓库"
+            title="返回全部已分组仓库"
             @click="controller.selectFolder(null)"
           >
             查看全部
@@ -787,16 +793,16 @@ onUnmounted(() => {
             没有匹配的仓库
           </template>
           <template v-else-if="!controller.lists.length">
-            当前板块尚未创建文件夹，可点击右上角「+ 新建列表」或左侧「＋」创建
+            尚未创建收藏夹，可点击右上角「+ 新建列表」或左侧「＋」创建
           </template>
           <template v-else-if="selectedFolderName && activeSubFolders.length && selectedFolderName === activeSubFolderRoot">
             「{{ selectedFolderName }}」当前目录无直接归属仓库，请点击上方子分组标签或左侧子文件夹查看
           </template>
           <template v-else-if="selectedFolderName">
-            「{{ selectedFolderName }}」暂无仓库，可从左侧「未分组」拖入或右键仓库卡片移动至此
+            「{{ selectedFolderName }}」暂无仓库，可从「{{ defaultFolderName }}」拖入或右键仓库卡片移动至此
           </template>
           <template v-else>
-            当前板块暂无已归类仓库，可切换左侧「未分组」或前往「未分组」板块整理收藏
+            暂无已归类仓库，可前往「{{ defaultFolderName }}」整理收藏
           </template>
         </div>
       </div>
@@ -819,9 +825,9 @@ onUnmounted(() => {
       v-model:active-sub-menu="activeSubMenu"
       :context-menu-state="contextMenuState"
       :list-menu-state="listMenuState"
-      :lists="isUngroupedSection ? starBoardData.lists : controller.lists"
+      :lists="controller.lists"
       :all-lists="starBoardData.lists"
-      :sections="starBoardData.sections"
+      :default-folder-name="defaultFolderName"
       :is-flyout-left="isFlyoutLeft"
       :get-repo-folders="getStarBoardRepoFolders"
       @move-to-default="handleMoveToDefault"

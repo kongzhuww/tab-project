@@ -257,7 +257,7 @@ onMounted(() => {
 
 <template>
   <section
-    class="launcher-group launcher-aihot launcher-todoist size-large"
+    class="launcher-group launcher-aihot launcher-todoist"
     :class="aihotGlass.class"
     :style="aihotTypographyStyle"
     id="launcher-todoist"
@@ -310,6 +310,11 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.aihot-home-head-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+}
 .aihot-home-rich-list {
   display: flex;
   flex-direction: column;

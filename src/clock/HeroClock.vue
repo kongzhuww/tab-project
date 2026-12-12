@@ -1,41 +1,12 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from "vue";
+import { onMounted, onUnmounted, watch } from "vue";
 import { clockState, clockController } from "./store";
 import { clockSettingsController } from "./settings-store";
-const ClockSettingsMenu = defineAsyncComponent(() => import("./ClockSettingsMenu.vue"));
 import { fullscreenCardState } from "../core/fullscreen-cards.store";
 import { t, currentLanguage } from "../i18n";
 import { getGlassSurfaceProps } from "../toolkit";
 
-const cardRef = ref<HTMLElement | null>(null);
-const lockedWidth = ref<string | undefined>(undefined);
-const lockedHeight = ref<string | undefined>(undefined);
-const isSettingsOpen = computed(() => clockSettingsController.state.isOpen);
-
-const clockGlass = computed(() =>
-  getGlassSurfaceProps({
-    hover: true,
-    active: isSettingsOpen.value,
-    dense: isSettingsOpen.value,
-    radius: 18,
-  }),
-);
-
-function syncLockedSize(open: boolean): void {
-  if (open) {
-    const w = cardRef.value?.offsetWidth;
-    const h = cardRef.value?.offsetHeight;
-    lockedWidth.value = w ? `${w}px` : undefined;
-    lockedHeight.value = h ? `${h}px` : undefined;
-  } else {
-    lockedWidth.value = undefined;
-    lockedHeight.value = undefined;
-  }
-}
-
-watch(isSettingsOpen, (open) => {
-  syncLockedSize(open);
-});
+const clockGlass = getGlassSurfaceProps({ active: true, radius: 18 });
 
 const WK_KEYS = [
   "clock.weekday.sun",
@@ -86,17 +57,6 @@ function tick(): void {
   });
 
   clockController.updateTime(timeText, secsText, greetingText, dateText);
-}
-
-function onClockClick(event: MouseEvent): void {
-  const target = event.target as HTMLElement | null;
-  if (target?.closest(".clock-settings-inline")) return;
-  if (clockSettingsController.state.isOpen) {
-    clockSettingsController.close();
-    return;
-  }
-  syncLockedSize(true);
-  clockSettingsController.open({ clientX: event.clientX, clientY: event.clientY });
 }
 
 function onVisibilityChange(): void {
@@ -158,19 +118,21 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div
-    class="hero-clock-slot"
-    :class="{ 'is-settings-open': isSettingsOpen }"
-    :style="lockedWidth && lockedHeight ? { width: lockedWidth, height: lockedHeight } : undefined"
-  >
+  <div class="hero-clock-slot">
     <div
-      ref="cardRef"
       class="hero-clock-vue-container hero-clock-card"
-      :class="[...clockGlass.class, { 'is-settings-open': isSettingsOpen }]"
+      :class="clockGlass.class"
       :style="clockGlass.style"
-      @click="onClockClick"
     >
-      <div class="hero-clock-face">
+      <div
+        class="hero-clock-face"
+        role="button"
+        tabindex="0"
+        :aria-label="t('clock.openWidgetSettings')"
+        @click="clockSettingsController.open()"
+        @keydown.enter.prevent="clockSettingsController.open()"
+        @keydown.space.prevent="clockSettingsController.open()"
+      >
         <!-- 时钟与日期 -->
         <p
           id="clock"
@@ -208,7 +170,6 @@ onUnmounted(() => {
           {{ clockState.dateText }}
         </p>
       </div>
-      <ClockSettingsMenu v-if="isSettingsOpen" />
     </div>
   </div>
 </template>
@@ -221,10 +182,6 @@ onUnmounted(() => {
   align-items: flex-start;
 }
 
-.hero-clock-slot.is-settings-open {
-  z-index: 70;
-}
-
 .hero-clock-vue-container {
   display: flex;
   flex-direction: column;
@@ -233,17 +190,6 @@ onUnmounted(() => {
   padding: 10px 18px;
   user-select: none;
   transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.hero-clock-card.is-settings-open {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(1040px, calc(100vw - 32px));
-  max-width: calc(100vw - 32px);
-  z-index: 70;
-  padding: 10px 18px 14px;
 }
 
 .hero-clock-face {

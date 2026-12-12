@@ -398,6 +398,27 @@ function mergeStarAccountThreeWay(
     activeSection = sections[0] || "默认";
   }
 
+  const lCollapsed = Array.isArray(locAcc?.collapsedIds) ? locAcc.collapsedIds : [];
+  const rCollapsed = Array.isArray(remAcc?.collapsedIds) ? remAcc.collapsedIds : [];
+  const collapsedIds = [...new Set([...lCollapsed, ...rCollapsed].filter((id): id is string => typeof id === "string" && validGroupIds.has(id)))];
+  const migratedSectionsV2 = Boolean(locAcc?.migratedSectionsV2 || remAcc?.migratedSectionsV2);
+
+  const lDefaultName = typeof locAcc?.defaultFolderName === "string" ? locAcc.defaultFolderName.trim() : "";
+  const rDefaultName = typeof remAcc?.defaultFolderName === "string" ? remAcc.defaultFolderName.trim() : "";
+  const defaultFolderName = prefer === "remote" ? (rDefaultName || lDefaultName) : (lDefaultName || rDefaultName);
+
+  if (migratedSectionsV2) {
+    return {
+      version: 1,
+      owner: locAcc?.owner || remAcc?.owner || baseAcc?.owner,
+      groups: mergedGroups,
+      memberships: cleanedMemberships,
+      ...(defaultFolderName ? { defaultFolderName } : {}),
+      ...(collapsedIds.length ? { collapsedIds } : {}),
+      migratedSectionsV2: true,
+    };
+  }
+
   return {
     version: 1,
     owner: locAcc?.owner || remAcc?.owner || baseAcc?.owner,

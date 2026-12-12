@@ -239,9 +239,10 @@ test('Dawn Launcher utility helpers enforce URL safety, preview cap, and descend
   assert.deepEqual(countFolderDescendants(null), { folderCount: 0, linkCount: 0 });
 });
 
-test('HomeBookmarksSection places launcher entry button and keeps Dawn Launcher module invariants', async () => {
-  const [sectionSrc, ghBoardSrc, ghMenuSrc, ghLauncherSrc, collectionBoardSrc, sessionSrc, menuShellSrc, bookmarkFiles] = await Promise.all([
+test('HomeBookmarksSection and HomeGitHubSection mount independent matrix cards and keep Dawn Launcher invariants', async () => {
+  const [sectionSrc, ghSectionSrc, ghBoardSrc, ghMenuSrc, ghLauncherSrc, collectionBoardSrc, sessionSrc, menuShellSrc, bookmarkFiles] = await Promise.all([
     readFile(new URL('../src/bookmarks/HomeBookmarksSection.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/github/HomeGitHubSection.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/github/HomeGitHubStarsBoard.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/github/HomeGitHubMenu.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/github/GitHubStarsLauncherDialog.vue', import.meta.url), 'utf8'),
@@ -258,34 +259,43 @@ test('HomeBookmarksSection places launcher entry button and keeps Dawn Launcher 
   const switchPos = sectionSrc.indexOf('class="launcher-page-switch"');
   const launchPos = sectionSrc.indexOf('class="launcher-page-launch"');
   const helpPos = sectionSrc.indexOf('class="launcher-page-help"');
-  assert.ok(switchPos > 0 && launchPos > switchPos, 'github switch button must appear to the left of launcher button');
+  assert.ok(switchPos > 0 && launchPos > switchPos, 'overlap switch button must appear to the left of launcher button');
   assert.ok(launchPos > 0 && helpPos > launchPos, 'launcher button must appear before help button');
   assert.match(sectionSrc, /defineAsyncComponent\(\(\) => import\("\.\/BookmarkLauncherDialog\.vue"\)\)/);
   assert.match(sectionSrc, /defineAsyncComponent\(\(\) => import\("\.\.\/github\/GitHubStarsLauncherDialog\.vue"\)\)/);
-  assert.match(sectionSrc, /defineAsyncComponent\(\(\) => import\("\.\.\/github\/HomeGitHubStarsBoard\.vue"\)\)/);
+  assert.match(sectionSrc, /defineAsyncComponent\(\(\) => import\("\.\.\/github\/HomeGitHubSection\.vue"\)\)/);
+  assert.match(ghSectionSrc, /defineAsyncComponent\(\(\) => import\("\.\/GitHubStarsLauncherDialog\.vue"\)\)/);
+  assert.match(ghSectionSrc, /HomeGitHubStarsBoard/);
+  assert.doesNotMatch(ghSectionSrc, /HeroWidgetSizeButton/);
   assert.match(ghLauncherSrc, /Dawn Launch 星标管理/);
   assert.match(ghLauncherSrc, /DawnLauncherShell/);
   assert.match(ghBoardSrc, /HomeCollectionBoard/);
   assert.match(ghBoardSrc, /buildGitHubDawnProjection/);
-  assert.match(ghBoardSrc, /UNGROUPED_SECTION_NAME/);
-  assert.match(ghBoardSrc, /starBoardData\.sections/);
-  assert.doesNotMatch(ghBoardSrc, /lw_home_gh_tab/);
+  assert.match(ghBoardSrc, /GH_DAWN_SOURCE_ID/);
+  assert.match(ghBoardSrc, /GH_DAWN_UNGROUPED_ID/);
+  assert.match(ghBoardSrc, /:sections="sectionTabs"/);
+  assert.match(ghBoardSrc, /:create-section=/);
+  assert.match(ghBoardSrc, /@select-section="selectSection"/);
+  assert.match(ghBoardSrc, /@tab-menu="onTabMenu"/);
+  assert.doesNotMatch(ghBoardSrc, /lw_home_gh_tab|starBoardData\.sections/);
   assert.match(ghBoardSrc, /HomeGitHubMenu/);
   assert.match(ghMenuSrc, /BoardContextMenuShell/);
   assert.match(ghMenuSrc, /LauncherMoveMenu/);
-  assert.match(ghMenuSrc, /移动到分区/);
-  assert.match(ghMenuSrc, /target\.sectionName/);
-  assert.match(ghMenuSrc, /target\.blankSectionName/);
+  assert.doesNotMatch(ghMenuSrc, /target\.sectionName|移动到分区/);
+  assert.match(ghMenuSrc, /target\.isTabMenu/);
   assert.match(ghMenuSrc, /重命名板块/);
   assert.match(ghMenuSrc, /删除板块/);
+  assert.match(ghMenuSrc, /target\.isDefaultFolder/);
+  assert.match(ghMenuSrc, /重命名默认仓库/);
+  assert.match(ghMenuSrc, /target\.blankRoot/);
+  assert.match(ghMenuSrc, /target\.blankParentId/);
+  assert.match(ghMenuSrc, /解散目录（保留下级）/);
   assert.match(ghMenuSrc, /创建大文件夹/);
   assert.match(ghMenuSrc, /创建中文件夹/);
   assert.match(ghMenuSrc, /扩大为大收藏夹/);
   assert.match(ghMenuSrc, /收缩为中收藏夹/);
-  assert.match(ghBoardSrc, /@tab-menu="onTabMenu"/);
   assert.match(ghBoardSrc, /@blank-menu="onBlankMenu"/);
   assert.match(ghBoardSrc, /:sizes="folderSizes"/);
-  assert.match(ghBoardSrc, /:create-section=/);
   assert.match(menuShellSrc, /useContextMenu/);
   assert.match(collectionBoardSrc, /useSectionTabDrag/);
   assert.match(collectionBoardSrc, /useLauncherPointerDrag/);

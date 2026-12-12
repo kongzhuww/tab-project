@@ -9,6 +9,7 @@ import {
   ensureIntegrationPanelsStyles,
   ensureNavWheelStyles
 } from "../styles/lazy-loaders";
+import { activeWidgetSettingsId } from "../modules/widget-settings-store";
 import { pluginMarketController } from "../modules/market-store";
 import NotificationHost from "../notifications/NotificationHost.vue";
 import StageManagerRail from "../core/StageManagerRail.vue";
@@ -97,6 +98,7 @@ const BiliCommentImageContextMenu = defineAsyncComponent(() => import("../bilibi
 const AppPromptModal = defineAsyncComponent(() => import("../core/AppPromptModal.vue"));
 // Library mode does not automatically load split CSS. Load shop-only CSS text
 // on first open before rendering, and retain it for subsequent openings.
+const WidgetSettingsModal = defineResilientAsyncComponent(() => import("../modules/WidgetSettingsModal.vue"));
 const PluginMarketDialog = defineResilientAsyncComponent(async () => {
   const [view, styles] = await Promise.all([
     import("../modules/PluginMarketDialog.vue"),
@@ -216,5 +218,6 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
 
     <!-- 🧩 模块商店弹窗 -->
     <PluginMarketDialog v-if="mountMarket" />
+    <WidgetSettingsModal v-if="activeWidgetSettingsId" />
   </div>
 </template>

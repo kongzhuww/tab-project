@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { computed, reactive, shallowReactive } from 'vue';
-globalThis.__ghOptTestVue = { computed, reactive, shallowReactive };
+import { computed, reactive, shallowReactive, readonly } from 'vue';
+globalThis.__ghOptTestVue = { computed, reactive, shallowReactive, readonly };
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 let seq = 0;
@@ -63,7 +63,7 @@ async function createFixture(t) {
 
   const hooksExpr = `globalThis.__ghOptHooks[${id}]`;
   const mocks = {
-    vue: `export const { computed, reactive, shallowReactive } = globalThis.__ghOptTestVue;`,
+    vue: `export const { computed, reactive, shallowReactive, readonly } = globalThis.__ghOptTestVue;`,
     '../github/store': `export const githubStatusController = { update: (s) => ${hooksExpr}.statusUpdate(s) };`,
     '../github/folders': `export const githubFolderController = { update() {}, setActions() {} };`,
     '../github/hero': `export const githubHeroController = { update() {}, setActions() {} };`,
@@ -74,23 +74,24 @@ async function createFixture(t) {
     '../github/category-storage': `export const categoryFeedback = { busy: false, message: '' };`,
     '../github/local-star-groups': `
       export const UNGROUPED_SECTION_NAME = '未分组';
-      export const loadLocalStarGroups = async (owner) => ({ version: 1, owner, groups: [], memberships: {}, sections: ['未分组', '默认'], activeSection: '未分组' });
-      export const changeLocalStarGroups = async () => ({ version: 1, owner: '', groups: [], memberships: {}, sections: ['未分组', '默认'], activeSection: '未分组' });
-      export const projectLocalStarGroups = () => ({ lists: [], repoListNames: new Map(), repoListIds: new Map(), sections: ['未分组', '默认'], activeSection: '未分组' });
+      export const DEFAULT_STAR_FOLDER_NAME = '默认';
+      export const loadLocalStarGroups = async (owner) => ({ version: 1, owner, groups: [], memberships: {}, migratedSectionsV2: true });
+      export const changeLocalStarGroups = async () => ({ version: 1, owner: '', groups: [], memberships: {}, migratedSectionsV2: true });
+      export const projectLocalStarGroups = () => ({ lists: [], repoListNames: new Map(), repoListIds: new Map(), defaultFolderName: '默认', collapsedIds: new Set() });
+      export const resolveGitHubGroupParentMap = () => new Map();
       export const addLocalGroup = d => d;
+      export const addLocalContainer = d => d;
       export const removeLocalGroup = d => d;
       export const renameLocalGroup = d => d;
+      export const renameDefaultLocalGroup = (_d, n) => n;
       export const pinLocalGroup = d => d;
       export const togglePinLocalGroup = d => d;
       export const reorderLocalGroups = d => d;
+      export const moveLocalGroupNode = () => true;
+      export const unwrapLocalContainer = () => true;
+      export const toggleCollapsedLocalGroup = () => true;
       export const assignLocalGroup = d => d;
       export const moveLocalGroup = d => d;
-      export const addSection = d => d;
-      export const renameSection = d => d;
-      export const removeSection = d => d;
-      export const setActiveSection = d => d;
-      export const reorderSections = d => d;
-      export const moveGroupToSection = d => d;
     `,
     '../github/ai-job': `export const githubAiJob = { run() {}, cancel() {} };`,
     '../github/repository-drag': `export const REPOSITORY_DRAG_TYPE = 'application/x-gh-repo';`,

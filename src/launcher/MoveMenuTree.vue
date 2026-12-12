@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { inject, ref, watch } from "vue";
+import { computed, inject, ref, watch, watchPostEffect } from "vue";
+import { getMoveMenuPosition } from "./move-menu-position";
 import type { MoveTreeNode } from "./move-tree";
 
 defineOptions({ name: "MoveMenuTree" });
@@ -8,29 +9,27 @@ const props = defineProps<{ nodes: MoveTreeNode[] }>();
 const emit = defineEmits<{ select: [id: string] }>();
 const keepOpen = inject<{ openFlyout: () => void; closeFlyout: () => void } | null>("moveMenuKeepOpen", null);
 
-const PANEL_WIDTH = 230;
-const PANEL_MAX_HEIGHT = 300;
 const activeId = ref<string | null>(null);
-const panelStyle = ref<Record<string, string>>({});
+const anchor = ref<HTMLElement | null>(null);
+const panel = ref<HTMLElement | null>(null);
+const activeNode = computed(() => props.nodes.find((node) => node.id === activeId.value));
 
 watch(() => props.nodes, () => { activeId.value = null; });
 
-function placePanel(anchor: HTMLElement) {
-  const rect = anchor.getBoundingClientRect();
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  let left = rect.right + 4;
-  if (left + PANEL_WIDTH > vw - 8) left = Math.max(8, rect.left - 4 - PANEL_WIDTH);
-  const top = Math.max(8, Math.min(rect.top - 6, vh - PANEL_MAX_HEIGHT - 8));
-  panelStyle.value = { left: `${left}px`, top: `${top}px` };
-}
+watchPostEffect(() => {
+  if (!activeId.value || !anchor.value || !panel.value) return;
+  const { left, top } = getMoveMenuPosition(anchor.value, panel.value);
+  panel.value.style.left = `${left}px`;
+  panel.value.style.top = `${top}px`;
+  panel.value.style.fontFamily = getComputedStyle(anchor.value).fontFamily;
+});
 
 function onRowEnter(node: MoveTreeNode, event: MouseEvent) {
   if (!node.children?.length) {
     activeId.value = null;
     return;
   }
-  placePanel(event.currentTarget as HTMLElement);
+  anchor.value = event.currentTarget as HTMLElement;
   activeId.value = node.id;
 }
 
@@ -43,7 +42,7 @@ function onRowClick(node: MoveTreeNode, event: MouseEvent) {
     if (activeId.value === node.id) {
       activeId.value = null;
     } else {
-      placePanel(event.currentTarget as HTMLElement);
+      anchor.value = event.currentTarget as HTMLElement;
       activeId.value = node.id;
     }
   }
@@ -57,7 +56,7 @@ function onRowClick(node: MoveTreeNode, event: MouseEvent) {
         type="button"
         role="menuitem"
         class="move-tree-row"
-        :class="{ 'is-open': activeId === node.id, 'is-container': !node.selectable }"
+        :class="{ 'is-open': activeId === node.id }"
         :disabled="!node.children?.length && (node.disabled || !node.selectable)"
         :aria-haspopup="node.children?.length ? 'menu' : undefined"
         :aria-expanded="node.children?.length ? activeId === node.id : undefined"
@@ -81,23 +80,23 @@ function onRowClick(node: MoveTreeNode, event: MouseEvent) {
         <small v-if="node.current" class="move-tree-tag">当前</small>
         <span v-if="node.children?.length" class="move-tree-arrow" aria-hidden="true">›</span>
       </button>
-
-      <Teleport to="body">
-        <div
-          v-if="activeId === node.id && node.children?.length"
-          class="move-tree-panel"
-          data-move-tree-panel="1"
-          role="menu"
-          :style="panelStyle"
-          @mouseenter="keepOpen?.openFlyout()"
-          @mouseleave="keepOpen?.closeFlyout()"
-          @pointerdown.stop
-          @wheel.stop
-        >
-          <MoveMenuTree :nodes="node.children" @select="emit('select', $event)" />
-        </div>
-      </Teleport>
     </div>
+    <Teleport to="body">
+      <div
+        v-if="activeNode?.children?.length"
+        class="move-tree-panel"
+        data-move-tree-panel="1"
+        role="menu"
+        ref="panel"
+        :key="activeNode.id"
+        @mouseenter="keepOpen?.openFlyout()"
+        @mouseleave="keepOpen?.closeFlyout()"
+        @pointerdown.stop
+        @wheel.stop
+      >
+        <MoveMenuTree :nodes="activeNode.children" @select="emit('select', $event)" />
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -110,19 +109,22 @@ function onRowClick(node: MoveTreeNode, event: MouseEvent) {
   gap: 8px;
   width: 100%;
   min-width: 0;
-  padding: 7px 10px;
+  height: 34px;
+  padding: 0 9px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--text);
+  font: inherit;
   font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
   text-align: left;
   cursor: pointer;
 }
 .move-tree-row:hover:not(:disabled),
 .move-tree-row.is-open { background: var(--surface); }
 .move-tree-row:disabled { opacity: 0.5; cursor: default; }
-.move-tree-row.is-container .move-tree-text { font-weight: 600; color: var(--heading); }
 .move-tree-svg { flex-shrink: 0; width: 16px; height: 16px; display: block; }
 .move-tree-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .move-tree-tag { flex-shrink: 0; font-size: 10px; color: var(--muted); }
@@ -130,8 +132,8 @@ function onRowClick(node: MoveTreeNode, event: MouseEvent) {
 .move-tree-panel {
   position: fixed;
   z-index: 2147483647;
-  width: 230px;
-  max-height: 300px;
+  width: min(230px, calc(100vw - 16px));
+  max-height: min(300px, calc(100vh - 16px));
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;

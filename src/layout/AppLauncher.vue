@@ -6,20 +6,34 @@ import HeroClock from "../clock/HeroClock.vue";
 import SearchBox from "../search/SearchBox.vue";
 import HomeMusicCard from "../music/HomeMusicCard.vue";
 import HomeBookmarksSection from "../bookmarks/HomeBookmarksSection.vue";
-import { homePrefsState } from "../launcher/home-prefs.store";
+import HeroGridOverlay from "../launcher/HeroGridOverlay.vue";
+import { useHeroLayoutLongPress } from "../launcher/useHeroLayoutLongPress";
+import { HERO_TOP_WIDGET_SIZES, homePrefsState } from "../launcher/home-prefs.store";
+import { getHeroComponentGridStyle, heroPlacementState } from "../launcher/hero-placement-store";
 import { pluginMarketController } from "../modules/market-store";
 import { WallpaperService } from "../services/wallpaper.service";
 import { weatherState, weatherController } from "../weather/store";
-import { clockSettingsController } from "../clock/settings-store";
 import { getGlassSurfaceProps } from "../toolkit";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
 import { t } from "../i18n";
 
+const layoutLongPress = useHeroLayoutLongPress();
+const { longPressPointer } = layoutLongPress;
 const searchGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 16 });
+const isOverlapMerged = computed(() =>
+  Boolean(homePrefsState.allowSitesGithubOverlap && homePrefsState.showSites && homePrefsState.showHomeGitHub)
+);
+const showBottomGithub = computed(() => homePrefsState.showHomeGitHub && !isOverlapMerged.value);
 const showBottomMedia = computed(() => pluginMarketController.isInstalled("daily-aihot") && homePrefsState.showHomeNews);
 const showBottomTodo = computed(() => pluginMarketController.isInstalled("todoist") && homePrefsState.showTodo);
 
-const transparency = reactive({ sitesTransparency: 6, weatherTransparency: 6, newsTransparency: 6, playerTransparency: 6 });
+const transparency = reactive({
+  sitesTransparency: 6,
+  githubTransparency: 6,
+  weatherTransparency: 6,
+  newsTransparency: 6,
+  playerTransparency: 6,
+});
 const keys = Object.keys(transparency) as Array<keyof typeof transparency>;
 let unwatchTransparency: (() => void) | undefined;
 function setTransparency(key: keyof typeof transparency, value: unknown) {
@@ -43,8 +57,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section id="launcher" class="launcher" aria-label="快捷入口" :style="{
+  <section id="launcher" class="launcher" :data-home-skin="homePrefsState.homeSkin" aria-label="快捷入口" :style="{
     '--sites-opacity': (100 - transparency.sitesTransparency) / 100,
+    '--github-opacity': (100 - transparency.githubTransparency) / 100,
     '--weather-opacity': (100 - transparency.weatherTransparency) / 100,
     '--news-opacity': (100 - transparency.newsTransparency) / 100,
     '--player-opacity': (100 - transparency.playerTransparency) / 100,
@@ -52,61 +67,103 @@ onUnmounted(() => {
     <div id="hero-background-media" class="hero-background-media" aria-hidden="true"></div>
 
     <div class="launcher-inner">
-      <div class="launcher-overview">
-        <div class="launcher-center">
-          <div class="hero-clock" id="hero-clock" :class="{ 'is-clock-focused': clockSettingsController.state.isOpen }">
-            <HeroMotto />
-            <div class="hero-clock-weather-row">
-              <div
-                id="task-thread-home"
-                class="hero-music-slot"
-                :class="{ 'home-module-hidden': !homePrefsState.showHomePlayer }"
-                :aria-hidden="!homePrefsState.showHomePlayer"
-                :inert="!homePrefsState.showHomePlayer"
-                data-home-module="taskThreads"
-              >
-                <HomeMusicCard v-if="homePrefsState.showHomePlayer" />
-              </div>
-              <HeroClock />
-              <div
-                id="weather-body"
-                class="hero-weather-slot"
-                :class="{
-                  'home-module-hidden': !homePrefsState.showWeather,
-                  'is-weather-focused': weatherState.forecastModalOpen,
-                }"
-                :aria-hidden="!homePrefsState.showWeather"
-                :inert="!homePrefsState.showWeather"
-                data-home-module="weather"
-              >
-                <WeatherWidget v-if="homePrefsState.showWeather" />
+      <div
+        class="hero-matrix-canvas"
+        :class="{ 'is-editing': heroPlacementState.editing }"
+        @pointerdown.capture="layoutLongPress.start"
+        @click.capture="layoutLongPress.onClick"
+        @contextmenu.capture="layoutLongPress.onContextMenu"
+        @dragstart.capture="layoutLongPress.cancel"
+      >
+        <div class="launcher-overview">
+          <div class="launcher-center">
+            <div class="hero-clock" id="hero-clock">
+              <HeroMotto
+                v-if="homePrefsState.showMotto"
+                data-hero-widget="motto"
+                :style="getHeroComponentGridStyle('motto')"
+                :data-matrix-cols="HERO_TOP_WIDGET_SIZES.motto.cols"
+                :data-matrix-rows="HERO_TOP_WIDGET_SIZES.motto.rows"
+              />
+              <div class="hero-clock-weather-row">
+                <div
+                  id="task-thread-home"
+                  class="hero-music-slot"
+                  :class="{ 'home-module-hidden': !homePrefsState.showHomePlayer }"
+                  :style="getHeroComponentGridStyle('player')"
+                  :aria-hidden="!homePrefsState.showHomePlayer"
+                  :inert="!homePrefsState.showHomePlayer"
+                  data-home-module="taskThreads"
+                  data-hero-widget="player"
+                  :data-matrix-cols="HERO_TOP_WIDGET_SIZES.player.cols"
+                  :data-matrix-rows="HERO_TOP_WIDGET_SIZES.player.rows"
+                >
+                  <HomeMusicCard v-if="homePrefsState.showHomePlayer" />
+                </div>
+                <HeroClock
+                  v-if="homePrefsState.showClock"
+                  data-hero-widget="clock"
+                  :style="getHeroComponentGridStyle('clock')"
+                  :data-matrix-cols="HERO_TOP_WIDGET_SIZES.clock.cols"
+                  :data-matrix-rows="HERO_TOP_WIDGET_SIZES.clock.rows"
+                />
+                <div
+                  id="weather-body"
+                  class="hero-weather-slot"
+                  :class="{
+                    'home-module-hidden': !homePrefsState.showWeather,
+                    'is-weather-focused': weatherState.forecastModalOpen,
+                  }"
+                  :style="getHeroComponentGridStyle('weather')"
+                  :aria-hidden="!homePrefsState.showWeather"
+                  :inert="!homePrefsState.showWeather"
+                  data-home-module="weather"
+                  data-hero-widget="weather"
+                  :data-matrix-cols="HERO_TOP_WIDGET_SIZES.weather.cols"
+                  :data-matrix-rows="HERO_TOP_WIDGET_SIZES.weather.rows"
+                >
+                  <WeatherWidget v-if="homePrefsState.showWeather" />
+                </div>
               </div>
             </div>
+
+            <form
+              v-if="homePrefsState.showSearch"
+              id="search"
+              class="search"
+              :class="searchGlass.class"
+              :style="{ ...searchGlass.style, ...getHeroComponentGridStyle('search') }"
+              data-hero-widget="search"
+              :data-matrix-cols="HERO_TOP_WIDGET_SIZES.search.cols"
+              :data-matrix-rows="HERO_TOP_WIDGET_SIZES.search.rows"
+              @submit.prevent
+            >
+              <SearchBox />
+            </form>
           </div>
-
-          <form id="search" class="search" :class="searchGlass.class" :style="searchGlass.style" @submit.prevent>
-            <SearchBox />
-          </form>
         </div>
-      </div>
 
-      <div
-        id="launcher-groups"
-        class="launcher-groups"
-        :class="{
-          'has-sites': homePrefsState.showSites,
-          'has-media': showBottomMedia,
-          'has-todo': showBottomTodo,
-        }"
-      >
-        <HomeBookmarksSection />
+        <div
+          id="launcher-groups"
+          class="launcher-groups is-hero-matrix"
+          :class="{
+            'has-sites': homePrefsState.showSites,
+            'has-github': showBottomGithub,
+            'has-media': showBottomMedia,
+            'has-todo': showBottomTodo,
+          }"
+        >
+          <HomeBookmarksSection />
+        </div>
+
+        <HeroGridOverlay v-if="heroPlacementState.editing" :initial-pointer="longPressPointer" />
       </div>
     </div>
 
     <div
-      v-if="weatherState.forecastModalOpen || clockSettingsController.state.isOpen"
+      v-if="weatherState.forecastModalOpen"
       class="weather-focus-backdrop"
-      @click="weatherController.closeForecastModal(); clockSettingsController.close()"
+      @click="weatherController.closeForecastModal()"
     ></div>
 
     <input id="background-input" type="file" accept="image/*,video/mp4,video/webm,.gif,.mp4,.webm" multiple hidden />
@@ -114,50 +171,15 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.launcher-overview {
-  grid-template-columns: minmax(0, 1fr) minmax(380px, 1.35fr) minmax(0, 1fr);
-}
-
-.hero-clock {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-
-.hero-clock-weather-row {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  overflow: visible;
-}
-
-.hero-music-slot {
+.hero-matrix-canvas :deep(.hero-music-slot.home-module-hidden),
+.hero-matrix-canvas :deep(.hero-weather-slot.home-module-hidden) {
   position: absolute;
-  right: calc(100% + 22px);
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 60;
-  overflow: visible;
-}
-
-.hero-weather-slot {
-  position: absolute;
-  left: calc(100% + 22px);
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 60;
-  overflow: visible;
-}
-
-.hero-weather-slot.is-weather-focused {
-  z-index: 70;
-}
-
-.hero-clock.is-clock-focused {
-  position: relative;
-  z-index: 70;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .weather-focus-backdrop {
@@ -167,12 +189,176 @@ onUnmounted(() => {
   background: rgba(15, 23, 42, 0.56);
 }
 
-@media (max-width: 760px) {
+@media (min-width: 860px) {
+  .hero-matrix-canvas {
+    --hero-grid-gap: var(--launcher-group-gap, 12px);
+    --hero-cell-h: clamp(78px, calc((100dvh - var(--topbar-height, 0px) - 180px) / 6.8), 108px);
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-auto-rows: var(--hero-cell-h);
+    align-content: start;
+    gap: var(--hero-grid-gap);
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+  }
+  .hero-matrix-canvas::-webkit-scrollbar {
+    display: none;
+  }
+  .launcher-overview,
+  .launcher-center,
+  .hero-clock,
+  .hero-clock-weather-row {
+    display: contents !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .launcher-groups {
+    display: contents !important;
+    margin-top: 0 !important;
+  }
+  .launcher-groups:not(.has-sites):not(.has-github):not(.has-media):not(.has-todo) {
+    display: none !important;
+  }
+  .hero-matrix-canvas :deep([data-hero-widget]:not(.home-module-hidden)),
+  .hero-matrix-canvas :deep(.launcher-groups > .launcher-group:not(.home-module-hidden)),
+  .hero-matrix-canvas :deep(.launcher-groups > .launcher-media-stack:not(.home-module-hidden)) {
+    grid-column: var(--grid-col, auto) / span var(--matrix-cols, 6);
+    grid-row: var(--grid-row, auto) / span var(--matrix-rows, 2);
+    min-width: 0;
+    min-height: 0;
+    box-sizing: border-box;
+  }
+  .hero-matrix-canvas :deep([data-hero-widget="motto"]:not(.home-module-hidden)),
+  .hero-matrix-canvas :deep([data-hero-widget="clock"]:not(.home-module-hidden)),
+  .hero-matrix-canvas :deep(.hero-music-slot:not(.home-module-hidden)),
+  .hero-matrix-canvas :deep(.hero-weather-slot:not(.home-module-hidden)) {
+    position: relative;
+    left: auto;
+    right: auto;
+    top: auto;
+    transform: none;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    justify-self: stretch;
+    align-self: stretch;
+    overflow: visible;
+  }
+  .hero-matrix-canvas :deep([data-hero-widget="search"]:not(.home-module-hidden)) {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    align-self: center;
+    justify-self: stretch;
+  }
+  .hero-matrix-canvas :deep(.launcher-groups > .launcher-group:not(.home-module-hidden)),
+  .hero-matrix-canvas :deep(.launcher-groups > .launcher-media-stack:not(.home-module-hidden)) {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    align-self: stretch;
+    justify-self: stretch;
+  }
+  .hero-matrix-canvas :deep(.hero-music-slot),
+  .hero-matrix-canvas :deep(.hero-weather-slot) {
+    z-index: 60;
+  }
+  .hero-matrix-canvas:not(.is-editing) :deep(.hero-weather-slot:hover),
+  .hero-matrix-canvas:not(.is-editing) :deep(.hero-weather-slot.is-weather-focused) {
+    position: relative;
+    z-index: 70;
+  }
+  .hero-matrix-canvas.is-editing :deep([data-hero-widget]),
+  .hero-matrix-canvas.is-editing :deep(.launcher-groups),
+  .hero-matrix-canvas.is-editing :deep(.launcher-groups > *) {
+    z-index: 1 !important;
+    pointer-events: none !important;
+  }
+}
+
+.hero-matrix-canvas.is-editing :deep([data-hero-widget].is-hero-dragging) {
+  z-index: 39 !important;
+  translate: var(--hero-drag-x, 0px) var(--hero-drag-y, 0px);
+  transition: none !important;
+  will-change: translate;
+}
+
+@media (max-width: 859px) {
   .launcher-overview {
     grid-template-columns: minmax(0, 1fr);
   }
   .launcher-center {
     grid-column: 1;
   }
+  .hero-clock {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .hero-clock-weather-row {
+    position: relative;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    overflow: visible;
+  }
+  .hero-music-slot,
+  .hero-weather-slot {
+    position: relative;
+    z-index: 60;
+    overflow: visible;
+  }
+  .hero-weather-slot.is-weather-focused {
+    position: relative;
+    z-index: 70;
+  }
+}
+
+/* Keep the skin override in the launcher so shared glass styles still apply elsewhere. */
+.launcher[data-home-skin="solid"] .hero-matrix-canvas :deep(:is(
+  [data-hero-widget].lw-glass-surface,
+  .launcher-media-stack > .lw-glass-surface,
+  .hero-clock-card,
+  .hero-music-card,
+  .weather-hero-card,
+  .hero-motto-text
+)) {
+  background: var(--panel);
+  border-color: var(--border);
+  color: var(--text);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.12);
+}
+
+.launcher[data-home-skin="glass"] .hero-matrix-canvas :deep(.hero-motto-text) {
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+  border-color: var(--border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.launcher[data-home-skin="transparent"] .hero-matrix-canvas :deep(:is(
+  .hero-clock-card:not(:hover),
+  .hero-music-card:not(:hover),
+  .weather-hero-card:not(.is-expanded, .is-forecast-open)
+)) {
+  background: transparent;
+  border-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
 }
 </style>

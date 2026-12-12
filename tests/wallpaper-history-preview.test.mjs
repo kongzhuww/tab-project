@@ -33,13 +33,12 @@ test('workshop history saves a durable cover rather than the temporary blob URL'
   assert.equal(globalThis.__wallpaperTest[1][2], undefined);
 });
 
-test('transparency reset saves all four defaults and preview loading follows pages', async () => {
-  const [modules, library] = await Promise.all([
-    readFile(new URL('../src/settings/SettingsModulesSection.vue', import.meta.url), 'utf8'),
+test('transparency reset saves default and preview loading follows pages', async () => {
+  const [widgetSettings, library] = await Promise.all([
+    readFile(new URL('../src/modules/WidgetSettingsModal.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/settings/SettingsWallpaperLibrary.vue', import.meta.url), 'utf8'),
   ]);
-  assert.match(modules, /@click="resetHomeTransparency"/);
-  assert.match(modules, /for \(const key of keys\) form\[key\] = defaultForm\[key\]/);
-  assert.match(modules, /handleSave\(false, true, keys\)/);
+  assert.match(widgetSettings, /@click="saveTransparency\(6\)"/);
+  assert.match(widgetSettings, /writeExtensionStorage/);
   assert.match(library, /watch\(paginatedUserWallpapers/);
 });

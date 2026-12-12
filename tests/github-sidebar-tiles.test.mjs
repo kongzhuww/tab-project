@@ -74,18 +74,19 @@ test('local ordering tolerates removed keys, missing keys and malformed storage'
   assert.deepEqual(Array.from(reorderSidebarTiles(['a', 'b', 'c'], 'a', 'c')), ['b', 'c', 'a']);
   assert.deepEqual(Array.from(reorderSidebarTiles(['a', 'b'], 'missing', 'b')), ['a', 'b']);
 });
-test('sidebar tiles filter by activeSection', () => {
+test('sidebar tiles unify folders and containers while separating ungrouped repos', () => {
   const customLists = [
-    { id: 'l1', name: 'Folder 1', section: '默认', totalCount: 0 },
-    { id: 'l2', name: 'Folder 2', section: '工作区', totalCount: 0 }
+    { id: 'c1', name: '具身智能', kind: 'container', totalCount: 0 },
+    { id: 'l1', name: '机械臂', parentId: 'c1', totalCount: 1 },
+    { id: 'l2', name: '工作项目', totalCount: 0 }
   ];
-  const defaultTiles = buildSidebarTiles([first], customLists, new Map(), [], '默认');
-  assert.equal(defaultTiles.length, 1);
-  assert.equal(defaultTiles[0].key, 'list:l1');
-
-  const workTiles = buildSidebarTiles([first], customLists, new Map(), [], '工作区');
-  assert.equal(workTiles.length, 1);
-  assert.equal(workTiles[0].key, 'list:l2');
+  const membership = new Map([['fixture/one', ['机械臂']]]);
+  const groupedTiles = buildSidebarTiles([first], customLists, membership, [], '收藏夹');
+  assert.equal(groupedTiles.length, 2);
+  assert.equal(groupedTiles[0].key, 'list:c1');
+  assert.equal(groupedTiles[0].children.length, 1);
+  assert.equal(groupedTiles[0].totalCount, 1);
+  assert.equal(groupedTiles[1].key, 'list:l2');
 
   const ungroupedTiles = buildSidebarTiles([first], customLists, new Map(), [], '未分组');
   assert.equal(ungroupedTiles.length, 1);
@@ -309,35 +310,37 @@ test('dragging inside an open folder reorders locally without lighting up its ow
 test('home stars tree nests slash subfolders under matching parent folder', async () => {
   const treeCtx = vm.createContext({});
   const helpersSrc = transform(await read('src/github/github-stars-helpers.ts'));
+  const groupsSrc = transform(await read('src/github/local-star-groups.ts'));
   const sidebarSrc = transform(await read('src/github/sidebar-tiles.ts'));
   const treeSrc = transform(await read('src/github/home-stars-tree.ts'));
   vm.runInContext(
-    helpersSrc + '\n' + sidebarSrc + '\n' + treeSrc + '\nglobalThis.treeMod = { buildHomeGitHubFolderTree, buildGitHubDawnProjection };',
+    helpersSrc + '\n' + groupsSrc + '\n' + sidebarSrc + '\n' + treeSrc + '\nglobalThis.treeMod = { buildHomeGitHubFolderTree, buildGitHubDawnProjection };',
     treeCtx
   );
   const { buildHomeGitHubFolderTree, buildGitHubDawnProjection } = treeCtx.treeMod;
   const third = { id: 3, full_name: 'fixture/three', name: 'three' };
   const nestedLists = [
-    { id: 'l-parent', name: '工具', totalCount: 1, section: '默认' },
-    { id: 'l-child', name: '工具/声音', totalCount: 1, section: '默认' },
-    { id: 'l-orphan', name: '孤立/子项', totalCount: 0, section: '默认' },
-    { id: 'l-work', name: '工作项目', totalCount: 0, section: '工作区' },
+    { id: 'l-parent', name: '工具', totalCount: 1 },
+    { id: 'l-child', name: '工具/声音', totalCount: 1 },
+    { id: 'l-orphan', name: '孤立/子项', totalCount: 0 },
+    { id: 'c-work', name: '工作区', kind: 'container', totalCount: 0 },
+    { id: 'l-work', name: '工作项目', parentId: 'c-work', totalCount: 0 },
   ];
   const membership = new Map([
     ['fixture/one', ['工具']],
     ['fixture/two', ['工具/声音']],
   ]);
-  const tree = buildHomeGitHubFolderTree([first, second, third], nestedLists, membership, [], '默认');
+  const tree = buildHomeGitHubFolderTree([first, second, third], nestedLists, membership, [], '收藏夹');
   assert.deepEqual(
     Array.from(tree.rootTiles, t => t.key),
-    ['list:l-parent', 'list:l-orphan'],
-    '自定义板块根节点仅展示文件夹，不混入未分组仓库'
+    ['list:l-parent', 'list:l-orphan', 'list:c-work'],
+    '收藏夹根节点仅展示顶层文件夹与目录，不混入未分组仓库'
   );
   const ungroupedTree = buildHomeGitHubFolderTree([first, second, third], nestedLists, membership, [], '未分组');
   assert.deepEqual(
     Array.from(ungroupedTree.rootTiles, t => t.key),
     ['repo:fixture/three'],
-    '未分组板块仅展示未归属仓库，不包含文件夹'
+    '未分组页仅展示未归属仓库，不包含文件夹'
   );
   const parent = tree.foldersById.get('l-parent');
   assert.equal(parent.children.length, 1);
@@ -347,13 +350,11 @@ test('home stars tree nests slash subfolders under matching parent folder', asyn
   assert.deepEqual(Array.from(parent.preview, p => p.id), ['fixture/one', 'fixture/two']);
   assert.equal(tree.parentById.get('l-child'), 'l-parent');
 
-  const dawn = buildGitHubDawnProjection([first, second, third], nestedLists, membership, ['默认', '工作区']);
+  const dawn = buildGitHubDawnProjection([first, second, third], nestedLists, membership, '默认');
   const partitions = dawn.projection.sources[0].sections;
-  assert.deepEqual(Array.from(partitions, p => p.title), ['未分组', '默认', '工作区']);
+  assert.deepEqual(Array.from(partitions, p => p.title), ['默认', '工具', '孤立/子项', '工作区']);
   assert.equal(partitions[0].items.length, 1);
   assert.equal(partitions[0].items[0].title, 'three');
-  assert.deepEqual(Array.from(partitions[1].items, f => f.title), ['工具', '孤立/子项']);
-  assert.deepEqual(Array.from(partitions[2].items, f => f.title), ['工作项目']);
   // 文件夹内部子文件夹置前、直接归属仓库置后，且子文件夹里的仓库不拉平到父文件夹
   const projectedParent = dawn.projection.folders.get('l-parent');
   assert.deepEqual(

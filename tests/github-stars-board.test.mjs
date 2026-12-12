@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { computed, reactive, shallowReactive } from 'vue';
-globalThis.__ghTestVue = { computed, reactive, shallowReactive };
+import { computed, reactive, shallowReactive, readonly } from 'vue';
+globalThis.__ghTestVue = { computed, reactive, shallowReactive, readonly };
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
@@ -39,7 +39,7 @@ async function fixture(t) {
 
   const hooksExpr = `globalThis.__ghBoardHooks[${id}]`;
   const mocks = {
-    vue: `export const { computed, reactive, shallowReactive } = globalThis.__ghTestVue;`,
+    vue: `export const { computed, reactive, shallowReactive, readonly } = globalThis.__ghTestVue;`,
     '../github/store': `export const githubStatusController = { update() {} };`,
     '../github/folders': `export const githubFolderController = { update() {}, setActions() {} };`,
     '../github/hero': `export const githubHeroController = { update() {}, setActions() {} };`,
@@ -50,8 +50,25 @@ async function fixture(t) {
     '../github/category-storage': `export const categoryFeedback = ${hooksExpr}.categoryFeedback;`,
     '../github/local-star-groups': `
       export const UNGROUPED_SECTION_NAME = '未分组';
-      export const loadLocalStarGroups = (...a) => ${hooksExpr}.loadLocalStarGroups(...a);
-      export const changeLocalStarGroups = async () => ({ version: 1, owner: '', groups: [], memberships: {} });
+      export const DEFAULT_STAR_FOLDER_NAME = '默认';
+      export const loadLocalStarGroups = async (owner) => ({ version: 1, owner, groups: [], memberships: {}, migratedSectionsV2: true });
+      export const changeLocalStarGroups = async () => ({ version: 1, owner: '', groups: [], memberships: {}, migratedSectionsV2: true });
+      export const resolveGitHubGroupParentMap = (groups) => {
+        const byId = new Map(groups.map(g => [g.id, g]));
+        const byName = new Map(groups.map(g => [g.name.trim().toLowerCase(), g]));
+        const map = new Map();
+        for (const g of groups) {
+          if (g.parentId && byId.has(g.parentId)) map.set(g.id, g.parentId);
+          else if (!g.detached) {
+            const m = g.name.match(/^(.+)[/／]([^/／]+)$/);
+            if (m) {
+              const p = byName.get(m[1].trim().toLowerCase());
+              if (p && p.id !== g.id) map.set(g.id, p.id);
+            }
+          }
+        }
+        return map;
+      };
       export const projectLocalStarGroups = (data) => {
         const groups = Array.isArray(data?.groups) ? data.groups : [];
         const memberships = data?.memberships || {};
@@ -75,31 +92,27 @@ async function fixture(t) {
             repoListIds.set(fullName.toLowerCase(), validIds);
           }
         }
-        const rawSecs = Array.isArray(data?.sections) ? data.sections.filter(s => s && s !== '未分组') : [];
-        const sections = ['未分组', ...(rawSecs.length ? rawSecs : ['默认'])];
-        const activeSection = data?.activeSection && sections.includes(data.activeSection) ? data.activeSection : sections[0];
         return {
           lists: groups.map(g => ({ ...g, totalCount: counts.get(g.id) || 0 })),
           repoListNames,
           repoListIds,
-          sections,
-          activeSection,
+          defaultFolderName: data?.defaultFolderName || '默认',
+          collapsedIds: new Set(data?.collapsedIds || []),
         };
       };
       export const addLocalGroup = d => d;
+      export const addLocalContainer = d => d;
       export const removeLocalGroup = d => d;
       export const renameLocalGroup = d => d;
+      export const renameDefaultLocalGroup = (_d, n) => n;
       export const pinLocalGroup = d => d;
       export const togglePinLocalGroup = d => d;
       export const reorderLocalGroups = d => d;
+      export const moveLocalGroupNode = () => true;
+      export const unwrapLocalContainer = () => true;
+      export const toggleCollapsedLocalGroup = () => true;
       export const assignLocalGroup = d => d;
       export const moveLocalGroup = d => d;
-      export const addSection = d => d;
-      export const renameSection = d => d;
-      export const removeSection = d => d;
-      export const setActiveSection = d => d;
-      export const reorderSections = d => d;
-      export const moveGroupToSection = d => d;
     `,
     '../github/ai-job': `export const githubAiJob = { run() {}, cancel() {} };`,
     '../github/repository-drag': `export const REPOSITORY_DRAG_TYPE = 'application/x-gh-repo';`,
@@ -115,7 +128,7 @@ async function fixture(t) {
   const result = await build({
     stdin: {
       contents: `
-        export { GitHubService } from './src/services/github.service.ts';
+        export { GitHubService, gitHubService } from './src/services/github.service.ts';
         export { starBoardController } from './src/github/stars-board-store.ts';
         export { starBoardData } from './src/github/stars-board-data.ts';
       `,
@@ -147,11 +160,11 @@ async function fixture(t) {
     repoListNames: new Map(), repoListIds: new Map(), lists: [], listsRevision: 0,
     uncertainStars: new Map(), UNCAT: '未分类', actionMessage: '', actionError: false, pageReadVersion: 0,
     page: 1, searchQuery: '', cacheKey: 'user:fixture', configuredUser: '',
-    sections: ['默认'], activeSection: '默认'
+    collapsedIds: new Set()
   });
   // Other workspace projections are outside this fixture; keep the real board/status publishers.
   api.publishAll = () => { api.publishStatus(); api.publishFolders(); };
-  return { api, hooks, board: mod.starBoardController, view: mod.starBoardData };
+  return { api, singleton: mod.gitHubService, hooks, board: mod.starBoardController, view: mod.starBoardData };
 }
 
 test('mounted board observes repository, list and in-place membership updates without navigation', async t => {
@@ -383,23 +396,26 @@ test('savePageCache retains intermediate pages beyond 12 pages without creating 
   assert.equal(cachedPages['2']?.length, 20, 'page 2 must not be dropped when total > 240');
 });
 
-test('sidebar uncategorized panel replaces top shelf and keeps board store boundaries', async () => {
-  const [boardSrc, cardSrc, boardCss, workspaceSrc, sidebarUncatSrc] = await Promise.all([
+test('unified Bilibili-style sidebar replaces dual-tab uncategorized panel and keeps board store boundaries', async () => {
+  const [boardSrc, cardSrc, boardCss, workspaceSrc, sidebarFoldersSrc] = await Promise.all([
     read('src/github/GitHubStarsBoard.vue'),
     read('src/github/GitHubStarsRepoCard.vue'),
     read('src/github/github-stars-board.css'),
     read('src/github/GitHubWorkspaceCard.vue'),
-    read('src/github/GitHubSidebarUncat.vue'),
+    read('src/github/GitHubSidebarFolders.vue'),
   ]);
   const bundle = `${boardSrc}\n${cardSrc}\n${boardCss}`;
   assert.doesNotMatch(boardSrc, /class="default-shelf-area"/);
-  assert.match(workspaceSrc, /<GitHubSidebarUncat/);
-  assert.match(sidebarUncatSrc, /setData\(REPOSITORY_DRAG_TYPE/);
+  assert.doesNotMatch(workspaceSrc, /GitHubSidebarUncat|gh-sidebar-mode-tabs/);
+  assert.match(workspaceSrc, /<GitHubSidebarFolders/);
+  assert.match(sidebarFoldersSrc, /renameDefaultFolder/);
+  assert.doesNotMatch(sidebarFoldersSrc, /全部已分组/);
   assert.doesNotMatch(bundle, /gitHubService\.(loadingAllStars|repos|lists|getRepoFolders)/);
   assert.match(boardSrc, /const isLoading = computed\(\(\) => starBoardData\.loading\)/);
-  assert.match(boardSrc, /v-if="isUngroupedSection"\s+class="ungrouped-grid-view"/);
+  assert.match(boardSrc, /v-if="isUngroupedView"\s+class="ungrouped-grid-view"/);
   assert.match(boardSrc, /<PaginationBar/);
-  assert.match(boardSrc, /:lists="isUngroupedSection \? starBoardData\.lists : controller\.lists"/);
+  assert.match(boardSrc, /:lists="controller\.lists"/);
+  assert.match(boardSrc, /handleToggleBatchTargetPick/);
 });
 
 test('stars board sorts uncategorized and grouped columns by updated_at descending and cuts on menu move', async t => {
@@ -463,7 +479,7 @@ test('GitHub notification center uses AppWindowFrame two-column layout aligned w
 });
 
 test('stars board supports sidebar folder tree selection and card-grid aggregation for parent/child folders', async t => {
-  const { api, board } = await fixture(t);
+  const { api, singleton, board } = await fixture(t);
   api.repos = [
     { ...repo, id: 1, name: 'agent', full_name: 'fixture/agent', updated_at: '2026-12-08T12:00:00Z' },
     { ...repo, id: 2, name: 'voice', full_name: 'fixture/voice', updated_at: '2026-12-08T11:00:00Z' },
@@ -471,12 +487,12 @@ test('stars board supports sidebar folder tree selection and card-grid aggregati
     { ...repo, id: 4, name: 'mcu', full_name: 'fixture/mcu', updated_at: '2026-12-08T09:00:00Z' },
   ];
   api.lists = [
-    { id: 'ai-id', name: 'AI', section: '默认', totalCount: 1 },
-    { id: 'ai-agent-id', name: 'AI/Agent', section: '默认', totalCount: 1 },
-    { id: 'ai-voice-id', name: 'AI/语音', section: '默认', totalCount: 1 },
-    { id: 'emb-id', name: '嵌入式', section: '默认', totalCount: 1 },
+    { id: 'ai-id', name: 'AI', totalCount: 1 },
+    { id: 'ai-agent-id', name: 'AI/Agent', totalCount: 1 },
+    { id: 'ai-voice-id', name: 'AI/语音', totalCount: 1 },
+    { id: 'emb-id', name: '嵌入式', totalCount: 1 },
+    { id: 'dir-id', name: '目录容器', kind: 'container', totalCount: 0 },
   ];
-  api.activeSection = '默认';
   api.repoListNames.set('fixture/core', ['AI']);
   api.repoListNames.set('fixture/agent', ['AI/Agent']);
   api.repoListNames.set('fixture/voice', ['AI/语音']);
@@ -490,24 +506,44 @@ test('stars board supports sidebar folder tree selection and card-grid aggregati
     ['fixture/agent', 'fixture/voice', 'fixture/core']
   );
   assert.deepEqual(
-    board.getReposForActiveSection().map(r => r.full_name),
+    board.getReposForAllGrouped().map(r => r.full_name),
     ['fixture/agent', 'fixture/voice', 'fixture/core', 'fixture/mcu']
   );
+
+  // Target pick mode rejects containers and dispatches batch move on real folder click
+  api.selectedRepos = new Set(['fixture/core']);
+  api.publishBatchBar();
+  let movedTarget = '';
+  const origBatchMove = singleton.batchMoveToFolder;
+  singleton.batchMoveToFolder = async (folderName) => { movedTarget = folderName; return true; };
+  try {
+    board.startTargetPickMode();
+    assert.equal(await board.pickTargetFolder('目录容器'), false);
+    assert.equal(await board.pickTargetFolder('嵌入式'), true);
+    assert.equal(movedTarget, '嵌入式');
+  } finally {
+    singleton.batchMoveToFolder = origBatchMove;
+  }
 
   board.selectFolder('AI/Agent');
   assert.equal(board.selectedFolder, 'AI/Agent');
   board.selectFolder(null);
   assert.equal(board.selectedFolder, null);
 
-  const [workspaceSrc, sidebarFoldersSrc, boardSrc, repoCardSrc] = await Promise.all([
+  const [workspaceSrc, sidebarFoldersSrc, boardSrc, repoCardSrc, heroSrc] = await Promise.all([
     read('src/github/GitHubWorkspaceCard.vue'),
     read('src/github/GitHubSidebarFolders.vue'),
     read('src/github/GitHubStarsBoard.vue'),
     read('src/github/GitHubStarsRepoCard.vue'),
+    read('src/github/GitHubHero.vue'),
   ]);
   assert.match(workspaceSrc, /<GitHubSidebarFolders/);
+  assert.match(workspaceSrc, /fo-picking-move-target/);
   assert.match(sidebarFoldersSrc, /controller\.selectFolder\(/);
+  assert.match(sidebarFoldersSrc, /controller\.pickTargetFolder\(/);
+  assert.match(sidebarFoldersSrc, /fo-move-target-banner/);
   assert.match(sidebarFoldersSrc, /fo-folder-icon/);
+  assert.doesNotMatch(heroSrc, /gh-hero-sections-tabs|gh-section-tab/);
   assert.match(boardSrc, /grouped-grid-view/);
   assert.match(boardSrc, /useViewportGridPageSize/);
   assert.match(boardSrc, /if \(starBoardData\.searchQuery\.trim\(\)\)\s*\{\s*return controller\.getReposForListTree\(sel, true\);\s*\}\s*return controller\.getReposForList\(sel\);/);

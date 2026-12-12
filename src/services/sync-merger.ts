@@ -80,15 +80,34 @@ export function mergeSyncSettings(
         const lSections = Array.isArray(lAcc.sections) ? lAcc.sections : [];
         const rSections = Array.isArray(rAcc.sections) ? rAcc.sections : [];
         const sections = Array.from(new Set([...lSections, ...rSections]));
+        const lCollapsed = Array.isArray(lAcc.collapsedIds) ? lAcc.collapsedIds : [];
+        const rCollapsed = Array.isArray(rAcc.collapsedIds) ? rAcc.collapsedIds : [];
+        const collapsedIds = Array.from(new Set([...lCollapsed, ...rCollapsed].filter((id: unknown): id is string => typeof id === "string")));
+        const migratedSectionsV2 = Boolean(lAcc.migratedSectionsV2 || rAcc.migratedSectionsV2);
 
-        mergedStars[accKey] = {
-          version: 1,
-          owner: lAcc.owner || rAcc.owner,
-          groups: Array.from(groupsMap.values()),
-          memberships,
-          sections: sections.length ? sections : ["默认"],
-          activeSection: rAcc.activeSection || lAcc.activeSection || "默认"
-        };
+        const defaultFolderName =
+          (typeof rAcc.defaultFolderName === "string" && rAcc.defaultFolderName.trim()) ||
+          (typeof lAcc.defaultFolderName === "string" && lAcc.defaultFolderName.trim()) ||
+          "";
+
+        mergedStars[accKey] = migratedSectionsV2
+          ? {
+              version: 1,
+              owner: lAcc.owner || rAcc.owner,
+              groups: Array.from(groupsMap.values()),
+              memberships,
+              ...(defaultFolderName ? { defaultFolderName } : {}),
+              ...(collapsedIds.length ? { collapsedIds } : {}),
+              migratedSectionsV2: true
+            }
+          : {
+              version: 1,
+              owner: lAcc.owner || rAcc.owner,
+              groups: Array.from(groupsMap.values()),
+              memberships,
+              sections: sections.length ? sections : ["默认"],
+              activeSection: rAcc.activeSection || lAcc.activeSection || "默认"
+            };
       }
     }
     merged.ghLocalStarGroupsV1 = mergedStars;

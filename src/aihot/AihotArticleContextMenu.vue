@@ -89,16 +89,13 @@ async function handleBookMenuSelect(selectionId: string) {
     title-message=""
     @close="emit('close')"
   >
-    <template #default="{ menuLeft, menuTop }">
+    <template #default>
       <LauncherMoveMenu
         v-model:open="bookFlyout"
         :visible="true"
         :disabled="busy"
         label="书籍"
         :tree="bookNodes"
-        :x="menuLeft"
-        :y="menuTop"
-        :vertical-budget="240"
         empty-text="暂无可用书籍"
         @select="handleBookMenuSelect"
       />

@@ -14,7 +14,7 @@ import { githubBatchBarController } from "../github/batch-bar";
 import { githubRepoDetailController } from "../github/repo-detail-store";
 import { categoryFeedback, type CategoryData } from "../github/category-storage";
 import type { GitHubUserList } from "../github/lists-client";
-import { loadLocalStarGroups, changeLocalStarGroups, projectLocalStarGroups, addLocalGroup, removeLocalGroup, renameLocalGroup, pinLocalGroup, togglePinLocalGroup, reorderLocalGroups, assignLocalGroup, moveLocalGroup, addSection, renameSection, removeSection, setActiveSection, reorderSections, moveGroupToSection, UNGROUPED_SECTION_NAME, type LocalStarGroups } from "../github/local-star-groups";
+import { loadLocalStarGroups, changeLocalStarGroups, projectLocalStarGroups, addLocalGroup, addLocalContainer, removeLocalGroup, renameLocalGroup, renameDefaultLocalGroup, pinLocalGroup, togglePinLocalGroup, reorderLocalGroups, moveLocalGroupNode, unwrapLocalContainer, toggleCollapsedLocalGroup, assignLocalGroup, moveLocalGroup, DEFAULT_STAR_FOLDER_NAME, type LocalStarGroups } from "../github/local-star-groups";
 import { githubAiJob } from "../github/ai-job";
 import { REPOSITORY_DRAG_TYPE } from "../github/repository-drag";
 import { readAiReadme } from "../github/ai-request";
@@ -267,7 +267,9 @@ export class GitHubService {
   public loadingAllStars = false;
   public total = 0;
   public lists: GitHubUserList[] = [];
-  public get cats(): string[] { return this.lists.map(l => l.name); }
+  public defaultFolderName = DEFAULT_STAR_FOLDER_NAME;
+  public collapsedIds = new Set<string>();
+  public get cats(): string[] { return this.lists.filter(l => l.kind !== "container").map(l => l.name); }
   public repoListNames = new Map<string, string[]>();
   public repoListIds = new Map<string, string[]>();
   public repoNodeIds = new Map<string, string>();
@@ -921,39 +923,13 @@ export class GitHubService {
     }
   }
 
-  public sections: string[] = [UNGROUPED_SECTION_NAME, "默认"];
-  public activeSection = UNGROUPED_SECTION_NAME;
-
-  public async createSection(name: string): Promise<void> {
-    const owner = this.cacheKey;
-    if (!owner) return;
-    await this.mutateLocalGroups(data => addSection(data, name), `已创建分组标签「${name}」。`, owner);
-  }
-
-  public async deleteSection(name: string): Promise<void> {
-    const owner = this.cacheKey;
-    if (!owner || name === UNGROUPED_SECTION_NAME) return;
-    const confirmed = await appDialog.confirm({
-      title: "删除分组标签",
-      message: `确定删除分组标签「${name}」吗？里面的文件夹会自动合并至默认分组，仓库不会丢失。`,
-      danger: true
-    });
-    if (confirmed && owner === this.cacheKey) {
-      await this.mutateLocalGroups(data => removeSection(data, name), `已删除分组标签「${name}」。`, owner);
-    }
-  }
-
-  public async switchSection(name: string): Promise<void> {
-    const owner = this.cacheKey;
-    if (!owner) return;
-    await this.mutateLocalGroups(data => setActiveSection(data, name), "", owner);
-  }
-
   private applyLocalGroups(data: LocalStarGroups): void {
     const projected = projectLocalStarGroups(data);
-    this.lists = projected.lists; this.repoListIds = projected.repoListIds; this.repoListNames = projected.repoListNames;
-    this.sections = projected.sections;
-    this.activeSection = projected.activeSection;
+    this.lists = projected.lists;
+    this.repoListIds = projected.repoListIds;
+    this.repoListNames = projected.repoListNames;
+    this.defaultFolderName = projected.defaultFolderName;
+    this.collapsedIds = projected.collapsedIds;
     if (this.active !== "全部" && this.active !== this.UNCAT && !this.cats.includes(this.active)) this.active = "全部";
   }
 
@@ -1002,7 +978,7 @@ export class GitHubService {
   }
 
   public async toggleRepoList(fullName: string, listName: string): Promise<boolean> {
-    const target = this.lists.find(list => list.name === listName);
+    const target = this.lists.find(list => list.name === listName && list.kind !== "container");
     if (!target) return false;
     return this.mutateLocalGroups(data => assignLocalGroup(data, [fullName], target.id, "toggle"), "本地分组归属已保存。");
   }
@@ -1015,7 +991,7 @@ export class GitHubService {
     if (!folder || folder === this.UNCAT) {
       return this.clearRepoLists(fullName);
     }
-    const target = this.lists.find(list => list.name === folder);
+    const target = this.lists.find(list => list.name === folder && list.kind !== "container");
     if (!target) return false;
     return this.mutateLocalGroups(data => {
       const key = fullName.toLowerCase();
@@ -1031,6 +1007,36 @@ export class GitHubService {
     if (!this.allStarsLoaded && !this.loadingAllStars) {
       void this.ensureAllStarsLoaded();
     }
+  }
+
+  public async renameDefaultFolder(): Promise<void> {
+    const owner = this.cacheKey;
+    if (!owner) return;
+    const oldName = this.defaultFolderName || DEFAULT_STAR_FOLDER_NAME;
+    let newName: string | null;
+    try {
+      newName = await appDialog.prompt({
+        title: "重命名默认仓库",
+        message: "所有未单独归类的 Star 仓库都会集中在此默认文件夹中：",
+        placeholder: "默认仓库名称…",
+        defaultValue: oldName
+      });
+    } catch { return; }
+    const trimmed = newName?.trim();
+    if (!trimmed || trimmed === oldName || owner !== this.cacheKey) return;
+    await this.mutateLocalGroups(data => {
+      renameDefaultLocalGroup(data, trimmed);
+    }, `默认仓库已重命名为「${trimmed}」。`, owner);
+  }
+
+  public async renameDefaultFolderDirect(newName: string): Promise<{ ok: boolean; name?: string; error?: string }> {
+    const owner = this.cacheKey;
+    if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
+    let saved = "";
+    const ok = await this.mutateLocalGroups(data => {
+      saved = renameDefaultLocalGroup(data, newName);
+    }, `默认仓库已重命名为「${newName.trim()}」。`, owner);
+    return ok ? { ok: true, name: saved } : { ok: false, error: this.actionMessage || "重命名默认仓库失败。" };
   }
 
   public async renameFolder(id: string, oldName: string): Promise<void> {
@@ -1071,12 +1077,74 @@ export class GitHubService {
     await this.mutateLocalGroups(data => reorderLocalGroups(data, fromId, toId), "本地分组排序已保存。", owner);
   }
 
+  public async moveFolderNode(
+    sourceId: string,
+    targetId: string,
+    mode: "before" | "after" | "into"
+  ): Promise<boolean> {
+    const owner = this.cacheKey;
+    if (!owner || !sourceId || !targetId) return false;
+    let moved = false;
+    const ok = await this.mutateLocalGroups(data => {
+      moved = moveLocalGroupNode(data, sourceId, targetId, mode);
+    }, "已更新收藏夹树结构。", owner);
+    return ok && moved;
+  }
+
+  public async toggleCollapsedFolder(id: string): Promise<void> {
+    const owner = this.cacheKey;
+    if (!owner || !id) return;
+    await this.mutateLocalGroups(data => {
+      toggleCollapsedLocalGroup(data, id);
+    }, "", owner);
+  }
+
+  public async unwrapContainer(id: string): Promise<void> {
+    const target = this.lists.find(l => l.id === id);
+    const owner = this.cacheKey;
+    if (!target || !owner) return;
+    const confirmed = await appDialog.confirm({
+      title: "解散目录分组",
+      message: `确定解散目录分组「${target.name}」吗？下级收藏夹和仓库都会完整保留并移到上一级。`,
+      danger: false
+    });
+    if (confirmed && owner === this.cacheKey) {
+      await this.mutateLocalGroups(data => {
+        unwrapLocalContainer(data, id);
+      }, `已解散目录分组「${target.name}」，下级收藏夹已保留。`, owner);
+    }
+  }
+
   public async deleteFolder(title: string): Promise<void> {
     const target = this.lists.find(list => list.name === title), owner = this.cacheKey;
     if (!target || !owner) return;
-    const confirmed = await appDialog.confirm({ title: "删除本地分组", message: `确定删除本机分组「${title}」吗？其他分组和 GitHub 收藏不会改变。`, danger: true });
+    const isContainer = target.kind === "container";
+    const confirmed = await appDialog.confirm({
+      title: isContainer ? "删除目录及下级分组" : "删除本地分组",
+      message: isContainer
+        ? `确定删除目录「${title}」及其下属全部子分组吗？GitHub 收藏不会被取消。`
+        : `确定删除本机分组「${title}」吗？其他分组和 GitHub 收藏不会改变。`,
+      danger: true
+    });
     if (confirmed && owner === this.cacheKey)
       await this.mutateLocalGroups(data => removeLocalGroup(data, target.id), "本地分组已删除，GitHub 收藏未改变。", owner);
+  }
+
+  public async promptCreateContainer(parentId?: string): Promise<void> {
+    const owner = this.cacheKey;
+    if (!owner) { this.actionMessage = "请先配置 GitHub 账号并读取收藏。"; this.actionError = true; this.publishStatus(); return; }
+    let name: string | null;
+    try {
+      name = await appDialog.prompt({
+        title: "新建目录分组",
+        message: "只用于整理左侧收藏夹树，可拖入多个收藏夹收纳（类似 B 站本地分组）。",
+        placeholder: "目录分组名称（如：具身智能、AI 基础设施）…",
+        defaultValue: ""
+      });
+    } catch { return; }
+    const trimmed = name?.trim();
+    if (!trimmed || owner !== this.cacheKey) return;
+    await this.mutateLocalGroups(data => addLocalContainer(data, trimmed, parentId), `目录分组「${trimmed}」已创建。`, owner);
   }
 
   public async promptCreateFolder(parentPrefix?: string): Promise<void> {
@@ -1084,12 +1152,18 @@ export class GitHubService {
     if (!owner) { this.actionMessage = "请先配置 GitHub 账号并读取收藏。"; this.actionError = true; this.publishStatus(); return; }
     let name: string | null;
     const prefix = parentPrefix?.trim();
-    const isSub = Boolean(prefix);
+    const matchedParent = prefix ? this.lists.find(l => l.name === prefix) : undefined;
+    const isContainerParent = matchedParent?.kind === "container";
+    const isSub = Boolean(prefix) && !isContainerParent;
     try {
       name = await appDialog.prompt({
-        title: isSub ? `新建「${prefix}」的子分组` : "新建本地分组",
-        message: isSub ? `将在「${prefix}」下创建子分组，系统会自动加上前缀。` : "分组仅保存在本机，不创建 GitHub Lists。",
-        placeholder: isSub ? `子分组名称（如：工具、论文），自动归入 ${prefix}/…` : "分组名称（如：前端工具、深度学习）…",
+        title: matchedParent ? `新建「${prefix}」的子收藏夹` : "新建本地收藏夹",
+        message: isContainerParent
+          ? `将在目录分组「${prefix}」下新建收藏夹。`
+          : isSub
+            ? `将在「${prefix}」下创建子分组，系统会自动加上前缀。`
+            : "分组仅保存在本机，不创建 GitHub Lists。",
+        placeholder: isSub ? `子分组名称（如：工具、论文），自动归入 ${prefix}/…` : "收藏夹名称（如：前端工具、深度学习）…",
         defaultValue: isSub ? `${prefix}/` : ""
       });
     } catch { return; }
@@ -1107,64 +1181,30 @@ export class GitHubService {
         finalName = cleanRaw.replace(/^([^/／]+)[/／]/, "$1/");
       }
     }
-    await this.mutateLocalGroups(data => addLocalGroup(data, finalName), `本地分组「${finalName}」已创建。`, owner);
+    const parentId = isContainerParent ? matchedParent?.id : undefined;
+    await this.mutateLocalGroups(data => addLocalGroup(data, finalName, parentId), `本地收藏夹「${finalName}」已创建。`, owner);
   }
 
-  public async createLocalFolderDirect(name: string, sectionName?: string): Promise<{ ok: boolean; id?: string; error?: string }> {
+  public async createLocalFolderDirect(name: string, parentId?: string): Promise<{ ok: boolean; id?: string; error?: string }> {
     const owner = this.cacheKey;
     if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
     let createdId = "";
     const ok = await this.mutateLocalGroups(data => {
-      addLocalGroup(data, name, sectionName);
+      addLocalGroup(data, name, parentId);
       createdId = data.groups[data.groups.length - 1]?.id || "";
     }, `本地分组「${name.trim()}」已创建。`, owner);
     return ok ? { ok: true, id: createdId } : { ok: false, error: this.actionMessage || "创建分组失败。" };
   }
 
-  public async createSectionDirect(name: string): Promise<{ ok: boolean; name?: string; error?: string }> {
+  public async createLocalContainerDirect(name: string, parentId?: string): Promise<{ ok: boolean; id?: string; error?: string }> {
     const owner = this.cacheKey;
     if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
-    let created = "";
+    let createdId = "";
     const ok = await this.mutateLocalGroups(data => {
-      created = addSection(data, name);
-    }, `已创建大分区「${name.trim()}」。`, owner);
-    return ok ? { ok: true, name: created } : { ok: false, error: this.actionMessage || "创建大分区失败。" };
-  }
-
-  public async renameSectionDirect(oldName: string, newName: string): Promise<{ ok: boolean; name?: string; error?: string }> {
-    const owner = this.cacheKey;
-    if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
-    let renamed = "";
-    const ok = await this.mutateLocalGroups(data => {
-      renamed = renameSection(data, oldName, newName);
-    }, `大分区已重命名为「${newName.trim()}」。`, owner);
-    return ok ? { ok: true, name: renamed } : { ok: false, error: this.actionMessage || "重命名大分区失败。" };
-  }
-
-  public async deleteSectionDirect(name: string): Promise<{ ok: boolean; error?: string }> {
-    const owner = this.cacheKey;
-    if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
-    const ok = await this.mutateLocalGroups(data => {
-      removeSection(data, name);
-    }, `已删除大分区「${name}」。`, owner);
-    return ok ? { ok: true } : { ok: false, error: this.actionMessage || "删除大分区失败。" };
-  }
-
-  public async reorderSectionsDirect(orderedUserSections: readonly string[]): Promise<boolean> {
-    const owner = this.cacheKey;
-    if (!owner) return false;
-    return this.mutateLocalGroups(data => {
-      reorderSections(data, orderedUserSections);
-    }, "", owner);
-  }
-
-  public async moveFolderToSectionDirect(folderId: string, targetSection: string): Promise<{ ok: boolean; error?: string }> {
-    const owner = this.cacheKey;
-    if (!owner) return { ok: false, error: "请先配置 GitHub 账号并读取收藏。" };
-    const ok = await this.mutateLocalGroups(data => {
-      moveGroupToSection(data, folderId, targetSection);
-    }, `已移动到分区「${targetSection}」。`, owner);
-    return ok ? { ok: true } : { ok: false, error: this.actionMessage || "移动分组失败。" };
+      addLocalContainer(data, name, parentId);
+      createdId = data.groups[data.groups.length - 1]?.id || "";
+    }, `目录分组「${name.trim()}」已创建。`, owner);
+    return ok ? { ok: true, id: createdId } : { ok: false, error: this.actionMessage || "创建目录分组失败。" };
   }
 
   public async renameLocalFolderDirect(id: string, newName: string): Promise<{ ok: boolean; error?: string }> {
@@ -1216,7 +1256,7 @@ export class GitHubService {
   }
 
   public async addRepoToList(fullName: string, listName: string): Promise<boolean> {
-    const target = this.lists.find(list => list.name === listName);
+    const target = this.lists.find(list => list.name === listName && list.kind !== "container");
     if (!target) return false;
     return this.mutateLocalGroups(data => assignLocalGroup(data, [fullName], target.id, "add"), "本地分组归属已保存。");
   }
@@ -1227,7 +1267,7 @@ export class GitHubService {
       await this.clearRepoLists(fullName);
       return;
     }
-    const targetList = this.lists.find(l => l.name === folderTitle);
+    const targetList = this.lists.find(l => l.name === folderTitle && l.kind !== "container");
     if (!targetList) return;
     const sourceList = fromFolderTitle ? this.lists.find(l => l.name === fromFolderTitle) : undefined;
     if (sourceList && sourceList.id === targetList.id) return;
@@ -1594,7 +1634,7 @@ export class GitHubService {
   }
 
   private async batchLocalGroups(names: string[], folder: string, owner: string): Promise<boolean> {
-    const target = folder ? this.lists.find(list => list.name === folder) : undefined;
+    const target = folder ? this.lists.find(list => list.name === folder && list.kind !== "container") : undefined;
     if (!names.length || owner !== this.cacheKey || (folder && !target)) return false;
     return this.mutateLocalGroups(data => assignLocalGroup(data, names, target?.id || null, target ? "add" : "clear"),
       `已在本机整理 ${names.length} 个仓库，GitHub 收藏未改变。`, owner);
@@ -1776,11 +1816,11 @@ export class GitHubService {
     // Publish replaced snapshots, including membership edits made in-place in Maps.
     starBoardData.ownerKey = this.cacheKey;
     starBoardData.searchQuery = this.searchQuery;
-    starBoardData.sections = [...this.sections];
-    starBoardData.activeSection = this.activeSection;
+    starBoardData.defaultFolderName = this.defaultFolderName;
     starBoardData.repos = [...this.repos];
     starBoardData.lists = [...this.lists];
     starBoardData.repoListNames = new Map([...this.repoListNames].map(([name, lists]) => [name, [...lists]]));
+    starBoardData.collapsedIds = new Set(this.collapsedIds);
     starBoardData.total = this.total;
     starBoardData.allStarsLoaded = this.allStarsLoaded;
     starBoardData.pagedByServer = this.pages.size > 0 && !this.allStarsLoaded && !this.searchQuery.trim();
@@ -1792,7 +1832,7 @@ export class GitHubService {
       active: this.active,
       uncatLabel: this.UNCAT,
       cats: this.cats,
-      lists: this.lists,
+      lists: this.lists.filter(l => l.kind !== "container"),
       getRepoFolders: (fullName) => this.getRepoFolders(fullName)
     });
 

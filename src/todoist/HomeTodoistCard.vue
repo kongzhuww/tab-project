@@ -43,7 +43,7 @@ onUnmounted(() => {
 
 <template>
   <section
-    class="launcher-group launcher-todoist-home size-large"
+    class="launcher-group launcher-todoist-home"
     :class="todoGlass.class"
     :style="todoTypographyStyle"
     aria-label="Todoist"
@@ -108,7 +108,8 @@ onUnmounted(() => {
 <style scoped>
 .launcher-todoist-home {
   width: 100%;
-  height: var(--launcher-group-height);
+  height: 100%;
+  min-height: 0;
   min-width: 0;
   padding: 12px 14px;
   display: flex;
@@ -117,6 +118,12 @@ onUnmounted(() => {
   border-radius: 18px;
   transform: translateZ(0);
   contain: paint;
+}
+
+.todoist-home-head-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
 }
 
 .todoist-home-head {

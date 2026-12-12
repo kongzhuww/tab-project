@@ -4,7 +4,11 @@ import AppIcon from "../components/AppIcon.vue";
 import BookmarkBoard from "./BookmarkBoard.vue";
 import LauncherAiHotCard from "../launcher/LauncherAiHotCard.vue";
 import LauncherBookGuideDialog from "../launcher/LauncherBookGuideDialog.vue";
-import { homePrefsState, normalizeHomeBottomOrder, type HomeBottomModuleId } from "../launcher/home-prefs-state";
+import {
+  homePrefsState,
+  type HomeBottomModuleId,
+} from "../launcher/home-prefs-state";
+import { getHeroComponentGridStyle, getHeroComponentSpan } from "../launcher/hero-placement-store";
 import { pluginMarketController } from "../modules/market-store";
 import { clockState } from "../clock/store";
 import { getGlassSurfaceProps } from "../toolkit";
@@ -20,26 +24,33 @@ const sitesTypographyStyle = computed(() => ({
 const BookmarkLauncherDialog = defineAsyncComponent(() => import("./BookmarkLauncherDialog.vue"));
 const GitHubStarsLauncherDialog = defineAsyncComponent(() => import("../github/GitHubStarsLauncherDialog.vue"));
 const HomeGitHubStarsBoard = defineAsyncComponent(() => import("../github/HomeGitHubStarsBoard.vue"));
+const HomeGitHubSection = defineAsyncComponent(() => import("../github/HomeGitHubSection.vue"));
 const HomeTodoistCard = defineAsyncComponent(() => import("../todoist/HomeTodoistCard.vue"));
 
+const isOverlapMerged = computed(() =>
+  Boolean(homePrefsState.allowSitesGithubOverlap && homePrefsState.showSites && homePrefsState.showHomeGitHub)
+);
+const showBottomGithub = computed(() => homePrefsState.showHomeGitHub && !isOverlapMerged.value);
 const showBottomMedia = computed(() => pluginMarketController.isInstalled("daily-aihot") && homePrefsState.showHomeNews);
 const showBottomTodo = computed(() => pluginMarketController.isInstalled("todoist") && homePrefsState.showTodo);
-const activeBottomOrder = computed<HomeBottomModuleId[]>(() =>
-  normalizeHomeBottomOrder(homePrefsState.bottomOrder).filter((id) => {
-    if (id === "sites") return homePrefsState.showSites;
-    if (id === "media") return showBottomMedia.value;
-    return showBottomTodo.value;
-  }),
-);
-function bottomColumnStyle(id: HomeBottomModuleId): Record<string, string> {
-  if (activeBottomOrder.value.length < 2) return {};
-  const col = activeBottomOrder.value.indexOf(id) + 1;
-  if (col <= 0) return {};
-  return { gridColumn: String(col), gridRow: "1" };
+
+function matrixAttrs(id: HomeBottomModuleId) {
+  const span = getHeroComponentSpan(id);
+  return {
+    style: getHeroComponentGridStyle(id),
+    cols: span.cols,
+    rows: span.rows,
+  };
 }
+
+const sitesMatrix = computed(() => matrixAttrs("sites"));
+const githubMatrix = computed(() => matrixAttrs("github"));
+const mediaMatrix = computed(() => matrixAttrs("media"));
+const todoMatrix = computed(() => matrixAttrs("todo"));
+
 const sitesMergedStyle = computed(() => ({
   ...sitesTypographyStyle.value,
-  ...bottomColumnStyle("sites"),
+  ...sitesMatrix.value.style,
 }));
 
 const HOME_SITES_BOARD_MODE_KEY = "lw_home_sites_board_mode";
@@ -54,11 +65,8 @@ function readInitialSitesBoardMode(): HomeSitesBoardMode {
 }
 
 const sitesBoardMode = ref<HomeSitesBoardMode>(readInitialSitesBoardMode());
-const canSwitchToGitHub = computed(
-  () => pluginMarketController.isInstalled("card-github") && homePrefsState.showHomeGitHub
-);
 const effectiveBoardMode = computed<HomeSitesBoardMode>(() =>
-  canSwitchToGitHub.value ? sitesBoardMode.value : "bookmarks"
+  isOverlapMerged.value ? sitesBoardMode.value : "bookmarks"
 );
 
 function toggleSitesBoardMode() {
@@ -66,9 +74,7 @@ function toggleSitesBoardMode() {
   sitesBoardMode.value = next;
   try {
     localStorage.setItem(HOME_SITES_BOARD_MODE_KEY, next);
-  } catch {
-    // ignore storage errors
-  }
+  } catch {}
 }
 
 const isGuideOpen = ref(false);
@@ -89,9 +95,12 @@ function closeLauncher() {
 
 <template>
   <section
-    class="launcher-group launcher-sites size-large"
+    class="launcher-group launcher-sites"
+    data-hero-widget="sites"
     :class="[sitesGlass.class, { 'home-module-hidden': !homePrefsState.showSites }]"
     :style="sitesMergedStyle"
+    :data-matrix-cols="sitesMatrix.cols"
+    :data-matrix-rows="sitesMatrix.rows"
     :aria-hidden="!homePrefsState.showSites"
     :inert="!homePrefsState.showSites"
   >
@@ -99,14 +108,14 @@ function closeLauncher() {
       <div id="bookmark-board-header" class="launcher-page-tabs"></div>
 
       <div class="launcher-sites-actions">
-        <!-- 启动台左侧：在书签视图与 GitHub Star 收藏夹视图之间切换 -->
+        <!-- 启用重叠切换时：在书签看板与星标看板之间切换 -->
         <button
-          v-if="canSwitchToGitHub"
+          v-if="isOverlapMerged"
           class="launcher-page-switch"
           :class="{ active: effectiveBoardMode === 'github' }"
           type="button"
-          :title="effectiveBoardMode === 'github' ? '切换回首页书签' : '切换到 GitHub 收藏夹'"
-          :aria-label="effectiveBoardMode === 'github' ? '切换回首页书签' : '切换到 GitHub 收藏夹'"
+          :title="effectiveBoardMode === 'github' ? '切换回书签看板' : '切换到星标看板'"
+          :aria-label="effectiveBoardMode === 'github' ? '切换回书签看板' : '切换到星标看板'"
           :aria-pressed="effectiveBoardMode === 'github'"
           @click="toggleSitesBoardMode"
         >
@@ -143,18 +152,40 @@ function closeLauncher() {
     <HomeGitHubStarsBoard v-else header-target="#bookmark-board-header" />
   </section>
 
+  <!-- 独立星标看板底部模块（未开启重叠时显示） -->
+  <HomeGitHubSection
+    v-if="showBottomGithub"
+    data-hero-widget="github"
+    :matrix-style="githubMatrix.style"
+    :matrix-cols="githubMatrix.cols"
+    :matrix-rows="githubMatrix.rows"
+  />
+
   <!-- 媒体卡片宿主区 -->
-  <div v-if="showBottomMedia" class="launcher-media-stack" :style="bottomColumnStyle('media')">
+  <div
+    v-if="showBottomMedia"
+    class="launcher-media-stack"
+    data-hero-widget="media"
+    :style="mediaMatrix.style"
+    :data-matrix-cols="mediaMatrix.cols"
+    :data-matrix-rows="mediaMatrix.rows"
+  >
     <LauncherAiHotCard />
   </div>
 
   <!-- Todoist 主页底部模块（仅在插件启用且开关开启时显示） -->
-  <HomeTodoistCard v-if="showBottomTodo" :style="bottomColumnStyle('todo')" />
+  <HomeTodoistCard
+    v-if="showBottomTodo"
+    data-hero-widget="todo"
+    :style="todoMatrix.style"
+    :data-matrix-cols="todoMatrix.cols"
+    :data-matrix-rows="todoMatrix.rows"
+  />
 
   <!-- 书签看板使用手册（双页立体翻页书本） -->
   <LauncherBookGuideDialog :open="isGuideOpen" @close="closeGuide" />
 
-  <!-- Dawn 风格分类启动台窗口（懒加载、无遮罩；GitHub 模式下切换为星标管理） -->
+  <!-- Dawn 风格分类启动台窗口（懒加载、无遮罩） -->
   <GitHubStarsLauncherDialog
     v-if="isLauncherOpen && effectiveBoardMode === 'github'"
     :open="isLauncherOpen"

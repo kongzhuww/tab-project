@@ -2,7 +2,7 @@
 import { ref, computed, nextTick, onMounted } from "vue";
 import { isImeComposing } from "../core/ime-keyboard";
 import { clockState } from "./store";
-import { clockSettingsController } from "./settings-store";
+import { openWidgetSettings } from "../modules/widget-settings-store";
 import { mottoState, mottoController } from "./motto-store";
 import { notificationController } from "../notifications/store";
 import { t } from "../i18n";
@@ -81,11 +81,7 @@ function onMottoWheel(e: WheelEvent) {
 function onMottoContextMenu(e: MouseEvent) {
   e.preventDefault();
   e.stopPropagation();
-  if (clockSettingsController.state.isOpen) {
-    clockSettingsController.close();
-    return;
-  }
-  clockSettingsController.open({ clientX: e.clientX, clientY: e.clientY });
+  openWidgetSettings("home-motto");
 }
 
 onMounted(() => {
@@ -151,12 +147,20 @@ onMounted(() => {
   letter-spacing: 0.5px;
   opacity: 0.88;
   display: inline-flex;
+  max-width: 100%;
+  box-sizing: border-box;
   align-items: center;
   gap: 6px;
   padding: 3px 10px;
   border-radius: 6px;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   border: 1px solid transparent;
+}
+
+.motto-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .hero-motto-wrapper:hover .hero-motto-text {
@@ -186,6 +190,8 @@ onMounted(() => {
   padding: 3px 12px;
   outline: none;
   width: 280px;
+  max-width: 100%;
+  box-sizing: border-box;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
 }
 

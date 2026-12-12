@@ -4,8 +4,6 @@
   <img src="assets/icon-128.png" alt="tab-project" width="80" height="80" />
 </p>
 
-<p align="center"><strong>以浏览器新标签页为核心的个人生产力工作台</strong></p>
-
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/tab-project-%E6%96%B0%E6%A0%87%E7%AD%BE%E9%A1%B5/hogpkihhicjhiakkgjkbchpdoicmbolj"><img src="https://img.shields.io/badge/Chrome_Web_Store-Install-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="从 Chrome 网上应用店安装" /></a>
   <a href="https://microsoftedge.microsoft.com/addons/detail/tabproject-%E6%96%B0%E6%A0%87%E7%AD%BE%E9%A1%B5/dbkaiojfbolnkpaegflocfbdgpmhjcco"><img src="https://img.shields.io/badge/Microsoft_Edge-Install-0078D4?style=for-the-badge&logo=microsoftedge&logoColor=white" alt="从 Microsoft Edge 商店安装" /></a>
@@ -24,9 +22,9 @@
   <a href="#开发">开发说明</a>
 </p>
 
-> **核心定位**：`tab-project` 是一个基于 **Vue 3、TypeScript 与 Chromium Manifest V3** 的桌面浏览器新标签页工作台（面向 Chrome / Edge）。它将原生书签看板、极速搜索、Todoist、GitHub、B 站工作台、音乐播放、AIHOT 资讯与 AI 工作区聚合在同一个自适应主题界面中。
+`tab-project` 是面向 Chrome 和 Edge 的新标签页扩展，提供书签看板、搜索和可调整布局的首页小组件。它采用 Vue 3、TypeScript 和 Chromium Manifest V3。
 
-> **当前版本**：**`1.0.34`**（测试版 `v1.0.34-rc.1`，最新正式商店版 `v1.0.33`）。商店版本由平台审核自动更新，可能与 GitHub 主分支源码存在发布时间差。详见 [更新日志](CHANGELOG.md)。
+仓库版本见 [manifest.json](manifest.json)，发布记录见 [更新日志](CHANGELOG.md)。
 
 ## 反馈与更新
 
@@ -40,10 +38,10 @@
 
 | 模块 | 核心能力 | 使用条件与说明 |
 | :--- | :--- | :--- |
-| **动态壁纸与沙箱工坊** | 纯浏览器壁纸运行时（OPFS 私有缓存秒开、Steam 创意工坊目录扫描、视频 / Web / 静态图一键应用、音频频谱）、视网膜屏 DPR 限幅与帧率节流保护、**各工作区独立壁纸配置** | 默认可用；支持关联本地 Steam 工坊目录或自定义目录 |
+| **动态壁纸与沙箱工坊** | 纯浏览器壁纸运行时（OPFS 本地缓存、Steam 创意工坊目录扫描、视频 / Web / 静态图一键应用、音频频谱）、视网膜屏 DPR 限幅与帧率节流保护、**各工作区独立壁纸配置** | 默认可用；支持关联本地 Steam 工坊目录或自定义目录 |
 | **书签看板（Dawn Launch）** | 基于浏览器原生书签树展示与管理（书签栏/其他书签切换、多分区标签页、`2×2` 大文件夹、拖拽排序、内联重命名、整理专员提案预览与撤销），并由 Web Worker 提供离线拼音/模糊搜索 | 默认可用；需授予 `bookmarks` 权限 |
-| **极速搜索与首屏** | 合并检索历史与浏览器书签（支持 `/bm` 过滤，GitHub / B 站 / 网易云 / 企查查直达，网页搜索调用浏览器默认搜索引擎）；3D 时钟、标语滚轮切换、Open-Meteo 天气与首屏快捷播放器 | 默认可用；天气发送只读坐标/气象请求 |
-| **GitHub 工作区** | Star 仓库与我的仓库免滚轮按屏自适应 4 列分页、金黄文件夹树与多级子分类（`/` 三级树形移动）、拖拽归类、趋势榜单、Awesome 精选、Markdown README 阅读与关联 Todoist 任务 | 公开浏览免鉴权；个人仓库管理与高频请求可在设置中配置 GitHub Token |
+| **搜索与首页小组件** | 合并检索历史与浏览器书签（支持 `/bm` 过滤，GitHub / B 站 / 网易云 / 企查查直达，网页搜索调用浏览器默认搜索引擎）；3D 时钟、可编辑标语（滚轮切换历史）、Open-Meteo 天气与首屏快捷播放器 | 默认可用；天气发送只读坐标/气象请求 |
+| **GitHub 工作区** | Star 仓库与我的仓库免滚轮按屏自适应 4 列分页、文件夹树与多级子分类（`/` 三级树形移动）、拖拽归类、趋势榜单、Awesome 精选、Markdown README 阅读与关联 Todoist 任务 | 公开浏览免鉴权；个人仓库管理与高频请求可在设置中配置 GitHub Token |
 | **B 站工作台与电台** | 收藏夹整理与全局搜索、个性推荐、关注 UP 主与分组管理；**电台封面主舞台**（收藏夹连播、Offscreen 后台续播、刷新恢复）；多标签并行悬浮视频小窗、评论区表情包与 `@` 提及本地 UP 预览、AI 字幕提取 | 公开浏览免登录；个人收藏、关注与评论交互需在同一浏览器登录 B 站 |
 | **Todoist 任务看板** | 本地优先缓存、今日/项目看板有序排布、日历联动、附件看图与 GitHub 仓库双向关联任务 | 需在设置中填写 Todoist API Token |
 | **音乐工作区** | 网易云音乐（浏览器官网会话只读连接）与塞壬唱片（开箱即用）双队列分离、首屏 3D 唱片机、歌词联动与多标签页防重复播放 | 塞壬唱片默认可用；网易云需在同一浏览器登录官网后连接 |
@@ -51,18 +49,20 @@
 | **AI 工作区与数字员工** | 多提供商模型中心（DeepSeek / Kimi / 硅基流动 / 智谱 / 百炼 / OpenAI / OpenRouter / Ollama / LM Studio，支持模型拉取、能力识别与 JSON 导入）；双传输 MCP 工具中心（远程 StreamableHTTP/SSE 与本机 Stdio、`mcpServers` JSON 导入与 `allow/ask/deny` 内联审批）；Native Messaging 本机 CLI/ACP 代理桥接；精简数字员工（含 GitHub 仓库分类专员）与定时任务；覆盖式侧栏 (`Alt+W`) 与快速回主页 (`Alt+H`) | 按需配置对应 API Key 或本机宿主；详情见 [调度说明](docs/AI_WORKSPACE_SCHEDULING.md) |
 | **AI 资料库 & 表情包** | 本地管理提示词、模板与沉淀文章，正文图片支持悬浮看图器滚轮缩放；辅助表情包窗口支持本地目录挂载与紧凑分页管理 | 默认可用；支持本地存储与备份导出 |
 
+在「插件市场 → 小组件」中，已添加的组件可通过「调整位置」打开首页网格。点击组件后选择空格放置，支持缩放的看板可在同一界面选择尺寸。标语占用两列一行。
+
 ### 可选云同步与隐私安全
 
-- **WebDAV 云漫游**：支持坚果云、Nextcloud 与私有 HTTPS WebDAV 服务。内置**分域三方合并（Three-Way Merge）**、冲突检测与强行覆盖弹窗（无浏览器 `prompt()`）。
+- **WebDAV 同步**：支持坚果云、Nextcloud 与私有 HTTPS WebDAV 服务。内置**分域三方合并（Three-Way Merge）**、冲突检测与强行覆盖弹窗（无浏览器 `prompt()`）。
 - **可选加密与凭据隔离**：支持一键开启/关闭端到端备份加密（`AES-256-GCM` + `PBKDF2-SHA-256`）；**API 凭据与账号默认仅保存在本机「账号与连接」中**，仅在显式开启加密并勾选时才随备份同步，防止明文泄露。
 
 > **主题与交互**：支持 **白天 (`light`) / 夜晚 (`dark`) / 暖纸色 (`lonetrail`)** 三套主题、独立窗口聚焦色（`--window-focus-color`）与独立启动动效（`endfield` / `rhinelab`）；全站弹窗与阅读器默认采用**无模态可拖拽**设计。
 
 ---
 
-## 最近版本更新亮点
+## 近期更新
 
-- **v1.0.34-rc.1（当前测试版）**
+- **v1.0.34-rc.1**
   - **AIHOT 资讯精简与分页阅读**：移除模型榜与官方日报，将自定义 RSS/Atom 管理迁入「设置 → 模块与布局」；精选资讯接入 `nextCursor` 游标分页（复用统一分页栏）并将文章阅读器改为**非模态可拖拽浮窗**。
   - **GitHub 与书签菜单优化**：仓库右键「移动到」重构为 **`分区 → 文件夹 → 子文件夹`** 三级树形联动菜单；隐藏顶层书签弹窗多余的返回箭头，移除仓库详情冗余 `#topic` 标签。
 - **v1.0.33**

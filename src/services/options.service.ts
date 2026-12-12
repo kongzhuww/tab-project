@@ -11,7 +11,7 @@
 import { sameSettingValue, cloneSettingValue, SettingsSaveUnconfirmedError } from "../settings/draft-values";
 import { mergeShortcutDraft, mergeIgnoredFolderDraft } from "../settings/entry-preferences";
 import { extractSyncPayload, type SyncPayloadResult } from "./sync.service";
-import type { HomeBottomModuleId, HomeSkinId } from "../launcher/home-prefs-state";
+import type { HeroBottomMatrixSizes, HeroGridPlacementsMap, HomeBottomModuleId, HomeSkinId } from "../launcher/home-prefs-state";
 import { normalizeFocusColor, WINDOW_FOCUS_STORAGE_KEY } from "../theme/focus-color";
 import { deadlineSignal } from "../core/http-timeout";
 import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
@@ -22,13 +22,18 @@ export interface GlobalSettingsConfig {
   experimentalHome?: boolean;
   displaySize: string;
   city: string;
+  showMotto?: boolean;
+  showClock?: boolean;
+  showSearch?: boolean;
   showWeather: boolean;
   showSites: boolean;
   showHomeGitHub?: boolean;
+  allowSitesGithubOverlap?: boolean;
   showHomeNews: boolean;
   showHomePlayer: boolean;
   showQuickSearchWallpaper: boolean;
   sitesTransparency: number;
+  githubTransparency: number;
   weatherTransparency: number;
   newsTransparency: number;
   playerTransparency: number;
@@ -48,6 +53,8 @@ export interface GlobalSettingsConfig {
   dockAutoHide?: boolean;
   customAvatarUrl?: string;
   bottomOrder?: HomeBottomModuleId[];
+  bottomMatrixSizes?: HeroBottomMatrixSizes;
+  heroGridPlacements?: HeroGridPlacementsMap;
   windowFocusColor?: string;
 }
 
@@ -61,14 +68,14 @@ export interface IgnoredBookmarkFolder {
 
 // Explicit allowlist: global UI must never read or overwrite module credentials.
 export const GLOBAL_SETTINGS_KEYS: (keyof GlobalSettingsConfig)[] = [
-  "homeSkin", "experimentalHome", "displaySize", "city", "showWeather", "showSites", "showHomeGitHub", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency", "showBili", "showTodo",
+  "homeSkin", "experimentalHome", "displaySize", "city", "showMotto", "showClock", "showSearch", "showWeather", "showSites", "showHomeGitHub", "allowSitesGithubOverlap", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "sitesTransparency", "githubTransparency", "weatherTransparency", "newsTransparency", "playerTransparency", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
   "showStartupAnimation", "startupAnimationStyle", "singleNewTab", "enableQuickSearch",
-  "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockPosition", "dockAutoHide", "bottomOrder", "windowFocusColor"
+  "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockPosition", "dockAutoHide", "bottomOrder", "bottomMatrixSizes", "heroGridPlacements", "windowFocusColor"
 ];
 
 export const SETTINGS_TOGGLE_KEYS: (keyof GlobalSettingsConfig)[] = [
-  "experimentalHome", "showStartupAnimation", "showWeather", "showSites", "showHomeGitHub", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
+  "experimentalHome", "showStartupAnimation", "showMotto", "showClock", "showSearch", "showWeather", "showSites", "showHomeGitHub", "allowSitesGithubOverlap", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
   "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
   "showBookmarkFoldersTop", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockAutoHide"
 ];
@@ -95,8 +102,7 @@ export class OptionsService {
   public async loadGlobalSettings(): Promise<Record<string, any>> {
     if (!hasExtensionLocalStorage()) throw new Error("设置存储不可用，未读取配置");
     const data = await readExtensionStorage([
-      ...GLOBAL_SETTINGS_KEYS, SHORTCUT_STORAGE_KEY, CUSTOM_AVATAR_STORAGE_KEY,
-      SEARCH_IGNORED_BOOKMARK_FOLDERS_STORAGE_KEY
+      ...GLOBAL_SETTINGS_KEYS, SHORTCUT_STORAGE_KEY, CUSTOM_AVATAR_STORAGE_KEY
     ]) as Record<string, any>;
     if (typeof localStorage !== "undefined") {
       if (data.showStartupAnimation !== undefined) {

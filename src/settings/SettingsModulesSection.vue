@@ -1,381 +1,135 @@
 <template>
   <section class="settings-panel">
-    <div class="settings-subgroup">
-      <div class="settings-subgroup-title">
-        <span>{{ t('settings.layout.title') }}</span>
-      </div>
+    <section class="layout-settings" aria-labelledby="layout-settings-title">
+      <h2 id="layout-settings-title">{{ t('settings.layout.title') }}</h2>
 
-      <div class="module-toggles" style="margin-bottom: 12px;">
-        <div v-for="item in homeModuleOptions" :key="item.key" class="toggle-card">
-          <span class="toggle-copy"><b>{{ item.label }}</b></span>
-          <AppSwitch
-            v-model="form[item.key]"
-            :aria-label="item.label"
-            @change="saveImmediate(item.key)"
-          />
-        </div>
-        <div class="toggle-card">
-          <span class="toggle-copy"><b>极速搜索显示壁纸</b><small>默认使用山景壁纸</small></span>
-          <AppSwitch
-            v-model="form.showQuickSearchWallpaper"
-            aria-label="极速搜索显示壁纸"
-            @change="saveImmediate('showQuickSearchWallpaper')"
-          />
-        </div>
-        <div v-if="githubInstalled" class="toggle-card">
-          <span class="toggle-copy"><b>GitHub 收藏夹</b><small>允许在首页书签看板切换 GitHub 星标</small></span>
-          <AppSwitch
-            v-model="form.showHomeGitHub"
-            aria-label="GitHub 收藏夹"
-            @change="saveImmediate('showHomeGitHub')"
-          />
-        </div>
-      </div>
-      <div class="settings-subgroup-title">
-        <span>主页底部布局</span>
-        <small>可拖动排序</small>
-      </div>
-      <div class="module-toggles" style="margin-bottom: 12px;">
-        <div
-          v-for="item in homeBottomModuleOptions"
-          :key="item.key"
-          :data-bottom-id="item.id"
-          class="toggle-card bottom-order-card"
-          :class="{
-            'is-dragging': draggingBottomId === item.id,
-            'is-drag-over': dragOverBottomId === item.id && draggingBottomId !== item.id,
-          }"
-          @pointerdown="onBottomPointerDown(item.id, $event)"
-          @click.capture="onBottomClickCapture"
-        >
-          <span class="bottom-drag-handle" aria-hidden="true">
-            <AppIcon name="grip" :size="14" />
-          </span>
-          <span class="toggle-copy"><b>{{ item.label }}</b></span>
-          <AppSwitch
-            v-model="form[item.key]"
-            :aria-label="item.label"
-            @change="saveImmediate(item.key)"
-          />
-        </div>
-      </div>
-      <div class="settings-subgroup-title transparency-subgroup-head">
-        <span>背景透明度</span>
-        <div class="transparency-actions">
-          <button type="button" class="btn-secondary btn-compact" :disabled="!settingsReady || settingsSaving" @click="openTransparencyBatch">批量设置</button>
-          <button type="button" class="btn-secondary btn-compact" :disabled="!settingsReady || settingsSaving" @click="resetHomeTransparency">恢复默认</button>
-        </div>
-      </div>
-      <div v-if="transparencyBatchOpen" class="transparency-batch">
-        <div class="transparency-batch-options">
-          <label v-for="item in homeCardTransparencyOptions" :key="item.key"><input v-model="transparencyBatchSelected" type="checkbox" :value="item.key" /> {{ item.label }}</label>
-        </div>
-        <div class="transparency-batch-controls">
-          <input
-            v-model.number="transparencyBatchValue"
-            class="transparency-range"
-            :style="{ '--range-pct': `${(clampTransparencyRatio(transparencyBatchValue) * 100).toFixed(2)}%` }"
-            type="range"
-            min="0"
-            max="80"
-            step="1"
-            aria-label="批量背景透明度"
-          />
-          <input v-model.number="transparencyBatchValue" type="number" min="0" max="80" step="1" aria-label="批量背景透明度数值" /><span>%</span>
-          <button type="button" class="btn-secondary btn-compact" @click="transparencyBatchOpen = false">取消</button>
-          <button type="button" class="btn-secondary btn-compact" :disabled="!transparencyBatchSelected.length || settingsSaving" @click="applyTransparencyBatch">应用</button>
-        </div>
-      </div>
-      <div class="transparency-grid">
-        <div class="field transparency-card" v-for="item in homeCardTransparencyOptions" :key="item.key">
-          <div class="transparency-card-head">
-            <label :for="item.key">{{ item.label }}</label>
-            <span class="transparency-value"><input type="number" min="0" max="80" step="1" :value="form[item.key]" :aria-label="`${item.label}背景透明度百分比`" @change="setTransparency(item.key, $event)" />%</span>
+      <div class="layout-settings-grid">
+        <section class="layout-group" aria-labelledby="layout-dock-title">
+          <h3 id="layout-dock-title"><AppIcon name="grid" /> {{ t('settings.layout.dock') }}</h3>
+          <div class="layout-controls" role="group" aria-labelledby="layout-dock-position">
+            <span id="layout-dock-position" class="layout-label">{{ t('settings.dockPos.label') }}</span>
+            <CustomSelect
+              :model-value="form.dockPosition || 'bottom'"
+              :options="dockPositionOptions"
+              @update:model-value="form.dockPosition = $event as any"
+              @change="onDockPositionChange"
+            />
           </div>
-          <input
-            :id="item.key"
-            v-model.number="form[item.key]"
-            class="transparency-range"
-            :style="{ '--range-pct': `${(clampTransparencyRatio(form[item.key]) * 100).toFixed(2)}%` }"
-            type="range"
-            min="0"
-            max="80"
-            step="1"
-            @change="saveImmediate(item.key)"
-          />
-        </div>
-      </div>
-      <div class="field full-width">
-        <label>{{ t('settings.dockPos.label') }}</label>
-        <CustomSelect
-          :model-value="form.dockPosition || 'bottom'"
-          :options="dockPositionOptions"
-          size="md"
-          @update:model-value="form.dockPosition = $event as any"
-          @change="onDockPositionChange"
-        />
-        <p class="hint">{{ t('settings.dockPos.hint') }}</p>
-      </div>
+          <div class="layout-row">
+            <span class="layout-copy">
+              <b>{{ t('settings.layout.dockAutoHide') }}</b>
+              <small>{{ t('settings.layout.dockAutoHideHint') }}</small>
+            </span>
+            <AppSwitch
+              v-model="form.dockAutoHide"
+              :aria-label="t('settings.layout.dockAutoHide')"
+              @change="onDockAutoHideChange"
+            />
+          </div>
+        </section>
 
-      <div class="module-toggles" style="margin-top: 8px; margin-bottom: 4px;">
-        <div class="toggle-card">
-          <span class="toggle-copy">
-            <b>自动隐藏 Dock 栏</b>
-            <small>默认不动时自动收起，仅点击 Dock 边缘唤醒条时再弹出</small>
-          </span>
-          <AppSwitch
-            v-model="form.dockAutoHide"
-            aria-label="自动隐藏 Dock 栏"
-            @change="onDockAutoHideChange"
-          />
-        </div>
+        <section class="layout-group" aria-labelledby="layout-startup-title">
+          <h3 id="layout-startup-title"><AppIcon name="sparkles" /> {{ t('settings.layout.startup') }}</h3>
+          <div class="layout-controls" role="group" aria-labelledby="layout-startup-style">
+            <span id="layout-startup-style" class="layout-label">{{ t('settings.startupStyle.label') }}</span>
+            <div class="layout-select-action">
+              <CustomSelect
+                :model-value="form.startupAnimationStyle || 'endfield'"
+                :options="startupStyleOptions"
+                @update:model-value="form.startupAnimationStyle = $event as any"
+                @change="handleStartupStyleChange"
+              />
+              <button type="button" class="btn-secondary layout-preview" @click="previewStartup">
+                {{ t('settings.startupStyle.preview') }}
+              </button>
+            </div>
+          </div>
+          <div class="layout-row">
+            <span class="layout-copy">
+              <b>{{ t('settings.toggle.startupAnim') }}</b>
+              <small>{{ t('settings.toggle.startupAnimSub') }}</small>
+            </span>
+            <AppSwitch
+              v-model="form.showStartupAnimation"
+              :aria-label="t('settings.toggle.startupAnim')"
+              @change="handleToggleStartupAnimation"
+            />
+          </div>
+        </section>
+
+        <section class="layout-group" aria-labelledby="layout-search-title">
+          <h3 id="layout-search-title"><AppIcon name="search" /> {{ t('settings.layout.quickSearch') }}</h3>
+          <div class="layout-row">
+            <span class="layout-copy">
+              <b>{{ t('settings.toggle.singleTab') }} <span class="settings-quick-help" tabindex="0" :title="t('settings.toggle.quickSearchHelp')" :aria-label="t('settings.toggle.quickSearchHelp')">?</span></b>
+              <small>{{ t('settings.toggle.singleTabSub') }}</small>
+            </span>
+            <AppSwitch
+              v-model="form.enableQuickSearch"
+              :aria-label="t('settings.toggle.singleTab')"
+              @change="saveImmediate('enableQuickSearch')"
+            />
+          </div>
+          <div class="layout-row">
+            <span class="layout-copy">
+              <b>{{ t('settings.layout.searchWallpaper') }}</b>
+              <small>{{ t('settings.layout.searchWallpaperHint') }}</small>
+            </span>
+            <AppSwitch
+              v-model="form.showQuickSearchWallpaper"
+              :aria-label="t('settings.layout.searchWallpaper')"
+              @change="saveImmediate('showQuickSearchWallpaper')"
+            />
+          </div>
+        </section>
+
+        <section class="layout-group" aria-labelledby="layout-sidebar-title">
+          <h3 id="layout-sidebar-title"><AppIcon name="panel-left" /> {{ t('settings.layout.sidebar') }}</h3>
+          <div class="layout-row">
+            <span class="layout-copy">
+              <b>{{ t('settings.layout.aiSidebar') }}</b>
+              <small>{{ t('settings.layout.aiSidebarHint') }}</small>
+            </span>
+            <AppSwitch
+              v-model="form.autoOpenSideDrawerOnAiNav"
+              :aria-label="t('settings.layout.aiSidebar')"
+              @change="onAutoOpenSideDrawerChange"
+            />
+          </div>
+        </section>
       </div>
+    </section>
 
-      <div class="field full-width" style="margin-top: 8px;">
-        <label>{{ t('settings.startupStyle.label') }}</label>
-        <div style="display:flex;gap:10px;align-items:center;">
-          <CustomSelect
-            :model-value="form.startupAnimationStyle || 'endfield'"
-            :options="startupStyleOptions"
-            size="md"
-            style="flex:1;"
-            @update:model-value="form.startupAnimationStyle = $event as any"
-            @change="handleStartupStyleChange"
-          />
-          <button type="button" class="btn-secondary" style="min-width:110px;" @click="previewStartup">{{ t('settings.startupStyle.preview') }}</button>
-        </div>
-        <p class="hint">{{ t('settings.startupStyle.hint') }}</p>
-      </div>
-
-      <div class="module-toggles" style="margin-top: 10px;">
-        <div class="toggle-card">
-          <span class="toggle-copy">
-            <b>{{ t('settings.toggle.startupAnim') }}</b>
-            <small>{{ t('settings.toggle.startupAnimSub') }}</small>
-          </span>
-          <AppSwitch
-            v-model="form.showStartupAnimation"
-            :aria-label="t('settings.toggle.startupAnim')"
-            @change="handleToggleStartupAnimation"
-          />
-        </div>
-        <div class="toggle-card">
-          <span class="toggle-copy"><b>{{ t('settings.toggle.singleTab') }} <span class="settings-quick-help" tabindex="0" :title="t('settings.toggle.quickSearchHelp')" :aria-label="t('settings.toggle.quickSearchHelp')" @click.prevent.stop @keydown.space.prevent>?</span></b><small>{{ t('settings.toggle.singleTabSub') }}</small></span>
-          <AppSwitch
-            v-model="form.enableQuickSearch"
-            :aria-label="t('settings.toggle.singleTab')"
-            @change="saveImmediate('enableQuickSearch')"
-          />
-        </div>
-        <div class="toggle-card">
-          <span class="toggle-copy">
-            <b>AI 跳转网页时自动打开侧边栏</b>
-            <small>开启后，仅由 AI 点击打开的新页面会自动展开侧边栏继续对话</small>
-          </span>
-          <AppSwitch
-            v-model="form.autoOpenSideDrawerOnAiNav"
-            aria-label="AI 跳转网页时自动打开侧边栏"
-            @change="onAutoOpenSideDrawerChange"
-          />
-        </div>
-      </div>
-    </div>
-
-    <SettingsRssSection />
-
-    <SettingsSearchSlots />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from "vue";
-import AppIcon from "../components/AppIcon.vue";
+import { computed } from "vue";
 import { AppSwitch } from "../sdk/ui";
+import AppIcon from "../components/AppIcon.vue";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
-import SettingsSearchSlots from "./SettingsSearchSlots.vue";
-import SettingsRssSection from "./SettingsRssSection.vue";
-import { pluginMarketController } from "../modules/market-store";
-import { normalizeHomeBottomOrder, type HomeBottomModuleId } from "../launcher/home-prefs-state";
 import { macDockController, isValidDockPosition } from "../dock/store";
 import { requestBroadHttpOriginPermissions } from "../core/origin-permissions";
 import { t } from "../i18n";
 import { useSettingsSession } from "./settings-session";
-import { clampTransparencyPercent } from "./settings-helpers";
 
 const {
   form,
-  defaultForm,
-  settingsReady,
-  settingsSaving,
   notify,
   saveImmediate,
-  handleSave,
 } = useSettingsSession();
 
 const dockPositionOptions = computed<CustomSelectOption[]>(() => [
-  { value: "bottom", label: t("settings.dockPos.bottom"), icon: "⬇️" },
-  { value: "left", label: t("settings.dockPos.left"), icon: "⬅️" },
-  { value: "right", label: t("settings.dockPos.right"), icon: "➡️" },
-  { value: "top", label: t("settings.dockPos.top"), icon: "⬆️" },
+  { value: "bottom", label: t("settings.dockPos.bottom") },
+  { value: "left", label: t("settings.dockPos.left") },
+  { value: "right", label: t("settings.dockPos.right") },
+  { value: "top", label: t("settings.dockPos.top") },
 ]);
 
 const startupStyleOptions = computed<CustomSelectOption[]>(() => [
-  { value: "endfield", label: t("settings.startupStyle.endfield"), icon: "✨" },
-  { value: "rhinelab", label: t("settings.startupStyle.rhinelab"), icon: "🔬" },
+  { value: "endfield", label: t("settings.startupStyle.endfield") },
+  { value: "rhinelab", label: t("settings.startupStyle.rhinelab") },
 ]);
-
-const homeModuleOptions = [
-  { key: "showWeather", label: "天气" },
-  { key: "showHomePlayer", label: "音乐播放器" },
-] as const;
-
-const BOTTOM_MODULE_META: Record<HomeBottomModuleId, { id: HomeBottomModuleId; key: "showSites" | "showHomeNews" | "showTodo"; label: string }> = {
-  sites: { id: "sites", key: "showSites", label: "书签看板" },
-  media: { id: "media", key: "showHomeNews", label: "AI HOT 资讯" },
-  todo: { id: "todo", key: "showTodo", label: "Todoist" },
-};
-
-const githubInstalled = computed(() => pluginMarketController.isInstalled("card-github"));
-
-const homeBottomModuleOptions = computed(() => {
-  const order = normalizeHomeBottomOrder(form.bottomOrder);
-  const aihotEnabled = pluginMarketController.isInstalled("daily-aihot");
-  const todoEnabled = pluginMarketController.isInstalled("todoist");
-  return order
-    .filter((id) => (id !== "media" || aihotEnabled) && (id !== "todo" || todoEnabled))
-    .map((id) => BOTTOM_MODULE_META[id]);
-});
-
-const draggingBottomId = ref<HomeBottomModuleId | null>(null);
-const dragOverBottomId = ref<HomeBottomModuleId | null>(null);
-let bottomDragCleanup: (() => void) | undefined;
-let suppressBottomClickUntil = 0;
-
-function stopBottomDrag() {
-  const cleanup = bottomDragCleanup;
-  bottomDragCleanup = undefined;
-  cleanup?.();
-  draggingBottomId.value = null;
-  dragOverBottomId.value = null;
-}
-
-function commitBottomReorder(sourceId: HomeBottomModuleId, targetId: HomeBottomModuleId) {
-  if (sourceId === targetId) return;
-  const next = normalizeHomeBottomOrder(form.bottomOrder);
-  const fromIdx = next.indexOf(sourceId);
-  const toIdx = next.indexOf(targetId);
-  if (fromIdx < 0 || toIdx < 0) return;
-  next.splice(fromIdx, 1);
-  next.splice(toIdx, 0, sourceId);
-  form.bottomOrder = next;
-  void saveImmediate("bottomOrder");
-}
-
-function onBottomClickCapture(event: MouseEvent) {
-  if (Date.now() < suppressBottomClickUntil) {
-    event.preventDefault();
-    event.stopPropagation();
-  }
-}
-
-function onBottomPointerDown(id: HomeBottomModuleId, event: PointerEvent) {
-  if (event.button !== 0 || !event.isPrimary) return;
-  const target = event.target as HTMLElement | null;
-  if (target?.closest("input, .switch")) return;
-  stopBottomDrag();
-
-  const pointerId = event.pointerId;
-  const startX = event.clientX;
-  const startY = event.clientY;
-  let moved = false;
-
-  const onMove = (e: PointerEvent) => {
-    if (e.pointerId !== pointerId) return;
-    if (!moved) {
-      if (Math.hypot(e.clientX - startX, e.clientY - startY) <= 5) return;
-      moved = true;
-      draggingBottomId.value = id;
-    }
-    e.preventDefault();
-    const hitEl = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
-    const card = hitEl?.closest<HTMLElement>("[data-bottom-id]");
-    const overId = card?.dataset.bottomId as HomeBottomModuleId | undefined;
-    dragOverBottomId.value = overId && overId !== id ? overId : null;
-  };
-
-  const onEnd = (e: PointerEvent) => {
-    if (e.pointerId !== pointerId) return;
-    const sourceId = draggingBottomId.value;
-    const targetId = dragOverBottomId.value;
-    const didMove = moved;
-    stopBottomDrag();
-    if (didMove) {
-      suppressBottomClickUntil = Date.now() + 300;
-      if (sourceId && targetId && sourceId !== targetId) {
-        commitBottomReorder(sourceId, targetId);
-      }
-    }
-  };
-
-  bottomDragCleanup = () => {
-    window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerup", onEnd);
-    window.removeEventListener("pointercancel", stopBottomDrag);
-    window.removeEventListener("blur", stopBottomDrag);
-  };
-
-  window.addEventListener("pointermove", onMove, { passive: false });
-  window.addEventListener("pointerup", onEnd);
-  window.addEventListener("pointercancel", stopBottomDrag);
-  window.addEventListener("blur", stopBottomDrag);
-}
-
-onUnmounted(stopBottomDrag);
-
-const homeCardTransparencyOptions = [
-  { key: "sitesTransparency", label: "书签看板" },
-  { key: "weatherTransparency", label: "天气" },
-  { key: "newsTransparency", label: "资讯" },
-  { key: "playerTransparency", label: "播放器" },
-] as const;
-
-const transparencyBatchOpen = ref(false);
-const transparencyBatchValue = ref<number | string>(6);
-const transparencyBatchSelected = ref<Array<typeof homeCardTransparencyOptions[number]["key"]>>([]);
-
-function openTransparencyBatch() {
-  transparencyBatchSelected.value = homeCardTransparencyOptions.map(item => item.key);
-  transparencyBatchValue.value = 6;
-  transparencyBatchOpen.value = true;
-}
-
-async function applyTransparencyBatch() {
-  const keys = [...transparencyBatchSelected.value];
-  if (!keys.length) return;
-  const value = Math.max(0, Math.min(80, Math.round(Number(transparencyBatchValue.value) || 0)));
-  for (const key of keys) form[key] = value;
-  if (await handleSave(false, true, keys)) transparencyBatchOpen.value = false;
-}
-
-async function resetHomeTransparency() {
-  const keys = homeCardTransparencyOptions.map(item => item.key);
-  for (const key of keys) form[key] = defaultForm[key];
-  await handleSave(false, true, keys);
-}
-
-function clampTransparencyRatio(raw: unknown): number {
-  const value = Number(raw);
-  if (!Number.isFinite(value)) return 0;
-  return Math.max(0, Math.min(80, value)) / 80;
-}
-
-function setTransparency(key: typeof homeCardTransparencyOptions[number]["key"], event: Event) {
-  const input = event.target as HTMLInputElement;
-  const value = clampTransparencyPercent(input.value, form[key]);
-  form[key] = value;
-  input.value = String(value);
-  void saveImmediate(key);
-}
 
 function previewStartup() {
   const win = typeof window !== "undefined" ? (window as any) : null;
@@ -428,3 +182,126 @@ async function onAutoOpenSideDrawerChange() {
   await saveImmediate("autoOpenSideDrawerOnAiNav");
 }
 </script>
+
+<style scoped>
+.layout-settings {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.layout-settings > h2 {
+  margin: 0 0 12px;
+  color: var(--heading);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.layout-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.layout-group {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.layout-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 9px;
+  color: var(--heading);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.layout-group h3 .lw-app-icon {
+  box-sizing: content-box;
+  padding: 6px;
+  border-radius: 8px;
+  color: var(--brand-accent, #0284c7);
+  background: color-mix(in srgb, var(--brand-accent, #0284c7) 10%, var(--surface));
+}
+
+.layout-controls {
+  display: grid;
+  gap: 6px;
+  padding: 4px 0 12px;
+}
+
+.layout-label,
+.layout-copy b {
+  color: var(--heading);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.layout-select-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.layout-select-action > :first-child {
+  flex: 1 1 125px;
+  min-width: 0;
+}
+
+.layout-controls :deep(.lw-select-trigger) {
+  min-height: 34px;
+  background: var(--surface);
+}
+
+.layout-group .layout-preview {
+  flex: none;
+  min-height: 34px;
+  padding: 0 10px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.layout-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0;
+}
+
+.layout-row:last-child {
+  padding-bottom: 0;
+}
+
+.layout-controls + .layout-row,
+.layout-row + .layout-row {
+  border-top: 1px solid var(--border);
+}
+
+.layout-copy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.layout-copy small {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.layout-row > :last-child {
+  flex-shrink: 0;
+}
+
+@container (max-width: 560px) {
+  .layout-settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

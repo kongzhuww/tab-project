@@ -1,6 +1,6 @@
 import { reactive } from "vue";
 
-export type SettingsSection = "modules" | "market" | "shortcuts" | "privacy" | "wallpaper" | "sync" | "accounts" | "about";
+export type SettingsSection = "modules" | "market" | "shortcuts" | "wallpaper" | "sync" | "accounts" | "about";
 
 export interface SettingsDialogState {
   mounted: boolean;

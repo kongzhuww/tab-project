@@ -16,16 +16,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, onBeforeUnmount } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { getGlassSurfaceProps } from "../toolkit";
 import { settingsController } from "./store";
-import { windowManagerController } from "../core/window-manager.store";
+import { LogicWeaverDomFreezer, windowManagerController } from "../core/window-manager.store";
 import { defineResilientAsyncComponent } from "../core/resilient-async-component";
 import { t } from "../i18n";
 
 const SettingsView = defineResilientAsyncComponent(() => import("./SettingsView.vue"), {
   loadingText: "正在加载设置…",
   errorTitle: "设置面板加载失败（扩展可能刚刚更新）",
+  delay: 0,
   onClose: () => settingsController.close()
 });
 
@@ -35,9 +36,39 @@ const state = settingsController.state;
 const dialogRef = ref<HTMLDialogElement | null>(null);
 const wasOpened = ref(false);
 
-watch(() => state.isOpen, (open) => {
-  if (open) wasOpened.value = true;
-}, { immediate: true });
+function ensureDialogThawed(): void {
+  const dialogEl = dialogRef.value;
+  if (dialogEl) {
+    dialogEl.hidden = false;
+    dialogEl.removeAttribute("hidden");
+    dialogEl.classList.remove("workspace-frozen");
+    dialogEl.removeAttribute("data-frozen");
+    dialogEl.inert = false;
+    if (dialogEl.style.display === "none") dialogEl.style.display = "";
+  }
+  LogicWeaverDomFreezer.thaw("settings");
+}
+
+watch(
+  () => state.isOpen,
+  async (open) => {
+    if (open) {
+      wasOpened.value = true;
+      ensureDialogThawed();
+      await nextTick();
+      ensureDialogThawed();
+      if (dialogRef.value) {
+        windowManagerController.activate("settings");
+      }
+      return;
+    }
+    dialogRef.value?.classList.remove("workspace-focused");
+    if (windowManagerController.getSnapshot().activeId === "settings") {
+      windowManagerController.releaseFocus("settings");
+    }
+  },
+  { immediate: true }
+);
 
 onMounted(() => {
   settingsController.setMounted(true);
@@ -51,18 +82,21 @@ onMounted(() => {
     element: dialogEl,
     getElement: () => dialogRef.value,
     onActivate: () => {
-      settingsController.open();
+      if (!state.isOpen) settingsController.open();
+      ensureDialogThawed();
     },
     onMinimize: () => {
-      settingsController.minimize();
+      if (state.isOpen) settingsController.minimize();
     },
     onClose: () => {
-      settingsController.close();
+      if (state.isOpen) settingsController.close();
       return true;
     }
   });
-  // A deep link can arrive before the lazy dialog has registered its DOM window.
-  if (state.isOpen) windowManagerController.activate("settings");
+  if (state.isOpen) {
+    ensureDialogThawed();
+    windowManagerController.activate("settings");
+  }
 });
 
 onBeforeUnmount(() => {

@@ -17,12 +17,12 @@ export const SENSITIVE_SYNC_KEYS = new Set<string>([
 ]);
 
 export const BASE_SYNC_KEYS = [
-  "displaySize", "city", "showWeather", "showSites", "showHomeGitHub", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
+  "displaySize", "city", "showMotto", "showClock", "showSearch", "showWeather", "showSites", "showHomeGitHub", "allowSitesGithubOverlap", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
   "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
   "showBookmarkFoldersTop", "showStartupAnimation", "startupAnimationStyle",
   "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer",
-  "sitesTransparency", "weatherTransparency", "newsTransparency", "playerTransparency",
-  "dockPosition", "dockAutoHide", "theme", "homeSkin", "experimentalHome", "bottomOrder", "windowFocusColor"
+  "sitesTransparency", "githubTransparency", "weatherTransparency", "newsTransparency", "playerTransparency",
+  "dockPosition", "dockAutoHide", "theme", "homeSkin", "experimentalHome", "bottomOrder", "bottomMatrixSizes", "heroGridPlacements", "windowFocusColor"
 ] as const;
 
 export type BackupModuleId =
@@ -204,16 +204,22 @@ export const SYNC_DIFF_SETTING_LABELS: Record<string, string> = {
   windowFocusColor: "窗口聚焦颜色",
   homeSkin: "主页皮肤",
   experimentalHome: "实验性主页",
-  bottomOrder: "主页底部布局顺序",
+  bottomOrder: "主页小组件顺序",
+  bottomMatrixSizes: "主页小组件方格尺寸",
+  heroGridPlacements: "主页 12 列网格坐标",
   dockPosition: "Dock 停靠方位",
   dockAutoHide: "Dock 自动隐藏",
   lw_clock_font: "时钟字体",
   lw_clock_color: "时钟颜色",
   lw_clock_tz: "时钟时区",
   logicweaverLauncherSearchMode: "默认搜索模式",
+  showMotto: "标语组件",
+  showClock: "时钟组件",
+  showSearch: "搜索栏",
   showWeather: "天气挂件",
   showSites: "书签看板",
-  showHomeGitHub: "首页 GitHub 收藏夹",
+  showHomeGitHub: "首页星标看板",
+  allowSitesGithubOverlap: "允许书签与星标重叠切换",
   showHomeNews: "AI HOT 资讯",
   showHomePlayer: "音乐播放器",
   showBili: "B站卡片",
@@ -238,6 +244,7 @@ export const SYNC_ALL_FIELD_LABELS: Record<string, string> = {
   showStartupAnimation: "开屏动画开关",
   startupAnimationStyle: "开屏动画风格",
   sitesTransparency: "书签看板透明度",
+  githubTransparency: "星标看板透明度",
   weatherTransparency: "天气卡片透明度",
   newsTransparency: "资讯卡片透明度",
   playerTransparency: "音乐播放器透明度",

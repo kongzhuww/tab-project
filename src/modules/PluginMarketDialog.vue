@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { AppModalShell, SegmentedTabs, type SegmentedTabOption } from "../sdk/ui";
-import { pluginMarketController } from "./market-store";
+import { pluginMarketController, type StoreItemKind } from "./market-store";
 import PluginMarketPanel from "./PluginMarketPanel.vue";
 import { t } from "../i18n";
 
@@ -13,6 +13,7 @@ const defaultLeft = Math.max(20, window.innerWidth - width - 20);
 const kindTabOptions = computed<SegmentedTabOption[]>(() => [
   { value: "plugin", label: t("market.tab.plugins") },
   { value: "module", label: t("market.tab.modules") },
+  { value: "widget", label: t("market.tab.widgets") },
 ]);
 </script>
 
@@ -41,7 +42,7 @@ const kindTabOptions = computed<SegmentedTabOption[]>(() => [
           :options="kindTabOptions"
           size="sm"
           aria-label="市场分类"
-          @update:model-value="pluginMarketController.setKindFilter($event as 'plugin' | 'module')"
+          @update:model-value="pluginMarketController.setKindFilter($event as StoreItemKind)"
         />
       </div>
     </template>

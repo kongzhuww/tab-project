@@ -19,8 +19,12 @@ export type GitHubSidebarTile =
   | { key: string; kind: "repo"; title: string; repo: GitHubRawRepo };
 
 export function repositoryShortcut(repo: GitHubRawRepo): LauncherLink {
-  return { id: repo.full_name, title: repo.name, url: repo.html_url || `https://github.com/${repo.full_name}`,
-    customIcon: repo.owner?.avatar_url || "assets/github-star.svg" };
+  return {
+    id: repo.full_name,
+    title: repo.name,
+    url: repo.html_url || `https://github.com/${repo.full_name}`,
+    customIcon: repo.owner?.avatar_url || "assets/github-star.svg"
+  };
 }
 
 const UNGROUPED_SECTION = "未分组";
@@ -41,8 +45,10 @@ function createsCycle(
   parentById: ReadonlyMap<string, string>
 ): boolean {
   let cursor: string | undefined = candidateParentId;
+  const visited = new Set<string>();
   while (cursor) {
-    if (cursor === childId) return true;
+    if (cursor === childId || visited.has(cursor)) return true;
+    visited.add(cursor);
     cursor = parentById.get(cursor);
   }
   return false;
@@ -78,7 +84,7 @@ function populateFolderSummary(
     }
   }
   node.previewRepos = previewRepos;
-  node.totalCount = Math.max(node.repos.length, node.list.totalCount) + childTotalCount;
+  node.totalCount = (node.list.kind === "container" ? 0 : Math.max(node.repos.length, node.list.totalCount)) + childTotalCount;
 }
 
 export function findSidebarFolderNode(
@@ -106,10 +112,9 @@ export function buildSidebarTiles(
   lists: readonly GitHubUserList[],
   memberships: ReadonlyMap<string, string[]>,
   order: readonly string[],
-  activeSection?: string
+  mode: string = "收藏夹"
 ): GitHubSidebarTile[] {
-  const currentSec = activeSection || "默认";
-  const isUngrouped = currentSec === UNGROUPED_SECTION;
+  const isUngrouped = mode === UNGROUPED_SECTION;
   const rank = new Map(order.map((key, index) => [key, index]));
 
   if (isUngrouped) {
@@ -122,10 +127,12 @@ export function buildSidebarTiles(
     return repoTiles.sort((a, b) => (rank.get(a.key) ?? order.length) - (rank.get(b.key) ?? order.length));
   }
 
-  const filteredLists = lists.filter(list => (list.section || "默认") === currentSec);
+  const byId = new Map<string, GitHubSidebarFolderTile>();
   const byNameLower = new Map<string, GitHubSidebarFolderTile>();
-  const nodes: GitHubSidebarFolderTile[] = filteredLists.map(list => {
-    const directRepos = repos.filter(repo => memberships.get(repo.full_name.toLowerCase())?.includes(list.name));
+  const nodes: GitHubSidebarFolderTile[] = lists.map(list => {
+    const directRepos = list.kind === "container"
+      ? []
+      : repos.filter(repo => memberships.get(repo.full_name.toLowerCase())?.includes(list.name));
     const node: GitHubSidebarFolderTile = {
       key: `list:${list.id}`,
       kind: "folder",
@@ -137,6 +144,7 @@ export function buildSidebarTiles(
       previewRepos: [],
       totalCount: 0
     };
+    byId.set(list.id, node);
     const nameKey = list.name.trim().toLowerCase();
     if (!byNameLower.has(nameKey)) byNameLower.set(nameKey, node);
     return node;
@@ -145,10 +153,20 @@ export function buildSidebarTiles(
   const parentById = new Map<string, string>();
   const rootFolders: GitHubSidebarFolderTile[] = [];
   for (const node of nodes) {
-    const parsed = parseSidebarHierarchy(node.fullTitle);
-    const parent = parsed ? byNameLower.get(parsed.parentPrefix.toLowerCase()) : undefined;
+    let parent: GitHubSidebarFolderTile | undefined;
+    if (node.list.parentId && node.list.parentId !== node.list.id) {
+      parent = byId.get(node.list.parentId);
+    } else if (!node.list.detached) {
+      const parsed = parseSidebarHierarchy(node.fullTitle);
+      if (parsed) {
+        parent = byNameLower.get(parsed.parentPrefix.toLowerCase());
+      }
+    }
     if (parent && parent !== node && !createsCycle(parent.list.id, node.list.id, parentById)) {
-      node.title = parsed!.childName;
+      const parsed = parseSidebarHierarchy(node.fullTitle);
+      if (parsed && parsed.parentPrefix.toLowerCase() === parent.fullTitle.trim().toLowerCase()) {
+        node.title = parsed.childName;
+      }
       parent.children.push(node);
       parentById.set(node.list.id, parent.list.id);
     } else {
@@ -167,7 +185,9 @@ export function buildSidebarTiles(
 export function reorderSidebarTiles(keys: readonly string[], source: string, target: string): string[] {
   const from = keys.indexOf(source), to = keys.indexOf(target);
   if (from < 0 || to < 0 || from === to) return [...keys];
-  const next = [...keys]; next.splice(from, 1); next.splice(to, 0, source);
+  const next = [...keys];
+  next.splice(from, 1);
+  next.splice(to, 0, source);
   return next;
 }
 

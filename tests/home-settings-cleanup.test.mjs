@@ -42,7 +42,7 @@ test('transparency values clamp strictly to 0..80 and wire numeric inputs in Set
   assert.equal(clampTransparencyPercent('', 12), 12);
   assert.equal(clampTransparencyPercent('abc', 12), 12);
 
-  const settingsBundle = await readModuleBundle('src/settings', ['.vue']);
-  assert.match(settingsBundle, /type="number" min="0" max="80"/);
-  assert.match(settingsBundle, /clampTransparencyPercent/);
+  const modulesBundle = await readModuleBundle('src/modules', ['.vue']);
+  assert.match(modulesBundle, /type="number" min="0" max="80"/);
+  assert.match(modulesBundle, /clampTransparencyPercent/);
 });
