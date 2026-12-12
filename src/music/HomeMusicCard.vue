@@ -13,7 +13,7 @@ import { t, currentLanguage } from "../i18n";
 import { getGlassSurfaceProps } from "../toolkit";
 import { clockState } from "../clock/store";
 
-const musicGlass = getGlassSurfaceProps({ hover: true, radius: 18 });
+const musicGlass = getGlassSurfaceProps({ active: true, radius: 18 });
 const musicTypographyStyle = computed(() => ({
   ...musicGlass.style,
   "--lw-glass-opacity-scale": "calc(var(--player-opacity, 0.94) / 0.94)",

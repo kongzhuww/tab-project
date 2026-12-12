@@ -53,8 +53,6 @@ import { bookmarkMenuController } from "../bookmarks/menu-store";
 const SettingsDialog = defineAsyncComponent(() => import("../settings/SettingsDialog.vue"));
 const SettingsView = defineAsyncComponent(() => import("../settings/SettingsView.vue"));
 import { settingsController } from "../settings/store";
-const ClockSettingsMenu = defineAsyncComponent(() => import("../clock/ClockSettingsMenu.vue"));
-import { clockSettingsController } from "../clock/settings-store";
 const BiliTheaterDialog = asyncBiliView(() => import("../bilibili/BiliTheaterDialog.vue"));
 const BiliMiniPlayer = asyncBiliView(() => import("../bilibili/BiliMiniPlayerHost.vue"));
 const BiliMessagePanel = asyncBiliView(() => import("../bilibili/BiliMessagePanel.vue"));
@@ -208,7 +206,6 @@ export function registerUiFeatures(features: FeatureRegistry): void {
   registerIsland(features, { id: "bookmark-menu", title: "书签上下文操作与备注菜单", order: 72, root: "vue-bookmark-menu-root", capabilities: ["ui:bookmark-menu", "bookmark:edit"] }, BookmarkNoteMenu, bookmarkMenuController as any);
   registerIsland(features, { id: "settings-page", title: "独立设置页 Vue 工作台", order: 79, root: "vue-options-root", capabilities: ["ui:settings-page"] }, SettingsView);
   registerIsland(features, { id: "settings-dialog", title: "全局设置中心视窗", order: 80, root: "vue-settings-dialog-root", capabilities: ["ui:settings-dialog", "settings:manage"] }, SettingsDialog, settingsController as any);
-  registerIsland(features, { id: "clock-settings-menu", spaOwned: true, title: "中央时钟偏好配置菜单", order: 82, root: "vue-clock-settings-root", capabilities: ["ui:clock-settings", "clock:preference-edit"] }, ClockSettingsMenu, clockSettingsController as any);
   registerIsland(features, { id: "bili-theater-dialog", title: "Bilibili 沉浸剧场与评论区弹窗", order: 85, root: "vue-bili-theater-root", capabilities: ["ui:bili-theater", "bili:playback"] }, BiliTheaterDialog, () => import("../bilibili/theater-store").then((m) => m.biliTheaterController));
   registerIsland(features, { id: "bili-mini-player", title: "Bilibili 悬浮迷你播放器", order: 85, root: "vue-bili-mini-player-root", capabilities: ["ui:bili-mini-player", "bili:playback"] }, BiliMiniPlayer);
   registerIsland(features, { id: "aihot-viewer", spaOwned: true, title: "统一记事本与资讯阅读器", order: 88, root: "vue-aihot-viewer-root", capabilities: ["ui:aihot-viewer", "viewer:aihot"] }, FloatingDocumentViewer, aihotViewerController as any);

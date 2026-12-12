@@ -11,7 +11,6 @@ import {
   assignLocalGroup,
   changeLocalStarGroups,
   moveLocalGroup,
-  normalizeGitHubSections,
   peekLocalStarGroups,
   projectLocalStarGroups,
   removeLocalGroup,
@@ -84,17 +83,17 @@ export async function readGitHubOrganizerSnapshot(): Promise<GitHubOrganizerSnap
     : {
         lists: [],
         repoListNames: new Map<string, string[]>(),
-        sections: [UNGROUPED_SECTION_NAME, '默认'],
-        activeSection: '默认',
       };
 
-  const folders = projected.lists.map(list => ({
-    id: list.id,
-    name: list.name,
-    section: list.section || '默认',
-    pinned: Boolean(list.pinned),
-    count: list.totalCount,
-  }));
+  const folders = projected.lists
+    .filter(list => list.kind !== 'container')
+    .map(list => ({
+      id: list.id,
+      name: list.name,
+      section: '收藏夹',
+      pinned: Boolean(list.pinned),
+      count: list.totalCount,
+    }));
 
   const seenRepos = new Set<string>();
   const repos: GitHubOrganizerSnapshot['repos'] = [];
@@ -119,8 +118,8 @@ export async function readGitHubOrganizerSnapshot(): Promise<GitHubOrganizerSnap
   return {
     capturedAt: Date.now(),
     owner,
-    sections: projected.sections,
-    activeSection: projected.activeSection,
+    sections: [UNGROUPED_SECTION_NAME, '收藏夹'],
+    activeSection: '收藏夹',
     folders,
     repos,
   };
@@ -495,7 +494,6 @@ export async function applyGitHubOrganizerStep(
 ): Promise<{ undo: GitHubOrganizerUndoReceipt; note: string }> {
   if (!owner) throw new Error('缺少 GitHub 账号标识，无法写入本地分组。');
   const current = await peekLocalStarGroups(owner);
-  const currentSections = normalizeGitHubSections(current?.sections);
   const currentGroups = current?.groups || [];
   const currentMemberships = current?.memberships || {};
 
@@ -509,10 +507,7 @@ export async function applyGitHubOrganizerStep(
     if (currentGroups.some(g => g.name === folderName)) {
       throw new Error(`本地文件夹「${folderName}」已存在。`);
     }
-    const section = step.params.section && currentSections.includes(step.params.section)
-      ? step.params.section
-      : currentSections.find(s => s !== UNGROUPED_SECTION_NAME) || '默认';
-    preUndo = { kind: 'gh-folder-create', owner, groupName: folderName, section };
+    preUndo = { kind: 'gh-folder-create', owner, groupName: folderName };
   } else if (step.type === 'assign_repo') {
     const repoFullName = String(step.params.repoFullName || '').trim();
     const targetFolder = cleanGitHubFolderName(step.params.targetFolder || step.params.folderName);
@@ -559,7 +554,6 @@ export async function applyGitHubOrganizerStep(
       owner,
       groupId: source.id,
       groupName: source.name,
-      section: source.section,
       pinned: source.pinned,
       prevMemberships,
     };
@@ -576,8 +570,6 @@ export async function applyGitHubOrganizerStep(
   let note = '已生效。';
 
   await changeLocalStarGroups(owner, (data: LocalStarGroups) => {
-    data.sections = normalizeGitHubSections(data.sections);
-
     if (step.type === 'create_folder') {
       const folderName = cleanGitHubFolderName(step.params.folderName);
       if (isReservedGitHubFolderName(folderName)) {
@@ -586,17 +578,13 @@ export async function applyGitHubOrganizerStep(
       if (data.groups.some(g => g.name === folderName)) {
         throw new Error(`本地文件夹「${folderName}」已存在。`);
       }
-      const section = step.params.section && data.sections.includes(step.params.section)
-        ? step.params.section
-        : data.sections.find(s => s !== UNGROUPED_SECTION_NAME) || '默认';
-      addLocalGroup(data, folderName, section);
+      addLocalGroup(data, folderName);
       const created = data.groups.find(g => g.name === folderName);
       capturedUndo = {
         kind: 'gh-folder-create',
         owner,
         groupId: created?.id,
         groupName: folderName,
-        section,
       };
       note = `已新建本地文件夹「${folderName}」。`;
       return;
@@ -677,7 +665,6 @@ export async function applyGitHubOrganizerStep(
         owner,
         groupId: source.id,
         groupName: source.name,
-        section: source.section,
         pinned: source.pinned,
         prevMemberships,
       };
@@ -733,7 +720,6 @@ export async function undoGitHubOrganizerStep(
           id: undo.groupId,
           name: undo.groupName,
           pinned: Boolean(undo.pinned),
-          ...(undo.section ? { section: undo.section } : {}),
         });
       }
       const targetId = data.groups.find(g => g.id === undo.groupId || g.name === undo.groupName)?.id;

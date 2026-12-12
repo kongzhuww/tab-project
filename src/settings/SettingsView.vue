@@ -69,7 +69,6 @@
           </section>
 
           <SettingsShortcutsSection v-show="currentTab === 'shortcuts'" />
-          <SettingsPrivacySection v-show="currentTab === 'privacy'" />
           <SettingsAppearanceSection v-show="currentTab === 'wallpaper'" />
 
           <section v-show="currentTab === 'sync'" class="settings-panel settings-sync-panel">
@@ -82,6 +81,8 @@
         </fieldset>
       </main>
     </div>
+
+    <WidgetSettingsModal v-if="isStandalonePage && activeWidgetSettingsId" />
 
     <div v-show="currentTab !== 'market' && currentTab !== 'accounts' && currentTab !== 'about'" class="save-dock">
       <span v-if="saveMessage" class="save-status-msg" :class="{ error: isSaveError }">
@@ -104,6 +105,7 @@ import { ensureViewStyles } from "../core/view-styles";
 ensureViewStyles("logicweaver-settings-styles", settingsCss);
 import { settingsController, type SettingsSection } from "./store";
 import { windowManagerController } from "../core/window-manager.store";
+import { activeWidgetSettingsId } from "../modules/widget-settings-store";
 import { pluginMarketController } from "../modules/market-store";
 import { WallpaperService } from "../services/wallpaper.service";
 import { t } from "../i18n";
@@ -112,12 +114,12 @@ import { createSettingsSession, provideSettingsSession } from "./settings-sessio
 import { useSettingsDrag } from "./useSettingsDrag";
 import SettingsModulesSection from "./SettingsModulesSection.vue";
 import SettingsShortcutsSection from "./SettingsShortcutsSection.vue";
-import SettingsPrivacySection from "./SettingsPrivacySection.vue";
 import SettingsAppearanceSection from "./SettingsAppearanceSection.vue";
 import SettingsAccountsSection from "./SettingsAccountsSection.vue";
 import SettingsAboutSection from "./SettingsAboutSection.vue";
 
 const WebDavSyncCard = defineResilientAsyncComponent(() => import("../sync/WebDavSyncCard.vue"));
+const WidgetSettingsModal = defineResilientAsyncComponent(() => import("../modules/WidgetSettingsModal.vue"));
 const PluginMarketPanel = defineResilientAsyncComponent(() => import("../modules/PluginMarketPanel.vue"));
 
 const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
@@ -134,7 +136,6 @@ const tabs = computed<{ id: SettingsSection; icon: IconName; name: string; desc:
   { id: "modules", icon: "sliders", name: t("settings.tab.modules"), desc: t("settings.modules.desc") },
   { id: "market", icon: "sparkles", name: t("settings.tab.market"), desc: t("settings.market.desc") },
   { id: "shortcuts", icon: "zap", name: t("settings.tab.shortcuts"), desc: t("settings.shortcuts.desc") },
-  { id: "privacy", icon: "shield-check", name: t("settings.tab.privacy"), desc: t("settings.privacy.desc") },
   { id: "wallpaper", icon: "sun", name: t("settings.tab.appearance"), desc: t("theme.sectionDesc") },
   { id: "sync", icon: "cloud", name: t("settings.tab.sync"), desc: "通过 WebDAV 在多台设备间同步配置，也可导出或恢复本地快照。" },
   { id: "accounts", icon: "user-check", name: "账号与连接", desc: "集中管理 GitHub 与 Todoist 账号凭据，全部仅保存于本地浏览器。" },

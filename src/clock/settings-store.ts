@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import { activeWidgetSettingsId, closeWidgetSettings, openWidgetSettings } from "../modules/widget-settings-store";
 import { clockController, type HomeStyleTarget } from "./store";
 import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, watchLocalStorageKeys } from "../core/storage-repo";
 
@@ -70,7 +71,7 @@ export interface ClockSettingsState {
 
 const state = reactive<ClockSettingsState>({
   mounted: false,
-  isOpen: false,
+  get isOpen() { return activeWidgetSettingsId.value === "home-clock"; },
   x: 200,
   y: 200,
   font: "mono",
@@ -140,12 +141,12 @@ export const clockSettingsController = {
 
     state.x = left;
     state.y = top;
-    state.isOpen = true;
+    openWidgetSettings("home-clock");
     this.dispatch("open", { x: left, y: top });
   },
 
   close() {
-    state.isOpen = false;
+    if (state.isOpen) closeWidgetSettings();
     this.dispatch("close");
   },
 

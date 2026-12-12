@@ -179,7 +179,7 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   transform: scale(0.95);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16) !important;
 }
-/* 超跟手浮动拖拽镜像：微倾斜、拟物阴影、极致跟手 */
+/* 拖拽预览使用轻微旋转和阴影 */
 .launcher-drag-ghost {
   position: fixed !important;
   z-index: 2147483647 !important;
@@ -251,7 +251,7 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04) !important;
   border-color: rgba(2, 132, 199, 0.35) !important;
 }
-/* 网站图标砖：白底精细圆角拟物磁贴，深浅图标皆极致清晰 */
+/* 网站图标使用白色圆角底板 */
 .launcher-favicon {
   position: relative;
   width: 48px;
@@ -652,7 +652,10 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   border-radius: 6px;
   background: transparent;
   color: var(--text);
+  font: inherit;
   font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
   text-align: left;
   cursor: pointer;
   outline: none;
@@ -711,7 +714,8 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   gap: 2px;
   min-width: 180px;
   max-width: 250px;
-  max-height: 240px;
+  max-height: min(240px, calc(100vh - 16px));
+  box-sizing: border-box;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
@@ -726,27 +730,6 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
 }
 .folder-submenu[hidden] {
   display: none !important;
-}
-.folder-submenu.open-left {
-  left: auto;
-  right: calc(100% + 4px);
-}
-.folder-submenu.open-up {
-  top: auto;
-  bottom: -4px;
-}
-.folder-submenu::before {
-  content: "";
-  position: absolute;
-  top: -8px;
-  bottom: -8px;
-  left: -12px;
-  width: 16px;
-  pointer-events: auto;
-}
-.folder-submenu.open-left::before {
-  left: auto;
-  right: -12px;
 }
 .folder-submenu::-webkit-scrollbar {
   width: 5px;
@@ -771,13 +754,16 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   align-items: center;
   gap: 7px;
   width: 100%;
-  height: 32px;
+  height: 34px;
   padding: 0 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--text);
+  font: inherit;
   font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
@@ -1337,7 +1323,6 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   background: rgba(236, 65, 65, 0.08) !important;
 }
 
-/* 主页时钟个性化设置菜单样式已迁至 src/clock/clock-menu.css */
 
 .badge-ai {
   background: rgba(16, 185, 129, 0.15) !important;

@@ -1,14 +1,14 @@
 <template>
-  <div class="group-card">
+  <div class="group-card ws-section">
     <div class="group-card-head">
       <div class="group-card-title">
         <AppIcon name="link" :size="15" />
-        <span>AI HOT · RSS / Atom 订阅频道</span>
+        <h3 class="ws-section-title">RSS / Atom 订阅</h3>
       </div>
       <span class="group-card-badge">共 {{ channels.length }} 个</span>
     </div>
     <p class="group-card-desc">
-      在此统一添加或删除自定义 RSS / Atom 订阅源；添加后可在「AI HOT 精选资讯」顶部切换阅读。
+      订阅源可在 AI HOT 工作区切换阅读。
     </p>
 
     <form class="rss-settings-form" @submit.prevent="addChannel">
@@ -182,6 +182,23 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.group-card-head,
+.group-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.group-card-head {
+  justify-content: space-between;
+}
+.group-card-badge,
+.group-card-desc {
+  color: var(--muted);
+  font-size: 12px;
+}
+.group-card-desc {
+  margin: 6px 0 12px;
+}
 .rss-settings-form {
   display: flex;
   flex-wrap: wrap;
@@ -198,10 +215,10 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
 }
 .rss-settings-name {
-  flex: 1 1 140px;
+  flex: 1 1 100px;
 }
 .rss-settings-url {
-  flex: 2 1 240px;
+  flex: 2 1 175px;
 }
 .rss-settings-add-btn {
   padding: 7px 14px;

@@ -2,6 +2,13 @@
 
 仓库原名 `my-newtab`，部分历史版本使用 LogicWeaver 名称。以下明确区分已发布内容和本地开发中的改动。
 
+## v1.0.35-rc.2（测试版）
+
+- 首页小组件使用统一网格布局，支持长按进入编辑、拖动摆放、调整看板大小和打开组件设置。
+- 插件市场的小组件页新增透明、毛玻璃和实色三种首页皮肤。时钟、天气、播放器、标语和搜索设置迁入各自的小组件面板。
+- 更新书签和星标看板的文件夹交互，修复多级菜单的定位与字体，并完善 GitHub 本地分组的同步。
+- 精简中英文 README、商店描述和部分界面文案。
+
 ## v1.0.33-rc.2（Pre-release）
 
 - **全站焦点色与毛玻璃统一收口**：引入 `src/theme/focus-color.ts`（`--window-focus-color`，支持设置页自定义预设与跨页同步），将 `getGlassSurfaceProps`、`attachNestedWheelScroll`、`AppIcon` 与 `CustomSelect` 扩展接入 AI 工作区、数字员工（Agents）、`AppPromptModal`、插件市场及背包/书签等核心弹窗与抽屉，清理残余硬编码强调色与浅色背景。

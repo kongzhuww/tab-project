@@ -50,7 +50,6 @@ async function handleMoveLink(destId: string) {
   <!-- 右键上下文菜单（无遮罩，使用 SDK ContextMenuSurface 自动避让边缘） -->
   <ContextMenuSurface
     v-if="ctxTarget"
-    v-slot="{ menuLeft, menuTop }"
     :anchor="ctxTarget"
     :min-width="164"
     :z-index="999900"
@@ -68,9 +67,6 @@ async function handleMoveLink(destId: string) {
         :disabled="!moveItems.length"
         label="移动到分区"
         :items="moveItems"
-        :x="menuLeft"
-        :y="menuTop"
-        :vertical-budget="260"
         empty-text="暂无可移动分区"
         @select="handleMoveLink"
       />

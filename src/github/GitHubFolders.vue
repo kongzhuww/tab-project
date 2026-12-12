@@ -50,7 +50,8 @@ function openMenuRepo() {
 }
 let layoutRevision = 0, storageGeneration = 0;
 let writes = Promise.resolve();
-const tiles = computed(() => buildSidebarTiles(starBoardData.repos, starBoardData.lists, starBoardData.repoListNames, localOrder.value, starBoardData.activeSection));
+const sidebarModeKey = computed(() => (starBoardData as any).activeSection || "收藏夹");
+const tiles = computed(() => buildSidebarTiles(starBoardData.repos, starBoardData.lists, starBoardData.repoListNames, localOrder.value, sidebarModeKey.value));
 const openFolderMatch = computed(() => findSidebarFolderNode(tiles.value, openListId.value));
 const openFolder = computed(() => openFolderMatch.value?.folder);
 const openParentFolder = computed(() => openFolderMatch.value?.parent || null);
@@ -65,7 +66,7 @@ function folderPreview(tile: GitHubSidebarTile) {
   const previewList = (tile.previewRepos.length ? tile.previewRepos : tile.repos).slice(0, 4).map(repositoryShortcut);
   return { title: tile.title, preview: previewList, count: Math.max(tile.totalCount, tile.repos.length, tile.list.totalCount) };
 }
-const storageKey = () => getGitHubSidebarOrderKey(starBoardData.ownerKey, starBoardData.activeSection || "default");
+const storageKey = () => getGitHubSidebarOrderKey(starBoardData.ownerKey, sidebarModeKey.value || "default");
 const folderStorageKey = (listId: string) => getGitHubFolderRepoOrderKey(starBoardData.ownerKey, listId);
 function saveOrder() {
   ++layoutRevision;
@@ -309,7 +310,7 @@ watch(() => [starBoardData.ownerKey, openListId.value] as const, async ([owner, 
     folderOrders.value = { ...folderOrders.value, [listId]: raw };
   }
 }, { immediate: true });
-watch(() => [starBoardData.ownerKey, starBoardData.activeSection] as const, async () => {
+watch(() => [starBoardData.ownerKey, sidebarModeKey.value] as const, async () => {
   const generation = ++storageGeneration;
   cancelDrag(); closeContextMenu(); openListId.value = ""; localOrder.value = []; folderOrders.value = {}; layoutError.value = "";
   const key = storageKey(), revision = ++layoutRevision;
@@ -358,7 +359,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </TransitionGroup>
-    <p v-if="!tiles.length" class="gh-shortcut-help">{{ starBoardData.loading ? '正在读取仓库与列表…' : (starBoardData.activeSection === '未分组' ? '暂无未分组仓库' : '暂无本地分组，点击右上角 + 新建') }}</p>
+    <p v-if="!tiles.length" class="gh-shortcut-help">{{ starBoardData.loading ? '正在读取仓库与列表…' : (sidebarModeKey === '未分组' ? '暂无未分组仓库' : '暂无本地分组，点击右上角 + 新建') }}</p>
     <Teleport to="body">
       <AppWindowFrame v-if="openFolder && active" id="gh-list-shortcut-window" window-id="gh-list-shortcut" :title="openFolder.fullTitle" icon="📁"
         :default-width="420" :default-height="420" :min-width="300" :min-height="260" :show-minimize="false" :show-maximize="false"

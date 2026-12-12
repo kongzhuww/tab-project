@@ -1,5 +1,6 @@
 import { reactive, readonly } from "vue";
 import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
+import { homePrefsState } from "../launcher/home-prefs-state";
 
 declare const chrome: any;
 
@@ -12,7 +13,36 @@ export type PluginCategory =
   | "entertainment"
   | "media";
 
-export type StoreItemKind = "module" | "plugin";
+export type StoreItemKind = "widget" | "module" | "plugin";
+export type HomeWidgetPrefKey =
+  | "showMotto"
+  | "showClock"
+  | "showSearch"
+  | "showWeather"
+  | "showHomePlayer"
+  | "showSites"
+  | "showHomeGitHub"
+  | "showHomeNews"
+  | "showTodo";
+
+export const HOME_WIDGET_PREF_MAP: Readonly<Record<string, HomeWidgetPrefKey>> = {
+  "home-motto": "showMotto",
+  "home-clock": "showClock",
+  "home-search": "showSearch",
+  "home-weather": "showWeather",
+  "home-player": "showHomePlayer",
+  "home-sites": "showSites",
+  "home-github": "showHomeGitHub",
+  "home-aihot": "showHomeNews",
+  "home-todo": "showTodo",
+};
+
+const HOME_WIDGET_PARENT_PLUGIN: Readonly<Record<string, string>> = {
+  "home-aihot": "daily-aihot",
+  "home-todo": "todoist",
+};
+
+const WIDGET_PREF_KEYS = Object.values(HOME_WIDGET_PREF_MAP) as HomeWidgetPrefKey[];
 
 export interface PluginMarketItem {
   id: string;
@@ -144,9 +174,132 @@ export const PLUGIN_CATALOG: readonly PluginMarketItem[] = [
     categoryLabel: "全屏插件 · 资讯",
     icon: "assets/nav-aihot.svg",
     emoji: "🔥",
-    desc: "全网前沿 AI 科技头条、技术论文与开源爆点聚合情报站，内置沉浸式长文阅读器。",
+    desc: "查看 AI 资讯和开源项目动态，支持分页浏览和文章阅读。",
     author: "tab-project Lab",
     tags: ["核心常驻", "AI资讯", "前沿技术"],
+    builtIn: true
+  },
+
+  // ==================== 3. 首页小组件区 (Home Widgets) ====================
+  {
+    id: "home-motto",
+    title: "标语组件",
+    version: "v1.0.0",
+    kind: "widget",
+    category: "system",
+    categoryLabel: "小组件 · 主页顶部",
+    emoji: "💬",
+    desc: "显示问候语或自定义标语。点击编辑，滚轮切换历史，可在首页网格中移动。",
+    author: "tab-project Lab",
+    tags: ["小组件", "问候标语", "顶部挂件"],
+    builtIn: true
+  },
+  {
+    id: "home-clock",
+    title: "时钟组件",
+    version: "v1.0.0",
+    kind: "widget",
+    category: "system",
+    categoryLabel: "小组件 · 主页核心",
+    emoji: "🕒",
+    desc: "首页数字时钟与日期卡片，支持字体风格、秒数开关与 12 列网格自由摆放（4×1）。",
+    author: "tab-project Lab",
+    tags: ["小组件", "数字时钟", "核心挂件"],
+    builtIn: true
+  },
+  {
+    id: "home-search",
+    title: "搜索栏",
+    version: "v1.0.0",
+    kind: "widget",
+    category: "productivity",
+    categoryLabel: "小组件 · 快捷搜索",
+    emoji: "🔍",
+    desc: "集成多引擎、/bm 书签过滤与 GitHub 检索的首页搜索栏，支持在 12 列网格中自由摆放（6×1）。",
+    author: "tab-project Lab",
+    tags: ["小组件", "极速搜索", "引擎切换"],
+    builtIn: true
+  },
+  {
+    id: "home-weather",
+    title: "天气组件",
+    version: "v1.0.0",
+    kind: "widget",
+    category: "system",
+    categoryLabel: "小组件 · 时钟右侧",
+    emoji: "⛅",
+    desc: "显示在首页时钟右侧的实时天气挂件，支持城市温度、天气图标与多日预报浮窗。",
+    author: "tab-project Lab",
+    tags: ["小组件", "实时天气", "时钟挂件"],
+    builtIn: true
+  },
+  {
+    id: "home-player",
+    title: "黑胶播放器",
+    version: "v1.0.0",
+    kind: "widget",
+    category: "media",
+    categoryLabel: "小组件 · 时钟左侧",
+    emoji: "🎧",
+    desc: "显示在首页时钟左侧的黑胶唱片播放卡片，支持切歌、暂停与专辑封面律动展示。",
+    author: "tab-project Lab",
+    tags: ["小组件", "黑胶音乐", "时钟挂件"],
+    builtIn: true
+  },
+  {
+    id: "home-sites",
+    title: "书签看板",
+    version: "v2.0.0",
+    kind: "widget",
+    category: "productivity",
+    categoryLabel: "小组件 · 主页底部",
+    icon: "assets/nav-folder.svg",
+    emoji: "🗂️",
+    desc: "新标签页底部核心书签网格看板，支持多板块切换、大/中文件夹收纳与拖拽整理。",
+    author: "tab-project Lab",
+    tags: ["小组件", "书签看板", "底部卡片"],
+    builtIn: true
+  },
+  {
+    id: "home-github",
+    title: "星标看板",
+    version: "v1.0.0",
+    kind: "widget",
+    category: "productivity",
+    categoryLabel: "小组件 · 主页底部",
+    icon: "assets/github-star.svg",
+    emoji: "⭐",
+    desc: "展示 GitHub Star 分类与常用项目，支持方格矩阵独立陈列或与书签看板重叠切换。",
+    author: "GitHub Community",
+    tags: ["小组件", "星标看板", "方格矩阵"],
+    builtIn: true
+  },
+  {
+    id: "home-aihot",
+    title: "AI HOT 资讯卡片",
+    version: "v1.2.0",
+    kind: "widget",
+    category: "productivity",
+    categoryLabel: "小组件 · 主页底部",
+    icon: "assets/nav-aihot.svg",
+    emoji: "🔥",
+    desc: "展示在主页底部的 AI 热点与自定义 RSS 情报流卡片，点击标题可直接在阅读器打开。",
+    author: "tab-project Lab",
+    tags: ["小组件", "AI 资讯", "底部卡片"],
+    builtIn: true
+  },
+  {
+    id: "home-todo",
+    title: "Todoist 待办卡片",
+    version: "v1.1.0",
+    kind: "widget",
+    category: "productivity",
+    categoryLabel: "小组件 · 主页底部",
+    icon: "assets/nav-todoist.svg",
+    emoji: "✅",
+    desc: "展示在主页底部的 Todoist 任务概览卡片，实时同步收件箱、今天及项目待办任务。",
+    author: "Doist / tab-project",
+    tags: ["小组件", "Todoist", "底部卡片"],
     builtIn: true
   }
 ];
@@ -163,7 +316,8 @@ export interface PluginMarketState {
   isSaving: boolean;
   searchQuery: string;
   selectedCategory: PluginCategory;
-  kindFilter: "module" | "plugin";
+  kindFilter: StoreItemKind;
+  kindFilterRequest: number;
   installedIds: string[];
   isDevMode: boolean;
   errorMessage: string;
@@ -214,10 +368,57 @@ const state = reactive<PluginMarketState>({
   searchQuery: "",
   selectedCategory: "all",
   kindFilter: "plugin",
+  kindFilterRequest: 0,
   installedIds: loadInstalledIds(),
   isDevMode: loadDevMode(),
   errorMessage: installedReadFailed ? "启用状态读取失败，暂不允许覆盖；重新打开可重读。" : ""
 });
+
+function hydrateWidgetPrefs(): void {
+  if (!hasExtensionLocalStorage()) return;
+  void readExtensionStorage(WIDGET_PREF_KEYS)
+    .then((values) => {
+      if (!values || typeof values !== "object") return;
+      for (const key of WIDGET_PREF_KEYS) {
+        if (Object.prototype.hasOwnProperty.call(values, key)) {
+          homePrefsState[key] = (values as Record<string, unknown>)[key] !== false;
+        }
+      }
+    })
+    .catch(() => {});
+}
+
+async function commitWidgetPref(id: string, enabled: boolean): Promise<boolean> {
+  const prefKey = HOME_WIDGET_PREF_MAP[id];
+  if (!prefKey) return false;
+  if (state.isSaving) {
+    state.errorMessage = "启用状态正在保存，未重复提交。";
+    return false;
+  }
+  if (enabled) {
+    const parentId = HOME_WIDGET_PARENT_PLUGIN[id];
+    if (parentId && !pluginMarketController.isInstalled(parentId)) {
+      const parentOk = await pluginMarketController.install(parentId);
+      if (!parentOk) return false;
+    }
+  }
+  const previous = homePrefsState[prefKey];
+  state.isSaving = true;
+  state.errorMessage = "";
+  homePrefsState[prefKey] = enabled;
+  try {
+    if (hasExtensionLocalStorage()) {
+      await writeExtensionStorage({ [prefKey]: enabled });
+    }
+    return true;
+  } catch {
+    homePrefsState[prefKey] = previous;
+    state.errorMessage = "小组件开关保存失败，已恢复原状态。";
+    return false;
+  } finally {
+    state.isSaving = false;
+  }
+}
 
 async function commitInstalledIds(change: (latest: string[]) => string[] | null): Promise<boolean> {
   if (state.isSaving) {
@@ -306,12 +507,23 @@ if (typeof window !== "undefined") {
     }
   });
   if (hasExtensionLocalStorage()) {
-    void readExtensionStorage([STORAGE_KEY]).then((res) => {
+    void readExtensionStorage([STORAGE_KEY, ...WIDGET_PREF_KEYS]).then((res) => {
       if (Array.isArray(res?.[STORAGE_KEY])) applySyncedInstalledIds(res[STORAGE_KEY]);
+      for (const key of WIDGET_PREF_KEYS) {
+        if (res && Object.prototype.hasOwnProperty.call(res, key)) {
+          homePrefsState[key] = (res as Record<string, unknown>)[key] !== false;
+        }
+      }
     }).catch(() => {});
     chrome.storage?.onChanged?.addListener?.((changes: Record<string, { newValue?: unknown }>, area: string) => {
-      if (area === "local" && changes[STORAGE_KEY]?.newValue) {
+      if (area !== "local") return;
+      if (changes[STORAGE_KEY]?.newValue) {
         applySyncedInstalledIds(changes[STORAGE_KEY].newValue);
+      }
+      for (const key of WIDGET_PREF_KEYS) {
+        if (changes[key] !== undefined && Object.prototype.hasOwnProperty.call(changes[key], "newValue")) {
+          homePrefsState[key] = changes[key].newValue !== false;
+        }
       }
     });
   }
@@ -323,6 +535,12 @@ export const pluginMarketController = {
   },
 
   isInstalled(id: string): boolean {
+    const widgetPrefKey = HOME_WIDGET_PREF_MAP[id];
+    if (widgetPrefKey) {
+      const parentId = HOME_WIDGET_PARENT_PLUGIN[id];
+      if (parentId && !this.isInstalled(parentId)) return false;
+      return Boolean(homePrefsState[widgetPrefKey]);
+    }
     // Core entries are available by default, not necessarily mounted or running.
     if (CORE_PLUGIN_IDS.includes(id)) {
       return !state.installedIds.includes(`disabled:${id}`);
@@ -346,6 +564,7 @@ export const pluginMarketController = {
       state.installedIds = next;
       window.dispatchEvent(new CustomEvent("logicweaver:dock-modules-changed"));
     }
+    hydrateWidgetPrefs();
     state.errorMessage = installedReadFailed ? "启用状态读取失败，暂不允许覆盖原数据。" : "";
   },
 
@@ -353,8 +572,9 @@ export const pluginMarketController = {
     state.isOpen = false;
   },
 
-  setKindFilter(kind: "module" | "plugin") {
+  setKindFilter(kind: StoreItemKind) {
     state.kindFilter = kind;
+    state.kindFilterRequest++;
   },
 
   setCategory(category: PluginCategory) {
@@ -366,6 +586,9 @@ export const pluginMarketController = {
   },
 
   install(id: string): Promise<boolean> {
+    if (HOME_WIDGET_PREF_MAP[id]) {
+      return commitWidgetPref(id, true);
+    }
     const item = PLUGIN_CATALOG.find(item => item.id === id);
     if (!item) {
       state.errorMessage = "该组件不可启用。";
@@ -375,6 +598,9 @@ export const pluginMarketController = {
   },
 
   uninstall(id: string): Promise<boolean> {
+    if (HOME_WIDGET_PREF_MAP[id]) {
+      return commitWidgetPref(id, false);
+    }
     if (!PLUGIN_CATALOG.some(item => item.id === id)) {
       state.errorMessage = "该入口不由当前商店管理，未删除旧偏好。";
       return Promise.resolve(false);
@@ -391,13 +617,15 @@ export const pluginMarketController = {
   },
 
   installAll(): Promise<boolean> {
-    // Bulk enable never silently opts into experimental components.
-    const moduleIds = PLUGIN_CATALOG.filter(p => !p.isDev && !this.isCorePlugin(p.id)).map(p => p.id);
+    // Bulk enable never silently opts into experimental components or flips home widgets.
+    const moduleIds = PLUGIN_CATALOG
+      .filter(p => !p.isDev && p.kind !== "widget" && !this.isCorePlugin(p.id))
+      .map(p => p.id);
     return commitInstalledIds(latest => [...latest.filter(id => !CORE_PLUGIN_IDS.some(core => id === `disabled:${core}`)), ...moduleIds]);
   },
 
   uninstallAll(): Promise<boolean> {
-    const managed = new Set(PLUGIN_CATALOG.map(p => p.id));
+    const managed = new Set(PLUGIN_CATALOG.filter(p => p.kind !== "widget").map(p => p.id));
     return commitInstalledIds(latest => [...latest.filter(id => !managed.has(id)), ...CORE_PLUGIN_IDS.map(id => `disabled:${id}`)]);
   }
 };

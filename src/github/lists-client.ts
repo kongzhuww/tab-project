@@ -4,14 +4,18 @@
  * 包含列表查询、创建、删除与仓库所属列表更新
  */
 
+export type GitHubUserListKind = "folder" | "container";
+
 export interface GitHubUserList {
   id: string;
   name: string;
   description: string;
   isPrivate: boolean;
   totalCount: number;
+  kind?: GitHubUserListKind;
+  parentId?: string;
+  detached?: boolean;
   pinned?: boolean;
-  section?: string;
 }
 
 export interface GitHubUserListDetail extends GitHubUserList {

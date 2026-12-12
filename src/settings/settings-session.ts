@@ -3,17 +3,19 @@ import {
   optionsService,
   GLOBAL_SETTINGS_KEYS,
   SHORTCUT_STORAGE_KEY,
-  SEARCH_IGNORED_BOOKMARK_FOLDERS_STORAGE_KEY,
   type GlobalSettingsConfig as SettingsConfig,
-  type IgnoredBookmarkFolder,
 } from "../services/options.service";
 import { settingsController, type SettingsSection } from "./store";
 import {
+  cloneDefaultHeroGridPlacements,
+  DEFAULT_HERO_MATRIX_SIZES,
   DEFAULT_HOME_BOTTOM_ORDER,
   DEFAULT_HOME_SKIN,
+  normalizeHeroMatrixSizes,
   normalizeHomeBottomOrder,
   normalizeHomeSkin,
 } from "../launcher/home-prefs-state";
+import { normalizeHeroGridPlacements } from "../launcher/hero-grid";
 import { sameSettingValue, cloneSettingValue, SettingsSaveUnconfirmedError } from "./draft-values";
 import { macDockController, macDockState, isValidDockPosition } from "../dock/store";
 import { DEFAULT_WINDOW_FOCUS_COLOR, normalizeFocusColor, applyFocusColor } from "../theme/focus-color";
@@ -27,13 +29,18 @@ export const defaultForm: SettingsConfig = {
   experimentalHome: true,
   displaySize: "auto",
   city: "",
+  showMotto: true,
+  showClock: true,
+  showSearch: true,
   showWeather: true,
   showSites: true,
   showHomeGitHub: true,
+  allowSitesGithubOverlap: false,
   showHomeNews: true,
   showHomePlayer: true,
   showQuickSearchWallpaper: true,
   sitesTransparency: 6,
+  githubTransparency: 6,
   weatherTransparency: 6,
   newsTransparency: 6,
   playerTransparency: 6,
@@ -52,6 +59,8 @@ export const defaultForm: SettingsConfig = {
   dockPosition: "bottom",
   dockAutoHide: false,
   bottomOrder: [...DEFAULT_HOME_BOTTOM_ORDER],
+  bottomMatrixSizes: { ...DEFAULT_HERO_MATRIX_SIZES },
+  heroGridPlacements: cloneDefaultHeroGridPlacements(),
   windowFocusColor: DEFAULT_WINDOW_FOCUS_COLOR,
 };
 
@@ -59,8 +68,6 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
   const form = reactive<SettingsConfig>({ ...defaultForm });
   const customShortcuts = ref<Record<string, string>>({});
   const recordingToolId = ref<string | null>(null);
-  const availableFolders = ref<IgnoredBookmarkFolder[]>([]);
-  const ignoredFolders = ref<unknown[]>([]);
 
   const saveMessage = ref("");
   const isSaveError = ref(false);
@@ -102,7 +109,6 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
     const values: Record<string, any> = {};
     for (const key of GLOBAL_SETTINGS_KEYS) values[key] = form[key];
     values[SHORTCUT_STORAGE_KEY] = customShortcuts.value;
-    values[SEARCH_IGNORED_BOOKMARK_FOLDERS_STORAGE_KEY] = ignoredFolders.value;
     return cloneSettingValue(values);
   }
 
@@ -129,16 +135,13 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
       const accepted = await optionsService.saveSettings(payload, expected);
       if (!alive) return true;
       const live = draftSnapshot();
-      for (const key of [SHORTCUT_STORAGE_KEY, SEARCH_IGNORED_BOOKMARK_FOLDERS_STORAGE_KEY]) {
-        if (Object.prototype.hasOwnProperty.call(payload, key) &&
-            !sameSettingValue(live[key], snapshot[key])) {
-          throw new SettingsSaveUnconfirmedError("本次修改已保存，但保存期间产生了新的设置草稿；请重读核对后再写入，草稿未覆盖");
-        }
+      if (Object.prototype.hasOwnProperty.call(payload, SHORTCUT_STORAGE_KEY) &&
+          !sameSettingValue(live[SHORTCUT_STORAGE_KEY], snapshot[SHORTCUT_STORAGE_KEY])) {
+        throw new SettingsSaveUnconfirmedError("本次修改已保存，但保存期间产生了新的设置草稿；请重读核对后再写入，草稿未覆盖");
       }
       for (const key of Object.keys(payload)) {
         const confirmed = cloneSettingValue(accepted[key]);
         if (key === SHORTCUT_STORAGE_KEY) customShortcuts.value = confirmed;
-        if (key === SEARCH_IGNORED_BOOKMARK_FOLDERS_STORAGE_KEY) ignoredFolders.value = confirmed;
         storedBaseline[key] = cloneSettingValue(confirmed);
         draftBaseline[key] = cloneSettingValue(confirmed);
       }
@@ -173,13 +176,8 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
           throw new Error("设置数据格式异常，未允许覆盖；请核对已有配置");
         }
       }
-      if (cfg[SEARCH_IGNORED_BOOKMARK_FOLDERS_STORAGE_KEY] !== undefined &&
-          !Array.isArray(cfg[SEARCH_IGNORED_BOOKMARK_FOLDERS_STORAGE_KEY])) {
-        throw new Error("书签过滤设置格式异常，未允许覆盖");
-      }
       Object.assign(form, defaultForm);
       customShortcuts.value = {};
-      ignoredFolders.value = [];
 
       for (const key of GLOBAL_SETTINGS_KEYS) {
         if (cfg[key] !== undefined) {
@@ -192,6 +190,8 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
       form.homeSkin = resolvedSkin;
       form.experimentalHome = true;
       form.bottomOrder = normalizeHomeBottomOrder(form.bottomOrder);
+      form.bottomMatrixSizes = normalizeHeroMatrixSizes(form.bottomMatrixSizes);
+      form.heroGridPlacements = normalizeHeroGridPlacements(form.heroGridPlacements, form.bottomMatrixSizes);
       form.windowFocusColor = normalizeFocusColor(form.windowFocusColor);
       applyFocusColor(form.windowFocusColor, { persistLocal: true });
       if (cfg.showStartupAnimation !== undefined) {
@@ -211,10 +211,6 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
       if (cfg[SHORTCUT_STORAGE_KEY]) {
         customShortcuts.value = cfg[SHORTCUT_STORAGE_KEY];
       }
-      if (Array.isArray(cfg[SEARCH_IGNORED_BOOKMARK_FOLDERS_STORAGE_KEY])) {
-        ignoredFolders.value = cfg[SEARCH_IGNORED_BOOKMARK_FOLDERS_STORAGE_KEY];
-      }
-
       if (form.dockPosition && isValidDockPosition(form.dockPosition)) {
         macDockController.setPosition(form.dockPosition);
       } else if (macDockState.position) {
@@ -232,14 +228,6 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
       hasLoadedDraft = true;
       saveMessage.value = "";
       isSaveError.value = false;
-
-      if (typeof chrome !== "undefined" && chrome.bookmarks?.getTree) {
-        chrome.bookmarks.getTree((tree: any) => {
-          if (alive && tree && tree[0]) {
-            availableFolders.value = optionsService.collectBookmarkFolders(tree[0]);
-          }
-        });
-      }
     } catch {
       if (alive) {
         settingsReady.value = false;
@@ -287,8 +275,6 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
     defaultForm,
     customShortcuts,
     recordingToolId,
-    availableFolders,
-    ignoredFolders,
     saveMessage,
     isSaveError,
     settingsReady,

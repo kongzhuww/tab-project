@@ -75,7 +75,7 @@
 | 用户口令 | 对应源码文件 | 作用位置与说明 |
 | :--- | :--- | :--- |
 | **时钟** | `src/clock/HeroClock.vue` | 首屏大时钟与公历日期展示 |
-| **标语** | `src/clock/HeroMotto.vue` | 时钟上方的个性标语、滚轮切换与右键菜单 |
+| **标语** | `src/clock/HeroMotto.vue` | 首页标语，支持点击编辑、滚轮切换历史与右键菜单 |
 | **天气** | `src/weather/WeatherWidget.vue` | 首屏气温与城市天气卡片 |
 | **播放器** | `src/music/HomeMusicCard.vue` | 首屏 3D 旋转唱片与歌词卡片（仅保留纯粹音乐欣赏与歌词，已移除点播） |
 | **搜索栏** | `src/search/SearchBox.vue`<br>`src/services/search.service.ts` | 首屏多引擎聚合搜索：<br>1. **Web / B站 / 网易云 / 企查查 (qcc)** 聚合直达；保留 `/bm`（书签）快捷过滤（原「常用网站 / `/sites`」已于 v1.0.30 移除）；已按指示移除网页提炼 (`/extract`) 与 AI 语义搜索 (`/ai`)；<br>2. **GitHub 搜索模式**：按键输入仅本地检索（**零 API 消耗**）；点击首项「在 GitHub 搜索」按右侧规则在线检索并**在下拉框直接展示仓库列表**；仅按 **Enter** 跳转外部网页版。 |

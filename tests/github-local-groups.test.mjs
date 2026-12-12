@@ -201,42 +201,43 @@ test('rename, pin and reorder local groups work without touching cloud or other 
   assert.equal(f.networkCalls(), 0);
 });
 
-test('create, switch and remove local sections/tabs without network', async t => {
+test('legacy sections migrate cleanly into unified tree without losing repos or folders', async t => {
   const f = await fixture(t);
   f.records.set('ghLocalStarGroupsV1:github-id:42', {
-    version: 1, owner: 'github-id:42',
-    groups: [{ id: 'g1', name: 'Folder 1', section: '默认' }],
-    memberships: {},
-    sections: ['默认'],
-    activeSection: '默认'
+    version: 1,
+    owner: 'github-id:42',
+    groups: [
+      { id: 'g1', name: '工具', section: '默认' },
+      { id: 'g2', name: '工具/声音', section: '默认' },
+      { id: 'g3', name: '机械臂', section: '具身智能' },
+      { id: 'g4', name: '工具/跨区孤儿', section: '具身智能' },
+    ],
+    memberships: {
+      'fixture/tool': ['g1'],
+      'fixture/arm': ['g3'],
+    },
+    sections: ['未分组', '默认', '具身智能', '空板块'],
+    activeSection: '具身智能',
   });
   await f.api.loadLists();
-  assert.deepEqual(Array.from(f.api.sections), ['未分组', '默认']);
 
-  // 新建大分组
-  await f.api.createSection('工作区');
-  assert.deepEqual(Array.from(f.api.sections), ['未分组', '默认', '工作区']);
-  assert.equal(f.api.activeSection, '工作区');
+  // 旧「默认」下的文件夹回到顶层，「具身智能」收敛为纯目录分组，「空板块」被清理
+  const embodied = f.api.lists.find(l => l.name === '具身智能');
+  assert.ok(embodied);
+  assert.equal(embodied.kind, 'container');
+  assert.equal(f.api.lists.find(l => l.id === 'g1')?.parentId, undefined);
+  assert.equal(f.api.lists.find(l => l.id === 'g2')?.parentId, 'g1');
+  assert.equal(f.api.lists.find(l => l.id === 'g3')?.parentId, embodied.id);
+  assert.equal(f.api.lists.find(l => l.id === 'g4')?.parentId, embodied.id);
+  assert.equal(f.api.lists.find(l => l.id === 'g4')?.detached, true);
+  assert.equal(f.api.lists.some(l => l.name === '空板块'), false);
 
-  // 切换大分组（含内置未分组分区）
-  await f.api.switchSection('未分组');
-  assert.equal(f.api.activeSection, '未分组');
-  await f.api.deleteSection('未分组');
-  assert.deepEqual(Array.from(f.api.sections), ['未分组', '默认', '工作区']);
-
-  // 拖动大分区换位与移动分组到目标大分区
-  await f.api.reorderSectionsDirect(['工作区', '默认']);
-  assert.deepEqual(Array.from(f.api.sections), ['未分组', '工作区', '默认']);
-  assert.equal((await f.api.moveFolderToSectionDirect('g1', '工作区')).ok, true);
-  assert.equal(f.api.lists.find(l => l.id === 'g1')?.section, '工作区');
-
-  await f.api.switchSection('默认');
-  assert.equal(f.api.activeSection, '默认');
-
-  // 删除大分组（内容自动归并）
-  await f.api.deleteSection('工作区');
-  assert.deepEqual(Array.from(f.api.sections), ['未分组', '默认']);
-  assert.equal(f.api.activeSection, '默认');
+  const saved = f.records.get('ghLocalStarGroupsV1:github-id:42');
+  assert.equal(saved.migratedSectionsV2, true);
+  assert.equal(saved.sections, undefined);
+  assert.equal(saved.activeSection, undefined);
+  assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/tool')), ['工具']);
+  assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/arm')), ['机械臂']);
   assert.equal(f.networkCalls(), 0);
 });
 
@@ -304,50 +305,71 @@ test('active classification paths contain no GitHub Lists mutation/query calls',
   assert.match(book, /props.helpSelector/);
 });
 
-test('folder hierarchy invariants: child inherits parent section, parent rename/delete cascades, child cannot detach across sections', async t => {
+test('unified draggable tree supports containers, before/after/into/root moves, unwrap, collapse, and rename/delete cascades', async t => {
   const f = await fixture(t);
   f.records.set('ghLocalStarGroupsV1:github-id:42', {
     version: 1,
     owner: 'github-id:42',
-    groups: [
-      { id: 'g-emb', name: '具身', section: '具身智能' },
-    ],
+    groups: [{ id: 'g-emb', name: '具身' }],
     memberships: {},
-    sections: ['未分组', '默认', '具身智能'],
-    activeSection: '未分组',
+    migratedSectionsV2: true,
   });
   await f.api.loadLists();
 
-  // 即使当前在「未分组」，创建「具身/机械臂」也必须自动继承父文件夹所在板块「具身智能」
-  const created = await f.api.createLocalFolderDirect('具身/机械臂');
-  assert.equal(created.ok, true);
-  assert.equal(f.api.lists.find(l => l.name === '具身/机械臂')?.section, '具身智能');
+  // 创建纯目录容器与子收藏夹
+  const dirRes = await f.api.createLocalContainerDirect('机器人硬件');
+  assert.equal(dirRes.ok, true);
+  const childRes = await f.api.createLocalFolderDirect('具身/机械臂');
+  assert.equal(childRes.ok, true);
+  const childId = childRes.id;
+  assert.equal(f.api.lists.find(l => l.id === childId)?.parentId, 'g-emb');
 
-  // 给子文件夹分配仓库
+  // 仓库不能直接放入纯目录容器，但可以放入真实收藏夹
+  await f.api.dropRepositoryIntoFolder('fixture/robot', '机器人硬件');
+  assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/robot')), []);
   await f.api.dropRepositoryIntoFolder('fixture/robot', '具身/机械臂');
   assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/robot')), ['具身/机械臂']);
 
-  // 子文件夹禁止单独跨板块移动（防止拆离父文件夹成孤儿）
-  const childId = f.api.lists.find(l => l.name === '具身/机械臂').id;
-  const moveChildRes = await f.api.moveFolderToSectionDirect(childId, '默认');
-  assert.equal(moveChildRes.ok, false);
-  assert.equal(f.api.lists.find(l => l.id === childId)?.section, '具身智能');
+  // 折叠与展开目录
+  await f.api.toggleCollapsedFolder(dirRes.id);
+  assert.equal(f.api.collapsedIds.has(dirRes.id), true);
+  await f.api.toggleCollapsedFolder(dirRes.id);
+  assert.equal(f.api.collapsedIds.has(dirRes.id), false);
 
-  // 移动父文件夹会连同子文件夹一起移动
-  const moveParentRes = await f.api.moveFolderToSectionDirect('g-emb', '默认');
-  assert.equal(moveParentRes.ok, true);
-  assert.equal(f.api.lists.find(l => l.id === 'g-emb')?.section, '默认');
-  assert.equal(f.api.lists.find(l => l.id === childId)?.section, '默认');
+  // 自由拖拽树：into 容器 -> before/after 排序 -> root 拖回顶层（且不弹回原斜杠父夹）
+  assert.equal(await f.api.moveFolderNode('g-emb', dirRes.id, 'into'), true);
+  assert.equal(f.api.lists.find(l => l.id === 'g-emb')?.parentId, dirRes.id);
 
-  // 重命名父文件夹（无论是 renameFolder 还是 renameLocalFolderDirect）都级联更新子文件夹
+  assert.equal(await f.api.moveFolderNode(childId, 'root', 'into'), true);
+  assert.equal(f.api.lists.find(l => l.id === childId)?.parentId, undefined);
+  assert.equal(f.api.lists.find(l => l.id === childId)?.detached, true);
+
+  assert.equal(await f.api.moveFolderNode(childId, 'g-emb', 'into'), true);
+  assert.equal(f.api.lists.find(l => l.id === childId)?.parentId, 'g-emb');
+  assert.equal(f.api.lists.find(l => l.id === childId)?.detached, undefined);
+
+  // 解散纯目录容器：保留下级收藏夹并移回上一级
+  await f.api.unwrapContainer(dirRes.id);
+  assert.equal(f.api.lists.some(l => l.id === dirRes.id), false);
+  assert.equal(f.api.lists.find(l => l.id === 'g-emb')?.parentId, undefined);
+
+  // 重命名父文件夹级联更新斜杠子文件夹
   f.hooks.appDialog.prompt = async () => '机器人';
   await f.api.renameFolder('g-emb', '具身');
   assert.equal(f.api.lists.find(l => l.id === 'g-emb')?.name, '机器人');
   assert.equal(f.api.lists.find(l => l.id === childId)?.name, '机器人/机械臂');
   assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/robot')), ['机器人/机械臂']);
 
-  // 删除父文件夹级联清理子文件夹，不留下孤儿「机器人/机械臂」，且仓库安全回到未分组
+  // 删除父文件夹级联清理子文件夹，仓库安全回到未分组
   await f.api.deleteFolder('机器人');
   assert.equal(f.api.lists.length, 0);
   assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/robot')), []);
+
+  // 默认大仓库支持自定义改名且禁止与现有分组重名
+  assert.equal(f.api.defaultFolderName, '默认');
+  assert.equal((await f.api.renameDefaultFolderDirect('收集箱')).ok, true);
+  assert.equal(f.api.defaultFolderName, '收集箱');
+  await f.api.createLocalFolderDirect('AI工具');
+  assert.equal((await f.api.renameDefaultFolderDirect('AI工具')).ok, false);
+  assert.equal(f.api.defaultFolderName, '收集箱');
 });

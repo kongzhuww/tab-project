@@ -70,8 +70,6 @@ const menuStyle = computed(() => ({
   overflowY: props.flyoutOpen ? ("visible" as const) : ("auto" as const),
 }));
 
-const menuLeft = computed(() => Number.parseFloat(String(style.value.left || 0)));
-const menuTop = computed(() => Number.parseFloat(String(style.value.top || 0)));
 </script>
 
 <template>
@@ -107,7 +105,7 @@ const menuTop = computed(() => Number.parseFloat(String(style.value.top || 0)));
 
       <span v-if="error" class="board-menu-error" role="status">{{ error }}</span>
 
-      <slot :menu-left="menuLeft" :menu-top="menuTop" />
+      <slot />
     </div>
   </Teleport>
 </template>

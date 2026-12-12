@@ -1,6 +1,4 @@
-Make your new tab a personal workspace with tab-project.
-
-Keep frequently used websites, browser bookmarks and everyday tools close at hand, with a customizable layout and light, paper-inspired and dark themes.
+tab-project replaces the Chrome or Edge new tab page with bookmarks, search, and widgets. The layout is configurable, with light, warm paper, and dark themes.
 
 FEATURES
 - Organize website shortcuts into groups and nested folders.

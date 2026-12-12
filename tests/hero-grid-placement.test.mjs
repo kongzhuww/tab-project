@@ -1,0 +1,185 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+
+async function loadHeroGridModules() {
+  const [gridBundle, prefsBundle] = await Promise.all([
+    build({
+      entryPoints: [fileURLToPath(new URL('../src/launcher/hero-grid.ts', import.meta.url))],
+      bundle: true,
+      format: 'esm',
+      write: false,
+      platform: 'node',
+    }),
+    build({
+      entryPoints: [fileURLToPath(new URL('../src/launcher/home-prefs-state.ts', import.meta.url))],
+      bundle: true,
+      format: 'esm',
+      write: false,
+      platform: 'node',
+    }),
+  ]);
+  const [heroGrid, prefsState] = await Promise.all([
+    import(`data:text/javascript;base64,${Buffer.from(gridBundle.outputFiles[0].text).toString('base64')}`),
+    import(`data:text/javascript;base64,${Buffer.from(prefsBundle.outputFiles[0].text).toString('base64')}`),
+  ]);
+  return { heroGrid, prefsState };
+}
+
+test('top hero widgets register single fixed matrix sizes across 12 columns', async () => {
+  const { prefsState } = await loadHeroGridModules();
+  const sizes = prefsState.HERO_TOP_WIDGET_SIZES;
+  assert.deepEqual({ cols: sizes.player.cols, rows: sizes.player.rows }, { cols: 3, rows: 2 });
+  assert.deepEqual({ cols: sizes.weather.cols, rows: sizes.weather.rows }, { cols: 3, rows: 2 });
+  assert.deepEqual({ cols: sizes.clock.cols, rows: sizes.clock.rows }, { cols: 4, rows: 1 });
+  assert.deepEqual({ cols: sizes.search.cols, rows: sizes.search.rows }, { cols: 6, rows: 1 });
+  assert.deepEqual({ cols: sizes.motto.cols, rows: sizes.motto.rows }, { cols: 2, rows: 1 });
+});
+
+test('default hero grid placements are completely collision-free', async () => {
+  const { heroGrid } = await loadHeroGridModules();
+  const { HERO_GRID_DEFAULT_PLACEMENTS, HERO_GRID_MIN_ROWS, checkHeroPlacement } = heroGrid;
+  const activeIds = Object.keys(HERO_GRID_DEFAULT_PLACEMENTS);
+  for (const id of activeIds) {
+    const p = HERO_GRID_DEFAULT_PLACEMENTS[id];
+    const check = checkHeroPlacement({
+      targetId: id,
+      col: p.col,
+      row: p.row,
+      cols: p.cols,
+      rows: p.rows,
+      placements: HERO_GRID_DEFAULT_PLACEMENTS,
+      activeIds,
+      maxRows: HERO_GRID_MIN_ROWS + 4,
+    });
+    assert.equal(check.valid, true, `default placement for ${id} should be valid`);
+    assert.equal(check.outOfBounds, false);
+    assert.deepEqual(check.conflicts, []);
+  }
+});
+
+test('checkHeroPlacement rejects out-of-bounds right edge and overlapping cells without moving other widgets', async () => {
+  const { heroGrid, prefsState } = await loadHeroGridModules();
+  const { HERO_GRID_MIN_ROWS, checkHeroPlacement } = heroGrid;
+  const placements = prefsState.cloneDefaultHeroGridPlacements();
+  const snapshotBefore = JSON.stringify(placements);
+  const activeIds = ['motto', 'player', 'clock', 'weather', 'search', 'sites', 'github'];
+
+  // Search is 6x1: starting at col 8 overflows 12 columns (8 + 6 - 1 = 13 > 12)
+  const oobCheck = checkHeroPlacement({
+    targetId: 'search',
+    col: 8,
+    row: 4,
+    cols: 6,
+    rows: 1,
+    placements,
+    activeIds,
+    maxRows: HERO_GRID_MIN_ROWS,
+  });
+  assert.equal(oobCheck.valid, false);
+  assert.equal(oobCheck.outOfBounds, true);
+
+  // Placing Todoist (6x2) at (1, 5) overlaps sites (col 1..6, row 5..6)
+  const conflictCheck = checkHeroPlacement({
+    targetId: 'todo',
+    col: 1,
+    row: 5,
+    cols: 6,
+    rows: 2,
+    placements,
+    activeIds: [...activeIds, 'todo'],
+    maxRows: HERO_GRID_MIN_ROWS + 2,
+  });
+  assert.equal(conflictCheck.valid, false);
+  assert.equal(conflictCheck.outOfBounds, false);
+  assert.deepEqual(conflictCheck.conflicts, ['sites']);
+
+  // Empty row (row 7, col 1..6) is valid when todo was not there
+  const validCheck = checkHeroPlacement({
+    targetId: 'todo',
+    col: 1,
+    row: 7,
+    cols: 6,
+    rows: 2,
+    placements,
+    activeIds: [...activeIds, 'todo'],
+    maxRows: HERO_GRID_MIN_ROWS + 2,
+  });
+  assert.equal(validCheck.valid, true);
+  assert.deepEqual(validCheck.conflicts, []);
+
+  // Strict guarantee: existing placements were never mutated or auto-shifted
+  assert.equal(JSON.stringify(placements), snapshotBefore);
+});
+
+test('normalizeHeroGridPlacements respects custom coordinates and clamps cols within bounds', async () => {
+  const { heroGrid } = await loadHeroGridModules();
+  const { HERO_GRID_COLUMNS, normalizeHeroGridPlacements, resolveComponentSpan } = heroGrid;
+  const normalized = normalizeHeroGridPlacements(
+    {
+      todo: { col: 11, row: 7 },
+      weather: { col: 1, row: 1 },
+      motto: { col: 4, row: 3, cols: 6, rows: 1 },
+    },
+    { sites: '6x2', github: '6x2', media: '6x2', todo: '6x2' },
+  );
+  // todo is 6 cols -> max col = 12 - 6 + 1 = 7
+  assert.equal(normalized.todo.col, HERO_GRID_COLUMNS - 6 + 1);
+  assert.equal(normalized.todo.row, 7);
+  assert.deepEqual(resolveComponentSpan('weather'), { cols: 3, rows: 2 });
+  assert.equal(normalized.weather.col, 1);
+  assert.equal(normalized.weather.row, 1);
+  assert.deepEqual(normalized.motto, { col: 4, row: 3, cols: 2, rows: 1 });
+});
+
+test('dragging snaps from the original component cell and rejects positions outside the grid', async () => {
+  const { heroGrid } = await loadHeroGridModules();
+  const { getHeroDragCell } = heroGrid;
+  assert.deepEqual(getHeroDragCell(5, 3, 49, -39, 100, 80, 8), { col: 5, row: 3 });
+  assert.deepEqual(getHeroDragCell(5, 3, 51, -41, 100, 80, 8), { col: 6, row: 2 });
+  assert.equal(getHeroDragCell(1, 2, -60, 0, 100, 80, 8), null);
+  assert.equal(getHeroDragCell(4, 8, 0, 50, 100, 80, 8), null);
+});
+
+test('PluginMarketPanel and HeroGridOverlay wire widget add and red conflict placement UI', async () => {
+  const [marketVue, marketStore, widgetSettingsVue, overlayVue, launcherVue, cardsCss, modulesSettingsVue] = await Promise.all([
+    readFile(new URL('../src/modules/PluginMarketPanel.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/market-store.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/WidgetSettingsModal.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/launcher/HeroGridOverlay.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/layout/AppLauncher.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/styles/launcher-cards.css', import.meta.url), 'utf8'),
+    readFile(new URL('../src/settings/SettingsModulesSection.vue', import.meta.url), 'utf8'),
+  ]);
+
+  assert.match(marketStore, /id:\s*"home-motto"/);
+  assert.match(marketStore, /id:\s*"home-clock"/);
+  assert.match(marketStore, /id:\s*"home-search"/);
+  assert.match(widgetSettingsVue, /"home-motto":/);
+  assert.doesNotMatch(widgetSettingsVue, /调整位置|enterHeroGridEditMode/);
+  assert.doesNotMatch(widgetSettingsVue, /setHeroWidgetMatrixSize|方格矩阵规格/);
+  assert.match(widgetSettingsVue, /"home-clock":/);
+  assert.match(widgetSettingsVue, /"home-search":/);
+  assert.match(widgetSettingsVue, /v-if="widgetId === 'home-search'">\s*<SearchBookmarkFilter \/>\s*<SettingsSearchSlots \/>/);
+  assert.doesNotMatch(modulesSettingsVue, /SettingsSearchSlots/);
+  assert.match(overlayVue, /openWidgetSettings\(toolbarSettingsId.value\)/);
+  assert.match(marketVue, /startAddHeroWidget/);
+  assert.match(marketVue, /enterHeroGridEditMode/);
+  assert.match(marketVue, />添加<\/span>/);
+  assert.match(marketVue, /调整位置/);
+  assert.match(marketVue, /移出/);
+  assert.match(overlayVue, /hero-grid-ghost/);
+  assert.match(overlayVue, /hero-grid-placed-badge">[\s\S]*?<HeroWidgetSizeButton\s+v-if="item.isResizable"/);
+  assert.match(overlayVue, /hero-grid-hud-actions">\s*<HeroWidgetSizeButton\s+v-if="toolbarResizeWidget"/);
+  assert.match(overlayVue, /is-invalid/);
+  assert.match(overlayVue, /#ef4444|#dc2626/);
+  assert.match(launcherVue, /hero-matrix-canvas/);
+  assert.match(launcherVue, /HeroGridOverlay/);
+  assert.match(launcherVue, /display:\s*contents\s*!important/);
+  assert.match(launcherVue, /\.hero-matrix-canvas\.is-editing/);
+  assert.match(cardsCss, /\.hero-matrix-canvas/);
+  assert.match(cardsCss, /--grid-col/);
+  assert.match(cardsCss, /--grid-row/);
+});

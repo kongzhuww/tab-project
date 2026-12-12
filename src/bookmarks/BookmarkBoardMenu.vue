@@ -244,7 +244,7 @@ async function runPluginAction(action: MenuSlotAction, target: { id: string; tit
       />
     </template>
 
-    <template #default="{ menuLeft, menuTop }">
+    <template #default>
       <!-- 文件夹右键菜单 -->
       <template v-if="target.item?.kind === 'folder'">
         <button id="folder-menu-rename" type="button" :disabled="actionsBlocked" @click="startTitle">
@@ -259,9 +259,6 @@ async function runPluginAction(action: MenuSlotAction, target: { id: string; tit
           :disabled="actionsBlocked || !moveItems.length"
           label="移动到其他分区"
           :items="moveItems"
-          :x="menuLeft"
-          :y="menuTop"
-          :vertical-budget="240"
           empty-text="暂无其他分区"
           @select="moveTo"
         />
@@ -288,9 +285,6 @@ async function runPluginAction(action: MenuSlotAction, target: { id: string; tit
           :disabled="actionsBlocked || !moveItems.length"
           label="移动到分区"
           :items="moveItems"
-          :x="menuLeft"
-          :y="menuTop"
-          :vertical-budget="280"
           empty-text="暂无其他可移动分区"
           @select="moveTo"
         />
@@ -304,9 +298,6 @@ async function runPluginAction(action: MenuSlotAction, target: { id: string; tit
           :disabled="actionsBlocked"
           label="书籍"
           :tree="bookTree"
-          :x="menuLeft"
-          :y="menuTop"
-          :vertical-budget="240"
           empty-text="暂无可用书籍"
           @select="handleBookMenuSelect"
         />

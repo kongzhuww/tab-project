@@ -24,4 +24,17 @@ test('default modules can be disabled and restored without changing other prefer
   await market.uninstall('music');
   assert.equal(market.isInstalled('music'), false);
   assert.equal(market.isInstalled('daily-bilibili'), true);
+
+  // Desktop widget entries manage homePrefsState directly and sync parent plugins cleanly.
+  assert.equal(market.isInstalled('home-weather'), true);
+  assert.equal(market.isInstalled('home-github'), true);
+  assert.equal(await market.uninstall('home-github'), true);
+  assert.equal(market.isInstalled('home-github'), false);
+  assert.equal(await market.install('home-github'), true);
+  assert.equal(market.isInstalled('home-github'), true);
+
+  assert.equal(market.isInstalled('home-todo'), false);
+  assert.equal(await market.install('home-todo'), true);
+  assert.equal(market.isInstalled('home-todo'), true);
+  assert.equal(market.isInstalled('todoist'), true);
 });

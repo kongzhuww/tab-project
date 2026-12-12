@@ -1,11 +1,8 @@
 <template>
-  <div class="settings-subgroup">
-    <div class="settings-subgroup-title">
-      <span>搜索栏位与引擎管理</span>
-    </div>
-    <p class="hint" style="margin: 0 0 10px;">
-      管理主搜索框可切换的搜索栏位。点击搜索框左侧图标可循环切换，支持自定义添加任意网站搜索直达（低代码免开发）。
-    </p>
+  <details class="search-slots-settings ws-section">
+    <summary>搜索引擎与栏位</summary>
+    <p class="search-slots-hint">管理主搜索栏的引擎、顺序和自定义搜索网址。</p>
+    <p v-if="feedback" class="search-slots-hint" role="status">{{ feedback }}</p>
 
     <div class="search-slots-list">
       <div
@@ -54,17 +51,15 @@
             type="button"
             class="btn-slot-del"
             title="删除此自定义栏位"
-            @click="deleteSearchSlot(slot.id)"
+            @click="handleDeleteSlot(slot.id)"
           ><AppIcon name="close" :size="12" /></button>
 
-          <label class="slot-switch-label" :title="slot.enabled ? '已启用，点击禁用' : '已禁用，点击启用'">
-            <input
-              type="checkbox"
-              v-model="slot.enabled"
-              @change="handleToggleSlot(slot.id)"
-            />
-            <i class="switch"></i>
-          </label>
+          <AppSwitch
+            :model-value="slot.enabled"
+            :aria-label="slot.name"
+            size="sm"
+            @update:model-value="handleToggleSlot(slot.id, $event)"
+          />
         </div>
       </div>
     </div>
@@ -83,10 +78,16 @@
         class="btn-ghost-small"
         style="font-size: 11px; opacity: 0.75;"
         title="重置所有搜索栏位为初始状态"
-        @click="handleResetSlots"
+        @click="confirmReset = true"
       >
         恢复默认栏位
       </button>
+    </div>
+
+    <div v-if="confirmReset" class="slot-reset-confirm" role="group" aria-label="确认恢复默认栏位">
+      <span>恢复默认会清除自定义栏位。</span>
+      <button type="button" class="btn-secondary" @click="confirmReset = false">取消</button>
+      <button type="button" class="btn-secondary" @click="handleResetSlots">恢复</button>
     </div>
 
     <div v-if="showAddSlotForm" class="search-slot-add-drawer">
@@ -187,13 +188,12 @@
         <button type="button" class="btn-save-green" @click="handleAddSlotSubmit">确认添加</button>
       </div>
     </div>
-  </div>
+  </details>
 </template>
 
 <script setup lang="ts">
 import { ref } from "vue";
-import { appDialog } from "../core/app-dialog.store";
-import { AppIcon } from "../sdk/ui";
+import { AppIcon, AppSwitch } from "../sdk/ui";
 import {
   searchSlots,
   SEARCH_SLOT_TEMPLATES,
@@ -203,9 +203,8 @@ import {
   resetSearchSlotsToDefault,
   persistSlots,
 } from "../search/search-slots.store";
-import { useSettingsSession } from "./settings-session";
-
-const { notify } = useSettingsSession();
+const feedback = ref("");
+const confirmReset = ref(false);
 
 const showAddSlotForm = ref(false);
 const newSlotForm = ref<{
@@ -240,7 +239,7 @@ function handleAddSlotSubmit() {
   const name = newSlotForm.value.name.trim();
   const url = newSlotForm.value.searchUrl.trim();
   if (!name || !url) {
-    notify("请填写栏位名称和搜索 URL 模板", true);
+    feedback.value = "请填写栏位名称和搜索 URL 模板";
     return;
   }
   addSearchSlot({
@@ -251,7 +250,7 @@ function handleAddSlotSubmit() {
     themeColor: newSlotForm.value.themeColor || "#38bdf8",
     searchUrl: url,
   });
-  notify(`已成功添加「${name}」搜索栏位`);
+  feedback.value = `已添加「${name}」搜索栏位`;
   showAddSlotForm.value = false;
   newSlotForm.value = {
     name: "",
@@ -263,29 +262,431 @@ function handleAddSlotSubmit() {
   };
 }
 
-function handleToggleSlot(id: string) {
-  const slot = searchSlots.value.find((s) => s.id === id);
-  if (!slot) return;
-  const enabledCount = searchSlots.value.filter((s) => s.enabled).length;
-  if (!slot.enabled && enabledCount === 0) {
-    slot.enabled = true;
-    notify("至少需要保留一个启用的搜索栏位", true);
-    return;
+function canRemoveEnabledSlot(id: string): boolean {
+  const slot = searchSlots.value.find(item => item.id === id);
+  if (slot?.enabled && !searchSlots.value.some(item => item.id !== id && item.enabled)) {
+    feedback.value = "至少保留一个启用的搜索栏位";
+    return false;
   }
+  feedback.value = "";
+  return true;
+}
+
+function handleToggleSlot(id: string, enabled: boolean) {
+  const slot = searchSlots.value.find(item => item.id === id);
+  if (!slot || (!enabled && !canRemoveEnabledSlot(id))) return;
+  slot.enabled = enabled;
+  feedback.value = "";
   persistSlots();
 }
 
-async function handleResetSlots() {
-  const confirmed = await appDialog.confirm({
-    title: "恢复默认搜索栏位",
-    message: "确定要恢复默认搜索栏位配置吗？自定义添加的栏位将被清空。",
-    confirmText: "恢复默认",
-    cancelText: "取消",
-    danger: true,
-  });
-  if (confirmed) {
-    resetSearchSlotsToDefault();
-    notify("已恢复默认搜索栏位");
-  }
+function handleDeleteSlot(id: string) {
+  if (canRemoveEnabledSlot(id)) deleteSearchSlot(id);
+}
+
+function handleResetSlots() {
+  resetSearchSlotsToDefault();
+  confirmReset.value = false;
+  feedback.value = "已恢复默认栏位";
 }
 </script>
+
+<style scoped>
+
+
+.search-slots-settings summary {
+  color: var(--heading);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.search-slots-hint,
+.slot-reset-confirm {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.slot-reset-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.btn-secondary,
+.btn-save-green {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.btn-save-green {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: white;
+}
+
+/* 搜索栏位与引擎管理 */
+.search-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.search-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  transition: all 0.16s ease;
+}
+
+.search-slot-row:hover {
+  background: var(--surface-hover, var(--surface));
+  border-color: var(--border-strong, var(--border));
+}
+
+.search-slot-row.disabled {
+  opacity: 0.55;
+}
+
+.search-slot-order {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.btn-slot-move {
+  width: 18px;
+  height: 14px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 8px;
+  cursor: pointer;
+  line-height: 1;
+  transition: all 0.12s;
+}
+
+.btn-slot-move:hover:not(:disabled) {
+  border-color: #38bdf8;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.btn-slot-move:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.search-slot-badge-preview {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1.5px solid;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.search-slot-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.search-slot-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.search-slot-name {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--heading);
+}
+
+.search-slot-tag {
+  font-size: 9.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.search-slot-tag.builtin {
+  background: rgba(56, 189, 248, 0.12);
+  color: #0284c7;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+}
+
+.search-slot-tag.custom {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.search-slot-url {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-slot-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-slot-del {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.14s;
+}
+
+.btn-slot-del:hover {
+  background: rgba(244, 63, 94, 0.12);
+  border-color: #f43f5e;
+  color: #f43f5e;
+}
+
+.search-slot-add-drawer {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: slotDrawerSlide 0.15s ease-out;
+}
+
+@keyframes slotDrawerSlide {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.drawer-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.drawer-header strong {
+  font-size: 13px;
+  color: var(--heading);
+}
+
+.drawer-header small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.template-chips-section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chips-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.template-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.template-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+
+.template-chip-btn:hover {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.08);
+  color: #0284c7;
+  transform: translateY(-1px);
+}
+
+.slot-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.slot-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.slot-form-field.full-width {
+  grid-column: 1 / -1;
+}
+
+.slot-form-field label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.slot-form-field label em {
+  font-style: normal;
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
+.slot-form-field input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.14s;
+}
+
+.slot-form-field input[type="text"]:focus {
+  border-color: #38bdf8;
+}
+
+.field-hint {
+  margin: 3px 0 0;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.field-hint code {
+  background: rgba(56, 189, 248, 0.12);
+  color: #0284c7;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.quick-emojis {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.quick-emo-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: transform 0.1s;
+}
+
+.quick-emo-item:hover {
+  transform: scale(1.2);
+  background: rgba(56, 189, 248, 0.15);
+}
+
+.quick-color-palette {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.palette-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: all 0.12s;
+}
+
+.palette-dot:hover {
+  transform: scale(1.15);
+}
+
+.palette-dot.active {
+  border-color: var(--heading);
+  transform: scale(1.15);
+}
+
+.slot-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.btn-ghost-small {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: all 0.12s;
+}
+
+.btn-ghost-small:hover {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.08);
+}
+
+</style>

@@ -7,27 +7,30 @@ import { readModuleBundle } from './helpers/scan-source.mjs';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('homepage switches save independently and retain fixed layout slots', async () => {
-  const [settings, launcher, sites, css, options, syncSchema] = await Promise.all([
+test('homepage switches save independently via plugin store widgets and retain fixed layout slots', async () => {
+  const [settings, marketStore, launcher, sites, css, options, syncSchema] = await Promise.all([
     read('src/settings/SettingsModulesSection.vue'),
+    read('src/modules/market-store.ts'),
     read('src/layout/AppLauncher.vue'),
     read('src/bookmarks/HomeBookmarksSection.vue'),
     readModuleBundle('src/styles', ['.css']),
     read('src/services/options.service.ts'),
     read('src/services/sync-schema.ts'),
   ]);
-  for (const key of ['showWeather', 'showSites', 'showHomeNews', 'showHomePlayer']) {
-    assert.match(settings, new RegExp(`key:\\s*['"]${key}['"]`));
+  for (const key of ['showWeather', 'showSites', 'showHomeGitHub', 'showHomeNews', 'showHomePlayer', 'showTodo']) {
+    assert.match(marketStore, new RegExp(`["']${key}["']`));
     assert.match(options, new RegExp(`"${key}"`));
     assert.match(syncSchema, new RegExp(`"${key}"`));
   }
-  assert.match(launcher, /id="launcher-groups"[\s\S]*?'has-sites':\s*homePrefsState\.showSites[\s\S]*?'has-media':\s*showBottomMedia/);
+  assert.doesNotMatch(settings, /openDesktopWidgetsInMarket/);
+  assert.match(launcher, /id="launcher-groups"[\s\S]*?is-hero-matrix[\s\S]*?'has-sites':\s*homePrefsState\.showSites[\s\S]*?'has-github':\s*showBottomGithub[\s\S]*?'has-media':\s*showBottomMedia[\s\S]*?'has-todo':\s*showBottomTodo/);
   assert.match(launcher, /home-module-hidden[^\n]*showWeather/);
   assert.match(launcher, /home-module-hidden[^\n]*showHomePlayer/);
   assert.match(sites, /home-module-hidden[^\n]*showSites/);
-  assert.match(sites, /<div v-if="showBottomMedia" class="launcher-media-stack"[^>]*>\s*<LauncherAiHotCard\s*\/>/);
+  assert.match(sites, /<HomeGitHubSection[\s\S]*?showBottomGithub/);
+  assert.match(sites, /<div[\s\S]*?v-if="showBottomMedia"[\s\S]*?class="launcher-media-stack"[^>]*>\s*<LauncherAiHotCard\s*\/>/);
   assert.match(css, /\.home-module-hidden\s*\{\s*visibility:\s*hidden/);
-  assert.match(css, /\.launcher-groups\.has-sites\.has-media:not\(\.has-todo\)[\s\S]*?repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /\.launcher-groups\s*\{[\s\S]*?repeat\(12,\s*minmax\(0,\s*1fr\)\)/);
   assert.doesNotMatch(css, /body\.hide-weather[^\n]*launcher-(?:overview|center)/);
 });
 
@@ -51,7 +54,7 @@ test('saved home visibility and subsequent changes do not affect other switches'
   homePrefsRuntime.stop();
 });
 
-test('homeSkin normalizes legacy classic/experimentalHome values onto glass', async t => {
+test('homeSkin supports transparent and solid and leaves legacy preferences on glass', async t => {
   const saved = { experimentalHome: false, homeSkin: 'classic' };
   const toggled = new Map();
   let listener;
@@ -73,6 +76,18 @@ test('homeSkin normalizes legacy classic/experimentalHome values onto glass', as
   assert.equal(body.dataset.homeSkin, 'glass');
   assert.equal(toggled.get('legacy-home'), false);
 
+  listener({ homeSkin: { newValue: 'solid' } }, 'local');
+  assert.equal(homePrefsState.homeSkin, 'solid');
+  assert.equal(body.dataset.homeSkin, 'solid');
+  listener({ showWeather: { newValue: false } }, 'local');
+  assert.equal(body.dataset.homeSkin, 'solid');
+  assert.equal(toggled.get('hide-weather'), true);
+  listener({ homeSkin: { newValue: 'transparent' } }, 'local');
+  assert.equal(homePrefsState.homeSkin, 'transparent');
+  assert.equal(body.dataset.homeSkin, 'transparent');
+  listener({ homeSkin: { newValue: undefined } }, 'local');
+  assert.equal(body.dataset.homeSkin, 'glass');
+
   listener({ homeSkin: { newValue: 'classic' } }, 'local');
   assert.equal(homePrefsState.homeSkin, 'glass');
   assert.equal(homePrefsState.experimentalHome, true);
@@ -89,8 +104,15 @@ test('showHomeGitHub defaults to true, Settings uses pointer drag, and external 
     write: false,
     platform: 'node',
   });
-  const { homePrefsState } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+  const { homePrefsState, HERO_COMPONENT_SPECS, HERO_TOP_WIDGET_SIZES } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
   assert.equal(homePrefsState.showHomeGitHub, true);
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(HERO_TOP_WIDGET_SIZES).map(([k, v]) => [k, `${v.cols}x${v.rows}`])),
+    { motto: '2x1', clock: '4x1', search: '6x1', player: '3x2', weather: '3x2' }
+  );
+  for (const heroId of ['motto', 'clock', 'search', 'player', 'weather']) {
+    assert.equal(HERO_COMPONENT_SPECS[heroId].allowedSizes.length, 1);
+  }
 
   const [
     optionsSource,
@@ -98,8 +120,14 @@ test('showHomeGitHub defaults to true, Settings uses pointer drag, and external 
     syncSchemaSource,
     sessionSource,
     homeBookmarksSource,
+    homeGithubSectionSource,
+    marketStoreSource,
+    marketPanelSource,
+    appOverlaysSource,
+    widgetSettingsSource,
     settingsModulesSource,
     settingsViewSource,
+    settingsDialogSource,
     settingsDragSource,
     externalPluginsSource,
   ] = await Promise.all([
@@ -108,25 +136,56 @@ test('showHomeGitHub defaults to true, Settings uses pointer drag, and external 
     read('src/services/sync-schema.ts'),
     read('src/settings/settings-session.ts'),
     read('src/bookmarks/HomeBookmarksSection.vue'),
+    read('src/github/HomeGitHubSection.vue'),
+    read('src/modules/market-store.ts'),
+    read('src/modules/PluginMarketPanel.vue'),
+    read('src/layout/AppOverlays.vue'),
+    read('src/modules/WidgetSettingsModal.vue'),
     read('src/settings/SettingsModulesSection.vue'),
     read('src/settings/SettingsView.vue'),
+    read('src/settings/SettingsDialog.vue'),
     read('src/settings/useSettingsDrag.ts'),
     read('src/modules/ExternalWebPluginsSection.vue'),
   ]);
 
   assert.match(optionsSource, /showHomeGitHub\?: boolean/);
   assert.match(optionsSource, /"showHomeGitHub"/);
+  assert.match(optionsSource, /"allowSitesGithubOverlap"/);
+  assert.match(optionsSource, /"githubTransparency"/);
+  assert.match(optionsSource, /"bottomMatrixSizes"/);
   assert.match(syncPayloadSource, /"showHomeGitHub"/);
+  assert.match(syncPayloadSource, /"allowSitesGithubOverlap"/);
   assert.match(syncSchemaSource, /"showHomeGitHub"/);
+  assert.match(syncSchemaSource, /"allowSitesGithubOverlap"/);
+  assert.match(syncSchemaSource, /"githubTransparency"/);
+  assert.match(syncSchemaSource, /"bottomMatrixSizes"/);
   assert.match(sessionSource, /showHomeGitHub:\s*true/);
+  assert.match(sessionSource, /allowSitesGithubOverlap:\s*false/);
+  assert.match(sessionSource, /githubTransparency:\s*6/);
   assert.match(homeBookmarksSource, /homePrefsState\.showHomeGitHub/);
-  assert.match(settingsModulesSource, /v-model="form\.showHomeGitHub"/);
-
+  assert.match(homeBookmarksSource, /homePrefsState\.allowSitesGithubOverlap/);
+  assert.match(homeBookmarksSource, /<HomeGitHubSection/);
+  assert.match(homeGithubSectionSource, /<HomeGitHubStarsBoard/);
+  assert.match(homeGithubSectionSource, /星标看板/);
+  assert.match(marketStoreSource, /"home-github":\s*"showHomeGitHub"/);
+  assert.match(marketPanelSource, /pm-widget-gear-btn/);
+  assert.doesNotMatch(marketPanelSource, /WidgetMatrixOverview/);
+  assert.match(marketPanelSource, /openWidgetSettings\(item.id\)/);
+  assert.match(appOverlaysSource, /<WidgetSettingsModal v-if="activeWidgetSettingsId"/);
+  assert.match(settingsViewSource, /<WidgetSettingsModal v-if="isStandalonePage && activeWidgetSettingsId"/);
+  assert.match(widgetSettingsSource, /<WidgetTypographySettings/);
+  assert.match(widgetSettingsSource, /<MottoWidgetSettings v-if="widgetId === 'home-motto'"/);
+  assert.match(widgetSettingsSource, /setAllowSitesGithubOverlap/);
+  assert.match(widgetSettingsSource, /githubTransparency/);
+  assert.doesNotMatch(widgetSettingsSource, /enterHeroGridEditMode/);
+  assert.doesNotMatch(widgetSettingsSource, /查看完整矩阵与全局布局|toggleWidgetEnabled/);
+  assert.doesNotMatch(settingsModulesSource, /hero-matrix-preview|homeCardTransparencyOptions|onBottomPointerDown|openDesktopWidgetsInMarket/);
   assert.match(settingsViewSource, /settings-window-drag-strip/);
   assert.match(settingsViewSource, /@pointerdown="onDragPointerDown"/);
   assert.doesNotMatch(settingsDragSource, /setPointerCapture/);
-  assert.match(settingsModulesSource, /@pointerdown="onBottomPointerDown\(item\.id, \$event\)"/);
-  assert.doesNotMatch(settingsModulesSource, /class="bottom-order-card"[^>]*draggable="true"/);
+  assert.match(settingsDialogSource, /LogicWeaverDomFreezer\.thaw\("settings"\)/);
+  assert.match(settingsDialogSource, /ensureDialogThawed/);
+  assert.match(settingsDialogSource, /delay:\s*0/);
 
   assert.match(externalPluginsSource, /pm-ext-beta-badge/);
   assert.match(externalPluginsSource, /测试中/);
