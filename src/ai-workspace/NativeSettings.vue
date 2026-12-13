@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { AppSwitch } from '../sdk/ui';
 import CustomSelect from '../core/CustomSelect.vue';
 import {
   detectInstallerPlatform,
@@ -318,10 +319,11 @@ async function removeAcpProfile(id: string) {
           <button type="button" :disabled="busy" @click="saveDefaults">保存</button>
         </div>
 
-        <label class="toggle-row">
-          <input v-model="piToolsEnabled" type="checkbox" :disabled="busy" @change="saveDefaults" />
-          <span>允许本机 Agent 使用工具（读写文件、执行命令）</span>
-        </label>
+        <div class="toggle-row">
+          <AppSwitch v-model="piToolsEnabled" size="sm" :disabled="busy" aria-label="允许本机 Agent 使用工具" @change="saveDefaults">
+            允许本机 Agent 使用工具（读写文件、执行命令）
+          </AppSwitch>
+        </div>
       </section>
 
       <section class="form-card">

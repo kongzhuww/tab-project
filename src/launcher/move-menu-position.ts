@@ -1,6 +1,6 @@
 export function getMoveMenuPosition(anchor: HTMLElement, panel: HTMLElement) {
   const row = anchor.getBoundingClientRect();
-  const parent = anchor.closest('.folder-submenu, .move-tree-panel, .folder-menu');
+  const parent = anchor.closest('.folder-submenu, .move-tree-panel, .folder-menu, .lw-context-menu, .win-popover-menu');
   const edge = parent?.getBoundingClientRect() ?? row;
   const margin = 8;
   const gap = 4;

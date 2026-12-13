@@ -25,6 +25,7 @@ import {
   initBookmarkBooksStore,
   isBookFolder,
   markBookFolder,
+  migrateBookSlotAssets,
   syncBookAsset,
   unmarkBookFolder,
 } from "./bookmark-books";
@@ -391,7 +392,13 @@ async function mutate<T>(action: () => Promise<T>, retainPreview = false): Promi
 
 function moveItem(item: BookmarkBoardItem, parentId: string, beforeId?: string, atEnd?: boolean): Promise<void> {
   if (!accepts(item, parentId)) return Promise.reject(new Error("不能移入自身、子文件夹或浏览器固定根目录。"));
-  return mutate(() => moveBoardNode(item.id, parentId, beforeId, atEnd, item.parentId), true);
+  const fromParentId = item.parentId || "";
+  return mutate(async () => {
+    await moveBoardNode(item.id, parentId, beforeId, atEnd, item.parentId);
+    if (item.kind === "link" && fromParentId !== parentId) {
+      migrateBookSlotAssets(fromParentId, parentId, item);
+    }
+  }, true);
 }
 
 async function commitTabMove(move: SectionMoveCommit<BoardSectionTab>) {
@@ -475,20 +482,27 @@ async function duplicateLink(link: BookmarkBoardLink): Promise<void> {
 }
 
 async function createBookFromLink(link: BookmarkBoardLink): Promise<void> {
-  const targetParentId = link.parentId || sectionId.value || source.value?.id;
+  const fromParentId = link.parentId || "";
+  const fromFolder = fromParentId ? board.value.folders.get(fromParentId) : undefined;
+  const rawParentId =
+    fromFolder && isBookFolder(fromFolder)
+      ? (fromFolder.parentId || sectionId.value || source.value?.id)
+      : (fromParentId || sectionId.value || source.value?.id);
+  const targetParentId = rawParentId;
   if (!targetParentId || targetParentId === "0") {
     throw new Error("当前书签目录不可创建书籍。");
   }
   const bookTitle = cleanBookmarkTitle(link.title || "新书籍");
   const bookId = await mutate(async () => {
     const createdBook = await createBookmarkFolder(targetParentId, bookTitle);
-    const createdLink = await createBookmarkLink(createdBook.id, link.title || link.url, link.url);
+    await moveBoardNode(link.id, createdBook.id, undefined, true, link.parentId);
     const parentPath = board.value.folders.get(targetParentId)?.path;
     const bookPath = parentPath ? `${parentPath} / ${createdBook.title || bookTitle}` : createdBook.title || bookTitle;
     markBookFolder(createdBook.id, bookPath, {
       title: createdBook.title || bookTitle,
-      items: [{ id: createdLink.id, title: link.title || link.url, url: link.url }],
+      items: [{ id: link.id, title: link.title || link.url, url: link.url }],
     });
+    migrateBookSlotAssets(fromParentId, createdBook.id, link);
     return createdBook.id;
   });
   const openedBook = board.value.folders.get(bookId);

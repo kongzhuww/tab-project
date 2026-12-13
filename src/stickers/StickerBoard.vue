@@ -57,19 +57,14 @@
                 <path d="M5.7 9.9 11 3M10.3 9.9 5 3" stroke-linecap="round" />
               </svg>
             </button>
-            <div v-if="openTopMenu === 'move' && selectedItem" class="win-popover-menu win-popover-scroll">
+            <div v-if="openTopMenu === 'move' && selectedItem" class="win-popover-menu win-popover-scroll" @click.stop>
               <div class="win-popover-title">移动到文件夹</div>
-              <button
-                v-for="folder in moveTargetFolders"
-                :key="folder.path || '__root__'"
-                type="button"
-                class="win-popover-item"
-                :style="{ paddingLeft: `${10 + Math.min(folder.depth, 4) * 12}px` }"
-                @click="moveSelectedToFolder(folder.path)"
-              >
-                <span>📁</span>
-                <span class="win-popover-label">{{ folder.path ? folder.name : '个人文件夹（根目录）' }}</span>
-              </button>
+              <MoveMenuTree
+                v-if="topMoveTreeNodes.length"
+                :nodes="topMoveTreeNodes"
+                @select="moveSelectedToFolder"
+              />
+              <div v-else class="win-popover-empty">暂无其他可移动文件夹</div>
             </div>
           </div>
 
@@ -396,7 +391,7 @@
                   class="win-inline-input"
                   placeholder="新建文件夹名称，按 Enter 确认"
                   maxlength="50"
-                  @keydown.enter.prevent="submitInlineCreateFolder"
+                  @keydown="onImeEnter($event, submitInlineCreateFolder)"
                   @keydown.esc.prevent="cancelInlineCreateFolder"
                   @keydown.stop
                 />
@@ -430,19 +425,16 @@
                   <path d="M3 7.2A2.2 2.2 0 0 1 5.2 5h4l1.8 1.9h7.8A2.2 2.2 0 0 1 21 9.1v8.7a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V7.2Z" fill="#eab308" />
                   <path d="M3 9.7A1.5 1.5 0 0 1 4.5 8.2h15a1.5 1.5 0 0 1 1.5 1.5v8.1a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V9.7Z" fill="#facc15" stroke="#ca8a04" stroke-width="0.9" />
                 </svg>
-                <input
+                <InlineTitleInput
                   v-if="renamingFolderPath === folder.path"
-                  ref="folderRenameInputRef"
                   v-model="renamingFolderDraft"
-                  type="text"
                   class="win-inline-input"
                   maxlength="50"
                   @click.stop
                   @dblclick.stop
-                  @keydown.enter.prevent="commitInlineFolderRename(folder)"
-                  @keydown.esc.prevent="cancelInlineFolderRename"
                   @keydown.stop
-                  @blur="commitInlineFolderRename(folder)"
+                  @commit="commitInlineFolderRename(folder)"
+                  @cancel="cancelInlineFolderRename"
                 />
                 <span v-else class="win-name-text" :title="folder.name">{{ folder.name }}</span>
               </div>
@@ -470,7 +462,7 @@
               <div class="win-cell-name">
                 <div class="win-row-thumb-wrap">
                   <img v-if="item.url" class="win-row-thumb" :src="item.url" :alt="item.file" loading="lazy" />
-                  <span v-else class="win-row-thumb-placeholder">🖼</span>
+                  <span v-else class="win-row-thumb-placeholder"><AppIcon name="maximize" :size="15" /></span>
                 </div>
                 <input
                   v-if="renamingItemId === item.id"
@@ -481,7 +473,7 @@
                   maxlength="120"
                   @click.stop
                   @dblclick.stop
-                  @keydown.enter.prevent="commitInlineRename(item)"
+                  @keydown="onImeEnter($event, () => commitInlineRename(item))"
                   @keydown.esc.prevent="cancelInlineRename"
                   @keydown.stop
                   @blur="commitInlineRename(item)"
@@ -498,7 +490,7 @@
             <EmptyState
               v-if="!state.loading && sortedSubFolders.length === 0 && sortedItems.length === 0 && !showInlineCreate"
               class="win-empty-state"
-              icon="📁"
+              icon-name="folder"
               :title="explorerSearch ? '没有匹配的文件或文件夹' : '此文件夹为空'"
               :description="explorerSearch ? '请尝试更换关键词' : '点击左上角「+ 新建」创建文件夹，或直接拖入图片'"
             />
@@ -508,7 +500,7 @@
           <div v-else class="win-icon-view" :class="`is-${viewMode}-icons`">
             <!-- 行内新建文件夹条 -->
             <div v-if="showInlineCreate" class="win-grid-create-bar" @click.stop>
-              <span>📁</span>
+              <AppIcon name="folder" :size="16" />
               <input
                 ref="inlineCreateInput"
                 v-model="inlineFolderName"
@@ -516,7 +508,7 @@
                 class="win-inline-input"
                 placeholder="输入新建文件夹名称，按 Enter 确认"
                 maxlength="50"
-                @keydown.enter.prevent="submitInlineCreateFolder"
+                @keydown="onImeEnter($event, submitInlineCreateFolder)"
                 @keydown.esc.prevent="cancelInlineCreateFolder"
                 @keydown.stop
               />
@@ -546,19 +538,16 @@
                     <path d="M5 13a4 4 0 0 1 4-4h9.2l4 4H39a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V13Z" fill="#fde047" stroke="#ca8a04" stroke-width="1.8" />
                   </svg>
                 </div>
-                <input
+                <InlineTitleInput
                   v-if="renamingFolderPath === folder.path"
-                  ref="folderRenameInputRef"
                   v-model="renamingFolderDraft"
-                  type="text"
                   class="win-inline-input win-tile-input"
                   maxlength="50"
                   @click.stop
                   @dblclick.stop
-                  @keydown.enter.prevent="commitInlineFolderRename(folder)"
-                  @keydown.esc.prevent="cancelInlineFolderRename"
                   @keydown.stop
-                  @blur="commitInlineFolderRename(folder)"
+                  @commit="commitInlineFolderRename(folder)"
+                  @cancel="cancelInlineFolderRename"
                 />
                 <div v-else class="win-tile-label" :title="folder.name">{{ folder.name }}</div>
               </div>
@@ -578,7 +567,7 @@
               >
                 <div class="win-tile-thumb">
                   <img v-if="item.url" :src="item.url" :alt="item.file" loading="lazy" />
-                  <span v-else class="win-row-thumb-placeholder">🖼</span>
+                  <span v-else class="win-row-thumb-placeholder"><AppIcon name="maximize" :size="15" /></span>
                   <span v-if="copiedId === item.id" class="win-tile-copied">已复制</span>
                 </div>
                 <input
@@ -590,7 +579,7 @@
                   maxlength="120"
                   @click.stop
                   @dblclick.stop
-                  @keydown.enter.prevent="commitInlineRename(item)"
+                  @keydown="onImeEnter($event, () => commitInlineRename(item))"
                   @keydown.esc.prevent="cancelInlineRename"
                   @keydown.stop
                   @blur="commitInlineRename(item)"
@@ -602,7 +591,7 @@
             <EmptyState
               v-if="!state.loading && sortedSubFolders.length === 0 && sortedItems.length === 0 && !showInlineCreate"
               class="win-empty-state"
-              icon="📁"
+              icon-name="folder"
               :title="explorerSearch ? '没有匹配的文件或文件夹' : '此文件夹为空'"
               :description="explorerSearch ? '请尝试更换关键词' : '点击左上角「+ 新建」创建文件夹，或直接拖入图片'"
             />
@@ -682,22 +671,14 @@
           <AppIcon name="edit" :size="14" /><span>重命名</span>
         </button>
         <div class="win-popover-sep" />
-        <div class="win-ctx-move-box">
-          <label class="win-ctx-move-label">移动到文件夹</label>
-          <CustomSelect
-            class="win-ctx-select"
-            size="xs"
-            :model-value="classificationTarget"
-            :options="[
-              { value: '__choose__', label: '选择目标文件夹…' },
-              ...moveTargetFolders.map((folder) => ({
-                value: folder.path,
-                label: `${'　'.repeat(Math.min(folder.depth, 4))}${folder.path ? folder.name : '个人文件夹（根目录）'}`
-              }))
-            ]"
-            @update:model-value="(val) => { classificationTarget = String(val); handleMenuClassify(); }"
-          />
-        </div>
+        <ContextMoveSubmenu
+          :visible="contextMenu.visible && active()"
+          :nodes="ctxMoveTreeNodes"
+          label="移动到文件夹"
+          @select="handleCtxMoveSelect"
+        >
+          <template #icon><AppIcon name="folder" :size="14" /></template>
+        </ContextMoveSubmenu>
         <div class="win-popover-sep" />
         <button
           type="button"
@@ -751,7 +732,7 @@
               type="text"
               class="win-inline-input"
               maxlength="50"
-              @keydown.enter.prevent="submitExplorerFolderMenu"
+              @keydown="onImeEnter($event, submitExplorerFolderMenu)"
               @keydown.esc.prevent="closeExplorerFolderMenu"
               @keydown.stop
             />
@@ -780,6 +761,7 @@
 
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, computed, watch, reactive, ref, nextTick } from "vue";
+import { onImeEnter } from "../core/ime-keyboard";
 import { stickersService as sharedService, StickersService } from "../services/stickers.service";
 import {
   stickerBoardController as sharedController,
@@ -789,7 +771,11 @@ import {
   type StickerBoardAction
 } from "./sticker-board-store";
 import { stickersModuleState, withStickersWrite, onStickersPause } from "./module-state";
-import { AppIcon, ContextMenuSurface, CustomSelect, EmptyState, PaginationBar, SearchInput } from "../sdk/ui";
+import { AppIcon, ContextMenuSurface, EmptyState, PaginationBar, SearchInput } from "../sdk/ui";
+import { InlineTitleInput } from "../sdk/interactions";
+import ContextMoveSubmenu from "../launcher/ContextMoveSubmenu.vue";
+import MoveMenuTree from "../launcher/MoveMenuTree.vue";
+import { buildFolderMoveTree, type MoveFolderItem, type MoveTreeNode } from "../launcher/move-tree";
 import { images, type ImagePreviewHandle } from "../sdk/images";
 
 const props = withDefaults(defineProps<{
@@ -953,12 +939,36 @@ const sortedItems = computed(() => {
 
 const totalVisibleItemsCount = computed(() => sortedSubFolders.value.length + sortedItems.value.length);
 
-const moveTargetFolders = computed(() => {
-  if (state.storageKind === "indexeddb") {
-    return (state.folders || []).filter((f) => f.path !== "");
+function buildStickerMoveTree(item: StickerCardItem | null): MoveTreeNode[] {
+  if (!item) return [];
+  const folders = state.folders || [];
+  const moveFolders: MoveFolderItem[] = [];
+  if (state.storageKind !== "indexeddb") {
+    const rootFolder = folders.find((f) => f.path === "");
+    if (rootFolder) {
+      moveFolders.push({ id: "", name: "个人文件夹（根目录）" });
+    }
   }
-  return state.folders || [];
-});
+  for (const folder of folders) {
+    if (!folder.path) continue;
+    const parentPath = folder.path.includes("/")
+      ? folder.path.slice(0, folder.path.lastIndexOf("/"))
+      : undefined;
+    moveFolders.push({
+      id: folder.path,
+      name: folder.name,
+      parentId: parentPath,
+    });
+  }
+  const currentId =
+    state.storageKind === "indexeddb"
+      ? (item.folderName || state.activePath || "默认")
+      : (!explorerSearch.value.trim() ? state.activePath : null);
+  return buildFolderMoveTree(moveFolders, currentId);
+}
+
+const topMoveTreeNodes = computed<MoveTreeNode[]>(() => buildStickerMoveTree(selectedItem.value));
+const ctxMoveTreeNodes = computed<MoveTreeNode[]>(() => buildStickerMoveTree(contextMenu.item));
 
 // 行内新建文件夹
 const showInlineCreate = ref(false);
@@ -1048,10 +1058,9 @@ async function commitInlineRename(item: StickerCardItem) {
 // 行内文件夹重命名
 const renamingFolderPath = ref<string | null>(null);
 const renamingFolderDraft = ref("");
-const folderRenameInputRef = ref<HTMLInputElement[] | HTMLInputElement | null>(null);
 let folderRenameSubmitting = false;
 
-async function startInlineFolderRename(folder: StickerSubFolderCard) {
+function startInlineFolderRename(folder: StickerSubFolderCard) {
   if (!active() || busy.value) return;
   if (state.storageKind !== "directory" && folder.path === "默认") return;
   closeExplorerFolderMenu();
@@ -1059,12 +1068,6 @@ async function startInlineFolderRename(folder: StickerSubFolderCard) {
   cancelInlineRename();
   renamingFolderPath.value = folder.path;
   renamingFolderDraft.value = folder.name;
-  await nextTick();
-  const input = Array.isArray(folderRenameInputRef.value) ? folderRenameInputRef.value[0] : folderRenameInputRef.value;
-  if (input) {
-    input.focus();
-    input.select();
-  }
 }
 function cancelInlineFolderRename() {
   renamingFolderPath.value = null;
@@ -1266,10 +1269,9 @@ async function submitExplorerFolderMenu() {
   }
 }
 
-const classificationTarget = ref("__choose__");
-async function handleMenuClassify() {
-  const item = contextMenu.item, path = classificationTarget.value;
-  if (!item || path === "__choose__" || busy.value) return;
+async function handleCtxMoveSelect(path: string) {
+  const item = contextMenu.item;
+  if (!item || busy.value) return;
   closeContextMenu(); closePreviewModal();
   await dispatch("assign-item", { item, path });
 }
@@ -1491,7 +1493,6 @@ function openItemContextMenu(item: StickerCardItem, event: MouseEvent) {
   closeTopMenus();
   contextMenu.item = item;
   contextMenu.isConfirmingDelete = false;
-  classificationTarget.value = "__choose__";
   contextMenu.x = event.clientX;
   contextMenu.y = event.clientY;
   contextMenu.visible = true;
@@ -1622,115 +1623,7 @@ function handleMenuDelete(event: MouseEvent) {
   border-color: var(--brand-accent, #0284c7);
 }
 
-/* 下拉弹出菜单 */
-.win-popover-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 90;
-  min-width: 168px;
-  padding: 4px;
-  border-radius: 8px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.win-popover-scroll {
-  max-height: 240px;
-  overflow-y: auto;
-  min-width: 200px;
-}
-.win-popover-title {
-  padding: 5px 10px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-}
-.win-popover-item {
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font-size: 12.5px;
-  padding: 6px 10px;
-  border-radius: 5px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  text-align: left;
-  cursor: pointer;
-}
-.win-popover-item:hover {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.06));
-}
-.win-popover-item.active {
-  color: var(--brand-accent, #0284c7);
-  font-weight: 500;
-}
-.win-popover-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.win-radio-dot {
-  width: 10px;
-  font-size: 8px;
-  text-align: center;
-  color: var(--brand-accent, #0284c7);
-  flex-shrink: 0;
-}
-.win-popover-sep {
-  height: 1px;
-  margin: 4px 6px;
-  background: var(--border);
-}
-
-.win-confirm-popover {
-  min-width: 224px;
-  padding: 10px 12px;
-  gap: 8px;
-}
-.win-confirm-text {
-  margin: 0;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--heading);
-  word-break: break-all;
-}
-.win-confirm-sub {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--muted);
-  line-height: 1.45;
-}
-.win-confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-.win-confirm-btn {
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 5px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  cursor: pointer;
-}
-.win-confirm-btn.primary {
-  background: var(--brand-accent, #0284c7);
-  border-color: var(--brand-accent, #0284c7);
-  color: #ffffff;
-}
-.win-confirm-btn.danger {
-  background: #ef4444;
-  border-color: #ef4444;
-  color: #ffffff;
-}
+/* 下拉弹出菜单与确认浮层公共样式已抽离至 src/styles/win-explorer.css */
 
 /* ==================== 2. 左右分栏主区域 ==================== */
 .win-explorer-body {
@@ -1877,62 +1770,9 @@ function handleMenuDelete(event: MouseEvent) {
   opacity: 0.6;
 }
 
-.win-copied-pill {
-  flex-shrink: 0;
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(16, 185, 129, 0.14);
-  color: #10b981;
-  font-weight: 500;
-}
-
-.win-inline-input {
-  flex: 1;
-  min-width: 120px;
-  height: 26px;
-  padding: 0 7px;
-  border: 1.5px solid var(--brand-accent, #0284c7);
-  border-radius: 4px;
-  background: var(--panel);
-  color: var(--heading);
-  font-size: 12.5px;
-  outline: none;
-  box-sizing: border-box;
-}
-.win-inline-btn {
-  height: 26px;
-  padding: 0 9px;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.win-inline-btn.primary {
-  background: var(--brand-accent, #0284c7);
-  border-color: var(--brand-accent, #0284c7);
-  color: #ffffff;
-}
-.win-inline-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
+/* 行内输入与已复制徽标公共样式已抽离至 src/styles/win-explorer.css */
 
 /* ==================== 大图标 / 中图标 视图 ==================== */
-.win-grid-create-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  margin-bottom: 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-
 .win-icon-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
@@ -2016,122 +1856,8 @@ function handleMenuDelete(event: MouseEvent) {
   word-break: break-all;
 }
 .win-tile-input {
-  width: 100%;
-  min-width: 0;
   text-align: center;
 }
 
-/* ==================== 空状态 ==================== */
-.win-empty-state {
-  padding: 56px 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 6px;
-  color: var(--muted);
-}
-.win-empty-icon {
-  font-size: 30px;
-  opacity: 0.7;
-}
-.win-empty-title {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--heading);
-}
-.win-empty-sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-.win-empty-action {
-  margin-top: 8px;
-  height: 30px;
-  padding: 0 14px;
-  border: none;
-  border-radius: 6px;
-  background: var(--brand-accent, #0284c7);
-  color: #ffffff;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-/* 底部状态栏公共样式已抽离至 src/styles/win-explorer.css */
-
-/* ==================== 右键菜单与大图预览 ==================== */
-.win-context-menu {
-  z-index: 100020;
-  min-width: 196px;
-  padding: 5px;
-  border-radius: 9px;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.win-ctx-item {
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font-size: 12.5px;
-  padding: 7px 10px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  text-align: left;
-  cursor: pointer;
-}
-.win-ctx-item:hover {
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.11));
-  color: var(--brand-accent, #0284c7);
-}
-.win-ctx-item.danger:hover {
-  background: rgba(239, 68, 68, 0.1);
-  color: #ef4444;
-}
-
-.win-ctx-move-box {
-  padding: 4px 8px 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.win-ctx-move-label {
-  font-size: 11px;
-  color: var(--muted);
-}
-.win-ctx-select {
-  height: 28px;
-  padding: 0 6px;
-  border-radius: 5px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-}
-.win-ctx-form {
-  padding: 6px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 210px;
-}
-.win-ctx-form-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--heading);
-}
-.win-ctx-err {
-  margin: 0;
-  font-size: 11.5px;
-  color: #ef4444;
-}
+/* ==================== 空状态与右键菜单、状态栏公共样式已抽离至 src/styles/win-explorer.css ==================== */
 </style>

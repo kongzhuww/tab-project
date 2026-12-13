@@ -4,6 +4,10 @@
 
 ## 随扩展分发的代码与素材
 
+- XLSX 本地转换器：[fflate](third_party/office/fflate-LICENSE)、[saxes](third_party/office/saxes-LICENSE)、[xmlchars](third_party/office/xmlchars-LICENSE)。
+
+- **[Univer](https://github.com/dream-num/univer) 1.6.3**（Apache-2.0）、React / React DOM（MIT）、RxJS（Apache-2.0）及其依赖：[许可和版权声明](third_party/office/NOTICES.txt)。清单覆盖生产依赖，可能包括构建时已移除的包。
+
 - **Vue 3 和 @vue 运行时**：MIT。[项目](https://github.com/vuejs/core) · [完整许可证](third_party/vue/LICENSE)。版本见 `package-lock.json`。
 - **AGY Claude Style**：MIT，Copyright (c) 2026 0DNANCY。AI 工作区的部分状态、用量与视觉效果代码改写自该项目；具体文件见 [ATTRIBUTION.md](ATTRIBUTION.md)。[项目](https://github.com/0DNANCY/agy-claude-style) · [完整许可证](third_party/agy-claude-style/LICENSE)。
 - **dsh-claude-style**：MIT，Copyright (c) 2026 Nwflower。像素蟹宠状态机和精灵图包含来源于该项目及 AGY Claude Style 的衍生成分。[项目](https://github.com/Nwflower/dsh-claude-style) · [完整许可证及附带声明](third_party/dsh-claude-style/LICENSE)。

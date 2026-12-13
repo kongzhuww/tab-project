@@ -2,9 +2,12 @@
 import { computed, onMounted } from 'vue';
 import { AppIcon, ContextMenuSurface } from '../sdk/ui';
 import type { GitHubRawRepo } from '../services/github.service';
-import MoveMenuTree from '../launcher/MoveMenuTree.vue';
+import ContextMoveSubmenu from '../launcher/ContextMoveSubmenu.vue';
+import type { MoveTreeNode } from '../launcher/move-tree';
 import { buildGitHubRepoMoveTree } from './github-move-tree';
 import { buildBookMenuTree, initBookmarkBooksStore } from '../bookmarks/bookmark-books';
+
+const DEFAULT_MOVE_TARGET_ID = '__gh_move_default__';
 
 const props = defineProps<{
   contextMenuState: {
@@ -23,13 +26,12 @@ const props = defineProps<{
   lists: any[];
   allLists?: any[];
   defaultFolderName?: string;
-  activeSubMenu: string | null;
-  isFlyoutLeft: boolean;
   getRepoFolders: (fullName: string) => string[];
 }>();
 
 const emit = defineEmits<{
-  'update:activeSubMenu': [val: string | null];
+  'close-context': [];
+  'close-list': [];
   'move-to-default': [];
   'move-to-list': [listName: string];
   'add-to-book': [bookId: string];
@@ -44,102 +46,75 @@ const emit = defineEmits<{
 const bookTreeNodes = computed(() => buildBookMenuTree());
 onMounted(() => { void initBookmarkBooksStore(); });
 
-const moveTreeNodes = computed(() => {
+const moveTreeNodes = computed<MoveTreeNode[]>(() => {
   const repo = props.contextMenuState.repo;
   if (!repo) return [];
   const existing = props.getRepoFolders(repo.full_name);
   const currentNames = props.contextMenuState.fromList
     ? [...existing, props.contextMenuState.fromList]
     : existing;
-  return buildGitHubRepoMoveTree({
+  const nodes = buildGitHubRepoMoveTree({
     lists: props.allLists ?? props.lists,
     currentNames,
     idOf: (list) => list.name,
   });
+  if (existing.length > 0) {
+    return [
+      {
+        id: DEFAULT_MOVE_TARGET_ID,
+        name: `移回${props.defaultFolderName || "默认"}（移出分组）`,
+        selectable: true,
+        icon: "folder",
+      },
+      ...nodes,
+    ];
+  }
+  return nodes;
 });
+
+function handleMoveSelect(targetId: string): void {
+  if (targetId === DEFAULT_MOVE_TARGET_ID) {
+    emit('move-to-default');
+    return;
+  }
+  emit('move-to-list', targetId);
+}
 </script>
 
 <template>
   <ContextMenuSurface
     v-if="contextMenuState.visible && contextMenuState.repo"
     teleport
+    :anchor="contextMenuState"
     :min-width="170"
     :z-index="10000"
-    :overflow-visible="true"
     class="fo-cover-context-menu gh-repo-context-menu"
-    :style="{ left: `${contextMenuState.x}px`, top: `${contextMenuState.y}px` }"
     @click.stop
+    @close="emit('close-context')"
   >
-      <!-- 移动到 -->
-      <div
-        class="gh-menu-has-sub"
-        :class="{ 'is-active': activeSubMenu === 'folder' }"
-        @mouseenter="emit('update:activeSubMenu', 'folder')"
+      <ContextMoveSubmenu
+        :visible="contextMenuState.visible"
+        :nodes="moveTreeNodes"
+        label="移动到"
+        button-class="fo-cover-menu-item"
+        :show-icon="false"
+        @select="handleMoveSelect"
+      />
+
+      <ContextMoveSubmenu
+        :visible="contextMenuState.visible"
+        :nodes="bookTreeNodes"
+        label="书籍"
+        button-class="fo-cover-menu-item"
+        :show-icon="false"
+        @select="emit('add-to-book', $event)"
       >
-        <button
-          class="fo-cover-menu-item with-sub-arrow"
-          type="button"
-          @click.stop="emit('update:activeSubMenu', activeSubMenu === 'folder' ? null : 'folder')"
-        >
-          <span>移动到</span>
-          <span class="sub-arrow">›</span>
-        </button>
-
-        <div
-          class="gh-sub-flyout gh-sub-flyout-sections"
-          :class="{ 'flyout-left': isFlyoutLeft }"
-          @click.stop
-        >
-          <button
-            v-if="getRepoFolders(contextMenuState.repo.full_name).length > 0"
-            class="fo-cover-menu-item"
-            type="button"
-            @click="emit('move-to-default')"
-          >
-            <span>移回{{ defaultFolderName || "默认" }}（移出分组）</span>
-          </button>
-          <MoveMenuTree
-            v-if="moveTreeNodes.length"
-            :nodes="moveTreeNodes"
-            @select="emit('move-to-list', $event)"
-          />
-          <p v-else-if="getRepoFolders(contextMenuState.repo.full_name).length === 0" class="gh-move-empty">
-            暂无可移动分组
-          </p>
-        </div>
-      </div>
-
-      <!-- 书籍 -->
-      <div
-        class="gh-menu-has-sub"
-        :class="{ 'is-active': activeSubMenu === 'books' }"
-        @mouseenter="emit('update:activeSubMenu', 'books')"
-      >
-        <button
-          class="fo-cover-menu-item with-sub-arrow"
-          type="button"
-          @click.stop="emit('update:activeSubMenu', activeSubMenu === 'books' ? null : 'books')"
-        >
-          <span>书籍</span>
-          <span class="sub-arrow">›</span>
-        </button>
-
-        <div
-          class="gh-sub-flyout gh-sub-flyout-sections"
-          :class="{ 'flyout-left': isFlyoutLeft }"
-          @click.stop
-        >
-          <MoveMenuTree
-            :nodes="bookTreeNodes"
-            @select="emit('add-to-book', $event)"
-          />
-        </div>
-      </div>
+        <template #label><span>书籍</span></template>
+      </ContextMoveSubmenu>
 
       <button
         class="fo-cover-menu-item"
         type="button"
-        @mouseenter="emit('update:activeSubMenu', null)"
         @click="emit('create-task')"
       >
         创建任务
@@ -149,7 +124,6 @@ const moveTreeNodes = computed(() => {
       <button
         class="fo-cover-menu-item danger"
         type="button"
-        @mouseenter="emit('update:activeSubMenu', null)"
         @click="emit('unstar')"
       >
         <span>取消 Star</span>
@@ -160,11 +134,12 @@ const moveTreeNodes = computed(() => {
   <ContextMenuSurface
     v-if="listMenuState.visible && listMenuState.list"
     teleport
+    :anchor="listMenuState"
     :min-width="140"
     :z-index="10000"
     class="fo-cover-context-menu gh-list-col-menu"
-    :style="{ left: `${listMenuState.x}px`, top: `${listMenuState.y}px` }"
     @click.stop
+    @close="emit('close-list')"
   >
       <button
         class="fo-cover-menu-item"
@@ -217,15 +192,10 @@ const moveTreeNodes = computed(() => {
   color: #dc2626;
 }
 .fo-cover-context-menu {
-  position: fixed;
-  z-index: 10000;
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
   padding: 4px 0;
   min-width: 170px;
 }
+.fo-cover-context-menu :deep(.fo-cover-menu-item),
 .fo-cover-menu-item {
   display: flex;
   align-items: center;
@@ -234,11 +204,14 @@ const moveTreeNodes = computed(() => {
   padding: 7px 12px;
   background: none;
   border: none;
+  border-radius: 6px;
   font-size: 12px;
   color: var(--text, #1e293b);
   cursor: pointer;
   text-align: left;
 }
+.fo-cover-context-menu :deep(.fo-cover-menu-item:hover:not(:disabled)),
+.fo-cover-context-menu :deep(.fo-cover-menu-item.is-open:not(:disabled)),
 .fo-cover-menu-item:hover {
   background: var(--surface, #f1f5f9);
 }
@@ -258,61 +231,9 @@ const moveTreeNodes = computed(() => {
   color: #0284c7;
   font-weight: 600;
 }
+.fo-cover-context-menu :deep(.fo-cover-menu-item:disabled),
 .fo-cover-menu-item:disabled {
   opacity: 0.48;
   cursor: default;
-}
-.gh-move-option {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-.gh-move-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.gh-move-current {
-  font-size: 10px;
-  color: var(--muted, #94a3b8);
-  font-weight: 500;
-}
-.gh-menu-has-sub {
-  position: relative;
-}
-.sub-arrow {
-  font-size: 14px;
-  color: var(--muted, #94a3b8);
-}
-.gh-sub-flyout {
-  position: absolute;
-  left: 100%;
-  top: 0;
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-  padding: 4px 0;
-  min-width: 160px;
-  max-height: 260px;
-  overflow-y: auto;
-  z-index: 10001;
-}
-.gh-sub-flyout.flyout-left {
-  left: auto;
-  right: 100%;
-}
-.gh-sub-flyout-sections {
-  overflow: visible;
-  padding: 4px;
-  min-width: 190px;
-}
-.gh-move-empty {
-  margin: 0;
-  padding: 8px 12px;
-  font-size: 11px;
-  color: var(--muted, #94a3b8);
 }
 </style>

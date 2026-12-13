@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import HomeCollectionBoard, { type BoardSectionTab } from "../launcher/HomeCollectionBoard.vue";
+import { EmptyState } from "../sdk/ui";
 import type { BoardFolderItem, BoardLinkItem, BoardNodeItem } from "../launcher/board-types";
 import type { SectionMoveCommit } from "../bookmarks/section-tab-drag";
 import HomeGitHubMenu from "./HomeGitHubMenu.vue";
@@ -517,12 +518,13 @@ onBeforeUnmount(() => {
     </template>
 
     <template #empty>
-      <div class="home-gh-empty">
-        <p>尚未读取 GitHub 收藏夹，请先配置账号或在 GitHub 工作台中登录查看。</p>
-        <button type="button" class="home-gh-action-btn" @click="openGitHubWorkspace">
-          打开 GitHub 工作台
-        </button>
-      </div>
+      <EmptyState
+        compact
+        icon-name="github"
+        description="尚未读取 GitHub 收藏夹，请先配置账号或在 GitHub 工作台中登录查看。"
+        action-label="打开 GitHub 工作台"
+        @action="openGitHubWorkspace"
+      />
     </template>
 
     <template #overlays>
@@ -570,29 +572,5 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.home-gh-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 28px 16px;
-  color: var(--muted);
-  font-size: 12px;
-  text-align: center;
-}
-.home-gh-empty p {
-  margin: 0;
-}
-.home-gh-action-btn {
-  padding: 6px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--brand-accent, #0284c7);
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
-  color: var(--brand-accent, #0284c7);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
 }
 </style>

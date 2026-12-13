@@ -9,7 +9,7 @@ export const stickersDockModule = {
   showInDock: false,
   rootId: "vue-stickers-dialog-root",
   settingsKeys: STICKER_SETTINGS_KEYS,
-  capabilities: ["folder:explicit-permission", "image:explicit-save-delete", "image:local-preview", "image:clipboard"],
+  capabilities: ["storage:own-keys", "fs:user-picked", "folder:explicit-permission", "image:explicit-save-delete", "image:local-preview", "image:clipboard"],
   loadView: async () => {
     const [view, styles] = await Promise.all([
       import("./StickersDialog.vue"),

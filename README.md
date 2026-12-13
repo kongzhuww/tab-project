@@ -46,7 +46,7 @@
 | **Todoist 任务看板** | 本地优先缓存、今日/项目看板有序排布、日历联动、附件看图与 GitHub 仓库双向关联任务 | 需在设置中填写 Todoist API Token |
 | **音乐工作区** | 网易云音乐（浏览器官网会话只读连接）与塞壬唱片（开箱即用）双队列分离、首屏 3D 唱片机、歌词联动与多标签页防重复播放 | 塞壬唱片默认可用；网易云需在同一浏览器登录官网后连接 |
 | **AIHOT 精选资讯 & RSS** | AIHOT 实时精选资讯流（支持 `24h` / `7d` 切换、游标分页续拉、非模态可拖拽正文阅读器），以及集中于设置页管理的自选 RSS / Atom 订阅频道 | 默认可用；自定义 RSS 域名按需申请站点权限 |
-| **AI 工作区与数字员工** | 多提供商模型中心（DeepSeek / Kimi / 硅基流动 / 智谱 / 百炼 / OpenAI / OpenRouter / Ollama / LM Studio，支持模型拉取、能力识别与 JSON 导入）；双传输 MCP 工具中心（远程 StreamableHTTP/SSE 与本机 Stdio、`mcpServers` JSON 导入与 `allow/ask/deny` 内联审批）；Native Messaging 本机 CLI/ACP 代理桥接；精简数字员工（含 GitHub 仓库分类专员）与定时任务；覆盖式侧栏 (`Alt+W`) 与快速回主页 (`Alt+H`) | 按需配置对应 API Key 或本机宿主；详情见 [调度说明](docs/AI_WORKSPACE_SCHEDULING.md) |
+| **AI 工作区与数字员工（实验性）** | 多提供商模型中心（DeepSeek / Kimi / 硅基流动 / 智谱 / 百炼 / OpenAI / OpenRouter / Ollama / LM Studio，支持模型拉取、能力识别与 JSON 导入）；双传输 MCP 工具中心（远程 StreamableHTTP/SSE 与本机 Stdio、`mcpServers` JSON 导入与 `allow/ask/deny` 内联审批）；Native Messaging 本机 CLI/ACP 代理桥接；数字员工（含 GitHub 仓库分类专员）与定时任务；覆盖式侧栏 (`Alt+W`) 与快速回主页 (`Alt+H`) | 新用户默认关闭，需单独启用；按需配置 API Key 或本机宿主，核对权限与调用费用 |
 | **AI 资料库 & 表情包** | 本地管理提示词、模板与沉淀文章，正文图片支持悬浮看图器滚轮缩放；辅助表情包窗口支持本地目录挂载与紧凑分页管理 | 默认可用；支持本地存储与备份导出 |
 
 在「插件市场 → 小组件」中，已添加的组件可通过「调整位置」打开首页网格。点击组件后选择空格放置，支持缩放的看板可在同一界面选择尺寸。标语占用两列一行。
@@ -61,6 +61,8 @@
 ---
 
 ## 近期更新
+
+- **表格编辑器（实验性）**：在组件商店单独开启，默认关闭。独立页面按需加载 Univer，支持多工作表、基础公式、本机自动保存和 WebDAV 同步。可导入 UTF-8 CSV/TSV 或本模块 JSON；导出 CSV 仅含当前工作表的值，保留公式与样式请下载 JSON。导入创建新文档，不覆盖原文件。XLSX 仅交换所有表的值（包括隐藏数据），不执行导入公式，缓存可能过期；不保留格式、图表或合并。暂不支持 Word 或 PPT。
 
 - **v1.0.34-rc.1**
   - **AIHOT 资讯精简与分页阅读**：移除模型榜与官方日报，将自定义 RSS/Atom 管理迁入「设置 → 模块与布局」；精选资讯接入 `nextCursor` 游标分页（复用统一分页栏）并将文章阅读器改为**非模态可拖拽浮窗**。
@@ -99,7 +101,7 @@ npm ci
 npm run check
 ```
 
-构建完成后可直接在浏览器开发者模式加载仓库根目录，或运行 `npm run release:build` 生成隔离的发行包目录。更多说明见 [开发构建文档](docs/DEVELOPMENT_BUILD.md) 与 [隔离发行构建说明](docs/RELEASE_BUILD.md)。
+构建完成后可直接在浏览器开发者模式加载仓库根目录，或运行 `npm run release:build` 生成隔离的发行包目录。测试与商店发布细节见 [测试说明](docs/TESTING.md) 与 [商店发布说明](docs/EDGE_STORE_PUBLISH.md)。
 
 ---
 
@@ -143,12 +145,12 @@ npm run release:build # 生成纯净的隔离发布产物目录
 src/                 前端组件、统一 SDK (src/sdk/)、工作区与后台服务源码
 native-host/         可选本机 AI CLI Native Messaging 宿主脚本
 tests/               自动化单元测试与策略回归集
-docs/                架构设计、模块索引、商店发布流与历史归档
+docs/                精简核心文档（模块索引、测试、权限审计与商店发布）
 generated/           构建输出的静态产物（不跟踪进 Git）
 manifest.json        Chromium MV3 扩展清单
 ```
 
 ### 延伸阅读
 
-- **架构与现行入口**：[系统架构设计](ARCHITECTURE.md) · [现行真实入口说明](docs/CURRENT_STATE.md) · [模块索引](docs/MODULE_INDEX.md) · [Edge / Chrome 商店发布](docs/EDGE_STORE_PUBLISH.md)
+- **架构与模块索引**：[核心规则与架构入口 (AGENTS.md)](AGENTS.md) · [模块索引 (docs/MODULE_INDEX.md)](docs/MODULE_INDEX.md) · [Edge / Chrome 商店发布](docs/EDGE_STORE_PUBLISH.md)
 - **许可与合规**：[LICENSE](LICENSE) · [第三方开源许可](THIRD-PARTY-LICENSES.md) · [素材与致谢](ATTRIBUTION.md) · [隐私说明](PRIVACY.md)

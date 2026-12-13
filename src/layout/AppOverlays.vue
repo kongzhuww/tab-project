@@ -1,14 +1,10 @@
 <script setup lang="ts">
 import { defineAsyncComponent, onMounted, onUnmounted } from "vue";
-import { getGlassSurfaceProps } from "../toolkit";
 import { defineResilientAsyncComponent } from "../core/resilient-async-component";
 import { ensureViewStyles } from "../core/view-styles";
 import { ensureBilibiliWorkspaceStyles } from "../bilibili/styles";
 import { ensureGitHubWorkspaceStyles } from "../github/styles";
-import {
-  ensureIntegrationPanelsStyles,
-  ensureNavWheelStyles
-} from "../styles/lazy-loaders";
+import { ensureNavWheelStyles } from "../styles/lazy-loaders";
 import { activeWidgetSettingsId } from "../modules/widget-settings-store";
 import { pluginMarketController } from "../modules/market-store";
 import NotificationHost from "../notifications/NotificationHost.vue";
@@ -16,7 +12,6 @@ import StageManagerRail from "../core/StageManagerRail.vue";
 import DockModuleHost from "../modules/DockModuleHost.vue";
 import WebPluginHost from "../modules/WebPluginHost.vue";
 import { useRetainedMount } from "../core/useRetainedMount";
-import { tabManagerState } from "../profile/tab-manager-store";
 import { documentViewerState } from "../viewers/document-viewer-store";
 import { ensureDocumentViewerBridges } from "../viewers/document-bridges";
 import { biliTheaterController } from "../bilibili/theater-store";
@@ -37,12 +32,9 @@ import { biliUpPreviewState } from "../bilibili/up-preview-store";
 import { biliCommentImageMenuState } from "../bilibili/comment-image-menu";
 import { appDialogState } from "../core/app-dialog.store";
 
-const profileMenuGlass = getGlassSurfaceProps({ role: "menu", active: true, radius: 10 });
-
 ensureDocumentViewerBridges();
 
 const mountMarket = useRetainedMount(() => pluginMarketController.state.isOpen);
-const mountTabManager = useRetainedMount(() => tabManagerState.isOpen);
 const mountDocumentViewer = useRetainedMount(() => documentViewerState.isOpen);
 const mountSettings = useRetainedMount(() => settingsController.state.isOpen);
 const mountNavWheel = useRetainedMount(() => navWheelState.isOpen || navWheelState.isExpanded);
@@ -66,7 +58,6 @@ onUnmounted(() => { unbindSideDrawer?.(); });
 const mountBookmarkNoteMenu = useRetainedMount(() => bookmarkMenuController.state.isOpen);
 const mountWebSitePreview = useRetainedMount(() => webSitePreviewState.isOpen);
 
-const ProfileMenu = defineAsyncComponent(() => import("../profile/ProfileMenu.vue"));
 const BookmarkNoteMenu = defineAsyncComponent(() => import("../bookmarks/BookmarkNoteMenu.vue"));
 
 const withStyles = <T extends () => Promise<{ default: any }>>(
@@ -77,7 +68,6 @@ const withStyles = <T extends () => Promise<{ default: any }>>(
   return view.default;
 };
 
-const TabManagerPanel = defineResilientAsyncComponent(withStyles(ensureIntegrationPanelsStyles, () => import("../profile/TabManagerPanel.vue")));
 const SettingsDialog = defineResilientAsyncComponent(() => import("../settings/SettingsDialog.vue"));
 
 const BiliMiniPlayer = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliMiniPlayerHost.vue")));
@@ -116,18 +106,10 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
       <NotificationHost />
     </div>
 
-    <!-- 头像右键菜单 -->
-    <div id="bili-profile-menu" class="bili-profile-menu" :class="profileMenuGlass.class" :style="profileMenuGlass.style" hidden>
-      <ProfileMenu />
-    </div>
-
     <!-- B站互动通知与消息中心 -->
     <div id="vue-bili-message-panel-root">
       <BiliMessagePanel v-if="mountBiliMessagePanel" />
     </div>
-
-    <!-- 顶栏通知历史与独立标签页管理 -->
-    <div id="vue-tab-manager-root"><TabManagerPanel v-if="mountTabManager" /></div>
 
     <!-- 书签上下文操作与备注菜单 -->
     <div id="vue-bookmark-menu-root">

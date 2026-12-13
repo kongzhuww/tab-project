@@ -6,6 +6,7 @@ import DawnDeleteFolderModal from "./DawnDeleteFolderModal.vue";
 import DawnLauncherContextMenu from "./DawnLauncherContextMenu.vue";
 import DawnLauncherSection from "./DawnLauncherSection.vue";
 import DawnLauncherSidebar from "./DawnLauncherSidebar.vue";
+import BookmarkHoverBubble from "./BookmarkHoverBubble.vue";
 import { provideDawnLauncherSession, type DawnLauncherSession } from "./useDawnLauncherBoard";
 
 const props = defineProps<{
@@ -138,6 +139,7 @@ const {
     </AppWindowFrame>
 
     <DawnLauncherContextMenu />
+    <BookmarkHoverBubble owner="launcher" />
 
     <DawnDeleteFolderModal
       :folder="deleteConfirmFolder"

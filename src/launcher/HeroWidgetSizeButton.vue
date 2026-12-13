@@ -1,84 +1,72 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import AppIcon from "../components/AppIcon.vue";
+import { ContextMenuSurface } from "../sdk/ui";
+import { onImeEnter } from "../core/ime-keyboard";
 import {
-  HERO_MATRIX_SIZE_IDS,
-  HERO_MATRIX_SIZE_META,
+  HERO_MATRIX_MAX_COLS,
+  HERO_MATRIX_MAX_ROWS,
+  getHeroComponentDefaultSpec,
+  getHeroComponentMinSpan,
+  getHeroWidgetPresets,
+  formatHeroMatrixSizeId,
   homePrefsState,
+  parseHeroMatrixSize,
   setHeroWidgetMatrixSize,
+  type HeroComponentId,
   type HeroMatrixSizeId,
-  type HomeBottomModuleId,
 } from "./home-prefs.store";
 import { getHeroComponentLabel } from "./hero-grid";
 import { enterHeroGridEditMode, getActiveHeroComponentIds } from "./hero-placement-store";
 
 const props = defineProps<{
-  widgetId: HomeBottomModuleId;
+  widgetId: HeroComponentId;
   title: string;
   hideMoveAction?: boolean;
 }>();
 
 const open = ref(false);
 const triggerRef = ref<HTMLButtonElement | null>(null);
-const popoverRef = ref<HTMLDivElement | null>(null);
-const pos = ref({ left: 0, top: 0 });
+const anchorPos = ref({ x: 0, y: 0 });
 const conflictNotice = ref("");
 
+const defaultSpec = computed(() => getHeroComponentDefaultSpec(props.widgetId));
+const minSpan = computed(() => getHeroComponentMinSpan(props.widgetId));
+const presetOptions = computed(() => getHeroWidgetPresets(props.widgetId));
 const currentSize = computed<HeroMatrixSizeId>(
-  () => homePrefsState.bottomMatrixSizes[props.widgetId] || "6x2"
+  () => (homePrefsState.bottomMatrixSizes[props.widgetId] as HeroMatrixSizeId | undefined) || (defaultSpec.value.id as HeroMatrixSizeId)
 );
 const currentMeta = computed(
-  () => HERO_MATRIX_SIZE_META[currentSize.value] || HERO_MATRIX_SIZE_META["6x2"]
+  () => parseHeroMatrixSize(currentSize.value) || defaultSpec.value
+);
+const customCols = ref(currentMeta.value.cols);
+const customRows = ref(currentMeta.value.rows);
+
+watch(
+  [open, currentMeta],
+  ([isOpen, meta]) => {
+    if (isOpen || meta) {
+      customCols.value = meta.cols;
+      customRows.value = meta.rows;
+    }
+  },
+  { immediate: true }
 );
 
-function updatePosition(): void {
-  const btn = triggerRef.value;
-  if (!btn || typeof window === "undefined") return;
-  const rect = btn.getBoundingClientRect();
-  const popWidth = 228;
-  const popHeight = 166;
-  const left = Math.max(
-    10,
-    Math.min(rect.right - popWidth, window.innerWidth - popWidth - 10)
-  );
-  const preferTop = rect.bottom + 6;
-  const top =
-    preferTop + popHeight > window.innerHeight - 10
-      ? Math.max(10, rect.top - popHeight - 6)
-      : preferTop;
-  pos.value = { left, top };
-}
-
-function handleOutsidePointerDown(event: PointerEvent): void {
-  const target = event.target as Node | null;
-  if (!target) return;
-  if (triggerRef.value?.contains(target) || popoverRef.value?.contains(target)) {
-    return;
-  }
-  close();
-}
-
-function handleKeyDown(event: KeyboardEvent): void {
-  if (event.key === "Escape") {
-    event.preventDefault();
-    close();
-    triggerRef.value?.focus();
-  }
-}
-
-function bindDismiss(): void {
-  window.addEventListener("pointerdown", handleOutsidePointerDown, true);
-  window.addEventListener("keydown", handleKeyDown, true);
-}
-
-function unbindDismiss(): void {
-  window.removeEventListener("pointerdown", handleOutsidePointerDown, true);
-  window.removeEventListener("keydown", handleKeyDown, true);
+async function applyCustomSize(): Promise<void> {
+  const cols = Number(customCols.value);
+  const rows = Number(customRows.value);
+  if (!Number.isFinite(cols) || !Number.isFinite(rows)) return;
+  const clampedCols = Math.max(minSpan.value.cols, Math.min(HERO_MATRIX_MAX_COLS, Math.round(cols)));
+  const clampedRows = Math.max(minSpan.value.rows, Math.min(HERO_MATRIX_MAX_ROWS, Math.round(rows)));
+  const sizeId = formatHeroMatrixSizeId(clampedCols, clampedRows);
+  customCols.value = clampedCols;
+  customRows.value = clampedRows;
+  await selectSize(sizeId);
 }
 
 function close(): void {
   open.value = false;
-  unbindDismiss();
 }
 
 function toggle(): void {
@@ -86,9 +74,11 @@ function toggle(): void {
     close();
     return;
   }
-  updatePosition();
+  const rect = triggerRef.value?.getBoundingClientRect();
+  if (rect) {
+    anchorPos.value = { x: Math.max(10, rect.right - 228), y: rect.bottom };
+  }
   open.value = true;
-  bindDismiss();
 }
 
 async function selectSize(size: HeroMatrixSizeId): Promise<void> {
@@ -110,8 +100,6 @@ function openGridMove(): void {
   close();
   enterHeroGridEditMode(props.widgetId);
 }
-
-onBeforeUnmount(unbindDismiss);
 </script>
 
 <template>
@@ -123,22 +111,28 @@ onBeforeUnmount(unbindDismiss);
     :title="`调整「${title}」方格大小（当前 ${currentMeta.shortLabel}）`"
     :aria-label="`调整 ${title} 方格大小`"
     :aria-expanded="open"
+    @pointerdown.stop
     @click.stop="toggle"
   >
     <AppIcon name="grid" :size="11" />
     <span>{{ currentMeta.shortLabel }}</span>
   </button>
 
-  <Teleport to="body">
-    <div
-      v-if="open"
-      ref="popoverRef"
-      class="hero-matrix-popover"
-      :style="{ left: `${pos.left}px`, top: `${pos.top}px` }"
-      role="dialog"
-      :aria-label="`${title} 矩阵布局`"
-      @pointerdown.stop
-    >
+  <ContextMenuSurface
+    v-if="open"
+    teleport
+    :anchor="anchorPos"
+    placement="below"
+    align="start"
+    :gap="6"
+    :min-width="228"
+    :z-index="2147483200"
+    :radius="12"
+    role="dialog"
+    :aria-label="`${title} 矩阵布局`"
+    class="hero-matrix-popover"
+    @close="close"
+  >
       <div class="hero-matrix-popover-head">
         <strong>{{ title }}</strong>
         <small>组件尺寸</small>
@@ -146,17 +140,43 @@ onBeforeUnmount(unbindDismiss);
 
       <div class="hero-matrix-size-grid">
         <button
-          v-for="sizeId in HERO_MATRIX_SIZE_IDS"
-          :key="sizeId"
+          v-for="opt in presetOptions"
+          :key="opt.id"
           type="button"
           class="hero-matrix-size-opt"
-          :class="{ active: currentSize === sizeId }"
-          :aria-pressed="currentSize === sizeId"
-          @click="selectSize(sizeId)"
+          :class="{ active: currentSize === opt.id }"
+          :aria-pressed="currentSize === opt.id"
+          @click="selectSize(opt.id as HeroMatrixSizeId)"
         >
-          <b>{{ HERO_MATRIX_SIZE_META[sizeId].shortLabel }}</b>
-          <small>{{ HERO_MATRIX_SIZE_META[sizeId].label.split(' · ')[1] }}</small>
+          <b>{{ opt.shortLabel }}</b>
+          <small>{{ opt.label.includes('自定义') ? `${opt.cols}列${opt.rows}行` : opt.label.split(' · ')[1] }}</small>
         </button>
+      </div>
+
+      <div class="hero-matrix-custom-row">
+        <span class="hero-matrix-custom-label">自定义格数</span>
+        <div class="hero-matrix-custom-inputs">
+          <input
+            v-model.number="customCols"
+            type="number"
+            :min="minSpan.cols"
+            :max="HERO_MATRIX_MAX_COLS"
+            step="1"
+            aria-label="自定义列数"
+            @keydown="onImeEnter($event, applyCustomSize)"
+          />
+          <span>×</span>
+          <input
+            v-model.number="customRows"
+            type="number"
+            :min="minSpan.rows"
+            :max="HERO_MATRIX_MAX_ROWS"
+            step="1"
+            aria-label="自定义行数"
+            @keydown="onImeEnter($event, applyCustomSize)"
+          />
+          <button type="button" class="hero-matrix-custom-apply" @click="applyCustomSize">应用</button>
+        </div>
       </div>
 
       <p v-if="conflictNotice" class="hero-matrix-conflict-tip">{{ conflictNotice }}</p>
@@ -170,8 +190,7 @@ onBeforeUnmount(unbindDismiss);
           在首页网格中移动位置
         </button>
       </div>
-    </div>
-  </Teleport>
+  </ContextMenuSurface>
 </template>
 
 <style scoped>
@@ -262,6 +281,60 @@ onBeforeUnmount(unbindDismiss);
   background: #0284c7;
   border-color: #0284c7;
   color: #ffffff;
+}
+.hero-matrix-custom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border, rgba(148, 163, 184, 0.2));
+}
+.hero-matrix-custom-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+  white-space: nowrap;
+}
+.hero-matrix-custom-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.hero-matrix-custom-inputs input {
+  width: 40px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 6px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.35));
+  background: var(--surface, #f8fafc);
+  color: var(--heading, #0f172a);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  outline: none;
+}
+.hero-matrix-custom-inputs input:focus {
+  border-color: #0284c7;
+}
+.hero-matrix-custom-inputs span {
+  font-size: 11px;
+  color: var(--muted, #64748b);
+}
+.hero-matrix-custom-apply {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 0;
+  background: #0284c7;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hero-matrix-custom-apply:hover {
+  background: #0369a1;
 }
 .hero-matrix-conflict-tip {
   margin: 7px 0 0;

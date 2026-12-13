@@ -1,11 +1,8 @@
 declare const chrome: any;
 
 import { biliMessagePanelController } from "../bilibili/message-panel-store";
-import { notificationHistoryController } from "../notifications/history-store";
-import { tabManagerController } from "../profile/tab-manager-store";
 import { notificationController } from "../notifications/store";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
-import { topProfileState, profileMenuState, profileMenuController } from "../profile/store";
 import { toHttpsUrl } from "../core/url-utils";
 
 export const BILI_PROFILE_CACHE_KEY = "biliProfileCacheV1";
@@ -182,21 +179,6 @@ export class ProfileService {
 
     const visibleUnread = this.getVisibleUnread();
 
-    topProfileState.avatarUrl = avatar;
-    topProfileState.userName = profile?.uname || "哔哩哔哩用户";
-    topProfileState.buttonTitle = "通知中心";
-
-    profileMenuState.avatarUrl = avatar;
-    profileMenuState.userName = profile?.uname || "用户";
-    profileMenuState.mid = profile?.mid;
-
-    if (typeof document !== "undefined") {
-      const topAvatar = document.getElementById("bili-profile-avatar") as HTMLImageElement | null;
-      if (topAvatar) topAvatar.src = avatar;
-      const topBtn = document.getElementById("bili-profile-button") as HTMLButtonElement | null;
-      if (topBtn) topBtn.title = topProfileState.buttonTitle;
-    }
-
 
     biliMessagePanelController.updateState({
       userName: profile?.uname || "哔哩哔哩用户",
@@ -352,32 +334,6 @@ export class ProfileService {
   public init(): void {
     if (this.initialized) return;
     this.initialized = true;
-
-    profileMenuController.setActions({
-      onAction: async (action) => {
-        if (action === "messages") {
-          notificationHistoryController.open();
-        } else if (action === "tabs") {
-          tabManagerController.open();
-        } else if (action === "refresh") {
-          await this.refreshBiliProfile();
-        } else if (action === "switch") {
-          if (typeof chrome !== "undefined" && chrome?.tabs?.create) {
-            chrome.tabs.create({ url: "https://passport.bilibili.com/login?gourl=https%3A%2F%2Fwww.bilibili.com%2F", active: true });
-          } else {
-            window.open("https://passport.bilibili.com/login?gourl=https%3A%2F%2Fwww.bilibili.com%2F", "_blank");
-          }
-        } else if (action === "web") {
-          const mid = this.profile?.mid;
-          const url = mid ? `https://space.bilibili.com/${mid}` : "https://www.bilibili.com/";
-          if (typeof chrome !== "undefined" && chrome?.tabs?.create) {
-            chrome.tabs.create({ url, active: true });
-          } else {
-            window.open(url, "_blank");
-          }
-        }
-      }
-    });
 
     if (hasExtensionLocalStorage()) {
       void readExtensionStorage([

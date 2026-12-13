@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { EmployeeRunRecord, GitHubOrganizerPlanStep } from './employee-contract';
 import { callEmployeeBackend } from './employee-client';
 import { computeGitHubOrganizerPreview } from './github-organizer';
+import { onImeEnter } from '../core/ime-keyboard';
 import { useWindowDraggable } from '../sdk/ui';
 import { getGlassSurfaceProps } from '../toolkit';
 
@@ -397,7 +398,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
                 type="text"
                 maxlength="100"
                 placeholder="输入目标文件夹名（支持 父级/子级）"
-                @keydown.enter.prevent="applyStep(step)"
+                @keydown="onImeEnter($event, () => applyStep(step))"
                 @keydown.esc.stop="cancelEditStep"
               />
               <button type="button" class="gh-org-mini primary" :disabled="Boolean(busyStepId)" @click="applyStep(step)">保存并生效</button>

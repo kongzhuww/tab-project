@@ -25,6 +25,8 @@ import { sendRuntimeMessage } from "../core/runtime-protocol";
 import { musicModuleState } from "../music/module-state";
 import { sirenModuleState } from "../music/siren-module-state";
 import { t } from "../i18n";
+import { pluginMarketController } from '../modules/market-store';
+import { enabledSidePanelMediaSources, isSidePanelChannelEnabled } from './module-availability';
 import {
   buildMediaViewModel,
   resolveAvailableChannels,
@@ -53,11 +55,16 @@ const draggingPercent = ref<number | null>(null);
 let seekReleaseTimer: ReturnType<typeof setTimeout> | null = null;
 const lastNonZeroVolume = ref(0.8);
 
-const sources = computed(() => ({
+const channelEnabled = (channel: SidePanelMediaChannel) => isSidePanelChannelEnabled(channel, id => pluginMarketController.isInstalled(id));
+const quickNeteaseEnabled = computed(() => channelEnabled('netease'));
+const quickSirenEnabled = computed(() => channelEnabled('siren'));
+const quickBiliEnabled = computed(() => channelEnabled('bili-radio'));
+const quickSourceCount = computed(() => Number(quickNeteaseEnabled.value) + Number(quickSirenEnabled.value) + Number(quickBiliEnabled.value));
+const sources = computed(() => enabledSidePanelMediaSources({
   music: musicState.value,
   biliRadio: biliRadioState.value,
   biliVideo: biliVideoState.value,
-}));
+}, id => pluginMarketController.isInstalled(id)));
 
 const channelChips = computed(() => resolveAvailableChannels(sources.value));
 const activeChannelChips = computed(() => channelChips.value.filter((c) => c.available));
@@ -405,10 +412,11 @@ function handlePlayQueueIndex(index: number): void {
 }
 
 async function quickStartSiren(): Promise<void> {
-  if (launchingSource.value) return;
+  if (!quickSirenEnabled.value || launchingSource.value) return;
   launchingSource.value = "siren";
   try {
     const songs = await musicService.getSirenSongs();
+    if (!quickSirenEnabled.value) return;
     if (!songs.length) {
       emit("notify", "未能读取莱茵唱片曲库，请稍后重试", true);
       return;
@@ -427,7 +435,7 @@ async function quickStartSiren(): Promise<void> {
 }
 
 async function quickStartNetease(): Promise<void> {
-  if (launchingSource.value) return;
+  if (!quickNeteaseEnabled.value || launchingSource.value) return;
   launchingSource.value = "netease";
   try {
     const cachedFavs = readPlaylistCache<NeteaseSong>(CACHED_FAVORITES_KEY);
@@ -443,6 +451,7 @@ async function quickStartNetease(): Promise<void> {
         return;
       }
     }
+    if (!quickNeteaseEnabled.value) return;
     if (isSamePageNewTab.value) {
       musicModuleState.visible = true;
       emit("notify", "已打开网易云工作区，请挑选想听的歌曲");
@@ -458,6 +467,7 @@ async function quickStartNetease(): Promise<void> {
 }
 
 function quickStartBiliRadio(): void {
+  if (!quickBiliEnabled.value) return;
   if (biliRadioState.value && biliRadioState.value.items?.length > 0) {
     preferredChannel.value = "bili-radio";
     if (canUseOffscreenAudio()) void sendAudioCommand("bili", "toggle");
@@ -817,14 +827,15 @@ onUnmounted(() => {
     </section>
 
     <!-- 快捷音源切换 / 快速开听面板 -->
-    <section class="sp-media-quick-deck">
+    <section v-if="quickNeteaseEnabled || quickSirenEnabled || quickBiliEnabled" class="sp-media-quick-deck">
       <div class="sp-media-section-head">
         <span>{{ vm.channel === 'idle' ? '快速开听' : '快捷切换音源' }}</span>
-        <span class="sp-media-section-sub">网易云 · 莱茵 · B站</span>
+        <span class="sp-media-section-sub">{{ [quickNeteaseEnabled ? '网易云' : '', quickSirenEnabled ? '莱茵' : '', quickBiliEnabled ? 'B站' : ''].filter(Boolean).join(' · ') }}</span>
       </div>
-      <div class="sp-media-quick-grid">
+      <div class="sp-media-quick-grid" :style="{ '--quick-source-count': quickSourceCount }">
         <button
           type="button"
+          v-if="quickNeteaseEnabled"
           class="sp-media-quick-card is-netease"
           :class="{ active: vm.channel === 'netease' }"
           :disabled="launchingSource === 'netease'"
@@ -839,6 +850,7 @@ onUnmounted(() => {
 
         <button
           type="button"
+          v-if="quickSirenEnabled"
           class="sp-media-quick-card is-siren"
           :class="{ active: vm.channel === 'siren' }"
           :disabled="launchingSource === 'siren'"
@@ -853,6 +865,7 @@ onUnmounted(() => {
 
         <button
           type="button"
+          v-if="quickBiliEnabled"
           class="sp-media-quick-card is-bili"
           :class="{ active: vm.channel === 'bili-radio' }"
           @click="quickStartBiliRadio"
@@ -1421,7 +1434,7 @@ onUnmounted(() => {
 }
 .sp-media-quick-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--quick-source-count, 3), minmax(0, 1fr));
   gap: 6px;
 }
 .sp-media-quick-card {

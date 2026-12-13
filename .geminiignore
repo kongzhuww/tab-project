@@ -1,11 +1,7 @@
-# Gemini / Antigravity scanner exclusions (focus indexing on src/, tests/, scripts/, docs/)
+# Gemini / Antigravity scanner exclusions (focus indexing on src/, tests/, scripts/)
 generated/
 dist-extension/
-background.js
-bookmarks-worker.js
-docs/history/
 third_party/
 store-assets/
-crates/**/target/
 tests/generated/
 node_modules/

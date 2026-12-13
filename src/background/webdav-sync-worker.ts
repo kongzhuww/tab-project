@@ -2,6 +2,7 @@ import { SYNC_WHITELIST_KEYS } from "../services/sync.service";
 import { runWebDavAutoSync, type AutoSyncResult } from "../services/webdav-auto-sync";
 import { autoSyncEnabled } from "../services/webdav-baseline";
 import { WALLPAPER_BLOB_SYNC_ENABLED_KEY } from "../services/webdav-blobs";
+import { IMAGE_LIBRARY_ENABLED_KEY, IMAGE_LIBRARY_VIEW_KEY } from '../services/image-library-sync';
 
 declare const chrome: any;
 
@@ -26,7 +27,7 @@ let suppressUntil = 0;
 
 export function isSyncableStorageKey(key: string): boolean {
   if (!key) return false;
-  if (key === WALLPAPER_BLOB_SYNC_ENABLED_KEY) return true;
+  if ([WALLPAPER_BLOB_SYNC_ENABLED_KEY, IMAGE_LIBRARY_ENABLED_KEY, IMAGE_LIBRARY_VIEW_KEY, 'stickerLibraryIndexRevision', 'stickerRootHandleRevision'].includes(key)) return true;
   if (WHITELIST_SET.has(key)) return true;
   return SYNC_PREFIXES.some((prefix) => key.startsWith(prefix));
 }

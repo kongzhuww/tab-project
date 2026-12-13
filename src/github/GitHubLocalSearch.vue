@@ -4,7 +4,7 @@ import { gitHubService } from "../services/github.service";
 import { starBoardData } from "./stars-board-data";
 import { githubRepoDetailController } from "./repo-detail-store";
 import GitHubStarButton from "./GitHubStarButton.vue";
-import { PaginationBar } from "../sdk/ui";
+import { EmptyState, PaginationBar } from "../sdk/ui";
 import { githubStatusState } from "./store";
 const emit = defineEmits<{ back: [] }>();
 const page = ref(1);
@@ -21,9 +21,21 @@ watch(totalPages, total => { if (page.value > total) page.value = total; });
 <template>
   <div class="local-search">
     <header><div><h3>当前分类搜索</h3><p>{{ gitHubService.active }} · “{{ starBoardData.searchQuery }}”</p></div><button type="button" @click="emit('back')">返回首页</button></header>
-    <p v-if="githubStatusState.accountConfigured === false" class="notice">请先在账号设置中配置 GitHub 用户名，然后搜索已加载的 Star 仓库。</p>
+    <EmptyState
+      v-if="githubStatusState.accountConfigured === false"
+      compact
+      icon-name="settings"
+      title="请先在账号设置中配置 GitHub 用户名"
+      description="配置后即可搜索已加载的 Star 仓库。"
+    />
     <p v-else class="summary">{{ starBoardData.loading ? '正在读取 Star 仓库，结果可能尚未完整 · ' : '' }}{{ results.length }} 个结果</p>
-    <p v-if="!results.length && githubStatusState.accountConfigured !== false" class="notice">{{ starBoardData.loading ? '正在读取仓库…' : '当前分类没有匹配的仓库。' }}</p>
+    <EmptyState
+      v-if="!results.length && githubStatusState.accountConfigured !== false"
+      compact
+      :variant="starBoardData.loading ? 'loading' : 'empty'"
+      :icon-name="starBoardData.loading ? undefined : 'search'"
+      :title="starBoardData.loading ? '正在读取仓库…' : '当前分类没有匹配的仓库'"
+    />
     <div v-if="items.length" class="grid">
       <article v-for="repo in items" :key="repo.full_name" class="repo-card">
         <div class="repo-head"><button type="button" class="repo-name" @click="githubRepoDetailController.open(repo.full_name, undefined, repo)">{{ repo.full_name }}</button><GitHubStarButton :repo="repo" already-starred /></div>

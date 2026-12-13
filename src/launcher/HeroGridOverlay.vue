@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { AppIcon } from '../sdk/ui';
-import { openWidgetSettings } from '../modules/widget-settings-store';
+import { activeWidgetSettingsId, openWidgetSettings } from '../modules/widget-settings-store';
 import { useHeroGridDrag, type HeroDragPointer } from './useHeroGridDrag';
+import { useHeroGridResize, type HeroResizeEdge } from './useHeroGridResize';
 import HeroWidgetSizeButton from './HeroWidgetSizeButton.vue';
 import {
   HERO_GRID_COLUMNS,
@@ -11,7 +12,7 @@ import {
   normalizeHeroGridPlacements,
   resolveComponentSpan,
 } from './hero-grid';
-import type { HeroComponentId, HomeBottomModuleId } from './home-prefs-state';
+import type { HeroComponentId } from './home-prefs-state';
 import { homePrefsState } from './home-prefs.store';
 import {
   cancelCurrentHeldWidgetOrExit,
@@ -28,8 +29,11 @@ import {
 const props = defineProps<{ initialPointer: HeroDragPointer | null }>();
 const layer = ref<HTMLElement | null>(null);
 const drag = useHeroGridDrag(layer);
+const resize = useHeroGridResize(layer);
 const { isDragging } = drag;
+const { isResizing } = resize;
 const isAdding = computed(() => heroPlacementState.originMode === 'add');
+const RESIZE_EDGES: readonly HeroResizeEdge[] = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'];
 
 const activeIds = computed(() => getActiveHeroComponentIds());
 const totalRows = computed(() => getHeroOverlayGridRows());
@@ -56,6 +60,17 @@ const heldSpan = computed(() => {
 const hoverCheck = computed(() => evaluateHeroHoverPlacement());
 
 const ghostPlacement = computed(() => {
+  const resizePreview = resize.preview.value;
+  if (resizePreview) {
+    return {
+      col: resizePreview.col,
+      row: resizePreview.row,
+      renderCols: Math.min(resizePreview.cols, HERO_GRID_COLUMNS - resizePreview.col + 1),
+      rows: resizePreview.rows,
+      valid: resizePreview.valid,
+      hint: resizePreview.hint,
+    };
+  }
   const held = heroPlacementState.placingWidgetId;
   const hover = heroPlacementState.hoverCell;
   const span = heldSpan.value;
@@ -77,19 +92,20 @@ const ghostPlacement = computed(() => {
   };
 });
 
-const RESIZABLE_BOTTOM_IDS = new Set<HeroComponentId>(['sites', 'github', 'media', 'todo']);
-
-const toolbarResizeWidget = computed(() => {
-  const id = heroPlacementState.placingWidgetId;
-  return id && RESIZABLE_BOTTOM_IDS.has(id) ? id as HomeBottomModuleId : null;
+const toolbarResizeWidget = computed<HeroComponentId | null>(() => {
+  return heroPlacementState.placingWidgetId;
 });
 
-const placedFrames = computed(() =>
-  activeIds.value.map((id) => {
+const placedFrames = computed(() => {
+  const resizePreview = resize.preview.value;
+  return activeIds.value.map((id) => {
     const pos = normalizedPlacements.value[id];
     const span = resolveComponentSpan(id, homePrefsState.bottomMatrixSizes);
     const isHeldOrigin = heroPlacementState.placingWidgetId === id;
-    const isConflict = Boolean(hoverCheck.value && !hoverCheck.value.valid && hoverCheck.value.conflicts.includes(id));
+    const isConflict = Boolean(
+      (hoverCheck.value && !hoverCheck.value.valid && hoverCheck.value.conflicts.includes(id)) ||
+        (resizePreview && !resizePreview.valid && resizePreview.conflicts.includes(id)),
+    );
     return {
       id,
       label: getHeroComponentLabel(id),
@@ -99,20 +115,19 @@ const placedFrames = computed(() =>
       rows: span.rows,
       isHeldOrigin,
       isConflict,
-      isResizable: RESIZABLE_BOTTOM_IDS.has(id),
+      isResizable: true,
     };
-  }),
-);
+  });
+});
 
 const toolbarSettingsId = computed(() => {
   const id = heroPlacementState.placingWidgetId;
-  return id && !isAdding.value && !isDragging.value ? HERO_ID_TO_WIDGET_MARKET[id] : undefined;
+  return id && !isAdding.value && !isDragging.value && !isResizing.value ? HERO_ID_TO_WIDGET_MARKET[id] : undefined;
 });
 
 function openSelectedSettings() {
   if (!toolbarSettingsId.value) return;
   openWidgetSettings(toolbarSettingsId.value);
-  finishHeroPlacementMode();
 }
 
 const toolbarTitle = computed(() => {
@@ -140,21 +155,49 @@ function handlePickExisting(id: HeroComponentId) {
 function startDrag(id: HeroComponentId, event: PointerEvent) {
   if (!event.isPrimary || event.button !== 0) return;
   const target = event.target as Element;
-  if (target.closest('.hero-matrix-size-btn')) return;
+  if (target.closest('.hero-matrix-size-btn, .hero-grid-resize-handle')) return;
   drag.start(id, event.currentTarget as HTMLElement, event);
 }
 
+function startResize(id: HeroComponentId, edge: HeroResizeEdge, event: PointerEvent) {
+  if (!event.isPrimary || event.button !== 0) return;
+  resize.start(id, edge, event.currentTarget as HTMLElement, event);
+}
+
+function handleLayerMove(event: PointerEvent) {
+  if (resize.move(event)) return;
+  drag.move(event);
+}
+
+function handleLayerDrop(event: PointerEvent) {
+  if (isResizing.value) {
+    void resize.drop(event);
+    return;
+  }
+  void drag.drop(event);
+}
+
+function handleLayerCancel(event: PointerEvent) {
+  resize.cancelPointer(event);
+  drag.cancelPointer(event);
+}
+
+function cancelActivePointers() {
+  resize.cancel();
+  drag.cancel();
+}
+
 function onKeyDown(e: KeyboardEvent) {
-  if (!heroPlacementState.editing || e.defaultPrevented) return;
+  if (!heroPlacementState.editing || e.defaultPrevented || activeWidgetSettingsId.value) return;
   if (e.key === 'Escape') {
     e.preventDefault();
-    if (!drag.cancel()) cancelCurrentHeldWidgetOrExit();
+    if (!resize.cancel() && !drag.cancel()) cancelCurrentHeldWidgetOrExit();
   }
 }
 
 onMounted(() => {
   window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('blur', drag.cancel);
+  window.addEventListener('blur', cancelActivePointers);
   const id = heroPlacementState.placingWidgetId;
   const frame = layer.value?.querySelector<HTMLElement>(`[data-layout-frame="${id}"]`);
   if (id && frame && props.initialPointer) drag.start(id, frame, props.initialPointer);
@@ -162,7 +205,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown);
-  window.removeEventListener('blur', drag.cancel);
+  window.removeEventListener('blur', cancelActivePointers);
 });
 </script>
 
@@ -170,13 +213,13 @@ onUnmounted(() => {
   <div
     ref="layer"
     class="hero-grid-editor-layer"
-    :class="{ 'is-holding': isAdding || isDragging, 'is-adding': isAdding, 'is-dragging': isDragging }"
+    :class="{ 'is-holding': isAdding || isDragging || isResizing, 'is-adding': isAdding, 'is-dragging': isDragging, 'is-resizing': isResizing }"
     :style="{ gridRow: `1 / span ${totalRows}` }"
     @mouseleave="isAdding && setHeroPlacementHoverCell(null)"
-    @pointermove="drag.move"
-    @pointerup="drag.drop"
-    @pointercancel="drag.cancelPointer"
-    @lostpointercapture="drag.cancelPointer"
+    @pointermove="handleLayerMove"
+    @pointerup="handleLayerDrop"
+    @pointercancel="handleLayerCancel"
+    @lostpointercapture="handleLayerCancel"
   >
     <div
       v-for="cell in gridCells"
@@ -214,12 +257,22 @@ onUnmounted(() => {
         </button>
         <HeroWidgetSizeButton
           v-if="item.isResizable"
-          :widget-id="item.id as HomeBottomModuleId"
+          :widget-id="item.id"
           :title="item.label"
           :hide-move-action="true"
         />
         <span v-else class="hero-grid-widget-size">{{ item.cols }}×{{ item.rows }}</span>
       </div>
+      <template v-if="item.isResizable && !isAdding">
+        <div
+          v-for="edge in RESIZE_EDGES"
+          :key="edge"
+          class="hero-grid-resize-handle"
+          :class="`is-${edge}`"
+          :title="`拖动边框调整「${item.label}」网格大小`"
+          @pointerdown.stop="startResize(item.id, edge, $event)"
+        />
+      </template>
     </div>
 
     <div
@@ -410,6 +463,53 @@ onUnmounted(() => {
   color: var(--muted);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
+}
+
+.hero-grid-resize-handle {
+  position: absolute;
+  z-index: 6;
+  touch-action: none;
+}
+.hero-grid-resize-handle.is-n { top: -5px; left: 14px; right: 14px; height: 10px; cursor: ns-resize; }
+.hero-grid-resize-handle.is-s { bottom: -5px; left: 14px; right: 14px; height: 10px; cursor: ns-resize; }
+.hero-grid-resize-handle.is-e { right: -5px; top: 14px; bottom: 14px; width: 10px; cursor: ew-resize; }
+.hero-grid-resize-handle.is-w { left: -5px; top: 14px; bottom: 14px; width: 10px; cursor: ew-resize; }
+.hero-grid-resize-handle.is-nw { top: -5px; left: -5px; width: 14px; height: 14px; cursor: nwse-resize; }
+.hero-grid-resize-handle.is-ne { top: -5px; right: -5px; width: 14px; height: 14px; cursor: nesw-resize; }
+.hero-grid-resize-handle.is-sw { bottom: -5px; left: -5px; width: 14px; height: 14px; cursor: nesw-resize; }
+.hero-grid-resize-handle.is-se { bottom: -5px; right: -5px; width: 14px; height: 14px; cursor: nwse-resize; }
+
+.hero-grid-resize-handle.is-e::after,
+.hero-grid-resize-handle.is-w::after,
+.hero-grid-resize-handle.is-s::after,
+.hero-grid-resize-handle.is-n::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: var(--editor-accent);
+  opacity: 0;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.hero-grid-resize-handle.is-e::after,
+.hero-grid-resize-handle.is-w::after {
+  width: 4px;
+  height: 24px;
+}
+.hero-grid-resize-handle.is-s::after,
+.hero-grid-resize-handle.is-n::after {
+  width: 24px;
+  height: 4px;
+}
+.hero-grid-placed-frame:hover .hero-grid-resize-handle::after,
+.hero-grid-placed-frame.is-origin .hero-grid-resize-handle::after,
+.hero-grid-resize-handle:hover::after {
+  opacity: 0.72;
+}
+.hero-grid-resize-handle:hover::after {
+  opacity: 1;
 }
 
 .hero-grid-ghost {

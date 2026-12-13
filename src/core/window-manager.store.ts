@@ -1023,7 +1023,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
 
       // 2. 检查是否有顶层右键菜单或气泡面板处于展开状态
       const contextMenus = document.querySelectorAll(
-        ".bili-profile-menu:not([hidden]), .bookmark-note-menu:not([hidden]), .todoist-label-popover:not([hidden])"
+        ".bookmark-note-menu:not([hidden]), .todoist-label-popover:not([hidden])"
       );
       if (contextMenus.length > 0) {
         (contextMenus[contextMenus.length - 1] as HTMLElement).hidden = true;

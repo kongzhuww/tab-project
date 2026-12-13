@@ -8,6 +8,7 @@ export interface WindowRect {
   top: number;
   width: number;
   height: number;
+  maximized?: boolean;
 }
 
 export type WindowInteractionMode = "idle" | "dragging" | "resizing" | "maximized";
@@ -24,6 +25,7 @@ export interface UseWindowDraggableOptions {
   minWidth?: number;
   minHeight?: number;
   resizable?: boolean;
+  canMaximize?: () => boolean;
   onFocus?: () => void;
   active?: () => boolean;
 }
@@ -71,7 +73,7 @@ export function useWindowDraggable(options: UseWindowDraggableOptions) {
         typeof top !== "number" || !Number.isFinite(top) ||
         typeof width !== "number" || !Number.isFinite(width) || width <= 0 ||
         typeof height !== "number" || !Number.isFinite(height) || height <= 0) return null;
-    return { left, top, width, height };
+    return { left, top, width, height, ...(rect.maximized === true ? { maximized: true } : {}) };
   }
 
   function getSavedPositionSync(): WindowRect | null {
@@ -176,6 +178,15 @@ export function useWindowDraggable(options: UseWindowDraggableOptions) {
     panelRef.value.style.margin = "0";
   }
 
+  function applyMaximized(panel: HTMLElement) {
+    interactionMode.value = "maximized";
+    panel.classList.add("is-maximized");
+    panel.style.left = "0px";
+    panel.style.top = "0px";
+    panel.style.width = "100vw";
+    panel.style.height = "100vh";
+  }
+
   function restoreSavedPosition() {
     const panel = panelRef.value;
     if (!panel || typeof window === "undefined") return;
@@ -183,11 +194,23 @@ export function useWindowDraggable(options: UseWindowDraggableOptions) {
     const revision = ++layoutRevision;
     // Restore only this instance's current positioning request.
     const syncSaved = getSavedPositionSync();
-    applyRect(computePosition(syncSaved));
+    const syncRect = computePosition(syncSaved);
+    if (syncSaved?.maximized && options.canMaximize?.()) {
+      preMaxRect.value = syncRect;
+      applyMaximized(panel);
+    } else {
+      applyRect(syncRect);
+    }
 
     // 2. 异步校对 chrome.storage
     getSavedPosition((saved) => {
-      if (disposed || revision !== layoutRevision || options.active?.() === false || isMaximized.value) return;
+      if (disposed || revision !== layoutRevision || options.active?.() === false) return;
+      if (saved?.maximized && options.canMaximize?.()) {
+        preMaxRect.value = computePosition(saved);
+        applyMaximized(panel);
+        return;
+      }
+      if (isMaximized.value) return;
       if (saved && (!syncSaved || saved.left !== syncSaved.left || saved.top !== syncSaved.top ||
           saved.width !== syncSaved.width || saved.height !== syncSaved.height)) {
         applyRect(computePosition(saved));
@@ -437,28 +460,24 @@ export function useWindowDraggable(options: UseWindowDraggableOptions) {
       interactionMode.value = "idle";
       panel.classList.remove("is-maximized");
       if (preMaxRect.value) {
-        panel.style.left = `${preMaxRect.value.left}px`;
-        panel.style.top = `${preMaxRect.value.top}px`;
-        panel.style.width = `${preMaxRect.value.width}px`;
-        panel.style.height = `${preMaxRect.value.height}px`;
+        const restored = computePosition(preMaxRect.value);
+        applyRect(restored);
+        savePosition({ ...restored, maximized: false });
       } else {
         restoreSavedPosition();
       }
     } else if (interactionMode.value === "idle") {
       // 最大化
       const rect = panel.getBoundingClientRect();
-      preMaxRect.value = {
+      const baseRect = {
         left: rect.left,
         top: rect.top,
         width: rect.width,
         height: rect.height
       };
-      interactionMode.value = "maximized";
-      panel.classList.add("is-maximized");
-      panel.style.left = "0px";
-      panel.style.top = "0px";
-      panel.style.width = "100vw";
-      panel.style.height = "100vh";
+      preMaxRect.value = baseRect;
+      applyMaximized(panel);
+      savePosition({ ...baseRect, maximized: true });
     }
   }
 

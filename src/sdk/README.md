@@ -1,6 +1,6 @@
 # LogicWeaver SDK 0.1（内置应用试点）
 
-> 当前入口与模块启用状态先看 [CURRENT_STATE](../../docs/CURRENT_STATE.md) / [AGENTS](../../AGENTS.md)。本文件含 SDK 各轮实施与验收记录；其中 QQ、监控、频道及“待迁移”描述属于原时点，不构成恢复旧模块或执行旧测试的指令。
+> 当前入口与模块启用状态先看 [模块索引](../../docs/MODULE_INDEX.md) / [AGENTS](../../AGENTS.md)。本文件含 SDK 各轮实施与验收记录；其中 QQ、监控、频道及“待迁移”描述属于原时点，不构成恢复旧模块或执行旧测试的指令。
 
 目标：把现有能力变成稳定调用入口，不新增第二套窗口、图片界面或主题。
 仅用于可信、随工程编译的 Vue 应用；尚非外部插件运行时或权限沙箱。
@@ -13,7 +13,7 @@
 | `sdk/images` | `images.open({ source, title })` | `viewers/image-viewer-store.ts` + 原 `FloatingImageViewer.vue`；github插件README图片已接入 |
 | `sdk/ui` | `AppWindowFrame`、`AppModalShell`、`WindowControls`、`CustomSelect`、`AppIcon`、`AppPromptModal`、`AccountSetupGuide`、`ModuleSettingsPanel`、`PaginationBar`（含 `compact`，统一 `.sdk-pagination` / `.sdk-page-*` 样式）、`BatchActionBar`、`ContextMenuSurface`、`SearchInput`、`EmptyState`、`SegmentedTabs`、`AppButton`、`AppSwitch`、`useWindowDraggable`、`useViewportGridPageSize` | 统一主窗口骨架、非模态次级浮窗壳、右上角 `-`/`□`/`×` 控制按钮、下拉选择、图标、模态输入、账号引导、设置面板、分页栏、批量操作栏、右键菜单壳、搜索框、空状态/加载态、分段切换胶囊、标准按钮、标准开关与视口自适应分页计算 |
 | `sdk/collections` | `CancellableWriteQueue`、`ShortTtlTombstoneMap`、`PrefetchBuffer`、`runOptimisticUndoableRemoval` | 统一分页缓冲池预取、短时防闪回墓碑、可中止限频写队列与 0ms 乐观移出/补位/撤销回滚协调器（纯 TS，不含接口或鉴权逻辑） |
-| `sdk/modules` | `registerDockModule`、元数据查询、`DockModuleDefinition` | 原 `modules/registry.ts`；builtins通过此入口登记，无第二个注册表 |
+| `sdk/modules` | `registerDockModule`、元数据查询、`DockModuleDefinition`、`createModuleCapabilityBroker`、`createScopedModuleStorage`、`createModuleLifecycleController` | 原 `modules/registry.ts`；builtins通过此入口登记，无第二个注册表 |
 | `sdk/notifications` | `notifications.show` / `fetch`，返回可关闭通知的句柄 | 原通知队列；没有重复队列或计时器 |
 | `sdk/interactions` | `useContextMenu`、`InlineTitleInput`、`useInlineTitleEdit`、`InlineEditStatus` | Dock菜单几何/监听与常用网站三个标题编辑入口已接入；不接管业务写入 |
 | `sdk/slots` | `pluginSlots`（搜索建议槽位、右键动作槽位、立方体滚动槽位） | 统一供插件注入系统级交互挂载点，解耦核心模块 |
@@ -136,9 +136,9 @@ Windows 类型/构建、后台语法和 diff 门禁；未运行断言/E2E、故�
 
 ## 验收
 
-用户无需看代码的逐步操作说明：[前三轮联合验收](../../docs/SDK_ROUNDS_1_3_ACCEPTANCE.md)。前三轮用户已反馈“没有问题”；第四轮网址编辑待验收，不推广为后台或存储故障已验证。
+当前验证命令、覆盖范围与未覆盖项见 [测试与回归验证](../../docs/TESTING.md)。前三轮联合验收记录保留于 Git 历史：当时用户已反馈“没有问题”；第四轮网址编辑的历史待验收状态不代表当前已完成浏览器验收，也不推广为后台或存储故障已验证。
 
-代码门禁：`npm run check`、生成后台语法、`git diff --check`。第一轮均通过；9个当时入口的静态导入/动态import依赖遍历共114个JS文件，没有缺失依赖、频道模块chunk或已删除频道管道标记。此检查不是浏览器运行测试。遵守项目约定不运行断言/无头E2E。
+代码门禁：`npm run check`、生成后台语法、`git diff --check`。第一轮均通过；9个当时入口的静态导入/动态import依赖遍历共114个JS文件，没有缺失依赖、频道模块chunk或已删除频道管道标记。此检查不是浏览器运行测试。当时未运行断言/无头 E2E；当前测试规则以根 AGENTS.md 与测试说明为准。
 
 人工待验收（先保存草稿，再由用户刷新页面/重载扩展）：
 1. 频道不再出现在 dock、商店、轮盘和快捷键列表；保留当前 B站、GitHub、AI HOT 等既有入口，不把旧“只留 AI HOT”误当作删除其他卡片的要求。

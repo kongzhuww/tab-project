@@ -16,6 +16,8 @@ export interface StickerRecord {
   blob: Blob;
   size: number;
   createdAt: number;
+  /** Verified cloud original identity; local imports receive a new id instead of replacing bytes. */
+  syncHash?: string;
 }
 
 export interface StickerMetadata {

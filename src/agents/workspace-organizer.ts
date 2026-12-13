@@ -72,7 +72,7 @@ export function buildOrganizerPlanPrompt(emp: DigitalEmployee, snapshot: Organiz
     '本次是限量样本而非全量整理。URL仅提供公网origin；路径、查询、片段和内网地址已隐藏。不要猜测完整网址，只通过已有ID引用书签和目录。',
     `样本覆盖：${JSON.stringify(coverage)}`,
     `只读数据：${modelJson(input)}`,
-    '仅输出严格JSON：{"summary":"中文整理思路","steps":[{"type":"...","title":"中文动作说明","reason":"理由","params":{}}]}。最多15步，先创建后移动。目录同名时必须使用已有目录ID。',
+    '仅输出严格 JSON 对象（不要输出 Markdown 代码块或额外解释文字）：{"summary":"中文整理思路","steps":[{"type":"...","title":"中文动作说明","reason":"理由","params":{}}]}。最多15步，先创建后移动。目录同名时必须使用已有目录ID。',
     '可用动作及params：',
     'create_bookmark_folder: {parentBookmarkId, folderName}，parentBookmarkId为已有目录ID或前面新建目录的唯一名称',
     'move_bookmark: {bookmarkId, targetFolder}，目标用已有目录ID；仅新建目录可用唯一名称',

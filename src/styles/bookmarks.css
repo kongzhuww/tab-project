@@ -1329,3 +1329,19 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   color: #10b981 !important;
   border-color: rgba(16, 185, 129, 0.3) !important;
 }
+
+.dl-inline-title-input {
+  width: min(240px, 100%);
+  height: 26px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  border: 1px solid var(--window-focus-color, #0ea5e9);
+  background: var(--panel);
+  color: var(--heading);
+  font-size: 13.5px;
+  font-weight: 700;
+  font-family: inherit;
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 18%, transparent);
+}

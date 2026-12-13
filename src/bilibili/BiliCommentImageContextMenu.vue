@@ -19,27 +19,18 @@
       </span>
     </div>
 
-    <div class="bili-comment-img-menu-section-label">保存到文件夹</div>
-
-    <div v-if="state.loadingFolders" class="bili-comment-img-menu-status">
-      正在读取文件夹…
-    </div>
-    <div v-else class="bili-comment-img-menu-folders">
-      <button
-        v-for="folder in state.folders"
-        :key="folder.id"
-        type="button"
-        class="bili-comment-img-menu-item"
-        role="menuitem"
-        :disabled="Boolean(state.savingFolderId)"
-        :style="{ paddingLeft: `${10 + Math.min(folder.depth, 4) * 14}px` }"
-        @click.stop="saveBiliCommentImageToFolder(folder.id)"
-      >
-        <span class="bili-comment-img-menu-icon" aria-hidden="true"><template v-if="folder.depth > 0">↳ </template><AppIcon name="folder" :size="13" /></span>
-        <span class="bili-comment-img-menu-label">{{ folder.name }}</span>
-        <span v-if="state.savingFolderId === folder.id" class="bili-comment-img-menu-busy">保存中…</span>
-      </button>
-    </div>
+    <ContextMoveSubmenu
+      :visible="state.visible"
+      :disabled="state.loadingFolders || Boolean(state.savingFolderId)"
+      :nodes="folderMoveNodes"
+      :label="state.loadingFolders ? '正在读取文件夹…' : state.savingFolderId ? '正在保存…' : '保存到文件夹'"
+      button-class="bili-comment-img-menu-item"
+      @select="saveBiliCommentImageToFolder"
+    >
+      <template #icon>
+        <span class="bili-comment-img-menu-icon" aria-hidden="true"><AppIcon name="folder" :size="13" /></span>
+      </template>
+    </ContextMoveSubmenu>
 
     <div class="bili-comment-img-menu-divider" />
 
@@ -67,7 +58,10 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from "vue";
 import { AppIcon, ContextMenuSurface } from "../sdk/ui";
+import ContextMoveSubmenu from "../launcher/ContextMoveSubmenu.vue";
+import { buildFolderMoveTree, type MoveFolderItem } from "../launcher/move-tree";
 import {
   biliCommentImageMenuState as state,
   closeBiliCommentImageMenu,
@@ -75,6 +69,19 @@ import {
   previewBiliCommentImage,
   saveBiliCommentImageToFolder,
 } from "./comment-image-menu";
+
+const folderMoveNodes = computed(() => {
+  const stack: Array<{ id: string; depth: number }> = [];
+  const items: MoveFolderItem[] = state.folders.map((folder) => {
+    while (stack.length > 0 && stack[stack.length - 1].depth >= folder.depth) {
+      stack.pop();
+    }
+    const parentId = stack.length > 0 ? stack[stack.length - 1].id : undefined;
+    stack.push({ id: folder.id, depth: folder.depth });
+    return { id: folder.id, name: folder.name, parentId };
+  });
+  return buildFolderMoveTree(items);
+});
 </script>
 
 <style scoped>
@@ -99,27 +106,7 @@ import {
   text-overflow: ellipsis;
 }
 
-.bili-comment-img-menu-section-label {
-  padding: 4px 10px 2px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted, #64748b);
-}
-
-.bili-comment-img-menu-folders {
-  max-height: 220px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.bili-comment-img-menu-status {
-  padding: 8px 10px;
-  font-size: 12px;
-  color: var(--muted, #64748b);
-}
-
+.bili-comment-img-menu :deep(.bili-comment-img-menu-item),
 .bili-comment-img-menu-item {
   width: 100%;
   display: flex;
@@ -136,11 +123,14 @@ import {
   transition: background-color 0.14s ease, color 0.14s ease;
 }
 
+.bili-comment-img-menu :deep(.bili-comment-img-menu-item:hover:not(:disabled)),
+.bili-comment-img-menu :deep(.bili-comment-img-menu-item.is-open:not(:disabled)),
 .bili-comment-img-menu-item:hover:not(:disabled) {
   background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
   color: var(--brand-accent, #0284c7);
 }
 
+.bili-comment-img-menu :deep(.bili-comment-img-menu-item:disabled),
 .bili-comment-img-menu-item:disabled {
   opacity: 0.6;
   cursor: default;

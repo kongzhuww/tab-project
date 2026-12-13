@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { defineResilientAsyncComponent } from "../core/resilient-async-component";
 import { useRetainedMount } from "../core/useRetainedMount";
 import { imageViewerState } from "../viewers/image-viewer-store";
@@ -7,6 +7,8 @@ import { documentViewerState } from "../viewers/document-viewer-store";
 import { ensureDocumentViewerBridges } from "../viewers/document-bridges";
 import { onImeEnter } from "../core/ime-keyboard";
 import { todoistService } from "../services/todoist.service";
+import { pluginMarketController } from '../modules/market-store';
+import { availableSidePanelViews, resolveEnabledSidePanelView } from './module-availability';
 import type { TodoistColumnItem, TodoistTaskItem } from "../todoist/task-list-store";
 import {
   getActiveWebTab, isWebTab, loadLauncherPages,
@@ -16,14 +18,13 @@ import { t } from "../i18n";
 import { normalizeSystemTheme } from "../theme/system-theme";
 import { initFocusColorRuntime } from "../theme/focus-color";
 import AppIcon from "../components/AppIcon.vue";
-import { WindowControls } from "../sdk/ui";
+import { EmptyState, WindowControls } from "../sdk/ui";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
 import {
   isSidePanelViewTab,
   persistSidePanelViewTab,
   readCachedSidePanelViewTab,
   restorePersistedSidePanelViewTab,
-  SIDE_PANEL_VIEW_ORDER,
   SIDEPANEL_ACTIVE_TAB_KEY,
   stepSidePanelViewTab,
   type SidePanelViewTab
@@ -36,7 +37,11 @@ const emit = defineEmits<{ (e: "close"): void }>();
 // 0. 全网标签页智能聚合中心 (取代就地汉化)
 // ============================================================================
 // 底部视图分段切换: "tabs" (打开的标签页，默认)、"todoist" (Todoist 挂载板块)、"music" (影音中控) 或 "ai" (侧边栏 AI 助手)
-const initialViewTab = readCachedSidePanelViewTab();
+const enabledViewTabs = computed(() => availableSidePanelViews(id => pluginMarketController.isInstalled(id)));
+const aiEnabled = computed(() => pluginMarketController.isInstalled('multica'));
+const todoistEnabled = computed(() => pluginMarketController.isInstalled('todoist'));
+const musicEnabled = computed(() => enabledViewTabs.value.includes('music'));
+const initialViewTab = resolveEnabledSidePanelView(readCachedSidePanelViewTab(), enabledViewTabs.value);
 const activeViewTab = ref<SidePanelViewTab>(initialViewTab);
 const musicTabMounted = ref(initialViewTab === "music");
 const aiTabMounted = ref(initialViewTab === "ai");
@@ -58,12 +63,13 @@ function getViewTabLabel(tab: SidePanelViewTab): string {
 }
 
 const currentViewLabel = computed(() => getViewTabLabel(activeViewTab.value));
-const prevViewTab = computed(() => stepSidePanelViewTab(activeViewTab.value, -1));
-const nextViewTab = computed(() => stepSidePanelViewTab(activeViewTab.value, 1));
+const prevViewTab = computed(() => stepSidePanelViewTab(activeViewTab.value, -1, enabledViewTabs.value));
+const nextViewTab = computed(() => stepSidePanelViewTab(activeViewTab.value, 1, enabledViewTabs.value));
 const prevViewTip = computed(() => t("sidepanel.switchPrevViewTip", { view: getViewTabLabel(prevViewTab.value) }));
 const nextViewTip = computed(() => t("sidepanel.switchNextViewTip", { view: getViewTabLabel(nextViewTab.value) }));
 
 function applyViewTab(tab: SidePanelViewTab, options?: { persist?: boolean; direction?: "prev" | "next" | "" }) {
+  tab = resolveEnabledSidePanelView(tab, enabledViewTabs.value);
   if (tab === "music") musicTabMounted.value = true;
   if (tab === "ai") aiTabMounted.value = true;
   if (activeViewTab.value !== tab) {
@@ -91,7 +97,7 @@ function applyViewTab(tab: SidePanelViewTab, options?: { persist?: boolean; dire
 }
 
 function stepViewTab(delta: -1 | 1) {
-  const next = stepSidePanelViewTab(activeViewTab.value, delta);
+  const next = stepSidePanelViewTab(activeViewTab.value, delta, enabledViewTabs.value);
   applyViewTab(next, { persist: true, direction: delta < 0 ? "prev" : "next" });
 }
 const tabLoading = ref(false);
@@ -269,8 +275,23 @@ const newTodoText = ref("");
 const todoLoading = ref(false);
 
 const MOUNT_STORAGE_KEY = "lw_sidepanel_todoist_mount_key";
+let todoistReadController: AbortController | null = null;
+function cancelTodoistReads(): void {
+  todoistReadController?.abort();
+  todoistReadController = null;
+  todoLoading.value = false;
+}
+function beginTodoistRead(): AbortController {
+  cancelTodoistReads();
+  return (todoistReadController = new AbortController());
+}
+function isTodoistReadCurrent(controller: AbortController): boolean {
+  return todoistReadController === controller && !controller.signal.aborted && todoistEnabled.value && activeViewTab.value === 'todoist';
+}
 
 async function loadTodoistMountData(): Promise<void> {
+  if (!todoistEnabled.value || activeViewTab.value !== 'todoist') return;
+  const controller = beginTodoistRead();
   todoLoading.value = true;
   try {
     const savedKey = localStorage.getItem(MOUNT_STORAGE_KEY) || "inbox:";
@@ -278,9 +299,10 @@ async function loadTodoistMountData(): Promise<void> {
 
     // 1. 读取 Inbox 与 Today 的基础列
     const [inboxData, todayData] = await Promise.all([
-      todoistService.loadWorkspaceData("inbox").catch(() => null),
-      todoistService.loadWorkspaceData("today").catch(() => null)
+      todoistService.loadWorkspaceData("inbox", undefined, false, controller.signal).catch(() => null),
+      todoistService.loadWorkspaceData("today", undefined, false, controller.signal).catch(() => null)
     ]);
+    if (!isTodoistReadCurrent(controller)) return;
 
     const sections: SectionOption[] = [];
 
@@ -322,43 +344,51 @@ async function loadTodoistMountData(): Promise<void> {
     }
 
     availableSections.value = sections;
-    await applyMountedColumn(savedKey);
+    await applyMountedColumn(savedKey, controller);
   } catch (err) {
-    console.warn("[SidePanel] Load Todoist mount data failed:", err);
+    if (isTodoistReadCurrent(controller)) console.warn("[SidePanel] Load Todoist mount data failed:", err);
   } finally {
-    todoLoading.value = false;
+    if (todoistReadController === controller) todoLoading.value = false;
   }
 }
 
-async function applyMountedColumn(key: string): Promise<void> {
+async function applyMountedColumn(key: string, controller?: AbortController): Promise<void> {
+  if (!todoistEnabled.value || activeViewTab.value !== 'todoist') return;
+  controller ??= beginTodoistRead();
+  if (!isTodoistReadCurrent(controller)) return;
   currentMountKey.value = key;
   try { localStorage.setItem(MOUNT_STORAGE_KEY, key); } catch {}
 
   const [view, arg1, arg2] = key.split(":");
   let data: any = null;
   if (view === "inbox") {
-    data = await todoistService.loadWorkspaceData("inbox").catch(() => null);
+    data = await todoistService.loadWorkspaceData("inbox", undefined, false, controller.signal).catch(() => null);
+    if (!isTodoistReadCurrent(controller)) return;
     const secId = arg1 || "";
     currentMountedColumn.value = data?.columns?.find((c: any) => (c.sectionId || "") === secId) || data?.columns?.[0] || null;
   } else if (view === "today") {
-    data = await todoistService.loadWorkspaceData("today").catch(() => null);
+    data = await todoistService.loadWorkspaceData("today", undefined, false, controller.signal).catch(() => null);
+    if (!isTodoistReadCurrent(controller)) return;
     const secId = arg1 || "today";
     currentMountedColumn.value = data?.columns?.find((c: any) => c.sectionId === secId) || data?.columns?.[0] || null;
   } else if (view === "projects") {
     const projId = arg1;
     const secId = arg2 || "";
-    data = await todoistService.loadWorkspaceData("projects", projId).catch(() => null);
+    data = await todoistService.loadWorkspaceData("projects", projId, false, controller.signal).catch(() => null);
+    if (!isTodoistReadCurrent(controller)) return;
     currentMountedColumn.value = data?.columns?.find((c: any) => (c.sectionId || "") === secId) || data?.columns?.[0] || null;
   }
 }
 
 function selectMountSection(s: SectionOption): void {
+  if (!todoistEnabled.value || activeViewTab.value !== 'todoist') return;
   sectionPickerOpen.value = false;
   void applyMountedColumn(s.key);
   showNotice(`已挂载 Todoist 板块「${s.label}」`);
 }
 
 async function onToggleTodoCheck(task: TodoistTaskItem): Promise<void> {
+  if (!todoistEnabled.value || activeViewTab.value !== 'todoist') return;
   const next = !task.completed;
   task.completed = next;
   try {
@@ -379,6 +409,7 @@ async function onToggleTodoCheck(task: TodoistTaskItem): Promise<void> {
 }
 
 async function submitQuickTodo(): Promise<void> {
+  if (!todoistEnabled.value || activeViewTab.value !== 'todoist') return;
   const text = newTodoText.value.trim();
   if (!text) return;
   newTodoText.value = "";
@@ -421,6 +452,16 @@ const launcherPageLabels = ref<Record<string, string>>({ "1": "书签栏" });
 const targetPage = ref<string>("1");
 function getPageDisplayName(pageId: string): string {
   return launcherPageLabels.value[pageId] || (pageId === "1" ? "书签栏" : pageId);
+}
+function getPageIconName(pageId: string) {
+  if (pageId === "1") return "star" as const;
+  const label = getPageDisplayName(pageId);
+  if (label.includes("游戏")) return "flame" as const;
+  if (label.includes("办公")) return "file-text" as const;
+  if (label.includes("实验")) return "zap" as const;
+  if (label.includes("就业")) return "trophy" as const;
+  if (label.includes("工具")) return "wrench" as const;
+  return "folder" as const;
 }
 const pagePickerOpen = ref(false);
 const notice = ref("");
@@ -574,6 +615,23 @@ const refreshPages = () => {
   });
 };
 
+const sidebarReady = ref(false);
+watch(enabledViewTabs, available => {
+  if (!aiEnabled.value) aiTabMounted.value = false;
+  if (!musicEnabled.value) musicTabMounted.value = false;
+  const next = resolveEnabledSidePanelView(activeViewTab.value, available);
+  if (next !== activeViewTab.value) applyViewTab(next, { persist: true });
+});
+watch(() => sidebarReady.value && todoistEnabled.value && activeViewTab.value === 'todoist', active => {
+  cancelTodoistReads();
+  if (active) void loadTodoistMountData();
+  if (!todoistEnabled.value) {
+    currentMountedColumn.value = null;
+    availableSections.value = [];
+    sectionPickerOpen.value = false;
+  }
+});
+
 let bootTimer: ReturnType<typeof setTimeout> | null = null;
 let unwatchSidePanelStorage: (() => void) | undefined;
 
@@ -598,7 +656,7 @@ onMounted(() => {
     bootTimer = setTimeout(() => {
       bootTimer = null;
       void loadOpenTabs();
-      void loadTodoistMountData();
+      sidebarReady.value = true;
       refreshPages();
     }, 100);
   });
@@ -628,6 +686,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  cancelTodoistReads();
   clearTimeout(noticeTimer);
   clearTimeout(tabsDebounceTimer);
   if (viewTransitionTimer) {
@@ -669,7 +728,7 @@ onUnmounted(() => {
           <span class="sp-nav-view-label">{{ currentViewLabel }}</span>
           <span class="sp-nav-view-dots" aria-hidden="true">
             <span
-              v-for="tab in SIDE_PANEL_VIEW_ORDER"
+              v-for="tab in enabledViewTabs"
               :key="tab"
               class="sp-nav-view-dot"
               :class="{ active: activeViewTab === tab }"
@@ -745,7 +804,7 @@ onUnmounted(() => {
             :class="{ selected: p === targetPage }"
             @click="selectTargetPage(p)"
           >
-            <span class="item-icon">{{ p === '1' ? '⭐' : getPageDisplayName(p).includes('游戏') ? '🎮' : getPageDisplayName(p).includes('办公') ? '💼' : getPageDisplayName(p).includes('实验') ? '🧪' : getPageDisplayName(p).includes('就业') ? '🎯' : getPageDisplayName(p).includes('工具') ? '🛠️' : '📁' }}</span>
+            <span class="item-icon"><AppIcon :name="getPageIconName(p)" :size="13" /></span>
             <span class="item-text">{{ getPageDisplayName(p) }}</span>
             <span v-if="p === targetPage" class="item-check">✓</span>
           </button>
@@ -858,6 +917,7 @@ onUnmounted(() => {
 
         <!-- 视图 B：Todoist 待办看板 -->
         <div
+          v-if="todoistEnabled"
           v-show="activeViewTab === 'todoist'"
           class="sp-switcher-view-content todoist-view-body"
           :class="{ 'sp-enter-prev': viewTransitionDir === 'prev', 'sp-enter-next': viewTransitionDir === 'next' }"
@@ -937,17 +997,23 @@ onUnmounted(() => {
               </div>
             </div>
           </div>
-          <div v-else-if="todoLoading" class="todoist-empty-state">
-            {{ t('sidepanel.todoistLoading') }}
-          </div>
-          <div v-else class="todoist-empty-state">
-            {{ t('sidepanel.todoistEmpty') }}
-          </div>
+          <EmptyState
+            v-else-if="todoLoading"
+            compact
+            variant="loading"
+            :description="t('sidepanel.todoistLoading')"
+          />
+          <EmptyState
+            v-else
+            compact
+            icon-name="check"
+            :description="t('sidepanel.todoistEmpty')"
+          />
         </div>
 
         <!-- 视图 C：新标签页影音控制（网易云 / 莱茵唱片 / B站电台 / B站视频） -->
         <div
-          v-if="musicTabMounted"
+          v-if="musicEnabled && musicTabMounted"
           v-show="activeViewTab === 'music'"
           class="sp-switcher-view-content sp-music-view-wrap"
           :class="{ 'sp-enter-prev': viewTransitionDir === 'prev', 'sp-enter-next': viewTransitionDir === 'next' }"
@@ -957,7 +1023,7 @@ onUnmounted(() => {
 
         <!-- 视图 D：侧边栏 AI 助手 -->
         <div
-          v-if="aiTabMounted"
+          v-if="aiEnabled && aiTabMounted"
           v-show="activeViewTab === 'ai'"
           class="sp-switcher-view-content sp-ai-view-wrap"
           :class="{ 'sp-enter-prev': viewTransitionDir === 'prev', 'sp-enter-next': viewTransitionDir === 'next' }"
@@ -970,6 +1036,7 @@ onUnmounted(() => {
     <!-- 左右边缘悬浮点击切换按钮（循环切换 网页 / 清单 / AI 视图） -->
     <button
       type="button"
+      v-if="enabledViewTabs.length > 1"
       class="sp-edge-switch-btn is-prev"
       :title="prevViewTip"
       :aria-label="prevViewTip"
@@ -979,6 +1046,7 @@ onUnmounted(() => {
     </button>
     <button
       type="button"
+      v-if="enabledViewTabs.length > 1"
       class="sp-edge-switch-btn is-next"
       :title="nextViewTip"
       :aria-label="nextViewTip"

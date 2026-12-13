@@ -9,8 +9,6 @@ import SearchBox from "../search/SearchBox.vue";
 import HomeMusicCard from "../music/HomeMusicCard.vue";
 import { homeMusicController } from "../music/store";
 import HomeBookmarksSection from "../bookmarks/HomeBookmarksSection.vue";
-const ProfileMenu = defineAsyncComponent(() => import("../profile/ProfileMenu.vue"));
-import { profileMenuController } from "../profile/store";
 import MacDock from "../dock/MacDock.vue";
 import { macDockController } from "../dock/store";
 const asyncGitHubView = (loader: () => Promise<{ default: Component }>) =>
@@ -43,11 +41,6 @@ const asyncWithStyles = (
   });
 
 const GitHubWorkspaceCard = asyncGitHubView(() => import("../github/GitHubWorkspaceCard.vue"));
-const TabManagerPanel = asyncWithStyles(
-  () => import("../styles/lazy-loaders").then((m) => m.ensureIntegrationPanelsStyles()),
-  () => import("../profile/TabManagerPanel.vue")
-);
-import { tabManagerController } from "../profile/tab-manager-store";
 const BookmarkNoteMenu = defineAsyncComponent(() => import("../bookmarks/BookmarkNoteMenu.vue"));
 import { bookmarkMenuController } from "../bookmarks/menu-store";
 const SettingsDialog = defineAsyncComponent(() => import("../settings/SettingsDialog.vue"));
@@ -194,7 +187,6 @@ export function registerUiFeatures(features: FeatureRegistry): void {
     registerIsland(features, { id: "bili-companions", title: "b站伴随窗口", order: 19, root: "vue-bili-companions-root", capabilities: ["ui:dock-companion"] }, StandaloneHost);
   }
   registerIsland(features, { id: "notifications", title: "通知中心", order: 20, root: "vue-notification-root", capabilities: ["ui:toast", "notification:dedupe"] }, NotificationHost);
-  registerIsland(features, { id: "profile-menu", title: "头像右键菜单", order: 21, root: "bili-profile-menu", capabilities: ["ui:profile-menu", "profile:actions"] }, ProfileMenu, profileMenuController);
   registerIsland(features, { id: "mac-dock", title: "底部快捷应用 Dock 栏", order: 23, root: "mac-dock", capabilities: ["ui:mac-dock", "dock:navigate"] }, MacDock, macDockController);
   registerIsland(features, { id: "hero-clock", title: "首屏中央时钟", order: 26, root: "hero-clock", capabilities: ["ui:hero-clock", "clock:read"] }, HeroClock);
   registerIsland(features, { id: "search-box", title: "首屏搜索框", order: 27, root: "search", capabilities: ["ui:search-box", "search:actions"] }, SearchBox);
@@ -202,7 +194,6 @@ export function registerUiFeatures(features: FeatureRegistry): void {
   registerIsland(features, { id: "launcher-groups", title: "首页书签看板", order: 29, root: "launcher-groups", capabilities: ["ui:launcher-groups", "launcher:navigate"] }, HomeBookmarksSection);
   registerIsland(features, { id: "weather-widget", title: "首屏天气小部件", order: 39, root: "weather-body", capabilities: ["ui:weather-widget", "weather:read"] }, WeatherWidget);
   registerIsland(features, { id: "github-workspace", title: "GitHub 独立页 Vue 工作台", order: 49, root: "vue-github-workspace-root", capabilities: ["ui:github-workspace"] }, GitHubWorkspaceCard);
-  registerIsland(features, { id: "tab-manager", spaOwned: true, title: "独立标签页管理", order: 71, root: "vue-tab-manager-root", capabilities: ["ui:tab-manager", "tabs:explicit"] }, TabManagerPanel, tabManagerController as any);
   registerIsland(features, { id: "bookmark-menu", title: "书签上下文操作与备注菜单", order: 72, root: "vue-bookmark-menu-root", capabilities: ["ui:bookmark-menu", "bookmark:edit"] }, BookmarkNoteMenu, bookmarkMenuController as any);
   registerIsland(features, { id: "settings-page", title: "独立设置页 Vue 工作台", order: 79, root: "vue-options-root", capabilities: ["ui:settings-page"] }, SettingsView);
   registerIsland(features, { id: "settings-dialog", title: "全局设置中心视窗", order: 80, root: "vue-settings-dialog-root", capabilities: ["ui:settings-dialog", "settings:manage"] }, SettingsDialog, settingsController as any);

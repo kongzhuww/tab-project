@@ -11,7 +11,7 @@ import { githubBatchBarController, githubBatchBarState } from "./batch-bar";
 import GitHubStarsRepoCard from "./GitHubStarsRepoCard.vue";
 import GitHubStarsContextMenus from "./GitHubStarsContextMenus.vue";
 import PaginationBar from "../sdk/ui/PaginationBar.vue";
-import { AppIcon, BatchActionBar, useViewportGridPageSize } from "../sdk/ui";
+import { AppIcon, BatchActionBar, EmptyState, useViewportGridPageSize } from "../sdk/ui";
 import { notifications } from "../sdk/notifications";
 import { BOOK_CREATE_NODE_ID, addExternalLinkToBook, createBookFromExternalLink } from "../bookmarks/bookmark-books";
 import { parseFolderHierarchy } from "./github-stars-helpers";
@@ -231,9 +231,6 @@ const contextMenuState = reactive<{
   fromList: null
 });
 
-const activeSubMenu = ref<string | null>(null);
-const isFlyoutLeft = ref(false);
-
 const unsubBoardMachine = boardMachine.subscribe(s => {
   activeDragRepo.value = s.activeDragRepo;
   activeDragFromList.value = s.activeDragFromList;
@@ -248,8 +245,6 @@ const unsubBoardMachine = boardMachine.subscribe(s => {
   contextMenuState.y = s.repoMenu?.y ?? 0;
   contextMenuState.repo = s.repoMenu?.repo ?? null;
   contextMenuState.fromList = s.repoMenu?.fromList ?? null;
-  activeSubMenu.value = s.repoMenu?.activeSubMenu ?? null;
-  isFlyoutLeft.value = s.repoMenu?.isFlyoutLeft ?? false;
 });
 
 function closeListMenu(): void {
@@ -512,13 +507,6 @@ function openRepoDetail(repo: GitHubRawRepo): void {
   githubRepoDetailController.open(repo.full_name, undefined, repo);
 }
 
-function onGlobalPointerDown(event: PointerEvent): void {
-  const target = event.target as HTMLElement | null;
-  if (!target?.closest(".fo-cover-context-menu") && !target?.closest(".col-popover-menu") && !target?.closest(".gh-list-col-menu")) {
-    boardMachine.send({ type: "RESET_IDLE" });
-  }
-}
-
 function onGlobalKeyDown(event: KeyboardEvent): void {
   if (event.key === "Escape") {
     boardMachine.send({ type: "RESET_IDLE" });
@@ -531,7 +519,6 @@ function onGlobalDragFinish(): void {
 }
 
 onMounted(() => {
-  window.addEventListener("pointerdown", onGlobalPointerDown);
   window.addEventListener("keydown", onGlobalKeyDown);
   window.addEventListener("dragend", onGlobalDragFinish);
   window.addEventListener("drop", onGlobalDragFinish);
@@ -544,7 +531,6 @@ onUnmounted(() => {
     clearTimeout(justMovedTimer);
     justMovedTimer = null;
   }
-  window.removeEventListener("pointerdown", onGlobalPointerDown);
   window.removeEventListener("keydown", onGlobalKeyDown);
   window.removeEventListener("dragend", onGlobalDragFinish);
   window.removeEventListener("drop", onGlobalDragFinish);
@@ -629,9 +615,13 @@ onUnmounted(() => {
           />
         </div>
 
-        <p v-else class="ungrouped-grid-empty" role="status">
-          {{ starBoardData.searchQuery ? "没有匹配的仓库" : `「${defaultFolderName}」暂无待整理仓库，所有 Star 均已归入自建收藏夹` }}
-        </p>
+        <EmptyState
+          v-else
+          compact
+          icon-name="star"
+          :title="starBoardData.searchQuery ? '没有匹配的仓库' : `「${defaultFolderName}」暂无待整理仓库`"
+          :description="starBoardData.searchQuery ? '请尝试更换关键词' : '所有 Star 均已归入自建收藏夹'"
+        />
       </div>
 
       <footer v-if="ungroupedTotalPages > 1" class="ungrouped-grid-foot">
@@ -788,23 +778,29 @@ onUnmounted(() => {
           />
         </div>
 
-        <div v-else class="ungrouped-grid-empty" role="status">
-          <template v-if="starBoardData.searchQuery">
-            没有匹配的仓库
-          </template>
-          <template v-else-if="!controller.lists.length">
-            尚未创建收藏夹，可点击右上角「+ 新建列表」或左侧「＋」创建
-          </template>
-          <template v-else-if="selectedFolderName && activeSubFolders.length && selectedFolderName === activeSubFolderRoot">
-            「{{ selectedFolderName }}」当前目录无直接归属仓库，请点击上方子分组标签或左侧子文件夹查看
-          </template>
-          <template v-else-if="selectedFolderName">
-            「{{ selectedFolderName }}」暂无仓库，可从「{{ defaultFolderName }}」拖入或右键仓库卡片移动至此
-          </template>
-          <template v-else>
-            暂无已归类仓库，可前往「{{ defaultFolderName }}」整理收藏
-          </template>
-        </div>
+        <EmptyState
+          v-else
+          compact
+          icon-name="folder"
+          :title="starBoardData.searchQuery
+            ? '没有匹配的仓库'
+            : !controller.lists.length
+              ? '尚未创建收藏夹'
+              : selectedFolderName && activeSubFolders.length && selectedFolderName === activeSubFolderRoot
+                ? `「${selectedFolderName}」当前目录无直接归属仓库`
+                : selectedFolderName
+                  ? `「${selectedFolderName}」暂无仓库`
+                  : '暂无已归类仓库'"
+          :description="starBoardData.searchQuery
+            ? '请尝试更换关键词'
+            : !controller.lists.length
+              ? '可点击右上角「+ 新建列表」或左侧「＋」创建'
+              : selectedFolderName && activeSubFolders.length && selectedFolderName === activeSubFolderRoot
+                ? '请点击上方子分组标签或左侧子文件夹查看'
+                : selectedFolderName
+                  ? `可从「${defaultFolderName}」拖入或右键仓库卡片移动至此`
+                  : `可前往「${defaultFolderName}」整理收藏`"
+        />
       </div>
 
       <footer v-if="groupedTotalPages > 1" class="ungrouped-grid-foot">
@@ -822,14 +818,14 @@ onUnmounted(() => {
     </section>
 
     <GitHubStarsContextMenus
-      v-model:active-sub-menu="activeSubMenu"
       :context-menu-state="contextMenuState"
       :list-menu-state="listMenuState"
       :lists="controller.lists"
       :all-lists="starBoardData.lists"
       :default-folder-name="defaultFolderName"
-      :is-flyout-left="isFlyoutLeft"
       :get-repo-folders="getStarBoardRepoFolders"
+      @close-context="closeContextMenu"
+      @close-list="closeListMenu"
       @move-to-default="handleMoveToDefault"
       @move-to-list="handleMoveToList"
       @add-to-book="handleAddToBook"

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import AppIcon from "../components/AppIcon.vue";
+import { AppSwitch } from "../sdk/ui";
 import { appDialog } from "../core/app-dialog.store";
 import BackupEncryptionSettings from "./BackupEncryptionSettings.vue";
 import {
@@ -19,7 +20,7 @@ import {
   restoreSyncBackup,
   type SyncBackupPreview
 } from "../services/sync.service";
-import { webDavService } from "../services/webdav.service";
+import { webDavService as webDavServiceImpl } from "../services/webdav.service";
 import { readSyncBase } from "../services/webdav-baseline";
 import { credentialForEncryptedBackup } from "../services/webdav-legacy-credential";
 import { webdavVault } from "../services/webdav-vault";
@@ -37,6 +38,19 @@ const showConnectionEditor = ref(false);
 const showAlignedModules = ref(false);
 const forceOverwriteMode = ref(false);
 const webdavStatusMsg = ref("");
+const syncWarnings = ref<string[]>([]);
+const webDavService = {
+  download: webDavServiceImpl.download.bind(webDavServiceImpl),
+  probeRemote: webDavServiceImpl.probeRemote.bind(webDavServiceImpl),
+  pullCurrentConfig: webDavServiceImpl.pullCurrentConfig.bind(webDavServiceImpl),
+  testConnection: webDavServiceImpl.testConnection.bind(webDavServiceImpl),
+  async syncSharded(...args: Parameters<typeof webDavServiceImpl.syncSharded>) {
+    syncWarnings.value = [];
+    const result = await webDavServiceImpl.syncSharded(...args);
+    syncWarnings.value = result.warnings || [];
+    return result;
+  }
+};
 const webdavBusy = ref(false);
 const localBackupMsg = ref("");
 const localBackupError = ref(false);
@@ -555,7 +569,7 @@ function triggerJsonDownload(data: unknown, fileName: string) {
 async function handleExportLocalJson() {
   const confirmed = await appDialog.confirm({
     title: "导出完整配置快照",
-    message: "完整本地 JSON 不加密，可能包含 GitHub、Todoist 等账号凭据。请妥善保存，不要分享给他人。",
+    message: "本地 JSON 不加密，可能包含 GitHub、Todoist 等账号凭据；图片库仅导出索引，不包含原图。完整图片备份请使用 WebDAV 图片库同步。请妥善保存，不要分享给他人。",
     confirmText: "确认导出",
     danger: false
   });
@@ -567,7 +581,7 @@ async function handleExportLocalJson() {
     const defaultName = `tab-project-backup-${new Date().toISOString().slice(0, 10)}.json`;
     const fileName = resolveLocalExportFilename(defaultName);
     triggerJsonDownload(backup, fileName);
-    localBackupMsg.value = `✓ 完整备份已导出（${fileName}）`;
+    localBackupMsg.value = `✓ 配置与索引已导出（${fileName}；图片库不含原图）`;
     emit("notify", "本地配置快照已导出");
   } catch (e: any) {
     localBackupError.value = true;
@@ -615,7 +629,7 @@ async function handleExportModularJson() {
     const defaultName = `tab-project-${tag}-${new Date().toISOString().slice(0, 10)}.json`;
     const fileName = resolveLocalExportFilename(defaultName);
     triggerJsonDownload(backup, fileName);
-    localBackupMsg.value = `✓ 已导出 ${fileName}（${Object.keys(backup.settings).length} 项）`;
+    localBackupMsg.value = `✓ 已导出 ${fileName}（${Object.keys(backup.settings).length} 项）${backup.settings.imageLibraryV1 ? '；图片库仅含索引，原图请使用 WebDAV 同步' : ''}`;
     emit("notify", "分模块备份已导出");
   } catch (e: any) {
     localBackupError.value = true;
@@ -816,13 +830,14 @@ onMounted(() => {
           </button>
         </div>
 
-        <label class="sync-force-toggle" title="忽略两端差异：上传时直接以本机覆盖云端，下载时直接以云端覆盖本机">
-          <input v-model="forceOverwriteMode" type="checkbox" :disabled="webdavBusy" />
-          <span class="sync-force-copy">
-            <strong>强行覆盖</strong>
-            <small>忽略冲突直接覆盖对端</small>
-          </span>
-        </label>
+        <div class="sync-force-toggle" title="忽略两端差异：上传时直接以本机覆盖云端，下载时直接以云端覆盖本机">
+          <AppSwitch v-model="forceOverwriteMode" size="sm" :disabled="webdavBusy" aria-label="强行覆盖">
+            <span class="sync-force-copy">
+              <strong>强行覆盖</strong>
+              <small>忽略冲突直接覆盖对端</small>
+            </span>
+          </AppSwitch>
+        </div>
       </div>
 
       <div
@@ -831,6 +846,10 @@ onMounted(() => {
         :class="webdavStatusMsg.startsWith('✕') ? 'is-error' : (webdavStatusMsg.startsWith('✓') ? 'is-ok' : '')"
       >
         {{ webdavStatusMsg }}
+      </div>
+      <div v-if="syncWarnings.length" class="sync-status-line" role="status">
+        <strong>附件备份尚未完整：</strong>
+        <ul><li v-for="warning in syncWarnings" :key="warning">{{ warning }}</li></ul>
       </div>
 
       <template v-if="remoteSyncMeta">

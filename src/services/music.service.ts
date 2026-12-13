@@ -13,9 +13,24 @@ import {
 } from "../offscreen/audio-client";
 import type { OffscreenMusicState } from "../offscreen/audio-protocol";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
+import { createModuleCapabilityBroker, createScopedModuleFetch, createScopedModuleStorage } from "../sdk/modules";
 
 export const MONSTER_SIREN_API = "https://monster-siren.hypergryph.com/api";
 export const MUSIC_FAV_KEY = "msFavoriteSongs";
+
+const sirenCapabilityBroker = createModuleCapabilityBroker(
+  {
+    id: "siren",
+    settingsKeys: [MUSIC_FAV_KEY],
+    capabilities: ["storage:own-keys", "network:fixed-origin:https://monster-siren.hypergryph.com"],
+  },
+  { isEnabled: () => true }
+);
+const sirenScopedFetch = createScopedModuleFetch(sirenCapabilityBroker);
+const sirenScopedStorage = createScopedModuleStorage(sirenCapabilityBroker, {
+  read: keys => readExtensionStorage(keys as string[]),
+  write: values => writeExtensionStorage(values),
+});
 
 export interface MusicPlaybackState {
   playing: boolean;
@@ -219,7 +234,7 @@ export class MusicService {
         await this.getSirenAlbums();
       } catch {}
     }
-    const res = await fetch(`${MONSTER_SIREN_API}/songs`, { headers: { Accept: "application/json" } });
+    const res = await sirenScopedFetch(`${MONSTER_SIREN_API}/songs`, { headers: { Accept: "application/json" } });
     const json = await res.json();
     const list = json.data?.list || json.data || [];
     return list.map((item: any) => ({
@@ -232,7 +247,7 @@ export class MusicService {
   }
 
   public async getSirenAlbums(): Promise<MusicAlbum[]> {
-    const res = await fetch(`${MONSTER_SIREN_API}/albums`, { headers: { Accept: "application/json" } });
+    const res = await sirenScopedFetch(`${MONSTER_SIREN_API}/albums`, { headers: { Accept: "application/json" } });
     const json = await res.json();
     const list = json.data || [];
     const albums: MusicAlbum[] = list.map((item: any) => ({
@@ -254,7 +269,7 @@ export class MusicService {
       return this.albumDetailCache.get(cacheKey)!;
     }
 
-    const res = await fetch(`${MONSTER_SIREN_API}/album/${albumCid}/detail`, { headers: { Accept: "application/json" } });
+    const res = await sirenScopedFetch(`${MONSTER_SIREN_API}/album/${albumCid}/detail`, { headers: { Accept: "application/json" } });
     const json = await res.json();
     const songsRaw = json.data?.songs || [];
     const coverUrl = json.data?.coverUrl || "";
@@ -487,7 +502,7 @@ export class MusicService {
 
   private persistFavorites(): void {
     if (hasExtensionLocalStorage()) {
-      void writeExtensionStorage({ [MUSIC_FAV_KEY]: this.favorites }).catch(() => {});
+      void sirenScopedStorage.write({ [MUSIC_FAV_KEY]: this.favorites }).catch(() => {});
     }
   }
 }

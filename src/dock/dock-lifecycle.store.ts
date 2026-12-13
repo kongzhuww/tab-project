@@ -88,11 +88,20 @@ export const dockLifecycleController = {
       const beforeQuit = getDockModule(id)?.lifecycle.beforeQuit;
       if (beforeQuit) {
         const beforeVersion = getDockModuleTransition(id);
-        try { await beforeQuit(); }
-        catch {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            beforeQuit(),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(() => reject(new Error("后台停止超时，窗口保留")), 8000);
+            })
+          ]);
+        } catch {
           const error = "后台停止未确认，窗口保留；未自动重试，请检查后台状态。";
           notificationController.show({ appName: getDockModule(id)!.title, title: "未退出", message: error, showActions: false });
           return { ok: false, error };
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
         }
         if (getDockModuleTransition(id) !== beforeVersion) return { ok: false, error: "窗口已有后续操作，未卸载。" };
         const recheck = allowModuleUnmount(id);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
+import { AppSwitch } from '../sdk/ui';
 import CustomSelect from '../core/CustomSelect.vue';
 import { saveWorkspaceWallpaper, useWorkspaceWallpaper, type WallpaperWorkspace } from '../wallpaper/workspace-wallpaper';
 import { loadWorkspaceWallpaperOptions, resolveWorkspaceWallpaper, type WorkspaceWallpaperOption } from '../wallpaper/workspace-wallpaper-library';
@@ -49,12 +50,10 @@ async function choose(entry: typeof entries[number], rawValue: string | number) 
     message.value = error instanceof Error ? error.message : '壁纸读取失败';
   } finally { busy.value = null; }
 }
-async function toggle(entry: typeof entries[number], event: Event) {
-  const input = event.target as HTMLInputElement;
-  const checked = input.checked;
+async function toggle(entry: typeof entries[number], checked: boolean) {
   busy.value = entry.id; message.value = '';
   try { await saveWorkspaceWallpaper(entry.id, { enabled: checked }); }
-  catch (error) { input.checked = !checked; message.value = error instanceof Error ? error.message : '设置保存失败'; }
+  catch (error) { message.value = error instanceof Error ? error.message : '设置保存失败'; }
   finally { busy.value = null; }
 }
 </script>
@@ -74,7 +73,16 @@ async function toggle(entry: typeof entries[number], event: Event) {
         :disabled="!!busy"
         @change="choose(entry, $event)"
       />
-      <label class="workspace-wallpaper-switch"><input type="checkbox" :checked="entry.state.value.value.enabled" :disabled="!!busy || (!entry.state.value.value.image && !entry.state.value.value.selection)" @change="toggle(entry, $event)"> 启用</label>
+      <AppSwitch
+        class="workspace-wallpaper-switch"
+        size="sm"
+        :model-value="entry.state.value.value.enabled"
+        :disabled="!!busy || (!entry.state.value.value.image && !entry.state.value.value.selection)"
+        :aria-label="`启用${entry.label}壁纸`"
+        @change="(checked) => toggle(entry, checked)"
+      >
+        启用
+      </AppSwitch>
     </div>
     <p v-if="message" role="alert" class="field-hint">{{ message }}</p>
     <p v-for="entry in entries.filter(e => e.state.error.value)" :key="entry.id" role="alert" class="field-hint">{{ entry.label }}：{{ entry.state.error.value }}</p>

@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
 import { onImeEnter } from "../core/ime-keyboard";
-import { AppIcon, ContextMenuSurface, CustomSelect, SearchInput } from "../sdk/ui";
+import { AppIcon, ContextMenuSurface, EmptyState, SearchInput } from "../sdk/ui";
+import { InlineTitleInput } from "../sdk/interactions";
+import ContextMoveSubmenu from "../launcher/ContextMoveSubmenu.vue";
+import MoveMenuTree from "../launcher/MoveMenuTree.vue";
+import { buildFolderMoveTree, type MoveTreeNode } from "../launcher/move-tree";
 import { documents } from "../sdk/documents";
 import { documentViewerController, documentViewerState } from "../viewers/document-viewer-store";
 import BackpackFrame from "./BackpackFrame.vue";
@@ -17,6 +21,11 @@ import {
   allArticleTags
 } from "./article.service";
 import StickerBoard from "../stickers/StickerBoard.vue";
+import { loadStickerNavSummary } from "../stickers/sticker-summary";
+import { STICKER_PATH_KEY, STICKER_ROOT_NAME_KEY, STICKER_ROOT_REVISION_KEY } from "../stickers/settings-keys";
+import { LIBRARY_CHANGE_KEY } from "../stickers/library-index";
+import { watchLocalStorageKeys } from "../core/storage-repo";
+import { backpackModuleState } from "./module-state";
 import type { PromptItem, SavedArticleItem } from "./types";
 import {
   readTextBackupFile,
@@ -173,8 +182,19 @@ const stickerTargetPath = ref<string | null>(null);
 const stickerTotalCount = ref<number | null>(null);
 const stickerRefreshSignal = ref(0);
 const stickerCmdTargetRef = ref<HTMLElement | null>(null);
+let stickerSummarySeq = 0;
+
+async function refreshStickerSummary() {
+  const seq = ++stickerSummarySeq;
+  const summary = await loadStickerNavSummary();
+  if (seq !== stickerSummarySeq) return;
+  if (stickersVisited.value && activeSection.value === "stickers") return;
+  stickerTotalCount.value = summary.total;
+  stickerNavFolders.value = summary.folders;
+}
 
 function onStickerFoldersChange(folders: StickerNavFolder[]) {
+  stickerSummarySeq += 1;
   stickerNavFolders.value = folders;
 }
 function onStickerPathChange(path: string) {
@@ -190,6 +210,7 @@ function onStickerPathChange(path: string) {
   }
 }
 function onStickerTotalChange(count: number) {
+  stickerSummarySeq += 1;
   stickerTotalCount.value = count;
 }
 
@@ -301,7 +322,12 @@ async function refreshCurrentView() {
     showNotice("已刷新图片目录");
     return;
   }
-  await Promise.all([backpackService.init(), articleService.init(), initBookmarkBooksStore()]);
+  await Promise.all([
+    backpackService.init(),
+    articleService.init(),
+    initBookmarkBooksStore(),
+    refreshStickerSummary()
+  ]);
   showNotice("已刷新资料库");
 }
 
@@ -802,11 +828,16 @@ const canRenameSelected = computed(() => {
 });
 const canDeleteSelected = computed(() => canRenameSelected.value);
 
-const moveTargetFolders = computed<LibraryFolderNode[]>(() => {
-  if (selectedItem.value?.kind === "prompt") return promptFolderTree.value;
-  if (selectedItem.value?.kind === "article") return articleFolderTree.value;
-  return [];
-});
+function buildExplorerMoveTreeForItem(item: UnifiedExplorerItem | null): MoveTreeNode[] {
+  if (!item || item.kind === "book") return [];
+  const folders = item.kind === "prompt" ? promptFolderTree.value : articleFolderTree.value;
+  return buildFolderMoveTree(
+    folders.map((folder) => ({ id: folder.id, name: folder.name, parentId: folder.parentId })),
+    item.category || "default"
+  );
+}
+
+const topMoveTreeNodes = computed<MoveTreeNode[]>(() => buildExplorerMoveTreeForItem(selectedItem.value));
 
 function selectItemRow(item: UnifiedExplorerItem) {
   selectedItemKey.value = item.key;
@@ -989,21 +1020,14 @@ function submitInlineCreateFolder() {
 // ==================== 行内文件与文件夹重命名 ====================
 const renamingItemKey = ref<string | null>(null);
 const renamingDraft = ref("");
-const renameInputRef = ref<HTMLInputElement[] | HTMLInputElement | null>(null);
 let renamingSubmitting = false;
 
-async function startInlineRename(item: UnifiedExplorerItem) {
+function startInlineRename(item: UnifiedExplorerItem) {
   closeContextMenu();
   closeTopMenus();
   cancelInlineFolderRename();
   renamingItemKey.value = item.key;
   renamingDraft.value = item.title;
-  await nextTick();
-  const input = Array.isArray(renameInputRef.value) ? renameInputRef.value[0] : renameInputRef.value;
-  if (input) {
-    input.focus();
-    input.select();
-  }
 }
 
 function cancelInlineRename() {
@@ -1033,22 +1057,15 @@ function commitInlineRename(item: UnifiedExplorerItem) {
 
 const renamingFolderKey = ref<string | null>(null);
 const renamingFolderDraft = ref("");
-const folderRenameInputRef = ref<HTMLInputElement[] | HTMLInputElement | null>(null);
 let folderRenameSubmitting = false;
 
-async function startInlineFolderRename(folder: UnifiedFolderRow) {
+function startInlineFolderRename(folder: UnifiedFolderRow) {
   if (folder.isProtected) return;
   closeFolderMenu();
   closeTopMenus();
   cancelInlineRename();
   renamingFolderKey.value = folder.key;
   renamingFolderDraft.value = folder.name;
-  await nextTick();
-  const input = Array.isArray(folderRenameInputRef.value) ? folderRenameInputRef.value[0] : folderRenameInputRef.value;
-  if (input) {
-    input.focus();
-    input.select();
-  }
 }
 
 function cancelInlineFolderRename() {
@@ -1140,7 +1157,6 @@ const itemContextMenu = reactive({
   item: null as UnifiedExplorerItem | null,
   isConfirmingDelete: false
 });
-const contextMoveTarget = ref("__choose__");
 function closeContextMenu() {
   itemContextMenu.visible = false;
   itemContextMenu.item = null;
@@ -1152,16 +1168,11 @@ function openItemContextMenu(item: UnifiedExplorerItem, event: MouseEvent) {
   closeTopMenus();
   itemContextMenu.item = item;
   itemContextMenu.isConfirmingDelete = false;
-  contextMoveTarget.value = "__choose__";
   itemContextMenu.x = event.clientX;
   itemContextMenu.y = event.clientY;
   itemContextMenu.visible = true;
 }
-const contextMoveFolders = computed<LibraryFolderNode[]>(() => {
-  if (itemContextMenu.item?.kind === "prompt") return promptFolderTree.value;
-  if (itemContextMenu.item?.kind === "article") return articleFolderTree.value;
-  return [];
-});
+const ctxMoveTreeNodes = computed<MoveTreeNode[]>(() => buildExplorerMoveTreeForItem(itemContextMenu.item));
 function handleCtxOpen() {
   const item = itemContextMenu.item;
   closeContextMenu();
@@ -1189,12 +1200,11 @@ function handleCtxRename() {
   closeContextMenu();
   if (item) void startInlineRename(item);
 }
-function handleCtxMove() {
+function handleCtxMoveSelect(targetFolderId: string) {
   const item = itemContextMenu.item;
-  const target = contextMoveTarget.value;
-  if (!item || target === "__choose__") return;
+  if (!item || item.kind === "book") return;
   closeContextMenu();
-  moveItemToFolder(item, target);
+  moveItemToFolder(item, targetFolderId);
 }
 function handleCtxDelete(event: MouseEvent) {
   event.stopPropagation();
@@ -1461,16 +1471,35 @@ watch(() => activeSection.value, () => {
   closeTopMenus();
 });
 
+watch(() => backpackModuleState.visible, (visible) => {
+  if (visible && (activeSection.value !== "stickers" || !stickersVisited.value)) {
+    void refreshStickerSummary();
+  }
+});
+
+let unwatchStickerStorage: (() => void) | undefined;
+
 onMounted(() => {
   void backpackService.init();
   void articleService.init();
   void initBookmarkBooksStore();
+  void refreshStickerSummary();
+  unwatchStickerStorage = watchLocalStorageKeys(
+    [STICKER_ROOT_NAME_KEY, STICKER_PATH_KEY, STICKER_ROOT_REVISION_KEY, LIBRARY_CHANGE_KEY],
+    () => {
+      if (activeSection.value !== "stickers" || !stickersVisited.value) {
+        void refreshStickerSummary();
+      }
+    }
+  );
   checkNarrow();
   window.addEventListener("resize", checkNarrow);
 });
 
 onBeforeUnmount(() => {
   if (noticeTimer !== undefined) clearTimeout(noticeTimer);
+  unwatchStickerStorage?.();
+  unwatchStickerStorage = undefined;
   window.removeEventListener("resize", checkNarrow);
 });
 
@@ -1705,7 +1734,7 @@ function getExcerpt(item: UnifiedExplorerItem): string {
               class="win-cmd-icon-btn"
               title="移动到文件夹"
               aria-label="移动到文件夹"
-              :disabled="!selectedItem"
+              :disabled="!selectedItem || selectedItem.kind === 'book'"
               @click="toggleTopMenu('move')"
             >
               <svg class="win-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
@@ -1714,23 +1743,14 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                 <path d="M5.7 9.9 11 3M10.3 9.9 5 3" stroke-linecap="round" />
               </svg>
             </button>
-            <div v-if="openTopMenu === 'move' && selectedItem" class="win-popover-menu win-popover-scroll">
+            <div v-if="openTopMenu === 'move' && selectedItem && selectedItem.kind !== 'book'" class="win-popover-menu win-popover-scroll" @click.stop>
               <div class="win-popover-title">移动到{{ selectedItem.kind === 'prompt' ? '提示词' : '文章' }}文件夹</div>
-              <button
-                v-for="folder in moveTargetFolders"
-                :key="folder.id"
-                type="button"
-                class="win-popover-item"
-                :style="{ paddingLeft: `${10 + Math.min(folder.depth, 4) * 12}px` }"
-                @click="moveSelectedToFolder(folder.id)"
-              >
-                <span class="win-menu-ico is-folder is-sm" aria-hidden="true">
-                  <svg viewBox="0 0 20 20" fill="none">
-                    <path d="M2.5 5.6A1.6 1.6 0 0 1 4.1 4h3.5l1.65 1.65H15.9A1.6 1.6 0 0 1 17.5 7.25v7.15A1.6 1.6 0 0 1 15.9 16H4.1a1.6 1.6 0 0 1-1.6-1.6V5.6Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.35" />
-                  </svg>
-                </span>
-                <span class="win-popover-label">{{ folder.name }}</span>
-              </button>
+              <MoveMenuTree
+                v-if="topMoveTreeNodes.length"
+                :nodes="topMoveTreeNodes"
+                @select="moveSelectedToFolder"
+              />
+              <div v-else class="win-popover-empty">暂无其他可移动文件夹</div>
             </div>
           </div>
 
@@ -2162,9 +2182,9 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                 </div>
 
                 <!-- 书籍分支 -->
-                <div class="win-nav-branch">
-                  <div class="win-nav-row">
-                    <span class="win-nav-chevron" aria-hidden="true" />
+                <div class="win-nav-group">
+                  <div class="win-nav-branch-row win-nav-branch-indent">
+                    <span class="win-nav-chevron-btn is-spacer" aria-hidden="true" />
                     <button
                       type="button"
                       class="win-nav-item win-nav-sub is-section-books"
@@ -2306,19 +2326,16 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                       <path d="M3 9.7A1.5 1.5 0 0 1 4.5 8.2h15a1.5 1.5 0 0 1 1.5 1.5v8.1a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V9.7Z" fill="#facc15" stroke="#ca8a04" stroke-width="0.9" />
                     </svg>
 
-                    <input
+                    <InlineTitleInput
                       v-if="renamingFolderKey === folder.key"
-                      ref="folderRenameInputRef"
                       v-model="renamingFolderDraft"
-                      type="text"
                       class="win-inline-input"
                       maxlength="32"
                       @click.stop
                       @dblclick.stop
-                      @keydown="onImeEnter($event, () => commitInlineFolderRename(folder))"
-                      @keydown.esc.prevent="cancelInlineFolderRename"
                       @keydown.stop
-                      @blur="commitInlineFolderRename(folder)"
+                      @commit="commitInlineFolderRename(folder)"
+                      @cancel="cancelInlineFolderRename"
                     />
                     <span v-else class="win-name-text" :title="folder.name">{{ folder.name }}</span>
                   </div>
@@ -2361,19 +2378,16 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                       </svg>
                     </span>
 
-                    <input
+                    <InlineTitleInput
                       v-if="renamingItemKey === item.key"
-                      ref="renameInputRef"
                       v-model="renamingDraft"
-                      type="text"
                       class="win-inline-input"
                       maxlength="128"
                       @click.stop
                       @dblclick.stop
-                      @keydown="onImeEnter($event, () => commitInlineRename(item))"
-                      @keydown.esc.prevent="cancelInlineRename"
                       @keydown.stop
-                      @blur="commitInlineRename(item)"
+                      @commit="commitInlineRename(item)"
+                      @cancel="cancelInlineRename"
                     />
                     <template v-else>
                       <span class="win-name-text" :title="item.title">{{ item.title }}</span>
@@ -2400,30 +2414,27 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                 </div>
 
                 <!-- 空状态 -->
-                <div v-if="visibleFolders.length === 0 && visibleItems.length === 0 && !showInlineCreate" class="win-empty-state">
-                  <div class="win-empty-illustration" aria-hidden="true">
-                    <svg viewBox="0 0 64 64" fill="none">
-                      <rect x="8" y="16" width="48" height="36" rx="8" fill="rgba(250, 204, 21, 0.16)" />
-                      <path d="M13 22.5A3.5 3.5 0 0 1 16.5 19h9.8l3.6 3.6h17.6a3.5 3.5 0 0 1 3.5 3.5v19.4a3.5 3.5 0 0 1-3.5 3.5h-31a3.5 3.5 0 0 1-3.5-3.5v-23Z" fill="#eab308" />
-                      <path d="M13 27a2.5 2.5 0 0 1 2.5-2.5h33A2.5 2.5 0 0 1 51 27v18.5a3.5 3.5 0 0 1-3.5 3.5h-31a3.5 3.5 0 0 1-3.5-3.5V27Z" fill="#fde047" stroke="#ca8a04" stroke-width="1.4" />
-                    </svg>
-                  </div>
-                  <p class="win-empty-title">{{ explorerSearch || activeTagFilter ? '没有匹配的资料' : '此文件夹为空' }}</p>
-                  <p class="win-empty-sub">
-                    {{ explorerSearch || activeTagFilter ? '试试更换搜索关键词或清除标签筛选' : '右键空白处或点击下方快捷按钮开始整理资料' }}
-                  </p>
-                  <div v-if="!explorerSearch && !activeTagFilter" class="win-empty-actions" @click.stop>
-                    <button v-if="canCreateFolderHere" type="button" class="win-empty-cta is-folder" @click="startCreateFolderFromBar">
-                      新建文件夹
-                    </button>
-                    <button type="button" class="win-empty-cta is-prompt" @click="handleCreateNewPrompt">
-                      新建提示词
-                    </button>
-                    <button type="button" class="win-empty-cta is-article" @click="handleCreateNewArticle">
-                      保存新文章
-                    </button>
-                  </div>
-                </div>
+                <EmptyState
+                  v-if="visibleFolders.length === 0 && visibleItems.length === 0 && !showInlineCreate"
+                  class="win-empty-state"
+                  icon-name="folder"
+                  :title="explorerSearch || activeTagFilter ? '没有匹配的资料' : '此文件夹为空'"
+                  :description="explorerSearch || activeTagFilter ? '试试更换搜索关键词或清除标签筛选' : '右键空白处或点击下方快捷按钮开始整理资料'"
+                >
+                  <template v-if="!explorerSearch && !activeTagFilter" #actions>
+                    <div class="win-empty-actions" @click.stop>
+                      <button v-if="canCreateFolderHere" type="button" class="win-empty-cta is-folder" @click="startCreateFolderFromBar">
+                        新建文件夹
+                      </button>
+                      <button type="button" class="win-empty-cta is-prompt" @click="handleCreateNewPrompt">
+                        新建提示词
+                      </button>
+                      <button type="button" class="win-empty-cta is-article" @click="handleCreateNewArticle">
+                        保存新文章
+                      </button>
+                    </div>
+                  </template>
+                </EmptyState>
               </div>
 
               <!-- 视图 B/C：大图标 / 中图标 卡片网格视图 -->
@@ -2488,19 +2499,16 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                       </svg>
                       <span class="win-tile-badge">{{ folder.count }} 项</span>
                     </div>
-                    <input
+                    <InlineTitleInput
                       v-if="renamingFolderKey === folder.key"
-                      ref="folderRenameInputRef"
                       v-model="renamingFolderDraft"
-                      type="text"
                       class="win-inline-input win-tile-input"
                       maxlength="32"
                       @click.stop
                       @dblclick.stop
-                      @keydown="onImeEnter($event, () => commitInlineFolderRename(folder))"
-                      @keydown.esc.prevent="cancelInlineFolderRename"
                       @keydown.stop
-                      @blur="commitInlineFolderRename(folder)"
+                      @commit="commitInlineFolderRename(folder)"
+                      @cancel="cancelInlineFolderRename"
                     />
                     <div v-else class="win-tile-title" :title="folder.name">{{ folder.name }}</div>
                     <div class="win-tile-meta">{{ folder.kind === 'section' ? '资料库文件夹' : '文件夹' }}</div>
@@ -2528,19 +2536,16 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                       </span>
                       <span v-if="isItemCopied(item)" class="win-copied-pill">已复制</span>
                     </div>
-                    <input
+                    <InlineTitleInput
                       v-if="renamingItemKey === item.key"
-                      ref="renameInputRef"
                       v-model="renamingDraft"
-                      type="text"
                       class="win-inline-input win-tile-input"
                       maxlength="128"
                       @click.stop
                       @dblclick.stop
-                      @keydown="onImeEnter($event, () => commitInlineRename(item))"
-                      @keydown.esc.prevent="cancelInlineRename"
                       @keydown.stop
-                      @blur="commitInlineRename(item)"
+                      @commit="commitInlineRename(item)"
+                      @cancel="cancelInlineRename"
                     />
                     <div v-else class="win-tile-title" :title="item.title">{{ item.title }}</div>
                     <p v-if="viewMode === 'large'" class="win-tile-excerpt">{{ getExcerpt(item) }}</p>
@@ -2551,28 +2556,27 @@ function getExcerpt(item: UnifiedExplorerItem): string {
                   </div>
                 </div>
 
-                <div v-if="visibleFolders.length === 0 && visibleItems.length === 0 && !showInlineCreate" class="win-empty-state">
-                  <div class="win-empty-illustration" aria-hidden="true">
-                    <svg viewBox="0 0 64 64" fill="none">
-                      <rect x="8" y="16" width="48" height="36" rx="8" fill="rgba(250, 204, 21, 0.16)" />
-                      <path d="M13 22.5A3.5 3.5 0 0 1 16.5 19h9.8l3.6 3.6h17.6a3.5 3.5 0 0 1 3.5 3.5v19.4a3.5 3.5 0 0 1-3.5 3.5h-31a3.5 3.5 0 0 1-3.5-3.5v-23Z" fill="#eab308" />
-                      <path d="M13 27a2.5 2.5 0 0 1 2.5-2.5h33A2.5 2.5 0 0 1 51 27v18.5a3.5 3.5 0 0 1-3.5 3.5h-31a3.5 3.5 0 0 1-3.5-3.5V27Z" fill="#fde047" stroke="#ca8a04" stroke-width="1.4" />
-                    </svg>
-                  </div>
-                  <p class="win-empty-title">{{ explorerSearch || activeTagFilter ? '没有匹配的资料' : '此文件夹为空' }}</p>
-                  <p class="win-empty-sub">{{ explorerSearch || activeTagFilter ? '请尝试更换关键词' : '右键空白处或点击下方快捷按钮开始整理资料库' }}</p>
-                  <div v-if="!explorerSearch && !activeTagFilter" class="win-empty-actions" @click.stop>
-                    <button v-if="canCreateFolderHere" type="button" class="win-empty-cta is-folder" @click="startCreateFolderFromBar">
-                      新建文件夹
-                    </button>
-                    <button type="button" class="win-empty-cta is-prompt" @click="handleCreateNewPrompt">
-                      新建提示词
-                    </button>
-                    <button type="button" class="win-empty-cta is-article" @click="handleCreateNewArticle">
-                      保存新文章
-                    </button>
-                  </div>
-                </div>
+                <EmptyState
+                  v-if="visibleFolders.length === 0 && visibleItems.length === 0 && !showInlineCreate"
+                  class="win-empty-state"
+                  icon-name="folder"
+                  :title="explorerSearch || activeTagFilter ? '没有匹配的资料' : '此文件夹为空'"
+                  :description="explorerSearch || activeTagFilter ? '请尝试更换关键词' : '右键空白处或点击下方快捷按钮开始整理资料库'"
+                >
+                  <template v-if="!explorerSearch && !activeTagFilter" #actions>
+                    <div class="win-empty-actions" @click.stop>
+                      <button v-if="canCreateFolderHere" type="button" class="win-empty-cta is-folder" @click="startCreateFolderFromBar">
+                        新建文件夹
+                      </button>
+                      <button type="button" class="win-empty-cta is-prompt" @click="handleCreateNewPrompt">
+                        新建提示词
+                      </button>
+                      <button type="button" class="win-empty-cta is-article" @click="handleCreateNewArticle">
+                        保存新文章
+                      </button>
+                    </div>
+                  </template>
+                </EmptyState>
               </div>
             </main>
 
@@ -2793,23 +2797,23 @@ function getExcerpt(item: UnifiedExplorerItem): string {
               </span>
               <span>打开原文链接</span>
             </a>
-            <div class="win-popover-sep" />
-            <div class="win-ctx-move-box">
-              <label class="win-ctx-move-label">移动到文件夹</label>
-              <CustomSelect
-                class="win-ctx-select"
-                size="xs"
-                :model-value="contextMoveTarget"
-                :options="[
-                  { value: '__choose__', label: '选择目标文件夹…' },
-                  ...contextMoveFolders.map((folder) => ({
-                    value: folder.id,
-                    label: `${'　'.repeat(Math.min(folder.depth, 4))}${folder.name}`
-                  }))
-                ]"
-                @update:model-value="(val) => { contextMoveTarget = String(val); handleCtxMove(); }"
-              />
-            </div>
+            <template v-if="itemContextMenu.item.kind !== 'book'">
+              <div class="win-popover-sep" />
+              <ContextMoveSubmenu
+                :visible="itemContextMenu.visible"
+                :nodes="ctxMoveTreeNodes"
+                label="移动到文件夹"
+                @select="handleCtxMoveSelect"
+              >
+                <template #icon>
+                  <span class="win-menu-ico is-folder is-sm" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" fill="none">
+                      <path d="M2.5 5.6A1.6 1.6 0 0 1 4.1 4h3.5l1.65 1.65H15.9A1.6 1.6 0 0 1 17.5 7.25v7.15A1.6 1.6 0 0 1 15.9 16H4.1a1.6 1.6 0 0 1-1.6-1.6V5.6Z" fill="#facc15" stroke="#ca8a04" stroke-width="1.35" />
+                    </svg>
+                  </span>
+                </template>
+              </ContextMoveSubmenu>
+            </template>
             <div class="win-popover-sep" />
             <button type="button" class="win-ctx-item danger" @click="handleCtxDelete($event)">
               <span class="win-menu-ico is-danger is-sm" aria-hidden="true">

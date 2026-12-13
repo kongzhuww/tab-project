@@ -1,9 +1,8 @@
 # tab-project 现行模块与组件索引
 
-> **文档定位**：本文件是系统的**现行模块索引表**，仅保留当前源码中实际生效的组件、状态仓储、服务和运行时入口。
-> - **使用者初访**：请阅读根目录 [README.md](../README.md)。
-> - **开发者实时入口与改动**：请阅读 [docs/CURRENT_STATE.md](CURRENT_STATE.md) 与 [AGENTS.md](../AGENTS.md)。
-> - **历史演进台账与审查报告**：已归档至 [docs/history/](history/README.md)（含 [原全量迁移台账](history/MODULE_MIGRATION_LEDGER.md)）。
+> **文档定位**：本文件是系统的**现行模块索引与子域关键不变量表**，仅保留当前源码中实际生效的入口、文件职责与硬规范。
+> - **核心协作红线与开发规范**：请阅读根目录 [AGENTS.md](../AGENTS.md)。
+> - **专题参考**：[TESTING.md](TESTING.md) · [EDGE_STORE_PUBLISH.md](EDGE_STORE_PUBLISH.md) · [MANIFEST_PERMISSION_AUDIT.md](MANIFEST_PERMISSION_AUDIT.md) · [NETEASE_WEBSITE_SESSION.md](NETEASE_WEBSITE_SESSION.md)。
 
 ---
 
@@ -17,8 +16,8 @@
 | **覆盖式侧边栏 (In-Page Overlay Sidebar)** | 动态注入 / `sidepanel.html` → `generated/sidepanel-ui.js`<br>（源自 `src/sidepanel/SidePanelApp.vue` / `src/sidepanel/in-page-drawer.ts`） | 覆盖式浮层侧边栏（不挤压网页宽度，不使用原生 `sidePanel` API），支持快捷键呼出（建议绑定 Alt+W），提供独立书签、小窗及 AI 网页助手。 |
 | **极速搜索独立页** | `newtab-search.html` → `generated/search-ui.js`<br>（源自 `src/search/SearchLauncher.vue`） | 轻量零干扰搜索页，通用网页检索走 Chrome Search API（浏览器默认搜索引擎），支持本地历史与书签秒查。 |
 | **全屏卡片独立标签页** | `bilibili.html`、`github.html`、`aihot.html` | 均为产品的正式既有入口，由 Vue 构建 bundle 独立装配运行，不强行与主页合并。 |
-| **独立设置页** | `options.html` → `src/settings/SettingsView.vue` | 独立全功能选项页，复用主页设置与 WebDAV 同步卡片 (`WebDavSyncCard.vue`)。 |
-| **壁纸沙箱** | `wallpaper-sandbox.html` → `src/wallpaper/sandbox.ts` | 隔离沙盒页面。运行纯前端 Wallpaper Engine 运行时（OPFS 私有缓存、Steam 创意工坊加载、128 位对数音频频谱律动与 5 项硬件降温守护）。 |
+| **独立工具页** | `options.html` → `src/settings/SettingsView.vue`<br>`todoist-embedded.html`、`legal.html`、`offscreen-audio.html` | 独立全功能选项页（复用设置与 `WebDavSyncCard.vue` 同步卡片）、Todoist 嵌入页、法律声明与音频离屏页。 |
+| **壁纸沙箱** | `wallpaper-sandbox.html` → `src/wallpaper/sandbox.ts` | 隔离沙盒页面。运行纯前端 Wallpaper Engine 运行时（OPFS 私有缓存、128 位对数音频频谱律动与 7 项硬件降温守护）。 |
 
 ---
 
@@ -29,20 +28,22 @@
 | **毛玻璃与滚轮工具库** | `src/toolkit/glass-surface.ts` / `glass-surface.css`<br>`src/toolkit/nested-wheel-scroll.ts` | 提供 `getGlassSurfaceProps`（`surface` / `menu` / `drawer` / `modal` 预设，三主题自适应）与 `attachNestedWheelScroll` 嵌套滚轮联动。 |
 | **SVG 图标精灵系统** | `src/components/AppIcon.vue`<br>`src/icons/`（`line` / `weather` / `badge`） | 以 `src/icons/svg/` 为唯一真源编译为 `sprite-generated.ts`，全站统一通过 `<AppIcon />` 引用。 |
 | **焦点色与首帧主题** | `src/theme/focus-color.ts`<br>`src/theme/theme-init.ts` | 管理并跨页同步 `--window-focus-color`（默认 `#0ea5e9`，仅用于窗口聚焦边框与拖拽落点高亮）；首帧同步注入主题变量避免闪烁。 |
-| **通用表单与基础弹窗** | `src/core/CustomSelect.vue`<br>`src/core/AppPromptModal.vue` | 统一毛玻璃分组下拉选择控件，以及基于 `lw-glass-modal` 的非阻塞确认/输入弹窗。 |
+| **通用 UI 与表单弹窗** | `src/sdk/ui.ts`（导出 `AppModalShell` / `AppWindowFrame` / `CustomSelect` / `AppPromptModal` / `EmptyState` / `SegmentedTabs` / `AppButton` / `AppSwitch` 等） | 统一毛玻璃弹窗/浮窗骨架、分组下拉选择器、非阻塞确认/输入弹窗以及标准化空状态、开关、分页和搜索控件。 |
 
 ---
 
-## 3. 首屏展台区 (Hero Launcher)
+## 3. 首屏展台区与网格引擎 (Hero Launcher & Bookmarks)
+
+全首屏组件统一托管于 `src/layout/AppLauncher.vue` + `src/launcher/HeroGridOverlay.vue` 12 列网格系统；长按页面空白或组件可经由环形进度环（`useHeroLayoutLongPress.ts`）进入布局编辑态，所有首屏组件支持拖动换位与边框缩放（`useHeroGridResize.ts` / `hero-placement-store.ts`）。
 
 | 组件口令 | 对应源码文件 | 核心职责 |
 | :--- | :--- | :--- |
-| **时钟** | `src/clock/HeroClock.vue` | 首屏大时钟与公历/农历日期展示。 |
-| **标语** | `src/clock/HeroMotto.vue` | 首页标语组件。点击编辑，滚轮切换历史，右键打开菜单。可在首页网格中移动，占用 2×1 格。 |
-| **天气** | `src/weather/WeatherWidget.vue` | 首屏气温与城市天气预报卡片。 |
-| **播放器** | `src/music/HomeMusicCard.vue` | 首屏 3D 旋转唱片与歌词卡片，随音乐/电台播放联动。 |
-| **搜索栏** | `src/search/SearchBox.vue`<br>`src/search/browser-search.ts`<br>`src/services/search.service.ts` | 聚合搜索：普通关键词匹配历史与书签（按精准度去重排序）；支持 `/bm` 书签限定，网页检索统一调用 `chrome.search.query()`（遵循浏览器默认搜索引擎），支持 GitHub、B站、网易云、企查查直达。 |
-| **原生书签看板** | `src/bookmarks/HomeBookmarksSection.vue`<br>`src/bookmarks/BookmarkBoard.vue`<br>`src/bookmarks/BookmarkBoardMenu.vue`<br>`src/bookmarks/BookmarkFolderDialog.vue`<br>`src/launcher/WebSitePreviewModal.vue` | 直接基于浏览器书签树的看板：来源切换、顶部分区、大文件夹（`2×2`、`folder-size.ts`）、拖拽排序、内联标题/URL 编辑、居中扫描进度条与网站实时预览小窗。（原「常用网站 / `FavoriteSites`」已于 v1.0.30 下线移除） |
+| **时钟** | `src/clock/HeroClock.vue`<br>`src/clock/WidgetTypographySettings.vue` | 首屏大时钟与公历/农历日期展示；支持网格拖动、缩放与字体设置。 |
+| **标语** | `src/clock/HeroMotto.vue`<br>`src/clock/MottoWidgetSettings.vue` | 首页标语组件。点击编辑、滚轮切换历史、右键菜单，支持网格拖动与缩放。 |
+| **天气** | `src/weather/WeatherWidget.vue` | 首屏气温与城市天气预报卡片，支持网格拖动与缩放。 |
+| **播放器** | `src/music/HomeMusicCard.vue` | 首屏 3D 旋转唱片与歌词卡片，随音乐/电台播放联动，支持网格拖动与缩放。 |
+| **搜索栏** | `src/search/SearchBox.vue`<br>`src/search/browser-search.ts`<br>`src/services/search.service.ts` | 聚合搜索（历史 + 书签去重排序、`/bm` 限定、`chrome.search.query()` 网页检索及 GitHub/B站/网易云/企查查直达），支持网格拖动与缩放。 |
+| **原生书签看板** | `src/bookmarks/HomeBookmarksSection.vue`<br>`src/bookmarks/BookmarkBoard.vue` / `DawnLauncherSection.vue`<br>`src/bookmarks/BookmarkBookDialog.vue` / `bookmark-books.ts`<br>`src/bookmarks/BookmarkHoverBubble.vue` / `bookmark-hover-bubble.ts`<br>`src/bookmarks/BookmarkBoardMenu.vue` / `BookmarkFolderDialog.vue`<br>`src/launcher/WebSitePreviewModal.vue` | 基于浏览器书签树的桌面看板：顶部分区、大文件夹（`2×2`、`folder-size.ts`）、拖拽排序、内联标题/URL 编辑、网站预览小窗，以及书签书籍（创建即剪切、右下角删除、侧边备注、跨书图片转移与外放悬浮图片+备注气泡）。（原「常用网站 / `FavoriteSites`」已于 v1.0.30 移除） |
 
 ---
 
@@ -80,7 +81,7 @@
 
 ### 6.1 统一 SDK (`src/sdk/`)
 * **`src/sdk/images`**：单例全局图片查看器（支持平移缩放、Blob 自动释放），禁止自造模态大图弹窗。
-* **`src/sdk/ui`**：无遮罩非模态窗口骨架（`AppWindowFrame`）、就地设置面板容器（`ModuleSettingsPanel`）、通用分页栏（`PaginationBar`）、批量操作栏（`BatchActionBar`）、按屏自适应计算（`useViewportGridPageSize`）、多视口避让拖拽钩子（`useWindowDraggable`）。
+* **`src/sdk/ui`**：无遮罩非模态窗口骨架（`AppWindowFrame`）、通用弹窗壳（`AppModalShell`、`AppPromptModal`）、就地设置面板（`ModuleSettingsPanel`）、通用控件（`PaginationBar`、`BatchActionBar`、`EmptyState`、`SegmentedTabs`、`AppButton`、`AppSwitch`、`SearchInput`、`ContextMenuSurface`、`CustomSelect`、`AccountSetupGuide`、`WindowControls`）、按屏自适应计算（`useViewportGridPageSize`）与多视口避让拖拽钩子（`useWindowDraggable`）。
 * **`src/sdk/collections`**：下一页缓冲池预取（`PrefetchBuffer`）、短时防闪回墓碑（`ShortTtlTombstoneMap`）、可中止限频写队列（`CancellableWriteQueue`）与 0ms 乐观移出/补位/撤销回滚协调器（`runOptimisticUndoableRemoval`）。
 * **`src/sdk/notifications`**：统一非模态通知队列与自动回收。
 * **`src/sdk/interactions`**：边缘自动避让右键菜单（`useContextMenu`）与无感内联编辑（`InlineTitleInput`、`useInlineTitleEdit`）。
@@ -102,3 +103,19 @@
 * **`src/bookmarks/board-data.ts` / `folder-size.ts`**：渐进式书签目录扫描、书签视图投影与大文件夹显示尺寸管理。
 * **`bookmarks.service.ts`**：Chrome 原生书签树遍历与 Web Worker 拼音/模糊全文分流搜索。
 * **`wallpaper.service.ts`**：壁纸运行时驱动服务、OPFS 活跃包持久化、多设备 WebDAV 同步，以及双向握手与硬件休眠控制。
+
+---
+
+## 7. 关键子域运行不变量（合并摘要）
+
+1. **GitHub 只读唯一入口与账号引导**：
+   - 所有只读 GitHub API 必须走 `src/github/api-client.ts`，Token 仅发往固定 `https://api.github.com`，严禁转发至第三方趋势源、镜像或 AI。
+   - `AccountSetupGuide` 严格区分 `accountConfigured: boolean | null`（`null` 未确认，`false` 未配置），绝不将网络失败或 401/403 误判为“未配置”；趋势与资源专区不受账号引导封锁。
+2. **B 站与 AI 提示词安全边界**：
+   - B 站订阅不预置 UP 主；电台优先 `fnval=16` DASH 纯音频流并接入 8s 看门狗与有限备用 CDN 切换；缓存目录设置在工作区内 `BiliCacheSettingsView.vue` 完成；`bili-notify.ts` 区分 `bili-video` 与 `bili-messages`。
+   - `src/agents/` 与 `src/github/trending-digest.ts` 拼入外部标题/简介/评论/字幕/README 前均带不可信数据隔离约束；`employee-tools.ts` 区分 `native-tools` 与 `json-protocol` 两种输出协议。
+3. **表情包辅助窗口边界 (`src/stickers/`)**：
+   - `showInDock: false`（不在 Dock 与商店展示）；桌面基准宽度 820px（左栏 205px 独立滚动），每页 12 张四列紧凑卡，右列决定窗口高度；左栏固定 `返回上一级` / `全部表情`，仅同级拖动排序；删除分类不删图，删除磁盘原图须逐张确认并核对真实文件句柄/元信息；预览 URL 限 120 / 并发 2，索引读写带 revision CAS 与 `ReadSessionSlot`。
+4. **Wallpaper Engine 7 项能耗与降温红线 (`src/wallpaper/`)**：
+   - OPFS 完整镜像活跃包免冷启动二次授权；外层 `wallpaper-sandbox.html` + 内层 iframe 内联脚本样式过审 CSP，通过 `WE_SANDBOX_READY` / `ACK` 握手。
+   - 必须守住：**DPR 强制锁 1**、**40 FPS 上限**（~24ms 节流）、**`shadowBlur <= 12`**、**音频频谱纯事件驱动且空闲 `audioCtx.suspend()`**、**禁止每帧 `elementFromPoint` 强制回流**（宿主鼠标 33ms 节流）、**弹窗开启时派发 `WE_PAUSE: true` 休眠**、**卡片 `<video>` 仅 hover 解码播放**。

@@ -67,6 +67,8 @@ export interface WebDavOperationResult {
   conflicts?: SyncConflictItem[];
   manifestRevision?: number;
   blobResult?: WallpaperBlobSyncResult;
+  imageResult?: { uploaded: number; downloaded: number };
+  warnings?: string[];
 }
 
 export interface WebDavProbeResult {
@@ -393,11 +395,10 @@ export class WebDavService {
     } catch (error) { return { ok:false, error:submitted ? '上传结果未确认；可能已生效，请先刷新云端核对，勿重复上传' : error instanceof Error ? error.message : '上传失败；未提交云端' }; }
   }
 
-  private async fetchAndDecodeFile(
+  private async fetchRawGet(
     fileUrl: string,
-    auth: string,
-    options: { passphrase?: string } = {}
-  ): Promise<{ ok: boolean; status?: number; notFound?: boolean; encrypted?: boolean; encryptedLocked?: boolean; data?: Record<string, any>; etag?: string | null; error?: string }> {
+    auth: string
+  ): Promise<{ status: number; etag: string | null; textData?: string; tooLarge?: boolean }> {
     const deadline = deadlineSignal(15000);
     try {
       const resp = await webDavFetch(fileUrl, {
@@ -408,12 +409,38 @@ export class WebDavService {
         },
         signal: deadline.signal
       });
+      const etag = resp.headers.get("etag");
+      if (resp.status !== 200) return { status: resp.status, etag };
+      const textData = await resp.text();
+      if (textData.length > 30 * 1024 * 1024) return { status: 200, etag, tooLarge: true };
+      return { status: 200, etag, textData };
+    } finally {
+      deadline.dispose();
+    }
+  }
+
+  private async fetchRawText(fileUrl: string, auth: string): Promise<string | null> {
+    const res = await this.fetchRawGet(fileUrl, auth);
+    if (res.status === 404) return null;
+    if (res.tooLarge) throw new Error("云端分片过大，未读取");
+    if (res.status !== 200 || res.textData === undefined) throw new Error(`HTTP ${res.status}`);
+    return res.textData;
+  }
+
+  private async fetchAndDecodeFile(
+    fileUrl: string,
+    auth: string,
+    options: { passphrase?: string } = {}
+  ): Promise<{ ok: boolean; status?: number; notFound?: boolean; encrypted?: boolean; encryptedLocked?: boolean; data?: Record<string, any>; etag?: string | null; error?: string }> {
+    try {
+      const resp = await this.fetchRawGet(fileUrl, auth);
 
       if (resp.status === 200) {
-        const textData = await resp.text();
-        if (textData.length > 30 * 1024 * 1024) return { ok: false, status: 200, error: "云端备份过大，未读取或修改本地数据" };
+        if (resp.tooLarge || resp.textData === undefined) {
+          return { ok: false, status: 200, error: "云端备份过大，未读取或修改本地数据" };
+        }
         let parsed: unknown;
-        try { parsed = JSON.parse(textData); if (typeof parsed === "string") parsed = JSON.parse(parsed); }
+        try { parsed = JSON.parse(resp.textData); if (typeof parsed === "string") parsed = JSON.parse(parsed); }
         catch { return { ok: false, status: 200, error: "云端备份格式无效，未修改本地数据" }; }
         const encrypted = isEncryptedBackup(parsed);
         if (encrypted) {
@@ -426,17 +453,17 @@ export class WebDavService {
                 status: 200,
                 encrypted: true,
                 encryptedLocked: true,
-                etag: resp.headers.get("etag"),
+                etag: resp.etag,
                 error: "云端备份已加密；请先在设置 → 同步中开启备份加密并输入口令"
               };
             }
             parsed = await decryptBackup(parsed, passphrase);
           } catch (e) {
-            return { ok: false, status: 200, encrypted: true, etag: resp.headers.get("etag"), error: e instanceof Error ? e.message : "无法解密云端备份，未修改数据" };
+            return { ok: false, status: 200, encrypted: true, etag: resp.etag, error: e instanceof Error ? e.message : "无法解密云端备份，未修改数据" };
           }
         }
         if (!isRecord(parsed)) return { ok: false, status: 200, error: "云端备份格式无效，未修改本地数据" };
-        return { ok: true, status: 200, data: parsed, encrypted, etag: resp.headers.get("etag") };
+        return { ok: true, status: 200, data: parsed, encrypted, etag: resp.etag };
       }
 
       if (resp.status === 401) return { ok: false, status: 401, error: "坚果云 WebDAV 鉴权失败，请核对账号与应用密码" };
@@ -445,8 +472,6 @@ export class WebDavService {
       return { ok: false, status: resp.status, error: `读取云端失败（HTTP ${resp.status}），未修改数据` };
     } catch {
       return { ok: false, error: "读取云端失败或超时，未修改数据" };
-    } finally {
-      deadline.dispose();
     }
   }
 
@@ -749,6 +774,7 @@ export class WebDavService {
       probeRemote: (cfg, opts) => this.probeRemote(cfg, opts),
       fetchAndDecodeFile: (url, auth, opts) => this.fetchAndDecodeFile(url, auth, opts),
       putRawJson: (url, auth, jsonText, extraHeaders) => this.putRawJson(url, auth, jsonText, extraHeaders),
+      fetchRawText: (url, auth) => this.fetchRawText(url, auth),
       resolveSyncSecurity,
       preserveLocalConnections,
       credentialForEncryptedBackup,

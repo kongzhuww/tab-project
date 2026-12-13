@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { onImeEnter } from '../core/ime-keyboard';
 import { AppSwitch } from '../sdk/ui';
 import {
   baseUrlRequiresKey,
@@ -717,7 +718,7 @@ const JSON_IMPORT_EXAMPLE = `{
                 type="text"
                 placeholder="手动添加模型 ID（回车加入）"
                 :disabled="busy"
-                @keydown.enter.prevent="addManualModel"
+                @keydown="onImeEnter($event, addManualModel)"
               />
               <button type="button" class="mp-ghost-btn" :disabled="busy || !manualModelInput.trim()" @click="addManualModel">加入</button>
             </div>

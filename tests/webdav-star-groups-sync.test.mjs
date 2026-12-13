@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { loadTsModule } from './helpers/load-ts.mjs';
+const { selectSyncSettings } = await loadTsModule('src/services/sync-payload.ts');
+const { SYNC_WHITELIST_KEYS } = await loadTsModule('src/services/sync.service.ts');
 
 test('WebDAV sync payload whitelist includes and preserves ghLocalStarGroupsV1', async () => {
   const syncServiceRaw = await readFile(new URL('../src/services/sync.service.ts', import.meta.url), 'utf8');
   const syncPayloadRaw = await readFile(new URL('../src/services/sync-payload.ts', import.meta.url), 'utf8');
 
   // 1. 静态契约：白名单必须包含 heroBackground 和 heroBackgroundHistory
-  assert.match(syncServiceRaw, /"heroBackground"/);
-  assert.match(syncServiceRaw, /"heroBackgroundHistory"/);
+  assert.ok(SYNC_WHITELIST_KEYS.includes('heroBackground'));
+  assert.ok(SYNC_WHITELIST_KEYS.includes('heroBackgroundHistory'));
   assert.match(syncPayloadRaw, /"heroBackgroundHistory"/);
 
   // 1. 静态契约：白名单与对象属性集必须明确包含本地 Star 分组
@@ -27,14 +30,13 @@ test('WebDAV sync payload whitelist includes and preserves ghLocalStarGroupsV1',
   assert.match(gitHubServiceRaw, /detail\.ghLocalStarGroupsV1/);
 
   // 5. 静态契约：个人仓库分组 (gh_my_repo_groups_v2) 与映射 (gh_my_repo_groups_map_v2) 必须在白名单与结构集内
-  assert.match(syncServiceRaw, /"gh_my_repo_groups_v2"/);
-  assert.match(syncServiceRaw, /"gh_my_repo_groups_map_v2"/);
+  assert.ok(SYNC_WHITELIST_KEYS.includes('gh_my_repo_groups_v2'));
+  assert.ok(SYNC_WHITELIST_KEYS.includes('gh_my_repo_groups_map_v2'));
   assert.match(syncPayloadRaw, /"gh_my_repo_groups_v2"/);
   assert.match(syncPayloadRaw, /"gh_my_repo_groups_map_v2"/);
 });
 
 test('selectSyncSettings validates and accepts gh_my_repo_groups_v2 array and gh_my_repo_groups_map_v2 object', async () => {
-  const { selectSyncSettings } = await import('../src/services/sync-payload.ts');
   const payload = {
     gh_my_repo_groups_v2: ['前端工具', 'AI与模型', '自建脚本'],
     gh_my_repo_groups_map_v2: {
@@ -52,7 +54,6 @@ test('selectSyncSettings validates and accepts gh_my_repo_groups_v2 array and gh
 });
 
 test('selectSyncSettings validates and accepts heroBackground and heroBackgroundHistory', async () => {
-  const { selectSyncSettings } = await import('../src/services/sync-payload.ts');
   const payload = {
     heroBackground: {
       type: 'video',

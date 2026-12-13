@@ -68,6 +68,7 @@ export async function runWebDavAutoSync(options: { force?: boolean } = {}): Prom
             message: res.error || '分域自动同步未确认，请到同步设置核对。'
           } as AutoSyncResult;
         }
+        if (res.warnings?.length) return { status: 'conflict', message: `配置同步已处理，但附件未完整：${res.warnings.join('；')}` } as AutoSyncResult;
         if ((res.downloadedShards?.length || 0) > 0) return {status:'downloaded'} as AutoSyncResult;
         if ((res.uploadedShards?.length || 0) > 0) return {status:'uploaded'} as AutoSyncResult;
         return {status:'noop'} as AutoSyncResult;

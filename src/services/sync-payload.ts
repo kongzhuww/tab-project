@@ -1,3 +1,8 @@
+import { validateImageLibrarySnapshot } from './image-library-schema';
+import { validateOfficeDocuments } from '../office/schema';
+import { validateFileReferences } from './file-references';
+import { validateTrashRecords } from './trash-and-history';
+
 /** Shared backup validation. Never truncate user data to fit a transport limit. */
 export const SYNC_FORMAT_VERSION = 2;
 export const MAX_SAFE_SYNC_PAYLOAD_BYTES = 58 * 1024;
@@ -16,13 +21,14 @@ const arrayKeys = new Set([
   "logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1",
   "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1",
   "lw-rss-channels-v1", "digitalEmployeesV1", "tab_project_installed_web_plugins_v1",
-  "tab_project_search_slots", "logicweaver_installed_dock_modules"
+  "tab_project_search_slots", "logicweaver_installed_dock_modules", "officeDocumentsV1",
+  "unifiedTrashV1", "fileReferencesV1"
 ]);
 const objectKeys = new Set([
   "customShortcuts",
   "bottomMatrixSizes",
   "heroGridPlacements",
-  "bookmarkFolderSizesV1", "byokProviderPrefsV1",
+  "bookmarkFolderSizesV1", "byokProviderPrefsV1", "bookmarkBooksV1", "imageLibraryV1",
   "foTree", "ghRepoRemarksV1", "ghLocalStarGroupsV1",
   "googleCalendarSessionTokenV1",
   "gh_my_repo_groups_map_v2", "msFavoriteSongs",
@@ -84,6 +90,23 @@ function validateSetting(key: string, value: unknown): void {
   } else if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
     fail("非基本类型");
   }
+  if (key === 'imageLibraryV1') validateImageLibrarySnapshot(value);
+  if (key === 'officeDocumentsV1') validateOfficeDocuments(value);
+  if (key === 'unifiedTrashV1') validateTrashRecords(value);
+  if (key === 'fileReferencesV1') validateFileReferences(value);
+  if (key === 'bookmarkBooksV1') {
+    const books = value as Record<string, unknown>;
+    if (!Array.isArray(books.bookIds) || !Array.isArray(books.bookPaths) || !isRecord(books.books) || !isRecord(books.notes) || !isRecord(books.images) || !isRecord(books.slots)) fail('书籍快照缺少完整数据');
+    if (!(books.bookIds as unknown[]).every(id => typeof id === 'string') || !(books.bookPaths as unknown[]).every(path => typeof path === 'string') ||
+      !Object.values(books.notes as object).every(note => typeof note === 'string') ||
+      !Object.values(books.images as object).every(image => typeof image === 'string' && (image === '' || image.startsWith('data:image/'))) ||
+      !Object.values(books.slots as object).every(slot => Number.isSafeInteger(slot) && Number(slot) >= 0)) fail('书籍素材格式无效');
+    for (const [id, raw] of Object.entries(books.books as object)) {
+      const book = raw as Record<string, unknown>;
+      if (!isRecord(book) || book.id !== id || typeof book.title !== 'string' || typeof book.path !== 'string' || !Number.isFinite(book.updatedAt) || !Array.isArray(book.items) ||
+        !book.items.every(item => isRecord(item) && typeof item.id === 'string' && typeof item.title === 'string' && typeof item.url === 'string' && typeof item.note === 'string')) fail('书籍条目格式无效');
+    }
+  }
   if (key === "customShortcuts"
     && isRecord(value)
     && !Object.values(value).every((item) => typeof item === "string" || typeof item === "number" || typeof item === "boolean")) {
@@ -144,7 +167,7 @@ export function selectSyncSettings(data: unknown, keys: readonly string[]): Sync
       selected[key] = value;
     } catch (err) {
       // 如果本地或远端某单个历史配置项格式不合规（如残留的旧版本缓存或空字符串），跳过该脏字段，绝不因单个脏字段导致整个备份崩溃！
-      if (["logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1", "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1", "lw-rss-channels-v1", "msFavoriteSongs", "digitalEmployeesV1", "tab_project_installed_web_plugins_v1"].includes(key)) {
+      if (["officeDocumentsV1", "unifiedTrashV1", "fileReferencesV1", "bookmarkBooksV1", "imageLibraryV1", "logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1", "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1", "lw-rss-channels-v1", "msFavoriteSongs", "digitalEmployeesV1", "tab_project_installed_web_plugins_v1"].includes(key)) {
         throw new SyncBackupError(`收藏或背包数据 ${key} 格式无效；未生成不完整的备份`);
       }
       console.warn(`[SyncPayload] 跳过格式不匹配的配置项 "${key}":`, err);

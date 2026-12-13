@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
+import { SegmentedTabs } from '../sdk/ui';
 import { getGlassSurfaceProps } from '../toolkit';
 import type { LocalConversation } from '../services/byok.service';
 import type { NativeConversation } from './use-native-agent';
@@ -12,6 +13,16 @@ const props = defineProps<{
 }>();
 
 const usageCardGlass = getGlassSurfaceProps({ role: 'menu', active: true, radius: 13 });
+const usageTabOptions = [
+  { value: 'overview', label: '概览' },
+  { value: 'models', label: '模型' },
+];
+const usageRangeOptions = [
+  { value: 'all', label: '全部' },
+  { value: '30d', label: '30 天' },
+  { value: '7d', label: '7 天' },
+];
+
 const expanded = ref(false);
 const rootEl = ref<HTMLElement | null>(null);
 const activeTab = ref<'overview' | 'models'>('overview');
@@ -79,31 +90,18 @@ onBeforeUnmount(() => {
 
     <section v-if="expanded" class="home-usage-card" :class="usageCardGlass.class" :style="usageCardGlass.style" aria-label="工作区用量概览">
       <header class="usage-head">
-        <div class="usage-tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === 'overview'"
-            :class="{ active: activeTab === 'overview' }"
-            @click="activeTab = 'overview'"
-          >概览</button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === 'models'"
-            :class="{ active: activeTab === 'models' }"
-            @click="activeTab = 'models'"
-          >模型</button>
-        </div>
-        <div class="usage-ranges" role="group" aria-label="统计范围">
-          <button
-            v-for="opt in [{ id: 'all', label: '全部' }, { id: '30d', label: '30 天' }, { id: '7d', label: '7 天' }]"
-            :key="opt.id"
-            type="button"
-            :class="{ active: range === opt.id }"
-            @click="range = opt.id as UsageRange"
-          >{{ opt.label }}</button>
-        </div>
+        <SegmentedTabs
+          v-model="activeTab"
+          size="xs"
+          :options="usageTabOptions"
+          aria-label="用量视角"
+        />
+        <SegmentedTabs
+          v-model="range"
+          size="xs"
+          :options="usageRangeOptions"
+          aria-label="统计范围"
+        />
       </header>
 
       <template v-if="activeTab === 'overview'">

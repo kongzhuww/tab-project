@@ -385,13 +385,13 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
               <div class="card-fullscreen-gh-search">
                 <form class="gh-search-box" role="search" @submit.prevent="submitDashboardSearch">
                   <button type="button" class="gh-search-mode-toggle" :title="searchScope === 'local' ? t('github.searchScope.toGlobal') : t('github.searchScope.toLocal')" @click="toggleSearchScope">
-                    <span class="gh-mode-icon">{{ searchScope === 'local' ? '⭐' : '🌐' }}</span>
+                    <span class="gh-mode-icon"><AppIcon :name="searchScope === 'local' ? 'star' : 'github'" :size="13" /></span>
                     <span class="gh-mode-text">{{ searchScope === 'local' ? t('github.searchScope.local') : t('github.searchScope.global') }}</span><span class="gh-mode-arrow">▾</span>
                   </button>
                   <input v-model="searchText" :placeholder="searchPlaceholder" aria-label="搜索 GitHub 仓库" autocomplete="off" />
                   <button v-if="searchScope === 'local'" type="button" class="gh-search-rule-btn" :class="`rule-${activeRuleMeta.id}`" :title="t('github.ruleHint', { rule: activeRuleMeta.name, desc: activeRuleMeta.desc })" @click.stop="cycleSearchRule"><span class="gh-search-rule-icon">{{ activeRuleMeta.icon }}</span><span class="gh-search-rule-text">{{ activeRuleMeta.name }}</span></button>
                   <button v-show="searchText" type="button" class="gh-search-clear-btn" :title="t('github.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="12" /></button>
-                  <button type="submit" title="搜索" aria-label="搜索">⌕</button>
+                  <button type="submit" title="搜索" aria-label="搜索"><AppIcon name="search" :size="14" /></button>
                 </form>
               </div>
             </template>
@@ -417,7 +417,7 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
                   <div class="card-fullscreen-gh-search gh-hero-search-box-wrap" id="gh-head-search-wrap">
                     <form id="gh-search-form" class="gh-search-box" @submit.prevent="submitSearch">
                       <button type="button" id="gh-search-mode-toggle" class="gh-search-mode-toggle" :title="searchScope === 'local' ? t('github.searchScope.toGlobal') : t('github.searchScope.toLocal')" @click="toggleSearchScope">
-                        <span id="gh-mode-icon" class="gh-mode-icon">{{ searchScope === 'local' ? '⭐' : '🌐' }}</span>
+                        <span id="gh-mode-icon" class="gh-mode-icon"><AppIcon :name="searchScope === 'local' ? 'star' : 'github'" :size="13" /></span>
                         <span id="gh-mode-text" class="gh-mode-text">{{ searchScope === 'local' ? t('github.searchScope.local') : t('github.searchScope.global') }}</span>
                         <span class="gh-mode-arrow">▾</span>
                       </button>
@@ -437,7 +437,7 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
                       </button>
 
                       <button v-show="searchText" type="button" id="gh-search-clear-btn" class="gh-search-clear-btn" :title="t('github.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="12" /></button>
-                      <button type="submit" id="gh-search-submit-btn" title="搜索">⌕</button>
+                      <button type="submit" id="gh-search-submit-btn" title="搜索"><AppIcon name="search" :size="14" /></button>
                     </form>
                   </div>
                 </template>

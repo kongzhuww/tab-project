@@ -11,7 +11,7 @@ import { subscriptionSubtitleFollow } from "./subtitle-follow";
 import BiliSubscriptionDanmaku from "./BiliSubscriptionDanmaku.vue";
 import { parseCommentEmotePackages, type CommentEmotePackage } from "./comment-emotes";
 import { images } from "../sdk/images";
-import { WindowControls } from "../sdk/ui";
+import { EmptyState, WindowControls } from "../sdk/ui";
 import BiliSubscriptionTranscript from "./BiliSubscriptionTranscript.vue";
 import { biliMiniPlayerSessions, biliMiniPlayerState } from "./mini-player-store";
 import { biliTheaterController } from "./theater-store";
@@ -763,7 +763,7 @@ onUnmounted(() => {
       </div>
     </section>
   </div>
-  <p v-else class="fo-bili-empty">暂无可播放的视频。</p>
+  <EmptyState v-else compact icon-name="play" description="暂无可播放的视频。" />
 </template>
 
 <style scoped>

@@ -1,12 +1,13 @@
 <template>
   <div
+    ref="menuRef"
     id="bookmark-note-menu"
     class="bookmark-note-menu"
     :class="menuGlass.class"
     role="menu"
     aria-label="书签操作"
     :hidden="!state.isOpen"
-    :style="[menuGlass.style, { left: state.left + 'px', top: state.top + 'px' }]"
+    :style="[menuGlass.style, menuStyle]"
   >
     <header :class="['bookmark-context-head', { folder: state.isFolder }]">
       <img
@@ -161,8 +162,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted } from "vue";
 import { onImeEnter } from "../core/ime-keyboard";
+import { useContextMenu } from "../sdk/interactions";
 import { bookmarkMenuController, type BookmarkMenuMode } from "./menu-store";
 import { getGlassSurfaceProps } from "../toolkit";
 import { webSiteTaskController } from "../launcher/web-task-store";
@@ -170,29 +171,10 @@ import { webSiteTaskController } from "../launcher/web-task-store";
 const menuGlass = getGlassSurfaceProps({ role: "menu", active: true, radius: 11 });
 const state = bookmarkMenuController.state;
 
-const onPointerDown = (event: PointerEvent) => {
-  if (!state.isOpen) return;
-  const target = event.target as HTMLElement | null;
-  const menuEl = document.getElementById("bookmark-note-menu");
-  if (menuEl && !menuEl.contains(target)) {
-    bookmarkMenuController.closeMenu();
-  }
-};
-
-const onKeyDown = (event: KeyboardEvent) => {
-  if (event.key === "Escape" && state.isOpen) {
-    bookmarkMenuController.closeMenu();
-  }
-};
-
-onMounted(() => {
-  document.addEventListener("pointerdown", onPointerDown, true);
-  document.addEventListener("keydown", onKeyDown);
-});
-
-onUnmounted(() => {
-  document.removeEventListener("pointerdown", onPointerDown, true);
-  document.removeEventListener("keydown", onKeyDown);
+const { menuRef, style: menuStyle } = useContextMenu({
+  visible: () => state.isOpen,
+  anchor: () => ({ x: state.left, y: state.top }),
+  dismiss: () => bookmarkMenuController.closeMenu(),
 });
 
 function handleOpen() {

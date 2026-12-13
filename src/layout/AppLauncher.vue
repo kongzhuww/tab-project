@@ -8,8 +8,8 @@ import HomeMusicCard from "../music/HomeMusicCard.vue";
 import HomeBookmarksSection from "../bookmarks/HomeBookmarksSection.vue";
 import HeroGridOverlay from "../launcher/HeroGridOverlay.vue";
 import { useHeroLayoutLongPress } from "../launcher/useHeroLayoutLongPress";
-import { HERO_TOP_WIDGET_SIZES, homePrefsState } from "../launcher/home-prefs.store";
-import { getHeroComponentGridStyle, heroPlacementState } from "../launcher/hero-placement-store";
+import { homePrefsState } from "../launcher/home-prefs.store";
+import { getHeroComponentGridStyle, getHeroComponentSpan, heroPlacementState } from "../launcher/hero-placement-store";
 import { pluginMarketController } from "../modules/market-store";
 import { WallpaperService } from "../services/wallpaper.service";
 import { weatherState, weatherController } from "../weather/store";
@@ -18,7 +18,8 @@ import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys }
 import { t } from "../i18n";
 
 const layoutLongPress = useHeroLayoutLongPress();
-const { longPressPointer } = layoutLongPress;
+const { longPressPointer, longPressIndicator } = layoutLongPress;
+const LONG_PRESS_RING_CIRCUMFERENCE = 2 * Math.PI * 18;
 const searchGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 16 });
 const isOverlapMerged = computed(() =>
   Boolean(homePrefsState.allowSitesGithubOverlap && homePrefsState.showSites && homePrefsState.showHomeGitHub)
@@ -82,8 +83,8 @@ onUnmounted(() => {
                 v-if="homePrefsState.showMotto"
                 data-hero-widget="motto"
                 :style="getHeroComponentGridStyle('motto')"
-                :data-matrix-cols="HERO_TOP_WIDGET_SIZES.motto.cols"
-                :data-matrix-rows="HERO_TOP_WIDGET_SIZES.motto.rows"
+                :data-matrix-cols="getHeroComponentSpan('motto').cols"
+                :data-matrix-rows="getHeroComponentSpan('motto').rows"
               />
               <div class="hero-clock-weather-row">
                 <div
@@ -95,8 +96,8 @@ onUnmounted(() => {
                   :inert="!homePrefsState.showHomePlayer"
                   data-home-module="taskThreads"
                   data-hero-widget="player"
-                  :data-matrix-cols="HERO_TOP_WIDGET_SIZES.player.cols"
-                  :data-matrix-rows="HERO_TOP_WIDGET_SIZES.player.rows"
+                  :data-matrix-cols="getHeroComponentSpan('player').cols"
+                  :data-matrix-rows="getHeroComponentSpan('player').rows"
                 >
                   <HomeMusicCard v-if="homePrefsState.showHomePlayer" />
                 </div>
@@ -104,8 +105,8 @@ onUnmounted(() => {
                   v-if="homePrefsState.showClock"
                   data-hero-widget="clock"
                   :style="getHeroComponentGridStyle('clock')"
-                  :data-matrix-cols="HERO_TOP_WIDGET_SIZES.clock.cols"
-                  :data-matrix-rows="HERO_TOP_WIDGET_SIZES.clock.rows"
+                  :data-matrix-cols="getHeroComponentSpan('clock').cols"
+                  :data-matrix-rows="getHeroComponentSpan('clock').rows"
                 />
                 <div
                   id="weather-body"
@@ -119,8 +120,8 @@ onUnmounted(() => {
                   :inert="!homePrefsState.showWeather"
                   data-home-module="weather"
                   data-hero-widget="weather"
-                  :data-matrix-cols="HERO_TOP_WIDGET_SIZES.weather.cols"
-                  :data-matrix-rows="HERO_TOP_WIDGET_SIZES.weather.rows"
+                  :data-matrix-cols="getHeroComponentSpan('weather').cols"
+                  :data-matrix-rows="getHeroComponentSpan('weather').rows"
                 >
                   <WeatherWidget v-if="homePrefsState.showWeather" />
                 </div>
@@ -134,8 +135,8 @@ onUnmounted(() => {
               :class="searchGlass.class"
               :style="{ ...searchGlass.style, ...getHeroComponentGridStyle('search') }"
               data-hero-widget="search"
-              :data-matrix-cols="HERO_TOP_WIDGET_SIZES.search.cols"
-              :data-matrix-rows="HERO_TOP_WIDGET_SIZES.search.rows"
+              :data-matrix-cols="getHeroComponentSpan('search').cols"
+              :data-matrix-rows="getHeroComponentSpan('search').rows"
               @submit.prevent
             >
               <SearchBox />
@@ -167,6 +168,30 @@ onUnmounted(() => {
     ></div>
 
     <input id="background-input" type="file" accept="image/*,video/mp4,video/webm,.gif,.mp4,.webm" multiple hidden />
+
+    <Teleport to="body">
+      <div
+        v-if="longPressIndicator.visible"
+        class="hero-longpress-ring"
+        :style="{ left: `${longPressIndicator.x}px`, top: `${longPressIndicator.y}px` }"
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 44 44">
+          <circle class="hero-longpress-track" cx="22" cy="22" r="18" />
+          <circle
+            class="hero-longpress-fill"
+            cx="22"
+            cy="22"
+            r="18"
+            :style="{
+              strokeDasharray: `${LONG_PRESS_RING_CIRCUMFERENCE}`,
+              strokeDashoffset: `${LONG_PRESS_RING_CIRCUMFERENCE * (1 - longPressIndicator.progress)}`,
+            }"
+          />
+        </svg>
+        <span class="hero-longpress-dot"></span>
+      </div>
+    </Teleport>
   </section>
 </template>
 
@@ -360,5 +385,54 @@ onUnmounted(() => {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
+}
+
+.hero-longpress-ring {
+  position: fixed;
+  z-index: 2147483640;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel, #ffffff) 88%, transparent);
+  border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  animation: heroLongPressIn 0.12s ease-out;
+}
+@keyframes heroLongPressIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+.hero-longpress-ring svg {
+  width: 40px;
+  height: 40px;
+  transform: rotate(-90deg);
+}
+.hero-longpress-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--border, #cbd5e1) 85%, transparent);
+  stroke-width: 3.5;
+}
+.hero-longpress-fill {
+  fill: none;
+  stroke: #0284c7;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+.hero-longpress-dot {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #0284c7;
 }
 </style>

@@ -97,14 +97,12 @@
       <!-- 主内容区：左侧预览舞台 + 右侧详情栏 -->
       <div v-if="target" class="wp-body">
         <div class="wp-stage" :class="{ 'is-mobile': viewMode === 'live' && viewportMode === 'mobile' }">
-          <template v-if="!safeUrl">
             <EmptyState
-              class="wp-empty-state"
-              icon="🔗"
+              v-if="!safeUrl"
+              icon-name="link"
               title="无法预览此链接"
               description="仅支持预览 HTTP / HTTPS 协议的网站地址。"
             />
-          </template>
 
           <!-- 实时网页模式 -->
           <template v-else-if="viewMode === 'live'">
@@ -262,7 +260,6 @@
               <textarea
                 v-model="noteDraft"
                 rows="3"
-                maxlength="200"
                 placeholder="输入网站备注…"
                 :disabled="noteSaving"
                 @keydown="onNoteKeydown"
@@ -275,9 +272,31 @@
               </div>
               <p v-if="noteError" class="wp-note-error">{{ noteError }}</p>
             </div>
-            <p v-else class="wp-side-note" :class="{ empty: !target.note }">
-              {{ target.note || (canEditNote ? "暂无备注，点击右上角编辑添加" : "暂无备注") }}
+            <p v-else class="wp-side-note" :class="{ empty: !sharedNote }">
+              {{ sharedNote || (canEditNote ? "暂无备注，点击右上角编辑添加" : "暂无备注") }}
             </p>
+            <details v-if="legacyNote && legacyNote !== sharedNote" class="wp-legacy-note">
+              <summary>旧版预览备注（已保留）</summary>
+              <p class="wp-side-note">{{ legacyNote }}</p>
+              <button type="button" class="wp-mini-link" :disabled="noteSaving" @click="appendLegacyNote">追加到当前备注草稿</button>
+            </details>
+          </div>
+
+          <div class="wp-side-section wp-screenshot-section" tabindex="0" aria-label="网站截图，可粘贴图片" @paste="onScreenshotPaste">
+            <div class="wp-side-label-row">
+              <span>网站截图</span>
+              <div class="wp-screenshot-actions">
+                <button type="button" class="wp-mini-link" :disabled="screenshotSaving" @click="chooseScreenshot"><AppIcon name="upload" :size="11" /><span>{{ screenshotSaving ? '保存中…' : sharedImage ? '替换' : '添加' }}</span></button>
+                <button v-if="sharedImage" type="button" class="wp-mini-link" :disabled="screenshotSaving" @click="removeScreenshot">移除</button>
+              </div>
+            </div>
+            <input ref="screenshotInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" hidden @change="onScreenshotSelected" />
+            <button v-if="sharedImage" type="button" class="wp-screenshot-preview" title="查看截图原图" @click="openScreenshot">
+              <img :src="sharedImage" :alt="`${target.title || hostname}的网站截图`" />
+            </button>
+            <button v-else type="button" class="wp-screenshot-empty" :disabled="screenshotSaving" @click="chooseScreenshot">选择截图，或在此区域粘贴图片</button>
+            <p class="wp-screenshot-hint">与书籍和悬浮预览共用同一张截图。支持粘贴或上传，单张不超过 10 MB。</p>
+            <p v-if="screenshotError" class="wp-note-error" role="status">{{ screenshotError }}</p>
           </div>
 
           <!-- 底部快捷操作 -->
@@ -296,6 +315,9 @@ import { computed, onUnmounted, ref, watch } from "vue";
 import { AppButton, AppIcon, AppModalShell, EmptyState, SegmentedTabs, type SegmentedTabOption } from "../sdk/ui";
 import { isImeComposing, onImeEnter } from "../core/ime-keyboard";
 import { webSiteTaskController } from "./web-task-store";
+import { getSiteAssets, getLegacySiteNote, initBookmarkBooksStore, saveSiteAssets } from '../bookmarks/bookmark-books';
+import { readSiteScreenshot } from '../services/site-screenshot';
+import { images } from '../sdk/images';
 import {
   normalizePreviewUrl,
   webSitePreviewController,
@@ -307,6 +329,10 @@ const controller = webSitePreviewController;
 const target = computed(() => state.target);
 const meta = computed(() => state.meta);
 const metaLoading = computed(() => state.metaLoading);
+const sharedAssets = computed(() => getSiteAssets({ id: target.value?.id, url: target.value?.url }));
+const sharedNote = computed(() => sharedAssets.value.note);
+const sharedImage = computed(() => sharedAssets.value.image);
+const legacyNote = computed(() => getLegacySiteNote(target.value?.url));
 
 const safeUrl = computed(() => normalizePreviewUrl(target.value?.url || ""));
 const hostname = computed(() => {
@@ -342,6 +368,12 @@ const editingNote = ref(false);
 const noteDraft = ref("");
 const noteSaving = ref(false);
 const noteError = ref("");
+const noteOriginal = ref('');
+const screenshotInput = ref<HTMLInputElement | null>(null);
+const screenshotSaving = ref(false);
+const screenshotError = ref('');
+let previewSession = 0;
+let filePickerTarget: { target: { id?: string; url: string }; session: number } | null = null;
 
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
 let copyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -368,8 +400,13 @@ function startFrameLoadWatch() {
 }
 
 watch(
-  () => [state.isOpen, safeUrl.value] as const,
+  () => [state.isOpen, safeUrl.value, target.value?.id, target.value?.source] as const,
   ([open, url]) => {
+    previewSession++;
+    noteSaving.value = false;
+    screenshotSaving.value = false;
+    screenshotError.value = '';
+    filePickerTarget = null;
     if (!open) {
       clearTimeout(slowTimer);
       stopInteractions();
@@ -377,6 +414,7 @@ watch(
       noteError.value = "";
       return;
     }
+    void initBookmarkBooksStore();
     iconFailed.value = false;
     coverFailed.value = false;
     editingNote.value = false;
@@ -438,14 +476,15 @@ function openTaskModal() {
     title: target.value.title,
     url: safeUrl.value || target.value.url,
     icon: target.value.icon,
-    note: target.value.note,
+    note: sharedNote.value,
     category: target.value.category,
     source: target.value.source
   });
 }
 
 function startEditNote() {
-  noteDraft.value = target.value?.note || "";
+  noteOriginal.value = sharedNote.value;
+  noteDraft.value = sharedNote.value;
   noteError.value = "";
   editingNote.value = true;
 }
@@ -453,25 +492,76 @@ function startEditNote() {
 async function saveNote() {
   const url = target.value?.url;
   if (!url || noteSaving.value) return;
+  const capturedTarget = { id: target.value?.id, url };
+  const session = previewSession;
+  const note = noteDraft.value.trim() ? noteDraft.value : '';
   noteSaving.value = true;
   noteError.value = "";
   try {
-    const trimmed = noteDraft.value.trim();
-    const chromeApi = (globalThis as any).chrome;
-    if (chromeApi?.storage?.local) {
-      const stored = await chromeApi.storage.local.get("bookmarkRemarks");
-      const remarks = { ...(stored?.bookmarkRemarks || {}) };
-      if (trimmed) remarks[url] = trimmed;
-      else delete remarks[url];
-      await chromeApi.storage.local.set({ bookmarkRemarks: remarks });
-    }
-    controller.updateNote(trimmed);
-    editingNote.value = false;
+    await saveSiteAssets(capturedTarget, { note }, { expected: { note: noteOriginal.value } });
+    if (session === previewSession) editingNote.value = false;
   } catch (err: any) {
-    noteError.value = err?.message || "备注保存失败";
+    if (session === previewSession) noteError.value = err?.message || "备注保存失败";
   } finally {
-    noteSaving.value = false;
+    if (session === previewSession) noteSaving.value = false;
   }
+}
+
+function appendLegacyNote() {
+  startEditNote();
+  noteDraft.value = [sharedNote.value, legacyNote.value].filter(Boolean).join('\n\n');
+}
+
+function captureScreenshotTarget(): { target: { id?: string; url: string }; session: number } | null {
+  return target.value?.url ? { target: { id: target.value.id, url: target.value.url }, session: previewSession } : null;
+}
+function chooseScreenshot() {
+  if (screenshotSaving.value) return;
+  filePickerTarget = captureScreenshotTarget();
+  if (filePickerTarget) screenshotInput.value?.click();
+}
+async function saveScreenshotFile(file: Blob, captured = captureScreenshotTarget()) {
+  if (!captured || captured.session !== previewSession || screenshotSaving.value) return;
+  const expected = getSiteAssets(captured.target).image;
+  screenshotSaving.value = true;
+  screenshotError.value = '';
+  try {
+    const image = await readSiteScreenshot(file);
+    if (captured.session !== previewSession) return;
+    await saveSiteAssets(captured.target, { image }, { expected: { image: expected } });
+  } catch (error) {
+    if (captured.session === previewSession) screenshotError.value = error instanceof Error ? error.message : '截图保存失败';
+  } finally {
+    if (captured.session === previewSession) screenshotSaving.value = false;
+  }
+}
+function onScreenshotSelected(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  const captured = filePickerTarget;
+  filePickerTarget = null;
+  input.value = '';
+  if (file && captured) void saveScreenshotFile(file, captured);
+}
+function onScreenshotPaste(event: ClipboardEvent) {
+  const image = Array.from(event.clipboardData?.items || []).find(item => item.type.startsWith('image/'))?.getAsFile();
+  if (!image) return;
+  event.preventDefault();
+  event.stopPropagation();
+  void saveScreenshotFile(image);
+}
+async function removeScreenshot() {
+  const captured = captureScreenshotTarget();
+  if (!captured || screenshotSaving.value) return;
+  const expected = sharedImage.value;
+  screenshotSaving.value = true;
+  screenshotError.value = '';
+  try { await saveSiteAssets(captured.target, { image: '' }, { expected: { image: expected } }); }
+  catch (error) { if (captured.session === previewSession) screenshotError.value = error instanceof Error ? error.message : '截图移除失败'; }
+  finally { if (captured.session === previewSession) screenshotSaving.value = false; }
+}
+function openScreenshot() {
+  if (sharedImage.value) images.open({ source: sharedImage.value, title: target.value?.title || '网站截图' });
 }
 
 function onNoteKeydown(event: KeyboardEvent) {
@@ -486,6 +576,7 @@ function onNoteKeydown(event: KeyboardEvent) {
 }
 
 onUnmounted(() => {
+  previewSession++;
   clearTimeout(slowTimer);
   clearTimeout(copyTimer);
   stopInteractions();
@@ -631,33 +722,6 @@ onUnmounted(() => {
   gap: 6px;
   flex-shrink: 0;
   cursor: default;
-}
-
-.wp-segmented {
-  display: inline-flex;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--surface, rgba(15, 23, 42, 0.06));
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.08));
-}
-
-.wp-segmented button {
-  border: 0;
-  background: transparent;
-  color: var(--muted, #64748b);
-  font-size: 11.5px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.14s ease;
-}
-
-.wp-segmented button.active {
-  background: var(--panel, #ffffff);
-  color: var(--heading, #0f172a);
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
 .wp-tool-btn {
@@ -1128,6 +1192,15 @@ onUnmounted(() => {
   margin-top: 6px;
 }
 
+.wp-screenshot-actions { display: flex; gap: 10px; }
+.wp-screenshot-section:focus-visible { outline: 2px solid var(--brand-accent, #0284c7); outline-offset: 4px; border-radius: 8px; }
+.wp-screenshot-preview { width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); cursor: zoom-in; }
+.wp-screenshot-preview img { display: block; width: 100%; max-height: 220px; object-fit: contain; }
+.wp-screenshot-empty { padding: 20px 12px; border: 1px dashed var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; }
+.wp-screenshot-hint { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.wp-legacy-note { color: var(--muted); font-size: 11px; }
+.wp-legacy-note summary { cursor: pointer; margin-bottom: 6px; }
+
 .wp-note-error {
   margin: 4px 0 0;
   font-size: 11px;
@@ -1141,18 +1214,6 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-}
-
-.wp-empty-state {
-  margin: auto;
-  text-align: center;
-  padding: 32px;
-  color: var(--muted, #64748b);
-}
-
-.wp-empty-icon {
-  font-size: 32px;
-  margin-bottom: 8px;
 }
 
 .wp-resize-handle {

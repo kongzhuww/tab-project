@@ -3,7 +3,7 @@
     <div v-if="organizer.loading && !search.searchPageOpen.value && !hasCurrentFolderPage" class="fo-bili-loading"><i></i><span>正在读取 B站收藏内容…</span></div>
     <div v-else-if="!search.searchPageOpen.value && organizer.error && organizer.error.includes('未登录')" class="fo-bili-empty fo-bili-login-guide">
       <div class="fo-bili-login-card">
-        <span class="fo-bili-login-icon">📺</span>
+        <span class="fo-bili-login-icon"><AppIcon name="play" :size="28" /></span>
         <h3>未检测到哔哩哔哩登录状态</h3>
         <p>tab-Project 直接复用当前浏览器的 B站 网页会话，无需输入账号密码或扫码授权。</p>
         <div class="fo-bili-login-actions">
@@ -12,7 +12,7 @@
         </div>
       </div>
     </div>
-    <p v-else-if="!search.searchPageOpen.value && organizer.error && !hasCurrentFolderPage" class="fo-bili-empty">{{ organizer.error }}</p>
+    <EmptyState v-else-if="!search.searchPageOpen.value && organizer.error && !hasCurrentFolderPage" variant="error" compact :title="organizer.error" />
     <template v-else>
       <header class="fo-bili-hero fo-hero-persistent">
         <div class="fo-hero-left">
@@ -121,7 +121,13 @@
 
       <p v-if="organizer.error" class="muted small" role="status">{{ organizer.error }}</p>
       <div class="fo-bili-grid fo-favorites-grid" :style="{ '--favorite-columns': organizer.pageSize / 3 }" :aria-busy="organizer.loading">
-        <p v-if="!organizer.videos.length" class="fo-bili-empty">{{ organizer.query ? '没有找到匹配的视频。' : '这个收藏夹是空的。' }}</p>
+        <EmptyState
+          v-if="!organizer.videos.length"
+          class="fo-bili-empty"
+          compact
+          :icon-name="organizer.query ? 'search' : 'folder'"
+          :description="organizer.query ? '没有找到匹配的视频。' : '这个收藏夹是空的。'"
+        />
         <article v-for="video in organizer.videos" :key="video.id" class="fo-bili-card" :class="{ 'batch-selected': video.selected, 'fo-single-moving': organizer.movingVideoId === video.id }" :data-batch-id="video.id" @contextmenu.prevent.stop="openVideoContextMenu($event, video)">
           <div class="fo-bili-thumb">
             <label v-if="organizer.batchMode" class="fo-batch-check" title="选择此视频"><input type="checkbox" :checked="video.selected" @change="dispatch('organizer-batch-select', video.id)" /><span>✓</span></label>
@@ -177,7 +183,7 @@ import {
 import { subtitleModalController } from "./subtitle-modal-store";
 import { biliMessagePanelController, biliMessagePanelState } from "./message-panel-store";
 import BiliHeroSearchBar from "./BiliHeroSearchBar.vue";
-import { AppIcon, BatchActionBar, PaginationBar, SearchInput } from "../sdk/ui";
+import { AppIcon, BatchActionBar, EmptyState, PaginationBar, SearchInput } from "../sdk/ui";
 import { toHttpsUrl } from "../core/url-utils";
 import { useBiliWorkspaceSession } from "./bili-workspace-session";
 

@@ -16,7 +16,7 @@ import BiliRadioPane from "./BiliRadioPane.vue";
 import { biliRadioController } from "./radio-store";
 import { parseDurationToSeconds } from "./channel-format";
 import { bilibiliChannelService } from "../services/bilibili-channel.service";
-import { AppIcon, ContextMenuSurface, useViewportGridPageSize } from "../sdk/ui";
+import { AppIcon, ContextMenuSurface, EmptyState, useViewportGridPageSize } from "../sdk/ui";
 import { notifications } from "../sdk/notifications";
 import { workspaceSearchRequests, consumeWorkspaceSearch } from "../search/workspace-search";
 import { useWorkspaceWallpaper } from "../wallpaper/workspace-wallpaper";
@@ -239,8 +239,20 @@ function onLayoutWheel(event: WheelEvent): void {
           <section v-else-if="organizer.mode === 'subscription'" id="fo-vue-subscription-main" class="fo-bili-main fo-vue-subscription-main">
             <div class="bili-sub-vue-shell">
               <div v-if="organizer.subscriptionLoading" class="fo-bili-loading"><i></i><span>正在读取视频与 AI 字幕稿…</span></div>
-              <p v-else-if="organizer.subscriptionError" class="fo-bili-empty">读取失败：{{ organizer.subscriptionError }}</p>
-              <div v-else-if="!organizer.subscriptionCurrent && !organizer.subscriptionChannels.length" class="fo-bili-empty">暂无正在播放的视频。</div>
+              <EmptyState
+                v-else-if="organizer.subscriptionError"
+                class="fo-bili-empty"
+                variant="error"
+                compact
+                :description="`读取失败：${organizer.subscriptionError}`"
+              />
+              <EmptyState
+                v-else-if="!organizer.subscriptionCurrent && !organizer.subscriptionChannels.length"
+                class="fo-bili-empty"
+                compact
+                icon-name="play"
+                description="暂无正在播放的视频。"
+              />
               <BiliSubscriptionPlayer v-else />
             </div>
           </section>

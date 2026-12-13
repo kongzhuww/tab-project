@@ -9,10 +9,12 @@ import { extractDeletionTombstones, mergeThreeWay, mergeTombstoneMaps, type Sync
 import { encryptBackup } from "./webdav-crypto";
 import { webdavVault } from "./webdav-vault";
 import { validMulticaCredential, type LegacyCredential } from "./webdav-legacy-credential";
-import { currentSnapshot, readSyncBase, writeBaseline, writeSyncBase } from "./webdav-baseline";
+import { currentSnapshot, snapshotFingerprint, readSyncBase, writeBaseline, writeSyncBase } from "./webdav-baseline";
 import { getLocalDeviceInfo } from "./device-identity";
 import { SYNC_CONNECTION_GROUPS, stripCredentialSettings } from "./sync-schema";
 import { isWallpaperBlobSyncEnabled, syncWallpaperBlobs, type WallpaperBlobSyncResult } from "./webdav-blobs";
+import { isImageLibrarySyncEnabled, type ImageLibrarySnapshot } from './image-library-sync';
+import { syncImageLibraryAssets } from './webdav-library-assets';
 import {
   computeShardHash,
   extractShardSettings,
@@ -41,6 +43,7 @@ export interface WebDavShardedSyncOptions {
   shardPrefer?: Partial<Record<SyncShardId, "local" | "remote">>;
   upgradeLegacyV2?: boolean;
   syncWallpaperBlobs?: boolean;
+  allowChunkedWallpaperBlobs?: boolean;
   expectedRemoteEtag?: string;
   expectedRemoteUrl?: string;
   expectedManifestRevision?: number;
@@ -62,6 +65,7 @@ export interface WebDavShardedSyncDeps {
     etag?: string | null;
   }>;
   putRawJson: (url: string, auth: string, jsonText: string, extraHeaders?: Record<string, string>) => Promise<Response>;
+  fetchRawText?: (url: string, auth: string) => Promise<string | null>;
   resolveSyncSecurity: (overridePassphrase?: string) => Promise<{ encryptedMode: boolean; passphrase: string | null; syncCredentials: boolean }>;
   preserveLocalConnections: (local: Record<string, any>, merged: Record<string, any>) => Record<string, any>;
   credentialForEncryptedBackup: () => Promise<LegacyCredential | null>;
@@ -115,6 +119,12 @@ export async function executeWebDavShardedSync(
     const localSanitizedAll = extractSyncPayload(localSettingsRaw).sanitized;
     const localSanitized = sec.syncCredentials ? localSanitizedAll : stripCredentialSettings(localSanitizedAll);
     const localCredential = sec.syncCredentials ? await deps.credentialForEncryptedBackup() : null;
+    const initialLocalHash = await snapshotFingerprint(localSanitizedAll, localCredential, { includeCredentials: sec.syncCredentials });
+    const assertLocalUnchanged = async () => {
+      if ((await currentSnapshot({ includeCredentials: sec.syncCredentials })).hash !== (options.expectedLocalHash || initialLocalHash)) {
+        throw new Error('本机资料在同步期间变化，已停止更新配置索引或本机资料，请重试');
+      }
+    };
     const baseState = await readSyncBase(config);
     const dev = await getLocalDeviceInfo();
 
@@ -148,6 +158,14 @@ export async function executeWebDavShardedSync(
     const remoteIsEncrypted = Boolean(probe.ok && probe.encrypted);
     const manifest: WebDavShardManifest | null = probe.ok && probe.isManifest && probe.manifest ? probe.manifest : null;
     const targetShardSet = options.onlyShards?.length ? new Set<SyncShardId>(options.onlyShards) : null;
+    const libraryEnabled = await isImageLibrarySyncEnabled();
+    if (manifest && remoteIsEncrypted !== sec.encryptedMode && targetShardSet) {
+      return { ok: false, error: '切换云端加密格式需要完整同步，不能只重写单个分域' };
+    }
+    if (manifest?.shards.library && remoteIsEncrypted !== sec.encryptedMode && !libraryEnabled) {
+      return { ok: false, error: '切换云端加密格式前请先开启图片库同步，以便同时迁移原图与索引；未重写云端清单' };
+    }
+    if (targetShardSet?.has('library') && !libraryEnabled) return { ok: false, error: '请先开启图片库同步（原图会上传到 WebDAV，恢复到扩展内部图库）' };
     let nextTombstones: TombstoneMap = { ...(baseState?.tombstones || {}) };
     const finalSettings: Record<string, unknown> = {};
     const nextBaseSettings: Record<string, unknown> = {};
@@ -189,8 +207,9 @@ export async function executeWebDavShardedSync(
       const baseShardHash = baseState?.shardHashes?.[id];
       const locShardHash = await computeShardHash(id, locShard, baseShardTombstones, id === "credentials" ? localCredential : null);
 
+      // Disabled binary datasets preserve cloud metadata and their baseline: absence is not deletion.
       // Skip unselected shards when user runs single-module/selective sync, preserving existing base & cloud meta.
-      if (targetShardSet && !targetShardSet.has(id)) {
+      if ((id === 'library' && !libraryEnabled) || (targetShardSet && !targetShardSet.has(id))) {
         Object.assign(finalSettings, locShard);
         Object.assign(nextBaseSettings, baseShard ?? locShard);
         finalShardHashes[id] = baseShardHash ?? locShardHash;
@@ -265,7 +284,7 @@ export async function executeWebDavShardedSync(
         const forcedHash = await computeShardHash(id, locShard, filterTombstonesForShard(nextTombstones, id), id === "credentials" ? localCredential : null);
         finalShardHashes[id] = forcedHash;
         if (remoteMeta) nextManifestShards[id] = remoteMeta;
-        if (forcedHash !== remShardHash) {
+        if (forcedHash !== remShardHash || remoteIsEncrypted !== sec.encryptedMode) {
           uploadedShards.push(id);
         }
         continue;
@@ -376,7 +395,7 @@ export async function executeWebDavShardedSync(
             prefer: effectivePrefer === "remote" ? "remote" : "local",
             protectConnections: shouldProtectConnections
           })
-        : mergeThreeWay(baseShard, locShard, remSettings, {
+        : mergeThreeWay(id === 'office' ? (baseShard || {}) : baseShard, locShard, remSettings, {
             localTombstones: baseShardTombstones,
             remoteTombstones: remoteEntry?.payload.tombstones,
             prefer: effectivePrefer === "remote" ? "remote" : "local",
@@ -423,19 +442,42 @@ export async function executeWebDavShardedSync(
       };
     }
 
+    // An index is publishable only after EVERY referenced original has been verified.
+    let imageResult: { uploaded: number; downloaded: number } | undefined;
+    if (libraryEnabled && (!targetShardSet || targetShardSet.has('library')) && finalSettings.imageLibraryV1 &&
+      (uploadedShards.includes('library') || downloadedShards.includes('library') || options.forceOverwrite || probe.encrypted !== sec.encryptedMode)) {
+      if (options.beforeAutoWrite) await options.beforeAutoWrite();
+      await assertLocalUnchanged();
+      imageResult = await syncImageLibraryAssets({
+        manifestUrl: targetFileUrl,
+        snapshot: finalSettings.imageLibraryV1 as ImageLibrarySnapshot,
+        passphrase: sec.passphrase,
+        transport: {
+          fetchDecoded: url => deps.fetchAndDecodeFile(url, auth, sec.passphrase ? { passphrase: sec.passphrase } : {}),
+          putJson: (url, json, headers) => deps.putRawJson(url, auth, json, headers)
+        }
+      });
+    }
+    const warnings: string[] = [];
     const blobSyncOn = options.syncWallpaperBlobs ?? await isWallpaperBlobSyncEnabled();
     let blobResult: WallpaperBlobSyncResult | undefined;
-    if (blobSyncOn && (uploadedShards.length > 0 || downloadedShards.length > 0 || !manifest || manifest.wallpaperBlobs)) {
+    if (blobSyncOn) {
       blobResult = await syncWallpaperBlobs({
         manifestUrl: targetFileUrl,
         passphrase: sec.passphrase,
         settings: finalSettings,
         existingBlobs: manifest?.wallpaperBlobs,
+        allowChunked: options.allowChunkedWallpaperBlobs ?? true,
         transport: {
           fetchDecoded: (u) => deps.fetchAndDecodeFile(u, auth, sec.passphrase ? { passphrase: sec.passphrase } : {}),
-          putJson: (u, j, headersExtra) => deps.putRawJson(u, auth, j, headersExtra)
+          putJson: (u, j, headersExtra) => deps.putRawJson(u, auth, j, headersExtra),
+          ...(deps.fetchRawText ? { fetchRaw: (u) => deps.fetchRawText!(u, auth) } : {})
         }
-      }).catch(() => undefined);
+      }).catch(() => {
+        warnings.push('壁纸附件同步失败，配置可能已同步但附件备份不完整，请重试。');
+        return undefined;
+      });
+      if (blobResult?.skippedCount) warnings.push(...(blobResult.warnings.length ? blobResult.warnings : [`${blobResult.skippedCount} 个壁纸附件未完成同步，请重试。`]));
     }
 
     const blobsChanged = Boolean(
@@ -462,14 +504,14 @@ export async function executeWebDavShardedSync(
         conflicts: allConflicts,
         manifestRevision: manifest?.revision,
         baselineRecorded: true,
-        ...(blobResult ? { blobResult } : {})
+        ...(blobResult ? { blobResult } : {}),
+        ...(imageResult ? { imageResult } : {}),
+        warnings
       };
     }
 
     if (options.beforeAutoWrite) await options.beforeAutoWrite();
-    if (options.expectedLocalHash && (await currentSnapshot({ includeCredentials: sec.syncCredentials })).hash !== options.expectedLocalHash) {
-      return { ok: false, error: "本地配置已变化，请确认后再同步；未修改云端或本地数据" };
-    }
+    await assertLocalUnchanged();
 
     // Upload modified shards first (with conditional ETag if shard already existed in manifest)
     const nowIso = new Date().toISOString();
@@ -566,11 +608,12 @@ export async function executeWebDavShardedSync(
 
     let restoredCount = 0;
     if (shouldRestoreLocal) {
-      const safeSettingsToRestore = sec.syncCredentials ? finalSettings : stripCredentialSettings(finalSettings);
+      const safeSettingsToRestore = { ...(sec.syncCredentials ? finalSettings : stripCredentialSettings(finalSettings)) };
+      if (!downloadedShards.includes('library')) delete safeSettingsToRestore.imageLibraryV1;
       const allowCredRestore = Boolean(sec.encryptedMode && sec.syncCredentials);
       const restoreRes = await restoreSyncBackup(
         { formatVersion: 2, credentialsIncluded: allowCredRestore, settings: safeSettingsToRestore },
-        { allowCredentials: allowCredRestore }
+        { allowCredentials: allowCredRestore, beforeCommit: assertLocalUnchanged }
       );
       restoredCount = restoreRes.restoredCount;
       // Propagate scalar/key deletions from downloaded shards
@@ -623,7 +666,9 @@ export async function executeWebDavShardedSync(
       etag: latestEtag,
       fileUrl: targetFileUrl,
       baselineRecorded,
-      ...(blobResult ? { blobResult } : {})
+      ...(blobResult ? { blobResult } : {}),
+      ...(imageResult ? { imageResult } : {}),
+      warnings
     };
   } catch (err: any) {
     return {

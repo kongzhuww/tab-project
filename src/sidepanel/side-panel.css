@@ -794,12 +794,6 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
   font-size: 9.5px;
   color: #b45309;
 }
-.todoist-empty-state {
-  text-align: center;
-  font-size: 11px;
-  color: var(--muted);
-  padding: 10px 4px;
-}
 
 /* 拟物 Toast */
 .sp-toast {

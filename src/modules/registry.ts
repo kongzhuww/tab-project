@@ -1,4 +1,5 @@
 import type { Component } from "vue";
+import { createModuleCapabilityBroker, type CapabilityPolicyContext } from "../sdk/module-lifecycle";
 
 /** Trusted, compiled-in Vue modules only. Metadata is not a security sandbox. */
 export interface DockModuleDefinition {
@@ -68,4 +69,16 @@ export function listDockModuleMetadata() {
   return listDockModules().map(({ schemaVersion, id, title, rootId, settingsKeys, capabilities, showInDock, presentation }) => ({
     schemaVersion, id, title, rootId, presentation: presentation || "window", showInDock: showInDock !== false, settingsKeys: [...settingsKeys], capabilities: [...capabilities]
   }));
+}
+export function createDockModuleCapabilityBroker(
+  id: string,
+  policy: CapabilityPolicyContext,
+  extra: { sharedReadKeys?: readonly string[] } = {}
+) {
+  const def = getDockModule(id);
+  if (!def) throw new Error(`未注册的内置模块：${id}`);
+  return createModuleCapabilityBroker(
+    { id: def.id, settingsKeys: def.settingsKeys, capabilities: def.capabilities, sharedReadKeys: extra.sharedReadKeys },
+    policy
+  );
 }

@@ -3,6 +3,7 @@ import {
   HERO_GRID_DEFAULT_PLACEMENTS,
   HERO_MATRIX_SIZE_META,
   HERO_TOP_WIDGET_SIZES,
+  parseHeroMatrixSize,
   type HeroBottomMatrixSizes,
   type HeroComponentId,
   type HeroGridPlacement,
@@ -58,16 +59,18 @@ function isTopWidget(id: HeroComponentId): id is HeroTopWidgetId {
 
 export function resolveComponentSpan(
   id: HeroComponentId,
-  sizes?: Readonly<HeroBottomMatrixSizes>
+  sizes?: Readonly<Partial<Record<HeroComponentId, string>>>
 ): { cols: number; rows: number } {
+  const sizeKey = sizes?.[id];
+  const parsed = sizeKey ? parseHeroMatrixSize(sizeKey) : null;
+  if (parsed) {
+    return { cols: parsed.cols, rows: parsed.rows };
+  }
   if (isTopWidget(id)) {
     const spec = HERO_TOP_WIDGET_SIZES[id];
     return { cols: spec.cols, rows: spec.rows };
   }
-  const bottomId = id as HomeBottomModuleId;
-  const sizeKey = sizes?.[bottomId];
-  const spec = (sizeKey && HERO_MATRIX_SIZE_META[sizeKey]) || HERO_MATRIX_SIZE_META["6x2"];
-  return { cols: spec.cols, rows: spec.rows };
+  return { cols: HERO_MATRIX_SIZE_META["6x2"].cols, rows: HERO_MATRIX_SIZE_META["6x2"].rows };
 }
 
 export function normalizeHeroGridPlacements(

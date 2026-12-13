@@ -108,26 +108,26 @@ export function registerUiCommands(commands: CommandRegistry): void {
   commands.register({
     id: "notifications.open-history", title: "打开通知中心", category: "通知", description: "查看保留的重要通知和未读记录",
     keywords: ["通知", "未读", "toast", "历史"], concurrency: "drop",
-    enabled: () => typeof window.LogicWeaverProfileMenu?.trigger === "function",
-    run: () => window.LogicWeaverProfileMenu?.trigger("messages")
+    enabled: () => typeof window.LogicWeaverNotificationCenter?.open === "function",
+    run: () => window.LogicWeaverNotificationCenter?.open()
   });
   commands.register({
     id: "profile.refresh", title: "刷新 B站账号信息", category: "账号", description: "重新读取B站用户和消息信息",
     keywords: ["刷新", "账号", "bilibili"], concurrency: "drop",
-    enabled: () => typeof window.LogicWeaverProfileMenu?.trigger === "function",
-    run: () => window.LogicWeaverProfileMenu?.trigger("refresh")
+    enabled: () => Boolean(document.getElementById("vue-spa-root")),
+    run: () => void import("../services/profile.service").then(({ profileService }) => profileService.refreshBiliProfile())
   });
   commands.register({
-    id: "workspace.open-ai", title: "打开 AI 助手", category: "工作区", description: "展开侧边或悬浮 AI 对话助手",
+    id: "workspace.open-ai", title: "打开 AI 助手", category: "工作区", description: "展开 AI 工作区与智能助手",
     keywords: ["ai", "助手", "chat", "llm"], concurrency: "drop",
-    enabled: () => typeof window.LogicWeaverWorkspaceLaunchers?.openWorkspace === "function",
-    run: () => window.LogicWeaverWorkspaceLaunchers?.openWorkspace("ai")
+    enabled: () => typeof (window as any).enterFullscreenCard === "function",
+    run: () => (window as any).enterFullscreenCard("multica")
   });
   commands.register({
     id: "workspace.open-todoist", title: "打开 Todoist 工作区", category: "工作区", description: "打开常驻 Todoist 任务工作区",
     keywords: ["todoist", "任务", "待办"], concurrency: "drop",
-    enabled: () => typeof window.LogicWeaverWorkspaceLaunchers?.openWorkspace === "function",
-    run: () => window.LogicWeaverWorkspaceLaunchers?.openWorkspace("todoist")
+    enabled: () => Boolean(document.getElementById("vue-spa-root")),
+    run: () => void import("../todoist/main-workspace-store").then(({ todoistMainWorkspaceController }) => todoistMainWorkspaceController.open())
   });
   commands.register({
     id: "dock.go-home", title: "回到主页视窗", category: "Dock", description: "退出全屏卡片并平滑滚动回首屏主页",
@@ -169,11 +169,6 @@ export function registerUiCommands(commands: CommandRegistry): void {
     id: "notifications.close-history", title: "关闭通知中心", category: "通知", keywords: ["关闭通知"], concurrency: "drop",
     enabled: () => typeof window.LogicWeaverNotificationCenter?.close === "function",
     run: () => window.LogicWeaverNotificationCenter?.close()
-  });
-  commands.register({
-    id: "browser-tabs.open", title: "标签页管理", category: "浏览器", keywords: ["标签页", "tabs"], concurrency: "drop",
-    enabled: () => typeof window.LogicWeaverProfileMenu?.trigger === "function",
-    run: () => window.LogicWeaverProfileMenu?.trigger("tabs")
   });
   commands.register({
     id: "bookmark.close-menu", title: "关闭书签操作菜单", category: "书签", description: "关闭书签右键操作与备注编辑菜单",

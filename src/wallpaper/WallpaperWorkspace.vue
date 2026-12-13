@@ -1041,32 +1041,6 @@ function handleDrop(event: DragEvent) {
   border-bottom: 1px solid var(--border);
 }
 
-.wallpaper-tab-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.wallpaper-tab-btn:hover {
-  color: var(--heading);
-  background: var(--surface-hover);
-}
-
-.wallpaper-tab-btn.active {
-  color: color-mix(in srgb, #0284c7 65%, var(--heading));
-  background: rgba(56, 189, 248, 0.12);
-  border-color: rgba(56, 189, 248, 0.35);
-}
-
 .tab-badge {
   font-size: 10px;
   padding: 1px 6px;

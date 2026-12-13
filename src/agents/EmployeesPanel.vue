@@ -940,10 +940,11 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
-              <label class="emp-check-row">
-                <input v-model="draft.enabled" type="checkbox" />
-                <span>启用后台自动巡检（每次处理 1 条未读视频，不主动弹窗）</span>
-              </label>
+              <div class="emp-check-row">
+                <AppSwitch v-model="draft.enabled" size="sm" aria-label="启用后台自动巡检">
+                  启用后台自动巡检（每次处理 1 条未读视频，不主动弹窗）
+                </AppSwitch>
+              </div>
             </template>
 
             <template v-else-if="draft.source.kind === 'github-organizer'">
@@ -1030,14 +1031,16 @@ onBeforeUnmount(() => {
                   <label>跳过分类（逗号隔开）</label>
                   <input v-model="skipCategoriesInput" type="text" />
                 </div>
-                <label class="emp-check-row">
-                  <input v-model="draft.decisionGate.skipWithoutSubtitle" type="checkbox" />
-                  <span>无字幕视频自动跳过</span>
-                </label>
-                <label class="emp-check-row">
-                  <input v-model="draft.decisionGate.retryOnSkip" type="checkbox" />
-                  <span>跳过后继续扫描下一条</span>
-                </label>
+                <div class="emp-check-row">
+                  <AppSwitch v-model="draft.decisionGate.skipWithoutSubtitle" size="sm" aria-label="无字幕视频自动跳过">
+                    无字幕视频自动跳过
+                  </AppSwitch>
+                </div>
+                <div class="emp-check-row">
+                  <AppSwitch v-model="draft.decisionGate.retryOnSkip" size="sm" aria-label="跳过后继续扫描下一条">
+                    跳过后继续扫描下一条
+                  </AppSwitch>
+                </div>
               </template>
 
               <div class="emp-field">

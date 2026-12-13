@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
+import { AppSwitch } from '../sdk/ui';
 import CustomSelect from '../core/CustomSelect.vue';
 import { appDialog } from '../core/app-dialog.store';
 import { hasExtensionLocalStorage, readExtensionStorage } from '../core/storage-repo';
@@ -830,10 +831,11 @@ onBeforeUnmount(() => {
                   />
                 </div>
               </div>
-              <label class="auto-confirm" style="margin-top: 4px;">
-                <input v-model="githubSaveToLibrary" type="checkbox" />
-                <span>分析完成后自动写入「资料库 → 文章（GitHub 每日榜单）」</span>
-              </label>
+              <div class="auto-confirm" style="margin-top: 4px;">
+                <AppSwitch v-model="githubSaveToLibrary" size="sm" aria-label="分析完成后自动写入资料库">
+                  分析完成后自动写入「资料库 → 文章（GitHub 每日榜单）」
+                </AppSwitch>
+              </div>
             </div>
 
             <div class="auto-section">
@@ -874,10 +876,11 @@ onBeforeUnmount(() => {
               />
             </div>
 
-            <label class="auto-confirm">
-              <input v-model="confirmed" type="checkbox" />
-              <span>确认启用（浏览器开启时按本机时间触发；列表上可随时点「▶ 立即试跑」）</span>
-            </label>
+            <div class="auto-confirm">
+              <AppSwitch v-model="confirmed" size="sm" aria-label="确认启用定时任务">
+                确认启用（浏览器开启时按本机时间触发；列表上可随时点「▶ 立即试跑」）
+              </AppSwitch>
+            </div>
           </div>
 
           <footer class="auto-editor-foot">

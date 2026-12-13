@@ -1,5 +1,6 @@
 import { reactive, computed } from "vue";
-import { hasExtensionLocalStorage, readExtensionStorage } from "../core/storage-repo";
+import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
+import { createModuleCapabilityBroker, createScopedModuleStorage } from "../sdk/modules";
 import type { PromptCategory, PromptItem, PromptExportData } from "./types";
 import { parseBackpackRevision, PROMPT_REVISION_KEY, StaleBackpackError, writeBackpackIfCurrent, type RevisionLocks } from './revision-guard';
 import {
@@ -7,6 +8,21 @@ import {
   BACKPACK_CATEGORIES_KEY,
   DEFAULT_PROMPT_CATEGORIES
 } from "./constants";
+
+const promptScopedStorage = createScopedModuleStorage(
+  createModuleCapabilityBroker(
+    {
+      id: "backpack",
+      settingsKeys: [BACKPACK_STORAGE_KEY, BACKPACK_CATEGORIES_KEY, PROMPT_REVISION_KEY],
+      capabilities: ["storage:own-keys"],
+    },
+    { isEnabled: () => true }
+  ),
+  {
+    read: keys => readExtensionStorage(keys as string[]),
+    write: values => writeExtensionStorage(values),
+  }
+);
 
 export interface BackpackState {
   prompts: PromptItem[];
@@ -105,7 +121,7 @@ export const backpackService = {
     // 2. 尝试从 chrome.storage.local 校准
     try {
       if (hasExtensionLocalStorage()) {
-        const stored = await readExtensionStorage([BACKPACK_STORAGE_KEY, BACKPACK_CATEGORIES_KEY, PROMPT_REVISION_KEY]) as Record<string, any>;
+        const stored = await promptScopedStorage.read([BACKPACK_STORAGE_KEY, BACKPACK_CATEGORIES_KEY, PROMPT_REVISION_KEY]) as Record<string, any>;
         storedRevision = parseBackpackRevision(stored?.[PROMPT_REVISION_KEY]);
         const promptsCandidate = stored?.[BACKPACK_STORAGE_KEY] || backpackState.prompts;
         const categoriesCandidate = stored?.[BACKPACK_CATEGORIES_KEY] || backpackState.categories;

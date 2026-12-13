@@ -13,7 +13,7 @@ import { fullscreenCardState } from "../core/fullscreen-card-state";
 import { t, currentLanguage } from "../i18n";
 import RssChannels from "./RssChannels.vue";
 import AihotArticleContextMenu from "./AihotArticleContextMenu.vue";
-import PaginationBar from "../sdk/ui/PaginationBar.vue";
+import { EmptyState, PaginationBar, SegmentedTabs } from "../sdk/ui";
 import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, writeExtensionStorage } from "../core/storage-repo";
 
 const state = aihotFeedState;
@@ -156,6 +156,11 @@ function handleOpenFeedArticle(article: AiHotFeedArticle) {
   aihotFeedController.dispatch("select-article", article);
 }
 
+const feedWindowOptions = computed(() => [
+  { value: "24h", label: t("aihot.window.24h") },
+  { value: "7d", label: t("aihot.window.7d") },
+]);
+
 function handleSelectWindow(win: "24h" | "7d") {
   feedPage.value = 1;
   state.feedWindow = win;
@@ -177,24 +182,16 @@ function handleSelectWindow(win: "24h" | "7d") {
         <header class="card-head">
           <span class="bar" style="background: linear-gradient(180deg,#34d399,#38bdf8)"></span>
           <h2 id="aihot-title">{{ viewTitle }}</h2>
-          <div v-if="!rssActive" class="aihot-pills aihot-head-window-pills" id="aihot-window-pills">
-            <button
-              type="button"
-              class="aihot-pill"
-              :class="{ active: state.feedWindow === '24h' }"
-              @click="handleSelectWindow('24h')"
-            >
-              {{ t('aihot.window.24h') }}
-            </button>
-            <button
-              type="button"
-              class="aihot-pill"
-              :class="{ active: state.feedWindow === '7d' }"
-              @click="handleSelectWindow('7d')"
-            >
-              {{ t('aihot.window.7d') }}
-            </button>
-          </div>
+          <SegmentedTabs
+            v-if="!rssActive"
+            id="aihot-window-pills"
+            class="aihot-head-window-pills"
+            size="xs"
+            :model-value="state.feedWindow"
+            :options="feedWindowOptions"
+            aria-label="资讯时间窗口"
+            @change="(val) => handleSelectWindow(val as '24h' | '7d')"
+          />
         </header>
         <RssChannels ref="rssChannelsRef" :active="active" @custom-selected="handleRssSelected" />
 
@@ -203,14 +200,20 @@ function handleSelectWindow(win: "24h" | "7d") {
       <p v-if="!rssActive && state.errorMessage && hasContent" class="notice" role="status">{{ state.errorMessage }}</p>
       <div v-if="!rssActive" id="aihot-body" ref="aihotBodyRef">
         <!-- 错误提示（无可用内容时呈现） -->
-        <p class="notice" v-if="state.errorMessage && !hasContent">
-          {{ state.errorMessage }}
-        </p>
+        <EmptyState
+          v-if="state.errorMessage && !hasContent"
+          variant="error"
+          compact
+          :title="state.errorMessage"
+        />
 
         <!-- 加载中状态（无可用内容时呈现） -->
-        <p class="muted small" v-else-if="state.isLoading && !hasContent">
-          {{ t('aihot.loading') }}
-        </p>
+        <EmptyState
+          v-else-if="state.isLoading && !hasContent"
+          variant="loading"
+          compact
+          :title="t('aihot.loading')"
+        />
 
         <!-- 视图：✦ 精选资讯 (feed) -->
         <div class="aihot-grid" v-else>
@@ -245,9 +248,12 @@ function handleSelectWindow(win: "24h" | "7d") {
               </div>
             </div>
           </a>
-          <p class="muted small" v-if="!pagedFeedArticles.length">
-            {{ t('aihot.emptyFeed') }}
-          </p>
+          <EmptyState
+            v-if="!pagedFeedArticles.length"
+            compact
+            icon-name="book"
+            :title="t('aihot.emptyFeed')"
+          />
         </div>
 
         <footer v-if="feedTotalPages > 1 || state.feedHasMore" class="aihot-pagination-foot">

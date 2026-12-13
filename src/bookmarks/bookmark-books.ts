@@ -1,5 +1,8 @@
 import { ref } from "vue";
 import { normalizeBookmarkFolderSizePath } from "./folder-size";
+import { rebindBookAssets } from './book-sync';
+import { watchLocalStorageKeys, hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
+import { applySiteAssetPatch, importLegacySiteRemarks, readSiteAssets, siteAssetKey, type SiteAssetTarget, type SiteAssets } from './site-assets';
 
 declare const chrome: any;
 
@@ -97,7 +100,7 @@ function sanitizeData(raw: unknown): BookmarkBooksStoreData {
   const images: Record<string, string> = {};
   if (obj.images && typeof obj.images === "object" && !Array.isArray(obj.images)) {
     for (const [k, v] of Object.entries(obj.images as Record<string, unknown>)) {
-      if (k && typeof v === "string" && v.startsWith("data:image/")) images[k] = v;
+      if (k && typeof v === "string" && (v === '' || v.startsWith("data:image/"))) images[k] = v;
     }
   }
   const books: Record<string, BookAssetRecord> = {};
@@ -121,10 +124,13 @@ function readLocalStore(): BookmarkBooksStoreData {
 }
 
 export const bookmarkBooksState = ref<BookmarkBooksStoreData>(readLocalStore());
+let bookStateEpoch = 0;
+let legacySiteRemarks: Record<string, unknown> = {};
 
 function persistStore(next: BookmarkBooksStoreData): void {
   const clean = sanitizeData(next);
   bookmarkBooksState.value = clean;
+  bookStateEpoch++;
   try {
     if (typeof localStorage !== "undefined") {
       localStorage.setItem(BOOKMARK_BOOKS_STORAGE_KEY, JSON.stringify(clean));
@@ -137,29 +143,60 @@ function persistStore(next: BookmarkBooksStoreData): void {
   } catch {}
 }
 
+let watchingBooks = false;
 export async function initBookmarkBooksStore(): Promise<void> {
-  try {
-    if (typeof chrome === "undefined" || !chrome.storage?.local?.get) return;
-    const data = await new Promise<Record<string, any> | undefined>((resolve) => {
-      try {
-        chrome.storage.local.get([BOOKMARK_BOOKS_STORAGE_KEY], (res: Record<string, any>) => {
-          resolve(res);
-        });
-      } catch {
-        resolve(undefined);
-      }
+  if (!watchingBooks && typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+    watchingBooks = true;
+    watchLocalStorageKeys([BOOKMARK_BOOKS_STORAGE_KEY, 'bookmarkRemarks'], changes => {
+      if (changes.bookmarkRemarks) legacySiteRemarks = (changes.bookmarkRemarks.newValue || {}) as Record<string, unknown>;
+      const raw = changes[BOOKMARK_BOOKS_STORAGE_KEY] ? changes[BOOKMARK_BOOKS_STORAGE_KEY].newValue : bookmarkBooksState.value;
+      bookmarkBooksState.value = importLegacySiteRemarks(sanitizeData(raw), legacySiteRemarks);
+      bookStateEpoch++;
     });
-    const remote = data?.[BOOKMARK_BOOKS_STORAGE_KEY];
-    if (remote && typeof remote === "object") {
-      const clean = sanitizeData(remote);
-      bookmarkBooksState.value = clean;
-      try {
-        if (typeof localStorage !== "undefined") {
-          localStorage.setItem(BOOKMARK_BOOKS_STORAGE_KEY, JSON.stringify(clean));
-        }
-      } catch {}
+  }
+  if (!hasExtensionLocalStorage()) return;
+  const epoch = bookStateEpoch;
+  const data = await readExtensionStorage([BOOKMARK_BOOKS_STORAGE_KEY, 'bookmarkRemarks']).catch(() => undefined);
+  if (!data || epoch !== bookStateEpoch) return; // A late hydration must not replace a newer edit or sync restore.
+  legacySiteRemarks = (data.bookmarkRemarks || {}) as Record<string, unknown>;
+  bookmarkBooksState.value = importLegacySiteRemarks(sanitizeData(data[BOOKMARK_BOOKS_STORAGE_KEY] || bookmarkBooksState.value), legacySiteRemarks);
+}
+
+export function getSiteAssets(target: SiteAssetTarget, bookId?: string): SiteAssets {
+  return readSiteAssets(bookmarkBooksState.value, target, bookId);
+}
+export function getLegacySiteNote(url?: string): string {
+  const key = siteAssetKey(url);
+  return key ? bookmarkBooksState.value.notes[`legacy-${key}`] || '' : '';
+}
+export async function saveSiteAssets(
+  target: SiteAssetTarget, patch: Partial<SiteAssets>,
+  options: { bookId?: string; expected?: Partial<SiteAssets> } = {}
+): Promise<void> {
+  await initBookmarkBooksStore();
+  const commit = async () => {
+    let base = bookmarkBooksState.value;
+    if (hasExtensionLocalStorage()) {
+      const latest = await readExtensionStorage([BOOKMARK_BOOKS_STORAGE_KEY, 'bookmarkRemarks']);
+      base = importLegacySiteRemarks(sanitizeData(latest[BOOKMARK_BOOKS_STORAGE_KEY] || base), (latest.bookmarkRemarks || {}) as Record<string, unknown>);
     }
-  } catch {}
+    const current = readSiteAssets(base, target, options.bookId);
+    for (const field of ['note', 'image'] as const) {
+      if (options.expected?.[field] !== undefined && current[field] !== options.expected[field]) throw new Error('备注或截图已在其他位置修改，请重新查看后再保存，未覆盖新内容');
+    }
+    const next = applySiteAssetPatch(base, target, patch, options.bookId);
+    if (hasExtensionLocalStorage()) await writeExtensionStorage({ [BOOKMARK_BOOKS_STORAGE_KEY]: next });
+    else if (typeof localStorage !== 'undefined') localStorage.setItem(BOOKMARK_BOOKS_STORAGE_KEY, JSON.stringify(next));
+    else throw new Error('本地存储不可用，未保存');
+    bookmarkBooksState.value = next;
+    bookStateEpoch++;
+    // The extension store is authoritative; a full local mirror must not misreport a successful write as failed.
+    if (hasExtensionLocalStorage()) { try { localStorage.setItem(BOOKMARK_BOOKS_STORAGE_KEY, JSON.stringify(next)); } catch {} }
+  };
+  if (hasExtensionLocalStorage()) {
+    if (typeof navigator === 'undefined' || !navigator.locks) throw new Error('浏览器缺少跨页面写入锁，未保存备注或截图');
+    await navigator.locks.request('tab-project:site-assets', commit);
+  } else await commit();
 }
 
 export function isBookFolder(folder: { id: string; path?: string } | null | undefined): boolean {
@@ -204,8 +241,14 @@ export function syncBookAsset(folder: {
   path?: string;
   items: Array<{ kind?: string; id: string; title: string; url?: string }>;
 }): void {
-  const curr = bookmarkBooksState.value;
+  let curr = bookmarkBooksState.value;
   const normPath = normalizeBookmarkFolderSizePath(folder.path);
+  const portable = Object.values(curr.books).find(book => book.id.startsWith('sync-book:') && book.path && book.path === normPath);
+  if (portable) {
+    curr = rebindBookAssets(curr, portable, folder);
+    // Commit the rebinding before resolving item notes below.
+    bookmarkBooksState.value = curr;
+  }
   const existing = curr.books[folder.id];
   const nextItems: BookAssetItem[] = folder.items
     .filter((item) => (!item.kind || item.kind === "link") && item.url)
@@ -267,37 +310,11 @@ function buildUrlNoteKey(bookId: string, url?: string): string {
 }
 
 export function getBookSlotNote(bookId: string, item: { id: string; url?: string }): string {
-  const notes = bookmarkBooksState.value.notes;
-  if (notes[`id:${item.id}`] !== undefined) return notes[`id:${item.id}`];
-  const urlKey = buildUrlNoteKey(bookId, item.url);
-  if (urlKey && notes[urlKey] !== undefined) return notes[urlKey];
-  return "";
+  return getSiteAssets(item, bookId).note;
 }
 
-export function setBookSlotNote(bookId: string, item: { id: string; url?: string }, markdown: string): void {
-  const curr = bookmarkBooksState.value;
-  const nextNotes = { ...curr.notes };
-  const trimmed = markdown;
-  const idKey = `id:${item.id}`;
-  const urlKey = buildUrlNoteKey(bookId, item.url);
-  if (trimmed.trim()) {
-    nextNotes[idKey] = trimmed;
-    if (urlKey) nextNotes[urlKey] = trimmed;
-  } else {
-    delete nextNotes[idKey];
-    if (urlKey) delete nextNotes[urlKey];
-  }
-  const nextBooks = { ...curr.books };
-  if (nextBooks[bookId]) {
-    nextBooks[bookId] = {
-      ...nextBooks[bookId],
-      items: nextBooks[bookId].items.map((entry) =>
-        entry.id === item.id || (item.url && entry.url === item.url) ? { ...entry, note: trimmed } : entry
-      ),
-      updatedAt: Date.now(),
-    };
-  }
-  persistStore({ ...curr, notes: nextNotes, books: nextBooks });
+export function setBookSlotNote(bookId: string, item: { id: string; url?: string }, markdown: string, expected?: string): Promise<void> {
+  return saveSiteAssets(item, { note: markdown.trim() ? markdown : '' }, { bookId, expected: expected === undefined ? undefined : { note: expected } });
 }
 
 function getPreferredSlot(
@@ -376,30 +393,81 @@ export function setBookSlotPosition<T extends { id: string; url?: string }>(
   persistStore({ ...curr, slots: nextSlots });
 }
 
-export function getBookSlotImage(bookId: string, item: { id: string; url?: string }): string {
-  const images = bookmarkBooksState.value.images;
-  if (images[`id:${bookId}:${item.id}`]) return images[`id:${bookId}:${item.id}`];
-  if (item.url) {
-    const urlKey = `url:${bookId}:${item.url.trim()}`;
-    if (images[urlKey]) return images[urlKey];
+function findFallbackSlotImageByItemId(images: Record<string, string>, itemId: string): string {
+  const itemKey = `item:${itemId}`;
+  if (images[itemKey]) return images[itemKey];
+  const suffix = `:${itemId}`;
+  for (const [k, v] of Object.entries(images)) {
+    if (k.startsWith("id:") && k.endsWith(suffix) && v) return v;
   }
   return "";
 }
 
-export function setBookSlotImage(bookId: string, item: { id: string; url?: string }, dataUrl: string): void {
+export function getBookSlotImage(bookId: string, item: { id: string; url?: string }): string {
+  return getSiteAssets(item, bookId).image;
+}
+
+export function setBookSlotImage(bookId: string, item: { id: string; url?: string }, dataUrl: string, expected?: string): Promise<void> {
+  return saveSiteAssets(item, { image: dataUrl.trim() }, { bookId, expected: expected === undefined ? undefined : { image: expected } });
+}
+
+export function migrateBookSlotAssets(
+  fromFolderId: string,
+  toFolderId: string,
+  item: { id: string; url?: string }
+): void {
+  if (!item?.id) return;
   const curr = bookmarkBooksState.value;
+  const cleanUrl = item.url ? item.url.trim() : "";
+
+  const fromImgIdKey = fromFolderId ? `id:${fromFolderId}:${item.id}` : "";
+  const fromImgUrlKey = fromFolderId && cleanUrl ? `url:${fromFolderId}:${cleanUrl}` : "";
+  const foundImage =
+    (fromImgIdKey && curr.images[fromImgIdKey]) ||
+    findFallbackSlotImageByItemId(curr.images, item.id) ||
+    (fromImgUrlKey && curr.images[fromImgUrlKey]) ||
+    "";
+
+  const fromNoteUrlKey = fromFolderId ? buildUrlNoteKey(fromFolderId, item.url) : "";
+  const foundNote =
+    curr.notes[`id:${item.id}`] ||
+    (fromNoteUrlKey ? curr.notes[fromNoteUrlKey] : "") ||
+    "";
+
+  if (!foundImage && !foundNote) return;
+
   const nextImages = { ...curr.images };
-  const idKey = `id:${bookId}:${item.id}`;
-  const urlKey = item.url ? `url:${bookId}:${item.url.trim()}` : "";
-  const clean = dataUrl.trim();
-  if (clean && clean.startsWith("data:image/")) {
-    nextImages[idKey] = clean;
-    if (urlKey) nextImages[urlKey] = clean;
-  } else {
-    delete nextImages[idKey];
-    if (urlKey) delete nextImages[urlKey];
+  const nextNotes = { ...curr.notes };
+  const targetIsBook = Boolean(toFolderId && curr.bookIds.includes(toFolderId));
+
+  if (foundImage) {
+    nextImages[`item:${item.id}`] = foundImage;
+    if (fromFolderId && fromFolderId !== toFolderId) {
+      if (fromImgIdKey) delete nextImages[fromImgIdKey];
+      if (fromImgUrlKey) delete nextImages[fromImgUrlKey];
+    }
+    if (targetIsBook) {
+      nextImages[`id:${toFolderId}:${item.id}`] = foundImage;
+      if (cleanUrl) nextImages[`url:${toFolderId}:${cleanUrl}`] = foundImage;
+    }
   }
-  persistStore({ ...curr, images: nextImages });
+
+  if (foundNote.trim()) {
+    nextNotes[`id:${item.id}`] = foundNote;
+    if (fromFolderId && fromFolderId !== toFolderId && fromNoteUrlKey) {
+      delete nextNotes[fromNoteUrlKey];
+    }
+    if (targetIsBook) {
+      const toNoteUrlKey = buildUrlNoteKey(toFolderId, item.url);
+      if (toNoteUrlKey) nextNotes[toNoteUrlKey] = foundNote;
+    }
+  }
+
+  persistStore({ ...curr, images: nextImages, notes: nextNotes });
+}
+
+export function getBookmarkSlotPreview(item: { id: string; url?: string }): { note: string; image: string } {
+  return getSiteAssets(item);
 }
 
 export const BOOK_CREATE_NODE_ID = "__book_create__";
@@ -514,6 +582,15 @@ export async function addExternalLinkToBook(
     throw new Error("仅支持将 HTTP(S) 链接加入书籍。");
   }
   const cleanTitle = (String(link.title || "").trim() || cleanUrl).slice(0, 100);
+  if (bookId.startsWith('sync-book:')) {
+    const curr = bookmarkBooksState.value;
+    const existing = curr.books[bookId];
+    if (!existing) throw new Error('未找到该书籍');
+    const id = `sync-item:${crypto.randomUUID()}`;
+    const next = { ...existing, updatedAt: Date.now(), items: [...existing.items, { id, title: cleanTitle, url: cleanUrl, note: '' }] };
+    persistStore({ ...curr, books: { ...curr.books, [bookId]: next } });
+    return { id, bookTitle: existing.title };
+  }
   const bmApi = typeof chrome !== "undefined" ? chrome?.bookmarks : null;
   if (!bmApi?.get || !bmApi?.create) {
     throw new Error("当前环境不支持写入浏览器书签书籍。");

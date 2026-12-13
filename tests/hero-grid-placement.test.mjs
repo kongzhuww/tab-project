@@ -182,4 +182,53 @@ test('PluginMarketPanel and HeroGridOverlay wire widget add and red conflict pla
   assert.match(cardsCss, /\.hero-matrix-canvas/);
   assert.match(cardsCss, /--grid-col/);
   assert.match(cardsCss, /--grid-row/);
+
+  const longPressSrc = await readFile(new URL('../src/launcher/useHeroLayoutLongPress.ts', import.meta.url), 'utf8');
+  const holdMatch = longPressSrc.match(/HERO_LONG_PRESS_HOLD_MS\s*=\s*(\d+)/);
+  assert.ok(holdMatch && Number(holdMatch[1]) <= 1200, 'Hero long-press hold threshold should be crisp (<= 1200ms)');
+  assert.match(longPressSrc, /longPressIndicator/);
+  assert.match(longPressSrc, /requestAnimationFrame/);
+  assert.match(launcherVue, /hero-longpress-ring/);
+  assert.match(launcherVue, /strokeDashoffset/);
+
+  // 1) 点击设置后不退出编辑模式
+  const openSettingsBlock = overlayVue.match(/function openSelectedSettings\(\)\s*\{[\s\S]*?\}/);
+  assert.ok(openSettingsBlock, 'openSelectedSettings should exist in HeroGridOverlay');
+  assert.doesNotMatch(openSettingsBlock[0], /finishHeroPlacementMode/);
+  assert.match(overlayVue, /activeWidgetSettingsId\.value/);
+
+  // 2) 支持按方块边/角拖拽缩放与自定义方格大小
+  const resizeSrc = await readFile(new URL('../src/launcher/useHeroGridResize.ts', import.meta.url), 'utf8');
+  const sizeBtnSrc = await readFile(new URL('../src/launcher/HeroWidgetSizeButton.vue', import.meta.url), 'utf8');
+  assert.match(resizeSrc, /computeResizedGridRect/);
+  assert.match(resizeSrc, /setHeroWidgetGridGeometry/);
+  assert.match(overlayVue, /hero-grid-resize-handle/);
+  assert.match(sizeBtnSrc, /applyCustomSize/);
+  assert.match(sizeBtnSrc, /hero-matrix-custom-row/);
+
+  const { prefsState, heroGrid } = await loadHeroGridModules();
+  const customSizes = prefsState.normalizeHeroMatrixSizes({
+    sites: '5x2',
+    github: '3x3',
+    media: '12x4',
+    todo: '99x99',
+    clock: '6x1',
+    search: '8x1',
+    motto: '3x1',
+  });
+  assert.deepEqual(customSizes, {
+    sites: '5x2',
+    github: '3x3',
+    media: '12x4',
+    todo: '6x2',
+    clock: '6x1',
+    search: '8x1',
+    motto: '3x1',
+  });
+  assert.deepEqual(heroGrid.resolveComponentSpan('sites', customSizes), { cols: 5, rows: 2 });
+  assert.deepEqual(heroGrid.resolveComponentSpan('github', customSizes), { cols: 3, rows: 3 });
+  assert.deepEqual(heroGrid.resolveComponentSpan('clock', customSizes), { cols: 6, rows: 1 });
+  assert.deepEqual(heroGrid.resolveComponentSpan('search', customSizes), { cols: 8, rows: 1 });
+  assert.deepEqual(heroGrid.resolveComponentSpan('motto', customSizes), { cols: 3, rows: 1 });
+  assert.doesNotMatch(overlayVue, /RESIZABLE_BOTTOM_IDS/);
 });

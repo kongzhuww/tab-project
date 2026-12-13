@@ -6,8 +6,6 @@ import { weatherController } from "../weather/store";
 import { clockController } from "../clock/store";
 import { searchController } from "../search/store";
 import { homeMusicController } from "../music/store";
-import { profileMenuController } from "../profile/store";
-import { workspaceLaunchersController } from "../workspaces/store";
 import { macDockController } from "../dock/store";
 import { notificationHistoryController } from "../notifications/history-store";
 import { bookmarkMenuController } from "../bookmarks/menu-store";
@@ -17,7 +15,6 @@ import { biliMiniPlayerController } from "../bilibili/mini-player-store";
 import { radioTapeController } from "../bilibili/radio-tape-store";
 import { getDiagnosticsMachines, registerMachineForDiagnostics } from "./state-machine";
 import { shortcutService } from "../services/shortcut.service";
-import { kineticDragEngine } from "../utils/kinetic-drag";
 import { windowManagerController, LogicWeaverDomFreezer } from "./window-manager.store";
 import { fullscreenCardsController } from "./fullscreen-cards.store";
 import type { todoistTaskListController } from "../todoist/task-list-store";
@@ -38,15 +35,12 @@ declare global {
   interface Window {
     LogicWeaverAiHotService?: any;
     LogicWeaverNotifications?: typeof notificationController;
-    LogicWeaverWindowManager?: typeof windowManagerController;
     LogicWeaverWindowTabs?: typeof windowManagerController;
     LogicWeaverDomFreezer?: typeof LogicWeaverDomFreezer;
     LogicWeaverWeather?: typeof weatherController;
     LogicWeaverClock?: typeof clockController;
     LogicWeaverSearch?: typeof searchController;
     LogicWeaverHomeMusic?: typeof homeMusicController;
-    LogicWeaverProfileMenu?: typeof profileMenuController;
-    LogicWeaverWorkspaceLaunchers?: typeof workspaceLaunchersController;
     LogicWeaverMacDock?: typeof macDockController;
     LogicWeaverBackgroundLibrary?: typeof wallpaperLibraryController;
     LogicWeaverNotificationCenter?: typeof notificationHistoryController;
@@ -69,7 +63,6 @@ declare global {
 export function installGlobalControllers(_commands: CommandRegistry, _features: FeatureRegistry): void {
   (window as any).LogicWeaverStartupIntro = introController;
   window.LogicWeaverNotifications = notificationController;
-  window.LogicWeaverWindowManager = windowManagerController;
   window.LogicWeaverWindowTabs = windowManagerController as unknown as typeof window.LogicWeaverWindowTabs;
   window.LogicWeaverDomFreezer = LogicWeaverDomFreezer as unknown as typeof window.LogicWeaverDomFreezer;
   setTimeout(() => {
@@ -107,8 +100,6 @@ export function installGlobalControllers(_commands: CommandRegistry, _features: 
     }
   });
   window.LogicWeaverHomeMusic = homeMusicController;
-  window.LogicWeaverProfileMenu = profileMenuController;
-  window.LogicWeaverWorkspaceLaunchers = workspaceLaunchersController;
   window.LogicWeaverMacDock = macDockController;
   (window as any).enterFullscreenCard = (id: string) => fullscreenCardsController.enter(id);
   (window as any).exitFullscreenCard = () => fullscreenCardsController.exit();
@@ -138,11 +129,6 @@ export function installGlobalControllers(_commands: CommandRegistry, _features: 
     refresh: () => { void import("../todoist/main-workspace-store").then((m) => m.todoistMainWorkspaceController.refresh()); },
     updateState: (partial: any) => { void import("../todoist/main-workspace-store").then((m) => m.todoistMainWorkspaceController.updateState(partial)); },
   } as unknown as typeof todoistMainWorkspaceController;
-
-  (window as any).LogicWeaverKineticDrag = kineticDragEngine;
-  (window as any).setLauncherBackground = (val: any) => import("../services/wallpaper.service").then(({ WallpaperService }) => WallpaperService.setWallpaper(val));
-  (window as any).backgroundDbClear = (key?: string) => import("../services/wallpaper.service").then(({ backgroundDbClear }) => backgroundDbClear(key));
-  (window as any).openBackgroundHistory = () => window.LogicWeaverBackgroundLibrary?.openDialog();
 
   // 5. 显式状态机运行时诊断注册桥 (AX / DevTools)
   registerMachineForDiagnostics("biliMiniPlayer", biliMiniPlayerController.machine);

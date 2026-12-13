@@ -6,6 +6,8 @@ import LauncherFavicon from "../launcher/LauncherFavicon.vue";
 import type { BoardFolderItem, BoardLinkItem } from "../launcher/board-types";
 import { markdownAstEngine } from "../utils/markdown-ast";
 import { images } from "../sdk/images";
+import { notifications } from '../sdk/notifications';
+import { readSiteScreenshot } from '../services/site-screenshot';
 import { getBookSlotImage, getBookSlotNote, resolveBookSlots, setBookSlotImage, setBookSlotNote } from "./bookmark-books";
 
 const props = withDefaults(
@@ -61,6 +63,9 @@ const { panelRef, headerRef, initialStyle, onHeaderPointerDown, isDragging } = u
 const currentSpreadIndex = ref(0);
 const editingSlotId = ref<string | null>(null);
 const noteDraft = ref("");
+const noteOriginal = ref('');
+const noteSaving = ref(false);
+const assetError = (error: unknown) => notifications.show({ appName: '书籍', title: '备注或截图未保存', message: error instanceof Error ? error.message : '请检查存储后重试' });
 const noteTextareaRef = ref<HTMLTextAreaElement | null>(null);
 
 const linkItems = computed<BoardLinkItem[]>(() =>
@@ -100,6 +105,25 @@ const currentSpreadSlots = computed<BookSlotEntry[]>(() => {
 const leftSlots = computed(() => currentSpreadSlots.value.slice(0, 3));
 const rightSlots = computed(() => currentSpreadSlots.value.slice(3, 6));
 
+const bookPages = computed(() => [
+  {
+    key: "left",
+    pageClass: "page-left",
+    pageTag: `第 ${currentSpreadIndex.value * 2 + 1} 页 · 流程站点`,
+    pageBadge: "左页 3 位",
+    pageNum: `P. ${currentSpreadIndex.value * 2 + 1}`,
+    slots: leftSlots.value,
+  },
+  {
+    key: "right",
+    pageClass: "page-right",
+    pageTag: `第 ${currentSpreadIndex.value * 2 + 2} 页 · 流程站点`,
+    pageBadge: "右页 3 位",
+    pageNum: `P. ${currentSpreadIndex.value * 2 + 2}`,
+    slots: rightSlots.value,
+  },
+]);
+
 const canPrev = computed(() => currentSpreadIndex.value > 0);
 const canNext = computed(() => currentSpreadIndex.value < totalSpreads.value - 1);
 
@@ -130,40 +154,9 @@ function getSlotImage(item: BoardLinkItem): string {
   return getBookSlotImage(props.folder.id, item);
 }
 
-function removeSlotImage(item: BoardLinkItem) {
-  setBookSlotImage(props.folder.id, item, "");
-}
-
-function readPastedImageAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("read failed"));
-    reader.onload = () => {
-      const raw = typeof reader.result === "string" ? reader.result : "";
-      if (!raw || raw.length <= 280_000) {
-        resolve(raw);
-        return;
-      }
-      const img = new Image();
-      img.onload = () => {
-        const maxSide = 960;
-        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(raw);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/webp", 0.86));
-      };
-      img.onerror = () => resolve(raw);
-      img.src = raw;
-    };
-    reader.readAsDataURL(file);
-  });
+async function removeSlotImage(item: BoardLinkItem) {
+  try { await setBookSlotImage(props.folder.id, item, '', getSlotImage(item)); }
+  catch (error) { assetError(error); }
 }
 
 async function handleSlotPaste(item: BoardLinkItem, event: ClipboardEvent) {
@@ -174,32 +167,39 @@ async function handleSlotPaste(item: BoardLinkItem, event: ClipboardEvent) {
   if (!file) return;
   event.preventDefault();
   event.stopPropagation();
+  const bookId = props.folder.id;
+  const capturedItem = { ...item };
+  const expected = getSlotImage(item);
   try {
-    const dataUrl = await readPastedImageAsDataUrl(file);
-    if (dataUrl) {
-      setBookSlotImage(props.folder.id, item, dataUrl);
-      editingSlotId.value = null;
-    }
-  } catch {
-    /* ignore broken clipboard image */
-  }
+    const dataUrl = await readSiteScreenshot(file);
+    await setBookSlotImage(bookId, capturedItem, dataUrl, expected);
+    if (props.folder.id === bookId && editingSlotId.value === item.id) editingSlotId.value = null;
+  } catch (error) { assetError(error); }
 }
 
 async function startEditNote(item: BoardLinkItem) {
+  if (noteSaving.value) return;
   editingSlotId.value = item.id;
-  noteDraft.value = getBookSlotNote(props.folder.id, item);
+  noteOriginal.value = getBookSlotNote(props.folder.id, item);
+  noteDraft.value = noteOriginal.value;
   await nextTick();
   const el = Array.isArray(noteTextareaRef.value) ? noteTextareaRef.value[0] : noteTextareaRef.value;
   el?.focus();
 }
 
-function commitEditNote(item: BoardLinkItem) {
-  if (editingSlotId.value !== item.id) return;
-  setBookSlotNote(props.folder.id, item, noteDraft.value);
-  editingSlotId.value = null;
+async function commitEditNote(item: BoardLinkItem) {
+  if (editingSlotId.value !== item.id || noteSaving.value) return;
+  const bookId = props.folder.id;
+  noteSaving.value = true;
+  try {
+    await setBookSlotNote(bookId, { ...item }, noteDraft.value, noteOriginal.value);
+    if (props.folder.id === bookId && editingSlotId.value === item.id) editingSlotId.value = null;
+  } catch (error) { assetError(error); }
+  finally { noteSaving.value = false; }
 }
 
 function cancelEditNote() {
+  if (noteSaving.value) return;
   editingSlotId.value = null;
 }
 
@@ -284,233 +284,142 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
         <!-- 展开的双页主体（左 3 空位 + 右 3 空位） -->
         <div class="bk-book-spread" :data-board-grid="folder.id">
-          <!-- 左页 -->
-          <div class="bk-book-page page-left">
-            <header class="page-header">
-              <div class="page-meta">
-                <span class="page-tag">第 {{ currentSpreadIndex * 2 + 1 }} 页 · 流程站点</span>
-                <span class="page-badge">左页 3 位</span>
+          <template v-for="(page, pageIdx) in bookPages" :key="page.key">
+            <div v-if="pageIdx === 1" class="bk-book-spine" aria-hidden="true">
+              <div class="spine-crease"></div>
+              <div class="spine-stitch">
+                <span class="stitch-dot" v-for="n in 4" :key="n"></span>
               </div>
-              <span class="page-number">P. {{ currentSpreadIndex * 2 + 1 }}</span>
-            </header>
+            </div>
 
-            <div class="page-slots">
-              <template v-for="slot in leftSlots" :key="`l-${slot.slotIndex}`">
-                <!-- 已填入网站卡槽（左侧网站 + 右侧可编辑 MD） -->
-                <div
-                  v-if="slot.item"
-                  class="bk-slot-card"
-                  :class="{ 'is-drag-over': dragOverSlot === slot.globalNumber - 1 }"
-                  :data-board-node="slot.item.id"
-                  :data-book-slot="slot.globalNumber - 1"
-                  @pointerdown="emit('dragStart', slot.item, $event)"
-                >
-                  <div class="bk-slot-site">
-                    <div class="bk-slot-site-head">
-                      <span class="bk-slot-num">{{ String(slot.globalNumber).padStart(2, '0') }}</span>
-                      <a
-                        class="bk-slot-link"
-                        :href="safeUrl(slot.item.url)"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        draggable="false"
-                        :title="`${slot.item.title}\n${slot.item.url}`"
-                        @dragstart.prevent
-                      >
-                        <LauncherFavicon :link="slot.item" :mini="true" />
-                        <span class="bk-slot-title">{{ slot.item.title }}</span>
-                      </a>
-                    </div>
-                    <div class="bk-slot-url" :title="slot.item.url">{{ slot.item.url }}</div>
-                    <div class="bk-slot-actions" @pointerdown.stop>
-                      <button
-                        v-if="removeFromBook"
-                        type="button"
-                        class="bk-mini-btn danger"
-                        title="从本书移出"
-                        @click.stop="removeFromBook(slot.item)"
-                      >✕</button>
-                    </div>
-                  </div>
+            <div class="bk-book-page" :class="page.pageClass">
+              <header class="page-header">
+                <div class="page-meta">
+                  <span class="page-tag">{{ page.pageTag }}</span>
+                  <span class="page-badge">{{ page.pageBadge }}</span>
+                </div>
+                <span class="page-number">{{ page.pageNum }}</span>
+              </header>
 
+              <div class="page-slots">
+                <template v-for="slot in page.slots" :key="`${page.key}-${slot.slotIndex}`">
+                  <!-- 已填入网站卡槽（左侧网站+备注，右侧图片，右上角移出） -->
                   <div
-                    class="bk-slot-note"
-                    :class="{ 'has-image': Boolean(getSlotImage(slot.item)) }"
+                    v-if="slot.item"
+                    class="bk-slot-card"
+                    :class="{ 'is-drag-over': dragOverSlot === slot.globalNumber - 1 }"
+                    :data-board-node="slot.item.id"
+                    :data-book-slot="slot.globalNumber - 1"
                     tabindex="0"
-                    @pointerdown.stop
+                    @pointerdown="emit('dragStart', slot.item, $event)"
                     @paste="handleSlotPaste(slot.item, $event)"
-                    @click.stop="!getSlotImage(slot.item) && editingSlotId !== slot.item.id && startEditNote(slot.item)"
                   >
-                    <div
-                      v-if="getSlotImage(slot.item)"
-                      class="bk-slot-image-box"
-                      title="点击查看大图；Ctrl+V 可替换图片"
-                      @click.stop="images.open({ source: getSlotImage(slot.item), title: slot.item.title })"
-                    >
-                      <img :src="getSlotImage(slot.item)" :alt="slot.item.title" class="bk-slot-image" />
-                      <button
-                        type="button"
-                        class="bk-slot-image-remove"
-                        title="移除图片"
-                        @click.stop="removeSlotImage(slot.item)"
-                      >✕</button>
-                    </div>
-                    <template v-else-if="editingSlotId === slot.item.id">
-                      <textarea
-                        ref="noteTextareaRef"
-                        v-model="noteDraft"
-                        class="bk-note-textarea"
-                        placeholder="写 Markdown 备注，或直接 Ctrl+V 粘贴图片…"
-                        @keydown.meta.enter.prevent="commitEditNote(slot.item)"
-                        @keydown.ctrl.enter.prevent="commitEditNote(slot.item)"
-                        @keydown.stop
-                        @blur="commitEditNote(slot.item)"
-                      />
-                    </template>
-                    <template v-else>
+                    <button
+                      v-if="removeFromBook"
+                      type="button"
+                      class="bk-mini-btn bk-slot-remove danger"
+                      title="从本书移出"
+                      aria-label="从本书移出"
+                      @pointerdown.stop
+                      @click.stop="removeFromBook(slot.item)"
+                    ><AppIcon name="close" :size="11" /></button>
+
+                    <div class="bk-slot-site">
+                      <div class="bk-slot-site-head">
+                        <span class="bk-slot-num">{{ String(slot.globalNumber).padStart(2, '0') }}</span>
+                        <a
+                          class="bk-slot-link"
+                          :href="safeUrl(slot.item.url)"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          draggable="false"
+                          :title="`${slot.item.title}\n${slot.item.url}`"
+                          @dragstart.prevent
+                        >
+                          <LauncherFavicon :link="slot.item" :mini="true" />
+                          <span class="bk-slot-title">{{ slot.item.title }}</span>
+                        </a>
+                      </div>
+                      <div class="bk-slot-url" :title="slot.item.url">{{ slot.item.url }}</div>
+
                       <div
-                        v-if="hasNote(slot.item)"
-                        class="bk-note-md"
-                        v-html="renderNoteHtml(slot.item)"
-                      />
-                      <div v-else class="bk-note-placeholder">点击编辑备注，或 Ctrl+V 粘贴图片…</div>
-                    </template>
+                        class="bk-slot-left-note"
+                        :class="{ 'is-editing': editingSlotId === slot.item.id }"
+                        @pointerdown.stop
+                        @click.stop="editingSlotId !== slot.item.id && startEditNote(slot.item)"
+                      >
+                        <template v-if="editingSlotId === slot.item.id">
+                          <textarea
+                            ref="noteTextareaRef"
+                            v-model="noteDraft"
+                            class="bk-note-textarea"
+                            :disabled="noteSaving"
+                            placeholder="写备注…（Ctrl+Enter 保存）"
+                            @keydown.meta.enter.prevent="commitEditNote(slot.item)"
+                            @keydown.ctrl.enter.prevent="commitEditNote(slot.item)"
+                            @keydown.esc.stop.prevent="cancelEditNote"
+                            @keydown.stop
+                            @blur="commitEditNote(slot.item)"
+                          />
+                        </template>
+                        <template v-else>
+                          <div
+                            v-if="hasNote(slot.item)"
+                            class="bk-note-md"
+                            v-html="renderNoteHtml(slot.item)"
+                          />
+                          <div v-else class="bk-note-placeholder">点击添加备注…</div>
+                        </template>
+                      </div>
+                    </div>
+
+                    <div
+                      class="bk-slot-note"
+                      :class="{ 'has-image': Boolean(getSlotImage(slot.item)) }"
+                      tabindex="0"
+                      @pointerdown.stop
+                      @paste="handleSlotPaste(slot.item, $event)"
+                    >
+                      <div
+                        v-if="getSlotImage(slot.item)"
+                        class="bk-slot-image-box"
+                        title="点击查看大图；Ctrl+V 可替换图片"
+                        @click.stop="images.open({ source: getSlotImage(slot.item), title: slot.item.title })"
+                      >
+                        <img :src="getSlotImage(slot.item)" :alt="slot.item.title" class="bk-slot-image" />
+                        <button
+                          type="button"
+                          class="bk-slot-image-remove"
+                          title="移除图片"
+                          aria-label="移除图片"
+                          @click.stop="removeSlotImage(slot.item)"
+                        ><AppIcon name="close" :size="11" /></button>
+                      </div>
+                      <div v-else class="bk-note-placeholder bk-media-placeholder">Ctrl+V 粘贴图片…</div>
+                    </div>
                   </div>
-                </div>
 
-                <!-- 空位（纯拖入槽） -->
-                <div
-                  v-else
-                  class="bk-slot-empty"
-                  :class="{ 'is-drag-over': dragOverSlot === slot.globalNumber - 1 }"
-                  :data-book-slot="slot.globalNumber - 1"
-                >
-                  <span class="bk-empty-num">{{ String(slot.globalNumber).padStart(2, '0') }}</span>
-                  <span>空位 · 拖入网站至此</span>
-                </div>
-              </template>
-            </div>
-          </div>
-
-          <!-- 中央立体书脊与装订线 -->
-          <div class="bk-book-spine" aria-hidden="true">
-            <div class="spine-crease"></div>
-            <div class="spine-stitch">
-              <span class="stitch-dot" v-for="n in 4" :key="n"></span>
-            </div>
-          </div>
-
-          <!-- 右页 -->
-          <div class="bk-book-page page-right">
-            <header class="page-header">
-              <div class="page-meta">
-                <span class="page-tag">第 {{ currentSpreadIndex * 2 + 2 }} 页 · 流程站点</span>
-                <span class="page-badge">右页 3 位</span>
+                  <!-- 空位（纯拖入槽） -->
+                  <div
+                    v-else
+                    class="bk-slot-empty"
+                    :class="{ 'is-drag-over': dragOverSlot === slot.globalNumber - 1 }"
+                    :data-book-slot="slot.globalNumber - 1"
+                  >
+                    <span class="bk-empty-num">{{ String(slot.globalNumber).padStart(2, '0') }}</span>
+                    <span>空位 · 拖入网站至此</span>
+                  </div>
+                </template>
               </div>
-              <span class="page-number">P. {{ currentSpreadIndex * 2 + 2 }}</span>
-            </header>
-
-            <div class="page-slots">
-              <template v-for="slot in rightSlots" :key="`r-${slot.slotIndex}`">
-                <div
-                  v-if="slot.item"
-                  class="bk-slot-card"
-                  :class="{ 'is-drag-over': dragOverSlot === slot.globalNumber - 1 }"
-                  :data-board-node="slot.item.id"
-                  :data-book-slot="slot.globalNumber - 1"
-                  @pointerdown="emit('dragStart', slot.item, $event)"
-                >
-                  <div class="bk-slot-site">
-                    <div class="bk-slot-site-head">
-                      <span class="bk-slot-num">{{ String(slot.globalNumber).padStart(2, '0') }}</span>
-                      <a
-                        class="bk-slot-link"
-                        :href="safeUrl(slot.item.url)"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        draggable="false"
-                        :title="`${slot.item.title}\n${slot.item.url}`"
-                        @dragstart.prevent
-                      >
-                        <LauncherFavicon :link="slot.item" :mini="true" />
-                        <span class="bk-slot-title">{{ slot.item.title }}</span>
-                      </a>
-                    </div>
-                    <div class="bk-slot-url" :title="slot.item.url">{{ slot.item.url }}</div>
-                    <div class="bk-slot-actions" @pointerdown.stop>
-                      <button
-                        v-if="removeFromBook"
-                        type="button"
-                        class="bk-mini-btn danger"
-                        title="从本书移出"
-                        @click.stop="removeFromBook(slot.item)"
-                      >✕</button>
-                    </div>
-                  </div>
-
-                  <div
-                    class="bk-slot-note"
-                    :class="{ 'has-image': Boolean(getSlotImage(slot.item)) }"
-                    tabindex="0"
-                    @pointerdown.stop
-                    @paste="handleSlotPaste(slot.item, $event)"
-                    @click.stop="!getSlotImage(slot.item) && editingSlotId !== slot.item.id && startEditNote(slot.item)"
-                  >
-                    <div
-                      v-if="getSlotImage(slot.item)"
-                      class="bk-slot-image-box"
-                      title="点击查看大图；Ctrl+V 可替换图片"
-                      @click.stop="images.open({ source: getSlotImage(slot.item), title: slot.item.title })"
-                    >
-                      <img :src="getSlotImage(slot.item)" :alt="slot.item.title" class="bk-slot-image" />
-                      <button
-                        type="button"
-                        class="bk-slot-image-remove"
-                        title="移除图片"
-                        @click.stop="removeSlotImage(slot.item)"
-                      >✕</button>
-                    </div>
-                    <template v-else-if="editingSlotId === slot.item.id">
-                      <textarea
-                        ref="noteTextareaRef"
-                        v-model="noteDraft"
-                        class="bk-note-textarea"
-                        placeholder="写 Markdown 备注，或直接 Ctrl+V 粘贴图片…"
-                        @keydown.meta.enter.prevent="commitEditNote(slot.item)"
-                        @keydown.ctrl.enter.prevent="commitEditNote(slot.item)"
-                        @keydown.stop
-                        @blur="commitEditNote(slot.item)"
-                      />
-                    </template>
-                    <template v-else>
-                      <div
-                        v-if="hasNote(slot.item)"
-                        class="bk-note-md"
-                        v-html="renderNoteHtml(slot.item)"
-                      />
-                      <div v-else class="bk-note-placeholder">点击编辑备注，或 Ctrl+V 粘贴图片…</div>
-                    </template>
-                  </div>
-                </div>
-
-                <div
-                  v-else
-                  class="bk-slot-empty"
-                  :class="{ 'is-drag-over': dragOverSlot === slot.globalNumber - 1 }"
-                  :data-book-slot="slot.globalNumber - 1"
-                >
-                  <span class="bk-empty-num">{{ String(slot.globalNumber).padStart(2, '0') }}</span>
-                  <span>空位 · 拖入网站至此</span>
-                </div>
-              </template>
             </div>
-          </div>
+          </template>
         </div>
 
         <!-- 底部翻页控制栏 -->
         <footer class="bk-book-footer">
           <button type="button" class="bk-nav-btn" :disabled="!canPrev" @click="prevSpread">
-            ◀ 上一页
+            <AppIcon name="chevron-left" :size="13" />
+            <span>上一页</span>
           </button>
 
           <div class="bk-chapter-dots">
@@ -528,7 +437,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
           </div>
 
           <button type="button" class="bk-nav-btn primary" :disabled="!canNext" @click="nextSpread">
-            下一页 ▶
+            <span>下一页</span>
+            <AppIcon name="chevron-right" :size="13" />
           </button>
         </footer>
       </div>
@@ -697,14 +607,16 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 }
 
 .bk-slot-card {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(135px, 42%) minmax(0, 1fr);
+  grid-template-columns: minmax(150px, 46%) minmax(0, 1fr);
   gap: 10px;
   padding: 10px 12px;
   border-radius: 11px;
   background: var(--surface, #f8fafc);
   border: 1px solid var(--border, #e2e8f0);
   min-height: 0;
+  outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -778,21 +690,51 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   color: var(--muted, #64748b);
   white-space: normal;
   overflow-wrap: anywhere;
-  line-height: 1.4;
-  margin-top: 6px;
-}
-
-.bk-slot-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  line-height: 1.35;
   margin-top: 4px;
-  opacity: 0.72;
-  transition: opacity 0.15s ease;
 }
 
-.bk-slot-card:hover .bk-slot-actions {
+.bk-slot-left-note {
+  margin-top: 6px;
+  flex: 1;
+  min-height: 36px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--panel, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 65%, transparent);
+  cursor: text;
+  overflow-y: auto;
+  transition: border-color 0.15s ease;
+}
+
+.bk-slot-left-note:hover,
+.bk-slot-left-note.is-editing {
+  border-color: color-mix(in srgb, #0284c7 45%, var(--border, #e2e8f0));
+}
+
+.bk-slot-remove {
+  position: absolute;
+  bottom: -8px;
+  right: -8px;
+  z-index: 4;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.85;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+  transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.bk-slot-card:hover .bk-slot-remove {
   opacity: 1;
+}
+
+.bk-slot-remove:hover {
+  transform: scale(1.06);
 }
 
 .bk-mini-btn {
@@ -820,18 +762,22 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 .bk-slot-note {
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  cursor: text;
+  overflow: hidden;
   padding: 4px 6px;
   border-radius: 7px;
   background: var(--panel, #ffffff);
-  border: 1px solid transparent;
+  border: 1px dashed color-mix(in srgb, var(--border, #e2e8f0) 80%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transition: border-color 0.15s ease;
   outline: none;
 }
 
 .bk-slot-note.has-image {
   padding: 0;
+  border-style: solid;
+  border-color: transparent;
   overflow: hidden;
   cursor: pointer;
 }
@@ -859,8 +805,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 .bk-slot-image-remove {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 5px;
+  right: 5px;
   width: 20px;
   height: 20px;
   border-radius: 999px;
@@ -886,9 +832,13 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 }
 
 .bk-note-placeholder {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--muted, #94a3b8);
-  line-height: 1.5;
+  line-height: 1.45;
+}
+
+.bk-media-placeholder {
+  text-align: center;
 }
 
 .bk-note-md {

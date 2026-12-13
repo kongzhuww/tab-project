@@ -1,11 +1,12 @@
 <template>
   <ContextMenuSurface
     v-if="taskContextMenu.isOpen && taskContextMenu.task"
+    teleport
+    :anchor="taskContextMenu"
     :min-width="236"
-    :overflow-visible="true"
     class="todoist-task-context-menu"
-    :style="{ left: taskContextMenu.x + 'px', top: taskContextMenu.y + 'px' }"
     @click.stop
+    @close="close"
   >
     <div class="todoist-task-menu-header">
       <span class="todoist-task-menu-title">{{ taskContextMenu.task.content || t('todoist.menu.taskOps') }}</span>
@@ -147,37 +148,18 @@
       </div>
     </div>
 
-    <button
-      type="button"
-      class="todoist-task-menu-item"
-      :class="{ active: taskContextMenu.activeSubpanel === 'project' }"
-      @click="toggleTaskSubpanel('project')"
+    <ContextMoveSubmenu
+      :visible="taskContextMenu.isOpen"
+      :disabled="Boolean(state.movingTaskId)"
+      :nodes="projectMoveNodes"
+      :label="t('todoist.menu.moveToProject')"
+      button-class="todoist-task-menu-item"
+      @select="onMenuMoveToProjectById"
     >
-      <span class="todoist-menu-icon"><AppIcon name="folder" :size="13" /></span>
-      <span class="todoist-menu-text">{{ t('todoist.menu.moveToProject') }}</span>
-      <span class="todoist-menu-arrow">›</span>
-    </button>
-
-    <div
-      v-if="taskContextMenu.activeSubpanel === 'project'"
-      class="todoist-project-flyout"
-      :class="{ 'open-left': taskContextMenu.flyoutOpenLeft }"
-      :style="taskContextMenu.flyoutStyle"
-    >
-      <button
-        v-for="p in state.projects"
-        :key="p.id"
-        type="button"
-        class="todoist-project-flyout-item"
-        :class="{ active: String(p.id) === contextTaskProjectId }"
-        :disabled="!!state.movingTaskId || String(p.id) === contextTaskProjectId"
-        @click="onMenuMoveToProject(p)"
-      >
+      <template #icon>
         <span class="todoist-menu-icon"><AppIcon name="folder" :size="13" /></span>
-        <span class="todoist-project-flyout-name">{{ p.name }}</span>
-        <span v-if="String(p.id) === contextTaskProjectId" class="todoist-menu-badge">{{ t('todoist.menu.currentBadge') }}</span>
-      </button>
-    </div>
+      </template>
+    </ContextMoveSubmenu>
 
     <div class="todoist-task-menu-divider"></div>
     <button
@@ -194,6 +176,8 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref } from "vue";
 import { AppIcon, ContextMenuSurface } from "../sdk/ui";
+import ContextMoveSubmenu from "../launcher/ContextMoveSubmenu.vue";
+import type { MoveTreeNode } from "../launcher/move-tree";
 import { onImeEnter } from "../core/ime-keyboard";
 import { t } from "../i18n";
 import {
@@ -201,7 +185,6 @@ import {
   todoistTaskListController,
   type TodoistColumnItem,
   type TodoistTaskItem,
-  type TodoistProjectOption,
 } from "./task-list-store";
 
 const emit = defineEmits<{
@@ -239,16 +222,29 @@ const taskContextMenu = reactive({
   y: 0,
   task: null as TodoistTaskItem | null,
   col: null as TodoistColumnItem | null,
-  activeSubpanel: null as "labels" | "recur" | "color" | "project" | null,
+  activeSubpanel: null as "labels" | "recur" | "color" | null,
   newLabelText: "",
   customRecurText: "",
-  flyoutOpenLeft: false,
-  flyoutStyle: {} as Record<string, string>,
 });
 const taskLabelInputRef = ref<HTMLInputElement | null>(null);
 
 const contextTaskProjectId = computed(() =>
   String(taskContextMenu.task?._taskRaw?.project_id || taskContextMenu.col?.projectId || "")
+);
+
+const projectMoveNodes = computed<MoveTreeNode[]>(() =>
+  state.projects.map((p) => {
+    const id = String(p.id);
+    const isCurrent = id === contextTaskProjectId.value;
+    return {
+      id,
+      name: p.name,
+      selectable: true,
+      disabled: isCurrent,
+      current: isCurrent,
+      icon: "folder",
+    };
+  })
 );
 
 const combinedAvailableLabels = computed(() => {
@@ -271,30 +267,17 @@ function close() {
 function open(task: TodoistTaskItem, col: TodoistColumnItem, event: MouseEvent) {
   if (state.movingTaskId === task.id || task.completed) return;
 
-  const menuWidth = 236;
-  const menuHeight = 340;
-  const safeLeft = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, event.clientX));
-  const safeTop = Math.max(8, Math.min(window.innerHeight - menuHeight - 8, event.clientY));
-
   taskContextMenu.task = task;
   taskContextMenu.col = col;
-  taskContextMenu.x = safeLeft;
-  taskContextMenu.y = safeTop;
+  taskContextMenu.x = event.clientX;
+  taskContextMenu.y = event.clientY;
   taskContextMenu.activeSubpanel = null;
   taskContextMenu.newLabelText = "";
   taskContextMenu.customRecurText = "";
-
-  const flyoutWidth = 252;
-  const openLeft = safeLeft + menuWidth + flyoutWidth > window.innerWidth - 8;
-  taskContextMenu.flyoutOpenLeft = openLeft;
-  taskContextMenu.flyoutStyle = {
-    left: openLeft ? `${-flyoutWidth - 6}px` : `${menuWidth + 6}px`,
-    top: "0px",
-  };
   taskContextMenu.isOpen = true;
 }
 
-function toggleTaskSubpanel(panel: "labels" | "recur" | "color" | "project") {
+function toggleTaskSubpanel(panel: "labels" | "recur" | "color") {
   if (taskContextMenu.activeSubpanel === panel) {
     taskContextMenu.activeSubpanel = null;
     return;
@@ -365,8 +348,10 @@ function onMenuSelectColor(colorId: string) {
   close();
 }
 
-function onMenuMoveToProject(proj: TodoistProjectOption) {
+function onMenuMoveToProjectById(targetProjectId: string) {
   if (!taskContextMenu.task) return;
+  const proj = state.projects.find((p) => String(p.id) === targetProjectId);
+  if (!proj) return;
   todoistTaskListController.dispatch("move-task-to-project", {
     taskId: taskContextMenu.task.id,
     targetProjectId: proj.id,
@@ -391,8 +376,8 @@ defineExpose({
 </script>
 
 <style scoped>
+.todoist-task-context-menu :deep(.todoist-task-menu-item),
 .todoist-task-context-menu .todoist-task-menu-item,
-.todoist-task-context-menu .todoist-project-flyout-item,
 .todoist-task-context-menu .todoist-recur-chip {
   font-family: revert;
   font-size: 11.5px;
@@ -402,7 +387,10 @@ defineExpose({
 .todoist-task-context-menu { background: var(--panel); border-color: var(--border); color: var(--text); }
 .todoist-task-context-menu .todoist-task-menu-title { color: var(--heading); }
 .todoist-task-context-menu .todoist-task-menu-header { border-color: var(--border); }
-.todoist-task-context-menu .todoist-task-menu-item { color: var(--text); gap: 8px; border-radius: 6px; }
+.todoist-task-context-menu :deep(.todoist-task-menu-item),
+.todoist-task-context-menu .todoist-task-menu-item { color: var(--text); gap: 8px; border-radius: 6px; padding: 7px 10px; }
+.todoist-task-context-menu :deep(.todoist-task-menu-item:hover:not(:disabled)),
+.todoist-task-context-menu :deep(.todoist-task-menu-item.is-open:not(:disabled)),
 .todoist-task-context-menu .todoist-task-menu-item:hover,
 .todoist-task-context-menu .todoist-task-menu-item.active {
   background: var(--surface-hover, var(--surface)); color: var(--primary);
@@ -410,16 +398,11 @@ defineExpose({
 .todoist-task-context-menu .todoist-task-menu-item.danger { color: var(--danger, #ef4444); }
 .todoist-task-context-menu .todoist-menu-icon { display: inline-flex; align-items: center; justify-content: center; font-size: 13px; opacity: .85; }
 .todoist-task-context-menu .todoist-task-menu-divider { background: var(--border); }
-.todoist-task-context-menu .todoist-project-flyout { background: var(--panel); border-color: var(--border); }
-.todoist-task-context-menu .todoist-project-flyout-item,
 .todoist-task-context-menu .todoist-recur-chip { color: var(--text); background: var(--surface); border-color: var(--border); }
-.todoist-task-context-menu .todoist-project-flyout-item:hover,
 .todoist-task-context-menu .todoist-recur-chip:hover,
-.todoist-task-context-menu .todoist-project-flyout-item.active,
 .todoist-task-context-menu .todoist-recur-chip.selected {
   background: var(--surface-hover, var(--surface)); color: var(--primary);
 }
 .todoist-task-context-menu .todoist-menu-badge { color: var(--muted); background: var(--surface); }
-.todoist-task-context-menu .todoist-menu-arrow { color: var(--muted); }
 .todoist-task-menu-item:focus-visible { outline: 2px solid var(--heading); outline-offset: -2px; }
 </style>

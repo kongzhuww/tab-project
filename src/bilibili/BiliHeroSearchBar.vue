@@ -10,7 +10,7 @@
         @focus="onSearchFocus"
         @input="onSearchInputChange"
       />
-      <button type="submit" :title="t('bili.workspace.searchBtnTip')">⌕</button>
+      <button type="submit" :title="t('bili.workspace.searchBtnTip')"><AppIcon name="search" :size="14" /></button>
     </form>
 
     <div
@@ -50,6 +50,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
+import { AppIcon } from "../sdk/ui";
 import { t } from "../i18n";
 import { useBiliWorkspaceSession } from "./bili-workspace-session";
 

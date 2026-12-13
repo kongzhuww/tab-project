@@ -8,7 +8,13 @@
       </header>
       <div v-if="organizer.cacheLoading" class="fo-bili-loading"><i></i><span>正在读取本地缓存…</span></div>
       <div v-else class="fo-bili-grid fo-favorites-grid fo-cached-video-grid" :style="{ '--favorite-columns': gridColumns }">
-        <p v-if="!organizer.cachedVideos.length" class="fo-bili-empty">还没有缓存视频。可从视频卡片的“更多操作”中选择“缓存视频”。</p>
+        <EmptyState
+          v-if="!organizer.cachedVideos.length"
+          class="fo-bili-empty"
+          compact
+          icon-name="download"
+          description="还没有缓存视频。可从视频卡片的“更多操作”中选择“缓存视频”。"
+        />
         <article v-for="item in pagedCachedVideos" :key="item.id" class="fo-bili-card fo-cached-video-card">
           <div class="fo-bili-thumb"><button class="fo-cached-play" type="button" @click="dispatch('cache-play', item.id)"><img loading="lazy" referrerpolicy="no-referrer" :src="item.cover" alt="" /><span class="fo-cached-local-badge">LOCAL</span></button></div>
           <div class="fo-bili-title-row"><button class="fo-title-link fo-bili-title fo-cached-title" type="button" @click="dispatch('cache-play', item.id)">{{ item.title }}</button><button class="fo-card-more" type="button" aria-label="删除缓存" @click="dispatch('cache-delete', item.id)"><AppIcon name="close" :size="13" /></button></div>
@@ -30,7 +36,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { AppIcon, PaginationBar } from "../sdk/ui";
+import { AppIcon, EmptyState, PaginationBar } from "../sdk/ui";
 import BiliCacheSettingsView from "./BiliCacheSettingsView.vue";
 import { useBiliWorkspaceSession } from "./bili-workspace-session";
 

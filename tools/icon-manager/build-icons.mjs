@@ -106,6 +106,9 @@ ${icons
 `;
 
 fs.writeFileSync(generatedTsPath, tsBanner, "utf8");
+// Dock/market require a standalone URL, generated from the same icon-library source.
+const officeIcon = icons.find(icon => icon.name === 'office');
+if (officeIcon) fs.writeFileSync(path.join(repoRoot, 'assets/nav-office.svg'), officeIcon.raw + '\n', 'utf8');
 
 const previewData = icons.map(({ name, category, viewBox, symbolAttrs, inner, source }) => ({
   name,

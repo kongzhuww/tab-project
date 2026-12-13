@@ -1,9 +1,17 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, defineComponent, h, watch, onBeforeUnmount } from "vue";
+import { computed, defineAsyncComponent, defineComponent, h, watch, onBeforeUnmount, onMounted } from "vue";
 import "./builtins";
+import { fileCenterState } from '../file-center/module';
+import { pluginMarketController } from './market-store';
 import { listDockModules } from "./registry";
 import { appMountedState, runningAppsState, dockLifecycleController } from "../dock/dock-lifecycle.store";
-import { windowManagerController } from "../core/window-manager.store";
+import { windowManagerController, windowManagerState } from "../core/window-manager.store";
+import {
+  applyWorkspaceLayoutSnapshot,
+  captureWorkspaceLayout,
+  readWorkspaceLayout,
+  saveWorkspaceLayout,
+} from "../core/workspace-layout";
 
 const entries = listDockModules().filter(module => module.presentation !== "card").map(module => {
   watch(module.lifecycle.isVisible, visible => {
@@ -53,7 +61,76 @@ const entries = listDockModules().filter(module => module.presentation !== "card
     })
   };
 });
+const managedWindowIds = new Set(entries.filter(e => e.definition.showInDock !== false).map(e => e.definition.id));
+let layoutReady = false;
+let tearingDown = false;
+let layoutSaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+function persistCurrentLayout() {
+  if (!layoutReady || tearingDown) return;
+  const openIds = entries
+    .filter(e => managedWindowIds.has(e.definition.id) && e.definition.lifecycle.isVisible())
+    .map(e => e.definition.id);
+  const ordered = [
+    ...windowManagerState.openOrder.filter(id => openIds.includes(id)),
+    ...openIds.filter(id => !windowManagerState.openOrder.includes(id)),
+  ];
+  const snapshot = captureWorkspaceLayout(ordered, windowManagerState.activeId, managedWindowIds);
+  void saveWorkspaceLayout(snapshot);
+}
+
+const stopLayoutWatches = [
+  watch(
+    () => [entries.map(e => e.definition.lifecycle.isVisible()), windowManagerState.activeId, [...windowManagerState.openOrder]],
+    () => {
+      if (!layoutReady || tearingDown) return;
+      clearTimeout(layoutSaveTimer);
+      layoutSaveTimer = setTimeout(persistCurrentLayout, 180);
+    }
+  ),
+];
+
+onMounted(async () => {
+  const isMainWorkspace = typeof window !== "undefined"
+    && !/(?:sidepanel|newtab-search|options|office)\.html$/i.test(window.location.pathname)
+    && !window.location.hash.startsWith("#daily-")
+    && !window.location.hash.startsWith("#card-")
+    && window.location.hash !== "#multica";
+  try {
+    if (isMainWorkspace) {
+      const saved = await readWorkspaceLayout();
+      if (!tearingDown) {
+        applyWorkspaceLayoutSnapshot(saved, {
+          canRestoreId: id => {
+            const entry = entries.find(e => e.definition.id === id);
+            if (!entry || !managedWindowIds.has(id)) return false;
+            if (!pluginMarketController.isInstalled(id)) return false;
+            return entry.definition.lifecycle.canOpen ? entry.definition.lifecycle.canOpen() : true;
+          },
+          openWindow: id => { dockLifecycleController.openApp(id); },
+          focusWindow: id => { windowManagerController.bringToFront(id); },
+        });
+      }
+    }
+  } finally {
+    layoutReady = true;
+  }
+});
+
+function commandShortcut(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey ||
+    !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k' || !pluginMarketController.isInstalled('file-center')) return;
+  if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable=true], [role=textbox], [aria-modal=true]')) return;
+  event.preventDefault();
+  dockLifecycleController.openApp('file-center');
+  fileCenterState.commandRequest++;
+}
+window.addEventListener('keydown', commandShortcut);
 onBeforeUnmount(() => {
+  tearingDown = true;
+  clearTimeout(layoutSaveTimer);
+  for (const stop of stopLayoutWatches) stop();
+  window.removeEventListener('keydown', commandShortcut);
   // Page-host teardown clears frontend ownership, never an external process or posted task.
   for (const { definition } of entries) {
     void windowManagerController.close(definition.id);

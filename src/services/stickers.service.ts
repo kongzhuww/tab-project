@@ -7,6 +7,7 @@ import {
 } from "../stickers/sticker-board-store";
 
 import { STICKER_ROOT_NAME_KEY, STICKER_PATH_KEY, STICKER_ACTIVE_PATH_KEY, STICKER_EXPANDED_PATHS_KEY, STICKER_ROOT_REVISION_KEY } from "../stickers/settings-keys";
+import { IMAGE_LIBRARY_VIEW_KEY } from './image-library-sync';
 export { STICKER_DB_NAME, STICKER_ROOT_NAME_KEY, STICKER_PATH_KEY, STICKER_ACTIVE_PATH_KEY, STICKER_EXPANDED_PATHS_KEY, STICKER_ROOT_REVISION_KEY } from "../stickers/settings-keys";
 import {
   MAX_STICKER_IMAGE_BYTES,
@@ -176,7 +177,8 @@ export class StickersService {
       customPath = selected.name;
       await writeExtensionStorage({
         [STICKER_ROOT_NAME_KEY]: selected.name,
-        [STICKER_PATH_KEY]: customPath
+        [STICKER_PATH_KEY]: customPath,
+        [IMAGE_LIBRARY_VIEW_KEY]: 'directory'
       });
     }
     this.toast(`已关联本地文件夹「${customPath}」`);
@@ -244,8 +246,14 @@ export class StickersService {
     const current = request.current;
     try {
       const stored = await request.wait<Record<string, any>>(() => hasExtensionLocalStorage()
-        ? readExtensionStorage([STICKER_ROOT_NAME_KEY, STICKER_PATH_KEY, STICKER_ACTIVE_PATH_KEY, STICKER_EXPANDED_PATHS_KEY]) : Promise.resolve({}));
+        ? readExtensionStorage([STICKER_ROOT_NAME_KEY, STICKER_PATH_KEY, STICKER_ACTIVE_PATH_KEY, STICKER_EXPANDED_PATHS_KEY, IMAGE_LIBRARY_VIEW_KEY]) : Promise.resolve({}));
       if (!current()) return;
+      if (stored[IMAGE_LIBRARY_VIEW_KEY] === 'internal') {
+        this.root = null;
+        this.isUsingIndexedDb = true;
+        await this.loadIndexedDbLibrary(preferredPath || '');
+        return;
+      }
       const root = await request.wait(() => this.readSavedRoot());
       if (!current()) return;
       this.root = root;
@@ -835,7 +843,7 @@ export class StickersService {
     if (this.initialized || this.disposed) return;
     this.initialized = true;
     this.unwatchStorage = watchLocalStorageKeys(
-      [STICKER_ROOT_NAME_KEY, STICKER_PATH_KEY, STICKER_ROOT_REVISION_KEY, LIBRARY_CHANGE_KEY],
+      [STICKER_ROOT_NAME_KEY, STICKER_PATH_KEY, STICKER_ROOT_REVISION_KEY, LIBRARY_CHANGE_KEY, IMAGE_LIBRARY_VIEW_KEY],
       (changes) => {
         const indexChange = (changes[LIBRARY_CHANGE_KEY] as any)?.newValue;
         if (typeof indexChange === "string" && indexChange.startsWith(`${this.ownerId}:`)) return;

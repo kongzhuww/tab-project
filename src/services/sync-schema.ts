@@ -29,6 +29,9 @@ export type BackupModuleId =
   | "launcher"
   | "ai"
   | "backpack"
+  | "library"
+  | "office"
+  | "file_lifecycle"
   | "github"
   | "bilibili"
   | "todoist"
@@ -68,13 +71,31 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
   },
   {
     id: "backpack",
-    label: "AI 资料库（提示词与文章）",
-    description: "提示词背包、收藏文章及各自自定义分类",
+    label: "资料库（提示词、文章与书籍）",
+    description: "提示词、收藏文章及分类层级；书签书籍的链接快照、排版，以及网站预览/书籍共用的备注与截图",
     keys: [
       "logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1",
-      "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1"
+      "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1",
+      "bookmarkBooksV1"
     ],
     sensitive: false
+  },
+  {
+    id: "library",
+    label: "图片库",
+    description: "图片原图与虚拟文件夹（需开启图片库同步；JSON 快照仅含索引，原图由 WebDAV 附件传输）",
+    keys: ["imageLibraryV1"],
+    sensitive: false
+  },
+  {
+    id: 'office', label: '表格文档（实验性）',
+    description: 'Univer 表格完整快照，含工作表、单元格、样式与公式；同一文档双端修改需显式处理冲突',
+    keys: ['officeDocumentsV1'], sensitive: false
+  },
+  {
+    id: 'file_lifecycle', label: '回收站与跨模块引用',
+    description: '统一回收站可恢复快照与跨模块资源引用关系（本地版本历史仅留本机）',
+    keys: ['unifiedTrashV1', 'fileReferencesV1'], sensitive: false
   },
   {
     id: "github",
@@ -270,6 +291,11 @@ export const SYNC_ALL_FIELD_LABELS: Record<string, string> = {
   logicweaver_prompt_backpack_categories_v1: "提示词分类",
   logicweaver_saved_articles_v1: "收藏文章",
   logicweaver_saved_article_categories_v1: "收藏文章分类",
+  bookmarkBooksV1: "书籍及共用的网站备注与截图",
+  imageLibraryV1: "图片库原图索引与文件夹",
+  officeDocumentsV1: '表格文档完整快照',
+  unifiedTrashV1: '统一回收站可恢复快照',
+  fileReferencesV1: '跨模块文件引用关系',
   ghRepoRemarksV1: "GitHub 仓库备注",
   ghLocalStarGroupsV1: "GitHub Star 本地分组",
   gh_my_repo_groups_v2: "我的仓库分组",

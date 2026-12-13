@@ -13,7 +13,17 @@ const props = withDefaults(defineProps<{
 }>(), { disabled: false, items: () => [], label: '移动到', emptyText: '暂无其他分组' });
 const emit = defineEmits<{ 'update:open': [open: boolean]; select: [id: string] }>();
 let timer: ReturnType<typeof setTimeout> | undefined;
-const isEmpty = computed(() => (props.tree ? props.tree.length === 0 : props.items.length === 0));
+const resolvedTree = computed<MoveTreeNode[]>(() => {
+  if (props.tree) return props.tree;
+  return props.items.map((item) => ({
+    id: item.id,
+    name: item.name,
+    selectable: !item.disabled,
+    disabled: Boolean(item.disabled),
+    icon: "folder",
+  }));
+});
+const isEmpty = computed(() => resolvedTree.value.length === 0);
 const trigger = ref<HTMLButtonElement | null>(null);
 const panel = ref<HTMLElement | null>(null);
 
@@ -44,22 +54,11 @@ onUnmounted(clearTimer);
     </button>
     <div v-if="open" ref="panel" :id="submenuId" class="folder-submenu" role="menu" @mouseenter="openFlyout" @mouseleave="closeFlyout" @wheel.stop>
       <span v-if="isEmpty" class="folder-submenu-empty">{{ emptyText }}</span>
-      <MoveMenuTree v-else-if="tree" :nodes="tree" @select="select" />
-      <template v-else>
-        <button v-for="item in items" :key="item.id" class="folder-submenu-item" type="button" :disabled="item.disabled || disabled" :title="item.name" @click.stop="select(item.id)">
-          <svg class="folder-submenu-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M3 7.2A2.2 2.2 0 0 1 5.2 5h4l1.8 1.9h7.8A2.2 2.2 0 0 1 21 9.1v8.7a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V7.2Z" fill="#eab308" />
-            <path d="M3 9.7A1.5 1.5 0 0 1 4.5 8.2h15a1.5 1.5 0 0 1 1.5 1.5v8.1a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8V9.7Z" fill="#facc15" stroke="#ca8a04" stroke-width="0.9" />
-          </svg><span class="folder-submenu-text">{{ item.name }}</span>
-        </button>
-      </template>
+      <MoveMenuTree v-else :nodes="resolvedTree" @select="select" />
     </div>
   </div>
 </template>
 
 <style scoped>
-.folder-submenu-item { flex-shrink: 0; }
-.folder-submenu-svg { width: 15px; height: 15px; flex-shrink: 0; display: block; }
-.folder-submenu-text { min-width: 0; }
 .folder-submenu-empty { padding: 8px 10px; font-size: 11px; color: var(--dim, var(--muted)); text-align: center; }
 </style>

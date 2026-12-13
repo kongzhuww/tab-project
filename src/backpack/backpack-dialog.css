@@ -397,85 +397,12 @@
 }
 
 /* 顶部 Popover 菜单 */
-.win-popover-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 40;
-  min-width: 192px;
-  padding: 6px;
-  border-radius: 12px;
-  background: var(--panel, #ffffff);
-  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 92%, transparent);
-  box-shadow:
-    0 14px 36px rgba(15, 23, 42, 0.15),
-    0 2px 8px rgba(15, 23, 42, 0.06);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
+/* 顶部 Popover 与确认浮层公共样式已抽离至 src/styles/win-explorer.css */
 .win-new-menu {
   min-width: 198px;
 }
-.win-popover-scroll {
-  max-height: 248px;
-  overflow-y: auto;
-  min-width: 212px;
-}
 .win-popover-more {
   min-width: 224px;
-}
-.win-popover-title {
-  padding: 5px 10px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--muted, #64748b);
-}
-.win-popover-item {
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: var(--heading, #0f172a);
-  font-size: 13px;
-  font-weight: 500;
-  padding: 7px 10px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-.win-popover-item:hover:not(:disabled) {
-  background: color-mix(in srgb, #0284c7 8%, var(--surface-hover, rgba(15, 23, 42, 0.05)));
-}
-.win-popover-item:disabled {
-  opacity: 0.42;
-  cursor: not-allowed;
-}
-.win-popover-item.active {
-  color: #0284c7;
-  background: color-mix(in srgb, #0284c7 8%, transparent);
-  font-weight: 600;
-}
-.win-popover-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.win-radio-dot {
-  width: 12px;
-  font-size: 8px;
-  text-align: center;
-  color: #0284c7;
-  flex-shrink: 0;
-}
-.win-popover-sep {
-  height: 1px;
-  margin: 4px 6px;
-  background: color-mix(in srgb, var(--border, #e2e8f0) 80%, transparent);
 }
 .win-popover-tag-wrap {
   display: flex;
@@ -499,62 +426,6 @@
   border-color: #0284c7;
   color: #0284c7;
   background: rgba(2, 132, 199, 0.1);
-}
-
-.win-confirm-popover {
-  min-width: 240px;
-  padding: 12px 14px;
-  gap: 8px;
-}
-.win-confirm-text {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--heading, #0f172a);
-  word-break: break-word;
-}
-.win-confirm-sub {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--muted, #64748b);
-  line-height: 1.5;
-}
-.win-confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: 2px;
-}
-.win-confirm-btn {
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 7px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f8fafc);
-  color: var(--text, #1e293b);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.12s ease, filter 0.12s ease;
-}
-.win-confirm-btn:hover {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.06));
-}
-.win-confirm-btn.primary {
-  background: #0284c7;
-  border-color: #0284c7;
-  color: #ffffff;
-}
-.win-confirm-btn.primary:hover {
-  filter: brightness(1.06);
-}
-.win-confirm-btn.danger {
-  background: #ef4444;
-  border-color: #ef4444;
-  color: #ffffff;
-}
-.win-confirm-btn.danger:hover {
-  filter: brightness(1.06);
 }
 
 /* ==================== 主体分栏骨架 ==================== */
@@ -772,6 +643,10 @@
 .win-nav-chevron-btn:disabled {
   cursor: default;
   opacity: 0.28;
+}
+.win-nav-chevron-btn.is-spacer {
+  cursor: default;
+  pointer-events: none;
 }
 
 .win-chevron-svg {
@@ -1045,66 +920,11 @@
   background: rgba(2, 132, 199, 0.08);
 }
 
-.win-copied-pill {
-  flex-shrink: 0;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(16, 185, 129, 0.15);
-  color: #059669;
-  font-size: 10.5px;
-  font-weight: 600;
-}
-
-/* 行内输入框 */
-.win-inline-input {
-  flex: 1;
-  min-width: 120px;
-  height: 28px;
-  padding: 0 9px;
-  border-radius: 7px;
-  border: 1.5px solid #0284c7;
-  background: var(--panel, #ffffff);
-  color: var(--heading, #0f172a);
-  font-size: 12.5px;
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.13);
-}
-.win-inline-btn {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f8fafc);
-  color: var(--text, #1e293b);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.win-inline-btn.primary {
-  background: #0284c7;
-  border-color: #0284c7;
-  color: #ffffff;
-}
-.win-inline-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
+/* 行内输入与已复制徽标公共样式已抽离至 src/styles/win-explorer.css */
 
 /* ==================== 图标网格视图（大图标 / 中图标） ==================== */
 .win-icon-view {
   padding-top: 10px;
-}
-
-.win-grid-create-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  margin-bottom: 12px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, #ca8a04 32%, var(--border, #e2e8f0));
-  background: color-mix(in srgb, #facc15 10%, var(--panel, #ffffff));
 }
 
 .win-icon-grid {
@@ -1228,44 +1048,7 @@
   font-size: 11px;
   color: var(--muted, #64748b);
 }
-.win-tile-input {
-  width: 100%;
-  min-width: 0;
-}
-
-/* 空状态 */
-.win-empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 64px 20px 52px;
-  text-align: center;
-  color: var(--muted, #64748b);
-}
-.win-empty-illustration {
-  width: 68px;
-  height: 68px;
-  margin-bottom: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.win-empty-illustration svg {
-  width: 64px;
-  height: 64px;
-}
-.win-empty-title {
-  margin: 0 0 6px;
-  font-size: 15px;
-  font-weight: 650;
-  color: var(--heading, #0f172a);
-}
-.win-empty-sub {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--muted, #64748b);
-}
+/* 空状态操作区（主空状态骨架由 src/sdk/ui/EmptyState.vue 提供） */
 .win-empty-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1303,93 +1086,9 @@
   color: #059669;
 }
 
-/* ==================== 右键上下文菜单 ==================== */
+/* 右键上下文菜单公共样式已抽离至 src/styles/win-explorer.css */
 .win-context-menu {
-  position: fixed;
   z-index: 1200;
-  min-width: 198px;
-  padding: 6px;
-  border-radius: 12px;
-  background: var(--panel, #ffffff);
-  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 92%, transparent);
-  box-shadow:
-    0 16px 40px rgba(15, 23, 42, 0.18),
-    0 2px 8px rgba(15, 23, 42, 0.06);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.win-ctx-item {
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: var(--heading, #0f172a);
-  font-size: 13px;
-  font-weight: 500;
-  padding: 7px 10px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-.win-ctx-item:hover:not(:disabled) {
-  background: color-mix(in srgb, #0284c7 8%, var(--surface-hover, rgba(15, 23, 42, 0.05)));
-}
-.win-ctx-item:disabled {
-  opacity: 0.42;
-  cursor: not-allowed;
-}
-.win-ctx-item.danger {
-  color: #ef4444;
-}
-.win-ctx-item.danger:hover {
-  background: rgba(239, 68, 68, 0.09);
-}
-.win-ctx-move-box {
-  padding: 5px 8px 7px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.win-ctx-move-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted, #64748b);
-}
-.win-ctx-select {
-  width: 100%;
-  height: 28px;
-  border-radius: 7px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f8fafc);
-  color: var(--text, #1e293b);
-  font-size: 12px;
-  padding: 0 8px;
-  outline: none;
-}
-.win-ctx-select:focus {
-  border-color: #0284c7;
-}
-.win-ctx-form {
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 220px;
-}
-.win-ctx-form-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--heading, #0f172a);
-}
-.win-ctx-err {
-  margin: 0;
-  font-size: 11.5px;
-  color: #ef4444;
 }
 
 @media (max-width: 960px) {

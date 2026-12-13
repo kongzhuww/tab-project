@@ -46,11 +46,41 @@ test("zero native <select> elements remain across src/ Vue components", async ()
     "src/aihot/RssChannels.vue",
     "src/sidepanel/SidePanelAiChat.vue",
     "src/viewers/FloatingDocumentViewer.vue",
-    "src/stickers/StickerBoard.vue",
-    "src/backpack/BackpackDialog.vue",
   ]) {
     const src = await read(relPath);
     assert.match(src, /<CustomSelect\b/, `${relPath} should render CustomSelect`);
+  }
+
+  for (const relPath of [
+    "src/stickers/StickerBoard.vue",
+    "src/backpack/BackpackDialog.vue",
+    "src/github/GitHubStarsContextMenus.vue",
+    "src/github/GitHubMyRepos.vue",
+    "src/todoist/TodoistTaskContextMenu.vue",
+    "src/bilibili/BiliCommentImageContextMenu.vue",
+    "src/bilibili/BiliUpGroupManager.vue",
+  ]) {
+    const src = await read(relPath);
+    assert.match(src, /<ContextMoveSubmenu\b/, `${relPath} should unify folder/group move on ContextMoveSubmenu`);
+  }
+
+  for (const relPath of [
+    "src/stickers/StickerBoard.vue",
+    "src/backpack/BackpackDialog.vue",
+    "src/launcher/LauncherMoveMenu.vue",
+  ]) {
+    const src = await read(relPath);
+    assert.match(src, /<MoveMenuTree\b/, `${relPath} should unify folder move on MoveMenuTree`);
+  }
+
+  for (const relPath of [
+    "src/bookmarks/DawnLauncherSection.vue",
+    "src/bookmarks/DawnLauncherSidebar.vue",
+    "src/backpack/BackpackDialog.vue",
+    "src/stickers/StickerBoard.vue",
+  ]) {
+    const src = await read(relPath);
+    assert.match(src, /<InlineTitleInput\b/, `${relPath} should use SDK InlineTitleInput for inline renames`);
   }
 });
 
@@ -97,6 +127,8 @@ test("SDK ContextMenuSurface wraps glass menu role and unifies high-frequency ri
     "src/bilibili/BiliCommentImageContextMenu.vue",
     "src/todoist/TodoistTaskContextMenu.vue",
     "src/todoist/TodoistSectionMenu.vue",
+    "src/stickers/StickerFolderCards.vue",
+    "src/launcher/HeroWidgetSizeButton.vue",
   ]) {
     const src = await read(relPath);
     assert.match(src, /<ContextMenuSurface\b/, `${relPath} should use SDK ContextMenuSurface`);
@@ -164,6 +196,8 @@ test("SDK AppModalShell provides modeless draggable glass modal shell and replac
     "src/agents/LivePeekModal.vue",
     "src/ai-workspace/SchedulePeekModal.vue",
     "src/ai-workspace/AiSettings.vue",
+    "src/bilibili/BiliOrganizerDialogs.vue",
+    "src/bilibili/BiliUpGroupManager.vue",
   ]) {
     const src = await read(relPath);
     assert.match(src, /<AppModalShell\b/, `${relPath} should use SDK AppModalShell`);
@@ -192,6 +226,22 @@ test("SDK EmptyState standardizes empty, loading, and retry states across module
     "src/ai-workspace/AiHotPanel.vue",
     "src/stickers/StickerBoard.vue",
     "src/wallpaper/WallpaperWorkspace.vue",
+    "src/backpack/BackpackDialog.vue",
+    "src/aihot/AihotFeed.vue",
+    "src/github/GitHubStarsBoard.vue",
+    "src/github/GitHubMyRepos.vue",
+    "src/github/GitHubLocalSearch.vue",
+    "src/github/HomeGitHubStarsBoard.vue",
+    "src/bilibili/BiliFavoritesPane.vue",
+    "src/bilibili/BiliFollowingPane.vue",
+    "src/bilibili/BiliRecommendationsPane.vue",
+    "src/bilibili/BiliSearchResultsView.vue",
+    "src/bilibili/BiliCachePane.vue",
+    "src/bilibili/BiliOrganizerDialogs.vue",
+    "src/bilibili/BiliUpGroupManager.vue",
+    "src/bilibili/BiliSubscriptionPlayer.vue",
+    "src/bilibili/BilibiliWorkspace.vue",
+    "src/sidepanel/SidePanelApp.vue",
   ]) {
     const src = await read(relPath);
     assert.match(src, /<EmptyState\b/, `${relPath} should use SDK EmptyState`);
@@ -221,6 +271,10 @@ test("SDK SegmentedTabs and AppButton unify pill switchers and action buttons wi
     "src/modules/PluginMarketPanel.vue",
     "src/launcher/WebSitePreviewModal.vue",
     "src/wallpaper/WallpaperWorkspace.vue",
+    "src/aihot/AihotFeed.vue",
+    "src/ai-workspace/TokenHudPopover.vue",
+    "src/ai-workspace/HomeUsageCard.vue",
+    "src/bilibili/BiliUpGroupManager.vue",
   ]) {
     const src = await read(relPath);
     assert.match(src, /<SegmentedTabs\b/, `${relPath} should use SDK SegmentedTabs`);
@@ -259,6 +313,12 @@ test("SDK AppSwitch unifies toggle switches across settings, plugins, AI, sync, 
     "src/sync/BackupEncryptionSettings.vue",
     "src/ai-workspace/ModelProvidersPanel.vue",
     "src/ai-workspace/McpSettingsPanel.vue",
+    "src/sync/WebDavSyncCard.vue",
+    "src/settings/WorkspaceWallpaperSettings.vue",
+    "src/ai-workspace/AiSchedulePanel.vue",
+    "src/ai-workspace/NativeSettings.vue",
+    "src/ai-workspace/McpMountPopover.vue",
+    "src/ai-workspace/ResourceAttachment.vue",
   ]) {
     const src = await read(relPath);
     assert.match(src, /<AppSwitch\b/, `${relPath} should use SDK AppSwitch`);
@@ -316,6 +376,7 @@ test("AppIcon sprite includes more-vertical and migrated menus, cards, modals, a
 
   for (const relPath of [
     "src/bilibili/BiliFavoritesPane.vue",
+    "src/bilibili/BiliUpGroupManager.vue",
     "src/github/GitHubStarsBoard.vue",
   ]) {
     const src = await read(relPath);
@@ -353,6 +414,9 @@ test("AppIcon sprite includes more-vertical and migrated menus, cards, modals, a
     "src/bilibili/BiliTheaterDialog.vue",
     "src/bilibili/BiliUpGroupManager.vue",
     "src/bilibili/BiliOrganizerDialogs.vue",
+    "src/bilibili/BiliHeroSearchBar.vue",
+    "src/github/GitHubWorkspaceCard.vue",
+    "src/bookmarks/DawnLauncherSection.vue",
     "src/clock/WidgetTypographySettings.vue",
     "src/clock/MottoWidgetSettings.vue",
     "src/ai-workspace/TodoistPanel.vue",
@@ -373,13 +437,13 @@ test("AppIcon sprite includes more-vertical and migrated menus, cards, modals, a
     "src/weather/WeatherWidget.vue",
     "src/bookmarks/DawnDeleteFolderModal.vue",
     "src/bookmarks/DawnLauncherShell.vue",
+    "src/bookmarks/BookmarkBookDialog.vue",
     "src/viewers/FloatingDocumentViewer.vue",
     "src/viewers/FloatingImageViewer.vue",
     "src/wallpaper/WallpaperWorkspace.vue",
     "src/modules/SearchBookmarkFilter.vue",
     "src/settings/SettingsWallpaperLibrary.vue",
     "src/settings/SettingsShortcutsSection.vue",
-    "src/profile/TabManagerPanel.vue",
   ];
 
   for (const relPath of migratedFiles) {

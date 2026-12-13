@@ -4,8 +4,15 @@ export type HomeBottomModuleId = "sites" | "github" | "media" | "todo";
 export type HeroTopWidgetId = "motto" | "clock" | "search" | "player" | "weather";
 export type HeroComponentId = HomeBottomModuleId | HeroTopWidgetId;
 export type HomeSkinId = "transparent" | "glass" | "solid";
-export type HeroMatrixSizeId = "4x2" | "6x2" | "8x2" | "12x2" | "6x3" | "12x3";
-export type HeroBottomMatrixSizes = Record<HomeBottomModuleId, HeroMatrixSizeId>;
+export type HeroPresetMatrixSizeId = "4x2" | "6x2" | "8x2" | "12x2" | "6x3" | "12x3";
+export type HeroMatrixSizeId = HeroPresetMatrixSizeId | `${number}x${number}`;
+export type HeroBottomMatrixSizes = Record<HomeBottomModuleId, HeroMatrixSizeId> &
+  Partial<Record<HeroTopWidgetId, HeroMatrixSizeId>>;
+
+export const HERO_MATRIX_MIN_COLS = 1;
+export const HERO_MATRIX_MAX_COLS = 12;
+export const HERO_MATRIX_MIN_ROWS = 1;
+export const HERO_MATRIX_MAX_ROWS = 8;
 
 export interface HeroGridPlacement {
   col: number;
@@ -36,7 +43,7 @@ export const DEFAULT_HOME_SKIN: HomeSkinId = "glass";
 export const DEFAULT_HOME_BOTTOM_ORDER: readonly HomeBottomModuleId[] = ["sites", "github", "media", "todo"];
 
 export const HERO_MATRIX_SIZE_META: Readonly<
-  Record<HeroMatrixSizeId, { id: HeroMatrixSizeId; label: string; shortLabel: string; cols: 4 | 6 | 8 | 12; rows: 2 | 3 }>
+  Record<HeroPresetMatrixSizeId, { id: HeroPresetMatrixSizeId; label: string; shortLabel: string; cols: 4 | 6 | 8 | 12; rows: 2 | 3 }>
 > = {
   "4x2": { id: "4x2", label: "4×2 · 1/3 宽", shortLabel: "4×2", cols: 4, rows: 2 },
   "6x2": { id: "6x2", label: "6×2 · 半宽", shortLabel: "6×2", cols: 6, rows: 2 },
@@ -46,7 +53,42 @@ export const HERO_MATRIX_SIZE_META: Readonly<
   "12x3": { id: "12x3", label: "12×3 · 全宽加高", shortLabel: "12×3", cols: 12, rows: 3 },
 };
 
-export const HERO_MATRIX_SIZE_IDS: readonly HeroMatrixSizeId[] = ["4x2", "6x2", "8x2", "12x2", "6x3", "12x3"];
+export const HERO_MATRIX_SIZE_IDS: readonly HeroPresetMatrixSizeId[] = ["4x2", "6x2", "8x2", "12x2", "6x3", "12x3"];
+
+export function formatHeroMatrixSizeId(cols: number, rows: number): HeroMatrixSizeId {
+  const safeCols = Math.max(HERO_MATRIX_MIN_COLS, Math.min(HERO_MATRIX_MAX_COLS, Math.round(cols)));
+  const safeRows = Math.max(HERO_MATRIX_MIN_ROWS, Math.min(HERO_MATRIX_MAX_ROWS, Math.round(rows)));
+  return `${safeCols}x${safeRows}`;
+}
+
+export function parseHeroMatrixSize(raw: unknown): HeroMatrixSizeSpec | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (Object.prototype.hasOwnProperty.call(HERO_MATRIX_SIZE_META, trimmed)) {
+    return HERO_MATRIX_SIZE_META[trimmed as HeroPresetMatrixSizeId];
+  }
+  const match = trimmed.match(/^(\d{1,2})x(\d{1,2})$/);
+  if (!match) return null;
+  const cols = Number(match[1]);
+  const rows = Number(match[2]);
+  if (
+    !Number.isInteger(cols) ||
+    !Number.isInteger(rows) ||
+    cols < HERO_MATRIX_MIN_COLS ||
+    cols > HERO_MATRIX_MAX_COLS ||
+    rows < HERO_MATRIX_MIN_ROWS ||
+    rows > HERO_MATRIX_MAX_ROWS
+  ) {
+    return null;
+  }
+  return {
+    id: `${cols}x${rows}`,
+    label: `${cols}×${rows} · 自定义`,
+    shortLabel: `${cols}×${rows}`,
+    cols,
+    rows,
+  };
+}
 
 const BOTTOM_ALLOWED_SIZES: readonly HeroMatrixSizeSpec[] = HERO_MATRIX_SIZE_IDS.map(
   (id) => HERO_MATRIX_SIZE_META[id]
@@ -59,6 +101,46 @@ export const HERO_TOP_WIDGET_SIZES: Readonly<Record<HeroTopWidgetId, HeroMatrixS
   player: { id: "3x2", label: "3×2 · 黑胶播放器", shortLabel: "3×2", cols: 3, rows: 2 },
   weather: { id: "3x2", label: "3×2 · 实时天气", shortLabel: "3×2", cols: 3, rows: 2 },
 };
+
+const HERO_TOP_PRESET_IDS: Readonly<Record<HeroTopWidgetId, readonly HeroMatrixSizeId[]>> = {
+  motto: ["2x1", "3x1", "4x1", "6x1", "2x2", "4x2"],
+  clock: ["3x1", "4x1", "5x1", "6x1", "4x2", "6x2"],
+  search: ["4x1", "6x1", "8x1", "10x1", "12x1", "6x2"],
+  player: ["2x2", "3x2", "4x2", "6x2", "3x3", "4x3"],
+  weather: ["2x2", "3x2", "4x2", "6x2", "3x3", "4x3"],
+};
+
+export function getHeroComponentMinSpan(id: HeroComponentId): { cols: number; rows: number } {
+  switch (id) {
+    case "motto":
+      return { cols: 1, rows: 1 };
+    case "clock":
+    case "player":
+    case "weather":
+      return { cols: 2, rows: 1 };
+    case "search":
+      return { cols: 3, rows: 1 };
+    default:
+      return { cols: 2, rows: 1 };
+  }
+}
+
+export function getHeroComponentDefaultSpec(id: HeroComponentId): HeroMatrixSizeSpec {
+  if (id in HERO_TOP_WIDGET_SIZES) {
+    return HERO_TOP_WIDGET_SIZES[id as HeroTopWidgetId];
+  }
+  return HERO_MATRIX_SIZE_META["6x2"];
+}
+
+export function getHeroWidgetPresets(id: HeroComponentId): HeroMatrixSizeSpec[] {
+  const presetIds =
+    id in HERO_TOP_PRESET_IDS
+      ? HERO_TOP_PRESET_IDS[id as HeroTopWidgetId]
+      : HERO_MATRIX_SIZE_IDS;
+  return presetIds
+    .map((pid) => parseHeroMatrixSize(pid))
+    .filter((item): item is HeroMatrixSizeSpec => Boolean(item));
+}
 
 export const HERO_COMPONENT_SPECS: Readonly<Record<HeroComponentId, HeroComponentMatrixSpec>> = {
   motto: {
@@ -186,9 +268,21 @@ export function normalizeHeroMatrixSizes(raw: unknown): HeroBottomMatrixSizes {
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
     const src = raw as Record<string, unknown>;
     for (const id of DEFAULT_HOME_BOTTOM_ORDER) {
-      const val = src[id];
-      if (typeof val === "string" && Object.prototype.hasOwnProperty.call(HERO_MATRIX_SIZE_META, val)) {
-        next[id] = val as HeroMatrixSizeId;
+      const parsed = parseHeroMatrixSize(src[id]);
+      if (parsed) {
+        const min = getHeroComponentMinSpan(id);
+        if (parsed.cols >= min.cols && parsed.rows >= min.rows) {
+          next[id] = parsed.id as HeroMatrixSizeId;
+        }
+      }
+    }
+    for (const id of Object.keys(HERO_TOP_WIDGET_SIZES) as HeroTopWidgetId[]) {
+      const parsed = parseHeroMatrixSize(src[id]);
+      if (parsed) {
+        const min = getHeroComponentMinSpan(id);
+        if (parsed.cols >= min.cols && parsed.rows >= min.rows) {
+          next[id] = parsed.id as HeroMatrixSizeId;
+        }
       }
     }
   }
@@ -200,7 +294,7 @@ export function getHeroMatrixTileAttrs(
   orderPos: number,
   sizes: Readonly<HeroBottomMatrixSizes>
 ): { style: Record<string, string>; cols: number; rows: number } {
-  const spec = HERO_MATRIX_SIZE_META[sizes[id]] || HERO_MATRIX_SIZE_META["6x2"];
+  const spec = parseHeroMatrixSize(sizes[id]) || HERO_MATRIX_SIZE_META["6x2"];
   return {
     style: {
       order: String(orderPos + 1),

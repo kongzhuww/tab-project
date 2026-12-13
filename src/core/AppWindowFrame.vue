@@ -177,6 +177,7 @@ const {
   minWidth: props.minWidth,
   minHeight: props.minHeight,
   resizable: props.resizable,
+  canMaximize: () => props.showMaximize && props.resizable,
   onFocus: () => {
     emit("activate");
   }

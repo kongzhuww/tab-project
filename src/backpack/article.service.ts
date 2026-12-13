@@ -4,8 +4,10 @@ import {
   readExtensionStorage,
   readLocalMirrorJson,
   watchLocalStorageKeys,
+  writeExtensionStorage,
   writeLocalMirrorJson,
 } from "../core/storage-repo";
+import { createModuleCapabilityBroker, createScopedModuleStorage } from "../sdk/modules";
 import type { PromptCategory, SavedArticleItem, ArticleExportData } from "./types";
 import { ARTICLE_REVISION_KEY, parseBackpackRevision, StaleBackpackError, writeBackpackIfCurrent, type RevisionLocks } from './revision-guard';
 import {
@@ -14,6 +16,21 @@ import {
   DEFAULT_ARTICLE_CATEGORIES
 } from "./constants";
 export { saveArticleFromBackground } from "./article-background";
+
+const articleScopedStorage = createScopedModuleStorage(
+  createModuleCapabilityBroker(
+    {
+      id: "backpack",
+      settingsKeys: [ARTICLES_STORAGE_KEY, ARTICLE_CATEGORIES_KEY, ARTICLE_REVISION_KEY],
+      capabilities: ["storage:own-keys"],
+    },
+    { isEnabled: () => true }
+  ),
+  {
+    read: keys => readExtensionStorage(keys as string[]),
+    write: values => writeExtensionStorage(values),
+  }
+);
 
 export interface ArticleBackpackState {
   articles: SavedArticleItem[];
@@ -88,7 +105,7 @@ export const articleService = {
     // 2. chrome.storage.local 校准
     try {
       if (hasExtensionLocalStorage()) {
-        const stored = await readExtensionStorage([ARTICLES_STORAGE_KEY, ARTICLE_CATEGORIES_KEY, ARTICLE_REVISION_KEY]);
+        const stored = await articleScopedStorage.read([ARTICLES_STORAGE_KEY, ARTICLE_CATEGORIES_KEY, ARTICLE_REVISION_KEY]);
         storedRevision = parseBackpackRevision(stored?.[ARTICLE_REVISION_KEY]);
         if (stored?.[ARTICLES_STORAGE_KEY] && Array.isArray(stored[ARTICLES_STORAGE_KEY])) {
           articleState.articles = stored[ARTICLES_STORAGE_KEY];

@@ -25,11 +25,14 @@ export function isSidePanelViewTab(value: unknown): value is SidePanelViewTab {
   return value === "tabs" || value === "todoist" || value === "music" || value === "ai";
 }
 
-export function stepSidePanelViewTab(current: SidePanelViewTab, delta: -1 | 1): SidePanelViewTab {
-  const len = SIDE_PANEL_VIEW_ORDER.length;
-  const idx = SIDE_PANEL_VIEW_ORDER.indexOf(current);
+export function stepSidePanelViewTab(
+  current: SidePanelViewTab, delta: -1 | 1,
+  order: readonly SidePanelViewTab[] = SIDE_PANEL_VIEW_ORDER
+): SidePanelViewTab {
+  if (!order.length) return 'tabs';
+  const idx = order.indexOf(current);
   const safeIdx = idx >= 0 ? idx : 0;
-  return SIDE_PANEL_VIEW_ORDER[(safeIdx + delta + len) % len];
+  return order[(safeIdx + delta + order.length) % order.length];
 }
 
 function getDefaultLocalStorage(): Pick<Storage, "getItem" | "setItem"> | null {

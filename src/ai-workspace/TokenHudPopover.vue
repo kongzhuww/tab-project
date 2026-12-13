@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
+import { SegmentedTabs } from '../sdk/ui';
 import { attachNestedWheelScroll, getGlassSurfaceProps } from '../toolkit';
 import type { PiModelInfo } from '../services/native-bridge.service';
 import { inferModelCapabilities } from '../services/model-capabilities';
@@ -24,6 +25,12 @@ const emit = defineEmits<{
 }>();
 
 const hudGlass = getGlassSurfaceProps({ role: 'menu', active: true, radius: 14 });
+const hudTabOptions = computed(() => [
+  { value: 'breakdown', label: '上下文拆分' },
+  { value: 'turns', label: '对话轮次', count: props.telemetry.turnCount },
+  { value: 'tools', label: '工具/代理', count: props.telemetry.totalToolCalls },
+  { value: 'models', label: '模型窗口' },
+]);
 const tab = ref<'breakdown' | 'turns' | 'tools' | 'models'>('breakdown');
 const copied = ref(false);
 const popRef = ref<HTMLElement | null>(null);
@@ -191,12 +198,14 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="hud-tabs" role="tablist">
-        <button type="button" role="tab" :aria-selected="tab === 'breakdown'" :class="{ active: tab === 'breakdown' }" @click="tab = 'breakdown'">上下文拆分</button>
-        <button type="button" role="tab" :aria-selected="tab === 'turns'" :class="{ active: tab === 'turns' }" @click="tab = 'turns'">对话轮次 ({{ telemetry.turnCount }})</button>
-        <button type="button" role="tab" :aria-selected="tab === 'tools'" :class="{ active: tab === 'tools' }" @click="tab = 'tools'">工具/代理 ({{ telemetry.totalToolCalls }})</button>
-        <button type="button" role="tab" :aria-selected="tab === 'models'" :class="{ active: tab === 'models' }" @click="tab = 'models'">模型窗口</button>
-      </div>
+      <SegmentedTabs
+        v-model="tab"
+        size="xs"
+        block
+        :options="hudTabOptions"
+        aria-label="上下文统计视角"
+        class="hud-tabs"
+      />
 
       <div ref="hudBodyRef" class="hud-body">
         <template v-if="tab === 'breakdown'">

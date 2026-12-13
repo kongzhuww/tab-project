@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
 import CustomSelect from '../core/CustomSelect.vue';
-import { AppIcon } from '../sdk/ui';
+import { AppIcon, AppSwitch } from '../sdk/ui';
 import { appDialog } from '../core/app-dialog.store';
 import { limitResourceText, RESOURCE_TEXT_LIMIT, type ResourceAttachment } from './resource-content';
 const props = defineProps<{ resource: ResourceAttachment; disabled: boolean }>();
@@ -71,11 +71,8 @@ async function readText() {
   } catch (e) { if (alive && request === ctl) error.value = ctl.signal.aborted ? '读取超时或已取消' : e instanceof Error ? e.message : '读取失败'; }
   finally { clearTimeout(timer); if (alive && request === ctl) { request = null; busy.value = false; } }
 }
-async function setInclude(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const checked = input.checked;
+async function setInclude(checked: boolean) {
   if (checked && props.resource.kind === 'github' && props.resource.visibility !== 'public') {
-    input.checked = false;
     const confirmed = await appDialog.confirm({
       title: '附带私有仓库 README',
       message: '确认将该仓库的 README 随消息发送给所选 AI 助手？请检查是否包含敏感内容。',
@@ -83,7 +80,6 @@ async function setInclude(event: Event) {
       danger: false,
     });
     if (!confirmed || !alive) return;
-    input.checked = true;
   }
   patch({ includeText: checked });
 }
@@ -102,10 +98,10 @@ onBeforeUnmount(() => { alive = false; request?.abort(); request = null; });
       <span v-if="!resource.text" class="status">未附带正文</span>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}；没有发送正文，可只发送基础信息。</p>
-    <details v-if="resource.text" open><summary>预览{{ resource.kind === 'bilibili' ? '字幕' : 'README' }} · {{ Array.from(resource.text).length }} 字符<span v-if="resource.truncated"> · 已截断（最多 {{ RESOURCE_TEXT_LIMIT }} 字符）</span></summary><pre>{{ resource.text }}</pre><label><input type="checkbox" :checked="resource.includeText" :disabled="disabled || busy" @change="setInclude" /> 附带以上预览正文发送给 AI 助手</label></details>
+    <details v-if="resource.text" open><summary>预览{{ resource.kind === 'bilibili' ? '字幕' : 'README' }} · {{ Array.from(resource.text).length }} 字符<span v-if="resource.truncated"> · 已截断（最多 {{ RESOURCE_TEXT_LIMIT }} 字符）</span></summary><pre>{{ resource.text }}</pre><div class="include-switch-row"><AppSwitch :model-value="resource.includeText" :disabled="disabled || busy" size="sm" @update:model-value="setInclude">附带以上预览正文发送给 AI 助手</AppSwitch></div></details>
     </template>
   </section>
 </template>
 <style scoped>
-.resource-attachment { flex:1 1 280px; min-width:0; max-width:100%; padding:9px 11px; border:1px solid var(--border,#dfe5ed); border-radius:10px; background:var(--panel,#fff); font-size:11px; }.resource-attachment header { display:flex; gap:6px; align-items:center; }.resource-attachment header strong { flex:1; min-width:0; overflow-wrap:anywhere; }.resource-attachment header button { flex:none; font-size:16px; }.resource-attachment p { margin:4px 0; color:var(--muted,#7b8a9c); overflow-wrap:anywhere; }.private,.error { color:#b45309!important; }.resource-attachment .task-description { white-space:pre-wrap; max-height:120px; overflow:auto; color:var(--text,#52627a); }.actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin:5px 0; }.part-label { display:inline-flex; align-items:center; gap:6px; }.part-select { min-width:140px; max-width:240px; }.actions button,.resource-attachment header button,.actions select { border:1px solid var(--border,#dfe5ed); border-radius:6px; background:var(--surface,#fff); color:var(--text,#52627a); padding:3px 7px; font:inherit; cursor:pointer; }.status { color:var(--muted,#8998aa); }details { margin-top:7px; }summary { cursor:pointer; color:var(--text,#52627a); }pre { max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--surface,#f5f7fa); padding:8px; border-radius:6px; font:inherit; }details label { display:flex; gap:5px; align-items:flex-start; }button:disabled { opacity:.5; cursor:not-allowed; }
+.resource-attachment { flex:1 1 280px; min-width:0; max-width:100%; padding:9px 11px; border:1px solid var(--border,#dfe5ed); border-radius:10px; background:var(--panel,#fff); font-size:11px; }.resource-attachment header { display:flex; gap:6px; align-items:center; }.resource-attachment header strong { flex:1; min-width:0; overflow-wrap:anywhere; }.resource-attachment header button { flex:none; font-size:16px; }.resource-attachment p { margin:4px 0; color:var(--muted,#7b8a9c); overflow-wrap:anywhere; }.private,.error { color:#b45309!important; }.resource-attachment .task-description { white-space:pre-wrap; max-height:120px; overflow:auto; color:var(--text,#52627a); }.actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin:5px 0; }.part-label { display:inline-flex; align-items:center; gap:6px; }.part-select { min-width:140px; max-width:240px; }.actions button,.resource-attachment header button,.actions select { border:1px solid var(--border,#dfe5ed); border-radius:6px; background:var(--surface,#fff); color:var(--text,#52627a); padding:3px 7px; font:inherit; cursor:pointer; }.status { color:var(--muted,#8998aa); }details { margin-top:7px; }summary { cursor:pointer; color:var(--text,#52627a); }pre { max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--surface,#f5f7fa); padding:8px; border-radius:6px; font:inherit; }.include-switch-row { display:flex; align-items:center; padding-top:4px; }button:disabled { opacity:.5; cursor:not-allowed; }
 </style>

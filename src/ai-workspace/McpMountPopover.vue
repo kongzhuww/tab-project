@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { McpServerConfig } from '../services/mcp-hub.service';
+import { AppSwitch } from '../sdk/ui';
 import { getGlassSurfaceProps } from '../toolkit';
 
 const menuGlass = getGlassSurfaceProps({ role: 'menu', active: true, radius: 12 });
@@ -66,16 +67,19 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside));
       </div>
 
       <div v-if="enabledServers.length" class="pop-list">
-        <label
+        <div
           v-for="srv in enabledServers"
           :key="srv.id"
           class="pop-item"
+          @click="!disabled && emit('toggleMount', srv.id)"
         >
-          <input
-            type="checkbox"
-            :checked="mountedIds.includes(srv.id)"
+          <AppSwitch
+            :model-value="mountedIds.includes(srv.id)"
             :disabled="disabled"
-            @change="emit('toggleMount', srv.id)"
+            size="sm"
+            :aria-label="`挂载 ${srv.name}`"
+            @click.stop
+            @update:model-value="emit('toggleMount', srv.id)"
           />
           <span class="pop-meta">
             <strong>{{ srv.name }}</strong>
@@ -84,7 +88,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside));
               · {{ srv.cachedTools?.length ? `${srv.cachedTools.length} 个工具` : '需先在设置中测试探测工具' }}
             </small>
           </span>
-        </label>
+        </div>
       </div>
       <div v-else class="pop-empty">
         尚未添加已启用的 MCP 服务。
@@ -110,7 +114,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside));
 .pop-list{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow-y:auto;padding-top:6px}
 .pop-item{display:flex;align-items:center;gap:8px;padding:6px 7px;border-radius:8px;cursor:pointer;transition:background .13s}
 .pop-item:hover{background:var(--surface,#f1f5f9)}
-.pop-item input{accent-color:#0284c7;margin:0;flex:none}
 .pop-meta{min-width:0;flex:1}
 .pop-meta strong,.pop-meta small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pop-meta strong{font-size:12px;color:var(--heading,#0f172a)}

@@ -1,21 +1,58 @@
-import { onMounted, onUnmounted, shallowRef } from "vue";
+import { onMounted, onUnmounted, reactive, shallowRef } from "vue";
 import { HERO_COMPONENT_SPECS, type HeroComponentId } from "./home-prefs-state";
 import { enterHeroGridEditMode, getActiveHeroComponentIds, heroPlacementState } from "./hero-placement-store";
 
 import type { HeroDragPointer } from "./useHeroGridDrag";
 
-const HOLD_MS = 3000;
+export const HERO_LONG_PRESS_HOLD_MS = 950;
+const REVEAL_MS = 140;
 const MOVE_TOLERANCE = 10;
 
 export function useHeroLayoutLongPress() {
-  let pending: { pointerId: number; pointerType: string; x: number; y: number; timer: number } | null = null;
+  let pending: {
+    pointerId: number;
+    pointerType: string;
+    x: number;
+    y: number;
+    startedAt: number;
+    timer: number;
+    rafId: number | null;
+  } | null = null;
   let suppressClick = false;
   const longPressPointer = shallowRef<HeroDragPointer | null>(null);
+  const longPressIndicator = reactive({
+    visible: false,
+    x: 0,
+    y: 0,
+    progress: 0,
+  });
+
+  function resetIndicator(): void {
+    longPressIndicator.visible = false;
+    longPressIndicator.progress = 0;
+  }
 
   function cancel(): void {
-    if (!pending) return;
+    if (!pending) {
+      resetIndicator();
+      return;
+    }
     window.clearTimeout(pending.timer);
+    if (pending.rafId !== null) window.cancelAnimationFrame(pending.rafId);
     pending = null;
+    resetIndicator();
+  }
+
+  function tickProgress(): void {
+    if (!pending) return;
+    const elapsed = Math.max(0, performance.now() - pending.startedAt);
+    if (elapsed >= REVEAL_MS) {
+      longPressIndicator.visible = true;
+      longPressIndicator.progress = Math.min(1, elapsed / HERO_LONG_PRESS_HOLD_MS);
+    }
+    if (elapsed < HERO_LONG_PRESS_HOLD_MS && pending) {
+      pending.rafId = window.requestAnimationFrame(tickProgress);
+    }
   }
 
   function start(event: PointerEvent): void {
@@ -30,14 +67,34 @@ export function useHeroLayoutLongPress() {
     const id = widget?.dataset.heroWidget as HeroComponentId | undefined;
     if (!widget || !canvas.contains(widget) || !id || !Object.hasOwn(HERO_COMPONENT_SPECS, id)) return;
 
+    const startedAt = performance.now();
+    longPressIndicator.x = event.clientX;
+    longPressIndicator.y = event.clientY;
+    longPressIndicator.progress = 0;
+    longPressIndicator.visible = false;
+
     const timer = window.setTimeout(() => {
+      if (pending?.rafId !== null && pending?.rafId !== undefined) {
+        window.cancelAnimationFrame(pending.rafId);
+      }
       pending = null;
+      resetIndicator();
       if (heroPlacementState.editing || !canvas.contains(widget) || !getActiveHeroComponentIds().includes(id)) return;
       suppressClick = true;
       longPressPointer.value = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY };
       enterHeroGridEditMode(id);
-    }, HOLD_MS);
-    pending = { pointerId: event.pointerId, pointerType: event.pointerType, x: event.clientX, y: event.clientY, timer };
+    }, HERO_LONG_PRESS_HOLD_MS);
+
+    const rafId = window.requestAnimationFrame(tickProgress);
+    pending = {
+      pointerId: event.pointerId,
+      pointerType: event.pointerType,
+      x: event.clientX,
+      y: event.clientY,
+      startedAt,
+      timer,
+      rafId,
+    };
   }
 
   function onMove(event: PointerEvent): void {
@@ -85,5 +142,5 @@ export function useHeroLayoutLongPress() {
     window.removeEventListener("blur", cancel);
   });
 
-  return { start, cancel, onClick, onContextMenu, longPressPointer };
+  return { start, cancel, onClick, onContextMenu, longPressPointer, longPressIndicator };
 }

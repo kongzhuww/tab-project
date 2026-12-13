@@ -1,0 +1,35 @@
+import { StickerLibraryRepository } from '../stickers/library-repository';
+import { STICKER_ROOT_NAME_KEY } from '../stickers/settings-keys';
+import { IMAGE_LIBRARY_VIEW_KEY } from '../services/image-library-sync';
+import { getStickerDb } from '../stickers/sticker-db';
+import type { FileCatalogEntry } from '../services/file-catalog';
+
+export const imageKeys = [STICKER_ROOT_NAME_KEY, IMAGE_LIBRARY_VIEW_KEY];
+export async function imageMetadata(read: (key: string) => Promise<unknown>, signal: AbortSignal): Promise<FileCatalogEntry[]> {
+  const repo = new StickerLibraryRepository('file-center');
+  if (await read(IMAGE_LIBRARY_VIEW_KEY) !== 'internal') {
+    const root = await repo.readRoot();
+    if (root) {
+      const index = await repo.find(root);
+      if (!index) throw new Error('图片库尚未建立索引');
+      return index.images.filter(image => !image.hidden).map(image => ({ module: 'image', id: JSON.stringify([index.id, image.id]), title: image.name, updatedAt: image.modified }));
+    }
+    if (await read(STICKER_ROOT_NAME_KEY)) throw new Error('图库目录不可用');
+  }
+  signal.throwIfAborted();
+  const db = await getStickerDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('stickers', 'readonly');
+    const rows: FileCatalogEntry[] = [];
+    const request = tx.objectStore('stickers').openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor || signal.aborted) return;
+      const { id, name, createdAt } = cursor.value;
+      rows.push({ module: 'image', id, title: name, updatedAt: createdAt });
+      cursor.continue();
+    };
+    tx.oncomplete = () => signal.aborted ? reject(signal.reason) : resolve(rows);
+    tx.onabort = tx.onerror = () => reject(new Error('图片库读取失败'));
+  });
+}

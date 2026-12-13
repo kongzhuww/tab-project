@@ -9,6 +9,8 @@ const stickerBoard = await readFile(new URL('../src/stickers/StickerBoard.vue', 
 const stickersService = await readFile(new URL('../src/services/stickers.service.ts', import.meta.url), 'utf8');
 const stickerDb = await readFile(new URL('../src/stickers/sticker-db.ts', import.meta.url), 'utf8');
 const helpers = await loadTsModule('src/backpack/backpack-helpers.ts');
+const stickerSummary = await loadTsModule('src/stickers/sticker-summary.ts');
+const moveTree = await loadTsModule('src/launcher/move-tree.ts');
 
 test('standalone library uses authentic 3-row Windows 11 File Explorer chrome across prompts, articles, and images', () => {
   assert.match(frame, /AppWindowFrame/);
@@ -131,4 +133,92 @@ test('strict explorer directory hierarchy never flattens subfolder files into pa
   assert.match(stickersService, /action === "set-search"/);
   assert.match(view, /filterItemsForExplorerFolder\(/);
   assert.match(view, /prompts:\s*false,\s*\n\s*articles:\s*false,\s*\n\s*stickers:\s*false/);
+});
+
+test('sticker nav summary preloads counts and sidebar branches align consistently on open', async () => {
+  const indexSummary = stickerSummary.summarizeLibraryIndex({
+    schema: 1,
+    id: 'library_1',
+    revision: 'rev_1',
+    root: {},
+    groups: [
+      { id: 'g_b', parentId: '', name: '表情包', order: 2 },
+      { id: 'g_a', parentId: '', name: '壁纸', order: 1 },
+      { id: 'g_a_1', parentId: 'g_a', name: '二次元', order: 1 },
+    ],
+    images: [
+      { id: 'i1', path: 'a.png', name: 'a.png', size: 10, modified: 1, groupId: '', hidden: false },
+      { id: 'i2', path: 'b.png', name: 'b.png', size: 10, modified: 1, groupId: 'g_a', hidden: false },
+      { id: 'i3', path: 'c.png', name: 'c.png', size: 10, modified: 1, groupId: 'g_a_1', hidden: false },
+      { id: 'i4', path: 'd.png', name: 'd.png', size: 10, modified: 1, groupId: 'g_b', hidden: true },
+    ],
+  });
+
+  assert.equal(indexSummary.total, 3);
+  assert.deepEqual(indexSummary.folders, [
+    { name: '壁纸', path: 'g_a', depth: 1, itemCount: 2 },
+    { name: '二次元', path: 'g_a/g_a_1', depth: 2, itemCount: 1 },
+    { name: '表情包', path: 'g_b', depth: 1, itemCount: 0 },
+  ]);
+
+  const fallback = await stickerSummary.loadStickerNavSummary();
+  assert.deepEqual(fallback, { total: null, folders: [] });
+
+  assert.match(view, /void refreshStickerSummary\(\)/);
+  assert.match(view, /watch\(\(\) => backpackModuleState\.visible/);
+  assert.match(view, /watchLocalStorageKeys\(/);
+  assert.equal((view.match(/class="win-nav-branch-row win-nav-branch-indent"/g) || []).length, 4);
+  assert.doesNotMatch(view, /class="win-nav-branch"/);
+});
+
+test('buildFolderMoveTree creates unified cascading move tree with current marker and root id safety', () => {
+  const tree = moveTree.buildFolderMoveTree(
+    [
+      { id: 'default', name: '默认分组' },
+      { id: 'eng', name: '工程' },
+      { id: 'eng-fe', name: '前端', parentId: 'eng' },
+      { id: 'eng-fe-vue', name: 'Vue', parentId: 'eng-fe' },
+    ],
+    'eng'
+  );
+  assert.deepEqual(tree, [
+    { id: 'default', name: '默认分组', selectable: true, disabled: false, current: false, icon: 'folder', children: undefined },
+    {
+      id: 'eng',
+      name: '工程',
+      selectable: true,
+      disabled: true,
+      current: true,
+      icon: 'folder',
+      children: [
+        {
+          id: 'eng-fe',
+          name: '前端',
+          selectable: true,
+          disabled: false,
+          current: false,
+          icon: 'folder',
+          children: [
+            { id: 'eng-fe-vue', name: 'Vue', selectable: true, disabled: false, current: false, icon: 'folder', children: undefined },
+          ],
+        },
+      ],
+    },
+  ]);
+
+  const leafCurrentTree = moveTree.buildFolderMoveTree(
+    [
+      { id: '', name: '个人文件夹（根目录）' },
+      { id: 'memes', name: '表情' },
+      { id: 'memes/cute', name: '可爱', parentId: 'memes' },
+    ],
+    'memes/cute'
+  );
+  assert.deepEqual(leafCurrentTree, [
+    { id: '', name: '个人文件夹（根目录）', selectable: true, disabled: false, current: false, icon: 'folder', children: undefined },
+    { id: 'memes', name: '表情', selectable: true, disabled: false, current: false, icon: 'folder', children: undefined },
+  ]);
+
+  assert.doesNotMatch(view, /win-ctx-move-box/);
+  assert.doesNotMatch(stickerBoard, /win-ctx-move-box/);
 });

@@ -1,6 +1,7 @@
 declare const chrome: any;
 
 import { bookmarkMenuController } from "../bookmarks/menu-store";
+import { getSiteAssets, initBookmarkBooksStore, saveSiteAssets } from '../bookmarks/bookmark-books';
 import { fetchWithTimeout as sharedFetchWithTimeout } from "../core/http-timeout";
 import { readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 import { extractBookmarkPageSnippet } from "../utils/local-page-extract";
@@ -114,6 +115,7 @@ export class BookmarksService {
     try {
       const stored: any = await storageGetLocal(["bookmarkRemarks"]).catch(() => ({}));
       this.importState.remarks = stored?.bookmarkRemarks || {};
+      await initBookmarkBooksStore();
 
       await this.ensureBookmarkData();
     } catch (err) {
@@ -445,7 +447,7 @@ export class BookmarksService {
       ? `${this.countBookmarkLinks(this.bookmarkNodeById(this.importState.tree, item.id))} 个书签 · 浏览器文件夹`
       : hostOf(item.url);
     const iconUrl = isFolder ? "" : favi(item.url);
-    const note = isFolder ? "" : (this.importState.remarks?.[item.url] || "");
+    const note = isFolder ? "" : getSiteAssets({ id: String(item.id), url: item.url }).note;
 
     bookmarkMenuController.openMenu(item, clientX, clientY, {
       hostOrCount,
@@ -479,12 +481,7 @@ export class BookmarksService {
     const item = this.editingItem;
     if (!item || !item.url) return;
     const value = String(requestedNote ?? "").trim();
-    if (value) {
-      this.importState.remarks[item.url] = value;
-    } else {
-      delete this.importState.remarks[item.url];
-    }
-    await storageSetLocal({ bookmarkRemarks: this.importState.remarks });
+    await saveSiteAssets({ id: String(item.id), url: item.url }, { note: value });
     bookmarkMenuController.closeMenu();
   }
 
@@ -493,10 +490,7 @@ export class BookmarksService {
     if (!item) return;
     try {
       await this.bookmarkApiRemove(item.id, item.isFolder);
-      if (!item.isFolder && item.url) {
-        delete this.importState.remarks[item.url];
-        await storageSetLocal({ bookmarkRemarks: this.importState.remarks });
-      }
+      // Shared website notes/screenshots survive removing one bookmark or duplicate URL.
       bookmarkMenuController.closeMenu();
       await this.reloadBookmarkTree();
     } catch (error: any) {

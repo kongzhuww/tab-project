@@ -6,6 +6,7 @@ import { appDialog } from '../core/app-dialog.store';
 import { webdavVault } from '../services/webdav-vault';
 import { autoSyncEnabled, setAutoSyncEnabled } from '../services/webdav-baseline';
 import { isWallpaperBlobSyncEnabled, setWallpaperBlobSyncEnabled } from '../services/webdav-blobs';
+import { isImageLibrarySyncEnabled, setImageLibrarySyncEnabled } from '../services/image-library-sync';
 
 const props = defineProps<{ webdavPassword?: string; disabled?: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -18,6 +19,7 @@ const syncCredentials = ref(false);
 const configured = ref(false);
 const autoSync = ref(false);
 const syncWallpaperBlobs = ref(false);
+const syncImageLibrary = ref(false);
 const expanded = ref(false);
 const ready = ref(false);
 const busy = ref(false);
@@ -30,6 +32,7 @@ async function refresh() {
     syncCredentials.value = encryptionEnabled.value ? await webdavVault.isCredentialsSyncEnabled() : false;
     autoSync.value = await autoSyncEnabled();
     syncWallpaperBlobs.value = await isWallpaperBlobSyncEnabled();
+    syncImageLibrary.value = await isImageLibrarySyncEnabled();
     expanded.value = encryptionEnabled.value && !configured.value;
     ready.value = true;
   } catch {
@@ -196,7 +199,7 @@ async function updateBlobSync() {
   try {
     await setWallpaperBlobSyncEnabled(syncWallpaperBlobs.value);
     message.value = syncWallpaperBlobs.value
-      ? '已开启壁纸文件同步（≤14 MB/份，按内容去重）。'
+      ? '已开启壁纸文件同步（≤14 MB 单文件，14–64 MB 自动分片并按内容去重）。'
       : '已关闭壁纸文件同步（仅同步配置）。';
   } catch {
     syncWallpaperBlobs.value = !syncWallpaperBlobs.value;
@@ -204,6 +207,24 @@ async function updateBlobSync() {
   } finally {
     busy.value = false;
   }
+}
+
+async function updateImageLibrarySync() {
+  if (!ready.value || busy.value || props.disabled) return;
+  if (syncImageLibrary.value && !(await appDialog.confirm({
+    title: '同步图片库原图',
+    message: '将上传当前已索引图库的原图和虚拟文件夹（单张最多 14 MB）。未开启备份加密时，图片将以未加密附件保存。云端下载会恢复到扩展内部图库，不写入本机文件夹；两端同时修改时需选择保留哪一端。确认开启吗？',
+    confirmText: '开启图片同步', danger: false
+  }))) { syncImageLibrary.value = false; return; }
+  busy.value = true;
+  try {
+    await setImageLibrarySyncEnabled(syncImageLibrary.value);
+    message.value = syncImageLibrary.value ? '已开启图片库同步。请先手动同步一次；换设备时也需开启此选项。' : '已关闭图片库同步；不会删除已有云端附件。';
+    emit('changed');
+  } catch {
+    syncImageLibrary.value = !syncImageLibrary.value;
+    message.value = '图片库同步设置未确认，请重试。';
+  } finally { busy.value = false; }
 }
 
 onMounted(() => void refresh());
@@ -260,8 +281,18 @@ onMounted(() => void refresh());
         <input v-model="confirmation" :disabled="busy || disabled" type="password" autocomplete="new-password" placeholder="再次输入确认" aria-label="确认备份口令" />
       </div>
       <div class="vault-options-list">
-        <label class="vault-option"><input v-model="remember" type="checkbox" :disabled="busy || disabled" /><span>在此设备上记住口令（重启浏览器后无需重输）</span></label>
-        <label class="vault-option"><input v-model="syncCredentials" type="checkbox" :disabled="busy || disabled || !ready || !configured" @change="updateSyncCredentials" /><span>同时加密同步账号与 API 凭据（GitHub / Todoist 等；默认关闭，建议仅本机保存）</span></label>
+        <AppSwitch v-model="remember" size="sm" :disabled="busy || disabled" aria-label="在此设备上记住口令">
+          在此设备上记住口令（重启浏览器后无需重输）
+        </AppSwitch>
+        <AppSwitch
+          v-model="syncCredentials"
+          size="sm"
+          :disabled="busy || disabled || !ready || !configured"
+          aria-label="同时加密同步账号与 API 凭据"
+          @change="updateSyncCredentials"
+        >
+          同时加密同步账号与 API 凭据（GitHub / Todoist 等；默认关闭，建议仅本机保存）
+        </AppSwitch>
       </div>
       <div class="vault-actions">
         <button v-if="!ready && message" type="button" class="btn-secondary sync-sm-btn" :disabled="busy || disabled" @click="message=''; refresh()">重试读取</button>
@@ -270,16 +301,29 @@ onMounted(() => void refresh());
       </div>
     </div>
 
-    <!-- 3. 通用同步开关（自动同步 + 壁纸附件，不受加密开关限制） -->
+    <!-- 通用同步开关；二进制资料需明确同意，不随配置备份默认上传。 -->
     <div class="vault-common-options">
-      <label class="vault-option">
-        <input v-model="autoSync" type="checkbox" :disabled="busy || disabled || !ready" @change="updateAuto" />
-        <span>开启自动同步（启动、每 15 分钟与修改防抖，遇冲突暂停）</span>
-      </label>
-      <label class="vault-option">
-        <input v-model="syncWallpaperBlobs" type="checkbox" :disabled="busy || disabled || !ready" @change="updateBlobSync" />
-        <span>同步自定义壁纸文件（≤14 MB/份，按内容去重）</span>
-      </label>
+      <AppSwitch
+        v-model="autoSync"
+        size="sm"
+        :disabled="busy || disabled || !ready"
+        aria-label="开启自动同步"
+        @change="updateAuto"
+      >
+        开启自动同步（启动、每 15 分钟与修改防抖，遇冲突暂停）
+      </AppSwitch>
+      <AppSwitch
+        v-model="syncWallpaperBlobs"
+        size="sm"
+        :disabled="busy || disabled || !ready"
+        aria-label="同步自定义壁纸文件"
+        @change="updateBlobSync"
+      >
+        同步自定义壁纸文件（≤14 MB 单文件，14–64 MB 分片去重）
+      </AppSwitch>
+      <AppSwitch v-model="syncImageLibrary" size="sm" :disabled="!ready || busy || disabled" aria-label="同步图片库原图" @change="updateImageLibrarySync">
+        同步图片库原图与文件夹（≤14 MB/张；下载恢复到扩展内部图库）
+      </AppSwitch>
     </div>
 
     <p v-if="message" role="status" class="vault-hint">{{ message }}</p>

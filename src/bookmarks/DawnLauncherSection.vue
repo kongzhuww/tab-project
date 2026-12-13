@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { onImeEnter } from "../core/ime-keyboard";
+import { InlineTitleInput } from "../sdk/interactions";
+import { AppIcon } from "../sdk/ui";
+import {
+  hasBookmarkHoverPreview,
+  hideBookmarkHoverBubble,
+  scheduleBookmarkHoverBubble,
+} from "./bookmark-hover-bubble";
 import LauncherFavicon from "../launcher/LauncherFavicon.vue";
 import { getFolderPreviewLinks, safeHref, type TileSize } from "./dawn-launcher-utils";
 import type { DawnSectionGroup } from "./launcher-manager";
@@ -18,7 +24,6 @@ const {
   inlineRenameId,
   inlineRenameScope,
   inlineRenameDraft,
-  bindInlineRenameInput,
   startRenameFolder,
   cancelInlineRename,
   submitInlineRename,
@@ -43,19 +48,16 @@ const {
     @drop="onDropTargetDrop(group.id, $event)"
   >
     <header class="dl-section-head">
-      <input
+      <InlineTitleInput
         v-if="inlineRenameScope === 'section' && inlineRenameId === group.id"
-        :ref="bindInlineRenameInput"
         v-model="inlineRenameDraft"
-        type="text"
         class="dl-inline-title-input"
         maxlength="100"
         aria-label="重命名文件夹标题"
-        :disabled="saving"
+        :busy="saving"
         @click.stop
-        @keydown.esc.prevent.stop="cancelInlineRename"
-        @keydown="(e) => onImeEnter(e, () => { void submitInlineRename(); })"
-        @blur="void submitInlineRename()"
+        @commit="void submitInlineRename()"
+        @cancel="cancelInlineRename"
       />
       <h3
         v-else
@@ -99,21 +101,18 @@ const {
             />
             <span v-if="nested.count > 4" class="dl-folder-more">+{{ nested.count - 3 }}</span>
           </template>
-          <span v-else class="dl-folder-empty">📁</span>
+          <AppIcon v-else class="dl-folder-empty" name="folder" :size="20" />
         </div>
-        <input
+        <InlineTitleInput
           v-if="inlineRenameScope === 'tile' && inlineRenameId === nested.id"
-          :ref="bindInlineRenameInput"
           v-model="inlineRenameDraft"
-          type="text"
           class="dl-inline-title-input dl-tile-inline-input"
           maxlength="100"
           aria-label="重命名文件夹"
-          :disabled="saving"
+          :busy="saving"
           @click.stop
-          @keydown.esc.prevent.stop="cancelInlineRename"
-          @keydown="(e) => onImeEnter(e, () => { void submitInlineRename(); })"
-          @blur="void submitInlineRename()"
+          @commit="void submitInlineRename()"
+          @cancel="cancelInlineRename"
         />
         <span v-else class="dl-tile-label">{{ nested.title }}</span>
       </button>
@@ -126,11 +125,15 @@ const {
         :href="safeHref(link.url)"
         target="_blank"
         rel="noopener noreferrer"
-        :title="`${link.title}\n${link.url}`"
+        :title="hasBookmarkHoverPreview(link) ? undefined : `${link.title}\n${link.url}`"
         draggable="true"
-        @dragstart="onTileDragStart(link, $event)"
+        @dragstart="hideBookmarkHoverBubble(link.id); onTileDragStart(link, $event)"
         @dragend="onTileDragEnd"
-        @contextmenu="openLinkCtxMenu(link, $event)"
+        @pointerenter="scheduleBookmarkHoverBubble('launcher', link, $event.currentTarget as HTMLElement)"
+        @pointerleave="hideBookmarkHoverBubble(link.id)"
+        @pointerdown="hideBookmarkHoverBubble(link.id)"
+        @click="hideBookmarkHoverBubble(link.id)"
+        @contextmenu="hideBookmarkHoverBubble(link.id); openLinkCtxMenu(link, $event)"
       >
         <div class="dl-tile-icon">
           <LauncherFavicon :link="link" />
@@ -176,21 +179,6 @@ const {
 }
 .dl-section-title.is-editable {
   cursor: text;
-}
-.dl-inline-title-input {
-  width: min(240px, 100%);
-  height: 26px;
-  padding: 0 8px;
-  box-sizing: border-box;
-  border-radius: 6px;
-  border: 1px solid var(--window-focus-color, #0ea5e9);
-  background: var(--panel);
-  color: var(--heading);
-  font-size: 13.5px;
-  font-weight: 700;
-  font-family: inherit;
-  outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 18%, transparent);
 }
 
 /* Dawn Launcher 极简无边框图标网格 */

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onImeEnter } from "../core/ime-keyboard";
+import { InlineTitleInput } from "../sdk/interactions";
 import { useDawnLauncherSession } from "./useDawnLauncherBoard";
 
 const {
@@ -11,7 +11,6 @@ const {
   inlineRenameId,
   inlineRenameScope,
   inlineRenameDraft,
-  bindInlineRenameInput,
   cancelInlineRename,
   submitInlineRename,
   catFormMode,
@@ -44,18 +43,15 @@ const {
           class="dl-cat-item is-editing"
           :class="{ active: activeTopCategory?.id === cat.id }"
         >
-          <input
-            :ref="bindInlineRenameInput"
+          <InlineTitleInput
             v-model="inlineRenameDraft"
-            type="text"
             class="dl-inline-title-input dl-cat-inline-input"
             maxlength="100"
             aria-label="重命名文件夹"
-            :disabled="saving"
+            :busy="saving"
             @click.stop
-            @keydown.esc.prevent.stop="cancelInlineRename"
-            @keydown="(e) => onImeEnter(e, () => { void submitInlineRename(); })"
-            @blur="void submitInlineRename()"
+            @commit="void submitInlineRename()"
+            @cancel="cancelInlineRename"
           />
         </div>
         <button
@@ -240,21 +236,6 @@ const {
   gap: 4px;
 }
 
-.dl-inline-title-input {
-  width: min(240px, 100%);
-  height: 26px;
-  padding: 0 8px;
-  box-sizing: border-box;
-  border-radius: 6px;
-  border: 1px solid var(--window-focus-color, #0ea5e9);
-  background: var(--panel);
-  color: var(--heading);
-  font-size: 13.5px;
-  font-weight: 700;
-  font-family: inherit;
-  outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 18%, transparent);
-}
 .dl-cat-item.is-editing {
   cursor: default;
   padding: 0 6px;

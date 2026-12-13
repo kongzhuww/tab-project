@@ -4,10 +4,15 @@ import {
   HERO_COMPONENT_SPECS,
   HERO_GRID_DEFAULT_PLACEMENTS,
   HERO_MATRIX_SIZE_META,
+  formatHeroMatrixSizeId,
+  getHeroComponentDefaultSpec,
+  getHeroComponentMinSpan,
+  getHeroWidgetPresets,
   homePrefsState,
   normalizeHeroMatrixSizes,
   normalizeHomeBottomOrder,
   normalizeHomeSkin,
+  parseHeroMatrixSize,
   type HeroComponentId,
   type HeroGridPlacementsMap,
   type HeroMatrixSizeId,
@@ -19,6 +24,11 @@ export {
   normalizeHeroMatrixSizes,
   normalizeHomeBottomOrder,
   normalizeHomeSkin,
+  formatHeroMatrixSizeId,
+  getHeroComponentDefaultSpec,
+  getHeroComponentMinSpan,
+  getHeroWidgetPresets,
+  parseHeroMatrixSize,
   DEFAULT_HOME_SKIN,
   DEFAULT_HERO_MATRIX_SIZES,
   HERO_COMPONENT_SPECS,
@@ -26,12 +36,17 @@ export {
   HERO_TOP_WIDGET_SIZES,
   HERO_MATRIX_SIZE_META,
   HERO_MATRIX_SIZE_IDS,
+  HERO_MATRIX_MIN_COLS,
+  HERO_MATRIX_MAX_COLS,
+  HERO_MATRIX_MIN_ROWS,
+  HERO_MATRIX_MAX_ROWS,
   type HeroBottomMatrixSizes,
   type HeroComponentId,
   type HeroComponentMatrixSpec,
   type HeroGridPlacement,
   type HeroGridPlacementsMap,
   type HeroMatrixSizeId,
+  type HeroPresetMatrixSizeId,
   type HeroMatrixSizeSpec,
   type HeroTopWidgetId,
   type HomeBottomModuleId,
@@ -79,42 +94,46 @@ export async function saveHeroGridPlacements(next: HeroGridPlacementsMap): Promi
   }
 }
 
-export async function setHeroWidgetMatrixSize(
-  id: HomeBottomModuleId,
-  size: HeroMatrixSizeId,
+export async function setHeroWidgetGridGeometry(
+  id: HeroComponentId,
+  nextRect: { col: number; row: number; cols: number; rows: number },
   activeIds?: readonly HeroComponentId[]
 ): Promise<{ ok: boolean; conflicts?: HeroComponentId[]; outOfBounds?: boolean }> {
-  const spec = HERO_MATRIX_SIZE_META[size];
+  const min = getHeroComponentMinSpan(id);
+  const clampedCols = Math.max(min.cols, Math.round(nextRect.cols));
+  const clampedRows = Math.max(min.rows, Math.round(nextRect.rows));
+  const sizeId = formatHeroMatrixSizeId(clampedCols, clampedRows);
+  const spec = parseHeroMatrixSize(sizeId);
   if (!spec) return { ok: false };
   const currentPlacements = normalizeHeroGridPlacements(
     homePrefsState.heroGridPlacements,
     homePrefsState.bottomMatrixSizes
   );
-  const current = currentPlacements[id];
+  const col = Math.max(1, Math.round(nextRect.col));
+  const row = Math.max(1, Math.round(nextRect.row));
   if (activeIds && activeIds.includes(id)) {
     const check = checkHeroPlacement({
       targetId: id,
-      col: current.col,
-      row: current.row,
+      col,
+      row,
       cols: spec.cols,
       rows: spec.rows,
       placements: currentPlacements,
       activeIds,
-      maxRows: Math.max(8, current.row + spec.rows + 1),
+      maxRows: Math.max(8, row + spec.rows + 1),
     });
     if (!check.valid) {
       return { ok: false, conflicts: check.conflicts, outOfBounds: check.outOfBounds };
     }
   }
-  const nextSizes = { ...normalizeHeroMatrixSizes(homePrefsState.bottomMatrixSizes), [id]: size };
+  const nextSizes = {
+    ...normalizeHeroMatrixSizes(homePrefsState.bottomMatrixSizes),
+    [id]: spec.id as HeroMatrixSizeId,
+  };
   const nextPlacements = normalizeHeroGridPlacements(
     {
       ...currentPlacements,
-      [id]: {
-        col: current.col,
-        row: current.row,
-        ...resolveComponentSpan(id, nextSizes),
-      },
+      [id]: { col, row, ...resolveComponentSpan(id, nextSizes) },
     },
     nextSizes
   );
@@ -127,6 +146,25 @@ export async function setHeroWidgetMatrixSize(
     }).catch(() => {});
   }
   return { ok: true };
+}
+
+export async function setHeroWidgetMatrixSize(
+  id: HeroComponentId,
+  size: HeroMatrixSizeId,
+  activeIds?: readonly HeroComponentId[]
+): Promise<{ ok: boolean; conflicts?: HeroComponentId[]; outOfBounds?: boolean }> {
+  const spec = parseHeroMatrixSize(size);
+  if (!spec) return { ok: false };
+  const currentPlacements = normalizeHeroGridPlacements(
+    homePrefsState.heroGridPlacements,
+    homePrefsState.bottomMatrixSizes
+  );
+  const current = currentPlacements[id];
+  return setHeroWidgetGridGeometry(
+    id,
+    { col: current.col, row: current.row, cols: spec.cols, rows: spec.rows },
+    activeIds
+  );
 }
 
 export async function setAllowSitesGithubOverlap(enabled: boolean): Promise<void> {

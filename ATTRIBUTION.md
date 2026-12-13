@@ -8,6 +8,8 @@
 
 ## 软件依赖与设计借鉴
 
+- 实验性表格编辑器使用 [Univer](https://github.com/dream-num/univer) 开源核心（DreamNum Co., Ltd.，Apache-2.0），未接入其商业转换服务。[依赖声明](third_party/office/NOTICES.txt)。
+
 完整开源组件清单与许可文本见 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)；第三方服务和资讯来源见 [THIRD-PARTY-SERVICES.md](THIRD-PARTY-SERVICES.md)，数据处理见 [PRIVACY.md](PRIVACY.md)。
 
 - **Vue 3 / @vue**：MIT。来源：<https://github.com/vuejs/core>。运行时版权和完整许可保留于 `third_party/vue/LICENSE`。
@@ -17,7 +19,7 @@
 
 ## 维护者原创素材声明
 
-2026-10-24 验收时，维护者确认 `assets/newtab-mountains.avif`（原 PNG 经无损/高保真压缩转换而来）与 `assets/icon-16.png`、`icon-32.png`、`icon-48.png`、`icon-128.png` 为本人原创，拥有相应权利并允许随本项目开源分发。根目录与 assets 中的 `favicon.ico` 与 `icon-32.png` 文件内容相同，属于同一图标副本；补齐的 `assets/logo.png` 与 `icon-48.png` 内容相同。`default-avatar.svg`、`default-favicon.svg` 与 `error.svg` 是本次为缺失资源绘制的简单几何占位图，按项目 MIT 许可提供。
+2026-10-24 验收时，维护者确认 `assets/newtab-mountains.avif`（原 PNG 经无损/高保真压缩转换而来）与 `assets/icon-16.png`、`icon-32.png`、`icon-48.png`、`icon-128.png` 为本人原创，拥有相应权利并允许随本项目开源分发。根目录与 assets 中的 `favicon.ico` 与 `icon-32.png` 文件内容相同，属于同一图标副本；补齐的 `assets/logo.png` 与 `icon-48.png` 内容相同。`default-avatar.svg` 与 `default-favicon.svg` 是为缺失资源绘制的简单几何占位图，按项目 MIT 许可提供；历史占位资源 `error.svg` 已移除，不再分发。
 
 此处记录维护者提供的来源与权利声明，不代表独立的著作权登记或法律鉴定，也不把第三方平台标识、用户导入资源或在线媒体一并认定为原创。
 
@@ -32,4 +34,4 @@
 
 ## 检查边界
 
-迁移检查见 [公开前检查记录](docs/PUBLICATION_REVIEW.md)。敏感信息正则检查、依赖审计和编译不构成完整法律或安全保证。发行二进制、修改资源或新增依赖时，应再次核对实际包含的材料及许可。
+当前检查方法与未覆盖项见 [测试与回归验证](docs/TESTING.md)，发布前检查见 [商店发布说明](docs/EDGE_STORE_PUBLISH.md)。历史迁移检查记录保留于 Git 历史。敏感信息正则检查、依赖审计和编译不构成完整法律或安全保证。发行二进制、修改资源或新增依赖时，应再次核对实际包含的材料及许可。

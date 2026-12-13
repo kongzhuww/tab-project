@@ -1,6 +1,13 @@
 import { canonicalJson } from "./sync-schema";
 import { encryptBackup } from "./webdav-crypto";
 import { getShardFileUrl } from "./webdav-shards";
+import {
+  deriveChunkKeyScope,
+  downloadChunkedBlob,
+  uploadChunkedBlob,
+  type ChunkedBlobManifest,
+  type ChunkObjectTransport
+} from "./webdav-blob-chunks";
 import { backgroundDbGet, backgroundDbPut } from "../wallpaper/background-db";
 import { saveActiveWallpaperToOpfs } from "../wallpaper/opfs-storage";
 
@@ -8,6 +15,7 @@ declare const chrome: any;
 
 export const WALLPAPER_BLOB_SYNC_ENABLED_KEY = "webdavWallpaperBlobSyncEnabledV1";
 export const MAX_WALLPAPER_BLOB_RAW_BYTES = 14 * 1024 * 1024;
+export const MAX_CHUNKED_WALLPAPER_BYTES = 64 * 1024 * 1024;
 export const MAX_SYNCED_WALLPAPER_HISTORY_BLOBS = 12;
 
 export interface WebDavBlobMeta {
@@ -15,7 +23,9 @@ export interface WebDavBlobMeta {
   filename: string;
   byteLength: number;
   updatedAt: string;
-  mode: "blob" | "web-pack";
+  mode: "blob" | "web-pack" | "chunked";
+  encrypted?: boolean;
+  keyScope?: string;
 }
 
 export interface SerializedWallpaperBlob {
@@ -71,12 +81,22 @@ function base64ToBytes(b64: string): Uint8Array {
   return bytes;
 }
 
-export function getWallpaperBlobFilename(manifestUrl: string, blobHash: string): string {
+export function getWallpaperBlobFilename(manifestUrl: string, blobHash: string, keyScope?: string): string {
   const cleanUrl = manifestUrl.split("?")[0].split("#")[0];
   const lastSlash = cleanUrl.lastIndexOf("/");
   const baseName = lastSlash >= 0 ? cleanUrl.slice(lastSlash + 1) : cleanUrl;
   const stem = baseName.replace(/\.json$/i, "") || "tab-project-settings";
-  return `${stem}.blob.${blobHash.slice(0, 32)}.json`;
+  return keyScope
+    ? `${stem}.blob.${keyScope}.${blobHash.slice(0, 32)}.json`
+    : `${stem}.blob.${blobHash.slice(0, 32)}.json`;
+}
+
+export function getWallpaperChunkFilename(manifestUrl: string, chunkHash: string, keyScope = "plain"): string {
+  const cleanUrl = manifestUrl.split("?")[0].split("#")[0];
+  const lastSlash = cleanUrl.lastIndexOf("/");
+  const baseName = lastSlash >= 0 ? cleanUrl.slice(lastSlash + 1) : cleanUrl;
+  const stem = baseName.replace(/\.json$/i, "") || "tab-project-settings";
+  return `${stem}.chunk.${keyScope}.${chunkHash.slice(0, 32)}.json`;
 }
 
 export function collectWallpaperStorageKeys(settings: Record<string, unknown>): string[] {
@@ -102,11 +122,12 @@ export function collectWallpaperStorageKeys(settings: Record<string, unknown>): 
 }
 
 export async function serializeWallpaperPayload(
-  raw: unknown
+  raw: unknown,
+  maxBytes = MAX_WALLPAPER_BLOB_RAW_BYTES
 ): Promise<{ payload: SerializedWallpaperBlob; rawBytes: number } | null> {
   if (!raw) return null;
   if (raw instanceof Blob) {
-    if (raw.size > MAX_WALLPAPER_BLOB_RAW_BYTES) return null;
+    if (raw.size > maxBytes) return null;
     const buf = new Uint8Array(await raw.arrayBuffer());
     return {
       payload: {
@@ -127,7 +148,7 @@ export async function serializeWallpaperPayload(
     for (const entry of pack.files) {
       if (!(entry?.file instanceof Blob)) continue;
       totalBytes += entry.file.size;
-      if (totalBytes > MAX_WALLPAPER_BLOB_RAW_BYTES) return null;
+      if (totalBytes > maxBytes) return null;
       const buf = new Uint8Array(await entry.file.arrayBuffer());
       files.push({
         path: String(entry.path || ""),
@@ -192,9 +213,12 @@ export async function syncWallpaperBlobs(params: {
   passphrase?: string | null;
   settings: Record<string, unknown>;
   existingBlobs?: Record<string, WebDavBlobMeta>;
+  allowChunked?: boolean;
+  chunkSize?: number;
   transport: {
     fetchDecoded: (url: string) => Promise<{ ok: boolean; notFound?: boolean; encrypted?: boolean; data?: any; error?: string }>;
     putJson: (url: string, json: string, headersExtra?: Record<string, string>) => Promise<Response>;
+    fetchRaw?: (url: string) => Promise<string | null>;
   };
   db?: {
     get: (key: string) => Promise<any>;
@@ -205,14 +229,40 @@ export async function syncWallpaperBlobs(params: {
   const dbPut = params.db?.put ?? ((v: any, k: string) => backgroundDbPut(v, k));
   const targetKeys = collectWallpaperStorageKeys(params.settings);
   const existing = params.existingBlobs || {};
+  const currentEncrypted = Boolean(params.passphrase);
+  let currentKeyScope: string | undefined;
   const nextBlobs: Record<string, WebDavBlobMeta> = {};
   const uploadedHashes = new Map<string, WebDavBlobMeta>();
   for (const [k, meta] of Object.entries(existing)) {
     if (meta && typeof meta.hash === "string" && typeof meta.filename === "string") {
       if (targetKeys.includes(k)) nextBlobs[k] = meta;
-      uploadedHashes.set(meta.hash, meta);
+      const metaScope = meta.keyScope || (meta.encrypted === true ? "enc-legacy" : meta.encrypted === false ? "plain" : undefined);
+      if (metaScope) uploadedHashes.set(`${metaScope}:${meta.hash}`, meta);
     }
   }
+
+  const chunkTransport: ChunkObjectTransport = {
+    async hasChunk(hash, keyScope) {
+      const url = getShardFileUrl(params.manifestUrl, getWallpaperChunkFilename(params.manifestUrl, hash, keyScope), true);
+      if (params.transport.fetchRaw) return (await params.transport.fetchRaw(url)) !== null;
+      const res = await params.transport.fetchDecoded(url);
+      return Boolean(res.ok && !res.notFound);
+    },
+    async putChunk(hash, keyScope, body) {
+      const url = getShardFileUrl(params.manifestUrl, getWallpaperChunkFilename(params.manifestUrl, hash, keyScope), true);
+      const resp = await params.transport.putJson(url, body, { "If-None-Match": "*" });
+      if (![200, 201, 204, 412].includes(resp.status)) {
+        throw new Error(`分片 ${hash.slice(0, 12)} 上传失败 (HTTP ${resp.status})`);
+      }
+    },
+    async getChunk(hash, keyScope) {
+      const url = getShardFileUrl(params.manifestUrl, getWallpaperChunkFilename(params.manifestUrl, hash, keyScope), true);
+      if (params.transport.fetchRaw) return params.transport.fetchRaw(url);
+      const res = await params.transport.fetchDecoded(url);
+      if (!res.ok || !res.data) return null;
+      return JSON.stringify(res.data);
+    }
+  };
 
   let uploadedCount = 0;
   let downloadedCount = 0;
@@ -220,28 +270,77 @@ export async function syncWallpaperBlobs(params: {
   const warnings: string[] = [];
   const nowIso = new Date().toISOString();
 
-  // 1. Upload local wallpaper payloads missing or changed on cloud (content-addressed dedup)
+  // 1. Upload local wallpaper payloads missing or changed on cloud (content-addressed + keyScope-isolated dedup)
   for (const storageKey of targetKeys) {
     try {
       const localRaw = await dbGet(storageKey);
-      if (!localRaw) continue;
-      const serialized = await serializeWallpaperPayload(localRaw);
+      if (!localRaw) {
+        if (!existing[storageKey]) {
+          skippedCount++;
+          warnings.push(`壁纸 ${storageKey} 的本机原文件缺失，云端也没有附件记录；备份不完整`);
+        }
+        continue;
+      }
+      const maxAllowed = params.allowChunked ? MAX_CHUNKED_WALLPAPER_BYTES : MAX_WALLPAPER_BLOB_RAW_BYTES;
+      const serialized = await serializeWallpaperPayload(localRaw, maxAllowed);
       if (!serialized) {
         skippedCount++;
-        warnings.push(`壁纸 ${storageKey} 体积超过 14 MB 或格式不支持，已跳过附件同步`);
+        warnings.push(`壁纸 ${storageKey} 体积超过 ${params.allowChunked ? 64 : 14} MB 或格式不支持，已跳过附件同步`);
         continue;
       }
       const hash = await computeBlobContentHash(serialized.payload);
-      if (existing[storageKey]?.hash === hash) {
-        nextBlobs[storageKey] = existing[storageKey];
+      currentKeyScope ??= await deriveChunkKeyScope(params.passphrase, params.manifestUrl);
+      const prevMeta = existing[storageKey];
+      const prevScopeMatches = prevMeta
+        && Boolean(prevMeta.encrypted) === currentEncrypted
+        && (prevMeta.keyScope === currentKeyScope || (!currentEncrypted && !prevMeta.keyScope));
+      if (prevMeta?.hash === hash && prevScopeMatches) {
+        nextBlobs[storageKey] = prevMeta;
         continue;
       }
-      const dedupMeta = uploadedHashes.get(hash);
-      if (dedupMeta) {
+      const dedupMeta = uploadedHashes.get(`${currentKeyScope}:${hash}`);
+      if (dedupMeta && Boolean(dedupMeta.encrypted) === currentEncrypted && dedupMeta.keyScope === currentKeyScope) {
         nextBlobs[storageKey] = { ...dedupMeta, updatedAt: nowIso };
         continue;
       }
-      const filename = getWallpaperBlobFilename(params.manifestUrl, hash);
+
+      if (params.allowChunked && serialized.rawBytes > MAX_WALLPAPER_BLOB_RAW_BYTES) {
+        const rawJsonBytes = new TextEncoder().encode(JSON.stringify(serialized.payload));
+        const chunked = await uploadChunkedBlob({
+          bytes: rawJsonBytes,
+          chunkSize: params.chunkSize,
+          namespace: params.manifestUrl,
+          passphrase: params.passphrase,
+          transport: chunkTransport
+        });
+        const manifestFilename = getWallpaperBlobFilename(params.manifestUrl, hash, currentKeyScope);
+        const manifestUrl = getShardFileUrl(params.manifestUrl, manifestFilename, true);
+        const wireManifest = params.passphrase
+          ? await encryptBackup(chunked.manifest, params.passphrase, { sessionEnvelope: true })
+          : chunked.manifest;
+        const manifestJson = JSON.stringify(wireManifest);
+        const resp = await params.transport.putJson(manifestUrl, manifestJson, { "If-None-Match": "*" });
+        if ([200, 201, 204, 412].includes(resp.status)) {
+          const meta: WebDavBlobMeta = {
+            hash,
+            filename: manifestFilename,
+            byteLength: rawJsonBytes.length,
+            updatedAt: nowIso,
+            mode: "chunked",
+            encrypted: currentEncrypted,
+            keyScope: currentKeyScope
+          };
+          nextBlobs[storageKey] = meta;
+          uploadedHashes.set(`${currentKeyScope}:${hash}`, meta);
+          if (resp.status !== 412) uploadedCount++;
+        } else {
+          skippedCount++;
+          warnings.push(`壁纸分片清单 ${storageKey} 上传失败 (HTTP ${resp.status})`);
+        }
+        continue;
+      }
+
+      const filename = getWallpaperBlobFilename(params.manifestUrl, hash, currentEncrypted ? currentKeyScope : undefined);
       const blobUrl = getShardFileUrl(params.manifestUrl, filename, true);
       const bodyPayload = params.passphrase
         ? await encryptBackup(serialized.payload, params.passphrase, { sessionEnvelope: true })
@@ -254,10 +353,12 @@ export async function syncWallpaperBlobs(params: {
           filename,
           byteLength: new TextEncoder().encode(json).length,
           updatedAt: nowIso,
-          mode: serialized.payload.mode
+          mode: serialized.payload.mode,
+          encrypted: currentEncrypted,
+          keyScope: currentKeyScope
         };
         nextBlobs[storageKey] = meta;
-        uploadedHashes.set(hash, meta);
+        uploadedHashes.set(`${currentKeyScope}:${hash}`, meta);
         if (resp.status !== 412) uploadedCount++;
       } else {
         skippedCount++;
@@ -282,7 +383,16 @@ export async function syncWallpaperBlobs(params: {
         skippedCount++;
         continue;
       }
-      const restored = deserializeWallpaperPayload(res.data);
+      let payloadToDecode = res.data;
+      if (meta.mode === "chunked" || res.data?.kind === "tab-project-chunk-manifest") {
+        const assembled = await downloadChunkedBlob({
+          manifest: res.data as ChunkedBlobManifest,
+          passphrase: params.passphrase,
+          transport: chunkTransport
+        });
+        payloadToDecode = JSON.parse(new TextDecoder().decode(assembled));
+      }
+      const restored = deserializeWallpaperPayload(payloadToDecode);
       if (!restored) {
         skippedCount++;
         continue;

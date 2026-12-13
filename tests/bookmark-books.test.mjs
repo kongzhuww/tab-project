@@ -30,10 +30,21 @@ async function loadBookmarkBooks() {
   const folderSizeMod = { exports: {} };
   vm.runInContext(`(function(require, module, exports){ ${folderSizeJs} })`, context)(() => ({}), folderSizeMod, folderSizeMod.exports);
 
+  const siteAssetsSrc = await readFile(new URL('../src/bookmarks/site-assets.ts', import.meta.url), 'utf8');
+  const siteAssetsJs = ts.transpileModule(siteAssetsSrc, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const siteAssetsMod = { exports: {} };
+  vm.runInContext(`(function(require, module, exports){ ${siteAssetsJs} })`, context)(() => ({}), siteAssetsMod, siteAssetsMod.exports);
+  const bookSyncSrc = await readFile(new URL('../src/bookmarks/book-sync.ts', import.meta.url), 'utf8');
+  const bookSyncJs = ts.transpileModule(bookSyncSrc, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const bookSyncMod = { exports: {} };
+  vm.runInContext(`(function(require, module, exports){ ${bookSyncJs} })`, context)(id => { if (id === './site-assets') return siteAssetsMod.exports; throw new Error('Unexpected import: ' + id); }, bookSyncMod, bookSyncMod.exports);
   const booksMod = { exports: {} };
   vm.runInContext(`(function(require, module, exports){ ${booksJs} })`, context)((id) => {
     if (id === 'vue') return { ref: (v) => ({ value: v }) };
     if (id === './folder-size') return folderSizeMod.exports;
+    if (id === './book-sync') return bookSyncMod.exports;
+    if (id === './site-assets') return siteAssetsMod.exports;
+    if (id === '../core/storage-repo') return { watchLocalStorageKeys: () => () => {}, hasExtensionLocalStorage: () => false };
     throw new Error('Unexpected import: ' + id);
   }, booksMod, booksMod.exports);
 
@@ -41,6 +52,9 @@ async function loadBookmarkBooks() {
 }
 
 const books = await loadBookmarkBooks();
+const bookmarkBoardSrc = await readFile(new URL('../src/bookmarks/BookmarkBoard.vue', import.meta.url), 'utf8');
+const dawnSectionSrc = await readFile(new URL('../src/bookmarks/DawnLauncherSection.vue', import.meta.url), 'utf8');
+const hoverBubbleSrc = await readFile(new URL('../src/bookmarks/BookmarkHoverBubble.vue', import.meta.url), 'utf8');
 const bookDialog = await readFile(new URL('../src/bookmarks/BookmarkBookDialog.vue', import.meta.url), 'utf8');
 const tileContent = await readFile(new URL('../src/launcher/LauncherTileContent.vue', import.meta.url), 'utf8');
 const boardTiles = await readFile(new URL('../src/launcher/BoardTiles.vue', import.meta.url), 'utf8');
@@ -62,10 +76,10 @@ test('bookmark-books store marks, unmarks, and persists Markdown slot notes', as
   assert.equal(books.isBookFolder({ id: 'regular-folder', path: '书签栏 / 常用' }), false);
 
   const item = { id: 'link-1', url: 'https://github.com/kongzhuww/tab-project' };
-  books.setBookSlotNote('book-1', item, '**第一步**：检查 PR 与单测');
+  await books.setBookSlotNote('book-1', item, '**第一步**：检查 PR 与单测');
   assert.equal(books.getBookSlotNote('book-1', item), '**第一步**：检查 PR 与单测');
 
-  books.setBookSlotNote('book-1', item, '   ');
+  await books.setBookSlotNote('book-1', item, '   ');
   assert.equal(books.getBookSlotNote('book-1', item), '');
 
   books.syncBookAsset({
@@ -91,9 +105,22 @@ test('bookmark-books store marks, unmarks, and persists Markdown slot notes', as
   assert.equal(resolved.bySlot.get(2)?.id, 'link-1');
   assert.equal(resolved.maxSlot, 2);
 
-  books.setBookSlotImage('book-1', items[0], 'data:image/png;base64,AAA');
+  await books.setBookSlotImage('book-1', items[0], 'data:image/png;base64,AAA');
   assert.equal(books.getBookSlotImage('book-1', items[0]), 'data:image/png;base64,AAA');
-  books.setBookSlotImage('book-1', items[0], '');
+
+  // 跨书籍移动应携带图片与备注，且移出到外部文件夹后气泡仍可预览
+  books.markBookFolder('book-2', '书签栏 / 书籍 / 第二本书');
+  await books.setBookSlotNote('book-1', items[0], '跨书移动备注');
+  books.migrateBookSlotAssets('book-1', 'book-2', items[0]);
+  assert.equal(books.getBookSlotImage('book-2', items[0]), 'data:image/png;base64,AAA');
+  assert.equal(books.getBookSlotNote('book-2', items[0]), '跨书移动备注');
+  books.migrateBookSlotAssets('book-2', 'regular-folder', items[0]);
+  const hoverPreview = books.getBookmarkSlotPreview(items[0]);
+  assert.equal(hoverPreview.image, 'data:image/png;base64,AAA');
+  assert.equal(hoverPreview.note, '跨书移动备注');
+  books.unmarkBookFolder('book-2', '书签栏 / 书籍 / 第二本书');
+
+  await books.setBookSlotImage('book-1', items[0], '');
   assert.equal(books.getBookSlotImage('book-1', items[0]), '');
 
   assert.equal(books.getBookPickerNodes().length, 1);
@@ -128,6 +155,17 @@ test('BookmarkBookDialog renders 3+3 spread slots, Markdown editor, drag-out, an
   assert.match(bookDialog, /data-book-slot/);
   assert.match(bookDialog, /is-drag-over/);
   assert.match(bookDialog, /handleSlotPaste/);
+  assert.match(bookDialog, /\.bk-slot-remove\s*\{[^}]*position:\s*absolute;[^}]*bottom:\s*-8px;[^}]*right:\s*-8px;/s);
+  assert.match(bookDialog, /class="bk-slot-left-note"/);
+  assert.match(bookDialog, /\.bk-slot-image-remove\s*\{[^}]*top:\s*5px;[^}]*right:\s*5px;/s);
+  assert.match(bookmarkBoardSrc, /async function createBookFromLink[\s\S]*?await moveBoardNode\(/);
+  assert.match(bookmarkBoardSrc, /migrateBookSlotAssets\(/);
+  assert.match(boardMenu, /await props\.move\(liveItem\.value, selectionId\)/);
+  assert.match(boardTiles, /scheduleBookmarkHoverBubble\(/);
+  assert.match(dawnSectionSrc, /scheduleBookmarkHoverBubble\(/);
+  assert.match(hoverBubbleSrc, /bk-hover-bubble/);
+  assert.match(hoverBubbleSrc, /bk-hover-image/);
+  assert.match(hoverBubbleSrc, /bk-hover-note/);
   assert.match(bookDialog, /\.bk-slot-link :deep\(\.launcher-folder-mini\)\s*\{[^}]*flex:\s*0 0 20px/s);
   assert.match(bookDialog, /\.bk-slot-title\s*\{[^}]*overflow-wrap:\s*anywhere/s);
   assert.match(bookDialog, /\.bk-slot-url\s*\{[^}]*overflow-wrap:\s*anywhere/s);

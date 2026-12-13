@@ -382,3 +382,51 @@ test('runtime model works across API and Pi engines, is scrubbed on export, and 
   assert.equal(clearedEmp.lastError, undefined);
   assert.equal(clearedEmp.nextEligibleAt, undefined);
 });
+
+test('agent and digest prompts enforce untrusted-data isolation and separate Pi vs native tool JSON protocols', async () => {
+  const emp = contract.createDefaultBiliEmployee(1000);
+  const enabled = tools.buildEnabledTools(emp.skills);
+
+  const nativePrompt = tools.buildAutonomousSystemPrompt(emp, enabled, 'native-tools');
+  assert.match(nativePrompt, /不可信文本/);
+  assert.match(nativePrompt, /\{"worth": boolean/);
+  assert.doesNotMatch(nativePrompt, /"type":"tool_call"/);
+
+  const piPrompt = tools.buildAutonomousSystemPrompt(emp, enabled, 'json-protocol');
+  assert.match(piPrompt, /不可信文本/);
+  assert.match(piPrompt, /"type":"tool_call"/);
+  assert.match(piPrompt, /"type":"final"/);
+  assert.doesNotMatch(piPrompt, /\{"worth": boolean/);
+
+  const [{ buildGitHubOrganizerPrompt }, { buildSiteFinderPrompt }, { buildOrganizerPlanPrompt }, { buildGitHubTrendingDigestPrompt }] = await Promise.all([
+    loadTsModule('src/agents/github-organizer.ts'),
+    loadTsModule('src/agents/site-finder.ts'),
+    loadTsModule('src/agents/workspace-organizer.ts'),
+    loadTsModule('src/github/trending-digest.ts'),
+  ]);
+
+  const ghPrompt = buildGitHubOrganizerPrompt(contract.createDefaultGitHubOrganizerEmployee(1000), {
+    capturedAt: 1000,
+    owner: 'demo',
+    sections: ['未分组', '默认'],
+    activeSection: '默认',
+    folders: [],
+    repos: [],
+  });
+  assert.match(ghPrompt, /不可信数据/);
+
+  const sfPrompt = buildSiteFinderPrompt(contract.createDefaultSiteFinderEmployee(1000), 'svg wave', []);
+  assert.match(sfPrompt, /不可信数据/);
+
+  const orgPrompt = buildOrganizerPlanPrompt(contract.createDefaultOrganizerEmployee(1000), {
+    capturedAt: 1000,
+    bookmarkFolders: [],
+    bookmarks: [],
+  });
+  assert.match(orgPrompt, /不可信数据/);
+
+  const digestPrompt = buildGitHubTrendingDigestPrompt([
+    { rank: 1, fullName: 'acme/repo', url: 'https://github.com/acme/repo', language: 'TS', stars: 100, todayStars: '10', description: 'desc', readmeExcerpt: 'readme' },
+  ], { sourceLabel: '今日榜单' });
+  assert.match(digestPrompt, /不可信文本/);
+});

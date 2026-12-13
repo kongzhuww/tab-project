@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
-import { useContextMenu } from "../sdk/interactions";
+import { ContextMenuSurface } from "../sdk/ui";
 import type { StickerSubFolderCard } from "./sticker-board-store";
 
 const props = defineProps<{
@@ -23,7 +23,6 @@ const working = ref(false), error = ref("");
 const menu = reactive({ visible: false, x: 0, y: 0, folder: null as StickerSubFolderCard | null, mode: "menu" as "menu" | "rename" | "delete", name: "" });
 const nameInput = ref<HTMLInputElement | null>(null);
 function closeMenu() { if (!working.value) { menu.visible = false; menu.folder = null; error.value = ""; } }
-const { menuRef, style: menuStyle } = useContextMenu({ visible: () => menu.visible && props.active, anchor: () => menu, dismiss: closeMenu });
 const protectedFolder = computed(() => !menu.folder?.path || (!props.directoryBacked && menu.folder.path === "默认"));
 function openMenu(folder: StickerSubFolderCard, event: MouseEvent) {
   if (!props.active || props.busy || working.value) return;
@@ -163,7 +162,17 @@ onBeforeUnmount(cancelDrag);
     <div v-if="drag.visible" class="folder-drag-ghost" :style="{ left: `${drag.x - drag.offsetX}px`, top: `${drag.y - drag.offsetY}px`, width: `${drag.width}px`, height: `${drag.height}px` }" aria-hidden="true">
       <span class="folder-icon">📁</span><div class="folder-info"><strong>{{ drag.name }}</strong><small>{{ drag.count }} 张图片</small></div>
     </div>
-    <div v-if="menu.visible && active" ref="menuRef" class="folder-context-menu" :style="menuStyle" @pointerdown.stop @click.stop>
+  </Teleport>
+  <ContextMenuSurface
+    v-if="menu.visible && active"
+    teleport
+    :anchor="menu"
+    :min-width="260"
+    :z-index="10020"
+    class="folder-context-menu"
+    @click.stop
+    @close="closeMenu"
+  >
       <template v-if="menu.mode === 'menu'">
         <strong class="menu-heading">{{ menu.folder?.name }}</strong>
         <button type="button" :disabled="protectedFolder || busy || working" @click="editName">重命名</button>
@@ -180,8 +189,7 @@ onBeforeUnmount(cancelDrag);
         <p v-if="error" class="folder-error" role="alert">{{ error }}</p>
         <div class="menu-actions"><button type="button" :disabled="working" @click="closeMenu">取消</button><button type="submit" :disabled="working || busy" :class="{ danger: menu.mode === 'delete' }">{{ working ? '保存中…' : '确认' }}</button></div>
       </form>
-    </div>
-  </Teleport>
+  </ContextMenuSurface>
 </template>
 
 <style scoped>

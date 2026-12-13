@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { TransitionGroup } from "vue";
 import LauncherTileContent from "./LauncherTileContent.vue";
+import {
+  hasBookmarkHoverPreview,
+  hideBookmarkHoverBubble,
+  scheduleBookmarkHoverBubble,
+} from "../bookmarks/bookmark-hover-bubble";
 import type { BoardFolderItem, BoardLinkItem, BoardNodeItem } from "./board-types";
 
 const props = withDefaults(
@@ -66,15 +71,17 @@ function resolveLinkTitle(link: BoardLinkItem): string {
           'is-wheel-picked': !ghost && isLinkHighlighted?.(item),
         }"
         :href="safeUrl(item.url)"
-        :title="resolveLinkTitle(item)"
+        :title="hasBookmarkHoverPreview(item) ? undefined : resolveLinkTitle(item)"
         target="_blank"
         rel="noopener noreferrer"
         :data-board-node="item.id"
         draggable="false"
-        @dragstart.prevent
-        @pointerdown="emit('pointerDown', item, $event)"
-        @click="emit('activate', item, $event)"
-        @contextmenu.prevent.stop="emit('menu', item, $event)"
+        @dragstart.prevent="hideBookmarkHoverBubble(item.id)"
+        @pointerenter="!ghost && draggedId !== item.id && scheduleBookmarkHoverBubble('board', item, $event.currentTarget as HTMLElement)"
+        @pointerleave="hideBookmarkHoverBubble(item.id)"
+        @pointerdown="hideBookmarkHoverBubble(item.id); emit('pointerDown', item, $event)"
+        @click="hideBookmarkHoverBubble(item.id); emit('activate', item, $event)"
+        @contextmenu.prevent.stop="hideBookmarkHoverBubble(item.id); emit('menu', item, $event)"
       >
         <LauncherTileContent :link="item" />
       </a>

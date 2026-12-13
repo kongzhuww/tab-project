@@ -9,7 +9,7 @@ import { notifications } from '../sdk/notifications';
 import type { BookmarkBoardItem, BookmarkBoardLink } from './board-data';
 import { webSiteTaskController } from '../launcher/web-task-store';
 import { webSitePreviewController } from '../launcher/web-preview-store';
-import { BOOK_CREATE_NODE_ID, addExternalLinkToBook, buildBookMenuTree, initBookmarkBooksStore } from './bookmark-books';
+import { BOOK_CREATE_NODE_ID, addExternalLinkToBook, bookmarkBooksState, buildBookMenuTree, initBookmarkBooksStore } from './bookmark-books';
 
 const props = defineProps<{
   target: { item?: BookmarkBoardItem; parentId: string; x: number; y: number; section?: boolean };
@@ -105,6 +105,21 @@ async function handleBookMenuSelect(selectionId: string) {
     if (selectionId === BOOK_CREATE_NODE_ID) {
       if (!props.createBookFromLink) return;
       await props.createBookFromLink(liveItem.value);
+      emit('close');
+      return;
+    }
+    if (liveItem.value.parentId === selectionId) {
+      emit('close');
+      return;
+    }
+    if (props.move) {
+      const targetTitle = bookmarkBooksState.value.books[selectionId]?.title || '目标书籍';
+      await props.move(liveItem.value, selectionId);
+      notifications.show({
+        appName: '书籍',
+        title: '已移动到书籍',
+        message: `${displayTitle.value || liveItem.value.url} → ${targetTitle}`,
+      });
       emit('close');
       return;
     }

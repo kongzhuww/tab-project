@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { onImeEnter } from "../core/ime-keyboard";
-import { AppIcon, AppSwitch, PaginationBar, SearchInput, WindowControls } from "../sdk/ui";
+import { AppIcon, AppModalShell, AppSwitch, BatchActionBar, EmptyState, PaginationBar, SearchInput, SegmentedTabs } from "../sdk/ui";
+import ContextMoveSubmenu from "../launcher/ContextMoveSubmenu.vue";
+import { buildFolderMoveTree, type MoveTreeNode } from "../launcher/move-tree";
 import { biliUpGroupManagerController as controller, biliUpGroupManagerState as state, type BiliUpGroupView } from "./up-group-manager-store";
 
 const createParentId = ref<string | null | undefined>(undefined);
@@ -14,55 +16,21 @@ const draggedGroupId = ref("");
 const batchMode = ref(false);
 const batchSelected = ref<Set<string>>(new Set());
 
-// 拖拽移动对话框
-const dialogEl = ref<HTMLDialogElement | null>(null);
-
-function startDialogDrag(event: PointerEvent) {
-  if (event.button !== 0 || (event.target as HTMLElement).closest("button,input")) return;
-  const dialog = dialogEl.value;
-  if (!dialog) return;
-
-  const rect = dialog.getBoundingClientRect();
-  const startLeft = rect.left;
-  const startTop = rect.top;
-  const pointerStartX = event.clientX;
-  const pointerStartY = event.clientY;
-
-  dialog.style.position = "fixed";
-  dialog.style.left = `${startLeft}px`;
-  dialog.style.top = `${startTop}px`;
-  dialog.style.right = "auto";
-  dialog.style.bottom = "auto";
-  dialog.style.margin = "0";
-  dialog.style.transform = "none";
-
-  const onMove = (e: PointerEvent) => {
-    const deltaX = e.clientX - pointerStartX;
-    const deltaY = e.clientY - pointerStartY;
-    const newLeft = Math.max(8, Math.min(window.innerWidth - 120, startLeft + deltaX));
-    const newTop = Math.max(8, Math.min(window.innerHeight - 80, startTop + deltaY));
-    dialog.style.left = `${newLeft}px`;
-    dialog.style.top = `${newTop}px`;
-  };
-
-  let activeDragCleanup: (() => void) | null = null;
-  const onUp = () => {
-    window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerup", onUp);
-    activeDragCleanup = null;
-  };
-  activeDragCleanup = onUp;
-  cleanupPendingDrag = () => activeDragCleanup?.();
-
-  window.addEventListener("pointermove", onMove);
-  window.addEventListener("pointerup", onUp);
+const upFilterOptions = [
+  { value: "all", label: "全部关注" },
+  { value: "ingroup", label: "本组已加" },
+];
+const allVisibleSelected = computed(() =>
+  visibleFollowings.value.length > 0 &&
+  visibleFollowings.value.every((up) => batchSelected.value.has(up.mid))
+);
+function toggleSelectAllVisible(): void {
+  if (allVisibleSelected.value) {
+    batchSelected.value.clear();
+  } else {
+    selectAllVisible();
+  }
 }
-
-let cleanupPendingDrag: (() => void) | null = null;
-onBeforeUnmount(() => {
-  cleanupPendingDrag?.();
-  cleanupPendingDrag = null;
-});
 
 const activeGroup = computed(() => state.groups.find((group) => group.id === state.activeGroupId) || null);
 const filteredFollowings = computed(() => {
@@ -182,6 +150,24 @@ function dropRoot(event: DragEvent): void {
   if (sourceId) void controller.dispatch("move-group", { sourceId, targetId: "", mode: "root" });
 }
 
+function buildUpMoveNodes(groupIds: readonly string[]): MoveTreeNode[] {
+  const joined = new Set(groupIds);
+  const folders = state.groups.map((group) => ({
+    id: group.id,
+    name: group.name,
+    parentId: group.parentId || undefined,
+  }));
+  const nodes = buildFolderMoveTree(folders);
+  const markJoined = (list: MoveTreeNode[]): MoveTreeNode[] =>
+    list.map((node) => ({
+      ...node,
+      current: joined.has(node.id),
+      disabled: joined.has(node.id),
+      children: node.children ? markJoined(node.children) : undefined,
+    }));
+  return markJoined(nodes);
+}
+
 // "移动到分组" 模式：点击左侧分组即自动将 UP 主归入该分组（类似 B站收藏夹移动到）
 function assignUpToGroup(mid: string, groupId: string): void {
   if (!groupId || state.busyMid) return;
@@ -232,14 +218,28 @@ function selectAllVisible(): void {
 </script>
 
 <template>
-  <dialog v-if="state.open" ref="dialogEl" class="fo-up-group-dialog" open @cancel.prevent="controller.close()">
-    <div class="fo-upg-shell">
-      <!-- 可拖动头部 -->
-      <header class="fo-upg-head" @pointerdown="startDialogDrag">
-        <h3><span>👥</span> 关注分组与 UP 主管理</h3>
-        <WindowControls :show-close="true" close-title="关闭管理面板" @close="controller.close()" />
-      </header>
-      <div class="fo-upg-body">
+  <AppModalShell
+    :open="state.open"
+    window-id="bili-up-group-manager"
+    storage-key="lw_win_pos_bili_up_group_manager"
+    :default-width="860"
+    :default-height="620"
+    :min-width="640"
+    :min-height="420"
+    resizable
+    no-body-padding
+    :z-index="2147483600"
+    shell-class="fo-up-group-dialog"
+    close-title="关闭管理面板"
+    @close="controller.close()"
+  >
+    <template #header-left>
+      <h3 class="fo-upg-heading">
+        <AppIcon name="user-check" :size="15" />
+        <span>关注分组与 UP 主管理</span>
+      </h3>
+    </template>
+    <div class="fo-upg-body">
         <aside class="fo-upg-sidebar">
           <div class="fo-upg-sidebar-head"><span>我的分组</span><button type="button" @click="beginCreate(null)">＋ 新建</button></div>
           <div class="fo-upg-group-items">
@@ -273,22 +273,29 @@ function selectAllVisible(): void {
               <span v-if="activeGroup">（本组 {{ activeGroup.upMids.length }} 位 · 共 {{ state.followings.length }} 位关注 · 未分组 {{ neverGroupedCount }} 位）</span>
             </div>
             <div class="fo-upg-head-actions">
-              <div class="fo-upg-filter-tabs">
-                <button type="button" class="fo-upg-filter-tab" :class="{ on: state.filter === 'all' }" @click="state.filter = 'all'">全部关注</button>
-                <button type="button" class="fo-upg-filter-tab" :class="{ on: state.filter === 'ingroup' }" @click="state.filter = 'ingroup'">本组已加</button>
-              </div>
+              <SegmentedTabs
+                v-model="state.filter"
+                size="xs"
+                :options="upFilterOptions"
+                aria-label="UP 主筛选范围"
+              />
               <!-- 批量操作区 -->
               <div class="fo-upg-batch-wrap">
                 <button type="button" class="fo-upg-batch-toggle" :class="{ on: batchMode }" @click="batchMode = !batchMode">
                   {{ batchMode ? '退出批量' : '批量操作' }}
                 </button>
-                <template v-if="batchMode && batchSelected.size > 0">
-                  <span class="fo-upg-batch-count">已选 {{ batchSelected.size }}</span>
-                  <button type="button" class="fo-upg-batch-action add" :disabled="!activeGroup" @click="batchAddToGroup">＋ 加入本组</button>
-                  <button type="button" class="fo-upg-batch-action remove" :disabled="!activeGroup" @click="batchRemoveFromGroup">− 移出本组</button>
-                  <button type="button" class="fo-upg-batch-action" @click="selectAllVisible">全选当页</button>
-                  <button type="button" class="fo-upg-batch-action" @click="batchSelected.clear()">清除</button>
-                </template>
+                <BatchActionBar
+                  v-if="batchMode && batchSelected.size > 0"
+                  compact
+                  :selected-count="batchSelected.size"
+                  :all-selected="allVisibleSelected"
+                  select-all-label="全选当页"
+                  cancel-select-all-label="清空选择"
+                  @toggle-select-all="toggleSelectAllVisible"
+                >
+                  <button type="button" :disabled="!activeGroup" @click="batchAddToGroup">＋ 加入本组</button>
+                  <button type="button" class="danger" :disabled="!activeGroup" @click="batchRemoveFromGroup">− 移出本组</button>
+                </BatchActionBar>
               </div>
               <AppSwitch
                 v-if="state.filter === 'all'"
@@ -311,10 +318,10 @@ function selectAllVisible(): void {
             <button type="button" class="fo-upg-refresh-btn" :disabled="state.refreshing" @click="controller.dispatch('refresh')"><AppIcon name="refresh" :size="12" :spin="state.refreshing" /><span>{{ state.refreshing ? '刷新中…' : '刷新关注' }}</span></button>
           </div>
           <div ref="listRef" class="fo-upg-list">
-            <div v-if="state.loading" class="fo-bili-loading"><i></i><span>正在加载关注的 UP 主列表…</span></div>
-            <p v-else-if="state.error" class="fo-bili-empty">{{ state.error }}</p>
-            <p v-else-if="!activeGroup" class="fo-bili-empty">请先新建或选择一个分组。</p>
-            <p v-else-if="!visibleFollowings.length" class="fo-bili-empty">没有符合条件的 UP 主。</p>
+            <EmptyState v-if="state.loading" class="fo-bili-empty" compact variant="loading" description="正在加载关注的 UP 主列表…" />
+            <EmptyState v-else-if="state.error" class="fo-bili-empty" compact variant="error" :description="state.error" />
+            <EmptyState v-else-if="!activeGroup" class="fo-bili-empty" compact icon-name="folder" description="请先新建或选择一个分组。" />
+            <EmptyState v-else-if="!visibleFollowings.length" class="fo-bili-empty" compact icon-name="search" description="没有符合条件的 UP 主。" />
             <template v-else>
               <article
                 v-for="up in visibleFollowings"
@@ -340,31 +347,18 @@ function selectAllVisible(): void {
                     :disabled="state.busyMid === up.mid"
                     @click.stop="toggleMember(up.mid)"
                   >{{ state.busyMid === up.mid ? '处理中…' : `移出 ${activeGroup?.name || ''}` }}</button>
-                  <!-- 不在当前组但在其他组：显示分组名悬浮菜单 -->
-                  <div v-else-if="up.groupIds.length > 0" class="fo-upg-move-wrap">
-                    <button
-                      type="button"
-                      class="fo-upg-toggle-btn belongs-other fo-upg-move-trigger"
+                  <!-- 不在当前组但在其他组：使用统一级联分组菜单 -->
+                  <div v-else-if="up.groupIds.length > 0" class="fo-upg-move-wrap" @click.stop>
+                    <ContextMoveSubmenu
+                      :visible="state.open"
                       :disabled="state.busyMid === up.mid"
-                    >{{ state.busyMid === up.mid ? '处理中…' : `📁 ${up.groupName || '已分组'}` }}</button>
-                    <!-- 点击分组名直接归入目标分组（B站收藏夹"移动到"交互） -->
-                    <div class="fo-upg-move-dropdown">
-                      <div class="fo-upg-move-title">移动到分组</div>
-                      <button
-                        v-for="group in state.groups"
-                        :key="group.id"
-                        type="button"
-                        class="fo-upg-move-item"
-                        :class="{ active: up.groupIds.includes(group.id) }"
-                        :disabled="state.busyMid === up.mid"
-                        @click.stop="assignUpToGroup(up.mid, group.id)"
-                      >
-                        <i class="fo-folder-icon small"></i>
-                        <span>{{ group.name }}</span>
-                        <small v-if="up.groupIds.includes(group.id)">✓ 已加入</small>
-                      </button>
-                      <p v-if="!state.groups.length" class="muted small" style="padding:6px 10px">暂无分组</p>
-                    </div>
+                      :nodes="buildUpMoveNodes(up.groupIds)"
+                      :label="state.busyMid === up.mid ? '处理中…' : (up.groupName || '已分组')"
+                      button-class="fo-upg-toggle-btn belongs-other fo-upg-move-trigger"
+                      @select="(groupId) => assignUpToGroup(up.mid, groupId)"
+                    >
+                      <template #icon><AppIcon name="folder" :size="12" /></template>
+                    </ContextMoveSubmenu>
                   </div>
                   <!-- 未分组：加入当前分组 -->
                   <button
@@ -377,7 +371,7 @@ function selectAllVisible(): void {
                 </template>
                 <!-- 批量模式：显示选中框 -->
                 <div v-else class="fo-upg-batch-check" :class="{ checked: batchSelected.has(up.mid) }">
-                  {{ batchSelected.has(up.mid) ? '✓' : '' }}
+                  <AppIcon v-if="batchSelected.has(up.mid)" name="check" :size="13" />
                 </div>
               </article>
             </template>
@@ -395,8 +389,7 @@ function selectAllVisible(): void {
           </div>
         </section>
       </div>
-    </div>
-  </dialog>
+  </AppModalShell>
 </template>
 
 <style scoped>
@@ -527,43 +520,26 @@ function selectAllVisible(): void {
 .fo-upg-batch-check { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border); display: grid; place-items: center; font-size: 13px; color: #00aeec; flex-shrink: 0; transition: all .15s; }
 .fo-upg-batch-check.checked { background: #00aeec; border-color: #00aeec; color: #fff; }
 
-/* "移动到" hover 下拉 */
-.fo-upg-move-wrap { position: relative; display: inline-flex; }
-.fo-upg-move-dropdown {
-  position: absolute;
-  right: 0; bottom: calc(100% + 4px);
-  min-width: 170px;
-  max-height: 260px;
-  overflow-y: auto;
-  background: var(--panel);
+/* "移动到" 级联菜单触发按钮 */
+.fo-upg-move-wrap { position: relative; display: inline-flex; flex-shrink: 0; }
+.fo-upg-move-wrap :deep(.fo-upg-move-trigger) {
+  width: auto;
+  padding: 4px 10px;
+  gap: 5px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 8px 20px -4px rgba(0,0,0,.25);
-  z-index: 50;
-  display: none;
-  flex-direction: column;
-  gap: 2px;
-  padding: 5px;
+  border-radius: 6px;
+  font-size: 11.5px;
 }
-.fo-upg-move-wrap:hover .fo-upg-move-dropdown,
-.fo-upg-move-trigger:focus + .fo-upg-move-dropdown { display: flex; }
-.fo-upg-move-title { font-size: 10.5px; color: var(--muted); padding: 2px 6px 4px; border-bottom: 1px solid var(--border); margin-bottom: 3px; }
-.fo-upg-move-item {
-  display: flex; align-items: center; gap: 6px;
-  padding: 5px 8px; border-radius: 5px;
-  border: 0; background: transparent; color: var(--text);
-  font-size: 12px; cursor: pointer; text-align: left;
-  transition: background .12s;
-}
-.fo-upg-move-item:hover { background: var(--surface-hover); }
-.fo-upg-move-item.active { color: #00aeec; }
-.fo-upg-move-item small { margin-left: auto; font-size: 10px; color: #00aeec; }
-.fo-folder-icon.small { font-size: 11px; flex-shrink: 0; }
 
 .fo-upg-search-input { flex: 1; min-width: 180px; }
 
-/* 拖拽 header 光标 */
-.fo-upg-head { cursor: grab; user-select: none; }
-.fo-upg-head:active { cursor: grabbing; }
-.fo-upg-head button { cursor: pointer; }
+.fo-upg-heading {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--heading);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 </style>

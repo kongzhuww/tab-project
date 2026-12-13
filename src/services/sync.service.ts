@@ -10,6 +10,10 @@ import { ARTICLE_REVISION_KEY, PROMPT_REVISION_KEY, parseBackpackRevision } from
 import { employeeBackup, employeesForRestore } from './employee-sync';
 import { sanitizeByokProviderPrefs } from './byok.service';
 import { BOOKMARK_FOLDER_SIZES_SYNC_KEY } from '../bookmarks/folder-size';
+import { portableBookSnapshot } from '../bookmarks/book-sync';
+import { importLegacySiteRemarks } from '../bookmarks/site-assets';
+import { OFFICE_WRITE_LOCK } from '../office/repository';
+import { FILE_LIFECYCLE_WRITE_LOCK } from './file-references';
 import {
   BACKUP_MODULES,
   BASE_SYNC_KEYS,
@@ -32,30 +36,7 @@ export const CUSTOM_AVATAR_KEY = "customNewtabAvatar";
 export const LEGACY_AVATAR_KEY = "customAvatar";
 // Ordinary backups only. Exclude whole connection/account objects, not just obvious token keys.
 // New module settings are NOT backed up unless explicitly classified and reviewed here.
-export const SYNC_WHITELIST_KEYS: readonly string[] = [
-  ...BASE_SYNC_KEYS, SHORTCUT_KEY, SEARCH_IGNORED_BOOKMARK_FOLDERS_KEY,
-  BOOKMARK_FOLDER_SIZES_SYNC_KEY, "byokProviderPrefsV1",
-  "app_language", "logicweaver_installed_dock_modules", "logicweaver_dock_custom_order",
-  "heroCustomMottoV1",
-  "lw_clock_font", "lw_clock_color", "lw_clock_tz",
-  "lw_side_font", "lw_side_color", "lw_bottom_font", "lw_bottom_color",
-  "tab_project_search_slots", "logicweaverLauncherSearchMode",
-  "foTree", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1",
-  "bili_radio_mode", "bili_radio_active_folder_id",
-  "biliEmbeddedPlaybackPositionsV1", "bili_upg_only_ungrouped_pref",
-  "ghRepoRemarksV1", "ghLocalStarGroupsV1", "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2",
-  "ghSidebarTileOrderV1", "ghFolderRepoOrderV1", "ghFolderSizesV1",
-  "ghAiServiceConfigV1", "ghArchifyWebhookUrl",
-  "ghUser", "ghToken", "todoistToken", "todoistActiveProjectIdV1", "googleCalendarSessionTokenV1",
-  "todoistDefaultSectionName", "todoistTimerDurationV1",
-  "todoist_task_start_dates", "todoist_github_task_target_v1",
-  "googleTodoistCalendarLinksV1", "todoist_last_active_view", "todoist_reminder_v2",
-  "heroBackground", "heroBackgroundHistory", "lw-rss-channels-v1", "lw-rss-selected-v1", "msFavoriteSongs", "digitalEmployeesV1",
-  "tab_project_installed_web_plugins_v1",
-  "logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1",
-  "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1",
-  CUSTOM_AVATAR_KEY, LEGACY_AVATAR_KEY
-];
+export const SYNC_WHITELIST_KEYS: readonly string[] = getKeysForBackupModules(BACKUP_MODULES.map(module => module.id));
 
 const PREFIX_GROUP_SYNC_KEYS = [
   "ghLocalStarGroupsV1",
@@ -199,7 +180,7 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
         "lw_clock_font", "lw_clock_color", "lw_clock_tz",
         "lw_side_font", "lw_side_color", "lw_bottom_font", "lw_bottom_color",
         "tab_project_search_slots", "logicweaverLauncherSearchMode",
-        ...BACKPACK_SYNC_KEYS
+        ...BACKPACK_SYNC_KEYS, "bookmarkBooksV1"
       ];
       const backfilled = collectLegacyLocalValues(extraKeys, data);
       if (typeof backfilled.bili_radio_active_folder_id === "number") {
@@ -266,6 +247,17 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
         void writeExtensionStorage(backfilled).catch(() => {});
       }
     }
+    if (data.bookmarkBooksV1 !== undefined || all.bookmarkRemarks) {
+      const rawBooks = data.bookmarkBooksV1 || { bookIds: [], bookPaths: [], notes: {}, images: {}, slots: {}, books: {} };
+      const bookData = selectSyncSettings({ bookmarkBooksV1: rawBooks }, ['bookmarkBooksV1']).sanitized.bookmarkBooksV1 as Parameters<typeof portableBookSnapshot>[0];
+      data.bookmarkBooksV1 = portableBookSnapshot(importLegacySiteRemarks(bookData, (all.bookmarkRemarks || {}) as Record<string, unknown>));
+    }
+    // Binary datasets are projected from their repository, never JSON-serialized from handles.
+    delete data.imageLibraryV1;
+    const library = await import('./image-library-sync');
+    if (await library.isImageLibrarySyncEnabled()) {
+      data.imageLibraryV1 = (await library.captureImageLibrary()).snapshot;
+    }
     return data;
   }
   if (typeof localStorage === "undefined") throw new Error("本地存储不可用");
@@ -303,10 +295,18 @@ export async function restoreSyncBackup(
         .map((key) => [key, merged[key]])
     );
   }
+  // Validate every attachment before the first visible write. JSON-only imports fail closed if originals are unavailable.
+  const restoreImages = Object.hasOwn(settings, 'imageLibraryV1')
+    ? await (await import('./image-library-sync')).prepareImageLibraryRestore(settings.imageLibraryV1)
+    : undefined;
   const promptChanged = BACKPACK_SYNC_KEYS.slice(0, 2).some(key => Object.hasOwn(settings, key));
   const articleChanged = BACKPACK_SYNC_KEYS.slice(2).some(key => Object.hasOwn(settings, key));
   const revisionKeys = [promptChanged && PROMPT_REVISION_KEY, articleChanged && ARTICLE_REVISION_KEY].filter((key): key is string => Boolean(key));
-  const lockNames = revisionKeys.map(key => `tab-project:backpack:${key}`);
+  const lockNames = [
+    ...revisionKeys.map(key => `tab-project:backpack:${key}`),
+    ...(Object.hasOwn(settings, 'officeDocumentsV1') ? [OFFICE_WRITE_LOCK] : []),
+    ...(Object.hasOwn(settings, 'unifiedTrashV1') || Object.hasOwn(settings, 'fileReferencesV1') ? [FILE_LIFECYCLE_WRITE_LOCK] : [])
+  ];
   if (hasExtensionLocalStorage()) {
     const commit = async () => {
       if (options.beforeCommit) await options.beforeCommit();
@@ -345,10 +345,11 @@ export async function restoreSyncBackup(
           values[key] = value + 1;
         }
       }
+      if (restoreImages) await restoreImages();
       await writeExtensionStorage(values);
     };
     if (lockNames.length) {
-      if (typeof navigator === 'undefined' || !navigator.locks) throw new SyncBackupError('浏览器缺少背包写入锁或收藏写入锁，未恢复任何数据');
+      if (typeof navigator === 'undefined' || !navigator.locks) throw new SyncBackupError('浏览器缺少背包写入锁、收藏或表格写入锁，未恢复任何数据');
       const runLocked = async (index: number): Promise<void> => {
         if (index >= lockNames.length) return commit();
         await navigator.locks.request(lockNames[index], () => runLocked(index + 1));
@@ -407,7 +408,7 @@ export async function restoreSyncBackup(
       mirrorSyncAliasesToLocalStorage(settings);
     }
   } else {
-    if (lockNames.length) throw new SyncBackupError('当前环境无法安全恢复背包，未修改数据');
+    if (lockNames.length || restoreImages) throw new SyncBackupError('当前环境无法安全恢复资料库，未修改数据');
     if (options.beforeCommit) await options.beforeCommit();
     if (typeof localStorage === "undefined") throw new Error("本地存储不可用");
     const writes: [string, string][] = Object.entries(settings).map(([key, value]) => [

@@ -1,8 +1,0 @@
-# tab-project — Cursor / AI 协作规则
-
-请直接以 [AGENTS.md](AGENTS.md) 作为唯一核心行为与安全规范真源，按需配合 [docs/CURRENT_STATE.md](docs/CURRENT_STATE.md)（现行入口导航）与 [docs/MODULE_INDEX.md](docs/MODULE_INDEX.md)（现行模块索引）查阅具体模块。
-
-要点速览：
-- 首页为 `src/App.vue` 单根 Vue SPA，注册模块以 `src/modules/builtins.ts` 为准；B 站 / GitHub / AI HOT 独立标签页为既有正式功能。
-- 严格遵循 `src/sdk/` 与 `src/toolkit/` 统一约束（`AppWindowFrame`、`AppIcon`、`CustomSelect`、`getGlassSurfaceProps`）；`--window-focus-color` 仅用于窗口聚焦边框与拖拽落点高亮，业务主按钮与激活胶囊使用清晰品牌高亮色。
-- 修改前后请先确认 `git status`，保持最小核心边界；允许编写并运行单元测试、静态契约与隔离无头测试，以 `npm run check && npm test && git diff --check` 作为校验门禁。

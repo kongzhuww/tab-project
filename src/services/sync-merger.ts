@@ -17,9 +17,9 @@ export function mergeSyncSettings(
 
   // Backpack arrays cannot be merged by replacing one side: this could revive
   // deletions or discard newer prompts. Require explicit conflict handling.
-  for (const key of ['logicweaver_prompt_backpack_v1', 'logicweaver_prompt_backpack_categories_v1', 'logicweaver_saved_articles_v1', 'logicweaver_saved_article_categories_v1']) {
+  for (const key of ['logicweaver_prompt_backpack_v1', 'logicweaver_prompt_backpack_categories_v1', 'logicweaver_saved_articles_v1', 'logicweaver_saved_article_categories_v1', 'bookmarkBooksV1', 'imageLibraryV1', 'officeDocumentsV1']) {
     if (loc[key] !== undefined && rem[key] !== undefined && JSON.stringify(loc[key]) !== JSON.stringify(rem[key])) {
-      throw new Error('本机和云端背包内容不同；为避免覆盖或恢复已删除内容，未合并。请先分别导出备份。');
+      throw new Error('本机和云端资料库内容不同；为避免覆盖或恢复已删除内容，未合并。请先分别备份，再在 WebDAV 分域同步中选择保留的数据。');
     }
   }
 

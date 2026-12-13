@@ -15,6 +15,7 @@ import {
   saveBookmarkText,
 } from "./board-actions";
 import { removeBookmarkIcon } from "./icon-storage";
+import { migrateBookSlotAssets } from "./bookmark-books";
 import { countFolderDescendants } from "./dawn-launcher-utils";
 import { deriveTitleFromUrl } from "./launcher-manager";
 import {
@@ -120,7 +121,11 @@ export function useDawnLauncherBoard(options: {
       return { ok: true };
     },
     moveLink: async (link, targetId) => {
+      const fromParentId = link.parentId || "";
       await moveBoardNode(link.id, targetId, undefined, true, link.parentId);
+      if (fromParentId !== targetId) {
+        migrateBookSlotAssets(fromParentId, targetId, link);
+      }
       return { ok: true };
     },
     createLinkFromExternalDrop: async (targetId, event) => {

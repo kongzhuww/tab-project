@@ -9,8 +9,8 @@ export const sirenDockModule = {
   icon: "assets/siren.svg",
   emoji: "💿",
   rootId: "vue-siren-workspace-root",
-  settingsKeys: [],
-  capabilities: ["catalog:read", "playback:shared-home-controls"],
+  settingsKeys: ["msFavoriteSongs"],
+  capabilities: ["storage:own-keys", "network:fixed-origin:https://monster-siren.hypergryph.com", "catalog:read", "playback:shared-home-controls"],
   loadView: async () => {
     const [module] = await Promise.all([
       import("./RhineMusicDialog.vue"),

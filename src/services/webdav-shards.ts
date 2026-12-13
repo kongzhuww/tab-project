@@ -17,6 +17,9 @@ export const WEBDAV_SHARD_VERSION = 1;
 export type SyncShardId =
   | "core"
   | "backpack"
+  | "library"
+  | "office"
+  | "file_lifecycle"
   | "github"
   | "bilibili"
   | "todoist"
@@ -39,9 +42,21 @@ export const SYNC_SHARDS: readonly SyncShardDefinition[] = [
   },
   {
     id: "backpack",
-    label: "提示词背包与收藏文章",
+    label: "提示词、文章与书籍",
     modules: ["backpack"],
     sensitive: false
+  },
+  {
+    id: "library",
+    label: "图片库（原图与文件夹）",
+    modules: ["library"],
+    sensitive: false
+  },
+  {
+    id: 'office', label: '表格文档（实验性）', modules: ['office'], sensitive: false
+  },
+  {
+    id: 'file_lifecycle', label: '回收站与跨模块引用', modules: ['file_lifecycle'], sensitive: false
   },
   {
     id: "github",

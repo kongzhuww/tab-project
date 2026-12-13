@@ -4,13 +4,24 @@
     <div class="fo-bili-actions"><button type="button" @click="closeSearchPage">返回个性推荐</button></div>
   </div>
   <div v-if="searchPageLoading" class="fo-bili-loading" role="status"><i></i><span>正在搜索 B站视频…</span></div>
-  <div v-else-if="searchPageError" class="fo-bili-empty" role="alert">
-    <p>{{ searchPageError }}</p>
-    <button type="button" class="fo-btn" @click="loadSearchPage(searchPageKeyword, searchPageNumber)">重试</button>
-  </div>
+  <EmptyState
+    v-else-if="searchPageError"
+    class="fo-bili-empty"
+    variant="error"
+    compact
+    :description="searchPageError"
+    action-label="重试"
+    @action="loadSearchPage(searchPageKeyword, searchPageNumber)"
+  />
   <template v-else>
     <div class="fo-bili-grid">
-      <p v-if="!searchPageResults.length" class="fo-bili-empty">没有找到相关视频，换个关键词试试。</p>
+      <EmptyState
+        v-if="!searchPageResults.length"
+        class="fo-bili-empty"
+        compact
+        icon-name="search"
+        description="没有找到相关视频，换个关键词试试。"
+      />
       <article v-for="item in searchPageResults" :key="item.bvid || item.aid" class="fo-bili-card" @contextmenu.prevent.stop="openSuggestContextMenu($event, item)">
         <div class="fo-bili-thumb">
           <a class="fo-cover-link" :href="`https://www.bilibili.com/video/${item.bvid || `av${item.aid}`}`" @click.prevent="openVideoItem(item)"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" :src="item.cover" alt="" /></a>
@@ -35,7 +46,7 @@
 </template>
 
 <script setup lang="ts">
-import { PaginationBar } from "../sdk/ui";
+import { EmptyState, PaginationBar } from "../sdk/ui";
 import { useBiliWorkspaceSession } from "./bili-workspace-session";
 
 const { scrollOrganizerTop, search } = useBiliWorkspaceSession();

@@ -29,6 +29,9 @@ export interface ThreeWayMergeOptions {
 }
 
 const ARRAY_COLLECTION_ID_EXTRACTORS: Record<string, (item: any) => string | null> = {
+  officeDocumentsV1: it => it && typeof it.id === 'string' ? it.id : null,
+  unifiedTrashV1: it => it && typeof it.trashId === 'string' ? it.trashId : null,
+  fileReferencesV1: it => it && typeof it.id === 'string' ? it.id : null,
   logicweaver_prompt_backpack_v1: (it) => (it && typeof it === "object" && it.id != null ? String(it.id) : null),
   logicweaver_prompt_backpack_categories_v1: (it) => (it && typeof it === "object" && it.id != null ? String(it.id) : null),
   logicweaver_saved_articles_v1: (it) => (it && typeof it === "object" && it.id != null ? String(it.id) : null),
@@ -150,7 +153,7 @@ function mergeKeyedEntries(
         const lTs = itemUpdatedAt(lVal);
         const rTs = itemUpdatedAt(rVal);
         let winner = prefer === "remote" ? rVal : lVal;
-        if (lTs > 0 && rTs > 0 && lTs !== rTs) {
+        if (collectionKey !== 'officeDocumentsV1' && collectionKey !== 'unifiedTrashV1' && lTs > 0 && rTs > 0 && lTs !== rTs) {
           winner = rTs > lTs ? rVal : lVal;
         } else {
           conflicts.push({

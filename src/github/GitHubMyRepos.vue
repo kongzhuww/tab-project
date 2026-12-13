@@ -4,7 +4,9 @@ import { onImeEnter } from "../core/ime-keyboard";
 import { myReposState, myReposController, type MyRepoItem } from "./my-repos-store";
 import { notifications } from "../sdk/notifications";
 import { githubTaskModalController } from "./github-task-modal-store";
-import { AppIcon, ContextMenuSurface, PaginationBar, SearchInput, useViewportGridPageSize } from "../sdk/ui";
+import { AppIcon, ContextMenuSurface, EmptyState, PaginationBar, SearchInput, useViewportGridPageSize } from "../sdk/ui";
+import ContextMoveSubmenu from "../launcher/ContextMoveSubmenu.vue";
+import type { MoveTreeNode } from "../launcher/move-tree";
 import { t } from "../i18n";
 
 const props = defineProps<{
@@ -34,8 +36,21 @@ const gridLayout = useViewportGridPageSize(gridViewportRef, {
 const newGroupInput = ref("");
 const isCreatingGroup = ref(false);
 const activeMenuGroup = ref<string | null>(null);
+const groupMenuAnchor = ref<{ x: number; y: number } | null>(null);
 const renameGroupInput = ref("");
 const renamingGroup = ref<string | null>(null);
+
+function toggleGroupMenu(group: string, event: MouseEvent): void {
+  if (activeMenuGroup.value === group) {
+    activeMenuGroup.value = null;
+    groupMenuAnchor.value = null;
+    return;
+  }
+  const el = event.currentTarget as HTMLElement | null;
+  const rect = el?.getBoundingClientRect();
+  groupMenuAnchor.value = rect ? { x: rect.left, y: rect.bottom + 4 } : { x: event.clientX, y: event.clientY };
+  activeMenuGroup.value = group;
+}
 
 // 拖拽状态
 const activeDragRepo = ref<MyRepoItem | null>(null);
@@ -57,12 +72,10 @@ const contextMenuState = reactive<{
   fromGroup: null
 });
 
-const activeSubMenu = ref<string | null>(null);
-const isFlyoutLeft = ref(false);
+const DEFAULT_GROUP_TARGET_ID = "__myrepos_default__";
 
 function closeContextMenu(): void {
   contextMenuState.visible = false;
-  activeSubMenu.value = null;
 }
 
 function handleOpenContextMenu(e: MouseEvent, repo: MyRepoItem, fromGroup: string): void {
@@ -74,22 +87,40 @@ function handleOpenContextMenu(e: MouseEvent, repo: MyRepoItem, fromGroup: strin
   contextMenuState.repo = repo;
   contextMenuState.fromGroup = fromGroup;
   contextMenuState.visible = true;
-  activeSubMenu.value = "folder";
-  isFlyoutLeft.value = e.clientX > window.innerWidth - 380;
 }
 
-async function handleMoveToDefault(): Promise<void> {
+const repoMoveNodes = computed<MoveTreeNode[]>(() => {
+  const repo = contextMenuState.repo;
+  if (!repo) return [];
+  const isUncat = !repo.localGroups.length;
+  return [
+    {
+      id: DEFAULT_GROUP_TARGET_ID,
+      name: "设为未分类",
+      selectable: true,
+      disabled: isUncat,
+      current: isUncat,
+      icon: "folder",
+    },
+    ...activeGroupColumns.value.map((grp) => {
+      const inGroup = repo.localGroups.includes(grp);
+      return {
+        id: grp,
+        name: grp,
+        selectable: true,
+        disabled: false,
+        current: inGroup,
+        icon: "folder" as const,
+      };
+    }),
+  ];
+});
+
+async function handleMoveSelect(targetGroup: string): Promise<void> {
   const repo = contextMenuState.repo;
   closeContextMenu();
   if (!repo) return;
-  await myReposController.moveRepoToGroup(repo, null);
-}
-
-async function handleMoveToGroup(targetGroup: string): Promise<void> {
-  const repo = contextMenuState.repo;
-  closeContextMenu();
-  if (!repo) return;
-  await myReposController.moveRepoToGroup(repo, targetGroup);
+  await myReposController.moveRepoToGroup(repo, targetGroup === DEFAULT_GROUP_TARGET_ID ? null : targetGroup);
 }
 
 async function handleCopyRepoUrl(): Promise<void> {
@@ -141,20 +172,8 @@ function handleCreateTask(): void {
   });
 }
 
-function onGlobalPointerDown(event: PointerEvent): void {
-  const target = event.target as HTMLElement | null;
-  if (!target?.closest(".gh-repo-context-menu")) {
-    if (contextMenuState.visible) closeContextMenu();
-  }
-  if (!target?.closest(".myrepo-group-menu") && !target?.closest(".myrepo-pill-more")) {
-    activeMenuGroup.value = null;
-  }
-}
-
 function onGlobalKeyDown(event: KeyboardEvent): void {
   if (event.key === "Escape") {
-    if (contextMenuState.visible) closeContextMenu();
-    if (activeMenuGroup.value) activeMenuGroup.value = null;
     if (isCreatingGroup.value) isCreatingGroup.value = false;
     if (renamingGroup.value) renamingGroup.value = null;
   }
@@ -347,13 +366,11 @@ watch(
 );
 
 onMounted(() => {
-  window.addEventListener("pointerdown", onGlobalPointerDown);
   window.addEventListener("keydown", onGlobalKeyDown);
   void myReposController.load();
 });
 
 onUnmounted(() => {
-  window.removeEventListener("pointerdown", onGlobalPointerDown);
   window.removeEventListener("keydown", onGlobalKeyDown);
 });
 </script>
@@ -476,14 +493,24 @@ onUnmounted(() => {
             role="button"
             tabindex="0"
             title="管理分组"
-            @click.stop="activeMenuGroup = activeMenuGroup === group ? null : group"
+            @pointerdown.stop
+            @click.stop="toggleGroupMenu(group, $event)"
           ><AppIcon name="more-vertical" :size="12" /></span>
         </button>
 
-        <div v-if="activeMenuGroup === group" class="myrepo-group-menu">
+        <ContextMenuSurface
+          v-if="activeMenuGroup === group && groupMenuAnchor"
+          teleport
+          :anchor="groupMenuAnchor"
+          :min-width="136"
+          :z-index="10010"
+          class="myrepo-group-menu"
+          @click.stop
+          @close="activeMenuGroup = null; groupMenuAnchor = null"
+        >
           <button type="button" class="menu-item" @click="startRenameGroup(group)">重命名分组</button>
           <button type="button" class="menu-item danger" @click="handleDeleteGroup(group)">删除分组</button>
-        </div>
+        </ContextMenuSurface>
       </div>
     </nav>
 
@@ -553,9 +580,12 @@ onUnmounted(() => {
         </article>
       </div>
 
-      <p v-else class="myrepos-empty" role="status">
-        {{ searchQuery ? "没有匹配的个人仓库" : "当前分组暂无仓库" }}
-      </p>
+      <EmptyState
+        v-else
+        compact
+        icon-name="folder"
+        :title="searchQuery ? '没有匹配的个人仓库' : '当前分组暂无仓库'"
+      />
     </div>
 
     <footer v-if="totalPages > 1" class="myrepos-foot">
@@ -577,56 +607,22 @@ onUnmounted(() => {
       :anchor="contextMenuState"
       :min-width="170"
       :z-index="10000"
-      :overflow-visible="true"
       class="fo-cover-context-menu gh-repo-context-menu"
       @click.stop
       @close="closeContextMenu"
     >
-      <div
-        class="gh-menu-has-sub"
-        :class="{ 'is-active': activeSubMenu === 'folder' }"
-        @mouseenter="activeSubMenu = 'folder'"
-      >
-        <button
-          class="fo-cover-menu-item with-sub-arrow"
-          type="button"
-          @click.stop="activeSubMenu = activeSubMenu === 'folder' ? null : 'folder'"
-        >
-          <span>移动到分组</span>
-          <span class="sub-arrow">›</span>
-        </button>
-
-        <div
-          class="gh-sub-flyout"
-          :class="{ 'flyout-left': isFlyoutLeft }"
-          @click.stop
-        >
-          <button
-            class="fo-cover-menu-item"
-            :class="{ primary: !contextMenuState.repo.localGroups.length }"
-            type="button"
-            @click="handleMoveToDefault"
-          >
-            {{ !contextMenuState.repo.localGroups.length ? "✓ " : "  " }}设为未分类
-          </button>
-
-          <button
-            v-for="grp in activeGroupColumns"
-            :key="grp"
-            class="fo-cover-menu-item"
-            :class="{ primary: contextMenuState.repo.localGroups.includes(grp) }"
-            type="button"
-            @click="handleMoveToGroup(grp)"
-          >
-            {{ contextMenuState.repo.localGroups.includes(grp) ? "✓ " : "  " }}{{ grp }}
-          </button>
-        </div>
-      </div>
+      <ContextMoveSubmenu
+        :visible="contextMenuState.visible"
+        :nodes="repoMoveNodes"
+        label="移动到分组"
+        button-class="fo-cover-menu-item"
+        :show-icon="false"
+        @select="handleMoveSelect"
+      />
 
       <button
         class="fo-cover-menu-item"
         type="button"
-        @mouseenter="activeSubMenu = null"
         @click="handleCopyRepoUrl"
       >
         {{ t('github.myRepos.copyRepoUrl') }}
@@ -635,7 +631,6 @@ onUnmounted(() => {
       <button
         class="fo-cover-menu-item"
         type="button"
-        @mouseenter="activeSubMenu = null"
         @click="handleCopyCloneCommand"
       >
         {{ t('github.myRepos.copyCloneCmd') }}
@@ -644,7 +639,6 @@ onUnmounted(() => {
       <button
         class="fo-cover-menu-item"
         type="button"
-        @mouseenter="activeSubMenu = null"
         @click="handleCreateTask"
       >
         创建任务
@@ -653,7 +647,6 @@ onUnmounted(() => {
       <button
         class="fo-cover-menu-item"
         type="button"
-        @mouseenter="activeSubMenu = null"
         @click="handleOpenInGitHub"
       >
         {{ t('github.myRepos.openInGitHub') }}

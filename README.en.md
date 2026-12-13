@@ -46,7 +46,7 @@ When filing an issue, include your extension version, browser version, and repro
 | **Todoist Kanban** | Local-first caching, ordered Today queue, calendar sidebar, attachment image viewer, and GitHub-linked tasks | Requires a Todoist API Token in settings |
 | **Music Workspace** | Dual separated queues for NetEase Cloud (browser session login) and Monster Siren Records (built-in), 3D spinning player, lyrics, and tab-close audio controls | Monster Siren works immediately; NetEase requires browser login |
 | **AIHOT News & RSS** | AIHOT curated news with 24-hour and 7-day views, a paginated feed, and custom RSS / Atom subscriptions | Available by default; preserves active sub-view across page refreshes |
-| **AI Workspace & Digital Employees** | Multi-provider OpenAI-compatible support (DeepSeek, Kimi, SiliconFlow, GLM, Bailian, OpenAI, OpenRouter, local Ollama / LM Studio) with model picker; **Native Messaging** bridge for local CLI agents (Pi, Claude Code, Codex, OpenCode, ACP); digital employees (GitHub Trending assistant, Site Finder, etc.) and scheduled runs with live/replay peek inspection | Configure API keys or local host bridge as needed; see [AI Scheduling Docs](docs/AI_WORKSPACE_SCHEDULING.md) |
+| **AI Workspace & Digital Employees (Experimental)** | Multi-provider OpenAI-compatible support (DeepSeek, Kimi, SiliconFlow, GLM, Bailian, OpenAI, OpenRouter, local Ollama / LM Studio) with model picker; dual-transport MCP hub (HTTP/SSE + local Stdio); **Native Messaging** bridge for local CLI agents (Pi, Claude Code, Codex, OpenCode, ACP); digital employees (GitHub organizer, Trending assistant, Site Finder, etc.) and scheduled runs | Off by default for new users; enable explicitly, configure API keys or local host bridge, and review permissions and usage costs |
 | **AI Library** | Manage local prompts, variable templates, saved articles, and stickers; article images open in the wheel-zoomable floating image viewer | Available by default with local storage and backup export |
 
 In Plugin Market → Widgets, use the move action on an installed widget to open the home grid. Select a widget and an empty spot to move it. Resizable boards also have a size control in the grid. The motto occupies two columns and one row.
@@ -63,6 +63,8 @@ In Plugin Market → Widgets, use the move action on an installed widget to open
 ---
 
 ## Recent Changes
+
+- **Experimental spreadsheet editor**: opt in separately in the component store. Univer loads on a separate page with multiple sheets, formulas, local autosave and WebDAV sync. Import UTF-8 CSV/TSV or editor JSON as a new document. CSV exports only the current sheet’s values; use JSON to retain formulas and formatting. XLSX transfers values from all sheets including hidden data, not formatting, charts or merges. Imported formulas use cached results that may be stale. No Word or PowerPoint conversion.
 
 - **v1.0.30**:
   - Switched new-tab web search to Chrome Search API (`chrome.search.query()`), removed unused Google `identity` permission, and moved `nativeMessaging` plus wildcard hosts (`https://*/*`, `http://*/*`) into runtime optional permissions.
@@ -107,7 +109,7 @@ npm ci
 npm run check
 ```
 
-Load the repository root in Developer mode, or run `npm run release:build` to output a clean isolated extension package. See [DEVELOPMENT_BUILD.md](docs/DEVELOPMENT_BUILD.md).
+Load the repository root in Developer mode, or run `npm run release:build` to output a clean isolated extension package. See [TESTING.md](docs/TESTING.md) and [EDGE_STORE_PUBLISH.md](docs/EDGE_STORE_PUBLISH.md).
 
 ---
 
@@ -150,12 +152,12 @@ Key directories:
 src/                 Frontend modules, SDK, workspaces, and background worker
 native-host/         Optional local AI CLI Native Messaging host script
 tests/               Unit & policy regression tests
-docs/                Architecture docs, module index, and historical archives
+docs/                Module index, testing guide, permission audit, and store publish docs
 generated/           Built runtime artifacts
 manifest.json        Chromium MV3 extension manifest
 ```
 
 ### Further Reading
 
-- **Architecture & Modules**: [ARCHITECTURE.md](ARCHITECTURE.md) · [CURRENT_STATE.md](docs/CURRENT_STATE.md) · [MODULE_INDEX.md](docs/MODULE_INDEX.md)
+- **Architecture & Modules**: [AGENTS.md](AGENTS.md) · [MODULE_INDEX.md](docs/MODULE_INDEX.md) · [EDGE_STORE_PUBLISH.md](docs/EDGE_STORE_PUBLISH.md)
 - **Licensing & Legal**: [LICENSE](LICENSE) · [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) · [ATTRIBUTION.md](ATTRIBUTION.md) · [PRIVACY.md](PRIVACY.md)

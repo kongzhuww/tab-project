@@ -5,6 +5,7 @@ import { useSectionTabDrag, type SectionMoveCommit } from "../bookmarks/section-
 import type { BoardFolderItem, BoardLinkItem, BoardNodeItem } from "./board-types";
 import BoardFolderDialog from "./BoardFolderDialog.vue";
 import BookmarkBookDialog from "../bookmarks/BookmarkBookDialog.vue";
+import BookmarkHoverBubble from "../bookmarks/BookmarkHoverBubble.vue";
 import BoardTiles from "./BoardTiles.vue";
 import LauncherTileContent from "./LauncherTileContent.vue";
 import SectionCreatePopover from "./SectionCreatePopover.vue";
@@ -607,6 +608,7 @@ defineExpose({
     </template>
 
     <slot name="overlays" />
+    <BookmarkHoverBubble owner="board" />
 
     <SectionCreatePopover
       v-if="createSectionAnchor && createSection"
