@@ -26,7 +26,7 @@ import {
   buildSlotSearchUrl,
   type SearchSlotDef
 } from "../search/search-slots.store";
-import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue } from "../core/storage-repo";
+import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, watchLocalStorageKeys } from "../core/storage-repo";
 import { ReadSessionSlot } from "../core/read-session";
 
 export const SEARCH_MODE_KEY = "logicweaverLauncherSearchMode";
@@ -50,6 +50,8 @@ export class SearchService {
   private readonly readSlot = new ReadSessionSlot();
   private biliRecCache: any[] = [];
   private clickHistory: SearchHistoryItem[] = [];
+  private githubReposCache: Array<{ repo: any; searchKey: string }> | null = null;
+  private githubReposPromise: Promise<Array<{ repo: any; searchKey: string }>> | null = null;
 
   public static getInstance(): SearchService {
     if (!SearchService.instance) {
@@ -62,6 +64,10 @@ export class SearchService {
     this.initHistory();
     this.initMode();
     this.bindController();
+    watchLocalStorageKeys(["ghStarredCache"], () => {
+      this.githubReposCache = null;
+      this.githubReposPromise = null;
+    });
   }
 
   private isSearchQueryUrl(url: string, title?: string): boolean {
@@ -415,32 +421,45 @@ export class SearchService {
     } catch {}
   }
 
-  private async getLocalGithubRepos(): Promise<any[]> {
-    if (hasExtensionLocalStorage()) {
-      try {
-        const stored = await readExtensionStorage(["ghStarredCache"]);
+  private async getLocalGithubRepoEntries(): Promise<Array<{ repo: any; searchKey: string }>> {
+    if (this.githubReposCache) return this.githubReposCache;
+    if (this.githubReposPromise) return this.githubReposPromise;
+    if (!hasExtensionLocalStorage()) return [];
+    const req = readExtensionStorage(["ghStarredCache"])
+      .then((stored) => {
         const cached = stored?.ghStarredCache as any;
+        const entries: Array<{ repo: any; searchKey: string }> = [];
         if (cached?.pages && typeof cached.pages === "object") {
-          const list: any[] = [];
-          Object.values(cached.pages).forEach((items: any) => {
-            if (Array.isArray(items)) list.push(...items);
-          });
-          return list;
+          for (const items of Object.values(cached.pages)) {
+            if (!Array.isArray(items)) continue;
+            for (const r of items) {
+              const name = String(r?.name || r?.full_name || "").toLowerCase();
+              const fullName = String(r?.full_name || "").toLowerCase();
+              const desc = String(r?.description || "").toLowerCase();
+              entries.push({ repo: r, searchKey: `${fullName}\0${name}\0${desc}` });
+            }
+          }
         }
-      } catch {}
-    }
-    return [];
+        this.githubReposCache = entries;
+        return entries;
+      })
+      .catch(() => [])
+      .finally(() => {
+        if (this.githubReposPromise === req) this.githubReposPromise = null;
+      });
+    this.githubReposPromise = req;
+    return req;
   }
 
   public async loadGithubRecentRecommendations(force = false): Promise<void> {
     const epoch = this.suggestionEpoch;
-    const repos = await this.getLocalGithubRepos();
+    const entries = await this.getLocalGithubRepoEntries();
     if (epoch !== this.suggestionEpoch || this.currentMode !== "github" || searchState.query.trim()) return;
-    if (!repos.length) {
+    if (!entries.length) {
       this.clearSuggestions();
       return;
     }
-    const suggestions: SearchSuggestionItem[] = repos.slice(0, 8).map((r: any) => ({
+    const suggestions: SearchSuggestionItem[] = entries.slice(0, 8).map(({ repo: r }) => ({
       id: `gh-rec-${r.id || r.name}`,
       title: r.full_name || r.name,
       meta: `${r.description || "已星标仓库"} · ⭐ ${formatBiliCompactNumber(r.stargazers_count || 0)}${r.language ? " · " + r.language : ""}`,
@@ -453,13 +472,14 @@ export class SearchService {
   }
 
   private async fetchGithubSuggestions(keyword: string, signal: AbortSignal): Promise<void> {
-    const repos = await this.getLocalGithubRepos();
+    const entries = await this.getLocalGithubRepoEntries();
     if (signal.aborted) return;
 
     const q = keyword.trim().toLowerCase();
-    const matched = repos
-      .filter((r: any) => (r.name || r.full_name || "").toLowerCase().includes(q) || (r.description || "").toLowerCase().includes(q))
-      .slice(0, 6);
+    const matched: any[] = [];
+    for (let i = 0; i < entries.length && matched.length < 6; i++) {
+      if (entries[i].searchKey.includes(q)) matched.push(entries[i].repo);
+    }
 
     const suggestions: SearchSuggestionItem[] = matched.map((r: any) => ({
       id: String(r.id || r.name),

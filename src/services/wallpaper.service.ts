@@ -537,6 +537,9 @@ export const WallpaperService = {
     const host = document.getElementById("hero-background-media");
     if (!host) return;
     currentAppliedWallpaperValue = value;
+    if (document.documentElement?.dataset) {
+      delete document.documentElement.dataset.wallpaperDynamic;
+    }
 
     clearActiveWallpaperUrls();
     host.replaceChildren();
@@ -581,6 +584,9 @@ export const WallpaperService = {
         }
       }
       if (videoBlob instanceof Blob && version === applyVersion) {
+        if (document.documentElement?.dataset) {
+          document.documentElement.dataset.wallpaperDynamic = "1";
+        }
         const url = trackUrl(URL.createObjectURL(videoBlob));
         const video = document.createElement("video");
         video.src = url;
@@ -618,6 +624,9 @@ export const WallpaperService = {
 
       if (version !== applyVersion) return;
       if (pack?.type === "web") {
+        if (document.documentElement?.dataset) {
+          document.documentElement.dataset.wallpaperDynamic = "1";
+        }
         activeWebPackCache = pack;
         const iframe = document.createElement("iframe");
         iframe.title = pack.name || "Web Wallpaper";
@@ -674,6 +683,9 @@ export const WallpaperService = {
       if (!(file instanceof Blob)) return;
       const url = trackUrl(URL.createObjectURL(file));
       if (/^video\//i.test(file.type || "") || /\.(mp4|webm)$/i.test((file as File).name || "")) {
+        if (document.documentElement?.dataset) {
+          document.documentElement.dataset.wallpaperDynamic = "1";
+        }
         const video = document.createElement("video");
         video.src = url;
         video.autoplay = true;
@@ -724,22 +736,46 @@ export const WallpaperService = {
 
   async initWallpaper(options: { fallbackWhenNone?: boolean } = {}): Promise<void> {
     try {
-      // The shared setting is authoritative; the local cache may be older after imports or sync.
+      // 1. 先从同步 localStorage 缓存 0ms 首帧绘制，消除异步 storage 读取造成的首屏壁纸空白
+      let cachedValue: any = undefined;
+      try {
+        const raw = typeof localStorage !== "undefined" ? localStorage.getItem("lw-current-wallpaper") : null;
+        if (raw !== null) cachedValue = JSON.parse(raw);
+      } catch {}
+
+      let earlyApplied = false;
+      let earlyPromise: Promise<void> | null = null;
+      if (cachedValue !== undefined && cachedValue !== null) {
+        const isNone = cachedValue === "none" || cachedValue?.type === "none";
+        const earlyTarget = isNone
+          ? (options.fallbackWhenNone ? DEFAULT_MOUNTAIN_VALUE : null)
+          : normalizeBuiltinWallpaperValue(cachedValue);
+        if (earlyTarget !== null) {
+          earlyApplied = true;
+          earlyPromise = this.applyWallpaper(earlyTarget);
+        }
+      }
+
+      // 2. 后台校验权威 chrome.storage.local 状态，仅在存在差异时更新 DOM
       let current: any = null;
       try {
         const stored = await storageGet(["heroBackground"]);
         if (stored.heroBackground !== undefined) current = stored.heroBackground;
       } catch {}
-      if (current === null) {
-        try {
-          const cached = localStorage.getItem("lw-current-wallpaper");
-          if (cached !== null) current = JSON.parse(cached);
-        } catch {}
+      if (current === null && cachedValue !== undefined) {
+        current = cachedValue;
+      }
+      if (earlyPromise) {
+        await earlyPromise;
       }
 
       // 3. 用户如果明确选择了纯色背景/无壁纸 ({ type: "none" })，严格保持纯色，绝不覆盖回雪山默认图
       if (current && (current === "none" || current.type === "none")) {
-        await this.applyWallpaper(options.fallbackWhenNone ? DEFAULT_MOUNTAIN_VALUE : null);
+        const target = options.fallbackWhenNone ? DEFAULT_MOUNTAIN_VALUE : null;
+        if (earlyApplied && JSON.stringify(currentAppliedWallpaperValue) === JSON.stringify(target)) {
+          return;
+        }
+        await this.applyWallpaper(target);
         return;
       }
 
@@ -772,6 +808,9 @@ export const WallpaperService = {
         localStorage.setItem("lw-current-wallpaper", JSON.stringify(current));
       } catch {}
 
+      if (earlyApplied && JSON.stringify(currentAppliedWallpaperValue) === JSON.stringify(current)) {
+        return;
+      }
       await this.applyWallpaper(current);
     } catch (err) {
       console.warn("[WallpaperService] Failed to init wallpaper", err);

@@ -36,7 +36,21 @@ export async function readGitHubOrganizerSnapshot(): Promise<GitHubOrganizerSnap
   if (typeof chrome === 'undefined' || !chrome.storage?.local) {
     throw new Error('当前环境不支持读取扩展本地存储。');
   }
-  const all = await chrome.storage.local.get(null);
+  const storageLocal = chrome.storage.local;
+  let all: Record<string, any>;
+  if (typeof storageLocal.getKeys === 'function') {
+    const allKeys: string[] = await storageLocal.getKeys();
+    const relevantKeys = allKeys.filter(
+      (k) =>
+        k === 'ghUser' ||
+        k.startsWith('ghStarRepoPoolV1:') ||
+        k.startsWith('ghListsCache_') ||
+        k.startsWith('ghLocalStarGroupsV1:')
+    );
+    all = relevantKeys.length ? await storageLocal.get(relevantKeys) : {};
+  } else {
+    all = await storageLocal.get(null);
+  }
   const ghUser = typeof all.ghUser === 'string' ? all.ghUser.trim() : '';
   const ghUserKey = ghUser ? `user:${ghUser.toLowerCase()}` : '';
 

@@ -119,6 +119,7 @@ function toggleWebDrawer(frameUrl: string, token: string, openOnly = false): { o
   const shadow = host.attachShadow({ mode: "closed" });
   const frame = document.createElement("iframe");
   frame.title = "网页工具与收集箱";
+  frame.allow = "display-capture; microphone";
   frame.src = frameUrl;
   frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:transparent;color-scheme:normal";
   shadow.append(frame);

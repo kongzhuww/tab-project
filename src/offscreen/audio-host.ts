@@ -8,6 +8,16 @@ import type {
   OffscreenLyricCue,
   OffscreenMusicState,
 } from "./audio-protocol";
+import {
+  createEmptyVisualizerFrame,
+  createLogBinBoundaries,
+  DEFAULT_VISUALIZER_BAR_COUNT,
+  DEFAULT_VISUALIZER_FFT_SIZE,
+  DEFAULT_VISUALIZER_SMOOTHING,
+  DEFAULT_WAVEFORM_POINT_COUNT,
+  extractVisualizerFrame,
+  type VisualizerFftSize,
+} from "../sidepanel/audio-visualizer-engine";
 
 declare const chrome: any;
 
@@ -30,6 +40,7 @@ musicAudio.preload = "none";
 let musicLyrics: OffscreenLyricCue[] = [];
 let musicPlayVersion = 0;
 let musicLastBroadcast = 0;
+let musicQueueRev = 0;
 
 const musicState: OffscreenMusicState = {
   playing: false,
@@ -70,7 +81,12 @@ function emitMusicState(force = false): void {
   musicLastBroadcast = now;
   musicState.volume = musicAudio.volume;
   musicState.muted = musicAudio.muted;
-  broadcastState("music", { ...musicState });
+  // 非强制心跳（timeupdate）省略整份百首级队列，节省 99% IPC 序列化开销
+  if (!force && musicState.queue.length > 0) {
+    broadcastState("music", { ...musicState, queue: [], queueRev: musicQueueRev, queueOmitted: true });
+    return;
+  }
+  broadcastState("music", { ...musicState, queueRev: musicQueueRev, queueOmitted: false });
 }
 
 function pauseBiliIfActive(): void {
@@ -99,11 +115,13 @@ async function resolveAndPlayMusicSong(song: MusicSong, autoplay = true): Promis
 
   if (musicState.queue.some((s) => !!s.isNetease !== !!song.isNetease)) {
     musicState.queue = [];
+    musicQueueRev++;
   }
   const existingIdx = musicState.queue.findIndex((s) => String(s.cid) === String(song.cid));
   if (existingIdx === -1) {
     musicState.queue = [...musicState.queue, song];
     musicState.queueIndex = musicState.queue.length - 1;
+    musicQueueRev++;
   } else {
     musicState.queueIndex = existingIdx;
   }
@@ -180,10 +198,15 @@ musicAudio.addEventListener("loadedmetadata", () => {
 musicAudio.addEventListener("play", () => {
   pauseBiliIfActive();
   musicState.playing = true;
+  if (spectrumCtx && spectrumCtx.state === "suspended") {
+    void spectrumCtx.resume().catch(() => {});
+  }
+  syncSpectrumStreamingState();
   emitMusicState(true);
 });
 musicAudio.addEventListener("pause", () => {
   musicState.playing = false;
+  syncSpectrumStreamingState();
   emitMusicState(true);
 });
 musicAudio.addEventListener("ended", () => {
@@ -218,6 +241,7 @@ let biliLastProgressTs = Date.now();
 let biliLastBufferEnd = 0;
 let biliFailoverTimer: ReturnType<typeof setInterval> | null = null;
 let biliLastBroadcast = 0;
+let biliItemsRev = 0;
 
 function stopBiliWatchdog(): void {
   if (biliFailoverTimer !== null) {
@@ -226,7 +250,7 @@ function stopBiliWatchdog(): void {
   }
 }
 
-function getBiliSnapshot(): OffscreenBiliState {
+function getBiliSnapshot(omitItems = false): OffscreenBiliState {
   const duration = biliAudio.duration && Number.isFinite(biliAudio.duration)
     ? biliAudio.duration
     : biliTrack?.duration || 0;
@@ -234,7 +258,9 @@ function getBiliSnapshot(): OffscreenBiliState {
     active: biliActive,
     loading: biliLoading,
     name: biliName,
-    items: biliItems,
+    items: omitItems ? [] : biliItems,
+    itemsRev: biliItemsRev,
+    itemsOmitted: omitItems,
     index: biliIndex,
     track: biliTrack,
     currentTime: biliAudio.currentTime || 0,
@@ -251,7 +277,7 @@ function emitBiliState(force = false): void {
   const now = Date.now();
   if (!force && now - biliLastBroadcast < 380) return;
   biliLastBroadcast = now;
-  broadcastState("bili", getBiliSnapshot());
+  broadcastState("bili", getBiliSnapshot(!force && biliItems.length > 0));
 }
 
 function advanceBiliFailover(): void {
@@ -408,9 +434,13 @@ biliAudio.addEventListener("loadedmetadata", () => {
 });
 biliAudio.addEventListener("play", () => {
   pauseMusicIfActive();
+  syncSpectrumStreamingState();
   emitBiliState(true);
 });
-biliAudio.addEventListener("pause", () => emitBiliState(true));
+biliAudio.addEventListener("pause", () => {
+  syncSpectrumStreamingState();
+  emitBiliState(true);
+});
 biliAudio.addEventListener("error", () => {
   if (biliActive && biliAudio.error) advanceBiliFailover();
 });
@@ -425,14 +455,163 @@ biliAudio.addEventListener("ended", () => {
 });
 
 // ============================================================================
+// 2.5 按需频谱分析流 (仅在侧边栏频谱订阅且音乐播放时启动)
+// ============================================================================
+const spectrumPorts = new Set<any>();
+let spectrumCtx: AudioContext | null = null;
+let spectrumAnalyser: AnalyserNode | null = null;
+let musicSpectrumSource: MediaElementAudioSourceNode | null = null;
+let spectrumTimer: ReturnType<typeof setInterval> | null = null;
+let spectrumFftSize: VisualizerFftSize = DEFAULT_VISUALIZER_FFT_SIZE;
+let spectrumSmoothing = DEFAULT_VISUALIZER_SMOOTHING;
+let spectrumFreqBuf = new Uint8Array(DEFAULT_VISUALIZER_FFT_SIZE / 2);
+let spectrumTimeBuf = new Uint8Array(DEFAULT_VISUALIZER_FFT_SIZE);
+let spectrumBoundaries = createLogBinBoundaries(DEFAULT_VISUALIZER_FFT_SIZE / 2, DEFAULT_VISUALIZER_BAR_COUNT);
+const spectrumFrameScratch = createEmptyVisualizerFrame(DEFAULT_VISUALIZER_BAR_COUNT, DEFAULT_WAVEFORM_POINT_COUNT);
+const spectrumZeroFrame = createEmptyVisualizerFrame(DEFAULT_VISUALIZER_BAR_COUNT, DEFAULT_WAVEFORM_POINT_COUNT);
+
+function rebuildSpectrumBuffers(): void {
+  const binCount = spectrumAnalyser ? spectrumAnalyser.frequencyBinCount : spectrumFftSize / 2;
+  spectrumFreqBuf = new Uint8Array(binCount);
+  spectrumTimeBuf = new Uint8Array(spectrumFftSize);
+  spectrumBoundaries = createLogBinBoundaries(binCount, DEFAULT_VISUALIZER_BAR_COUNT);
+}
+
+function ensureMusicSpectrumGraph(): boolean {
+  if (spectrumCtx && spectrumAnalyser && musicSpectrumSource) return true;
+  try {
+    const AudioContextCtor =
+      globalThis.AudioContext || (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextCtor) return false;
+    if (!spectrumCtx) spectrumCtx = new AudioContextCtor();
+    if (!spectrumAnalyser) {
+      spectrumAnalyser = spectrumCtx.createAnalyser();
+      spectrumAnalyser.fftSize = spectrumFftSize;
+      spectrumAnalyser.smoothingTimeConstant = spectrumSmoothing;
+      rebuildSpectrumBuffers();
+    }
+    if (!musicSpectrumSource) {
+      musicSpectrumSource = spectrumCtx.createMediaElementSource(musicAudio);
+      musicSpectrumSource.connect(spectrumAnalyser);
+      musicSpectrumSource.connect(spectrumCtx.destination);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function broadcastSpectrumMessage(payload: Record<string, unknown>): void {
+  for (const port of spectrumPorts) {
+    try {
+      port.postMessage(payload);
+    } catch {
+      spectrumPorts.delete(port);
+    }
+  }
+}
+
+function stopSpectrumTimer(): void {
+  if (spectrumTimer !== null) {
+    clearInterval(spectrumTimer);
+    spectrumTimer = null;
+  }
+}
+
+function syncSpectrumStreamingState(): void {
+  const musicPlaying = Boolean(!musicAudio.paused && !musicAudio.ended && musicAudio.src);
+  const biliPlaying = Boolean(biliActive && !biliAudio.paused && !biliAudio.ended);
+
+  if (spectrumPorts.size === 0) {
+    stopSpectrumTimer();
+    if (!musicPlaying && spectrumCtx && spectrumCtx.state === "running") {
+      void spectrumCtx.suspend().catch(() => {});
+    }
+    return;
+  }
+
+  if (biliPlaying) {
+    stopSpectrumTimer();
+    broadcastSpectrumMessage({ type: "spectrum-status", status: "cors-restricted", channel: "bili-radio" });
+    broadcastSpectrumMessage({ type: "spectrum-frame", frame: spectrumZeroFrame });
+    return;
+  }
+
+  if (!musicPlaying) {
+    stopSpectrumTimer();
+    broadcastSpectrumMessage({ type: "spectrum-status", status: "idle", channel: "music" });
+    broadcastSpectrumMessage({ type: "spectrum-frame", frame: spectrumZeroFrame });
+    if (spectrumCtx && spectrumCtx.state === "running") {
+      void spectrumCtx.suspend().catch(() => {});
+    }
+    return;
+  }
+
+  if (!ensureMusicSpectrumGraph() || !spectrumCtx || !spectrumAnalyser) {
+    stopSpectrumTimer();
+    broadcastSpectrumMessage({ type: "spectrum-status", status: "unavailable", channel: "music" });
+    return;
+  }
+
+  if (spectrumCtx.state === "suspended") {
+    void spectrumCtx.resume().catch(() => {});
+  }
+  broadcastSpectrumMessage({ type: "spectrum-status", status: "active", channel: "music" });
+
+  if (spectrumTimer !== null) return;
+  spectrumTimer = setInterval(() => {
+    if (spectrumPorts.size === 0 || musicAudio.paused || musicAudio.ended || !spectrumAnalyser) {
+      syncSpectrumStreamingState();
+      return;
+    }
+    spectrumAnalyser.getByteFrequencyData(spectrumFreqBuf);
+    spectrumAnalyser.getByteTimeDomainData(spectrumTimeBuf);
+    const frame = extractVisualizerFrame(
+      spectrumFreqBuf,
+      spectrumTimeBuf,
+      spectrumBoundaries,
+      DEFAULT_WAVEFORM_POINT_COUNT,
+      spectrumFrameScratch
+    );
+    broadcastSpectrumMessage({ type: "spectrum-frame", frame });
+  }, 33);
+}
+
+chrome.runtime?.onConnect?.addListener?.((port: any) => {
+  if (port?.name !== "offscreen-audio-spectrum") return;
+  spectrumPorts.add(port);
+  port.onMessage?.addListener?.((msg: any) => {
+    if (msg?.type !== "config") return;
+    if (msg.fftSize === 512 || msg.fftSize === 1024 || msg.fftSize === 2048) {
+      spectrumFftSize = msg.fftSize;
+      if (spectrumAnalyser && spectrumAnalyser.fftSize !== spectrumFftSize) {
+        spectrumAnalyser.fftSize = spectrumFftSize;
+        rebuildSpectrumBuffers();
+      }
+    }
+    if (typeof msg.smoothingTimeConstant === "number" && Number.isFinite(msg.smoothingTimeConstant)) {
+      spectrumSmoothing = Math.min(0.95, Math.max(0.2, msg.smoothingTimeConstant));
+      if (spectrumAnalyser) {
+        spectrumAnalyser.smoothingTimeConstant = spectrumSmoothing;
+      }
+    }
+  });
+  port.onDisconnect?.addListener?.(() => {
+    spectrumPorts.delete(port);
+    syncSpectrumStreamingState();
+  });
+  syncSpectrumStreamingState();
+});
+
+// ============================================================================
 // 3. 消息路由
 // ============================================================================
 chrome.runtime.onMessage.addListener((message: any, _sender: any, sendResponse: (res: any) => void) => {
   if (message?.type === "offscreen-audio:get-state") {
     sendResponse({
       ok: true,
-      music: musicState.currentSong || musicState.queue.length ? { ...musicState } : null,
-      bili: biliActive || biliItems.length ? getBiliSnapshot() : null,
+      music: musicState.currentSong || musicState.queue.length ? { ...musicState, queueRev: musicQueueRev, queueOmitted: false } : null,
+      bili: biliActive || biliItems.length ? getBiliSnapshot(false) : null,
     });
     return true;
   }
@@ -447,6 +626,7 @@ chrome.runtime.onMessage.addListener((message: any, _sender: any, sendResponse: 
       musicState.currentSong = payload.song || null;
       musicState.queue = Array.isArray(payload.queue) ? payload.queue : [];
       musicState.queueIndex = typeof payload.queueIndex === "number" ? payload.queueIndex : -1;
+      musicQueueRev++;
       if (payload.mode) musicState.mode = payload.mode;
       musicLyrics = Array.isArray(payload.lyrics) ? payload.lyrics : [];
       musicState.currentTime = 0;
@@ -478,7 +658,10 @@ chrome.runtime.onMessage.addListener((message: any, _sender: any, sendResponse: 
       return true;
     }
     if (action === "set-queue") {
-      if (Array.isArray(payload?.queue)) musicState.queue = payload.queue;
+      if (Array.isArray(payload?.queue)) {
+        musicState.queue = payload.queue;
+        musicQueueRev++;
+      }
       if (typeof payload?.queueIndex === "number") musicState.queueIndex = payload.queueIndex;
       emitMusicState(true);
       sendResponse({ ok: true });
@@ -551,6 +734,7 @@ chrome.runtime.onMessage.addListener((message: any, _sender: any, sendResponse: 
     if (action === "play-queue") {
       biliName = payload?.name || "B站电台";
       biliItems = Array.isArray(payload?.items) ? payload.items : [];
+      biliItemsRev++;
       if (payload?.mode) biliMode = payload.mode;
       void playBiliIndex(Number(payload?.startIndex) || 0, payload?.autoplay !== false);
       sendResponse({ ok: true });
@@ -561,6 +745,7 @@ chrome.runtime.onMessage.addListener((message: any, _sender: any, sendResponse: 
       ++biliGeneration;
       biliName = payload?.name || "B站电台";
       biliItems = Array.isArray(payload?.items) ? payload.items : [];
+      biliItemsRev++;
       biliIndex = Number(payload?.index) || 0;
       biliTrack = payload?.track || null;
       biliActive = true;

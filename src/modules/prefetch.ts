@@ -1,11 +1,11 @@
 import { listDockModules } from "./registry";
+import { pluginMarketController } from "./market-store";
 
 let prefetched = false;
 
 /**
- * 空闲时静默预加载所有 Dock 模块的视图组件代码 (Idle Prefetching)
- * 作用：在首屏渲染后的空闲期，预加载当前已注册 Dock 模块的视图代码。
- * 预加载可以减少后续打开模块的等待，但不能保证旧构建产物始终可用。
+ * 空闲时按需预加载「已启用」Dock 模块的视图组件代码 (Idle Prefetching)
+ * 跳过未安装/停用模块，避免把未使用的重型工作区代码提前拉入内存。
  */
 export function scheduleDockModulesPrefetch(delayMs: number = 1800) {
   if (prefetched || typeof window === "undefined") return;
@@ -16,6 +16,7 @@ export function scheduleDockModulesPrefetch(delayMs: number = 1800) {
 
     const modules = listDockModules();
     for (const mod of modules) {
+      if (!pluginMarketController.isInstalled(mod.id)) continue;
       if (typeof mod.loadView === "function") {
         try {
           // 仅触发动态 import 并缓存 promise，不挂载 DOM，零额外 UI 开销

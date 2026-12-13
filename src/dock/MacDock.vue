@@ -120,6 +120,9 @@ let lastSwapTargetId = "";
 let lastSwapTime = 0;
 let hasDragged = false;
 let suppressClickUntil = 0;
+let dockHitTestRaf: number | null = null;
+let latestDockPointerX = 0;
+let latestDockPointerY = 0;
 
 function onDockPointerDown(type: "card" | "tool", item: any, event: PointerEvent) {
   if (event.button !== 0) return;
@@ -169,62 +172,78 @@ function onDockPointerMove(event: PointerEvent) {
 
   ghostState.x = event.clientX - ghostState.width / 2;
   ghostState.y = event.clientY - ghostState.height / 2;
+  latestDockPointerX = event.clientX;
+  latestDockPointerY = event.clientY;
+  const runHitTest = () => {
+    dockHitTestRaf = null;
+    if (!activeDragItem.value || !hasDragged) return;
 
-  // 识别光标悬停的目标 Dock 图标
-  const hitElements = document.elementsFromPoint(event.clientX, event.clientY);
-  const targetBtn = hitElements.find(
-    (el) => el.classList.contains("mac-dock-item")
-  ) as HTMLElement | null;
+    // 识别光标悬停的目标 Dock 图标（每帧最多命中测试一次）
+    const hitElements = document.elementsFromPoint(latestDockPointerX, latestDockPointerY);
+    const targetBtn = hitElements.find(
+      (el) => el.classList.contains("mac-dock-item")
+    ) as HTMLElement | null;
 
-  if (!targetBtn) return;
+    if (!targetBtn) return;
 
-  const targetCardId = targetBtn.getAttribute("data-dock-target");
-  const targetToolId = targetBtn.getAttribute("data-dock-tool");
+    const targetCardId = targetBtn.getAttribute("data-dock-target");
+    const targetToolId = targetBtn.getAttribute("data-dock-tool");
 
-  const currentType = activeDragItem.value.type;
-  const currentId = activeDragItem.value.id;
-  const now = Date.now();
+    const currentType = activeDragItem.value.type;
+    const currentId = activeDragItem.value.id;
+    const now = Date.now();
 
-  const isVerticalDock = macDockState.position === "left" || macDockState.position === "right";
-  const isPastTargetCenter = (rect: DOMRect) =>
-    isVerticalDock
-      ? Math.abs(event.clientY - (rect.top + rect.height / 2)) > rect.height * 0.55
-      : Math.abs(event.clientX - (rect.left + rect.width / 2)) > rect.width * 0.55;
+    const isVerticalDock = macDockState.position === "left" || macDockState.position === "right";
+    const isPastTargetCenter = (rect: DOMRect) =>
+      isVerticalDock
+        ? Math.abs(latestDockPointerY - (rect.top + rect.height / 2)) > rect.height * 0.55
+        : Math.abs(latestDockPointerX - (rect.left + rect.width / 2)) > rect.width * 0.55;
 
-  if (currentType === "card" && targetCardId && targetCardId !== currentId && targetCardId !== "home-launcher") {
-    const rect = targetBtn.getBoundingClientRect();
-    if (isPastTargetCenter(rect)) return;
-    if (targetCardId === lastSwapTargetId && now - lastSwapTime < 180) return;
+    if (currentType === "card" && targetCardId && targetCardId !== currentId && targetCardId !== "home-launcher") {
+      const rect = targetBtn.getBoundingClientRect();
+      if (isPastTargetCenter(rect)) return;
+      if (targetCardId === lastSwapTargetId && now - lastSwapTime < 180) return;
 
-    const list = [...(previewCards.value || snapshot.value.cards)];
-    const fromIdx = list.findIndex(c => c.id === currentId);
-    const toIdx = list.findIndex(c => c.id === targetCardId);
-    if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
-      const moved = list.splice(fromIdx, 1)[0];
-      list.splice(toIdx, 0, moved);
-      previewCards.value = list;
-      lastSwapTargetId = targetCardId;
-      lastSwapTime = now;
+      const list = [...(previewCards.value || snapshot.value.cards)];
+      const fromIdx = list.findIndex(c => c.id === currentId);
+      const toIdx = list.findIndex(c => c.id === targetCardId);
+      if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
+        const moved = list.splice(fromIdx, 1)[0];
+        list.splice(toIdx, 0, moved);
+        previewCards.value = list;
+        lastSwapTargetId = targetCardId;
+        lastSwapTime = now;
+      }
+    } else if (currentType === "tool" && targetToolId && targetToolId !== currentId) {
+      const rect = targetBtn.getBoundingClientRect();
+      if (isPastTargetCenter(rect)) return;
+      if (targetToolId === lastSwapTargetId && now - lastSwapTime < 180) return;
+
+      const list = [...(previewTools.value || snapshot.value.tools)];
+      const fromIdx = list.findIndex(t => t.id === currentId);
+      const toIdx = list.findIndex(t => t.id === targetToolId);
+      if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
+        const moved = list.splice(fromIdx, 1)[0];
+        list.splice(toIdx, 0, moved);
+        previewTools.value = list;
+        lastSwapTargetId = targetToolId;
+        lastSwapTime = now;
+      }
     }
-  } else if (currentType === "tool" && targetToolId && targetToolId !== currentId) {
-    const rect = targetBtn.getBoundingClientRect();
-    if (isPastTargetCenter(rect)) return;
-    if (targetToolId === lastSwapTargetId && now - lastSwapTime < 180) return;
-
-    const list = [...(previewTools.value || snapshot.value.tools)];
-    const fromIdx = list.findIndex(t => t.id === currentId);
-    const toIdx = list.findIndex(t => t.id === targetToolId);
-    if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
-      const moved = list.splice(fromIdx, 1)[0];
-      list.splice(toIdx, 0, moved);
-      previewTools.value = list;
-      lastSwapTargetId = targetToolId;
-      lastSwapTime = now;
-    }
+  };
+  if (typeof requestAnimationFrame !== "function") {
+    runHitTest();
+    return;
   }
+  if (dockHitTestRaf !== null) return;
+  dockHitTestRaf = requestAnimationFrame(runHitTest);
 }
 
 function onDockPointerUp() {
+  if (dockHitTestRaf !== null) {
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(dockHitTestRaf);
+    dockHitTestRaf = null;
+  }
   window.removeEventListener("pointermove", onDockPointerMove);
   window.removeEventListener("pointerup", onDockPointerUp);
   window.removeEventListener("pointercancel", onDockPointerUp);

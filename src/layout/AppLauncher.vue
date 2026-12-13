@@ -20,7 +20,7 @@ import { t } from "../i18n";
 const layoutLongPress = useHeroLayoutLongPress();
 const { longPressPointer, longPressIndicator } = layoutLongPress;
 const LONG_PRESS_RING_CIRCUMFERENCE = 2 * Math.PI * 18;
-const searchGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 16 });
+const searchGlass = getGlassSurfaceProps({ active: true, blur: 10, saturate: 120, radius: 16 });
 const isOverlapMerged = computed(() =>
   Boolean(homePrefsState.allowSitesGithubOverlap && homePrefsState.showSites && homePrefsState.showHomeGitHub)
 );

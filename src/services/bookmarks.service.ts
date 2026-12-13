@@ -1,5 +1,6 @@
 declare const chrome: any;
 
+import { getSharedBookmarkTree } from "../bookmarks/board-data";
 import { bookmarkMenuController } from "../bookmarks/menu-store";
 import { getSiteAssets, initBookmarkBooksStore, saveSiteAssets } from '../bookmarks/bookmark-books';
 import { fetchWithTimeout as sharedFetchWithTimeout } from "../core/http-timeout";
@@ -394,7 +395,7 @@ export class BookmarksService {
         this.importState.remarks = stored?.bookmarkRemarks || {};
         let tree: ChromeBookmarkNode[] = [];
         if (typeof chrome !== "undefined" && chrome?.bookmarks?.getTree) {
-          tree = await new Promise((resolve) => chrome.bookmarks.getTree(resolve));
+          tree = await getSharedBookmarkTree().catch(() => []);
         }
         this.importState.tree = tree?.[0] || null;
         if (this.importState.tree) {
@@ -419,7 +420,7 @@ export class BookmarksService {
   public async reloadBookmarkTree(): Promise<void> {
     let tree: ChromeBookmarkNode[] = [];
     if (typeof chrome !== "undefined" && chrome?.bookmarks?.getTree) {
-      tree = await new Promise((resolve) => chrome.bookmarks.getTree(resolve));
+      tree = await getSharedBookmarkTree({ force: true }).catch(() => []);
     }
     this.importState.tree = tree?.[0] || null;
     if (this.importState.tree) {

@@ -23,6 +23,13 @@
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3);
 }
 
+/* 动态视频/WE壁纸期间，大面积桌面卡片自动退化实时 backdrop-filter，避免每帧重度 GPU 采样 */
+html[data-wallpaper-dynamic="1"] .lw-glass-surface.is-glass-active:not(.lw-glass-menu):not(.lw-glass-drawer):not(.lw-glass-modal),
+html[data-wallpaper-dynamic="1"] .lw-glass-surface.lw-glass-hover:hover:not(.lw-glass-menu):not(.lw-glass-drawer):not(.lw-glass-modal) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 .lw-glass-surface.lw-glass-dense.is-glass-active,
 .lw-glass-surface.lw-glass-dense.lw-glass-hover:hover {
   background: rgba(15, 23, 42, 0.88);

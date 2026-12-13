@@ -140,6 +140,7 @@ let drag: {
 } | null = null;
 let suppressClickUntil = 0, lastSwap = 0, lastTarget = "";
 let autoScroll: ReturnType<typeof setInterval> | undefined;
+let dragUpdateRaf: number | null = null;
 let pointerDropElement: HTMLElement | null = null;
 function clearPointerDrop() {
   pointerDropElement?.classList.remove("gh-sidebar-pointer-drop"); pointerDropElement = null;
@@ -222,6 +223,17 @@ function updateTarget() {
   localOrder.value = reorderSidebarTiles(keys, drag.tile.key, key);
   lastTarget = key; lastSwap = Date.now();
 }
+function scheduleUpdateTarget() {
+  if (typeof requestAnimationFrame !== "function") {
+    updateTarget();
+    return;
+  }
+  if (dragUpdateRaf !== null) return;
+  dragUpdateRaf = requestAnimationFrame(() => {
+    dragUpdateRaf = null;
+    updateTarget();
+  });
+}
 function pointerMove(event: PointerEvent) {
   if (!drag || event.pointerId !== drag.pointer) return;
   ghost.x = event.clientX; ghost.y = event.clientY;
@@ -241,7 +253,7 @@ function pointerMove(event: PointerEvent) {
       updateTarget();
     }, 32);
   }
-  updateTarget();
+  scheduleUpdateTarget();
 }
 function pointerUp(event: PointerEvent) {
   if (!drag || event.pointerId !== drag.pointer) return;
@@ -270,6 +282,10 @@ function pointerUp(event: PointerEvent) {
 }
 function cleanupDrag() {
   clearPointerDrop();
+  if (dragUpdateRaf !== null) {
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(dragUpdateRaf);
+    dragUpdateRaf = null;
+  }
   clearInterval(autoScroll); autoScroll = undefined;
   window.removeEventListener("pointermove", pointerMove);
   window.removeEventListener("pointerup", pointerUp);

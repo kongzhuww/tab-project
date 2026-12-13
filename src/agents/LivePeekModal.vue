@@ -97,9 +97,13 @@ async function updateCursorPosition() {
   pulseKey.value++;
 }
 
-watch(currentSnapshot, () => {
-  void updateCursorPosition();
-}, { immediate: true, deep: true });
+watch(
+  () => [currentSnapshot.value?.cursorTarget, Boolean(currentSnapshot.value)] as const,
+  () => {
+    void updateCursorPosition();
+  },
+  { immediate: true }
+);
 
 function stopReplayTimer() {
   if (replayTimer) {

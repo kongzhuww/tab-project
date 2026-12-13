@@ -19,6 +19,7 @@ import { normalizeSystemTheme } from "../theme/system-theme";
 import { initFocusColorRuntime } from "../theme/focus-color";
 import AppIcon from "../components/AppIcon.vue";
 import { EmptyState, WindowControls } from "../sdk/ui";
+import { sideDrawerState } from "./drawer-store";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
 import {
   isSidePanelViewTab,
@@ -32,6 +33,8 @@ import {
 
 const props = withDefaults(defineProps<{ inDrawer?: boolean }>(), { inDrawer: false });
 const emit = defineEmits<{ (e: "close"): void }>();
+const isEmbeddedIframe = typeof window !== "undefined" && window.parent !== window;
+const isPanelVisible = computed(() => !props.inDrawer || isEmbeddedIframe || sideDrawerState.isOpen);
 
 // ============================================================================
 // 0. 全网标签页智能聚合中心 (取代就地汉化)
@@ -1018,7 +1021,7 @@ onUnmounted(() => {
           class="sp-switcher-view-content sp-music-view-wrap"
           :class="{ 'sp-enter-prev': viewTransitionDir === 'prev', 'sp-enter-next': viewTransitionDir === 'next' }"
         >
-          <SidePanelMusicControl :active="activeViewTab === 'music'" :in-drawer="props.inDrawer" @notify="showNotice" />
+          <SidePanelMusicControl :active="activeViewTab === 'music' && isPanelVisible" :in-drawer="props.inDrawer" @notify="showNotice" />
         </div>
 
         <!-- 视图 D：侧边栏 AI 助手 -->
@@ -1028,7 +1031,7 @@ onUnmounted(() => {
           class="sp-switcher-view-content sp-ai-view-wrap"
           :class="{ 'sp-enter-prev': viewTransitionDir === 'prev', 'sp-enter-next': viewTransitionDir === 'next' }"
         >
-          <SidePanelAiChat :active="activeViewTab === 'ai'" @notify="showNotice" />
+          <SidePanelAiChat :active="activeViewTab === 'ai' && isPanelVisible" @notify="showNotice" />
         </div>
       </div>
     </main>

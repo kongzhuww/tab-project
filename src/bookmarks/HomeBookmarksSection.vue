@@ -13,7 +13,7 @@ import { pluginMarketController } from "../modules/market-store";
 import { clockState } from "../clock/store";
 import { getGlassSurfaceProps } from "../toolkit";
 
-const sitesGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 18 });
+const sitesGlass = getGlassSurfaceProps({ active: true, blur: 10, saturate: 120, radius: 18 });
 const sitesTypographyStyle = computed(() => ({
   ...sitesGlass.style,
   "--lw-glass-opacity-scale": "calc(var(--sites-opacity, 0.94) / 0.94)",

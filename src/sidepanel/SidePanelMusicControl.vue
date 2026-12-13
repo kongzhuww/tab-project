@@ -32,6 +32,7 @@ import {
   resolveAvailableChannels,
   type SidePanelMediaChannel,
 } from "./media-control";
+import SidePanelAudioVisualizer from "./SidePanelAudioVisualizer.vue";
 
 declare const chrome: any;
 
@@ -49,6 +50,26 @@ const preferredChannel = ref<SidePanelMediaChannel | null>(null);
 const likedVersion = ref(0);
 const coverFailed = ref(false);
 const launchingSource = ref<"" | "netease" | "siren" | "bili-radio">("");
+const QUEUE_WINDOW_SIZE = 60;
+const showFullQueue = ref(false);
+
+const visibleQueue = computed(() => {
+  const all = vm.value.queue;
+  if (showFullQueue.value || all.length <= QUEUE_WINDOW_SIZE) return all;
+  const activeIdx = all.findIndex((item) => item.active);
+  const center = activeIdx >= 0 ? activeIdx : 0;
+  const half = Math.floor(QUEUE_WINDOW_SIZE / 2);
+  let start = Math.max(0, center - half);
+  let end = start + QUEUE_WINDOW_SIZE;
+  if (end > all.length) {
+    end = all.length;
+    start = Math.max(0, end - QUEUE_WINDOW_SIZE);
+  }
+  return all.slice(start, end);
+});
+
+const isQueueWindowed = computed(() => !showFullQueue.value && vm.value.queue.length > QUEUE_WINDOW_SIZE);
+
 const queueListRef = ref<HTMLElement | null>(null);
 
 const draggingPercent = ref<number | null>(null);
@@ -127,6 +148,17 @@ const isSamePageNewTab = computed(() => {
 
 function selectChannel(id: SidePanelMediaChannel): void {
   preferredChannel.value = id;
+}
+
+function resolveLocalAnalyserTarget(): HTMLMediaElement | null {
+  const ch = vm.value.channel;
+  if (ch === "netease" || ch === "siren") {
+    return musicService.getAudioElement();
+  }
+  if (ch === "bili-radio") {
+    return document.getElementById("bili-radio-audio") as HTMLAudioElement | null;
+  }
+  return null;
 }
 
 function resolveLocalMusicFallback(): OffscreenMusicState | null {
@@ -879,15 +911,25 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <!-- 当前播放队列（有曲目时呈现，点击即可切歌） -->
+    <!-- 当前播放队列（有曲目时呈现，默认窗口化渲染当前附近曲目避免百首 DOM 卡顿） -->
     <section v-if="vm.queue.length > 0" class="sp-media-queue-panel">
       <div class="sp-media-section-head">
         <span>播放队列</span>
-        <span class="sp-media-section-sub">{{ vm.queue.length }} 首 · 点击切歌</span>
+        <span class="sp-media-queue-head-right">
+          <span class="sp-media-section-sub">{{ vm.queue.length }} 首 · 点击切歌</span>
+          <button
+            v-if="vm.queue.length > QUEUE_WINDOW_SIZE"
+            type="button"
+            class="sp-media-queue-expand-btn"
+            @click="showFullQueue = !showFullQueue"
+          >
+            {{ isQueueWindowed ? `仅显示附近 ${QUEUE_WINDOW_SIZE} 首 · 展开全部` : '收起为附近曲目' }}
+          </button>
+        </span>
       </div>
       <div ref="queueListRef" class="sp-media-queue-list">
         <button
-          v-for="item in vm.queue"
+          v-for="item in visibleQueue"
           :key="item.key"
           type="button"
           class="sp-media-queue-row"
@@ -919,6 +961,17 @@ onUnmounted(() => {
         </button>
       </div>
     </section>
+
+    <!-- 音频可视化（音浪 / 频谱 / 波形 / 声控动效） -->
+    <SidePanelAudioVisualizer
+      :active="props.active"
+      :channel="vm.channel"
+      :playing="vm.playing"
+      :accent="vm.accent"
+      :source-label="vm.sourceBadge"
+      :get-local-media-element="resolveLocalAnalyserTarget"
+      @notify="(msg, bad) => emit('notify', msg, bad)"
+    />
   </div>
 </template>
 
@@ -1497,8 +1550,27 @@ onUnmounted(() => {
 
 /* 播放队列 */
 .sp-media-queue-panel {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-height: 0;
+}
+.sp-media-queue-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sp-media-queue-expand-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 9.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sp-media-queue-expand-btn:hover {
+  color: var(--heading);
+  border-color: color-mix(in srgb, var(--sp-media-accent, #0284c7) 45%, var(--border));
 }
 .sp-media-queue-list {
   display: flex;

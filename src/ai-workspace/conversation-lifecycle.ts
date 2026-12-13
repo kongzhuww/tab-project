@@ -47,6 +47,20 @@ export function sanitizeSourceUrl(raw: unknown): string | undefined {
   return trimmed || undefined;
 }
 
+function clonePlainValue<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => clonePlainValue(item)) as unknown as T;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (v !== undefined && typeof v !== 'function') {
+      out[k] = clonePlainValue(v);
+    }
+  }
+  return out as T;
+}
+
 /**
  * Upserts a conversation without ever blocking new conversations or silently
  * discarding active chats: excess regular active items beyond `activeLimit`
@@ -60,7 +74,7 @@ export function upsertConversationWithLifecycle<T extends ManagedConversationBas
 ): T[] {
   const activeLimit = Math.max(1, options.activeLimit ?? ACTIVE_CONVERSATION_LIMIT);
   const archivedLimit = Math.max(activeLimit, options.archivedLimit ?? ARCHIVED_CONVERSATION_LIMIT);
-  const snapshot: T = JSON.parse(JSON.stringify(incoming));
+  const snapshot: T = clonePlainValue(incoming);
   const next = [snapshot, ...list.filter(item => item.id !== snapshot.id)];
 
   const regularActive = next.filter(item => !item.archived && !isConversationProtected(item));

@@ -43,8 +43,8 @@ export async function fetchOffscreenAudioState(): Promise<OffscreenAudioSnapshot
     const response = await sendRuntimeMessage({ type: "audio-bg:get-state" });
     if (!response?.ok) return null;
     return {
-      music: response.music ?? null,
-      bili: response.bili ?? null,
+      music: response.music ? hydrateAudioState("music", response.music) as OffscreenMusicState : null,
+      bili: response.bili ? hydrateAudioState("bili", response.bili) as OffscreenBiliState : null,
     };
   } catch {
     return null;
@@ -58,6 +58,43 @@ type StateListener = (
 
 const listeners = new Set<StateListener>();
 let listenerRegistered = false;
+let cachedMusicQueue: OffscreenMusicState["queue"] = [];
+let cachedMusicQueueRev = -1;
+let cachedBiliItems: OffscreenBiliState["items"] = [];
+let cachedBiliItemsRev = -1;
+
+function hydrateAudioState(source: AudioTarget, rawState: any): OffscreenMusicState | OffscreenBiliState {
+  if (!rawState || typeof rawState !== "object") return rawState;
+  if (source === "music") {
+    const rev = typeof rawState.queueRev === "number" ? rawState.queueRev : -1;
+    if (rawState.queueOmitted) {
+      if (rev === cachedMusicQueueRev || cachedMusicQueue.length > 0) {
+        return { ...rawState, queue: cachedMusicQueue, queueOmitted: false };
+      }
+      // 刚连接尚无队列缓存时异步拉取一次完整状态补全
+      void fetchOffscreenAudioState();
+      return { ...rawState, queue: cachedMusicQueue, queueOmitted: false };
+    }
+    if (Array.isArray(rawState.queue)) {
+      cachedMusicQueue = rawState.queue;
+      cachedMusicQueueRev = rev;
+    }
+    return rawState as OffscreenMusicState;
+  }
+  const rev = typeof rawState.itemsRev === "number" ? rawState.itemsRev : -1;
+  if (rawState.itemsOmitted) {
+    if (rev === cachedBiliItemsRev || cachedBiliItems.length > 0) {
+      return { ...rawState, items: cachedBiliItems, itemsOmitted: false };
+    }
+    void fetchOffscreenAudioState();
+    return { ...rawState, items: cachedBiliItems, itemsOmitted: false };
+  }
+  if (Array.isArray(rawState.items)) {
+    cachedBiliItems = rawState.items;
+    cachedBiliItemsRev = rev;
+  }
+  return rawState as OffscreenBiliState;
+}
 
 function ensureRuntimeListener(): void {
   if (listenerRegistered || !canUseOffscreenAudio() || !chrome.runtime?.onMessage?.addListener) return;
@@ -66,8 +103,9 @@ function ensureRuntimeListener(): void {
     if (message?.type !== "offscreen-audio:state") return;
     if (message.source !== "music" && message.source !== "bili") return;
     if (!message.state) return;
+    const hydrated = hydrateAudioState(message.source, message.state);
     for (const cb of listeners) {
-      try { cb(message.source, message.state); } catch {}
+      try { cb(message.source, hydrated); } catch {}
     }
   });
 }

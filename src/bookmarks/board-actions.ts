@@ -1,6 +1,6 @@
 import type { ChromeBookmarkNode } from '../services/bookmarks.service';
 import { apiCall, type BookmarkBoardItem, type BookmarkBoardLink } from './board-data';
-import { bookmarkIconKey, cleanBookmarkIcon, removeBookmarkIcon } from './icon-storage';
+import { bookmarkIconKey, cleanBookmarkIcon, removeBookmarkIcon, writeBookmarkIcon } from './icon-storage';
 declare const chrome: any;
 
 export function cleanBookmarkTitle(draft: string): string {
@@ -37,7 +37,7 @@ export async function saveBookmarkIcon(item: BookmarkBoardLink, icon: string): P
   if (node.url !== item.url) throw new Error('网站网址已变化，请刷新后重新选择头像。');
   const key = bookmarkIconKey(item.id);
   if ((localStorage.getItem(key) || '') !== (item.customIcon || '')) throw new Error('头像已在其他页面修改，请刷新核对。');
-  localStorage.setItem(key, value);
+  writeBookmarkIcon(item.id, value);
   if (localStorage.getItem(key) !== value) throw new Error('头像保存未确认，请刷新核对，不要重复提交。');
 }
 function signature(item: BookmarkBoardItem): string {

@@ -219,34 +219,115 @@ export interface WatchLocalStorageOptions {
   prefixes?: readonly string[];
 }
 
+type LocalStorageHandler = (changes: Record<string, StorageChangeEntry>) => void;
+
+interface WatchRegistration {
+  keys: readonly string[] | null;
+  prefixes: readonly string[];
+  handler: LocalStorageHandler;
+}
+
+let boundOnChangedApi: any = null;
+let sharedOnChangedListener: ((changes: Record<string, StorageChangeEntry>, areaName: string) => void) | null = null;
+const exactWatchers = new Map<string, Set<WatchRegistration>>();
+const prefixWatchers = new Set<WatchRegistration>();
+const wildcardWatchers = new Set<WatchRegistration>();
+
+function totalWatcherCount(): number {
+  let count = prefixWatchers.size + wildcardWatchers.size;
+  for (const set of exactWatchers.values()) count += set.size;
+  return count;
+}
+
+function detachSharedListenerIfEmpty(): void {
+  if (totalWatcherCount() > 0) return;
+  if (boundOnChangedApi && sharedOnChangedListener) {
+    try { boundOnChangedApi.removeListener?.(sharedOnChangedListener); } catch {}
+  }
+  boundOnChangedApi = null;
+  sharedOnChangedListener = null;
+}
+
+function ensureSharedOnChangedListener(): void {
+  const api = typeof chrome !== "undefined" ? chrome.storage?.onChanged : null;
+  if (!api?.addListener) return;
+  if (boundOnChangedApi === api && sharedOnChangedListener) return;
+  if (boundOnChangedApi && sharedOnChangedListener) {
+    try { boundOnChangedApi.removeListener?.(sharedOnChangedListener); } catch {}
+  }
+  boundOnChangedApi = api;
+  sharedOnChangedListener = (changes: Record<string, StorageChangeEntry>, areaName: string) => {
+    if (areaName !== "local" || !changes || typeof changes !== "object") return;
+    const matched = new Set<WatchRegistration>();
+    for (const reg of wildcardWatchers) matched.add(reg);
+    const changedKeys = Object.keys(changes);
+    for (const key of changedKeys) {
+      const exactSet = exactWatchers.get(key);
+      if (exactSet) {
+        for (const reg of exactSet) matched.add(reg);
+      }
+      if (prefixWatchers.size > 0) {
+        for (const reg of prefixWatchers) {
+          if (!matched.has(reg) && reg.prefixes.some((p) => key.startsWith(p))) {
+            matched.add(reg);
+          }
+        }
+      }
+    }
+    for (const reg of matched) {
+      try { reg.handler(changes); } catch {}
+    }
+  };
+  api.addListener(sharedOnChangedListener);
+}
+
 /**
- * Subscribe to `chrome.storage.onChanged` for the `local` area.
- * Pass `keys = null` to observe all local keys (optionally filtered by `prefixes`),
- * or an explicit key array. Returns an unsubscribe cleanup callback.
+ * Subscribe to `chrome.storage.onChanged` for the `local` area via a single
+ * multiplexed dispatcher (`O(1)` exact-key routing, zero per-caller IPC fan-out).
  */
 export function watchLocalStorageKeys(
   keys: readonly string[] | null,
-  handler: (changes: Record<string, StorageChangeEntry>) => void,
+  handler: LocalStorageHandler,
   options: WatchLocalStorageOptions = {}
 ): () => void {
   if (typeof chrome === "undefined" || !chrome.storage?.onChanged?.addListener) {
     return () => {};
   }
-  const keySet = keys ? new Set(keys) : null;
   const prefixes = options.prefixes || [];
-  const listener = (changes: Record<string, StorageChangeEntry>, areaName: string) => {
-    if (areaName !== "local" || !changes || typeof changes !== "object") return;
-    if (!keySet && !prefixes.length) {
-      handler(changes);
-      return;
+  const reg: WatchRegistration = { keys, prefixes, handler };
+
+  if (!keys && !prefixes.length) {
+    wildcardWatchers.add(reg);
+  } else {
+    if (keys) {
+      for (const key of keys) {
+        let set = exactWatchers.get(key);
+        if (!set) {
+          set = new Set();
+          exactWatchers.set(key, set);
+        }
+        set.add(reg);
+      }
     }
-    const hasMatch = Object.keys(changes).some(
-      (k) => (keySet?.has(k) ?? false) || prefixes.some((prefix) => k.startsWith(prefix))
-    );
-    if (hasMatch) handler(changes);
-  };
-  chrome.storage.onChanged.addListener(listener);
+    if (prefixes.length) {
+      prefixWatchers.add(reg);
+    }
+  }
+
+  ensureSharedOnChangedListener();
+
   return () => {
-    chrome.storage?.onChanged?.removeListener?.(listener);
+    wildcardWatchers.delete(reg);
+    prefixWatchers.delete(reg);
+    if (keys) {
+      for (const key of keys) {
+        const set = exactWatchers.get(key);
+        if (set) {
+          set.delete(reg);
+          if (set.size === 0) exactWatchers.delete(key);
+        }
+      }
+    }
+    detachSharedListenerIfEmpty();
   };
 }

@@ -35,7 +35,22 @@ const seconds = computed(() => `:${String(now.value.getSeconds()).padStart(2, "0
 const dateText = computed(() => `${now.value.getFullYear()}年${now.value.getMonth() + 1}月${now.value.getDate()}日 · ${["周日", "周一", "周二", "周三", "周四", "周五", "周六"][now.value.getDay()]}`);
 
 function tick(): void {
-  if (!document.hidden) now.value = new Date();
+  now.value = new Date();
+}
+
+function onVisibilityChange(): void {
+  if (typeof document === "undefined") return;
+  if (document.hidden) {
+    if (clockTimer) {
+      clearInterval(clockTimer);
+      clockTimer = 0;
+    }
+  } else {
+    tick();
+    if (!clockTimer) {
+      clockTimer = window.setInterval(tick, 1000);
+    }
+  }
 }
 
 function onKeyDown(event: KeyboardEvent): void {
@@ -60,8 +75,11 @@ onMounted(() => {
       if (showWallpaper.value) void updateWallpaper(true);
     }).catch(() => {});
   } else void updateWallpaper(true);
-  clockTimer = window.setInterval(tick, 1000);
-  document.addEventListener("visibilitychange", tick);
+  if (!document.hidden) {
+    tick();
+    clockTimer = window.setInterval(tick, 1000);
+  }
+  document.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener("keydown", onKeyDown);
   void nextTick(() => {
     searchController.focus();
@@ -76,7 +94,7 @@ onUnmounted(() => {
   unwatchLauncherStorage?.();
   unwatchLauncherStorage = undefined;
   clearInterval(clockTimer);
-  document.removeEventListener("visibilitychange", tick);
+  document.removeEventListener("visibilitychange", onVisibilityChange);
   window.removeEventListener("keydown", onKeyDown);
 });
 </script>

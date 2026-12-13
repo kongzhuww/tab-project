@@ -13,6 +13,8 @@ export interface OffscreenMusicState {
   mode: PlayMode;
   queue: MusicSong[];
   queueIndex: number;
+  queueRev?: number;
+  queueOmitted?: boolean;
   currentLyric: string;
   volume?: number;
   muted?: boolean;
@@ -37,6 +39,8 @@ export interface OffscreenBiliState {
   loading: boolean;
   name: string;
   items: OffscreenBiliTrack[];
+  itemsRev?: number;
+  itemsOmitted?: boolean;
   index: number;
   track: OffscreenBiliTrack | null;
   currentTime: number;

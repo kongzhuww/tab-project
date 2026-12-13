@@ -49,10 +49,6 @@ initTodoistBackgroundSync();
 initWebDavBackgroundSync();
 initAiScheduler();
 initEmployeeWorker();
-// Retire persisted alarms from the removed mail/social feeds. Never clear other modules.
-for (const name of ["gmail-inbox-poll", "x-account-poll"]) {
-  chrome.alarms.clear(name).catch(() => console.warn("[Migration] Could not clear retired feed alarm"));
-}
 initTabWatcher();
 initWebSideDrawer();
 
@@ -575,6 +571,10 @@ chrome.runtime.onMessage.addListener(
 chrome.runtime.onInstalled?.addListener?.(() => {
   initContextMenu();
   void initBilibiliNetRules();
+  // Retire persisted alarms from the removed mail/social feeds once on install/update.
+  for (const name of ["gmail-inbox-poll", "x-account-poll"]) {
+    chrome.alarms?.clear?.(name)?.catch?.(() => console.warn("[Migration] Could not clear retired feed alarm"));
+  }
   setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 200);
   setTimeout(cleanupOrReplaceBrowserDefaultNewTabs, 1000);
   setTimeout(() => void syncTodoistInBackground(), 3000);

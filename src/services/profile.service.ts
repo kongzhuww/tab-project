@@ -4,6 +4,9 @@ import { biliMessagePanelController } from "../bilibili/message-panel-store";
 import { notificationController } from "../notifications/store";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
 import { toHttpsUrl } from "../core/url-utils";
+import { pluginMarketController } from "../modules/market-store";
+
+const BILI_PROFILE_TTL_MS = 5 * 60 * 1000;
 
 export const BILI_PROFILE_CACHE_KEY = "biliProfileCacheV1";
 export const BILI_LOCAL_KNOWN_KEY = "biliLocallyKnownMessageIdsV1";
@@ -363,6 +366,11 @@ export class ProfileService {
         } else {
           this.applyBiliProfile(null, {});
         }
+        const biliEnabled = pluginMarketController.isInstalled("daily-bilibili");
+        const cacheFresh = cached?.savedAt && Date.now() - Number(cached.savedAt) < BILI_PROFILE_TTL_MS;
+        if (biliEnabled && !cacheFresh) {
+          setTimeout(() => { void this.refreshBiliProfile(); }, 1200);
+        }
       }).catch(() => {});
 
       watchLocalStorageKeys([CUSTOM_NEWTAB_AVATAR_KEY, BILI_LOCAL_KNOWN_KEY], (changes) => {
@@ -385,7 +393,6 @@ export class ProfileService {
       }
     });
 
-    void this.refreshBiliProfile();
     setTimeout(() => {
       void this.loadGitHubUpdates();
     }, 3500);
