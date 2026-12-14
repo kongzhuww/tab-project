@@ -79,6 +79,37 @@ function snapshot(tree: Node[], archiveId: unknown) {
   return { entries: validate(entries), folders, nodes, order, archive, ambiguous };
 }
 
+// Chromium has no tree replacement API. Bound in-flight IPC, drain each batch even on failure,
+// and never start child nodes until all their parents exist.
+async function writeBatches<T>(items: T[], check: () => Promise<void>, write: (item: T) => Promise<void>) {
+  for (let i = 0; i < items.length; i += 64) {
+    await check();
+    const results = await Promise.allSettled(items.slice(i, i + 64).map(write));
+    const failure = results.find(r => r.status === 'rejected');
+    if (failure) throw failure.reason;
+  }
+}
+
+// Keep a longest increasing subsequence of existing siblings. A rotation of 3,000 links
+// then costs one move, rather than moving the other 2,999 links to the left.
+function stationaryIds(current: string[], target: string[]) {
+  const rank = new Map(current.map((id, i) => [id, i]));
+  const tails: number[] = [], previous: number[] = [];
+  const positions = target.map(id => rank.get(id)!);
+  for (const [i, position] of positions.entries()) {
+    let lo = 0, hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (positions[tails[mid]] < position) lo = mid + 1; else hi = mid;
+    }
+    previous[i] = lo ? tails[lo - 1] : -1;
+    tails[lo] = i;
+  }
+  const keep = new Set<string>();
+  for (let i = tails[tails.length - 1]; i >= 0; i = previous[i]) keep.add(target[i]);
+  return keep;
+}
+
 type Snapshot = ReturnType<typeof snapshot>;
 async function restore(cloud: Entry[], local: Snapshot, check: () => Promise<void>, mirror: boolean, active: unknown) {
   const { folders, nodes, order, entries } = local;
@@ -96,42 +127,88 @@ async function restore(cloud: Entry[], local: Snapshot, check: () => Promise<voi
     (!parentPath(e).length || incomingFolders.has(folderKey(e.root, parentPath(e))))) : [];
   const other = folders.get(folderKey('other', []));
   if (extras.length && !other) throw new Error('找不到其他书签目录，无法安全保留本机独有书签');
-  const positions = new Map<string, number>();
+  const levels: { e: Entry; parent: string; index: number }[][] = [];
+  const groups = new Map<string, Entry[]>();
   let downloaded = 0, moved = 0;
-  // Sort by parent depth only: preserve the source's mixed order of folders and links within each parent.
-  for (const [i, e] of [...cloud].sort((a,b) => parentPath(a).length - parentPath(b).length).entries()) {
-    if (i % 100 === 0) await check();
-    const parentId = folders.get(folderKey(e.root, parentPath(e)))!;
-    const index = positions.get(parentId) ?? 0;
-    positions.set(parentId, index + 1);
-    const siblings = order.get(parentId)!;
-    let node = nodes.get(identity(e));
-    if (!node) {
-      node = await chrome.bookmarks.create({ parentId, title: e.title, ...(mirror ? { index } : {}), ...(e.url ? { url: e.url } : {}) }) as Node;
-      nodes.set(identity(e), node);
-      siblings.splice(mirror ? index : siblings.length, 0, node.id);
-      if (!e.url) { folders.set(folderKey(e.root, e.path), node.id); order.set(node.id, []); }
+  for (const e of cloud) {
+    const node = nodes.get(identity(e));
+    if (!mirror && node) continue;
+    const path = parentPath(e), parent = folderKey(e.root, path);
+    const group = groups.get(parent) ?? [];
+    groups.set(parent, group);
+    if (!node || node.title !== e.title) (levels[path.length] ??= []).push({ e, parent, index: group.length });
+    group.push(e);
+  }
+  for (const level of levels) if (level) {
+    await writeBatches(level, check, async ({ e, parent, index }) => {
+      const key = identity(e), existing = nodes.get(key);
+      if (existing) { await chrome.bookmarks.update(existing.id, { title: e.title }); return; }
+      const parentId = folders.get(parent)!;
+      const node: Node = await chrome.bookmarks.create({ parentId, title: e.title, ...(mirror ? { index } : {}), ...(e.url ? { url: e.url } : {}) });
+      nodes.set(key, node);
+      if (!e.url) folders.set(folderKey(e.root, e.path), node.id);
       downloaded++;
-    } else if (mirror) {
-      if (node.title !== e.title) await chrome.bookmarks.update(node.id, { title: e.title });
-      if (siblings[index] !== node.id) {
-        await chrome.bookmarks.move(node.id, { parentId, index });
-        siblings.splice(siblings.indexOf(node.id), 1);
-        siblings.splice(index, 0, node.id);
-        moved++;
-      }
-    }
+    });
   }
   if (extras.length && other) {
     await check();
     const archive = local.archive ?? await chrome.bookmarks.create({ parentId: other, title: 'tab-project 本机保留书签' });
     if (!local.archive) await writeExtensionStorage({ [archiveKey]: archive.id });
-    for (const [i, e] of extras.entries()) {
-      if (i % 25 === 0) await check();
+    await writeBatches(extras, check, async e => {
       await chrome.bookmarks.move(nodes.get(identity(e))!.id, { parentId: archive.id });
-    }
+    });
   }
   if (mirror) {
+    // Read actual sibling order once after structural writes, rather than assuming completion order.
+    if (extras.length || downloaded) {
+      const collect = (node: Node) => {
+        if (!node.children) return;
+        order.set(node.id, node.children.map(child => child.id));
+        node.children.forEach(collect);
+      };
+      (await chrome.bookmarks.getTree()).forEach(collect);
+    }
+    const moves: { id: string; parentId: string; index?: number }[] = [];
+    const targets = new Map<string, string[]>();
+    for (const [parent, group] of groups) {
+      const parentId = folders.get(parent)!;
+      const target = group.map(e => nodes.get(identity(e))!.id);
+      const included = new Set(target);
+      const siblings = order.get(parentId) ?? [];
+      const current = siblings.filter(id => included.has(id));
+      if (current.length !== target.length) throw new Error('书签在同步期间变化，请重新同步');
+      if (current.every((id, i) => id === target[i])) continue;
+      targets.set(parentId, target);
+      const keep = stationaryIds(current, target);
+      for (let i = target.length - 1; i >= 0; i--) {
+        const id = target[i];
+        if (keep.has(id)) continue;
+        const from = siblings.indexOf(id);
+        const before = i + 1 < target.length ? siblings.indexOf(target[i + 1]) : siblings.length;
+        // Chromium interprets the insertion point before removing the original node.
+        moves.push({ id, parentId, index: before === siblings.length ? undefined : before });
+        siblings.splice(from, 1);
+        siblings.splice(from < before ? before - 1 : before, 0, id);
+      }
+    }
+    await writeBatches(moves, check, async ({ id, parentId, index }) => {
+      await chrome.bookmarks.move(id, { parentId, ...(index === undefined ? {} : { index }) });
+    });
+    moved = moves.length;
+    if (moved) {
+      const verify = (node: Node) => {
+        const target = targets.get(node.id);
+        if (target) {
+          const included = new Set(target);
+          const actual = node.children?.filter(c => included.has(c.id)) ?? [];
+          if (!target.every((id, i) => id === actual[i]?.id)) throw new Error('未能确认书签顺序，请重试');
+          targets.delete(node.id);
+        }
+        node.children?.forEach(verify);
+      };
+      (await chrome.bookmarks.getTree()).forEach(verify);
+      if (targets.size) throw new Error('书签目录已变化，请重试');
+    }
     const selected = cloud.find(e => isSection(e) && identity(e) === active) ?? cloud.find(isSection);
     if (selected) await writeExtensionStorage({ [ACTIVE_BOOKMARK_SECTION]: nodes.get(identity(selected))!.id });
   }

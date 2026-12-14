@@ -607,6 +607,11 @@ function debouncedOnTabsChanged(): void {
   }, 120);
 }
 
+let pagesTimer: ReturnType<typeof setTimeout> | undefined;
+function schedulePagesRefresh() {
+  clearTimeout(pagesTimer);
+  pagesTimer = setTimeout(refreshPages, 180);
+}
 const refreshPages = () => {
   loadLauncherPages().then(({ pages, labels }) => {
     if (pages && pages.length) launcherPages.value = pages;
@@ -671,10 +676,10 @@ onMounted(() => {
     chrome.tabs.onRemoved?.addListener(debouncedOnTabsChanged);
   }
   if (typeof chrome !== "undefined" && chrome?.bookmarks) {
-    chrome.bookmarks.onCreated?.addListener(refreshPages);
-    chrome.bookmarks.onRemoved?.addListener(refreshPages);
-    chrome.bookmarks.onChanged?.addListener(refreshPages);
-    chrome.bookmarks.onMoved?.addListener(refreshPages);
+    chrome.bookmarks.onCreated?.addListener(schedulePagesRefresh);
+    chrome.bookmarks.onRemoved?.addListener(schedulePagesRefresh);
+    chrome.bookmarks.onChanged?.addListener(schedulePagesRefresh);
+    chrome.bookmarks.onMoved?.addListener(schedulePagesRefresh);
   }
   unwatchSidePanelStorage = watchLocalStorageKeys(["theme", SIDEPANEL_ACTIVE_TAB_KEY], (changes) => {
     if (changes?.theme?.newValue) {
@@ -704,10 +709,11 @@ onUnmounted(() => {
   unwatchSidePanelStorage?.();
   unwatchSidePanelStorage = undefined;
   if (typeof chrome !== "undefined" && chrome?.bookmarks) {
-    chrome.bookmarks.onCreated?.removeListener(refreshPages);
-    chrome.bookmarks.onRemoved?.removeListener(refreshPages);
-    chrome.bookmarks.onChanged?.removeListener(refreshPages);
-    chrome.bookmarks.onMoved?.removeListener(refreshPages);
+    clearTimeout(pagesTimer);
+    chrome.bookmarks.onCreated?.removeListener(schedulePagesRefresh);
+    chrome.bookmarks.onRemoved?.removeListener(schedulePagesRefresh);
+    chrome.bookmarks.onChanged?.removeListener(schedulePagesRefresh);
+    chrome.bookmarks.onMoved?.removeListener(schedulePagesRefresh);
   }
   if (typeof chrome !== "undefined" && chrome?.tabs) {
     chrome.tabs.onActivated?.removeListener(debouncedOnTabsChanged);

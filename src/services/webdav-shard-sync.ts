@@ -205,6 +205,22 @@ export async function executeWebDavShardedSync(
       return entry;
     };
 
+    // Only prefetch reads already required by the force operation. Keep writes and
+    // conflict checks ordered, and bound simultaneous requests to the WebDAV provider.
+    const prefetch = async (ids: SyncShardId[]) => {
+      if (!manifest) return;
+      for (let i = 0; i < ids.length; i += 3) {
+        const results = await Promise.allSettled(ids.slice(i, i + 3).map(id => fetchShard(id, manifest.shards[id])));
+        const failure = results.find(result => result.status === 'rejected');
+        if (failure) throw failure.reason;
+      }
+    };
+    if (options.forceOverwrite === 'remote') {
+      await prefetch(SYNC_SHARDS.map(s => s.id).filter(id =>
+        (!targetShardSet || targetShardSet.has(id)) && (id !== 'library' || libraryEnabled) &&
+        (id !== 'credentials' || sec.syncCredentials)));
+    }
+
     for (const [index, shardDef] of SYNC_SHARDS.entries()) {
       options.onProgress?.(15 + Math.floor(20 * index / SYNC_SHARDS.length), `检查${shardDef.label}`);
       const id = shardDef.id;
@@ -457,6 +473,7 @@ export async function executeWebDavShardedSync(
     }
 
     // Reuse these reads for If-Match. Never replace fields belonging to a newer build.
+    if (options.forceOverwrite === 'local') await prefetch(uploadedShards);
     for (const id of uploadedShards) {
       const existing = await fetchShard(id, manifest?.shards[id]);
       if (existing && Object.keys(existing.payload.settings).some(key => !SYNC_SHARD_KEYS[id].includes(key))) {

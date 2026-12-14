@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-async function loadBookmarkBooks() {
+async function loadBookmarkBooks(onWrite = () => {}) {
   const folderSizeSrc = await readFile(new URL('../src/bookmarks/folder-size.ts', import.meta.url), 'utf8');
   const booksSrc = await readFile(new URL('../src/bookmarks/bookmark-books.ts', import.meta.url), 'utf8');
   const folderSizeJs = ts.transpileModule(folderSizeSrc, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -23,7 +23,7 @@ async function loadBookmarkBooks() {
     },
     localStorage: {
       getItem: (k) => store.get(k) ?? null,
-      setItem: (k, v) => store.set(k, String(v)),
+      setItem: (k, v) => { onWrite(k); store.set(k, String(v)); },
     },
   });
 
@@ -40,7 +40,7 @@ async function loadBookmarkBooks() {
   vm.runInContext(`(function(require, module, exports){ ${bookSyncJs} })`, context)(id => { if (id === './site-assets') return siteAssetsMod.exports; throw new Error('Unexpected import: ' + id); }, bookSyncMod, bookSyncMod.exports);
   const booksMod = { exports: {} };
   vm.runInContext(`(function(require, module, exports){ ${booksJs} })`, context)((id) => {
-    if (id === 'vue') return { ref: (v) => ({ value: v }) };
+    if (id === 'vue') return { ref: (v) => ({ value: v }), toRaw: v => v };
     if (id === './folder-size') return folderSizeMod.exports;
     if (id === './book-sync') return bookSyncMod.exports;
     if (id === './site-assets') return siteAssetsMod.exports;
@@ -55,6 +55,31 @@ async function loadBookmarkBooks() {
 
   return booksMod.exports;
 }
+
+test('bulk book restore writes once, preserves partial folders and skips unchanged boards', async () => {
+  let writes = 0;
+  const lib = await loadBookmarkBooks(k => { if (k === 'bookmarkBooksV1') writes++; });
+  const records = Array.from({ length: 100 }, (_, i) => ({ id: `sync-book:${i}`, title: `B${i}`,
+    path: `书签栏 / Demo / B${i}`, updatedAt: 42,
+    items: [0, 1].map(j => ({ id: `sync-item:${i}:${j}`, url: `https://example.test/${i}`, title: `T${j}`, note: `N${i}-${j}` })) }));
+  const folders = records.map((b, i) => ({ id: `f${i}`, path: b.path, title: b.title,
+    items: b.items.map((item, j) => ({ ...item, id: `i${i}-${j}` })) }));
+  lib.bookmarkBooksState.value = { bookIds: records.map(b => b.id), bookPaths: records.map(b => b.path),
+    books: Object.fromEntries(records.map(b => [b.id, b])), notes: {}, slots: {}, images: {} };
+  const last = folders[99].items.pop();
+  lib.syncBoardBooks(folders);
+  assert.equal(writes, 1);
+  const saved = lib.bookmarkBooksState.value.books;
+  assert.equal(saved.f98.items[1].note, 'N98-1');
+  assert.equal(saved['sync-book:99'].items.length, 2);
+  assert.equal(saved.f99, undefined);
+  lib.syncBoardBooks(folders);
+  assert.equal(writes, 1);
+  folders[99].items.push(last);
+  lib.syncBoardBooks(folders);
+  assert.equal(writes, 2);
+  assert.equal(lib.bookmarkBooksState.value.books.f99.items[1].note, 'N99-1');
+});
 
 test('Mac books bind on Edge only after all links arrive, retaining notes and slots across root translations', async () => {
   const lib = await loadBookmarkBooks();

@@ -27,7 +27,7 @@ import {
   isBookFolder,
   markBookFolder,
   migrateBookSlotAssets,
-  syncBookAsset,
+  syncBoardBooks,
   unmarkBookFolder,
 } from "./bookmark-books";
 import {
@@ -305,9 +305,7 @@ async function refreshBoard(retainPreview = false) {
       }
       const validFolderIds = new Set(board.value.folders.keys());
       boardRef.value?.syncOpenedFolders(validFolderIds);
-      for (const folder of board.value.folders.values()) {
-        if (isBookFolder(folder)) syncBookAsset(folder);
-      }
+      syncBoardBooks(board.value.folders.values());
       const resolvedSizes = resolveBookmarkFolderSizes(
         board.value.folders.entries(),
         typeof localStorage === "undefined" ? undefined : localStorage,

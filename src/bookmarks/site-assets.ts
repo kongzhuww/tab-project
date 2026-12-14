@@ -16,10 +16,32 @@ function matchingItems(data: BookmarkBooksStoreData, target: SiteAssetTarget, bo
   return Object.values(data.books).sort((a, b) => Number(b.id === bookId) - Number(a.id === bookId))
     .flatMap(book => book.items.filter(item => key ? siteAssetKey(item.url) === key : item.id === target.id).map(item => ({ book, item })));
 }
-export function readSiteAssets(data: BookmarkBooksStoreData, target: SiteAssetTarget, bookId?: string): SiteAssets {
+// One immutable lookup index per bulk read, never cached across edits.
+export function indexSiteAssets(data: BookmarkBooksStoreData) {
+  const matches = new Map<string, ReturnType<typeof matchingItems>>();
+  const aliases = new Map<string, string[]>();
+  const images = new Map<string, string[]>();
+  function add<T>(map: Map<string, T[]>, key: string, value: T) {
+    const list = map.get(key);
+    if (list) list.push(value); else map.set(key, [value]);
+  }
+  for (const book of Object.values(data.books)) for (const item of book.items) {
+    const key = siteAssetKey(item.url);
+    if (key) add(matches, key, { book, item });
+  }
+  for (const alias of new Set([...Object.keys(data.notes), ...Object.keys(data.images)])) {
+    const url = alias.startsWith('url:') && alias.match(/:(https?:\/\/.*)$/)?.[1];
+    if (url) add(aliases, siteAssetKey(url), alias);
+  }
+  for (const alias of Object.keys(data.images)) if (alias.startsWith('id:')) {
+    for (let i = alias.indexOf(':'); i !== -1; i = alias.indexOf(':', i + 1)) add(images, alias.slice(i + 1), alias);
+  }
+  return { matches, aliases, images };
+}
+export function readSiteAssets(data: BookmarkBooksStoreData, target: SiteAssetTarget, bookId?: string, index?: ReturnType<typeof indexSiteAssets>): SiteAssets {
   const key = siteAssetKey(target.url);
   if (key && Object.hasOwn(data.notes, key) && Object.hasOwn(data.images, key)) return { note: data.notes[key], image: data.images[key] };
-  const matches = matchingItems(data, target, bookId);
+  const matches = index && key ? [...(index.matches.get(key) ?? [])].sort((a,b) => Number(b.book.id === bookId) - Number(a.book.id === bookId)) : matchingItems(data, target, bookId);
   const noteKeys = target.id ? [`id:${target.id}`] : [];
   const imageKeys = target.id ? [`item:${target.id}`, ...(bookId ? [`id:${bookId}:${target.id}`] : [])] : [];
   if (bookId && target.url) {
@@ -32,9 +54,9 @@ export function readSiteAssets(data: BookmarkBooksStoreData, target: SiteAssetTa
   }
   if (target.id) {
     const suffix = `:${target.id}`;
-    imageKeys.push(...Object.keys(data.images).filter(k => k.startsWith('id:') && k.endsWith(suffix)));
+    imageKeys.push(...(index ? index.images.get(target.id) ?? [] : Object.keys(data.images).filter(k => k.startsWith('id:') && k.endsWith(suffix))));
   }
-  for (const candidate of new Set([...Object.keys(data.notes), ...Object.keys(data.images)])) {
+  for (const candidate of index ? index.aliases.get(key) ?? [] : new Set([...Object.keys(data.notes), ...Object.keys(data.images)])) {
     const url = candidate.startsWith('url:') ? candidate.match(/:(https?:\/\/.*)$/)?.[1] : '';
     if (url && key && siteAssetKey(url) === key) { noteKeys.push(candidate); imageKeys.push(candidate); }
   }

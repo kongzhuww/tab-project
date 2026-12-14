@@ -1,13 +1,13 @@
-import { ref } from "vue";
+import { ref, toRaw } from "vue";
 import { normalizeBookmarkFolderSizePath } from "./folder-size";
-import { rebindBookAssets } from './book-sync';
+import { bindBookDraft } from './book-sync';
 import { watchLocalStorageKeys, hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
 import {
   createNextRevisionToken,
   getAuthoritativeRevisionKey,
   recordAuthoritativeSourceMutation,
 } from '../services/resource-source-revisions';
-import { applySiteAssetPatch, importLegacySiteRemarks, readSiteAssets, siteAssetKey, type SiteAssetTarget, type SiteAssets } from './site-assets';
+import { applySiteAssetPatch, importLegacySiteRemarks, indexSiteAssets, readSiteAssets, siteAssetKey, type SiteAssetTarget, type SiteAssets } from './site-assets';
 
 declare const chrome: any;
 
@@ -259,56 +259,55 @@ export function markBookFolder(
   persistStore({ ...curr, bookIds: nextIds, bookPaths: nextPaths, books: nextBooks });
 }
 
-export function syncBookAsset(folder: {
+interface BookFolder {
   id: string;
   title: string;
   path?: string;
   items: Array<{ kind?: string; id: string; title: string; url?: string }>;
-}): void {
-  let curr = bookmarkBooksState.value;
-  const normPath = bookPath(folder.path);
-  const portable = Object.values(curr.books).find(book => book.id.startsWith('sync-book:') && book.path && bookPath(book.path) === normPath);
-  if (portable) {
-    // onCreated fires for the empty folder before its children. Never replace a complete snapshot with a partial import.
-    const urls = new Map<string, number>();
-    for (const { url } of folder.items) if (url) urls.set(url, (urls.get(url) ?? 0) + 1);
-    for (const { url } of portable.items) {
-      if (!urls.get(url)) return;
-      urls.set(url, urls.get(url)! - 1);
+}
+
+export function syncBookAsset(folder: BookFolder): void {
+  syncBoardBooks([folder]);
+}
+
+/** Reconcile a complete board in one draft, so observers never see a half-rebound library. */
+export function syncBoardBooks(folders: Iterable<BookFolder>): void {
+  const current = toRaw(bookmarkBooksState.value);
+  const ids = new Set(current.bookIds);
+  const paths = new Set(current.bookPaths.map(bookPath));
+  const portable = new Map(Object.values(current.books).filter(b => b.id.startsWith('sync-book:') && b.path).map(b => [bookPath(b.path), b]));
+  if (!ids.size && !paths.size && !portable.size) return;
+  const index = indexSiteAssets(current);
+  const draft = { ...current, books: { ...current.books }, notes: { ...current.notes }, images: { ...current.images }, slots: { ...current.slots } };
+  let changed = false;
+  for (const folder of folders) {
+    const path = bookPath(folder.path);
+    const previous = portable.get(path);
+    if (!previous && !ids.has(folder.id) && !(path && paths.has(path))) continue;
+    if (previous) {
+      if (!bindBookDraft(draft, previous, folder)) continue;
+      portable.delete(path);
+      ids.delete(previous.id);
+      ids.add(folder.id);
     }
-    curr = rebindBookAssets(curr, portable, folder);
-    // Commit the rebinding before resolving item notes below.
-    bookmarkBooksState.value = curr;
+    const existing = current.books[folder.id];
+    const items: BookAssetItem[] = [];
+    for (const item of folder.items) {
+      if (!item.url || (item.kind && item.kind !== 'link')) continue;
+      const note = readSiteAssets(draft, item, folder.id, index).note;
+      items.push({ id: item.id, title: item.title || item.url, url: item.url, note });
+    }
+    if (!previous && existing && existing.title === folder.title && existing.path === path &&
+        existing.items.length === items.length && items.every((item, i) => {
+          const old = existing.items[i];
+          return old.id === item.id && old.title === item.title && old.url === item.url && old.note === item.note;
+        })) continue;
+    if (existing?.path && bookPath(existing.path) !== path) paths.delete(bookPath(existing.path));
+    if (path) paths.add(path);
+    draft.books[folder.id] = { id: folder.id, title: folder.title, path, items, updatedAt: previous?.updatedAt ?? Date.now() };
+    changed = true;
   }
-  const existing = curr.books[folder.id];
-  const nextItems: BookAssetItem[] = folder.items
-    .filter((item) => (!item.kind || item.kind === "link") && item.url)
-    .map((item) => ({
-      id: item.id,
-      title: item.title || item.url || "",
-      url: item.url || "",
-      note: getBookSlotNote(folder.id, item),
-    }));
-  const changed =
-    !existing ||
-    existing.title !== folder.title ||
-    existing.path !== normPath ||
-    JSON.stringify(existing.items) !== JSON.stringify(nextItems);
-  if (!changed) return;
-  const nextBooks = {
-    ...curr.books,
-    [folder.id]: {
-      id: folder.id,
-      title: folder.title,
-      path: normPath,
-      items: nextItems,
-      updatedAt: portable?.updatedAt ?? Date.now(),
-    },
-  };
-  const oldPath = bookPath(existing?.path || portable?.path);
-  const bookPaths = curr.bookPaths.filter(p => !oldPath || bookPath(p) !== oldPath);
-  if (normPath && !bookPaths.includes(normPath)) bookPaths.push(normPath);
-  persistStore({ ...curr, bookPaths, books: nextBooks });
+  if (changed) persistStore({ ...draft, bookPaths: [...paths], bookIds: [...ids] });
 }
 
 export function unmarkBookFolder(id: string, path?: string): void {
