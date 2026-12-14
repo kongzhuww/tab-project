@@ -6,7 +6,7 @@ import { mergeSyncSettings } from "./sync-merger";
 import { mergeThreeWay, mergeTombstoneMaps, type SyncConflictItem, type TombstoneMap } from "./sync-three-way";
 import { encryptBackup, decryptBackup, isEncryptedBackup } from './webdav-crypto';
 import { apiSyncEnabled, webdavVault } from './webdav-vault';
-import { bookmarksEnabled, syncBrowserBookmarks, type BookmarkDirection } from './webdav-bookmarks';
+import { bookmarksEnabled, readBookmarkSnapshot, syncBrowserBookmarks, type BookmarkDirection, type BookmarkRemote } from './webdav-bookmarks';
 import { credentialForEncryptedBackup, restoreEncryptedCredential, validMulticaCredential, type LegacyCredential } from './webdav-legacy-credential';
 import { currentSnapshot, hasPotentialDataLoss, readSyncBase, snapshotFingerprint, writeBaseline, writeSyncBase } from './webdav-baseline';
 import { SYNC_CONNECTION_GROUPS, stripCredentialSettings } from './sync-schema';
@@ -70,7 +70,7 @@ export interface WebDavOperationResult {
   manifestRevision?: number;
   blobResult?: WallpaperBlobSyncResult;
   imageResult?: { uploaded: number; downloaded: number };
-  bookmarkResult?: { uploaded: number; downloaded: number };
+  bookmarkResult?: { uploaded: number; downloaded: number; moved?: number; archived?: number };
   warnings?: string[];
 }
 
@@ -798,20 +798,20 @@ export class WebDavService {
     return { ...target, url: dirUrl, syncKey: key };
   }
 
-  public async syncBookmarks(config: WebDavConfig, fileUrl: string, direction: BookmarkDirection, beforeWrite?: () => Promise<void>) {
+  public async syncBookmarks(config: WebDavConfig, fileUrl: string, direction: BookmarkDirection, beforeWrite?: () => Promise<void>, mirror = false, checked?: BookmarkRemote) {
     if (!await bookmarksEnabled()) return;
     if (!this.getCandidateUrls(config).some(c => c.fileUrl === fileUrl)) throw new Error('书签同步目录已变更');
     const passphrase = config.syncKey || (await resolveSyncSecurity()).passphrase;
     if (!passphrase) throw new Error('请先初始化同步目录');
     const run = () => syncBrowserBookmarks(fileUrl, this.getAuthHeader(config), passphrase, direction, {
-      fetchAndDecodeFile: (url, auth, opts) => this.fetchAndDecodeFile(url, auth, opts),
+      fetchAndDecodeFile: async (url, auth, opts) => checked ?? this.fetchAndDecodeFile(url, auth, opts),
       putRawJson: (url, auth, body, headers) => this.putRawJson(url, auth, body, headers)
     }, async () => {
       await beforeWrite?.();
       if (!await bookmarksEnabled() || (!config.syncKey && (!await webdavVault.isEncryptionEnabled() || await webdavVault.get() !== passphrase))) {
         throw new Error('书签同步设置已变更，请重试');
       }
-    });
+    }, mirror);
     return globalThis.navigator?.locks ? navigator.locks.request('tab-project-webdav-bookmarks', run) : run();
   }
 
@@ -819,6 +819,21 @@ export class WebDavService {
     config: WebDavConfig,
     options: WebDavShardedSyncOptions = {}
   ): Promise<WebDavOperationResult> {
+    const mirror = options.mirrorBookmarks === true && (
+      (options.bookmarkDirection === 'upload' && options.forceOverwrite === 'local') ||
+      (options.bookmarkDirection === 'download' && options.forceOverwrite === 'remote'));
+    let checked: BookmarkRemote | undefined;
+    // rc.6 had no ordered snapshot. Reject it before replacing the local book store, not afterwards.
+    if (mirror && config.syncKey && options.bookmarkDirection === 'download') {
+      try {
+        if (!await bookmarksEnabled()) throw new Error('书签同步已关闭，请重新确认');
+        const url = getShardFileUrl(this.getFullFileUrl(config), 'browser-bookmarks');
+        checked = await this.fetchAndDecodeFile(url, this.getAuthHeader(config), { passphrase: config.syncKey });
+        readBookmarkSnapshot(checked, true);
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : '无法核对云端书签' };
+      }
+    }
     const result = await executeWebDavShardedSync(config, options, {
       getAuthHeader: (cfg) => this.getAuthHeader(cfg),
       getCandidateUrls: (cfg) => this.getCandidateUrls(cfg),
@@ -839,7 +854,7 @@ export class WebDavService {
     if (result.ok && result.fileUrl && options.bookmarkDirection) {
       options.onProgress?.(94, '检查浏览器书签');
       try {
-        result.bookmarkResult = await this.syncBookmarks(config, result.fileUrl, options.bookmarkDirection, options.beforeAutoWrite);
+        result.bookmarkResult = await this.syncBookmarks(config, result.fileUrl, options.bookmarkDirection, options.beforeAutoWrite, mirror, checked);
       } catch (error) {
         (result.warnings ??= []).push(`书签未完成同步：${error instanceof Error ? error.message : '请重试'}`);
       }

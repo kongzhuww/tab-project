@@ -8,6 +8,8 @@
 
 ## 实验性表格验收
 
+书签跨端恢复：`npm run check` 后运行 `OFFICE_CHROMIUM_BIN=/path/to/chromium node scripts/test-bookmark-sync-browser.mjs`。临时 MV3 配置、模拟云端快照与合成书签，检查覆盖前后的分组顺序、选中分组、书本封面、备注、槽位、本机保留和刷新恢复。`tests/webdav-library-sync.test.mjs` 另行覆盖内存 WebDAV 往返、无序快照拦截与重复同步。
+
 权限、超时与分片隔离回归：`node --test tests/module-runtime-guards.test.mjs tests/architecture-prototypes.test.mjs`。隔离浏览器脚本还会导入合成 DOCX 预览，关闭再启用 Office，检查编辑器释放、重新挂载及文档数量。该脚本不等同于全 Dock 或真实 WebDAV 验收。
 
 XLSX 转换边界和交接任务见 [表格与文件服务交接](OFFICE_HANDOFF.md)。运行 `node --test tests/office-documents.test.mjs tests/office-xlsx.test.mjs` 验证 CSV、草稿、恢复和模拟 WebDAV。`npm run check` 后运行 `npm run audit:office-chunks`。可选：`OFFICE_CHROMIUM_BIN=/path/to/chromium npm run test:office:browser` 使用临时配置和最小 MV3 扩展测试开启、新建、输入文字和公式、自动保存与重新加载，检查异常和外部请求。不会连接日用浏览器或真实 WebDAV。

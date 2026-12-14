@@ -16,7 +16,7 @@ const options = [
   { label: '同步 API 凭据', read: apiSyncEnabled, save: setApiSyncEnabled,
     notice: '包括 GitHub、Todoist 等账号令牌。能读取整个 WebDAV 目录的人也能读取凭据。请只使用自己的私密目录。' },
   { label: '同步浏览器书签与文件夹', read: bookmarksEnabled, save: setBookmarksEnabled,
-    notice: '同步网页标题、网址和文件夹。只补齐缺失项，不同步删除。请在两台设备上开启。' },
+    notice: '请在两台设备上开启。普通同步只补齐缺失项。强制下载会恢复云端排序，并将本机独有项移到其他书签下保留。' },
   { label: '自动同步', read: autoSyncEnabled, save: setAutoSyncEnabled },
   { label: '同步自定义壁纸', read: isWallpaperBlobSyncEnabled, save: setWallpaperBlobSyncEnabled },
   { label: '同步图片库原图与文件夹', read: isImageLibrarySyncEnabled, save: setImageLibrarySyncEnabled,

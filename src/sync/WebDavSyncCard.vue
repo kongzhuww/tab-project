@@ -24,6 +24,7 @@ import { webDavService as webDavServiceImpl } from "../services/webdav.service";
 import { readSyncBase } from "../services/webdav-baseline";
 import { credentialForEncryptedBackup } from "../services/webdav-legacy-credential";
 import { apiSyncEnabled } from "../services/webdav-vault";
+import { bookmarksEnabled } from '../services/webdav-bookmarks';
 import type { SyncShardId } from "../services/webdav-shards";
 import { loadWebDavSettings, saveWebDavSettings, toWebDavConfig, WEBDAV_DEFAULTS, type WebDavSettings } from "./settings";
 import { ensureOriginPermission } from "../core/origin-permissions";
@@ -45,10 +46,11 @@ const progress = ref<{ percent: number; stage: string }>();
 function reportProgress(percent: number, stage: string) {
   progress.value = { percent, stage };
 }
-function showBookmarkResult(result?: { uploaded: number; downloaded: number }) {
-  if (result) bookmarkStatus.value = primaryDirection.value === 'upload'
-    ? `书签与文件夹 · 云端新增 ${result.uploaded} 项`
-    : `书签与文件夹 · 本机新增 ${result.downloaded} 项`;
+function showBookmarkResult(result?: { uploaded: number; downloaded: number; moved?: number; archived?: number }) {
+  if (!result) return;
+  bookmarkStatus.value = primaryDirection.value === 'upload'
+    ? `书签与文件夹 · 已上传 ${result.uploaded} 项`
+    : `书签与文件夹 · 本机新增 ${result.downloaded} 项` + (result.moved === undefined ? '' : `，调整顺序 ${result.moved} 项，移入本机保留 ${result.archived} 项`);
 }
 const webDavService = {
   download: webDavServiceImpl.download.bind(webDavServiceImpl),
@@ -227,10 +229,11 @@ async function handleTestWebDav() {
 
 async function handlePrimaryUpload() {
   if (webdavBusy.value) return;
+  const mirrorBookmarks = forceOverwriteMode.value && await bookmarksEnabled();
   if (forceOverwriteMode.value) {
     const ok = await appDialog.confirm({
       title: "强制覆盖云端",
-      message: "已开启「强制覆盖模式」，将直接以这台电脑的全部配置覆盖云端备份（云端独有改动将被替换）。确认继续吗？",
+      message: '将用本机配置覆盖云端。' + (mirrorBookmarks ? '云端书签也会替换为本机快照，包含分组、排序和当前选中的分组。' : '书签同步已关闭，本次不上传浏览器书签。'),
       confirmText: "强制上传覆盖",
       danger: true
     });
@@ -250,10 +253,10 @@ async function handlePrimaryUpload() {
     const probe = await webDavService.probeRemote(config);
     if (!probe.ok && !probe.notFound) throw new Error(probe.error || '无法读取同步文件');
     if (forceOverwriteMode.value) {
-      const forced = await webDavService.syncSharded(config, {
-        forceOverwrite: "local"
-      });
-      if (forced.ok) {
+      const forced = await webDavService.syncSharded(config, { forceOverwrite: 'local', mirrorBookmarks });
+      if (forced.ok && forced.warnings?.length) {
+        webdavStatusMsg.value = '✕ 配置已上传，部分数据未完成，请查看下方原因。';
+      } else if (forced.ok) {
         webdavStatusMsg.value = "✓ 已用这台电脑的配置覆盖并同步到云端。";
         emit("notify", "已强制覆盖上传至云端");
         shouldRefreshRemote = true;
@@ -332,10 +335,11 @@ async function handlePrimaryDownload() {
   progress.value = undefined;
   bookmarkStatus.value = '';
   syncWarnings.value = [];
+  const mirrorBookmarks = forceOverwriteMode.value && await bookmarksEnabled();
   if (forceOverwriteMode.value) {
     const ok = await appDialog.confirm({
       title: "强制用云端覆盖本机",
-      message: "已开启「强制覆盖模式」，将直接用云端数据替换这台电脑上的配置（本机未上传的修改会被覆盖）。确认继续吗？",
+      message: '云端配置会覆盖本机未上传的修改。' + (mirrorBookmarks ? '浏览器书签将按云端分组和顺序恢复，本机独有项移到「其他书签 → tab-project 本机保留书签」，不删除。浏览器自身的同步也可能传播这些移动。' : '书签同步已关闭，本次不恢复浏览器书签。'),
       confirmText: "强制下载覆盖",
       danger: true
     });
@@ -355,8 +359,10 @@ async function handlePrimaryDownload() {
     }
 
     if (forceOverwriteMode.value) {
-      const forced = await webDavService.syncSharded(config, { forceOverwrite: "remote" });
-      if (forced.ok) {
+      const forced = await webDavService.syncSharded(config, { forceOverwrite: 'remote', mirrorBookmarks });
+      if (forced.ok && forced.warnings?.length) {
+        webdavStatusMsg.value = '✕ 配置已下载，部分数据未完成，请查看下方原因。';
+      } else if (forced.ok) {
         webdavStatusMsg.value = "✓ 已用云端配置覆盖并更新到这台电脑。";
         emit("notify", "已用云端覆盖本机配置");
         shouldRefreshRemote = true;

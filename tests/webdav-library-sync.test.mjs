@@ -168,6 +168,85 @@ test('account-only sync needs no shared passphrase, keeps old files and requires
   await assert.rejects(webDavService.openSync(config, true), /未覆盖/);
 });
 
+test('forced board restore keeps mixed order, restores active section by path and parks Windows-only folders without deletion', async t => {
+  const { local } = setup(t);
+  const { setBookmarksEnabled } = await loadTsModule('src/services/webdav-bookmarks.ts');
+  await setBookmarksEnabled(true);
+  local.webdavImageLibrarySyncEnabledV1 = false;
+  const source = await webDavService.openSync(config, true);
+  let n = 100;
+  const folder = (title, children = []) => ({ id: String(++n), title, children });
+  const link = (title, url) => ({ id: String(++n), title, url });
+  const lesson = link('示例', 'https://example.test/lesson');
+  const tools = folder('工具', [link('站点', 'https://example.test/'), folder('教学', [lesson]), link('末尾', 'https://last.test/'), link('同址别名', 'https://example.test/')]);
+  const bar = { id: '1', title: '书签栏', children: [folder('默认'), tools, folder('就业区')] };
+  const other = { id: '2', title: '其他收藏夹', children: [] };
+  const root = { id: '0', children: [bar, other] };
+  const find = (id, node = root) => node.id === id ? node : node.children?.map(c => find(id, c)).find(Boolean);
+  function detach(id, parent = root) {
+    const i = parent.children?.findIndex(c => c.id === id);
+    return i >= 0 ? parent.children.splice(i,1)[0] : parent.children?.map(c => detach(id, c)).find(Boolean);
+  }
+  globalThis.chrome.bookmarks = {
+    async getTree() { return structuredClone([root]); },
+    async create({ parentId, title, url, index }) {
+      const node = url ? link(title, url) : folder(title);
+      const list = find(parentId).children;
+      list.splice(index ?? list.length, 0, node); return node;
+    },
+    async move(id, { parentId, index }) {
+      const node = detach(id); const list = find(parentId).children;
+      list.splice(index ?? list.length, 0, node); return node;
+    },
+    async update(id, patch) { return Object.assign(find(id), patch); }
+  };
+  local.bookmarkBoardActiveSectionV1 = tools.id;
+  local.bookmarkBooksV1 = { bookIds: [tools.children[1].id], bookPaths: ['书签栏 / 工具 / 教学'], notes: {}, images: {}, slots: {}, books: {
+    [tools.children[1].id]: { id: tools.children[1].id, title: '教学', path: '书签栏 / 工具 / 教学', updatedAt: 100, items: [{ ...lesson, note: '笔记' }] }
+  } };
+  const send = () => webDavService.syncSharded(source, { forceOverwrite: 'local', bookmarkDirection: 'upload', mirrorBookmarks: true });
+  assert.equal((await send()).ok, true);
+  const old = folder('就业', [link('简历', 'https://cv.test/')]);
+  const winTools = folder('工具', [link('旧标题', 'https://last.test/')]);
+  bar.title = '收藏夹栏'; bar.children = [old, winTools, folder('工程区')];
+  local.bookmarkBoardActiveSectionV1 = old.id;
+  delete local.bookmarkBooksV1;
+  const restore = () => webDavService.syncSharded(source, { forceOverwrite: 'remote', bookmarkDirection: 'download', mirrorBookmarks: true });
+  const result = await restore();
+  assert.equal(result.ok, true, result.error);
+  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(bar.children.map(c => c.title), ['默认', '工具', '就业区']);
+  assert.equal(local.bookmarkBoardActiveSectionV1, winTools.id);
+  assert.deepEqual(winTools.children.map(c => c.title), ['站点','教学','末尾','同址别名']);
+  assert.equal(winTools.children[1].children[0].url, lesson.url);
+  assert.equal(Object.values(local.bookmarkBooksV1.books)[0].items[0].note, '笔记');
+  assert.equal(find(old.id, other).children[0].title, '简历');
+  const after = structuredClone(root);
+  await restore();
+  assert.deepEqual(root, after);
+  const merged = await webDavService.syncBookmarks(source, result.fileUrl, 'merge');
+  assert.deepEqual(merged, { uploaded: 0, downloaded: 0 });
+});
+
+test('force download rejects an unordered rc.6 sidecar before overwriting local books or configuration', async t => {
+  const { local, files } = setup(t);
+  const { setBookmarksEnabled } = await loadTsModule('src/services/webdav-bookmarks.ts');
+  const { encryptBackup } = await loadTsModule('src/services/webdav-crypto.ts');
+  await setBookmarksEnabled(true);
+  local.webdavImageLibrarySyncEnabledV1 = false;
+  const source = await webDavService.openSync(config, true);
+  assert.equal((await webDavService.syncSharded(source)).ok, true);
+  const sidecar = { kind: 'tab-project-browser-bookmarks-v1', entries: [{root:'bookmarks-bar', path:['工具'], title:'工具'}] };
+  files.set(config.url + 'settings.sync.shard.browser-bookmarks.json', { etag: 'old', body: JSON.stringify(await encryptBackup(sidecar, source.syncKey)) });
+  local.bookmarkBooksV1 = books();
+  local.theme = 'dark';
+  const res = await webDavService.syncSharded(source, { forceOverwrite: 'remote', bookmarkDirection: 'download', mirrorBookmarks: true });
+  assert.equal(res.ok, false);
+  assert.match(res.error, /原设备.*强制上传/);
+  assert.equal(local.theme, 'dark');
+  assert.deepEqual(local.bookmarkBooksV1, books());
+});
+
 test('unknown future shards survive writes and future manifest versions are never treated as legacy settings', async t => {
   const { local, files } = setup(t);
   local.webdavImageLibrarySyncEnabledV1 = false;

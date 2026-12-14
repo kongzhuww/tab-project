@@ -214,12 +214,21 @@ export async function saveSiteAssets(
   } else await commit();
 }
 
+// Root names vary between Chrome, Edge and browser languages. Keep different roots distinct.
+function bookPath(path?: string) {
+  return normalizeBookmarkFolderSizePath(path)
+    .replace(/^(?:书签栏|書籤列|收藏夹栏|收藏夹列|我的最愛列|bookmarks bar|favorites bar|favourites bar) \/ /i, '书签栏 / ')
+    .replace(/^(?:其他收藏夹|其他書籤|其他我的最愛|other bookmarks|other favorites|other favourites) \/ /i, '其他书签 / ')
+    .replace(/^(?:移动设备收藏夹|行動版書籤|mobile bookmarks|mobile favorites) \/ /i, '移动设备书签 / ');
+}
+
 export function isBookFolder(folder: { id: string; path?: string } | null | undefined): boolean {
   if (!folder?.id) return false;
   const state = bookmarkBooksState.value;
   if (state.bookIds.includes(folder.id)) return true;
-  const normPath = normalizeBookmarkFolderSizePath(folder.path);
-  return Boolean(normPath && state.bookPaths.includes(normPath));
+  const normPath = bookPath(folder.path);
+  return Boolean(normPath && (state.bookPaths.some(p => bookPath(p) === normPath) ||
+    Object.values(state.books).some(book => book.id.startsWith('sync-book:') && bookPath(book.path) === normPath)));
 }
 
 export function markBookFolder(
@@ -257,9 +266,16 @@ export function syncBookAsset(folder: {
   items: Array<{ kind?: string; id: string; title: string; url?: string }>;
 }): void {
   let curr = bookmarkBooksState.value;
-  const normPath = normalizeBookmarkFolderSizePath(folder.path);
-  const portable = Object.values(curr.books).find(book => book.id.startsWith('sync-book:') && book.path && book.path === normPath);
+  const normPath = bookPath(folder.path);
+  const portable = Object.values(curr.books).find(book => book.id.startsWith('sync-book:') && book.path && bookPath(book.path) === normPath);
   if (portable) {
+    // onCreated fires for the empty folder before its children. Never replace a complete snapshot with a partial import.
+    const urls = new Map<string, number>();
+    for (const { url } of folder.items) if (url) urls.set(url, (urls.get(url) ?? 0) + 1);
+    for (const { url } of portable.items) {
+      if (!urls.get(url)) return;
+      urls.set(url, urls.get(url)! - 1);
+    }
     curr = rebindBookAssets(curr, portable, folder);
     // Commit the rebinding before resolving item notes below.
     bookmarkBooksState.value = curr;
@@ -286,10 +302,13 @@ export function syncBookAsset(folder: {
       title: folder.title,
       path: normPath,
       items: nextItems,
-      updatedAt: Date.now(),
+      updatedAt: portable?.updatedAt ?? Date.now(),
     },
   };
-  persistStore({ ...curr, books: nextBooks });
+  const oldPath = bookPath(existing?.path || portable?.path);
+  const bookPaths = curr.bookPaths.filter(p => !oldPath || bookPath(p) !== oldPath);
+  if (normPath && !bookPaths.includes(normPath)) bookPaths.push(normPath);
+  persistStore({ ...curr, bookPaths, books: nextBooks });
 }
 
 export function unmarkBookFolder(id: string, path?: string): void {
@@ -300,7 +319,7 @@ export function unmarkBookFolder(id: string, path?: string): void {
   persistStore({
     ...curr,
     bookIds: curr.bookIds.filter((item) => item !== id),
-    bookPaths: normPath ? curr.bookPaths.filter((p) => p !== normPath) : curr.bookPaths,
+    bookPaths: normPath ? curr.bookPaths.filter((p) => bookPath(p) !== bookPath(normPath)) : curr.bookPaths,
     books: nextBooks,
   });
 }

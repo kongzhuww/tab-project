@@ -22,6 +22,7 @@ import {
   saveBookmarkText,
 } from "./board-actions";
 import {
+  BOOKMARK_BOOKS_STORAGE_KEY,
   initBookmarkBooksStore,
   isBookFolder,
   markBookFolder,
@@ -39,6 +40,8 @@ import {
   type BookmarkFolderSize,
 } from "./folder-size";
 import { removeBookmarkIcon } from "./icon-storage";
+import { readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from '../core/storage-repo';
+import { ACTIVE_BOOKMARK_SECTION } from './section-state';
 import { pendingBookmarkLocate } from "./bookmark-locate";
 import { navWheelRuntime } from "../nav-wheel/runtime";
 
@@ -51,6 +54,8 @@ const boardRef = ref<InstanceType<typeof HomeCollectionBoard> | null>(null);
 const board = shallowRef<BookmarkBoardProjection>({ sources: [], folders: new Map() });
 const sourceId = ref("");
 const sectionId = ref("");
+let pendingSection = '';
+let unwatchSync = () => {};
 const writeUncertain = ref(false);
 const loading = ref(false);
 const saving = ref(false);
@@ -141,7 +146,9 @@ const outerParentId = computed(() => {
 });
 
 function selectSection(id: string) {
+  pendingSection = '';
   sectionId.value = id;
+  if (id) void writeExtensionStorage({ [ACTIVE_BOOKMARK_SECTION]: id }).catch(() => {});
 }
 
 function selectSource() {
@@ -282,6 +289,13 @@ async function refreshBoard(retainPreview = false) {
     ]);
     if (mounted && version === generation) {
       board.value = projectBookmarkBoard(tree);
+      const restoredSource = pendingSection && board.value.sources.find(s => s.sections.some(item => item.id === pendingSection));
+      if (restoredSource) {
+        if (sectionId.value !== pendingSection) boardRef.value?.closeFolder();
+        sourceId.value = restoredSource.id;
+        sectionId.value = pendingSection;
+        pendingSection = '';
+      }
       if (!board.value.sources.some((item) => item.id === sourceId.value)) {
         sourceId.value = board.value.sources.find((item) => item.id === "1")?.id || board.value.sources[0]?.id || "";
       }
@@ -454,7 +468,7 @@ async function createSection(rawTitle: string): Promise<void> {
     return created.id;
   });
   if (createdId && board.value.folders.has(createdId)) {
-    sectionId.value = createdId;
+    selectSection(createdId);
     boardRef.value?.resetPagination();
   }
 }
@@ -580,7 +594,7 @@ async function locateBookmark(targetNodeId?: string, targetUrl?: string): Promis
 
   if (targetSourceId && sourceId.value !== targetSourceId) sourceId.value = targetSourceId;
   if (targetSectionId && sectionId.value !== targetSectionId) {
-    sectionId.value = targetSectionId;
+    selectSection(targetSectionId);
     boardRef.value?.resetPagination();
   }
 
@@ -643,13 +657,26 @@ function onSyncRestoredEvent(e: Event) {
 }
 
 onMounted(() => {
-  void initBookmarkBooksStore();
+  const ready = Promise.all([initBookmarkBooksStore(), readExtensionStorage(ACTIVE_BOOKMARK_SECTION).catch(() => ({} as Record<string, unknown>))]);
+  unwatchSync = watchLocalStorageKeys([ACTIVE_BOOKMARK_SECTION, BOOKMARK_BOOKS_STORAGE_KEY], changes => {
+    const selected = changes[ACTIVE_BOOKMARK_SECTION]?.newValue;
+    if (typeof selected === 'string' && selected !== sectionId.value) {
+      pendingSection = selected;
+      scheduleRefresh();
+    }
+    const restored = changes[BOOKMARK_BOOKS_STORAGE_KEY]?.newValue as { bookIds?: string[] } | undefined;
+    if (restored?.bookIds?.some(id => id.startsWith('sync-book:'))) scheduleRefresh();
+  });
   boardRef.value?.resolveHeaderTarget();
   if (!boardRef.value) void nextTick(() => boardRef.value?.resolveHeaderTarget());
   unsubscribe = subscribeBookmarkBoard(scheduleRefresh);
   window.addEventListener("logicweaver:locate-bookmark", onLocateBookmarkEvent);
   window.addEventListener("logicweaver:sync-restored", onSyncRestoredEvent);
-  void refresh().then(() => {
+  void ready.then(async ([, stored]) => {
+    if (!mounted) return;
+    const selected = stored[ACTIVE_BOOKMARK_SECTION];
+    if (!pendingSection && !sectionId.value && typeof selected === 'string') pendingSection = selected;
+    await refresh();
     boardRef.value?.resolveHeaderTarget();
     if (pendingBookmarkLocate.timestamp && Date.now() - pendingBookmarkLocate.timestamp < 4000) {
       const { nodeId, url } = pendingBookmarkLocate;
@@ -663,6 +690,7 @@ onUnmounted(() => {
   mounted = false;
   ++generation;
   unsubscribe();
+  unwatchSync();
   window.removeEventListener("logicweaver:locate-bookmark", onLocateBookmarkEvent);
   window.removeEventListener("logicweaver:sync-restored", onSyncRestoredEvent);
   clearTimeout(refreshTimer);

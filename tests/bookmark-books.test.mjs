@@ -56,6 +56,31 @@ async function loadBookmarkBooks() {
   return booksMod.exports;
 }
 
+test('Mac books bind on Edge only after all links arrive, retaining notes and slots across root translations', async () => {
+  const lib = await loadBookmarkBooks();
+  const path = '书签栏 / 工具 / 教学';
+  const id = 'sync-book:teaching';
+  const item = { id: 'sync-item:a', title: 'Lesson', url: 'https://lesson.test/', note: 'Keep me' };
+  lib.bookmarkBooksState.value = {
+    bookIds: [id], bookPaths: [path], books: { [id]: { id, path, title: '教学', updatedAt: 100, items: [item] } },
+    notes: {}, images: { [`id:${id}:${item.id}`]: 'data:image/png;base64,AA==' }, slots: { [`id:${id}:${item.id}`]: 7 }
+  };
+  const folder = { id: 'win-folder', title: '教学', path: '收藏夹栏 / 工具 / 教学', items: [] };
+  assert.equal(lib.isBookFolder(folder), true);
+  assert.equal(lib.isBookFolder({ id: 'other', path: '其他收藏夹 / 工具 / 教学' }), false);
+  lib.syncBookAsset(folder);
+  assert.equal(lib.listBookAssets()[0].items.length, 1);
+  folder.items.push({ ...item, id: 'win-link', kind: 'link' });
+  lib.syncBookAsset(folder);
+  assert.equal(lib.listBookAssets().length, 1);
+  assert.equal(lib.listBookAssets()[0].id, 'win-folder');
+  assert.equal(lib.listBookAssets()[0].items[0].note, 'Keep me');
+  assert.equal(lib.bookmarkBooksState.value.slots['id:win-folder:win-link'], 7);
+  assert.equal(lib.bookmarkBooksState.value.images['id:win-folder:win-link'], 'data:image/png;base64,AA==');
+  lib.unmarkBookFolder(folder.id, folder.path);
+  assert.equal(lib.isBookFolder(folder), false);
+});
+
 const books = await loadBookmarkBooks();
 const bookmarkBoardSrc = await readFile(new URL('../src/bookmarks/BookmarkBoard.vue', import.meta.url), 'utf8');
 const dawnSectionSrc = await readFile(new URL('../src/bookmarks/DawnLauncherSection.vue', import.meta.url), 'utf8');

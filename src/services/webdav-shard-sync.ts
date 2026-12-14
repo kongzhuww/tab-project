@@ -39,6 +39,7 @@ declare const chrome: any;
 
 export interface WebDavShardedSyncOptions {
   bookmarkDirection?: import('./webdav-bookmarks').BookmarkDirection;
+  mirrorBookmarks?: boolean;
   onProgress?: (percent: number, stage: string) => void;
   prefer?: "local" | "remote" | "fail-on-conflict";
   forceOverwrite?: "local" | "remote";
