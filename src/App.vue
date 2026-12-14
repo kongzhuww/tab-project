@@ -56,7 +56,6 @@ import { shortcutService } from "./services/shortcut.service";
 import { homePrefsRuntime, homePrefsState } from "./launcher/home-prefs.store";
 import { homeMusicState } from "./music/store";
 import { radioTapeState } from "./bilibili/radio-tape-store";
-import { scheduleDockModulesPrefetch } from "./modules/prefetch";
 import { notifications } from './sdk/notifications';
 import { settingsController } from './settings/store';
 import { installQuickSearchReceiver, type QuickSearchRequest } from './search/quick-search-bridge';
@@ -327,7 +326,6 @@ onMounted(() => {
     shortcutService.bindGlobalListener();
     void navWheelRuntime.start();
     homePrefsRuntime.start();
-    scheduleDockModulesPrefetch();
     // Let the launcher paint first; the encrypted sync service runs only when enabled.
     autoSyncTimer = setTimeout(() => {
       void import('./services/webdav-auto-sync').then(async module => {

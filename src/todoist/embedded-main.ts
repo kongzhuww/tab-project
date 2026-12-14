@@ -1,4 +1,5 @@
 import { createApp } from 'vue';
+import '../assets/styles.css';
 import { ensureImeDocumentTracker } from '../core/ime-keyboard';
 ensureImeDocumentTracker();
 import TodoistWorkspace from './TodoistWorkspace.vue';

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Process-local presets; keep Pi's own argument handling, cwd and exit status.
+set -eu
+case ${1:-} in
+  lean)
+    shift
+    exec pi --no-extensions --no-mcp --no-skills \
+      --tools read,bash,edit,write,grep,find,ls "$@" ;;
+  review)
+    shift
+    exec pi --no-extensions --no-mcp --no-skills --no-session \
+      --tools read,grep,find,ls "$@" ;;
+  discover)
+    shift
+    exec pi --no-mcp --tools read,bash,edit,write,grep,find,ls,tool_search "$@" ;;
+  full)
+    shift
+    exec pi "$@" ;;
+  *)
+    echo 'Usage: tools/pi-profiles/pi-project lean|review|discover|full [pi arguments...]' >&2
+    exit 2 ;;
+esac

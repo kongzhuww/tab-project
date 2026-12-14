@@ -7,9 +7,15 @@ import {
   writeExtensionStorage,
   writeLocalMirrorJson,
 } from "../core/storage-repo";
+import { pluginMarketController } from '../modules/market-store';
 import { createModuleCapabilityBroker, createScopedModuleStorage } from "../sdk/modules";
 import type { PromptCategory, SavedArticleItem, ArticleExportData } from "./types";
 import { ARTICLE_REVISION_KEY, parseBackpackRevision, StaleBackpackError, writeBackpackIfCurrent, type RevisionLocks } from './revision-guard';
+import {
+  createNextRevisionToken,
+  getAuthoritativeRevisionKey,
+  recordAuthoritativeSourceMutation,
+} from "../services/resource-source-revisions";
 import {
   ARTICLES_STORAGE_KEY,
   ARTICLE_CATEGORIES_KEY,
@@ -24,7 +30,7 @@ const articleScopedStorage = createScopedModuleStorage(
       settingsKeys: [ARTICLES_STORAGE_KEY, ARTICLE_CATEGORIES_KEY, ARTICLE_REVISION_KEY],
       capabilities: ["storage:own-keys"],
     },
-    { isEnabled: () => true }
+    { isEnabled: () => pluginMarketController.isInstalled('backpack') }
   ),
   {
     read: keys => readExtensionStorage(keys as string[]),
@@ -91,7 +97,7 @@ export const articleService = {
   },
 
   async init(): Promise<void> {
-    if (initialized) return;
+    if (initialized || !pluginMarketController.isInstalled('backpack')) return;
     initialized = true;
     articleState.isLoading = true;
 
@@ -137,6 +143,7 @@ export const articleService = {
   },
 
   async save(): Promise<boolean> {
+    if (!pluginMarketController.isInstalled('backpack')) return false;
     const plainArticles = JSON.parse(JSON.stringify(articleState.articles));
     const plainCategories = JSON.parse(JSON.stringify(articleState.categories));
     if (typeof chrome !== "undefined" && chrome.storage?.local) {
@@ -145,9 +152,11 @@ export const articleService = {
           if (typeof navigator === 'undefined' || !navigator.locks) throw new Error('浏览器不支持安全的背包写入锁');
           storedRevision = await writeBackpackIfCurrent(chrome.storage.local, navigator.locks as unknown as RevisionLocks, ARTICLE_REVISION_KEY, storedRevision, {
             [ARTICLES_STORAGE_KEY]: plainArticles,
-            [ARTICLE_CATEGORIES_KEY]: plainCategories
+            [ARTICLE_CATEGORIES_KEY]: plainCategories,
+            [getAuthoritativeRevisionKey('article')]: createNextRevisionToken('article', undefined, storedRevision + 1),
           });
           persistToLocalStorage(plainArticles, plainCategories);
+          recordAuthoritativeSourceMutation('article', 'update', storedRevision);
           articleState.statusMessage = '';
           return true;
         } catch (err) {

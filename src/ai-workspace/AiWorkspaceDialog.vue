@@ -22,6 +22,20 @@ import { parseTodoistResource, TODOIST_RESOURCE_MIME } from '../todoist/task-res
 import { shouldSendComposer } from "./composer-keyboard";
 import { aiWorkspaceBridge } from "./workspace-bridge";
 import { buildSessionTelemetry, extractChangedFiles, formatCompactK, parseContextWindowSize, type HudTurnInput } from "./token-hud";
+import { resolveProviderEndpoint } from '../services/byok.service';
+import { pluginMarketController } from "../modules/market-store";
+import {
+  estimateResourceContextTokens,
+  getCurrentAiAuthRevision,
+  onAiRetrievalRevoked,
+  resolveAuthorizedResourcesByIds,
+  resolveProviderDataDestination,
+  searchAuthorizedResources,
+  validatePreSendRetrievalContext,
+  type AuthorizedResourceResult,
+  type DataDestination,
+  type StagedAiResourceContext,
+} from "../services/ai-resource-retrieval";
 
 const TokenHudPopover = defineAsyncComponent(() => import('./TokenHudPopover.vue'));
 const CipherRippleCanvas = defineAsyncComponent(() => import('./CipherRippleCanvas.vue'));
@@ -165,7 +179,87 @@ watch([resourceBrowserOpen, () => currentConversation.value], async () => {
     { duration: 640, easing: 'cubic-bezier(.25, .9, .3, 1)' }
   );
 }, { flush: 'pre' });
-onBeforeUnmount(() => { composerMotionVersion++; composerMotion?.cancel(); });
+const retrievedCandidates = ref<AuthorizedResourceResult[]>([]);
+const selectedCandidateKeys = ref<string[]>([]);
+const retrievedAuthRevision = ref(0);
+const retrievalSearching = ref(false);
+const retrievalPanelOpen = ref(false);
+const retrievalNotice = ref('');
+const confirmedModifiedSignature = ref('');
+const draftMutationVersion = ref(0);
+const candidateKey = (item: AuthorizedResourceResult) => `${item.module}:${item.id}`;
+const selectedRetrievalItems = computed(() =>
+  selectedCandidateKeys.value
+    .map((key) => retrievedCandidates.value.find((item) => candidateKey(item) === key))
+    .filter((item): item is AuthorizedResourceResult => Boolean(item))
+);
+const estimatedRetrievalTokens = computed(() => estimateResourceContextTokens(selectedRetrievalItems.value));
+
+function clearStagedRetrieval(): void {
+  retrievedCandidates.value = [];
+  selectedCandidateKeys.value = [];
+  retrievedAuthRevision.value = 0;
+  retrievalPanelOpen.value = false;
+  confirmedModifiedSignature.value = '';
+  draftMutationVersion.value += 1;
+}
+
+let stopRevocationWatch: (() => void) | null = null;
+onMounted(() => {
+  stopRevocationWatch = onAiRetrievalRevoked(() => {
+    clearStagedRetrieval();
+    retrievalNotice.value = '跨模块资料授权已撤销，待发送资料上下文已自动清空。';
+  });
+});
+
+async function searchStagedResources(rawQuery?: string): Promise<void> {
+  const q = (rawQuery ?? draft.value.text.replace(/^@资料\s*/i, '')).trim();
+  retrievalNotice.value = '';
+  retrievalSearching.value = true;
+  try {
+    const res = await searchAuthorizedResources({
+      query: q,
+      projection: 'snippet',
+      includeExcerpt: false,
+      limit: 8,
+      isModuleEnabled: (owner) => pluginMarketController.isInstalled(owner),
+    });
+    if (!res.authorized) {
+      clearStagedRetrieval();
+      retrievalNotice.value = res.blockedReason || '尚未开启 AI 跨模块资料检索授权（请在设置 → MCP 工具中开启）。';
+      return;
+    }
+    retrievedCandidates.value = [...res.results];
+    selectedCandidateKeys.value = res.results.slice(0, 3).map(candidateKey);
+    retrievedAuthRevision.value = res.authRevision;
+    confirmedModifiedSignature.value = '';
+    draftMutationVersion.value += 1;
+    retrievalPanelOpen.value = true;
+    if (!res.results.length) {
+      retrievalNotice.value = res.blockedReason || '未找到匹配的本地资料。';
+    }
+  } finally {
+    retrievalSearching.value = false;
+  }
+}
+
+function toggleCandidate(item: AuthorizedResourceResult): void {
+  const key = candidateKey(item);
+  confirmedModifiedSignature.value = '';
+  draftMutationVersion.value += 1;
+  if (selectedCandidateKeys.value.includes(key)) {
+    selectedCandidateKeys.value = selectedCandidateKeys.value.filter((k) => k !== key);
+  } else {
+    selectedCandidateKeys.value = [...selectedCandidateKeys.value, key];
+  }
+}
+
+onBeforeUnmount(() => {
+  composerMotionVersion++;
+  composerMotion?.cancel();
+  stopRevocationWatch?.();
+  stopRevocationWatch = null;
+});
 const dragged = ref<{ kind:'resource'; value:ResourceAttachment } | { kind:'article'; value:AiHotFeedArticle } | null>(null);
 const todoistDragOver = ref(false);
 function hasTodoistDrag(event:DragEvent) { return activePanel.value === 'todoist' && Array.from(event.dataTransfer?.types || []).includes(TODOIST_RESOURCE_MIME); }
@@ -506,18 +600,178 @@ function onComposerKeydown(event: KeyboardEvent) {
   void send();
 }
 async function send() {
-  if (service.value === 'native') {
-    if (anySending.value || !draft.value.text.trim()) return;
-    const currentDraft = draft.value, text = currentDraft.text.trim();
-    const content = messageWithResources(messageWithArticles(text, currentDraft.articles), currentDraft.resources);
-    const acpMcp = buildAcpMcpServersPayload(mcpServers.value, mountedMcpIds.value);
-    await nativeAgent.send(text, content, () => { currentDraft.text = ''; currentDraft.articles = []; currentDraft.resources = []; }, acpMcp);
-    return;
-  }
   if (anySending.value || !draft.value.text.trim()) return;
   const currentDraft = draft.value, text = currentDraft.text.trim();
-  const content = messageWithResources(messageWithArticles(text, currentDraft.articles), currentDraft.resources);
-  await byok.send(text, content, () => { currentDraft.text = ''; currentDraft.articles = []; currentDraft.resources = []; }, mountedMcpIds.value);
+
+  if (/^@资料(?:\s+|$)/.test(text) && !retrievalPanelOpen.value) {
+    await searchStagedResources(text.replace(/^@资料\s*/, ''));
+    return;
+  }
+
+  // Bind immutable target + draft + auth snapshot before any async resource resolution.
+  const sendSnapshot = {
+    service: service.value,
+    draftKey: draftKey.value,
+    conversationId: service.value === 'native' ? (nativeCurrentId.value || 'new') : (byokCurrentId.value || 'new'),
+    providerId: service.value === 'native'
+      ? `native:${nativeActiveAgentId.value}`
+      : (byokCurrent.value?.providerId || byokProviderId.value || 'byok'),
+    modelId: service.value === 'native'
+      ? (nativeCurrent.value?.model || nativeActiveModel.value || '')
+      : (byokCurrent.value?.model || byokModel.value || ''),
+    authRevision: retrievedAuthRevision.value || getCurrentAiAuthRevision(),
+    selectedKeys: [...selectedCandidateKeys.value],
+    draftVersion: draftMutationVersion.value,
+    text,
+  };
+  const snapshotMatches = () => (
+    service.value === sendSnapshot.service &&
+    draftKey.value === sendSnapshot.draftKey &&
+    (service.value === 'native' ? (nativeCurrentId.value || 'new') : (byokCurrentId.value || 'new')) === sendSnapshot.conversationId &&
+    (service.value === 'native'
+      ? `native:${nativeActiveAgentId.value}`
+      : (byokCurrent.value?.providerId || byokProviderId.value || 'byok')) === sendSnapshot.providerId &&
+    (service.value === 'native'
+      ? (nativeCurrent.value?.model || nativeActiveModel.value || '')
+      : (byokCurrent.value?.model || byokModel.value || '')) === sendSnapshot.modelId &&
+    selectedCandidateKeys.value.join('|') === sendSnapshot.selectedKeys.join('|') &&
+    draftMutationVersion.value === sendSnapshot.draftVersion &&
+    draft.value.text.trim() === sendSnapshot.text
+  );
+
+  let destination: DataDestination = 'unknown';
+  if (sendSnapshot.service === 'deepseek') {
+    try {
+      const endpoint = await resolveProviderEndpoint(byokCurrent.value?.providerId || byokProviderId.value);
+      destination = resolveProviderDataDestination({ baseUrl: endpoint.baseUrl, isNative: false });
+    } catch {
+      destination = 'unknown';
+    }
+  } else {
+    destination = resolveProviderDataDestination({ isNative: true });
+  }
+  const isRemoteProvider = destination !== 'local-device';
+
+  let resourceContextBlock = '';
+  const selectedSnapshotItems = [...selectedRetrievalItems.value];
+  if (selectedSnapshotItems.length > 0) {
+    const staged: StagedAiResourceContext = {
+      authRevision: sendSnapshot.authRevision,
+      query: text,
+      items: selectedSnapshotItems,
+      estimatedTokens: estimatedRetrievalTokens.value,
+    };
+    const gate = await validatePreSendRetrievalContext(staged, {
+      destination,
+      isRemoteProvider,
+      isModuleEnabled: (owner) => pluginMarketController.isInstalled(owner),
+    });
+    if (!snapshotMatches()) {
+      clearStagedRetrieval();
+      notice.value = '发送目标、草稿或资料选择已变更，已取消本次附带资料发送。';
+      return;
+    }
+    if (!gate.allowed) {
+      clearStagedRetrieval();
+      notice.value = gate.reason || '资料授权校验未通过，已取消发送资料上下文。';
+      return;
+    }
+    const resolvedExcerpts = await resolveAuthorizedResourcesByIds(
+      selectedSnapshotItems.map((item) => ({
+        module: item.module,
+        id: item.id,
+        expectedUpdatedAt: item.updatedAt,
+        expectedContentHash: item.contentHash,
+      })),
+      {
+        expectedAuthRevision: staged.authRevision,
+        destination,
+        isRemoteProvider,
+        projection: 'excerpt',
+        isModuleEnabled: (owner) => pluginMarketController.isInstalled(owner),
+      }
+    );
+    if (!snapshotMatches()) {
+      clearStagedRetrieval();
+      notice.value = '检索期间发送目标、模型或草稿已变更，已取消发送。';
+      return;
+    }
+    if (!resolvedExcerpts.authorized) {
+      clearStagedRetrieval();
+      notice.value = resolvedExcerpts.blockedReason || '资料授权已撤销，已取消发送。';
+      return;
+    }
+    const blockingIssues = resolvedExcerpts.issues.filter(
+      (issue) =>
+        issue.reason === 'missing' ||
+        issue.reason === 'stale' ||
+        issue.reason === 'unauthorized' ||
+        issue.reason === 'disabled' ||
+        issue.reason === 'unverified'
+    );
+    if (blockingIssues.length > 0) {
+      notice.value = `以下所选资料不可发送：${blockingIssues.map((i) => i.detail).join('；')}。请刷新选择或取消勾选后重试。`;
+      return;
+    }
+    if (resolvedExcerpts.requiresConfirmation) {
+      const sig = resolvedExcerpts.results.map((r) => `${r.module}:${r.id}:${r.updatedAt}:${r.contentHash || ''}`).join('|');
+      if (confirmedModifiedSignature.value !== sig) {
+        confirmedModifiedSignature.value = sig;
+        // Refresh staged candidate versions so user sees exact final budget and can confirm cleanly.
+        retrievedCandidates.value = [...resolvedExcerpts.results];
+        retrievalNotice.value = `部分资料内容已更新（最终预计约 ${resolvedExcerpts.estimatedTokens} tokens），请核对后再次点击发送确认。`;
+        return;
+      }
+    }
+    const postCheck = await validatePreSendRetrievalContext(
+      {
+        authRevision: resolvedExcerpts.authRevision,
+        query: text,
+        items: resolvedExcerpts.results,
+        estimatedTokens: resolvedExcerpts.estimatedTokens,
+      },
+      {
+        destination,
+        isRemoteProvider,
+        isModuleEnabled: (owner) => pluginMarketController.isInstalled(owner),
+      }
+    );
+    if (!snapshotMatches()) {
+      clearStagedRetrieval();
+      notice.value = '最终发送前上下文状态已变更，已取消发送。';
+      return;
+    }
+    if (!postCheck.allowed) {
+      clearStagedRetrieval();
+      notice.value = postCheck.reason || '发送前授权复核失败，已取消发送。';
+      return;
+    }
+    if (resolvedExcerpts.truncated) {
+      retrievalNotice.value = `已按上限截断超额正文（最终附带约 ${resolvedExcerpts.estimatedTokens} tokens）。`;
+    }
+    const chosenBlocks = resolvedExcerpts.results
+      .map((item) => item.untrustedExcerpt)
+      .filter((block): block is string => Boolean(block));
+    if (chosenBlocks.length > 0) {
+      resourceContextBlock = `${chosenBlocks.join('\n\n')}\n\n`;
+    }
+  }
+
+  const combinedText = `${resourceContextBlock}${text}`;
+  const content = messageWithResources(messageWithArticles(combinedText, currentDraft.articles), currentDraft.resources);
+  const clearAllDrafts = () => {
+    currentDraft.text = '';
+    currentDraft.articles = [];
+    currentDraft.resources = [];
+    clearStagedRetrieval();
+  };
+
+  if (sendSnapshot.service === 'native') {
+    const acpMcp = buildAcpMcpServersPayload(mcpServers.value, mountedMcpIds.value);
+    await nativeAgent.send(text, content, clearAllDrafts, acpMcp);
+    return;
+  }
+  await byok.send(text, content, clearAllDrafts, mountedMcpIds.value);
 }
 </script>
 <template>
@@ -574,9 +828,23 @@ async function send() {
               <button type="button" class="mcp-btn-deny" @click="byok.resolvePendingApproval('deny')">拒绝</button>
             </div>
           </div>
+          <div v-if="retrievalNotice" class="retrieval-notice" role="status">{{ retrievalNotice }}</div>
+          <div v-if="retrievalPanelOpen && retrievedCandidates.length" class="retrieval-confirm-card" role="region" aria-label="确认附加本地资料">
+            <div class="retrieval-confirm-head">
+              <strong>找到 {{ retrievedCandidates.length }} 份授权资料（勾选后才随本条消息发送）</strong>
+              <button type="button" class="attachment-remove" title="收起资料确认" @click="clearStagedRetrieval">×</button>
+            </div>
+            <div class="retrieval-candidate-list">
+              <label v-for="item in retrievedCandidates" :key="candidateKey(item)" class="retrieval-candidate-item">
+                <input type="checkbox" :checked="selectedCandidateKeys.includes(candidateKey(item))" @change="toggleCandidate(item)" />
+                <span>[{{ item.module }}] {{ item.title || '未命名' }}</span>
+              </label>
+            </div>
+            <small class="retrieval-meta">将发送至：{{ service === 'native' ? nativeActiveAgentLabel : (byokCurrent?.providerLabel || byokLabel) }} · 预计约 {{ estimatedRetrievalTokens }} tokens</small>
+          </div>
           <div v-if="draft.resources.length" class="resource-attachments"><ResourceAttachmentCard v-for="resource in draft.resources" :key="`${draftKey}:${resource.kind}:${resource.id}`" :resource="resource" :disabled="anySending" @update="updateResource" @remove="toggleResource(resource)" /></div>
           <div v-if="draft.articles.length" class="attachments"><span v-for="article in draft.articles" :key="article.url + article.title" class="attachment"><span class="attachment-title" :title="article.title">✦ {{ article.title }}</span><button type="button" class="attachment-remove" :disabled="anySending" :aria-label="`移除 ${article.title}`" title="移除文章" @click="toggleArticle(article)">×</button></span></div>
-          <div class="composer"><ClawdMascot :is-running="anySending" :is-thinking="isPetThinking" :has-error="activePetError" :hidden="Boolean(activePanel)" /><div class="composer-input-row"><textarea ref="composerInput" v-model="draft.text" :disabled="anySending" rows="1" :placeholder="service === 'native' ? `描述任务或提出问题（${nativeActiveAgentLabel} · ! 开头直跑命令）…` : '描述任务或提出问题…'" @input="resizeComposer" @keydown="onComposerKeydown" /><button v-if="byokSending" type="button" class="send-button stop-button" aria-label="停止生成" @click="byok.stop">■</button><button v-else type="button" class="send-button" :class="{ ready: Boolean(draft.text.trim()) }" :disabled="nativeSending || !draft.text.trim() || (service === 'native' ? !nativeConnected : !byokConfigured)" aria-label="发送消息" @click="send">{{ nativeSending ? '…' : '↵' }}</button></div><div class="composer-toolbar"><div class="composer-left"><button v-if="service === 'native'" type="button" class="turbo-btn" :class="{ active: nativeToolsEnabled }" :disabled="anySending" :title="nativeToolsEnabled ? 'Turbo 已开启：允许本机 Agent 自动调用读写/终端工具（点击切换只读）' : '只读模式：禁止工具修改（点击开启 Turbo）'" @click="nativeAgent.toggleToolsEnabled()"><AppIcon name="shield-check" :size="14" /><span>{{ nativeToolsEnabled ? 'Turbo' : '只读' }}</span></button><ComposerTools :panel-open="Boolean(activePanel)" :selected="activePanel" :open-up="currentConversation" @select="activePanel=$event" /><McpMountPopover :servers="mcpServers" :mounted-ids="mountedMcpIds" :open-up="currentConversation" :disabled="anySending" @toggle-mount="toggleMountedMcp" @open-mcp-settings="openSettings('mcp')" /><span v-if="service === 'native'" class="composer-chip" :title="nativeCurrent?.cwd || nativeAgent.defaultCwd.value">{{ shortCwdLabel(nativeCurrent?.cwd || nativeAgent.defaultCwd.value) }}</span><button type="button" class="hud-stats-trigger" data-hud-trigger="1" :aria-expanded="hudOpen" title="查看上下文窗口与 Token 监控" @click="toggleHud($event, 'left')"><template v-if="sessionTelemetry.hasTelemetry">{{ sessionTelemetry.turnCount }} 轮 {{ sessionTelemetry.totalToolCalls }} 步<template v-if="sessionTelemetry.lastSpeed"> · {{ sessionTelemetry.lastSpeed }} tok/s</template> · {{ formatCompactK(sessionTelemetry.totalTokens) }} tok<template v-if="sessionTelemetry.cacheHitPct > 0"> · {{ sessionTelemetry.cacheHitPct.toFixed(0) }}% 缓存</template></template><template v-else-if="turnCountLabel">{{ turnCountLabel }} · 0 步</template><template v-else>0 轮 · 0 步</template></button></div><div class="composer-right"><ProviderPicker :service="service" :selected-id="service === 'native' ? (nativeActiveModel || 'native') : byokCurrent?.model || byokModel" :selected-provider-id="byokCurrent?.providerId || byokProviderId" :effort="byokCurrent?.reasoningEffort || byokEffort" :pi-thinking="nativeActiveThinking" :models="deepseekModels" :model-pool="byokModelPool" :byok-label="byokCurrent?.providerLabel || byokLabel" :byok-configured="byokConfigured" :pi-models="nativePiModels" :native-agents="nativeDiscoveredAgents" :acp-profiles="nativeAcpProfiles" :native-agent-id="nativeActiveAgentId" :native-agent-label="nativeActiveAgentLabel" :native-connected="nativeConnected" :pi-available="Boolean(nativeHostInfo?.piAvailable)" :disabled="anySending" @choose-model="service === 'deepseek' ? byok.chooseModel($event) : chooseDeepseek($event)" @choose-provider-model="chooseProviderModel" @choose-native="chooseNative" @choose-effort="byok.chooseEffort" @choose-pi-thinking="nativeAgent.chooseThinking" @open-settings="openSettings('providers')" @open-native-settings="openSettings('native')" /><button type="button" class="hud-ring-btn" data-hud-trigger="1" :aria-expanded="hudOpen" title="上下文剩余容量与 Token 监控" @click="toggleHud($event, 'right')"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="var(--border,#dce3ec)" stroke-width="2.1"/><circle cx="8" cy="8" r="5.6" fill="none" :stroke="sessionTelemetry.ringColor" stroke-width="2.1" :stroke-dasharray="`${((sessionTelemetry.remainingPct / 100) * 35.19).toFixed(2)} 35.19`" stroke-linecap="round"/></svg><span>{{ sessionTelemetry.hasTelemetry ? `${Math.round(sessionTelemetry.remainingPct)}%` : '--%' }}</span></button></div></div></div>
+          <div class="composer"><ClawdMascot :is-running="anySending" :is-thinking="isPetThinking" :has-error="activePetError" :hidden="Boolean(activePanel)" /><div class="composer-input-row"><textarea ref="composerInput" v-model="draft.text" :disabled="anySending" rows="1" :placeholder="service === 'native' ? `描述任务或提出问题（${nativeActiveAgentLabel} · ! 开头直跑命令）…` : '描述任务或提出问题…'" @input="resizeComposer" @keydown="onComposerKeydown" /><button v-if="byokSending" type="button" class="send-button stop-button" aria-label="停止生成" @click="byok.stop">■</button><button v-else type="button" class="send-button" :class="{ ready: Boolean(draft.text.trim()) }" :disabled="nativeSending || !draft.text.trim() || (service === 'native' ? !nativeConnected : !byokConfigured)" aria-label="发送消息" @click="send">{{ nativeSending ? '…' : '↵' }}</button></div><div class="composer-toolbar"><div class="composer-left"><button v-if="service === 'native'" type="button" class="turbo-btn" :class="{ active: nativeToolsEnabled }" :disabled="anySending" :title="nativeToolsEnabled ? 'Turbo 已开启：允许本机 Agent 自动调用读写/终端工具（点击切换只读）' : '只读模式：禁止工具修改（点击开启 Turbo）'" @click="nativeAgent.toggleToolsEnabled()"><AppIcon name="shield-check" :size="14" /><span>{{ nativeToolsEnabled ? 'Turbo' : '只读' }}</span></button><ComposerTools :panel-open="Boolean(activePanel)" :selected="activePanel" :open-up="currentConversation" @select="activePanel=$event" /><McpMountPopover :servers="mcpServers" :mounted-ids="mountedMcpIds" :open-up="currentConversation" :disabled="anySending" @toggle-mount="toggleMountedMcp" @open-mcp-settings="openSettings('mcp')" /><button type="button" class="turbo-btn" :disabled="anySending || retrievalSearching" title="检索已授权的跨模块本地资料（先预览勾选，确认后发送）" @click="searchStagedResources()"><span>{{ retrievalSearching ? '检索中…' : '@资料' }}</span></button><span v-if="service === 'native'" class="composer-chip" :title="nativeCurrent?.cwd || nativeAgent.defaultCwd.value">{{ shortCwdLabel(nativeCurrent?.cwd || nativeAgent.defaultCwd.value) }}</span><button type="button" class="hud-stats-trigger" data-hud-trigger="1" :aria-expanded="hudOpen" title="查看上下文窗口与 Token 监控" @click="toggleHud($event, 'left')"><template v-if="sessionTelemetry.hasTelemetry">{{ sessionTelemetry.turnCount }} 轮 {{ sessionTelemetry.totalToolCalls }} 步<template v-if="sessionTelemetry.lastSpeed"> · {{ sessionTelemetry.lastSpeed }} tok/s</template> · {{ formatCompactK(sessionTelemetry.totalTokens) }} tok<template v-if="sessionTelemetry.cacheHitPct > 0"> · {{ sessionTelemetry.cacheHitPct.toFixed(0) }}% 缓存</template></template><template v-else-if="turnCountLabel">{{ turnCountLabel }} · 0 步</template><template v-else>0 轮 · 0 步</template></button></div><div class="composer-right"><ProviderPicker :service="service" :selected-id="service === 'native' ? (nativeActiveModel || 'native') : byokCurrent?.model || byokModel" :selected-provider-id="byokCurrent?.providerId || byokProviderId" :effort="byokCurrent?.reasoningEffort || byokEffort" :pi-thinking="nativeActiveThinking" :models="deepseekModels" :model-pool="byokModelPool" :byok-label="byokCurrent?.providerLabel || byokLabel" :byok-configured="byokConfigured" :pi-models="nativePiModels" :native-agents="nativeDiscoveredAgents" :acp-profiles="nativeAcpProfiles" :native-agent-id="nativeActiveAgentId" :native-agent-label="nativeActiveAgentLabel" :native-connected="nativeConnected" :pi-available="Boolean(nativeHostInfo?.piAvailable)" :disabled="anySending" @choose-model="service === 'deepseek' ? byok.chooseModel($event) : chooseDeepseek($event)" @choose-provider-model="chooseProviderModel" @choose-native="chooseNative" @choose-effort="byok.chooseEffort" @choose-pi-thinking="nativeAgent.chooseThinking" @open-settings="openSettings('providers')" @open-native-settings="openSettings('native')" /><button type="button" class="hud-ring-btn" data-hud-trigger="1" :aria-expanded="hudOpen" title="上下文剩余容量与 Token 监控" @click="toggleHud($event, 'right')"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="var(--border,#dce3ec)" stroke-width="2.1"/><circle cx="8" cy="8" r="5.6" fill="none" :stroke="sessionTelemetry.ringColor" stroke-width="2.1" :stroke-dasharray="`${((sessionTelemetry.remainingPct / 100) * 35.19).toFixed(2)} 35.19`" stroke-linecap="round"/></svg><span>{{ sessionTelemetry.hasTelemetry ? `${Math.round(sessionTelemetry.remainingPct)}%` : '--%' }}</span></button></div></div></div>
           <p class="composer-hint"><template v-if="service === 'deepseek' && !byokConfigured">请先<button class="inline-setting" type="button" @click="openSettings('deepseek')">配置模型服务（或本机 Ollama）</button>。</template><template v-else-if="service === 'native' && !nativeConnected">请先<button class="inline-setting" type="button" @click="openSettings('native')">一键开启本机终端</button>（或切换右上角模型服务使用云端/Ollama）。</template><template v-else-if="service === 'native'">本机 {{ nativeActiveAgentLabel }} 已就绪{{ nativeActiveAgentId === 'pi' ? `（${nativeActiveModel || '默认模型'}）` : '' }} · 零端口直连</template><template v-else-if="draft.articles.length || draft.resources.length">所选资源将随消息发送，请检查敏感内容。</template><span>Enter 发送 · Shift + Enter 换行</span></p>
         </div>
         <AiHotPanel v-if="activePanel === 'aihot'" class="tool-resource-enter" :selected="draft.articles" :disabled="anySending" @close="activePanel=null" @select="selectArticle" @drag-start="dragged={kind:'article',value:$event}" @drag-end="dragged=null" />
@@ -702,5 +970,11 @@ async function send() {
 .composer-wrap.drag-over-available .composer { outline:2px dashed var(--window-focus-color,#0ea5e9); outline-offset:3px; }
 @media(max-width:850px) { .workspace-main.browsing-resources .composer-wrap,.workspace-main.browsing-resources .composer-wrap.centered { margin-top:12px; } .welcome-topbar-actions { display:none; } }
 .side-loading { padding:4px 9px; }.side-error { padding:5px 9px; color:#b45309; font-size:11px; overflow-wrap:anywhere; }.side-error button { padding:2px 5px; border:0; background:transparent; color:#0284c7; }
+.retrieval-notice { margin:0 8px 8px; padding:7px 10px; border-radius:8px; border:1px solid var(--border,#dce2ec); background:var(--surface,#f8fafc); color:var(--text,#334155); font-size:12px; }
+.retrieval-confirm-card { margin:0 8px 8px; padding:10px 12px; border-radius:11px; border:1px solid var(--border,#dce2ec); background:var(--surface,#f8fafc); display:flex; flex-direction:column; gap:6px; font-size:12px; color:var(--text,#334155); }
+.retrieval-confirm-head { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--heading,#0f172a); }
+.retrieval-candidate-list { display:flex; flex-wrap:wrap; gap:6px 12px; max-height:110px; overflow-y:auto; }
+.retrieval-candidate-item { display:inline-flex; align-items:center; gap:5px; cursor:pointer; }
+.retrieval-meta { color:var(--muted,#64748b); font-size:11px; }
 @media(max-width:850px) { .side-panel { width:190px; }.connection,.composer-chip,.composer-stat { display:none; }.workspace-main { padding:20px; }.composer-hint span { display:none; }.msg-row.is-user { max-width:92%; } }
 </style>

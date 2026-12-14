@@ -40,7 +40,9 @@ musicAudio.preload = "none";
 let musicLyrics: OffscreenLyricCue[] = [];
 let musicPlayVersion = 0;
 let musicLastBroadcast = 0;
-let musicQueueRev = 0;
+// Do not reuse queue revisions after the offscreen document is recreated.
+const hostRevision = Date.now() * 1024;
+let musicQueueRev = hostRevision;
 
 const musicState: OffscreenMusicState = {
   playing: false,
@@ -138,8 +140,14 @@ async function resolveAndPlayMusicSong(song: MusicSong, autoplay = true): Promis
       });
       playUrl = await neteaseService.getSongAudioUrl(song.neteaseId);
     } else {
-      const res = await fetch(`${MONSTER_SIREN_API}/song/${song.cid}`, { headers: { Accept: "application/json" } });
+      // The offscreen host outlives the panel; recheck opt-in on autonomous queue advances.
+      const key = 'logicweaver_installed_dock_modules';
+      const installed = (await chrome.storage.local.get(key))[key];
+      if (version !== musicPlayVersion) return;
+      if (!Array.isArray(installed) || !installed.includes('siren')) { pauseMusicIfActive(); return; }
+      const res = await fetch(`${MONSTER_SIREN_API}/song/${encodeURIComponent(String(song.cid))}`, { headers: { Accept: "application/json" } });
       const json = await res.json();
+      if (version !== musicPlayVersion) return;
       playUrl = json.data?.sourceUrl || "";
       const lyricUrl = json.data?.lyricUrl;
       if (lyricUrl) {
@@ -241,7 +249,7 @@ let biliLastProgressTs = Date.now();
 let biliLastBufferEnd = 0;
 let biliFailoverTimer: ReturnType<typeof setInterval> | null = null;
 let biliLastBroadcast = 0;
-let biliItemsRev = 0;
+let biliItemsRev = hostRevision;
 
 function stopBiliWatchdog(): void {
   if (biliFailoverTimer !== null) {

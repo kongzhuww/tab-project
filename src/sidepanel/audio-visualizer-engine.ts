@@ -2,13 +2,13 @@
  * 统一音频可视化核心流水线 (Pure TypeScript, 无框架依赖)
  *
  * 管线三段式统一抽象：
- * 1. 拿音频源：<audio> / <video> (MediaElement)、getDisplayMedia (标签页/系统音频)、getUserMedia (麦克风)
+ * 1. 拿音频源：<audio> / <video> (MediaElement)
  * 2. 算频谱/波形：AudioContext -> AnalyserNode (可调 fftSize 与 smoothingTimeConstant)
  * 3. 输出标准化帧：对数频段映射 (bins)、时域波形 (waveform)、低/中/高频能量 (bass/mid/high/rms) 与峰值保持平滑器
  */
 
 export type VisualizerMode = "spectrum" | "waveform" | "reactive";
-export type VisualizerSourceKind = "auto" | "display" | "mic";
+export type VisualizerSourceKind = "auto";
 export type VisualizerFftSize = 512 | 1024 | 2048;
 
 export const DEFAULT_VISUALIZER_BAR_COUNT = 36;
@@ -294,16 +294,12 @@ export interface AnalyserConfig {
  * 本地浏览器 AudioContext -> AnalyserNode 采集器。
  * 统一接管：
  * - HTMLAudioElement / HTMLVideoElement (WeakMap 防重复绑定)
- * - navigator.mediaDevices.getDisplayMedia (标签页/系统音频)
- * - navigator.mediaDevices.getUserMedia (麦克风输入)
  */
 export class LocalAudioAnalyserPipeline {
   private audioCtx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
   private readonly elementSourceCache = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>();
   private currentElement: HTMLMediaElement | null = null;
-  private currentStream: MediaStream | null = null;
-  private currentStreamSource: MediaStreamAudioSourceNode | null = null;
   private fftSize: VisualizerFftSize = DEFAULT_VISUALIZER_FFT_SIZE;
   private smoothingTimeConstant = DEFAULT_VISUALIZER_SMOOTHING;
   private freqBuffer = new Uint8Array(DEFAULT_VISUALIZER_FFT_SIZE / 2);
@@ -359,19 +355,6 @@ export class LocalAudioAnalyserPipeline {
     }
   }
 
-  releaseStream(): void {
-    if (this.currentStreamSource) {
-      try { this.currentStreamSource.disconnect(); } catch {}
-      this.currentStreamSource = null;
-    }
-    if (this.currentStream) {
-      for (const track of this.currentStream.getTracks()) {
-        try { track.stop(); } catch {}
-      }
-      this.currentStream = null;
-    }
-  }
-
   detachElement(): void {
     if (this.currentElement) {
       const cached = this.elementSourceCache.get(this.currentElement);
@@ -392,7 +375,6 @@ export class LocalAudioAnalyserPipeline {
     if (!this.ensureContext() || !this.audioCtx || !this.analyser) {
       return { ok: false, reason: "failed" };
     }
-    this.releaseStream();
     try {
       let sourceNode = this.elementSourceCache.get(el);
       if (!sourceNode) {
@@ -412,123 +394,6 @@ export class LocalAudioAnalyserPipeline {
     } catch {
       return { ok: false, reason: "failed" };
     }
-  }
-
-  async attachDisplayMedia(onEnded?: () => void): Promise<{ ok: boolean; error?: string }> {
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getDisplayMedia) {
-      return { ok: false, error: "当前环境不支持标签页/系统音频捕获" };
-    }
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        } as MediaTrackConstraints,
-      });
-    } catch (err: any) {
-      const name = String(err?.name || "");
-      if (name === "NotAllowedError" || name === "AbortError") {
-        return { ok: false, error: "已取消音频共享" };
-      }
-      return { ok: false, error: "未能获取标签页/系统音频" };
-    }
-
-    const audioTracks = stream.getAudioTracks();
-    if (!audioTracks.length) {
-      for (const track of stream.getTracks()) {
-        try { track.stop(); } catch {}
-      }
-      return { ok: false, error: "未检测到音频轨，请在共享弹窗勾选「分享音频」" };
-    }
-
-    // 关闭视频轨帧推送以节省资源，仅保留音频轨
-    for (const vTrack of stream.getVideoTracks()) {
-      vTrack.enabled = false;
-    }
-
-    if (!this.ensureContext() || !this.audioCtx || !this.analyser) {
-      for (const track of stream.getTracks()) {
-        try { track.stop(); } catch {}
-      }
-      return { ok: false, error: "音频分析器初始化失败" };
-    }
-
-    this.detachElement();
-    this.releaseStream();
-    this.currentStream = stream;
-    this.currentStreamSource = this.audioCtx.createMediaStreamSource(stream);
-    // 注意：MediaStream 不连接 destination，避免重复外放回声
-    this.currentStreamSource.connect(this.analyser);
-    if (this.audioCtx.state === "suspended") {
-      void this.audioCtx.resume().catch(() => {});
-    }
-
-    audioTracks[0].addEventListener("ended", () => {
-      this.releaseStream();
-      onEnded?.();
-    }, { once: true });
-
-    return { ok: true };
-  }
-
-  async attachUserMedia(onEnded?: () => void): Promise<{ ok: boolean; error?: string }> {
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      return { ok: false, error: "当前环境不支持麦克风捕获" };
-    }
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
-      });
-    } catch {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      } catch (err: any) {
-        const name = String(err?.name || "");
-        if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-          return { ok: false, error: "麦克风权限被拒绝" };
-        }
-        return { ok: false, error: "未检测到可用麦克风输入" };
-      }
-    }
-
-    if (!this.ensureContext() || !this.audioCtx || !this.analyser) {
-      for (const track of stream.getTracks()) {
-        try { track.stop(); } catch {}
-      }
-      return { ok: false, error: "音频分析器初始化失败" };
-    }
-
-    this.detachElement();
-    this.releaseStream();
-    this.currentStream = stream;
-    this.currentStreamSource = this.audioCtx.createMediaStreamSource(stream);
-    // 严禁把麦克风直连到 destination，防止啸叫
-    this.currentStreamSource.connect(this.analyser);
-    if (this.audioCtx.state === "suspended") {
-      void this.audioCtx.resume().catch(() => {});
-    }
-
-    const audioTrack = stream.getAudioTracks()[0];
-    if (audioTrack) {
-      audioTrack.addEventListener("ended", () => {
-        this.releaseStream();
-        onEnded?.();
-      }, { once: true });
-    }
-
-    return { ok: true };
-  }
-
-  hasActiveStream(): boolean {
-    return Boolean(this.currentStream?.getAudioTracks().some((t) => t.readyState === "live"));
   }
 
   sampleFrame(): VisualizerFrame | null {
@@ -560,7 +425,6 @@ export class LocalAudioAnalyserPipeline {
   }
 
   dispose(): void {
-    this.releaseStream();
     this.detachElement();
     if (this.audioCtx) {
       void this.audioCtx.close().catch(() => {});

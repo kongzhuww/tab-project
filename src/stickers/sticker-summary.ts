@@ -7,7 +7,7 @@ import { STICKER_ROOT_NAME_KEY, STICKER_SETTINGS_KEYS } from "./settings-keys";
 import { IMAGE_LIBRARY_VIEW_KEY } from '../services/image-library-sync';
 import { getStickerGroups, getStickersCountSummary } from "./sticker-db";
 
-const stickersScopedStorage = createScopedModuleStorage(
+const summaryStorage = (isEnabled: () => boolean) => createScopedModuleStorage(
   createModuleCapabilityBroker(
     {
       id: "stickers",
@@ -15,7 +15,7 @@ const stickersScopedStorage = createScopedModuleStorage(
       sharedReadKeys: [IMAGE_LIBRARY_VIEW_KEY],
       capabilities: ["storage:own-keys", "storage:shared-read"],
     },
-    { isEnabled: () => true }
+    { isEnabled }
   ),
   {
     read: keys => readExtensionStorage(keys as string[]),
@@ -86,13 +86,13 @@ export function summarizeLibraryIndex(index: LibraryIndex): StickerNavSummary {
  * Lightweight read of sticker count and folder tree metadata without mounting
  * StickerBoard or decoding image blobs.
  */
-export async function loadStickerNavSummary(): Promise<StickerNavSummary> {
-  if (typeof indexedDB === "undefined") {
+export async function loadStickerNavSummary(isEnabled: () => boolean = () => false): Promise<StickerNavSummary> {
+  if (!isEnabled() || typeof indexedDB === "undefined") {
     return { total: null, folders: [] };
   }
   try {
     const stored = hasExtensionLocalStorage()
-      ? await stickersScopedStorage.read([STICKER_ROOT_NAME_KEY, IMAGE_LIBRARY_VIEW_KEY])
+      ? await summaryStorage(isEnabled).read([STICKER_ROOT_NAME_KEY, IMAGE_LIBRARY_VIEW_KEY])
       : {};
     const repo = new StickerLibraryRepository("backpack-summary");
     const internal = stored[IMAGE_LIBRARY_VIEW_KEY] === 'internal';

@@ -28,9 +28,11 @@ import { deadlineSignal } from "../core/http-timeout";
 import {
   hasExtensionLocalStorage,
   readExtensionStorage,
+  listExtensionKeys,
   removeExtensionStorage,
   writeExtensionStorage
 } from "../core/storage-repo";
+import { accountScopeDigest, workspaceRuntime } from "../core/workspace-runtime";
 import {
   TodoistTimerManager,
   TODOIST_TIMED_TASKS_KEY,
@@ -102,6 +104,7 @@ export const TODOIST_ACTIVE_PROJECT_ID_KEY = "todoistActiveProjectIdV1";
 export class TodoistService {
   private static instance: TodoistService;
   private token: string = "";
+  private sessionEpoch = 0;
   private readonly timers = new TodoistTimerManager();
 
   // 任务变更监听器 (日历等协同)
@@ -145,7 +148,11 @@ export class TodoistService {
         "lw_cache_projects:default"
       ]).catch(() => {});
       const res = await readExtensionStorage([TODOIST_TOKEN_KEY, TODOIST_ACTIVE_PROJECT_ID_KEY]);
-      this.token = typeof res[TODOIST_TOKEN_KEY] === "string" ? res[TODOIST_TOKEN_KEY] : "";
+      const nextToken = typeof res[TODOIST_TOKEN_KEY] === "string" ? res[TODOIST_TOKEN_KEY] : "";
+      if (nextToken !== this.token) {
+        this.sessionEpoch += 1;
+        this.token = nextToken;
+      }
       if (res[TODOIST_ACTIVE_PROJECT_ID_KEY]) {
         this.activeProjectId = String(res[TODOIST_ACTIVE_PROJECT_ID_KEY]);
       }
@@ -174,7 +181,12 @@ export class TodoistService {
   }
 
   public setToken(token: string): void {
-    this.token = token.trim();
+    const nextToken = token.trim();
+    if (nextToken !== this.token) {
+      this.sessionEpoch += 1;
+      workspaceRuntime.clearScope("todoist:");
+    }
+    this.token = nextToken;
     if (hasExtensionLocalStorage()) {
       const value = this.token;
       void stateHooks.withWrite(async () => { await writeExtensionStorage({ [TODOIST_TOKEN_KEY]: value }); })
@@ -198,7 +210,7 @@ export class TodoistService {
       const previous = await readExtensionStorage(TODOIST_TOKEN_KEY);
       await writeExtensionStorage({ [TODOIST_TOKEN_KEY]: value });
       if (previous[TODOIST_TOKEN_KEY] !== value) {
-        const keys = Object.keys(await readExtensionStorage(null))
+        const keys = (await listExtensionKeys())
           .filter(key => key.startsWith("todoistSnapshot:"));
         await removeExtensionStorage([TODOIST_WORKSPACE_CACHE_KEY, ...keys]);
         if (typeof localStorage !== "undefined") {
@@ -214,6 +226,10 @@ export class TodoistService {
     } else {
       localStorage.setItem(TODOIST_TOKEN_KEY, value);
       if (value !== this.token) this.workspaceMemoryCache.clear();
+    }
+    if (value !== this.token) {
+      this.sessionEpoch += 1;
+      workspaceRuntime.clearScope("todoist:");
     }
     this.token = value;
     if (typeof window !== "undefined") {
@@ -405,41 +421,96 @@ export class TodoistService {
       }
     }
     // The window already paints its cloned cache. No detached SWR callback may write its store.
-    return this.fetchWorkspaceDataOnline(view, targetProjectId, signal);
+    return this.fetchWorkspaceDataOnline(view, targetProjectId, signal, { force });
   }
 
   public async fetchWorkspaceDataOnline(
     view: "inbox" | "today" | "projects" = "inbox",
     targetProjectId?: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options: { force?: boolean } = {}
   ): Promise<TodoistWorkspaceData> {
-    return fetchTodoistWorkspaceOnline({
-      view,
-      targetProjectId,
-      signal,
-      getWorkspaceCacheKey: (v, p) => this.getWorkspaceCacheKey(v, p),
-      getMutationVersion: () => this.workspaceMutationVersion,
-      isCacheInvalidated: () => this.workspaceCacheInvalidated,
-      setCacheInvalidated: (val) => { this.workspaceCacheInvalidated = val; },
-      setMemoryCache: (k, entry) => { this.workspaceMemoryCache.set(k, entry); },
-      getActiveProjectId: () => this.activeProjectId,
-      getActiveProjectName: () => this.activeProjectName,
-      setActiveProject: (id, name) => {
-        this.setActiveProjectId(id);
-        this.activeProjectName = name;
-      },
-      getInboxProjectId: () => this.inboxProjectId,
-      setInboxProjectId: (id) => { this.inboxProjectId = id; },
-      setCachedProjects: (projects) => { this.cachedProjects = projects; },
-      getDefaultSectionName: () => this.getDefaultSectionName(),
-      getProjects: (sig) => this.getProjects(sig),
-      getSections: (pid, sig) => this.getSections(pid, sig),
-      getTasks: (filter, sig) => this.getTasks(filter, sig),
-      getTasksByProject: (pid, sig) => this.getTasksByProject(pid, sig),
-      mapTasks: (rawTasks, nowStr, orderField) => this.mapTasks(rawTasks, nowStr, orderField),
-      markSynced: () => { void this.changeChannel.markSynced?.(this.token); },
-      getCachedWorkspaceData: (v, p) => this.getCachedWorkspaceData(v, p)
-    });
+    const startEpoch = this.sessionEpoch;
+    const startScope = accountScopeDigest(this.token);
+    const isSameAccountSession = () => this.sessionEpoch === startEpoch && accountScopeDigest(this.token) === startScope;
+    const projectKey = targetProjectId || this.activeProjectId || "default";
+    const taskKey = `todoist:${startScope}:${startEpoch}:${view}:${projectKey}`;
+
+    let result: TodoistWorkspaceData;
+    try {
+      const coordinated = await workspaceRuntime.runCoordinatedTask(
+        taskKey,
+        (sharedSignal) => fetchTodoistWorkspaceOnline({
+          view,
+          targetProjectId,
+          signal: sharedSignal,
+          getWorkspaceCacheKey: (v, p) => this.getWorkspaceCacheKey(v, p),
+          getMutationVersion: () => this.workspaceMutationVersion,
+          isCacheInvalidated: () => this.workspaceCacheInvalidated,
+          setCacheInvalidated: (val) => {
+            if (isSameAccountSession()) this.workspaceCacheInvalidated = val;
+          },
+          setMemoryCache: (k, entry) => {
+            if (isSameAccountSession()) this.workspaceMemoryCache.set(k, entry);
+          },
+          getActiveProjectId: () => this.activeProjectId,
+          getActiveProjectName: () => this.activeProjectName,
+          setActiveProject: (id, name) => {
+            if (!isSameAccountSession()) return;
+            this.setActiveProjectId(id);
+            this.activeProjectName = name;
+          },
+          getInboxProjectId: () => this.inboxProjectId,
+          setInboxProjectId: (id) => {
+            if (isSameAccountSession()) this.inboxProjectId = id;
+          },
+          setCachedProjects: (projects) => {
+            if (isSameAccountSession()) this.cachedProjects = projects;
+          },
+          getDefaultSectionName: () => this.getDefaultSectionName(),
+          getProjects: (sig) => this.getProjects(sig),
+          getSections: (pid, sig) => this.getSections(pid, sig),
+          getTasks: (filter, sig) => this.getTasks(filter, sig),
+          getTasksByProject: (pid, sig) => this.getTasksByProject(pid, sig),
+          mapTasks: (rawTasks, nowStr, orderField) => this.mapTasks(rawTasks, nowStr, orderField),
+          markSynced: () => {
+            if (isSameAccountSession()) void this.changeChannel.markSynced?.(this.token);
+          },
+          getCachedWorkspaceData: (v, p) => this.getCachedWorkspaceData(v, p)
+        }),
+        {
+          policy: "single-flight",
+          signal,
+          cooldownMs: options.force ? 0 : 1500,
+          shareResultAcrossTabs: !options.force,
+          broadcastDomain: "todoist",
+          fallbackOnCooldown: async () => {
+            try {
+              const cached = await this.getCachedWorkspaceData(view, targetProjectId);
+              if (cached) {
+                return { hit: true as const, value: cached };
+              }
+              return { hit: false as const };
+            } catch (error) {
+              return {
+                hit: false as const,
+                error: error instanceof Error ? error : new Error(String(error)),
+              };
+            }
+          },
+        }
+      );
+      result = coordinated.result;
+    } catch (err) {
+      if (!isSameAccountSession()) {
+        throw new Error("Todoist 账号会话已切换，已丢弃旧账号响应");
+      }
+      throw err;
+    }
+    if (!isSameAccountSession()) {
+      throw new Error("Todoist 账号会话已切换，已丢弃旧账号响应");
+    }
+    return result;
   }
 
   public mapTasks(rawTasks: TodoistRawTask[], nowStr: string, orderField: "child_order" | "day_order" = "child_order"): TodoistTaskItem[] {

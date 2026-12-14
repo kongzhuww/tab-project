@@ -2,6 +2,11 @@ import type { IWorkbookData } from '@univerjs/core';
 import { readExtensionStorage, writeExtensionStorage, hasExtensionLocalStorage } from '../core/storage-repo';
 import { OFFICE_DOCUMENTS_KEY, blankWorkbook, validateOfficeDocuments, type OfficeDocument } from './schema';
 import { canonicalJson } from '../services/sync-schema';
+import {
+  createNextRevisionToken,
+  getAuthoritativeRevisionKey,
+  recordAuthoritativeSourceMutation,
+} from '../services/resource-source-revisions';
 
 export const OFFICE_WRITE_LOCK = 'tab-project:office-documents';
 export class OfficeConflictError extends Error { readonly code = 'office-conflict'; }
@@ -17,7 +22,12 @@ const browserStorage: OfficeStorage = {
     if (!hasExtensionLocalStorage()) throw new Error('表格需要扩展本地存储；未使用临时网页存储冒充已保存');
     return (await readExtensionStorage(OFFICE_DOCUMENTS_KEY))[OFFICE_DOCUMENTS_KEY];
   },
-  async write(documents) { await writeExtensionStorage({ [OFFICE_DOCUMENTS_KEY]: documents }); },
+  async write(documents) {
+    await writeExtensionStorage({
+      [OFFICE_DOCUMENTS_KEY]: documents,
+      [getAuthoritativeRevisionKey('office')]: createNextRevisionToken('office'),
+    });
+  },
   async lock(operation) {
     if (typeof navigator === 'undefined' || !navigator.locks) throw new Error('浏览器不支持安全的跨页面表格写入锁');
     return navigator.locks.request(OFFICE_WRITE_LOCK, { signal: AbortSignal.timeout(10000) }, operation);
@@ -56,6 +66,9 @@ export function createOfficeRepository(storage: OfficeStorage = browserStorage) 
     };
     const result = validateOfficeDocuments([...documents.filter(item => item.id !== document.id), next]);
     await storage.write(result);
+    if (storage === browserStorage) {
+      recordAuthoritativeSourceMutation('office', current ? 'update' : 'create');
+    }
     return result.find(item => item.id === document.id)!;
   });
   return {
@@ -70,6 +83,9 @@ export function createOfficeRepository(storage: OfficeStorage = browserStorage) 
         const current = documents.find(item => item.id === id);
         if (!current || current.editToken !== expectedToken || (expectedDocument && canonicalJson(current) !== canonicalJson(expectedDocument))) throw new OfficeConflictError('文档已变化，未删除；请重新查看后再操作');
         await storage.write(documents.filter(item => item.id !== id));
+        if (storage === browserStorage) {
+          recordAuthoritativeSourceMutation('office', 'delete');
+        }
       });
     }
   };

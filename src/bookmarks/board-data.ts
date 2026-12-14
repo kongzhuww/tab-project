@@ -146,7 +146,7 @@ export async function getSharedBookmarkTree(options: { force?: boolean } = {}): 
   }
   const request = apiCall<ChromeBookmarkNode[]>(callback => api.getTree(callback))
     .then(tree => {
-      if (cachedBookmarksApi === api) {
+      if (cachedBookmarksApi === api && inFlightTreePromise === request) {
         cachedBookmarkTree = Array.isArray(tree) ? tree : [];
       }
       return Array.isArray(tree) ? tree : [];

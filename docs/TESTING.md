@@ -1,5 +1,11 @@
 # 测试与回归验证
 
+## 性能与跨模块验收
+
+- `npm run check` 后执行 `npm run audit:startup`，或 `npm run audit:startup -- --json` 查看各入口最大的静态依赖。发布构建会校验实际扩展目录的 HTML、同步 ES 导入、入口样式及 KiB 预算，拒绝首屏直接加载表格引擎。预算不等于实测耗时或内存，动态导入、运行时请求、媒体和内联脚本不计入。
+- `OFFICE_CHROMIUM_BIN=/path/to/chromium npm run test:workspace:browser` 复用隔离浏览器，先执行 Office 验收，验证侧边栏音浪频谱显示、模式切换及切页状态清理，检查全局命令、文件双向引用和刷新恢复。不读取真实麦克风、标签页捕获、书签和用户配置。不是在线音乐或真实 WebDAV 验收。
+- `node --test tests/runtime-races.test.mjs` 验证书签失效、播放队列补全及按前缀读取的一致性。
+
 ## 实验性表格验收
 
 权限、超时与分片隔离回归：`node --test tests/module-runtime-guards.test.mjs tests/architecture-prototypes.test.mjs`。隔离浏览器脚本还会导入合成 DOCX 预览，关闭再启用 Office，检查编辑器释放、重新挂载及文档数量。该脚本不等同于全 Dock 或真实 WebDAV 验收。

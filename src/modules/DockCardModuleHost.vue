@@ -5,6 +5,7 @@ import { getDockModule } from "./registry";
 import { appMountedState, runningAppsState, dockLifecycleController } from "../dock/dock-lifecycle.store";
 import { fullscreenCardState } from "../core/fullscreen-card-state";
 import { syncFullscreenPresentation } from "../core/fullscreen-presentation";
+import { pageLifecycle } from "../core/page-lifecycle";
 const props = defineProps<{ id: string }>();
 // Each keyed host occupies the exact original card slot and adds no layout wrapper.
 const module = getDockModule(props.id);
@@ -38,7 +39,17 @@ function handleRefresh() {
 }
 
 const view = defineAsyncComponent({
-  loader: definition.loadView,
+  loader: async () => {
+    const startedAt = performance.now();
+    try {
+      const component = await definition.loadView();
+      pageLifecycle.recordModuleTiming(definition.id, performance.now() - startedAt, true);
+      return component;
+    } catch (err) {
+      pageLifecycle.recordModuleTiming(definition.id, performance.now() - startedAt, false);
+      throw err;
+    }
+  },
   onError(error, retry, fail, attempts) {
     if (attempts <= 2) {
       retry();

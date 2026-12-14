@@ -1,0 +1,25 @@
+{
+  "name": "vue-lsp-cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless Vue + TypeScript Hybrid LSP CLI and persistent stdio JSONL server",
+  "bin": {
+    "vue-lsp-cli": "./bin/vue-lsp-cli.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@vue/language-server": "3.4.1",
+    "@vue/typescript-plugin": "3.4.1",
+    "typescript": "5.9.3",
+    "typescript-language-server": "6.1.0"
+  },
+  "devDependencies": {
+    "vue": "3.5.47"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

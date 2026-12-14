@@ -3,6 +3,7 @@ import { runWebDavAutoSync, type AutoSyncResult } from "../services/webdav-auto-
 import { autoSyncEnabled } from "../services/webdav-baseline";
 import { WALLPAPER_BLOB_SYNC_ENABLED_KEY } from "../services/webdav-blobs";
 import { IMAGE_LIBRARY_ENABLED_KEY, IMAGE_LIBRARY_VIEW_KEY } from '../services/image-library-sync';
+import { workspaceRuntime } from "../core/workspace-runtime";
 
 declare const chrome: any;
 
@@ -66,11 +67,23 @@ export async function triggerWebDavBackgroundSync(reason: "startup" | "alarm" | 
   suppressUntil = Date.now() + 5000;
   try {
     const res = await runWebDavAutoSync({ force: true });
+    await workspaceRuntime.recordSyncSummary({
+      status: res.status,
+      at: Date.now(),
+      reason,
+      message: res.message
+    });
     if (res.status === "conflict" && res.message) {
       await notifyConflictOnce(res.message);
     }
     return res;
   } catch {
+    await workspaceRuntime.recordSyncSummary({
+      status: "error",
+      at: Date.now(),
+      reason,
+      message: "后台同步执行异常"
+    });
     return { status: "error", message: "后台同步执行异常" };
   } finally {
     syncInFlight = false;

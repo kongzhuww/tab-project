@@ -16,6 +16,10 @@ import {
   openLegacyBackgroundDb
 } from "../wallpaper/background-db";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
+import { pageLifecycle } from "../core/page-lifecycle";
+import { createModuleScope } from "../core/resource-scope";
+
+const wallpaperScope = createModuleScope("wallpaper");
 
 export interface WallpaperHistoryItem {
   id: string;
@@ -368,30 +372,47 @@ function isSameWallpaper(a: any, b: any): boolean {
   return JSON.stringify(cleanA) === JSON.stringify(cleanB);
 }
 
-export const WallpaperService = {
-  pauseWallpaper(paused: boolean): void {
-    if (typeof document === "undefined") return;
-    const video = document.querySelector<HTMLVideoElement>("#hero-background-media video");
-    if (video) {
-      if (paused) {
-        if (!video.paused) video.pause();
-      } else {
-        if (video.paused) void video.play().catch(() => {});
-      }
-    }
-    const iframe = document.querySelector<HTMLIFrameElement>("#hero-background-media iframe");
-    if (iframe?.contentWindow) {
-      try {
-        iframe.contentWindow.postMessage({
-          type: "WE_SET_PAUSED",
-          isPaused: paused,
-          paused: paused
-        }, "*");
-      } catch (_) {}
-    }
+const pauseReasons = new Set<string>();
+let unregisterVisibilityPause: (() => void) | null = null;
+
+function applyEffectivePauseState(): void {
+  if (typeof document === "undefined") return;
+  const paused = pauseReasons.size > 0 || document.hidden;
+  const video = document.querySelector<HTMLVideoElement>("#hero-background-media video");
+  if (video) {
     if (paused) {
-      stopAudioSpectrumStream();
+      if (!video.paused) video.pause();
+    } else {
+      if (video.paused) void video.play().catch(() => {});
     }
+  }
+  const iframe = document.querySelector<HTMLIFrameElement>("#hero-background-media iframe");
+  if (iframe?.contentWindow) {
+    try {
+      iframe.contentWindow.postMessage({
+        type: "WE_SET_PAUSED",
+        isPaused: paused,
+        paused: paused
+      }, "*");
+    } catch (_) {}
+  }
+  if (paused) {
+    stopAudioSpectrumStream();
+  }
+}
+
+export const WallpaperService = {
+  setPauseReason(reason: string, paused: boolean): void {
+    if (paused) {
+      pauseReasons.add(reason);
+    } else {
+      pauseReasons.delete(reason);
+    }
+    applyEffectivePauseState();
+  },
+
+  pauseWallpaper(paused: boolean): void {
+    this.setPauseReason("manual", paused);
   },
 
   async loadHistory(): Promise<{ history: WallpaperHistoryItem[]; currentValue: any }> {
@@ -818,50 +839,35 @@ export const WallpaperService = {
   }
 };
 
-watchLocalStorageKeys(["heroBackground"], (changes) => {
-  const newVal = changes.heroBackground?.newValue;
-  // 若当前页面刚刚已经应用了同一壁纸，避免二次无意义重载与竞态
-  if (
-    currentAppliedWallpaperValue &&
-    newVal &&
-    JSON.stringify(currentAppliedWallpaperValue) === JSON.stringify(newVal)
-  ) {
-    return;
-  }
-  void WallpaperService.applyWallpaper(newVal);
-});
+wallpaperScope.addCleanup(
+  watchLocalStorageKeys(["heroBackground"], (changes) => {
+    const newVal = changes.heroBackground?.newValue;
+    // 若当前页面刚刚已经应用了同一壁纸，避免二次无意义重载与竞态
+    if (
+      currentAppliedWallpaperValue &&
+      newVal &&
+      JSON.stringify(currentAppliedWallpaperValue) === JSON.stringify(newVal)
+    ) {
+      return;
+    }
+    void WallpaperService.applyWallpaper(newVal);
+  })
+);
 
 if (typeof window !== "undefined") {
-  window.addEventListener("logicweaver:wallpaper-blobs-restored", () => {
+  wallpaperScope.listen(window, "logicweaver:wallpaper-blobs-restored", () => {
     void WallpaperService.initWallpaper();
   });
 }
 
-// 全局性能守护：当页面切入后台（如切换标签页或最小化浏览器）时，自动休眠视频壁纸解码与 Web 壁纸 Canvas 渲染；切回时自动恢复
-if (typeof document !== "undefined") {
-  document.addEventListener("visibilitychange", () => {
-    const isHidden = document.hidden;
-    const video = document.querySelector<HTMLVideoElement>("#hero-background-media video");
-    if (video) {
-      if (isHidden) {
-        if (!video.paused) video.pause();
-      } else {
-        if (video.paused) void video.play().catch(() => {});
-      }
-    }
-
-    const iframe = document.querySelector<HTMLIFrameElement>("#hero-background-media iframe");
-    if (iframe?.contentWindow) {
-      try {
-        iframe.contentWindow.postMessage({
-          type: "WE_SET_PAUSED",
-          isPaused: isHidden
-        }, "*");
-      } catch (_) {}
-    }
-
-    if (isHidden) {
-      stopAudioSpectrumStream();
-    }
+// 全局性能守护：通过 pageLifecycle 统一协调可见性休眠，避免切回标签页时误恢复其他模块设置的暂停状态
+if (typeof document !== "undefined" && !unregisterVisibilityPause) {
+  unregisterVisibilityPause = pageLifecycle.onVisibilityChange((isVisible) => {
+    WallpaperService.setPauseReason("hidden", !isVisible);
   });
+  wallpaperScope.addCleanup(unregisterVisibilityPause);
+}
+
+export function disposeWallpaperScope(): void {
+  wallpaperScope.dispose();
 }

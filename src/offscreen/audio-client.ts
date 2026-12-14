@@ -40,11 +40,12 @@ export async function fetchOffscreenAudioState(): Promise<OffscreenAudioSnapshot
   if (!canUseOffscreenAudio()) return null;
   ensureKeepalivePort();
   try {
+    const before = { ...sequence };
     const response = await sendRuntimeMessage({ type: "audio-bg:get-state" });
     if (!response?.ok) return null;
     return {
-      music: response.music ? hydrateAudioState("music", response.music) as OffscreenMusicState : null,
-      bili: response.bili ? hydrateAudioState("bili", response.bili) as OffscreenBiliState : null,
+      music: before.music !== sequence.music ? latest.music : response.music ? hydrateAudioState("music", response.music) as OffscreenMusicState : null,
+      bili: before.bili !== sequence.bili ? latest.bili : response.bili ? hydrateAudioState("bili", response.bili) as OffscreenBiliState : null,
     };
   } catch {
     return null;
@@ -58,21 +59,39 @@ type StateListener = (
 
 const listeners = new Set<StateListener>();
 let listenerRegistered = false;
+const sequence = { music: 0, bili: 0 };
+const latest: OffscreenAudioSnapshot = { music: null, bili: null };
+let recovery: Promise<void> | undefined;
+const missing = new Set<AudioTarget>();
+function recover(target: AudioTarget) {
+  missing.add(target);
+  if (recovery) return;
+  recovery = fetchOffscreenAudioState().then(snapshot => {
+    if (!snapshot) return;
+    for (const source of missing) {
+      const state = snapshot[source];
+      if (state && state !== latest[source]) publish(source, state);
+    }
+  }).finally(() => { recovery = undefined; missing.clear(); });
+}
+function publish(source: AudioTarget, state: OffscreenMusicState | OffscreenBiliState) {
+  missing.delete(source);
+  sequence[source]++;
+  if (source === 'music') latest.music = state as OffscreenMusicState;
+  else latest.bili = state as OffscreenBiliState;
+  for (const cb of listeners) { try { cb(source, state); } catch {} }
+}
 let cachedMusicQueue: OffscreenMusicState["queue"] = [];
 let cachedMusicQueueRev = -1;
 let cachedBiliItems: OffscreenBiliState["items"] = [];
 let cachedBiliItemsRev = -1;
 
-function hydrateAudioState(source: AudioTarget, rawState: any): OffscreenMusicState | OffscreenBiliState {
+function hydrateAudioState(source: AudioTarget, rawState: any): OffscreenMusicState | OffscreenBiliState | null {
   if (!rawState || typeof rawState !== "object") return rawState;
   if (source === "music") {
     const rev = typeof rawState.queueRev === "number" ? rawState.queueRev : -1;
     if (rawState.queueOmitted) {
-      if (rev === cachedMusicQueueRev || cachedMusicQueue.length > 0) {
-        return { ...rawState, queue: cachedMusicQueue, queueOmitted: false };
-      }
-      // 刚连接尚无队列缓存时异步拉取一次完整状态补全
-      void fetchOffscreenAudioState();
+      if (rev < 0 || rev !== cachedMusicQueueRev) return null;
       return { ...rawState, queue: cachedMusicQueue, queueOmitted: false };
     }
     if (Array.isArray(rawState.queue)) {
@@ -83,10 +102,7 @@ function hydrateAudioState(source: AudioTarget, rawState: any): OffscreenMusicSt
   }
   const rev = typeof rawState.itemsRev === "number" ? rawState.itemsRev : -1;
   if (rawState.itemsOmitted) {
-    if (rev === cachedBiliItemsRev || cachedBiliItems.length > 0) {
-      return { ...rawState, items: cachedBiliItems, itemsOmitted: false };
-    }
-    void fetchOffscreenAudioState();
+    if (rev < 0 || rev !== cachedBiliItemsRev) return null;
     return { ...rawState, items: cachedBiliItems, itemsOmitted: false };
   }
   if (Array.isArray(rawState.items)) {
@@ -104,9 +120,8 @@ function ensureRuntimeListener(): void {
     if (message.source !== "music" && message.source !== "bili") return;
     if (!message.state) return;
     const hydrated = hydrateAudioState(message.source, message.state);
-    for (const cb of listeners) {
-      try { cb(message.source, hydrated); } catch {}
-    }
+    if (!hydrated) recover(message.source);
+    else publish(message.source, hydrated);
   });
 }
 

@@ -88,6 +88,12 @@ export const PLUGIN_CATALOG: readonly PluginMarketItem[] = [
     builtIn: true, isDev: true, devNotice: '默认关闭。仅按需读取现有资料，不扫描磁盘。引用随 WebDAV 同步，不包含原文件。'
   },
   {
+    id: 'diagnostics', title: '开发者诊断', version: 'v0.1.0', kind: 'module', category: 'system',
+    categoryLabel: '开发工具 · 诊断', icon: 'assets/nav-workbench.svg', author: 'tab-project',
+    desc: '查看页面启动耗时、托管定时器、活跃音频轨、分层存储占用与模块权限边界。', tags: ['诊断', '性能', '存储', '权限'],
+    builtIn: true, isDev: true, devNotice: '仅供开发者使用，默认关闭、纯本地运行，绝不采集或上传遥测数据。'
+  },
+  {
     id: 'office', title: '表格编辑器', version: 'v0.1.0', kind: 'module', category: 'productivity',
     categoryLabel: '独立模块 · 表格', icon: 'assets/nav-office.svg',
     desc: '基于 Univer 开源核心的本地表格编辑器，支持基础公式、多工作表、自动保存，以及 XLSX（仅值）、CSV/TSV 与完整 JSON 快照交换。',
@@ -609,7 +615,12 @@ export const pluginMarketController = {
       state.errorMessage = "该组件不可启用。";
       return Promise.resolve(false);
     }
-    return commitInstalledIds(latest => [...latest.filter(entry => entry !== `disabled:${id}`), id]);
+    return commitInstalledIds(latest => [...latest.filter(entry => entry !== `disabled:${id}`), id]).then(ok => {
+      if (ok && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('tab-project:module-state-changed', { detail: { id } }));
+      }
+      return ok;
+    });
   },
 
   uninstall(id: string): Promise<boolean> {
@@ -622,7 +633,12 @@ export const pluginMarketController = {
     }
     return commitInstalledIds(latest => CORE_PLUGIN_IDS.includes(id)
       ? [...latest.filter(entry => entry !== id), `disabled:${id}`]
-      : latest.filter(entry => entry !== id));
+      : latest.filter(entry => entry !== id)).then(ok => {
+      if (ok && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('tab-project:module-state-changed', { detail: { id } }));
+      }
+      return ok;
+    });
   },
 
   toggle(id: string): Promise<boolean> {
@@ -641,6 +657,11 @@ export const pluginMarketController = {
 
   uninstallAll(): Promise<boolean> {
     const managed = new Set(PLUGIN_CATALOG.filter(p => p.kind !== "widget").map(p => p.id));
-    return commitInstalledIds(latest => [...latest.filter(id => !managed.has(id)), ...CORE_PLUGIN_IDS.map(id => `disabled:${id}`)]);
+    return commitInstalledIds(latest => [...latest.filter(id => !managed.has(id)), ...CORE_PLUGIN_IDS.map(id => `disabled:${id}`)]).then(ok => {
+      if (ok && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('tab-project:module-state-changed', { detail: { id: '*' } }));
+      }
+      return ok;
+    });
   }
 };

@@ -5,6 +5,7 @@ import { clockSettingsController } from "./settings-store";
 import { fullscreenCardState } from "../core/fullscreen-cards.store";
 import { t, currentLanguage } from "../i18n";
 import { getGlassSurfaceProps } from "../toolkit";
+import { createModuleScope } from "../core/resource-scope";
 
 const clockGlass = getGlassSurfaceProps({ active: true, radius: 18 });
 
@@ -59,21 +60,22 @@ function tick(): void {
   clockController.updateTime(timeText, secsText, greetingText, dateText);
 }
 
-function onVisibilityChange(): void {
-  if (document.hidden) {
-    if (timer) {
-      clearInterval(timer);
-      timer = null;
-    }
-  } else {
-    tick();
-    if (!timer) {
-      timer = setInterval(tick, 1000);
-    }
-  }
+const clockScope = createModuleScope("hero-clock");
+let stopClockInterval: (() => void) | null = null;
+
+function startClockTicker(): void {
+  if (stopClockInterval) return;
+  tick();
+  stopClockInterval = clockScope.interval("clock-tick", 1000, tick, {
+    pauseWhenHidden: true,
+    runOnResumeIfMissed: true,
+  });
 }
 
-let timer: ReturnType<typeof setInterval> | null = null;
+function stopClockTicker(): void {
+  stopClockInterval?.();
+  stopClockInterval = null;
+}
 
 // 立即运行一次保证首屏渲染有时间
 clockSettingsController.initPreferences();
@@ -85,35 +87,24 @@ onMounted(() => {
     tick();
   });
   if (!fullscreenCardState.activeId) {
-    tick();
-    timer = setInterval(tick, 1000);
+    startClockTicker();
   }
-  document.addEventListener("visibilitychange", onVisibilityChange);
 });
 
 watch(
   () => fullscreenCardState.activeId,
   (activeCard) => {
     if (activeCard) {
-      if (timer) {
-        clearInterval(timer);
-        timer = null;
-      }
+      stopClockTicker();
     } else {
-      if (!document.hidden) {
-        tick();
-        if (!timer) timer = setInterval(tick, 1000);
-      }
+      startClockTicker();
     }
   }
 );
 
 onUnmounted(() => {
-  if (timer) {
-    clearInterval(timer);
-    timer = null;
-  }
-  document.removeEventListener("visibilitychange", onVisibilityChange);
+  stopClockTicker();
+  clockScope.dispose();
 });
 </script>
 

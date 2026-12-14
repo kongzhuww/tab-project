@@ -9,6 +9,7 @@ export interface CacheEntry<T = any> {
   data: T;
   savedAt: number;
   expireAt?: number;
+  version?: number;
 }
 
 export interface CacheSetOptions {
@@ -29,6 +30,11 @@ class StorageCacheService {
   private memoryCache = new Map<string, CacheEntry>();
   private pendingFetches = new Map<string, Promise<any>>();
   private initialized = false;
+  private hits = 0;
+  private misses = 0;
+  private sets = 0;
+  private evictions = 0;
+  private writeSeq = 0;
 
   private constructor() {
     this.preloadCommonKeys();
@@ -79,7 +85,8 @@ class StorageCacheService {
     if (!entry) return defaultValue ?? null;
     if (entry.expireAt && entry.expireAt < Date.now()) {
       this.memoryCache.delete(key);
-      return defaultValue ?? null;
+      this.misses += 1;
+    return defaultValue ?? null;
     }
     return entry.data as T;
   }
@@ -90,7 +97,10 @@ class StorageCacheService {
   public async get<T>(key: string, defaultValue?: T): Promise<T | null> {
     // 1. 检查内存
     const mem = this.getSync<T>(key);
-    if (mem !== null) return mem;
+    if (mem !== null) {
+      this.hits += 1;
+      return mem;
+    }
 
     const fullKey = `${STORAGE_PREFIX}${key}`;
 
@@ -102,6 +112,7 @@ class StorageCacheService {
         if (entry && typeof entry.savedAt === "number") {
           if (!entry.expireAt || entry.expireAt > Date.now()) {
             this.memoryCache.set(key, entry);
+            this.hits += 1;
             return entry.data;
           }
         }
@@ -117,6 +128,7 @@ class StorageCacheService {
           if (entry && typeof entry.savedAt === "number") {
             if (!entry.expireAt || entry.expireAt > Date.now()) {
               this.memoryCache.set(key, entry);
+              this.hits += 1;
               return entry.data;
             }
           }
@@ -124,6 +136,7 @@ class StorageCacheService {
       } catch (_) {}
     }
 
+    this.misses += 1;
     return defaultValue ?? null;
   }
 
@@ -136,11 +149,13 @@ class StorageCacheService {
     const entry: CacheEntry<T> = {
       data,
       savedAt: now,
-      expireAt
+      expireAt,
+      version: ++this.writeSeq,
     };
 
     // 写入 L1 内存
     this.memoryCache.set(key, entry);
+    this.sets += 1;
 
     if (options?.persist === false) return;
 
@@ -275,7 +290,132 @@ class StorageCacheService {
       if (typeof chrome !== "undefined" && chrome.storage?.local && removedKeys.length > 0) {
         chrome.storage.local.remove(removedKeys).catch(() => {});
       }
+      this.evictions += removedKeys.length;
     } catch (_) {}
+  }
+
+  public getStats(): {
+    hits: number;
+    misses: number;
+    hitRate: number;
+    sets: number;
+    evictions: number;
+    memoryEntries: number;
+  } {
+    const total = this.hits + this.misses;
+    return {
+      hits: this.hits,
+      misses: this.misses,
+      hitRate: total > 0 ? Math.round((this.hits / total) * 1000) / 1000 : 0,
+      sets: this.sets,
+      evictions: this.evictions,
+      memoryEntries: this.memoryCache.size,
+    };
+  }
+
+  public async pruneExpired(): Promise<{ removedCount: number; freedBytes: number }> {
+    const executePrune = async (): Promise<{ removedCount: number; freedBytes: number }> => {
+      const now = Date.now();
+      let removedCount = 0;
+      let freedBytes = 0;
+
+      for (const [key, entry] of [...this.memoryCache.entries()]) {
+        if (entry.expireAt && entry.expireAt < now) {
+          this.memoryCache.delete(key);
+          removedCount += 1;
+        }
+      }
+
+      if (typeof localStorage !== "undefined") {
+        try {
+          const toRemove: Array<{ key: string; version: number | undefined; expireAt: number }> = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (!k || !k.startsWith(STORAGE_PREFIX)) continue;
+            const raw = localStorage.getItem(k) || "";
+            try {
+              const parsed = JSON.parse(raw);
+              if (parsed?.expireAt && parsed.expireAt < now) {
+                toRemove.push({ key: k, version: parsed.version, expireAt: parsed.expireAt });
+                freedBytes += raw.length * 2;
+              }
+            } catch {}
+          }
+          for (const candidate of toRemove) {
+            // Re-verify right before removing so concurrent writes are never clobbered.
+            const liveRaw = localStorage.getItem(candidate.key);
+            if (!liveRaw) continue;
+            try {
+              const liveParsed = JSON.parse(liveRaw);
+              if (
+                liveParsed?.expireAt &&
+                liveParsed.expireAt < Date.now() &&
+                liveParsed.version === candidate.version
+              ) {
+                localStorage.removeItem(candidate.key);
+                removedCount += 1;
+              }
+            } catch {}
+          }
+        } catch {}
+      }
+
+      if (typeof chrome !== "undefined" && chrome.storage?.local) {
+        try {
+          const keys: string[] =
+            typeof chrome.storage.local.getKeys === "function"
+              ? await chrome.storage.local.getKeys()
+              : Object.keys((await chrome.storage.local.get(null)) || {});
+          const cacheKeys = keys.filter((k) => k.startsWith(STORAGE_PREFIX));
+          const BATCH = 25;
+          for (let i = 0; i < cacheKeys.length; i += BATCH) {
+            const slice = cacheKeys.slice(i, i + BATCH);
+            const items = await chrome.storage.local.get(slice);
+            const expiredCandidates: Array<{ key: string; version: unknown; savedAt: unknown }> = [];
+            const checkNow = Date.now();
+            for (const k of slice) {
+              const entry = items?.[k];
+              if (entry?.expireAt && entry.expireAt < checkNow) {
+                expiredCandidates.push({ key: k, version: entry.version, savedAt: entry.savedAt });
+                try {
+                  freedBytes += JSON.stringify(entry).length;
+                } catch {}
+              }
+            }
+            if (expiredCandidates.length > 0) {
+              // Re-read just the candidate keys right before removal to reject concurrent fresh writes.
+              const liveItems = await chrome.storage.local.get(expiredCandidates.map((c) => c.key));
+              const confirmedRemove: string[] = [];
+              const recheckNow = Date.now();
+              for (const candidate of expiredCandidates) {
+                const live = liveItems?.[candidate.key];
+                if (
+                  live?.expireAt &&
+                  live.expireAt < recheckNow &&
+                  live.version === candidate.version &&
+                  live.savedAt === candidate.savedAt
+                ) {
+                  confirmedRemove.push(candidate.key);
+                }
+              }
+              if (confirmedRemove.length > 0) {
+                await chrome.storage.local.remove(confirmedRemove);
+                removedCount += confirmedRemove.length;
+              }
+            }
+          }
+        } catch {}
+      }
+
+      this.evictions += removedCount;
+      return { removedCount, freedBytes };
+    };
+
+    const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+    if (locks?.request) {
+      return locks.request("tab-project:storage-cache-prune", executePrune);
+    }
+    return executePrune();
   }
 }
 

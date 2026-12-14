@@ -1,0 +1,30 @@
+#!/bin/sh
+# Capability routing for new Pi jobs only. Never interpret task text as flags.
+set -eu
+profile=review
+run=no
+need=no
+for arg do
+  case $arg in
+    --run) run=yes; continue ;;
+    inspect) : ;;
+    edit|shell|lsp) [ "$profile" != review ] || profile=lean ;;
+    extension|skill) [ "$profile" = full ] || profile=discover ;;
+    mcp) profile=full ;;
+    *) echo 'Usage: route [--run] inspect|edit|shell|lsp|extension|skill|mcp ...' >&2; exit 2 ;;
+  esac
+  need=yes
+done
+[ "$need" = yes ] || { echo 'Missing capability' >&2; exit 2; }
+if [ "$run" = no ]; then
+  printf '{"profile":"%s","executed":false}\n' "$profile"
+  exit 0
+fi
+[ -z "${PI_PROJECT_CHILD:-}" ] || { echo 'Nested delegation blocked' >&2; exit 2; }
+[ ! -t 0 ] || { echo 'Supply a task on stdin' >&2; exit 2; }
+task=$(cat)
+case $task in *[![:space:]]*) ;; *) echo 'Empty task' >&2; exit 2 ;; esac
+export PI_PROJECT_CHILD=1
+set -- "$profile" -p
+if [ "$profile" != review ]; then set -- "$@" --no-session; fi
+printf '%s\n' "$task" | "$(dirname "$0")/pi-project" "$@"

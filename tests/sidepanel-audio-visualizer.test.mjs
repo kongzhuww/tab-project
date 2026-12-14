@@ -110,20 +110,14 @@ test("VisualizerFrameSmoother tracks peaks and settles to idle when silent", () 
   assert.equal(lastState.peakCaps[0], 0);
 });
 
-test("LocalAudioAnalyserPipeline caches MediaElementSource and isolates MediaStream from destination", async (t) => {
+test("LocalAudioAnalyserPipeline caches MediaElementSource and guards CORS/capture removal", async (t) => {
   const prevWindow = globalThis.window;
-  const prevNavigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   t.after(() => {
     globalThis.window = prevWindow;
-    if (prevNavigatorDescriptor) {
-      Object.defineProperty(globalThis, "navigator", prevNavigatorDescriptor);
-    }
   });
 
   let createdMediaSources = 0;
   let destinationConnections = 0;
-  let streamSourceDestConnections = 0;
-  let streamStoppedCount = 0;
 
   class MockAnalyser {
     constructor() {
@@ -154,14 +148,6 @@ test("LocalAudioAnalyserPipeline caches MediaElementSource and isolates MediaStr
       return {
         connect(target) {
           if (target?.kind === "destination") destinationConnections++;
-        },
-        disconnect() {},
-      };
-    }
-    createMediaStreamSource() {
-      return {
-        connect(target) {
-          if (target?.kind === "destination") streamSourceDestConnections++;
         },
         disconnect() {},
       };
@@ -197,42 +183,10 @@ test("LocalAudioAnalyserPipeline caches MediaElementSource and isolates MediaStr
   assert.equal(frame.waveform.length, 16);
   assert.equal(frame.hasSignal, true);
 
-  // Test getDisplayMedia stream isolation (video track disabled, never connected to destination)
-  const videoTrack = { kind: "video", enabled: true, readyState: "live", stop() { streamStoppedCount++; } };
-  const audioTrack = { kind: "audio", enabled: true, readyState: "live", addEventListener() {}, stop() { streamStoppedCount++; } };
-  Object.defineProperty(globalThis, "navigator", {
-    configurable: true,
-    value: {
-      mediaDevices: {
-        async getDisplayMedia() {
-          return {
-            getAudioTracks: () => [audioTrack],
-            getVideoTracks: () => [videoTrack],
-            getTracks: () => [videoTrack, audioTrack],
-          };
-        },
-        async getUserMedia() {
-          return {
-            getAudioTracks: () => [audioTrack],
-            getVideoTracks: () => [],
-            getTracks: () => [audioTrack],
-          };
-        },
-      },
-    },
-  });
-
-  const displayRes = await pipeline.attachDisplayMedia();
-  assert.equal(displayRes.ok, true);
-  assert.equal(videoTrack.enabled, false);
-  assert.equal(streamSourceDestConnections, 0);
-
-  const micRes = await pipeline.attachUserMedia();
-  assert.equal(micRes.ok, true);
-  assert.equal(streamSourceDestConnections, 0);
+  assert.equal("attachDisplayMedia" in pipeline, false);
+  assert.equal("attachUserMedia" in pipeline, false);
 
   pipeline.dispose();
-  assert.ok(streamStoppedCount >= 2);
 });
 
 test("SidePanel visualizer integrates cleanly below queue with theme variables and offscreen spectrum port", async () => {
@@ -252,8 +206,7 @@ test("SidePanel visualizer integrates cleanly below queue with theme variables a
   assert.match(visVue, /<canvas/);
   assert.match(visVue, /<AppIcon/);
   assert.doesNotMatch(visVue, /#0f172a|#121212|#6366f1|#7569ec|#4f46e5/i);
-  assert.match(visVue, /attachDisplayMedia/);
-  assert.match(visVue, /attachUserMedia/);
+  assert.doesNotMatch(visVue, /getDisplayMedia|getUserMedia|attachDisplayMedia|attachUserMedia|标签页\/系统|麦克风/);
   assert.match(visVue, /spectrum/);
   assert.match(visVue, /waveform/);
   assert.match(visVue, /reactive/);
@@ -262,7 +215,7 @@ test("SidePanel visualizer integrates cleanly below queue with theme variables a
   assert.match(audioHost, /createAnalyser/);
   assert.match(audioHost, /queueOmitted/);
   assert.match(audioHost, /itemsOmitted/);
-  assert.match(drawerSrc, /display-capture;\s*microphone/);
+  assert.doesNotMatch(drawerSrc, /display-capture|microphone/);
 
   const appVue = await readFile(new URL("../src/sidepanel/SidePanelApp.vue", import.meta.url), "utf8");
   assert.match(visVue, /<AppSwitch/);

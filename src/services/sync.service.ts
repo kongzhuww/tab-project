@@ -21,7 +21,12 @@ import {
   SENSITIVE_SYNC_KEYS,
   type BackupModuleId
 } from "./sync-schema";
-import { collectLegacyLocalValues, hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
+import { collectLegacyLocalValues, hasExtensionLocalStorage, readExtensionStorage, readExtensionSubset, writeExtensionStorage } from "../core/storage-repo";
+import { eventJournal } from "../core/event-journal";
+import {
+  createNextRevisionToken,
+  getAuthoritativeRevisionKey,
+} from "./resource-source-revisions";
 
 export { MAX_SAFE_SYNC_PAYLOAD_BYTES } from "./sync-payload";
 export type { SyncPayloadResult } from "./sync-payload";
@@ -132,7 +137,10 @@ export const BACKPACK_SYNC_KEYS = [
 /** Read only backup keys, not unrelated caches or other local credentials. */
 export async function readSyncSettings(): Promise<Record<string, unknown>> {
   if (hasExtensionLocalStorage()) {
-    const all = await readExtensionStorage(null);
+    const all = await readExtensionSubset(
+      [...SYNC_WHITELIST_KEYS, 'byokConfigV1', 'bookmarkRemarks'],
+      PREFIX_GROUP_SYNC_KEYS.map(key => `${key}:`), true
+    );
     const data: Record<string, unknown> = {};
     for (const k of SYNC_WHITELIST_KEYS) {
       if (all[k] !== undefined) data[k] = all[k];
@@ -346,6 +354,26 @@ export async function restoreSyncBackup(
         }
       }
       if (restoreImages) await restoreImages();
+      if (Object.hasOwn(values, 'logicweaver_saved_articles_v1')) {
+        values[getAuthoritativeRevisionKey('article')] = createNextRevisionToken('article');
+        eventJournal.record({ module: 'article', operation: 'sync' });
+      }
+      if (Object.hasOwn(values, 'logicweaver_prompt_backpack_v1')) {
+        values[getAuthoritativeRevisionKey('prompt')] = createNextRevisionToken('prompt');
+        eventJournal.record({ module: 'prompt', operation: 'sync' });
+      }
+      if (Object.hasOwn(values, 'bookmarkBooksV1')) {
+        values[getAuthoritativeRevisionKey('book')] = createNextRevisionToken('book');
+        eventJournal.record({ module: 'book', operation: 'sync' });
+      }
+      if (Object.hasOwn(values, 'officeDocumentsV1')) {
+        values[getAuthoritativeRevisionKey('office')] = createNextRevisionToken('office');
+        eventJournal.record({ module: 'office', operation: 'sync' });
+      }
+      if (restoreImages || Object.hasOwn(values, 'imageLibraryV1')) {
+        values[getAuthoritativeRevisionKey('image')] = createNextRevisionToken('image');
+        eventJournal.record({ module: 'image', operation: 'sync' });
+      }
       await writeExtensionStorage(values);
     };
     if (lockNames.length) {

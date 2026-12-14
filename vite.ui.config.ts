@@ -81,6 +81,10 @@ export default defineConfig({
     rollupOptions: {
       input: {
         "vue-ui": resolve(projectRoot, "src/intro/main.ts"),
+        "options-ui": resolve(projectRoot, "src/settings/options-main.ts"),
+        "github-ui": resolve(projectRoot, "src/github/standalone-main.ts"),
+        "bilibili-ui": resolve(projectRoot, "src/bilibili/standalone-main.ts"),
+        "aihot-ui": resolve(projectRoot, "src/aihot/standalone-main.ts"),
         "search-ui": resolve(projectRoot, "src/search/main.ts"),
         "sidepanel-ui": resolve(projectRoot, "src/sidepanel/index.ts"),
         "bootstrap-ui": resolve(projectRoot, "src/bootstrap/main.ts"),
@@ -93,6 +97,10 @@ export default defineConfig({
           const name = assetInfo.name || "";
           if (
             name === "vue-ui.css" ||
+            name === "options-ui.css" ||
+            name === "github-ui.css" ||
+            name === "bilibili-ui.css" ||
+            name === "aihot-ui.css" ||
             name === "search-ui.css" ||
             name === "sidepanel-ui.css" ||
             name === "bootstrap-ui.css" ||

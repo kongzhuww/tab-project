@@ -21,8 +21,8 @@ import {
   type VisualizerFftSize,
   type VisualizerFrame,
   type VisualizerMode,
-  type VisualizerSourceKind,
 } from "./audio-visualizer-engine";
+import { createModuleScope } from "../core/resource-scope";
 
 const PREFS_KEY = "sp_audio_vis_prefs_v1";
 
@@ -43,8 +43,6 @@ const props = withDefaults(
     sourceLabel: "",
   }
 );
-
-const emit = defineEmits<{ (e: "notify", message: string, isError?: boolean): void }>();
 
 interface SavedPrefs {
   enabled: boolean;
@@ -91,12 +89,9 @@ const enabled = ref<boolean>(initialPrefs.enabled);
 const mode = ref<VisualizerMode>(initialPrefs.mode);
 const fftSize = ref<VisualizerFftSize>(initialPrefs.fftSize);
 const smoothing = ref<number>(initialPrefs.smoothing);
-const sourceKind = ref<VisualizerSourceKind>("auto");
 const tunerOpen = ref(false);
-const capturingBusy = ref(false);
 const corsRestricted = ref(false);
 const offscreenStatus = ref<OffscreenSpectrumStatus>("idle");
-const statusHint = ref("");
 const bandLevels = ref({ bass: 0, mid: 0, high: 0 });
 const hasLiveSignal = ref(false);
 
@@ -112,7 +107,8 @@ const smoother = new VisualizerFrameSmoother(
   DEFAULT_WAVEFORM_POINT_COUNT
 );
 
-let latestOffscreenFrame: VisualizerFrame = createEmptyVisualizerFrame();
+const silentFrame = createEmptyVisualizerFrame();
+let latestOffscreenFrame: VisualizerFrame = silentFrame;
 let offscreenConn: OffscreenSpectrumConnection | null = null;
 let rafId: number | null = null;
 let lastFrameTs = 0;
@@ -158,23 +154,17 @@ const SMOOTHING_OPTIONS: Array<{ value: number; label: string }> = [
 ];
 
 const activeSourceBadge = computed(() => {
-  if (sourceKind.value === "display") return "标签页/系统音频";
-  if (sourceKind.value === "mic") return "麦克风输入";
   if (props.channel === "idle") return "自动待机";
   return `自动 · ${props.sourceLabel || "内置音源"}`;
 });
 
-const showCorsCapturePrompt = computed(() => {
-  if (sourceKind.value !== "auto") return false;
+const showCorsNotice = computed(() => {
   if (!props.playing) return false;
   if (corsRestricted.value) return true;
   return props.channel === "bili-radio" || props.channel === "bili-video";
 });
 
 function isAudioStreamLive(): boolean {
-  if (sourceKind.value === "display" || sourceKind.value === "mic") {
-    return localPipeline.hasActiveStream();
-  }
   if (props.playing && (props.channel === "netease" || props.channel === "siren")) {
     return !corsRestricted.value;
   }
@@ -513,7 +503,7 @@ function renderFrame(state: SmoothedVisualizerState, dt: number): void {
 }
 
 function drawStandbyOrCurrent(): void {
-  const empty = smoother.step(createEmptyVisualizerFrame(), 0.016);
+  const empty = smoother.step(silentFrame, 0.016);
   renderFrame(empty, 0.016);
 }
 
@@ -532,11 +522,8 @@ function startRafIfNeeded(): void {
 }
 
 function readTargetFrame(): VisualizerFrame {
-  if (sourceKind.value === "display" || sourceKind.value === "mic") {
-    return localPipeline.sampleFrame() || createEmptyVisualizerFrame();
-  }
   if (canUseOffscreenAudio() && (props.channel === "netease" || props.channel === "siren")) {
-    return props.playing ? latestOffscreenFrame : createEmptyVisualizerFrame();
+    return props.playing ? latestOffscreenFrame : silentFrame;
   }
   if (props.getLocalMediaElement) {
     const el = props.getLocalMediaElement();
@@ -544,14 +531,14 @@ function readTargetFrame(): VisualizerFrame {
       const res = localPipeline.attachMediaElement(el);
       if (res.ok) {
         corsRestricted.value = false;
-        return localPipeline.sampleFrame() || createEmptyVisualizerFrame();
+        return localPipeline.sampleFrame() || silentFrame;
       }
       if (res.reason === "cors-restricted") {
         corsRestricted.value = true;
       }
     }
   }
-  return createEmptyVisualizerFrame();
+  return silentFrame;
 }
 
 function tick(now: number): void {
@@ -590,19 +577,17 @@ function tick(now: number): void {
   } else {
     hasLiveSignal.value = false;
     bandLevels.value = { bass: 0, mid: 0, high: 0 };
-    if (sourceKind.value === "auto") {
-      localPipeline.suspend();
-    }
+    localPipeline.suspend();
   }
 }
 
 function ensureOffscreenConnection(): void {
-  if (!canUseOffscreenAudio()) return;
+  if (!enabled.value || !props.active || document.hidden || !canUseOffscreenAudio()) return;
   if (!offscreenConn) {
     offscreenConn = connectOffscreenAudioSpectrum({
       onFrame(frame) {
         latestOffscreenFrame = frame;
-        if (sourceKind.value === "auto" && props.active) {
+        if (props.active) {
           startRafIfNeeded();
         }
       },
@@ -626,7 +611,7 @@ function teardownOffscreenConnection(): void {
     offscreenConn.disconnect();
     offscreenConn = null;
   }
-  latestOffscreenFrame = createEmptyVisualizerFrame();
+  latestOffscreenFrame = silentFrame;
 }
 
 function selectMode(next: VisualizerMode): void {
@@ -652,24 +637,28 @@ function updateSmoothing(next: number): void {
   offscreenConn?.updateConfig({ smoothingTimeConstant: next });
 }
 
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+const visScope = createModuleScope("sidepanel-visualizer");
+function stopVisualization() {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  stopRaf();
+  teardownOffscreenConnection();
+  localPipeline.suspend();
+  corsRestricted.value = hasLiveSignal.value = false;
+  bandLevels.value = { bass: 0, mid: 0, high: 0 };
+  smoother.reset();
+}
 function setVisualizerEnabled(next: boolean): void {
   enabled.value = next;
   savePrefs({ enabled: next, mode: mode.value, fftSize: fftSize.value, smoothing: smoothing.value });
   if (!next) {
     tunerOpen.value = false;
-    stopRaf();
-    teardownOffscreenConnection();
-    localPipeline.releaseStream();
-    localPipeline.suspend();
-    sourceKind.value = "auto";
-    corsRestricted.value = false;
-    hasLiveSignal.value = false;
-    bandLevels.value = { bass: 0, mid: 0, high: 0 };
-    smoother.reset();
+    stopVisualization();
     return;
   }
   if (props.active) {
-    if (sourceKind.value === "auto" && canUseOffscreenAudio()) {
+    if (canUseOffscreenAudio()) {
       ensureOffscreenConnection();
     }
     requestAnimationFrame(() => resizeCanvas());
@@ -677,102 +666,32 @@ function setVisualizerEnabled(next: boolean): void {
   }
 }
 
-async function switchSource(next: VisualizerSourceKind): Promise<void> {
-  if (capturingBusy.value) return;
-  statusHint.value = "";
-
-  if (next === "auto") {
-    localPipeline.releaseStream();
-    sourceKind.value = "auto";
-    corsRestricted.value = false;
-    if (props.active && canUseOffscreenAudio()) {
-      ensureOffscreenConnection();
-      offscreenConn?.reconnect();
-    }
-    startRafIfNeeded();
-    return;
-  }
-
-  capturingBusy.value = true;
-  try {
-    const onStreamEnded = () => {
-      if (sourceKind.value === next) {
-        sourceKind.value = "auto";
-        statusHint.value = "外部音频捕获已结束";
-        if (props.active && canUseOffscreenAudio()) {
-          ensureOffscreenConnection();
-        }
-        startRafIfNeeded();
-      }
-    };
-
-    const res =
-      next === "display"
-        ? await localPipeline.attachDisplayMedia(onStreamEnded)
-        : await localPipeline.attachUserMedia(onStreamEnded);
-
-    if (!res.ok) {
-      statusHint.value = res.error || "音频源启动失败";
-      emit("notify", statusHint.value, true);
-      return;
-    }
-
-    sourceKind.value = next;
-    corsRestricted.value = false;
-    teardownOffscreenConnection();
-    localPipeline.setConfig({
-      fftSize: fftSize.value,
-      smoothingTimeConstant: smoothing.value,
-    });
-    startRafIfNeeded();
-    emit(
-      "notify",
-      next === "display" ? "已接入标签页/系统音频频谱" : "已接入麦克风实时频谱"
-    );
-  } finally {
-    capturingBusy.value = false;
-  }
-}
-
 function onVisibilityChange(): void {
   if (typeof document === "undefined") return;
-  if (document.hidden || !props.active) {
-    stopRaf();
-    if (sourceKind.value === "auto") localPipeline.suspend();
-  } else {
-    if (sourceKind.value !== "auto") localPipeline.resume();
-    startRafIfNeeded();
-  }
+  if (document.hidden || !props.active || !enabled.value) stopVisualization();
+  else { ensureOffscreenConnection(); startRafIfNeeded(); }
 }
-
-let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
 watch(
   () => [enabled.value, props.active, props.playing, props.channel] as const,
   ([isEnabled, isActive, isPlaying, ch], prev) => {
     const wasPlaying = prev?.[2];
-    if (!isEnabled || !isActive) {
-      stopRaf();
-      teardownOffscreenConnection();
-      if (sourceKind.value === "auto") {
-        localPipeline.suspend();
-      }
+    if (!isEnabled || !isActive || document.hidden) {
+      stopVisualization();
       return;
     }
 
     corsRestricted.value = false;
-    if (sourceKind.value === "auto") {
-      if (canUseOffscreenAudio()) {
-        ensureOffscreenConnection();
-        if (isPlaying && !wasPlaying && (ch === "netease" || ch === "siren")) {
-          if (reconnectTimer) clearTimeout(reconnectTimer);
-          reconnectTimer = setTimeout(() => {
-            reconnectTimer = null;
-            if (props.active && sourceKind.value === "auto") {
-              offscreenConn?.reconnect();
-            }
-          }, 180);
-        }
+    if (canUseOffscreenAudio()) {
+      ensureOffscreenConnection();
+      if (isPlaying && !wasPlaying && (ch === "netease" || ch === "siren")) {
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = null;
+          if (props.active) {
+            offscreenConn?.reconnect();
+          }
+        }, 180);
       }
     }
     startRafIfNeeded();
@@ -797,32 +716,36 @@ onMounted(() => {
   if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
     motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     reducedMotion = motionQuery.matches;
-    motionQuery.addEventListener?.("change", (e) => {
+    const onMotionChange = (e: MediaQueryListEvent) => {
       reducedMotion = e.matches;
+    };
+    motionQuery.addEventListener?.("change", onMotionChange);
+    visScope.addCleanup(() => {
+      motionQuery?.removeEventListener?.("change", onMotionChange);
     });
   }
 
   if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") {
-    themeObserver = new MutationObserver(() => {
+    themeObserver = visScope.observer(new MutationObserver(() => {
       invalidateCanvasVisualCache();
       if (rafId === null && enabled.value) drawStandbyOrCurrent();
-    });
+    }));
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   }
 
   if (typeof ResizeObserver !== "undefined" && stageRef.value) {
-    resizeObserver = new ResizeObserver(() => resizeCanvas());
+    resizeObserver = visScope.observer(new ResizeObserver(() => resizeCanvas()));
     resizeObserver.observe(stageRef.value);
   }
 
   if (typeof document !== "undefined") {
-    document.addEventListener("visibilitychange", onVisibilityChange);
+    visScope.listen(document, "visibilitychange", onVisibilityChange);
   }
 
   if (enabled.value) {
     resizeCanvas();
     if (props.active) {
-      if (sourceKind.value === "auto" && canUseOffscreenAudio()) {
+      if (canUseOffscreenAudio()) {
         ensureOffscreenConnection();
       }
       startRafIfNeeded();
@@ -836,15 +759,9 @@ onUnmounted(() => {
     reconnectTimer = null;
   }
   stopRaf();
-  teardownOffscreenConnection();
+  stopVisualization();
   localPipeline.dispose();
-  themeObserver?.disconnect();
-  themeObserver = null;
-  resizeObserver?.disconnect();
-  resizeObserver = null;
-  if (typeof document !== "undefined") {
-    document.removeEventListener("visibilitychange", onVisibilityChange);
-  }
+  visScope.dispose();
 });
 </script>
 
@@ -908,70 +825,10 @@ onUnmounted(() => {
         <span class="sp-vis-band"><i>H</i><em :style="{ width: `${bandLevels.high}%` }" /></span>
       </div>
 
-      <!-- 跨域音源（B站电台/视频）提示一键切到标签页捕获 -->
-      <div v-if="showCorsCapturePrompt" class="sp-vis-overlay-prompt">
-        <span>当前音源受跨域保护</span>
-        <button
-          type="button"
-          class="sp-vis-capture-cta"
-          :disabled="capturingBusy"
-          @click="switchSource('display')"
-        >
-          捕获标签页音频
-        </button>
+      <!-- 跨域音源（B站电台/视频）仅作提示，不触发额外捕获权限 -->
+      <div v-if="showCorsNotice" class="sp-vis-overlay-hint">
+        <span>当前音源受跨域保护，暂不支持实时频谱</span>
       </div>
-      <div v-else-if="statusHint" class="sp-vis-overlay-hint">
-        <span>{{ statusHint }}</span>
-      </div>
-    </div>
-
-    <!-- 音频输入源切换条（内置自动 / 标签页与系统音频 / 麦克风） -->
-    <div class="sp-vis-footer">
-      <div class="sp-vis-source-strip">
-        <button
-          type="button"
-          class="sp-vis-src-btn"
-          :class="{ active: sourceKind === 'auto' }"
-          title="自动跟随侧栏内置音乐频谱"
-          @click="switchSource('auto')"
-        >
-          <AppIcon name="music" :size="11" />
-          <span>自动跟随</span>
-        </button>
-        <button
-          type="button"
-          class="sp-vis-src-btn"
-          :class="{ active: sourceKind === 'display' }"
-          :disabled="capturingBusy"
-          title="通过 getDisplayMedia 捕获网页标签页或系统音频"
-          @click="switchSource('display')"
-        >
-          <AppIcon name="headphones" :size="11" />
-          <span>标签页/系统</span>
-        </button>
-        <button
-          type="button"
-          class="sp-vis-src-btn"
-          :class="{ active: sourceKind === 'mic' }"
-          :disabled="capturingBusy"
-          title="通过 getUserMedia 接入麦克风或外接声卡"
-          @click="switchSource('mic')"
-        >
-          <AppIcon name="bar-chart" :size="11" />
-          <span>麦克风</span>
-        </button>
-      </div>
-
-      <button
-        v-if="sourceKind !== 'auto'"
-        type="button"
-        class="sp-vis-stop-btn"
-        title="停止外部音频捕获并切回自动模式"
-        @click="switchSource('auto')"
-      >
-        <AppIcon name="close" :size="11" />
-        <span>停止</span>
-      </button>
     </div>
 
     <!-- 可展开的参数调校条：fftSize 与 smoothingTimeConstant -->
@@ -1185,7 +1042,6 @@ onUnmounted(() => {
   transition: width 0.08s linear;
 }
 
-.sp-vis-overlay-prompt,
 .sp-vis-overlay-hint {
   position: absolute;
   left: 8px;
@@ -1201,89 +1057,6 @@ onUnmounted(() => {
   border: 1px solid var(--border);
   font-size: 10px;
   color: var(--muted);
-}
-
-.sp-vis-capture-cta {
-  padding: 2px 8px;
-  border-radius: 6px;
-  border: none;
-  background: var(--sp-media-accent, #0284c7);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 600;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.sp-vis-capture-cta:disabled {
-  opacity: 0.55;
-  cursor: wait;
-}
-
-.sp-vis-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.sp-vis-source-strip {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
-}
-
-.sp-vis-src-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
-  height: 24px;
-  padding: 0 6px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-.sp-vis-src-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
-  color: var(--heading);
-}
-.sp-vis-src-btn.active {
-  background: var(--sp-media-accent-soft, rgba(2, 132, 199, 0.14));
-  border-color: color-mix(in srgb, var(--sp-media-accent, #0284c7) 52%, var(--border));
-  color: var(--sp-media-accent, #0284c7);
-}
-.sp-vis-src-btn:disabled {
-  opacity: 0.5;
-  cursor: wait;
-}
-
-.sp-vis-stop-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 24px;
-  padding: 0 7px;
-  border-radius: 7px;
-  border: 1px solid rgba(225, 29, 72, 0.35);
-  background: rgba(225, 29, 72, 0.08);
-  color: #e11d48;
-  font-size: 10px;
-  font-weight: 600;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.sp-vis-stop-btn:hover {
-  background: rgba(225, 29, 72, 0.15);
 }
 
 .sp-vis-tuner {

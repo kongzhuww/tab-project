@@ -11,6 +11,7 @@ import { backpackDockModule } from "../backpack/module";
 import { multicaDockModule } from "../ai-workspace/module";
 import { fileCenterModule } from '../file-center/module';
 import { officeDockModule } from '../office/module';
+import { diagnosticsDockModule } from '../diagnostics/module';
 
 // Registration imports only lightweight state/settings declarations, not the Vue view.
 registerDockModule(multicaDockModule);
@@ -20,6 +21,7 @@ registerDockModule(stickersDockModule);
 registerDockModule(backpackDockModule);
 registerDockModule(officeDockModule);
 registerDockModule(fileCenterModule);
+registerDockModule(diagnosticsDockModule);
 registerDockModule(musicDockModule);
 registerDockModule(sirenDockModule);
 registerDockModule(aihotDockModule);

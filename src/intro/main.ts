@@ -13,6 +13,9 @@ import { registerUiCommands } from "../core/ui-commands";
 import { registerUiFeatures } from "../core/ui-features";
 import { bookmarksService } from "../services/bookmarks.service";
 import { introController, prepareStartupIntro } from "./controller";
+import { pageLifecycle } from "../core/page-lifecycle";
+
+pageLifecycle.init("newtab");
 
 const featureRegistry = createFeatureRegistry(commandRegistry);
 
@@ -28,6 +31,14 @@ void (async () => {
   await prepareStartupIntro();
   await featureRegistry.startEager();
   introController.notifyBootReady();
-  setTimeout(() => { void bookmarksService.loadBookmarks(); }, 60);
+  pageLifecycle.markBootReady("bootReady");
+  setTimeout(() => {
+    void bookmarksService.loadBookmarks().finally(() => {
+      pageLifecycle.mark("bookmarksReady");
+    });
+  }, 60);
 })().catch((error) => console.error("[LogicWeaver] 页面启动失败", error));
-window.addEventListener("pagehide", () => { void featureRegistry.stopAll(); }, { once: true });
+window.addEventListener("pagehide", () => {
+  void featureRegistry.stopAll();
+  pageLifecycle.disposeAll();
+}, { once: true });

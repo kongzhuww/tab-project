@@ -1,6 +1,11 @@
 import type { PromptCategory, SavedArticleItem } from "./types";
 import { ARTICLE_REVISION_KEY, parseBackpackRevision, StaleBackpackError, writeBackpackIfCurrent, type RevisionLocks } from "./revision-guard";
 import {
+  createNextRevisionToken,
+  getAuthoritativeRevisionKey,
+  recordAuthoritativeSourceMutation,
+} from "../services/resource-source-revisions";
+import {
   ARTICLES_STORAGE_KEY,
   ARTICLE_CATEGORIES_KEY,
   DEFAULT_ARTICLE_CATEGORIES
@@ -65,10 +70,12 @@ export async function saveArticleFromBackground(data: {
     articles.unshift(newArticle);
 
     try {
-      await writeBackpackIfCurrent(chrome.storage.local, navigator.locks as unknown as RevisionLocks, ARTICLE_REVISION_KEY, currentRevision, {
+      const nextRev = await writeBackpackIfCurrent(chrome.storage.local, navigator.locks as unknown as RevisionLocks, ARTICLE_REVISION_KEY, currentRevision, {
         [ARTICLES_STORAGE_KEY]: articles,
         [ARTICLE_CATEGORIES_KEY]: categories,
+        [getAuthoritativeRevisionKey('article')]: createNextRevisionToken('article', undefined, currentRevision + 1),
       });
+      recordAuthoritativeSourceMutation('article', 'create', nextRev);
       return newArticle;
     } catch (err) {
       if (err instanceof StaleBackpackError && attempt < 2) continue;

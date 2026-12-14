@@ -154,10 +154,12 @@ export class ShortcutService {
       (event: KeyboardEvent) => {
         if (shortcutCaptureState.active || event.defaultPrevented || event.isComposing || event.repeat) return;
         // 如果正在输入文字且未按功能组合键（Alt/Ctrl/Meta），不拦截日常打字（例如输入 "/"）
-        const inInput =
-          event.target &&
-          ((event.target as HTMLElement).matches("input, textarea, select") ||
-            (event.target as HTMLElement).isContentEditable);
+        const targetEl = typeof Element !== "undefined" && event.target instanceof Element ? event.target : null;
+        const inInput = Boolean(
+          targetEl &&
+          (targetEl.matches("input, textarea, select") ||
+            (targetEl as HTMLElement).isContentEditable)
+        );
 
         if (inInput && !event.altKey && !event.ctrlKey && !event.metaKey) {
           return;

@@ -1,6 +1,4 @@
-import { createUniver, LocaleType, mergeLocales, CommandType, LifecycleStages } from '@univerjs/presets';
-import { UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
-import ZhCN from '@univerjs/preset-sheets-core/locales/zh-CN';
+import type { createUniver } from './univer-runtime';
 import type { IWorkbookData, IDisposable } from '@univerjs/core';
 import type { OfficeEditor } from './session';
 import '@univerjs/preset-sheets-core/lib/index.css';
@@ -18,6 +16,8 @@ export class UniverOfficeEditor implements OfficeEditor {
   async load(data: IWorkbookData, changed: () => void): Promise<void> {
     this.dispose();
     const generation = ++this.generation;
+    const { createUniver, LocaleType, mergeLocales, CommandType, LifecycleStages, UniverSheetsCorePreset, ZhCN } = await import('./univer-runtime');
+    if (generation !== this.generation) throw new Error('编辑器加载已取消');
     let initializing = true;
     const runtime = createUniver({
       locale: LocaleType.ZH_CN,

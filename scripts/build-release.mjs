@@ -59,6 +59,9 @@ try {
   await copyFiles(runtimeFiles, output);
   await cp(path.join(work, "generated"), path.join(output, "generated"), { recursive: true });
   execFileSync(process.execPath, ["--check", path.join(output, "generated/background.js")], { stdio: "inherit" });
+  execFileSync(process.execPath, [path.join(root, 'scripts/audit-startup.mjs'), '--root', output], { stdio: 'inherit' });
+  execFileSync(process.execPath, [path.join(root, 'scripts/audit-generated.mjs'), '--root', path.join(output, 'generated'), '--strict', '--fail-on-candidates'], { stdio: 'inherit' });
+  execFileSync(process.execPath, [path.join(root, 'scripts/audit-generated.mjs'), '--root', path.join(output, 'generated/office'), '--strict', '--fail-on-candidates'], { stdio: 'inherit' });
   const chunkCount = (await readdir(path.join(output, "generated/chunks"))).length;
   await writeFile(path.join(buildRoot, "build-info.json"), JSON.stringify({
     version: manifest.version, chunkCount, sourceFileCount: sourceFiles.length,

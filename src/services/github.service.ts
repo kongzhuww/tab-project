@@ -19,6 +19,7 @@ import { githubAiJob } from "../github/ai-job";
 import { REPOSITORY_DRAG_TYPE } from "../github/repository-drag";
 import { readAiReadme } from "../github/ai-request";
 import { watchLocalStorageKeys } from "../core/storage-repo";
+import { taskScheduler } from "../core/task-scheduler";
 import { appDialog } from "../core/app-dialog.store";
 import { createGitHubReadHeaders, GitHubReadError } from "../github/api-client";
 import { readGitHubResponse } from "../github/read-request";
@@ -223,8 +224,13 @@ export class GitHubService {
   public async refreshRepositories(): Promise<void> {
     if (this.starWrites || this.verifyingStars || this.initializing || this.viewReadSignal?.aborted) return;
     if (this.pendingInitialization) { await this.resumeRepositoryReads(); return; }
-    if (!await this.verifyUncertainStars()) return;
-    await this.loadGitHub(this.configuredUser, this.token);
+    await taskScheduler.schedule(
+      { id: 'github:refresh', concurrencyGroup: 'github-refresh', maxConcurrent: 1, policy: 'local-only', signal: this.viewReadSignal },
+      async () => {
+        if (!await this.verifyUncertainStars()) return;
+        await this.loadGitHub(this.configuredUser, this.token);
+      }
+    );
   }
 
   private async verifyUncertainStars(): Promise<boolean> {
@@ -671,7 +677,10 @@ export class GitHubService {
     if (!buf.hasMore || buf.fetching || this.allStarsLoaded || !this.baseUrl || this.viewReadSignal?.aborted) return;
     this.starPrefetchTimer = setTimeout(() => {
       this.starPrefetchTimer = null;
-      void this.ensurePrefetchedNextPage();
+      void taskScheduler.schedule(
+        { id: 'github:prefetch-next-page', concurrencyGroup: 'github-prefetch', maxConcurrent: 1, priority: 'low', policy: 'local-only', signal: this.viewReadSignal },
+        () => this.ensurePrefetchedNextPage()
+      ).catch(() => {});
     }, delayMs);
     (this.starPrefetchTimer as any)?.unref?.();
   }

@@ -1,0 +1,13 @@
+@layer base, themes, components, layout, utilities;
+
+@import "./base.css" layer(base);
+@import "./dock.css" layer(base);
+
+@import "./newtab-themes.css" layer(themes);
+
+@import "./workspace-menus.css" layer(components);
+@import "./fullscreen-cards.css" layer(components);
+@import "./settings-and-drawer.css" layer(components);
+@import "./toast-notifications.css" layer(components);
+
+@import "../toolkit/glass-surface.css" layer(utilities);

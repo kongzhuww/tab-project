@@ -45,6 +45,11 @@ async function loadBookmarkBooks() {
     if (id === './book-sync') return bookSyncMod.exports;
     if (id === './site-assets') return siteAssetsMod.exports;
     if (id === '../core/storage-repo') return { watchLocalStorageKeys: () => () => {}, hasExtensionLocalStorage: () => false };
+    if (id === '../services/resource-source-revisions') return {
+      recordAuthoritativeSourceMutation: () => {},
+      createNextRevisionToken: () => '1:0:test',
+      getAuthoritativeRevisionKey: (m) => `resourceSourceRevisionV1:${m}`,
+    };
     throw new Error('Unexpected import: ' + id);
   }, booksMod, booksMod.exports);
 

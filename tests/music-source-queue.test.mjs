@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 
 test('music sources keep separate queues and idle playback does nothing', async t => {
-  const previous = { window: globalThis.window, Audio: globalThis.Audio, fetch: globalThis.fetch };
+  const previous = { window: globalThis.window, Audio: globalThis.Audio, fetch: globalThis.fetch, localStorage: globalThis.localStorage };
   t.after(() => { for (const [key, value] of Object.entries(previous)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true }); });
   class AudioMock {
     src = ''; paused = true; currentTime = 0; duration = 0; calls = 0;
@@ -13,7 +13,8 @@ test('music sources keep separate queues and idle playback does nothing', async 
     play() { this.paused = false; this.calls++; return Promise.resolve(); }
     pause() { this.paused = true; }
   }
-  globalThis.window = {};
+  globalThis.window = new EventTarget();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => key === 'logicweaver_installed_dock_modules' ? '["music","siren"]' : null } });
   globalThis.Audio = AudioMock;
   globalThis.fetch = async () => Response.json({ data: { sourceUrl: 'https://example.com/siren.mp3' } });
   const bundle = await build({ entryPoints: [fileURLToPath(new URL('../src/services/music.service.ts', import.meta.url))], bundle: true, format: 'esm', write: false, platform: 'node', plugins: [{ name: 'netease-mock', setup(build) {
@@ -26,7 +27,7 @@ test('music sources keep separate queues and idle playback does nothing', async 
   music.togglePlay();
   assert.equal(music.getAudioElement().calls, 0);
   assert.equal(music.getState().currentSong, null);
-  await music.playSong(siren);
+  assert.equal(await music.playSong(siren), true);
   await music.playNeteaseSong({ id: 1, name: 'NetEase one' });
   assert.deepEqual(music.getState().queue.map(s => s.cid), ['ne_1']);
   const favorites = [{ id: 1, name: 'one' }, { id: 2, name: 'two' }];

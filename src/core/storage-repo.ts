@@ -30,6 +30,32 @@ export async function readExtensionStorage(keys: string | string[] | null): Prom
   });
 }
 
+/** Prefer the keys-only API. Older Chromium versions need one full read. */
+export async function listExtensionKeys(): Promise<string[]> {
+  const local = chrome.storage.local;
+  return typeof local.getKeys === 'function' ? await local.getKeys() : Object.keys(await readExtensionStorage(null));
+}
+
+/** Read a fixed allowlist plus dynamic account keys without cloning unrelated libraries.
+ * A missing or newly added prefix key during backup must not masquerade as a deletion. */
+export async function readExtensionSubset(fixed: readonly string[], prefixes: readonly string[], stable = false): Promise<Record<string, unknown>> {
+  const matches = (key: string) => prefixes.some(prefix => key.startsWith(prefix));
+  if (typeof chrome.storage.local.getKeys !== 'function') {
+    const all = await readExtensionStorage(null);
+    const allowed = new Set(fixed);
+    return Object.fromEntries(Object.entries(all).filter(([key]) => allowed.has(key) || matches(key)));
+  }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const dynamic = (await listExtensionKeys()).filter(matches);
+    const keys = [...new Set([...fixed, ...dynamic])];
+    const values = keys.length ? await readExtensionStorage(keys) : {};
+    if (!stable) return values;
+    const after = new Set((await listExtensionKeys()).filter(matches));
+    if (dynamic.length === after.size && dynamic.every(k => after.has(k) && Object.hasOwn(values, k))) return values;
+  }
+  throw new Error('同步期间资料列表持续变化，未生成不完整快照，请稍后重试');
+}
+
 export async function writeExtensionStorage(values: Record<string, unknown>): Promise<void> {
   if (!hasExtensionLocalStorage()) return;
   return new Promise<void>((resolve, reject) => {

@@ -12,6 +12,6 @@ export default defineConfig({
   build: {
     outDir: resolve(root, 'generated/office'), emptyOutDir: true, target: 'chrome120', sourcemap: false,
     lib: { entry: resolve(root, 'src/office/main.ts'), formats: ['es'], fileName: () => 'office-ui.js', cssFileName: 'office-ui' },
-    rollupOptions: { output: { chunkFileNames: 'chunks/[name]-[hash].js', manualChunks: id => id.includes('node_modules') && !id.includes('/@vue/') && !id.includes('/vue/') ? 'vendor-office' : undefined, assetFileNames: info => info.names.some(name => name.endsWith('.css')) ? 'office-ui.css' : 'assets/[name]-[hash][extname]' } }
+    rollupOptions: { output: { chunkFileNames: 'chunks/[name]-[hash].js', assetFileNames: info => info.names.some(name => name.endsWith('.css')) ? 'office-ui.css' : 'assets/[name]-[hash][extname]' } }
   }
 });

@@ -14,6 +14,11 @@ test('repository instructions stay consolidated, accurate, and aligned with runt
     read('manifest.json'),
   ]);
 
+  assert.ok(Buffer.byteLength(agents) <= 3072, 'Move task-specific guidance to docs/agent/');
+  for (const name of ['runtime', 'ui', 'sdk', 'modules']) {
+    const path = `docs/agent/${name}.md`;
+    assert.ok(agents.includes(`](${path})`) && (await read(path)).trim(), `Missing guidance: ${path}`);
+  }
   assert.ok(JSON.parse(manifest).optional_permissions.includes('nativeMessaging'));
   assert.match(agents, /现行 `manifest\.json` 在 `optional_permissions` 中包含 `nativeMessaging`/);
   assert.doesNotMatch(agents, /仓库现行版本为 \*\*v1\.0\.21/);

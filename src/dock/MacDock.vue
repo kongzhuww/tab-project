@@ -4,6 +4,8 @@ import { macDockController, macDockState } from "./store";
 import { dockLifecycleController } from "./dock-lifecycle.store";
 import DockContextMenu, { type ContextTarget } from "./DockContextMenu.vue";
 import { getDockModule } from "../modules/registry";
+import { createDockPrefetch } from '../modules/prefetch';
+const prefetch = createDockPrefetch();
 import { t } from "../i18n";
 import { settingsController } from "../settings/store";
 
@@ -277,6 +279,7 @@ function handleToolItemClick(id: string, event: MouseEvent) {
 }
 
 onBeforeUnmount(() => {
+  prefetch.cancel();
   macDockController.setHoldOpen(false);
   for (const animation of bounceAnimations.values()) animation.cancel();
   bounceAnimations.clear();
@@ -342,6 +345,10 @@ watch(
         }"
         type="button"
         :data-dock-tool="tool.id"
+        @pointerenter="!activeDragItem && $event.pointerType !== 'touch' && prefetch.schedule(tool.id)"
+        @pointerleave="prefetch.cancel"
+        @focus="prefetch.schedule(tool.id)"
+        @blur="prefetch.cancel"
         :title="tool.title"
         @pointerdown="onDockPointerDown('tool', tool, $event)"
         @click.stop="handleToolItemClick(tool.id, $event)"

@@ -68,16 +68,16 @@
             <PluginMarketPanel v-if="currentTab === 'market' || marketTabVisited" embedded />
           </section>
 
-          <SettingsShortcutsSection v-show="currentTab === 'shortcuts'" />
-          <SettingsAppearanceSection v-show="currentTab === 'wallpaper'" />
+          <SettingsShortcutsSection v-if="visitedTabs.shortcuts" v-show="currentTab === 'shortcuts'" />
+          <SettingsAppearanceSection v-if="visitedTabs.wallpaper" v-show="currentTab === 'wallpaper'" />
 
-          <section v-show="currentTab === 'sync'" class="settings-panel settings-sync-panel">
+          <section v-if="visitedTabs.sync" v-show="currentTab === 'sync'" class="settings-panel settings-sync-panel">
             <WebDavSyncCard @notify="notify" />
           </section>
 
-          <SettingsAccountsSection v-show="currentTab === 'accounts'" :active="Boolean(props.active) && currentTab === 'accounts'" />
+          <SettingsAccountsSection v-if="visitedTabs.accounts" v-show="currentTab === 'accounts'" :active="Boolean(props.active) && currentTab === 'accounts'" />
 
-          <SettingsAboutSection v-show="currentTab === 'about'" />
+          <SettingsAboutSection v-if="visitedTabs.about" v-show="currentTab === 'about'" />
         </fieldset>
       </main>
     </div>
@@ -96,7 +96,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { WindowControls } from "../sdk/ui";
 import type { IconName } from "../icons";
@@ -107,17 +107,16 @@ import { settingsController, type SettingsSection } from "./store";
 import { windowManagerController } from "../core/window-manager.store";
 import { activeWidgetSettingsId } from "../modules/widget-settings-store";
 import { pluginMarketController } from "../modules/market-store";
-import { WallpaperService } from "../services/wallpaper.service";
 import { t } from "../i18n";
 import { defineResilientAsyncComponent } from "../core/resilient-async-component";
 import { createSettingsSession, provideSettingsSession } from "./settings-session";
 import { useSettingsDrag } from "./useSettingsDrag";
 import SettingsModulesSection from "./SettingsModulesSection.vue";
-import SettingsShortcutsSection from "./SettingsShortcutsSection.vue";
-import SettingsAppearanceSection from "./SettingsAppearanceSection.vue";
-import SettingsAccountsSection from "./SettingsAccountsSection.vue";
-import SettingsAboutSection from "./SettingsAboutSection.vue";
 
+const SettingsShortcutsSection = defineResilientAsyncComponent(() => import("./SettingsShortcutsSection.vue"));
+const SettingsAppearanceSection = defineResilientAsyncComponent(() => import("./SettingsAppearanceSection.vue"));
+const SettingsAccountsSection = defineResilientAsyncComponent(() => import("./SettingsAccountsSection.vue"));
+const SettingsAboutSection = defineResilientAsyncComponent(() => import("./SettingsAboutSection.vue"));
 const WebDavSyncCard = defineResilientAsyncComponent(() => import("../sync/WebDavSyncCard.vue"));
 const WidgetSettingsModal = defineResilientAsyncComponent(() => import("../modules/WidgetSettingsModal.vue"));
 const PluginMarketPanel = defineResilientAsyncComponent(() => import("../modules/PluginMarketPanel.vue"));
@@ -127,7 +126,10 @@ const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true }
 watch(
   () => props.active,
   (isActive) => {
-    WallpaperService.pauseWallpaper(Boolean(isActive));
+    if (typeof document !== "undefined" && !document.getElementById("hero-background-media")) return;
+    void import("../services/wallpaper.service").then(({ WallpaperService }) => {
+      WallpaperService.pauseWallpaper(Boolean(isActive));
+    }).catch(() => {});
   },
   { immediate: true }
 );
@@ -144,6 +146,15 @@ const tabs = computed<{ id: SettingsSection; icon: IconName; name: string; desc:
 
 const currentTab = ref<SettingsSection>("modules");
 const marketTabVisited = ref(false);
+const visitedTabs = reactive<Record<SettingsSection, boolean>>({
+  modules: true,
+  market: false,
+  shortcuts: false,
+  wallpaper: false,
+  sync: false,
+  accounts: false,
+  about: false,
+});
 const settingsMain = ref<HTMLElement | null>(null);
 
 const isStandalonePage = computed(() => {
@@ -176,6 +187,7 @@ watch(() => settingsController.state.sectionRequest, () => {
 }, { immediate: true });
 
 watch(currentTab, (tab) => {
+  visitedTabs[tab] = true;
   settingsController.setActiveSection(tab);
   if (tab === "market") {
     marketTabVisited.value = true;

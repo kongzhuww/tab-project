@@ -14,6 +14,7 @@ import {
 import type { OffscreenMusicState } from "../offscreen/audio-protocol";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
 import { createModuleCapabilityBroker, createScopedModuleFetch, createScopedModuleStorage } from "../sdk/modules";
+import { pluginMarketController } from '../modules/market-store';
 
 export const MONSTER_SIREN_API = "https://monster-siren.hypergryph.com/api";
 export const MUSIC_FAV_KEY = "msFavoriteSongs";
@@ -24,10 +25,15 @@ const sirenCapabilityBroker = createModuleCapabilityBroker(
     settingsKeys: [MUSIC_FAV_KEY],
     capabilities: ["storage:own-keys", "network:fixed-origin:https://monster-siren.hypergryph.com"],
   },
-  { isEnabled: () => true }
+  { isEnabled: id => pluginMarketController.isInstalled(id) }
 );
 const sirenScopedFetch = createScopedModuleFetch(sirenCapabilityBroker);
-const sirenScopedStorage = createScopedModuleStorage(sirenCapabilityBroker, {
+// Both sources share one favorites record; enabling NetEase must not grant Siren network access.
+const favoritesEnabled = () => pluginMarketController.isInstalled('music') || pluginMarketController.isInstalled('siren');
+const favoritesStorage = createScopedModuleStorage(createModuleCapabilityBroker(
+  { id: 'music-favorites', settingsKeys: [MUSIC_FAV_KEY], capabilities: ['storage:own-keys'] },
+  { isEnabled: favoritesEnabled }
+), {
   read: keys => readExtensionStorage(keys as string[]),
   write: values => writeExtensionStorage(values),
 });
@@ -94,6 +100,7 @@ export class MusicService {
 
   private listeners: MusicStateListener[] = [];
   private favorites: Record<string, MusicSong> = {};
+  private favoritesRevision = 0;
   private albumDetailCache: Map<string, MusicSong[]> = new Map();
   private albumCoverMap: Map<string, string> = new Map();
 
@@ -111,8 +118,14 @@ export class MusicService {
       this.audio.preload = "none";
       this.bindAudioEvents();
     }
-    this.initStorage();
+    void this.initStorage();
+    if (typeof window !== 'undefined') window.addEventListener('logicweaver:dock-modules-changed', () => {
+      if (favoritesEnabled()) void this.initStorage();
+      else { this.favoritesRevision++; this.favorites = {}; this.notify(); }
+    });
     watchLocalStorageKeys([MUSIC_FAV_KEY], (changes) => {
+      if (!favoritesEnabled()) return;
+      this.favoritesRevision++;
       const next = changes[MUSIC_FAV_KEY]?.newValue;
       this.favorites = next && typeof next === 'object' && !Array.isArray(next) ? next as Record<string, MusicSong> : {};
       this.notify();
@@ -131,11 +144,14 @@ export class MusicService {
   }
 
   private async initStorage(): Promise<void> {
-    if (hasExtensionLocalStorage()) {
+    if (hasExtensionLocalStorage() && favoritesEnabled()) {
+      const revision = ++this.favoritesRevision;
       try {
-        const res = await readExtensionStorage([MUSIC_FAV_KEY]);
+        const res = await favoritesStorage.read(MUSIC_FAV_KEY);
+        if (revision !== this.favoritesRevision || !favoritesEnabled()) return;
         if (res[MUSIC_FAV_KEY] && typeof res[MUSIC_FAV_KEY] === "object") {
           this.favorites = res[MUSIC_FAV_KEY] as Record<string, MusicSong>;
+          this.notify();
         }
       } catch {}
     }
@@ -287,7 +303,7 @@ export class MusicService {
   }
 
   public async getSirenSongUrl(cid: string | number): Promise<{ sourceUrl: string; lyricUrl?: string }> {
-    const res = await fetch(`${MONSTER_SIREN_API}/song/${cid}`, { headers: { Accept: "application/json" } });
+    const res = await sirenScopedFetch(`${MONSTER_SIREN_API}/song/${encodeURIComponent(String(cid))}`, { headers: { Accept: "application/json" } });
     const json = await res.json();
     return {
       sourceUrl: json.data?.sourceUrl || "",
@@ -311,6 +327,7 @@ export class MusicService {
   }
 
   public async playSong(song: MusicSong, options: MusicPlayOptions = {}): Promise<boolean> {
+    if (!song.isNetease && !pluginMarketController.isInstalled('siren')) return false;
     const useOffscreen = canUseOffscreenAudio();
     if ((!useOffscreen && !this.audio) || options.isCurrent?.() === false) return false;
     const version = ++this.playVersion;
@@ -346,6 +363,7 @@ export class MusicService {
       } else {
         // 塞壬唱片
         const detail = await this.getSirenSongUrl(song.cid);
+        if (!current() || !pluginMarketController.isInstalled('siren')) return false;
         if (detail.lyricUrl) {
           void fetch(detail.lyricUrl).then(res => res.ok ? res.text() : '').then(raw => {
             if (current()) {
@@ -484,6 +502,8 @@ export class MusicService {
   }
 
   public toggleLike(song: MusicSong): boolean {
+    if (!pluginMarketController.isInstalled(song.isNetease ? 'music' : 'siren')) return this.isLiked(song.cid);
+    this.favoritesRevision++;
     const key = String(song.cid);
     const nowLiked = !this.favorites[key];
     if (nowLiked) {
@@ -502,7 +522,7 @@ export class MusicService {
 
   private persistFavorites(): void {
     if (hasExtensionLocalStorage()) {
-      void sirenScopedStorage.write({ [MUSIC_FAV_KEY]: this.favorites }).catch(() => {});
+      void favoritesStorage.write({ [MUSIC_FAV_KEY]: { ...this.favorites } }).catch(() => {});
     }
   }
 }

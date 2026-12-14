@@ -21,6 +21,7 @@ import {
   allArticleTags
 } from "./article.service";
 import StickerBoard from "../stickers/StickerBoard.vue";
+import { pluginMarketController } from '../modules/market-store';
 import { loadStickerNavSummary } from "../stickers/sticker-summary";
 import { STICKER_PATH_KEY, STICKER_ROOT_NAME_KEY, STICKER_ROOT_REVISION_KEY } from "../stickers/settings-keys";
 import { LIBRARY_CHANGE_KEY } from "../stickers/library-index";
@@ -186,7 +187,7 @@ let stickerSummarySeq = 0;
 
 async function refreshStickerSummary() {
   const seq = ++stickerSummarySeq;
-  const summary = await loadStickerNavSummary();
+  const summary = await loadStickerNavSummary(() => pluginMarketController.isInstalled('backpack'));
   if (seq !== stickerSummarySeq) return;
   if (stickersVisited.value && activeSection.value === "stickers") return;
   stickerTotalCount.value = summary.total;

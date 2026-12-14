@@ -1,36 +1,27 @@
-import { listDockModules } from "./registry";
-import { pluginMarketController } from "./market-store";
+import { getDockModule } from './registry';
+import { pluginMarketController } from './market-store';
+import { pageLifecycle } from '../core/page-lifecycle';
 
-let prefetched = false;
-
-/**
- * 空闲时按需预加载「已启用」Dock 模块的视图组件代码 (Idle Prefetching)
- * 跳过未安装/停用模块，避免把未使用的重型工作区代码提前拉入内存。
- */
-export function scheduleDockModulesPrefetch(delayMs: number = 1800) {
-  if (prefetched || typeof window === "undefined") return;
-
-  const doPrefetch = () => {
-    if (prefetched) return;
-    prefetched = true;
-
-    const modules = listDockModules();
-    for (const mod of modules) {
-      if (!pluginMarketController.isInstalled(mod.id)) continue;
-      if (typeof mod.loadView === "function") {
-        try {
-          // 仅触发动态 import 并缓存 promise，不挂载 DOM，零额外 UI 开销
-          void mod.loadView().catch(() => {});
-        } catch {}
-      }
-    }
-  };
-
-  if ("requestIdleCallback" in window) {
-    setTimeout(() => {
-      window.requestIdleCallback(doPrefetch, { timeout: 4000 });
-    }, delayMs);
-  } else {
-    setTimeout(doPrefetch, delayMs);
+// Importing a module executes its top-level code. Idle time alone is not an
+// indication that the user intends to run every installed workspace.
+export function createDockPrefetch(delayMs = 150) {
+  const warmed = new Set<string>();
+  let stopTimer: (() => void) | null = null;
+  function cancel() {
+    stopTimer?.();
+    stopTimer = null;
   }
+  function schedule(id: string) {
+    cancel();
+    if (warmed.has(id)) return;
+    stopTimer = pageLifecycle.registerTimeout('dock-hover-prefetch', 'mac-dock', delayMs, () => {
+      stopTimer = null;
+      const mod = getDockModule(id);
+      if (!mod || document.hidden || !pluginMarketController.isInstalled(mod.id) ||
+          mod.lifecycle.isVisible() || mod.lifecycle.canOpen?.() === false) return;
+      warmed.add(id);
+      void Promise.resolve().then(() => mod.loadView()).catch(() => warmed.delete(id));
+    });
+  }
+  return { schedule, cancel };
 }

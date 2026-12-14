@@ -1,3 +1,4 @@
+import { readExtensionSubset } from '../core/storage-repo';
 declare const chrome: any;
 const PREFIX = 'todoist_reminder_v2:';
 export const REMINDER_ALARM = 'todoist_remind_';
@@ -30,7 +31,7 @@ export async function deliverReminder(taskId: string): Promise<void> {
   await chrome.storage.local.set({ [PREFIX + taskId]: null });
 }
 export async function restoreReminderAlarms(): Promise<void> {
-  const stored = await chrome.storage.local.get(null);
+  const stored = await readExtensionSubset(['todoist_reminders_map_v1'], [PREFIX]);
   const tasks = new Map<string, LocalReminder | null>();
   for (const [id, value] of Object.entries(stored.todoist_reminders_map_v1 || {})) tasks.set(id, value as LocalReminder);
   for (const [key, value] of Object.entries(stored)) if (key.startsWith(PREFIX)) tasks.set(key.slice(PREFIX.length), value as LocalReminder | null);

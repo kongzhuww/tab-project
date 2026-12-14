@@ -1,5 +1,16 @@
 # 持久化数据与同步规则
 
+## 本机音浪显示偏好
+
+`sp_audio_vis_prefs_v1` 是页面本机显示偏好，仅记录显示开关、模式、FFT 精度和平滑度，不同步、不上传音频数据。支持 `storage.local.getKeys()` 的浏览器按清单和动态前缀选取备份键；旧版兼容路径在内存过滤，动态键持续变化时不得生成残缺备份。
+
+## 统一资料索引、AI 授权与诊断开关（local-only）
+
+- `resourceIndexV1`（`Search Index` 层）仅保存本机可重建的跨模块资料元数据摘要、标签与内容哈希（SHA-256），不保存正文全文或原始图片，不同步至 WebDAV；可随时删除并从权威数据重建。`resourceSourceRevisionV1:*`（各来源模块独立单调修订标记，避免跨模块并发互相覆盖并实现免读大正文冷启动校验）、`resourceRecentAccessV1`（仅最近 400 条本地访问时间）与 `resourceFavoritesV1` / `resourceIndexTitleOnlyV1` 同样仅存本机。
+- `aiCrossModuleRetrievalEnabled`、`aiCrossModuleRetrievalPolicyV1` 与 `aiCrossModuleRetrievalAuthRevV1` 默认关闭（`false`），用于跨标签页分权控制 AI 助手是否允许检索标题、摘要、正文、Office 或发送至远程服务商；选择“仅本次会话”时授权策略写入 `chrome.storage.session` 下的 `aiCrossModuleRetrievalSessionPolicyV1`（关闭浏览器即自动过期，不持久化到 `local`）。撤销授权会立即中止在途检索并清空待发送上下文，始终隔离 `Secure` 层凭据。
+- `tab_project_shared_task_v1:*`（写入 `chrome.storage.session`）为多标签页共享任务冷却结果与元数据，按条目上限（40 条）、总大小上限（1 MiB）与 TTL 自动淘汰，退出登录或切账号时按前缀清理，不进同步。
+- `diagnostics` 开发者诊断中心默认关闭、纯本地运行，不创建遥测上报或新增同步键。
+
 ## 文件生命周期与附件隔离
 
 - `unifiedTrashV1`（可恢复快照）和 `fileReferencesV1`（跨模块引用）属于用户资料，进入 `file_lifecycle` 分片。恢复目标写入成功后才能清除回收站原记录；分步提交并不等于跨存储原子事务。删除表格后云端仍可能存在回收站快照。

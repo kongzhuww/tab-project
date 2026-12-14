@@ -2,6 +2,8 @@
 import { computed, defineAsyncComponent, defineComponent, h, watch, onBeforeUnmount, onMounted } from "vue";
 import "./builtins";
 import { fileCenterState } from '../file-center/module';
+import { commandRegistry } from '../core/commands';
+import { pageLifecycle } from '../core/page-lifecycle';
 import { pluginMarketController } from './market-store';
 import { listDockModules } from "./registry";
 import { appMountedState, runningAppsState, dockLifecycleController } from "../dock/dock-lifecycle.store";
@@ -49,7 +51,17 @@ const entries = listDockModules().filter(module => module.presentation !== "card
     definition: module,
     mounted: computed(() => Boolean(appMountedState[module.id])),
     view: defineAsyncComponent({
-      loader: module.loadView,
+      loader: async () => {
+        const startedAt = performance.now();
+        try {
+          const component = await module.loadView();
+          pageLifecycle.recordModuleTiming(module.id, performance.now() - startedAt, true);
+          return component;
+        } catch (err) {
+          pageLifecycle.recordModuleTiming(module.id, performance.now() - startedAt, false);
+          throw err;
+        }
+      },
       onError(error, retry, fail, attempts) {
         if (attempts <= 2) {
           retry();
@@ -113,24 +125,27 @@ onMounted(async () => {
       }
     }
   } finally {
-    layoutReady = true;
+    layoutReady = isMainWorkspace && !tearingDown;
   }
 });
 
-function commandShortcut(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey ||
-    !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k' || !pluginMarketController.isInstalled('file-center')) return;
-  if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable=true], [role=textbox], [aria-modal=true]')) return;
-  event.preventDefault();
-  dockLifecycleController.openApp('file-center');
-  fileCenterState.commandRequest++;
-}
-window.addEventListener('keydown', commandShortcut);
+// The global palette owns shortcuts. A request also survives the lazy window mount.
+const unregisterFileCommands = (['files', 'trash'] as const).map(view => commandRegistry.register({
+  id: `file-center.${view}`, category: '文件中心',
+  title: view === 'files' ? '搜索全部资料' : '管理回收站',
+  keywords: ['file-center', view, '文件中心', ...(view === 'files' ? ['背包', '书籍', '图片', '表格'] : [])],
+  enabled: () => pluginMarketController.isInstalled('file-center'),
+  run: () => {
+    dockLifecycleController.openApp('file-center');
+    fileCenterState.requestedView = view;
+    fileCenterState.commandRequest++;
+  }
+}));
 onBeforeUnmount(() => {
   tearingDown = true;
   clearTimeout(layoutSaveTimer);
   for (const stop of stopLayoutWatches) stop();
-  window.removeEventListener('keydown', commandShortcut);
+  unregisterFileCommands.forEach(unregister => unregister());
   // Page-host teardown clears frontend ownership, never an external process or posted task.
   for (const { definition } of entries) {
     void windowManagerController.close(definition.id);

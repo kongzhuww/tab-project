@@ -970,7 +970,6 @@ onUnmounted(() => {
       :accent="vm.accent"
       :source-label="vm.sourceBadge"
       :get-local-media-element="resolveLocalAnalyserTarget"
-      @notify="(msg, bad) => emit('notify', msg, bad)"
     />
   </div>
 </template>

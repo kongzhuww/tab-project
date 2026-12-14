@@ -5,6 +5,9 @@ import { notificationController } from "../notifications/store";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
 import { toHttpsUrl } from "../core/url-utils";
 import { pluginMarketController } from "../modules/market-store";
+import { accountScopeDigest, workspaceRuntime } from "../core/workspace-runtime";
+import { pageLifecycle } from "../core/page-lifecycle";
+import { taskScheduler } from "../core/task-scheduler";
 
 const BILI_PROFILE_TTL_MS = 5 * 60 * 1000;
 
@@ -197,55 +200,87 @@ export class ProfileService {
     });
   }
 
-  public async refreshBiliProfile(): Promise<void> {
+  private biliSessionEpoch = 0;
+  private currentBiliMid: string = "";
+
+  public invalidateBiliAccountSession(): void {
+    this.biliSessionEpoch += 1;
+    workspaceRuntime.clearScope("bili:");
+  }
+
+  public async refreshBiliProfile(signal?: AbortSignal): Promise<void> {
     if (this.isBiliRefreshing) return;
     this.isBiliRefreshing = true;
+    const startEpoch = this.biliSessionEpoch;
+    const scope = accountScopeDigest(this.currentBiliMid || "bili-cookie");
+    const taskKey = `bili:${scope}:${startEpoch}:profile-refresh`;
     try {
-      const navRes = await fetch("https://api.bilibili.com/x/web-interface/nav", { credentials: "include" });
-      const nav = await navRes.json();
-      if (!nav?.data?.isLogin) throw new Error("未登录");
+      const { result } = await workspaceRuntime.runCoordinatedTask(taskKey, async (sharedSignal) => {
+        const navRes = await fetch("https://api.bilibili.com/x/web-interface/nav", { credentials: "include", signal: sharedSignal });
+        const nav = await navRes.json();
+        if (!nav?.data?.isLogin) throw new Error("未登录");
 
-      const profile: BiliProfileData = {
-        mid: nav.data.mid,
-        uname: nav.data.uname,
-        face: nav.data.face
-      };
+        const profile: BiliProfileData = {
+          mid: nav.data.mid,
+          uname: nav.data.uname,
+          face: nav.data.face
+        };
 
-      const [legacyFeedRes, modernFeedRes, privateRes] = await Promise.allSettled([
-        fetch("https://api.bilibili.com/x/msgfeed/unread?build=0&mobi_app=web", { credentials: "include" }).then((r) => r.json()),
-        fetch("https://api.vc.bilibili.com/x/im/web/msgfeed/unread", { credentials: "include" }).then((r) => r.json()),
-        fetch("https://api.vc.bilibili.com/session_svr/v1/session_svr/single_unread", { credentials: "include" }).then((r) => r.json())
-      ]);
+        const [legacyFeedRes, modernFeedRes, privateRes] = await Promise.allSettled([
+          fetch("https://api.bilibili.com/x/msgfeed/unread?build=0&mobi_app=web", { credentials: "include", signal: sharedSignal }).then((r) => r.json()),
+          fetch("https://api.vc.bilibili.com/x/im/web/msgfeed/unread", { credentials: "include", signal: sharedSignal }).then((r) => r.json()),
+          fetch("https://api.vc.bilibili.com/session_svr/v1/session_svr/single_unread", { credentials: "include", signal: sharedSignal }).then((r) => r.json())
+        ]);
 
-      const legacyFeed = legacyFeedRes.status === "fulfilled" ? legacyFeedRes.value?.data || {} : {};
-      const modernFeed = modernFeedRes.status === "fulfilled" ? modernFeedRes.value?.data || {} : {};
-      const privateData = privateRes.status === "fulfilled" ? privateRes.value?.data || {} : {};
-      const modernAt = Number(modernFeed.at || 0);
-      const modernReply =
-        modernFeed.reply != null
-          ? Number(modernFeed.reply || 0)
-          : Math.max(0, Number(modernFeed.recv_reply || 0) - modernAt);
+        const legacyFeed = legacyFeedRes.status === "fulfilled" ? legacyFeedRes.value?.data || {} : {};
+        const modernFeed = modernFeedRes.status === "fulfilled" ? modernFeedRes.value?.data || {} : {};
+        const privateData = privateRes.status === "fulfilled" ? privateRes.value?.data || {} : {};
+        const modernAt = Number(modernFeed.at || 0);
+        const modernReply =
+          modernFeed.reply != null
+            ? Number(modernFeed.reply || 0)
+            : Math.max(0, Number(modernFeed.recv_reply || 0) - modernAt);
 
-      const unread: BiliUnreadCounts = {
-        reply: Math.max(Number(legacyFeed.reply || 0), modernReply),
-        at: Math.max(Number(legacyFeed.at || 0), modernAt),
-        like: Math.max(
-          Number(legacyFeed.like || legacyFeed.praise || 0),
-          Number(modernFeed.like || modernFeed.recv_like || 0)
-        ),
-        system: Math.max(Number(legacyFeed.sys_msg || legacyFeed.system || 0), Number(modernFeed.sys_msg || 0)),
-        private: Number(
-          legacyFeed.chat ||
-            modernFeed.chat ||
-            Number(privateData.follow_unread || 0) +
-              Number(privateData.unfollow_unread || 0) +
-              Number(privateData.dustbin_push_msg || 0)
-        )
-      };
+        const unread: BiliUnreadCounts = {
+          reply: Math.max(Number(legacyFeed.reply || 0), modernReply),
+          at: Math.max(Number(legacyFeed.at || 0), modernAt),
+          like: Math.max(
+            Number(legacyFeed.like || legacyFeed.praise || 0),
+            Number(modernFeed.like || modernFeed.recv_like || 0)
+          ),
+          system: Math.max(Number(legacyFeed.sys_msg || legacyFeed.system || 0), Number(modernFeed.sys_msg || 0)),
+          private: Number(
+            legacyFeed.chat ||
+              modernFeed.chat ||
+              Number(privateData.follow_unread || 0) +
+                Number(privateData.unfollow_unread || 0) +
+                Number(privateData.dustbin_push_msg || 0)
+          )
+        };
+        if (this.biliSessionEpoch === startEpoch) {
+          this.currentBiliMid = String(profile.mid || "");
+          await writeExtensionStorage({ [BILI_PROFILE_CACHE_KEY]: { profile, unread, savedAt: Date.now() } });
+        }
+        return { profile, unread };
+      }, {
+        policy: "single-flight",
+        signal,
+        cooldownMs: 3000,
+        shareResultAcrossTabs: true,
+        broadcastDomain: "bilibili",
+        fallbackOnCooldown: async () => {
+          const cached = (await readExtensionStorage([BILI_PROFILE_CACHE_KEY]).catch(() => ({}))) as Record<string, any>;
+          const entry = cached?.[BILI_PROFILE_CACHE_KEY];
+          if (entry && typeof entry === "object" && entry.profile) {
+            return { profile: entry.profile as BiliProfileData, unread: (entry.unread || {}) as BiliUnreadCounts };
+          }
+          throw new Error("cached bili profile missing");
+        }
+      });
 
-      this.applyBiliProfile(profile, unread);
-      await writeExtensionStorage({ [BILI_PROFILE_CACHE_KEY]: { profile, unread, savedAt: Date.now() } });
-      this.checkAndNotifyBiliInteractions(unread);
+      if (this.biliSessionEpoch !== startEpoch) return;
+      this.applyBiliProfile(result.profile, result.unread);
+      this.checkAndNotifyBiliInteractions(result.unread);
     } catch {
       this.applyBiliProfile(null, {});
     } finally {
@@ -369,7 +404,12 @@ export class ProfileService {
         const biliEnabled = pluginMarketController.isInstalled("daily-bilibili");
         const cacheFresh = cached?.savedAt && Date.now() - Number(cached.savedAt) < BILI_PROFILE_TTL_MS;
         if (biliEnabled && !cacheFresh) {
-          setTimeout(() => { void this.refreshBiliProfile(); }, 1200);
+          pageLifecycle.registerTimeout("bili-profile-warmup", "profile-service", 1200, () => {
+            void taskScheduler.schedule(
+              { id: "bili:profile-warmup", concurrencyGroup: "bili-warmup", maxConcurrent: 1, priority: "low", policy: "local-only" },
+              () => this.refreshBiliProfile()
+            ).catch(() => {});
+          });
         }
       }).catch(() => {});
 
@@ -393,9 +433,9 @@ export class ProfileService {
       }
     });
 
-    setTimeout(() => {
+    pageLifecycle.registerTimeout("github-updates-warmup", "profile-service", 3500, () => {
       void this.loadGitHubUpdates();
-    }, 3500);
+    });
   }
 }
 

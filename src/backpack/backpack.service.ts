@@ -1,8 +1,14 @@
 import { reactive, computed } from "vue";
 import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
+import { pluginMarketController } from '../modules/market-store';
 import { createModuleCapabilityBroker, createScopedModuleStorage } from "../sdk/modules";
 import type { PromptCategory, PromptItem, PromptExportData } from "./types";
 import { parseBackpackRevision, PROMPT_REVISION_KEY, StaleBackpackError, writeBackpackIfCurrent, type RevisionLocks } from './revision-guard';
+import {
+  createNextRevisionToken,
+  getAuthoritativeRevisionKey,
+  recordAuthoritativeSourceMutation,
+} from "../services/resource-source-revisions";
 import {
   BACKPACK_STORAGE_KEY,
   BACKPACK_CATEGORIES_KEY,
@@ -16,7 +22,7 @@ const promptScopedStorage = createScopedModuleStorage(
       settingsKeys: [BACKPACK_STORAGE_KEY, BACKPACK_CATEGORIES_KEY, PROMPT_REVISION_KEY],
       capabilities: ["storage:own-keys"],
     },
-    { isEnabled: () => true }
+    { isEnabled: () => pluginMarketController.isInstalled('backpack') }
   ),
   {
     read: keys => readExtensionStorage(keys as string[]),
@@ -107,7 +113,7 @@ export const backpackService = {
   },
 
   async init(): Promise<void> {
-    if (initialized) return;
+    if (initialized || !pluginMarketController.isInstalled('backpack')) return;
     initialized = true;
     backpackState.isLoading = true;
 
@@ -147,6 +153,7 @@ export const backpackService = {
   },
 
   async save(): Promise<boolean> {
+    if (!pluginMarketController.isInstalled('backpack')) return false;
     const plainPrompts = JSON.parse(JSON.stringify(backpackState.prompts));
     const plainCategories = JSON.parse(JSON.stringify(backpackState.categories));
     if (typeof chrome !== "undefined" && chrome.storage?.local) {
@@ -155,9 +162,11 @@ export const backpackService = {
           if (typeof navigator === 'undefined' || !navigator.locks) throw new Error('浏览器不支持安全的背包写入锁');
           storedRevision = await writeBackpackIfCurrent(chrome.storage.local, navigator.locks as unknown as RevisionLocks, PROMPT_REVISION_KEY, storedRevision, {
             [BACKPACK_STORAGE_KEY]: plainPrompts,
-            [BACKPACK_CATEGORIES_KEY]: plainCategories
+            [BACKPACK_CATEGORIES_KEY]: plainCategories,
+            [getAuthoritativeRevisionKey('prompt')]: createNextRevisionToken('prompt', undefined, storedRevision + 1),
           });
           persistToLocalStorage(plainPrompts, plainCategories);
+          recordAuthoritativeSourceMutation('prompt', 'update', storedRevision);
           backpackState.statusMessage = '';
           return true;
         } catch (err) {

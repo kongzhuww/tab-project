@@ -85,7 +85,9 @@ if (typeof window !== "undefined") {
   window.addEventListener("keydown", (e: KeyboardEvent) => {
     if (shortcutCaptureState.active || e.defaultPrevented || e.isComposing || e.repeat) return;
     const key = (e.key || "").toLowerCase();
-    const isCtrlK = (e.ctrlKey || e.metaKey) && key === "k";
+    if (!commandPaletteState.isOpen && e.target instanceof Element &&
+        e.target.closest('input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [aria-modal=true]')) return;
+    const isCtrlK = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && key === "k";
     const isAltSpace = e.altKey && (e.code === "Space" || key === " ");
 
     if (isCtrlK || isAltSpace) {

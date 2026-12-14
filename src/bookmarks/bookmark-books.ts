@@ -2,6 +2,11 @@ import { ref } from "vue";
 import { normalizeBookmarkFolderSizePath } from "./folder-size";
 import { rebindBookAssets } from './book-sync';
 import { watchLocalStorageKeys, hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
+import {
+  createNextRevisionToken,
+  getAuthoritativeRevisionKey,
+  recordAuthoritativeSourceMutation,
+} from '../services/resource-source-revisions';
 import { applySiteAssetPatch, importLegacySiteRemarks, readSiteAssets, siteAssetKey, type SiteAssetTarget, type SiteAssets } from './site-assets';
 
 declare const chrome: any;
@@ -138,7 +143,11 @@ function persistStore(next: BookmarkBooksStoreData): void {
   } catch {}
   try {
     if (typeof chrome !== "undefined" && chrome.storage?.local?.set) {
-      void chrome.storage.local.set({ [BOOKMARK_BOOKS_STORAGE_KEY]: clean });
+      void chrome.storage.local.set({
+        [BOOKMARK_BOOKS_STORAGE_KEY]: clean,
+        [getAuthoritativeRevisionKey('book')]: createNextRevisionToken('book'),
+      });
+      recordAuthoritativeSourceMutation('book', 'update');
     }
   } catch {}
 }
@@ -185,11 +194,17 @@ export async function saveSiteAssets(
       if (options.expected?.[field] !== undefined && current[field] !== options.expected[field]) throw new Error('备注或截图已在其他位置修改，请重新查看后再保存，未覆盖新内容');
     }
     const next = applySiteAssetPatch(base, target, patch, options.bookId);
-    if (hasExtensionLocalStorage()) await writeExtensionStorage({ [BOOKMARK_BOOKS_STORAGE_KEY]: next });
+    if (hasExtensionLocalStorage()) {
+      await writeExtensionStorage({
+        [BOOKMARK_BOOKS_STORAGE_KEY]: next,
+        [getAuthoritativeRevisionKey('book')]: createNextRevisionToken('book'),
+      });
+    }
     else if (typeof localStorage !== 'undefined') localStorage.setItem(BOOKMARK_BOOKS_STORAGE_KEY, JSON.stringify(next));
     else throw new Error('本地存储不可用，未保存');
     bookmarkBooksState.value = next;
     bookStateEpoch++;
+    recordAuthoritativeSourceMutation('book', 'update');
     // The extension store is authoritative; a full local mirror must not misreport a successful write as failed.
     if (hasExtensionLocalStorage()) { try { localStorage.setItem(BOOKMARK_BOOKS_STORAGE_KEY, JSON.stringify(next)); } catch {} }
   };

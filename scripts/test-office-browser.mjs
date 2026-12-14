@@ -2,81 +2,29 @@
 // Run after npm run check: OFFICE_CHROMIUM_BIN=/path/to/chromium npm run test:office:browser
 import assert from 'node:assert/strict';
 import { zipSync, strToU8 } from 'fflate';
-import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, cp, readFile, writeFile } from 'node:fs/promises';
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import os from 'node:os';
+import { launchIsolatedChromium } from './lib/isolated-chromium.mjs';
 
+const workspace = process.argv.includes('--workspace');
 const binary = process.env.OFFICE_CHROMIUM_BIN;
-if (!binary) throw new Error('Set OFFICE_CHROMIUM_BIN to a Chromium executable; this test refuses to use an existing browser/profile.');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const temp = await mkdtemp(path.join(os.tmpdir(), 'tab-office-acceptance-'));
-const extension = path.join(temp, 'extension'), profile = path.join(temp, 'profile');
-await mkdir(path.join(extension, 'generated'), { recursive: true });
-await cp(path.join(root, 'office.html'), path.join(extension, 'office.html'));
-await cp(path.join(root, 'generated/office'), path.join(extension, 'generated/office'), { recursive: true });
-await cp(path.join(root, 'generated/theme-init.js'), path.join(extension, 'generated/theme-init.js'));
-const publicKey = generateKeyPairSync('rsa', { modulusLength: 1024 }).publicKey.export({ type: 'spki', format: 'der' });
-const id = [...createHash('sha256').update(publicKey).digest().subarray(0, 16)].map(n => String.fromCharCode(97 + (n >> 4), 97 + (n & 15))).join('');
-await writeFile(path.join(extension, 'manifest.json'), JSON.stringify({
-  manifest_version: 3, name: 'Office isolated fixture', version: '1.0.0', key: publicKey.toString('base64'),
-  permissions: ['storage', 'unlimitedStorage'], content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'" }
-}));
-const child = spawn(binary, [
-  '--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
-  '--disable-background-networking', '--disable-sync', '--disable-component-update',
-  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
-  `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--window-size=1440,1000', 'about:blank'
-], { stdio: ['ignore', 'ignore', 'pipe'] });
-let stderr = ''; child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-6000); });
-let socket, sessionId, sequence = 0;
-const pending = new Map(), exceptions = [], network = [];
-function command(method, params = {}, attach = true) {
-  return new Promise((resolve, reject) => {
-    const id = ++sequence;
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`CDP timed out: ${method}`)); }, 20000);
-    pending.set(id, { resolve: value => { clearTimeout(timer); resolve(value); }, reject: error => { clearTimeout(timer); reject(error); } });
-    socket.send(JSON.stringify({ id, method, params, ...(attach && sessionId ? { sessionId } : {}) }));
-  });
-}
-async function evaluate(expression) {
-  const result = await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true });
-  if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
-  return result.result.value;
-}
-async function wait(expression, timeout = 20000) {
-  const end = Date.now() + timeout;
-  while (Date.now() < end) {
-    if (await evaluate(`Boolean(document.body) && (${expression})`)) return;
-    await new Promise(resolve => setTimeout(resolve, 80));
-  }
-  throw new Error(`Condition timed out: ${expression}\n${await evaluate("document.body?.innerText.slice(0,3000) || 'No document body'")}`);
-}
+
+const copyItems = workspace
+  ? ['generated', 'assets', 'newtab.html', 'sidepanel.html', 'options.html', 'github.html', 'bilibili.html', 'aihot.html', 'office.html']
+  : ['generated/office', 'generated/theme-init.js', 'office.html'];
+
+const browser = await launchIsolatedChromium({
+  binary,
+  extensionName: 'Office isolated fixture',
+  copyItems,
+  rootDir: root,
+});
+
+const { id, temp, command, evaluate, wait, exceptions, network } = browser;
+
 try {
-  let port, wsPath;
-  const deadline = Date.now() + 15000;
-  while (Date.now() < deadline) {
-    try { [port, wsPath] = (await readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).trim().split('\n'); break; } catch {}
-    await new Promise(resolve => setTimeout(resolve, 80));
-  }
-  if (!port) throw new Error(`Isolated Chromium did not start: ${stderr}`);
-  socket = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`);
-  await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, { once: true }); socket.addEventListener('error', reject, { once: true }); });
-  socket.addEventListener('close', () => { for (const item of pending.values()) item.reject(new Error('Isolated browser closed')); pending.clear(); });
-  socket.addEventListener('message', event => {
-    const message = JSON.parse(event.data);
-    if (message.id) {
-      const item = pending.get(message.id); pending.delete(message.id);
-      if (message.error) item?.reject(new Error(message.error.message)); else item?.resolve(message.result);
-    } else if (message.method === 'Runtime.exceptionThrown') exceptions.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
-    else if (message.method === 'Network.requestWillBeSent') network.push(message.params.request.url);
-  });
-  const targets = await command('Target.getTargets', {}, false);
-  const page = targets.targetInfos.find(item => item.type === 'page');
-  ({ sessionId } = await command('Target.attachToTarget', { targetId: page.targetId, flatten: true }, false));
-  await command('Page.enable'); await command('Runtime.enable'); await command('Network.enable');
   await command('Page.navigate', { url: `chrome-extension://${id}/office.html` });
   await wait(`document.body.innerText.includes('实验性表格模块尚未启用')`);
   await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('格式与限制说明')).click()`);
@@ -85,6 +33,7 @@ try {
   await wait(`!document.querySelector('#office-help-panel')`);
   await evaluate(`chrome.storage.local.set({logicweaver_installed_dock_modules:['office']})`);
   await wait(`document.body.innerText.includes('从一张表格开始')`);
+  assert.equal(network.some(url => url.includes('/chunks/univer-runtime-')), false, 'Do not load Univer until a workbook opens');
   await evaluate(`[...document.querySelectorAll('.office-tools button')].find(button=>button.textContent.trim()==='新建').click()`);
   await wait(`document.querySelectorAll('.office-canvas canvas').length>0 && document.querySelector('.office-status')?.textContent.includes('已保存到本机')`, 30000);
   async function editCell(column, text, commit = true) {
@@ -103,6 +52,7 @@ try {
       await command('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     }
   }
+  assert.ok(network.some(url => url.includes('/chunks/univer-runtime-')), 'The first workbook must request the isolated runtime');
   await editCell(0, 'Office smoke test');
   await wait(`(async()=>{ const docs=(await chrome.storage.local.get('officeDocumentsV1')).officeDocumentsV1; return docs?.[0]?.data.sheets['sheet-1'].cellData?.[0]?.[0]?.v==='Office smoke test'; })()`);
   await editCell(1, '=SUM(2,3)');
@@ -167,21 +117,20 @@ try {
   assert.equal(await evaluate(`chrome.storage.local.get('officeDocumentsV1').then(s=>s.officeDocumentsV1.length)`), 2);
   assert.equal(exceptions.length, 0, exceptions.join('\n'));
   assert.equal(network.some(url => /^https?:/.test(url)), false, 'Office must not make external requests');
-  console.log(JSON.stringify({ ok: true, screenshot, details, narrowLayout, exceptions, externalRequests: network.filter(url => /^https?:/.test(url)) }, null, 2));
+  const workspaceChecks = workspace ? await (await import('./workspace-browser-checks.mjs')).checkWorkspace({ command, evaluate, wait, id, network }) : undefined;
+  assert.equal(exceptions.length, 0, exceptions.join('\n'));
+  console.log(JSON.stringify({ ok: true, screenshot, details, narrowLayout, exceptions, workspaceChecks, officeExternalRequests: 0 }, null, 2));
 } catch (error) {
   console.error(error);
   console.error('Browser exceptions:', exceptions);
-  if (socket?.readyState === WebSocket.OPEN && sessionId) {
-    try {
-      const shot = await command('Page.captureScreenshot', { format: 'png' });
-      const failure = path.join(temp, 'office-failure.png');
-      await writeFile(failure, Buffer.from(shot.data, 'base64'));
-      console.error('Failure screenshot:', failure);
-    } catch {}
-  }
+  console.error('Browser diagnostics:', await browser.getDiagnostics().catch(() => ({})));
+  try {
+    const shot = await command('Page.captureScreenshot', { format: 'png' });
+    const failure = path.join(temp, 'office-failure.png');
+    await writeFile(failure, Buffer.from(shot.data, 'base64'));
+    console.error('Failure screenshot:', failure);
+  } catch {}
   process.exitCode = 1;
 } finally {
-  if (socket?.readyState === WebSocket.OPEN) { await command('Browser.close', {}, false).catch(() => {}); socket.close(); }
-  child.kill('SIGTERM');
-  for (const item of pending.values()) item.reject(new Error('Isolated browser test finished'));
+  await browser.close();
 }
