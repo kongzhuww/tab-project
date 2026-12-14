@@ -1,4 +1,5 @@
 import { createApp } from "vue";
+import "../styles/search-shell.css";
 import { installPageCopyPolicy } from "../core/page-copy-policy";
 installPageCopyPolicy();
 import { ensureImeDocumentTracker } from "../core/ime-keyboard";

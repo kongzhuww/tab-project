@@ -42,6 +42,7 @@ export async function checkWorkspace({ command, evaluate, wait, id, network = []
     ['github', `Boolean(document.querySelector('#card-github')) && Boolean(document.querySelector('#mac-dock'))`, '/generated/github-ui.js'],
     ['bilibili', `Boolean(document.querySelector('#daily-bilibili')) && Boolean(document.querySelector('#mac-dock'))`, '/generated/bilibili-ui.js'],
     ['aihot', `Boolean(document.querySelector('#vue-aihot-root')) && Boolean(document.querySelector('#mac-dock'))`, '/generated/aihot-ui.js'],
+    ['newtab-search', `Boolean(document.querySelector('#search-input')) && Boolean(document.querySelector('.clock'))`, '/generated/search-ui.js'],
   ]) {
     const startIdx = network.length;
     await navigate(page);
@@ -51,5 +52,38 @@ export async function checkWorkspace({ command, evaluate, wait, id, network = []
     assert.equal(pageUrls.some(u => u.endsWith(forbiddenChunk)), true, `${page} must load ${forbiddenChunk}`);
     standaloneChecks[page] = true;
   }
-  return { syntheticAudio: 'ended', palette: true, archivedToolsHidden: true, layout: true, standaloneShells: standaloneChecks };
+  await evaluate(`(() => {
+    const input = document.querySelector('#search-input');
+    input.focus();
+    input.value = 'Isolated';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await wait(`Boolean(document.querySelector('#search-suggestions:not([hidden]) .search-suggestion'))`);
+  const searchStyleCheck = await evaluate(`(() => {
+    const clock = getComputedStyle(document.querySelector('.clock'));
+    const search = document.querySelector('#search');
+    const box = getComputedStyle(search);
+    const list = getComputedStyle(document.querySelector('#search-suggestions'));
+    const row = document.querySelector('.search-suggestion');
+    const rowStyle = getComputedStyle(row);
+    const badge = document.querySelector('.search-suggestion-badge');
+    const badgeStyle = badge ? getComputedStyle(badge) : null;
+    return {
+      clockPx: parseFloat(clock.fontSize),
+      searchDisplay: box.display,
+      searchHeight: search.getBoundingClientRect().height,
+      listPosition: list.position,
+      rowDisplay: rowStyle.display,
+      rowHeight: row.getBoundingClientRect().height,
+      badgeDisplay: badgeStyle?.display ?? '',
+    };
+  })()`);
+  assert.ok(searchStyleCheck.clockPx >= 48, `Expected clock >= 48px, got ${searchStyleCheck.clockPx}`);
+  assert.equal(searchStyleCheck.searchDisplay, 'flex');
+  assert.ok(searchStyleCheck.searchHeight >= 46, `Expected search bar >= 46px, got ${searchStyleCheck.searchHeight}`);
+  assert.equal(searchStyleCheck.listPosition, 'absolute');
+  assert.equal(searchStyleCheck.rowDisplay, 'flex');
+  assert.ok(searchStyleCheck.rowHeight >= 44, `Expected suggestion row >= 44px, got ${searchStyleCheck.rowHeight}`);
+  assert.ok(['flex', 'inline-flex'].includes(searchStyleCheck.badgeDisplay), `Expected flex badge, got ${searchStyleCheck.badgeDisplay}`);
+  return { syntheticAudio: 'ended', palette: true, archivedToolsHidden: true, layout: true, standaloneShells: standaloneChecks, searchStyleCheck };
 }

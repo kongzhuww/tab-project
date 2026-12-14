@@ -1,0 +1,129 @@
+@layer base, themes;
+
+@import "./search.css" layer(base);
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  :root {
+    --border-strong: rgba(255, 255, 255, 0.22);
+    --launcher-clock-size: 64px;
+    --launcher-search-width: 680px;
+    --launcher-search-height: 50px;
+  }
+
+  @media (min-width: 1440px) {
+    :root:not([data-display-size]) {
+      --launcher-search-width: 760px;
+    }
+  }
+  @media (min-width: 1440px) and (min-height: 820px) {
+    :root:not([data-display-size]) {
+      --launcher-clock-size: 72px;
+      --launcher-search-height: 54px;
+    }
+  }
+  @media (min-width: 2200px) {
+    :root:not([data-display-size]) {
+      --launcher-search-width: 860px;
+    }
+  }
+  @media (min-width: 2200px) and (min-height: 1000px) {
+    :root:not([data-display-size]) {
+      --launcher-clock-size: 80px;
+      --launcher-search-height: 58px;
+    }
+  }
+  :root[data-display-size="large"] {
+    --launcher-clock-size: 72px;
+    --launcher-search-width: 760px;
+    --launcher-search-height: 54px;
+  }
+  :root[data-display-size="compact"] {
+    --launcher-clock-size: 56px;
+    --launcher-search-width: 600px;
+    --launcher-search-height: 46px;
+  }
+
+  html[data-theme="light"] {
+    --border-strong: rgba(15, 23, 42, 0.22);
+  }
+
+  html[data-theme="lonetrail"] {
+    --heading: #26221a;
+    --text: #38332a;
+    --muted: #7a7263;
+    --border: rgba(38, 34, 26, 0.16);
+    --border-strong: rgba(163, 78, 60, 0.6);
+    --surface: rgba(38, 34, 26, 0.05);
+    --surface-hover: rgba(38, 34, 26, 0.09);
+    --panel: #f1ede2;
+  }
+  html[data-theme="lonetrail"] .search-history-btn {
+    border-color: rgba(180, 83, 9, 0.35);
+    background: rgba(180, 83, 9, 0.08);
+    color: #b45309;
+  }
+  html[data-theme="lonetrail"] .search-clear-btn {
+    background: rgba(38, 34, 26, 0.12);
+    color: #26221a;
+  }
+  html[data-theme="lonetrail"] .search-suggestion-badge.badge-bookmark {
+    background: rgba(163, 78, 60, 0.12);
+    color: #a34e3c;
+    border-color: rgba(163, 78, 60, 0.28);
+  }
+  html[data-theme="lonetrail"] .search-suggestion-badge.badge-launcher {
+    background: rgba(201, 153, 63, 0.14);
+    color: #966c16;
+    border-color: rgba(201, 153, 63, 0.32);
+  }
+
+  .hero-clock {
+    max-width: 720px;
+    margin: 0 auto;
+    padding-top: 12px;
+    text-align: center;
+    text-shadow: 0 2px 16px rgba(0, 0, 0, 0.38);
+    cursor: context-menu;
+    user-select: none;
+  }
+  .hero-clock #greeting {
+    margin: 0;
+    font-size: 14px;
+    color: #ffffff;
+    transition: color 0.2s ease;
+  }
+  .clock {
+    margin: 8px 0 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: var(--launcher-clock-size);
+    font-weight: 800;
+    letter-spacing: 0;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+    transition: color 0.2s ease, font-family 0.15s ease;
+  }
+  .clock #secs {
+    font-size: 28px;
+    color: #ffffff;
+    transition: color 0.2s ease;
+  }
+  .date {
+    margin: 0;
+    font-size: 13px;
+    color: #ffffff;
+    transition: color 0.2s ease;
+  }
+}
+
+@layer themes {
+  html[data-theme="lonetrail"] #search-suggestions {
+    background: rgba(241, 237, 226, 0.97);
+    border: 1px solid rgba(38, 34, 26, 0.2);
+    border-radius: 6px;
+    box-shadow: 0 18px 40px -16px rgba(38, 34, 26, 0.3);
+  }
+}

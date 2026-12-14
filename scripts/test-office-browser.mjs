@@ -12,7 +12,7 @@ const binary = process.env.OFFICE_CHROMIUM_BIN;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const copyItems = workspace
-  ? ['generated', 'assets', 'newtab.html', 'sidepanel.html', 'options.html', 'github.html', 'bilibili.html', 'aihot.html', 'office.html']
+  ? ['generated', 'assets', 'newtab.html', 'newtab-search.html', 'sidepanel.html', 'options.html', 'github.html', 'bilibili.html', 'aihot.html', 'office.html']
   : ['generated/office', 'generated/theme-init.js', 'office.html'];
 
 const browser = await launchIsolatedChromium({
