@@ -24,21 +24,18 @@ export async function checkWorkspace({ command, evaluate, wait, id, network = []
   await evaluate(`document.querySelector('.sp-edge-switch-btn.is-prev').click()`);
   await size(1440,1000);
   await navigate('newtab');
-  await wait(`document.querySelector('#vue-file-center-root')`);
+  await wait(`document.querySelector('#mac-dock [data-dock-tool="backpack"]')`);
+  assert.equal(await evaluate(`Boolean(document.querySelector('[data-dock-tool="file-center"],[data-dock-tool="office"],[data-dock-tool="diagnostics"]'))`), false);
   await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown',{ctrlKey:true,key:'k',bubbles:true,cancelable:true}))`);
   await wait(`document.querySelector('.lw-cmd-input')`);
   await evaluate(`(() => {const input=document.querySelector('.lw-cmd-input');input.value='文件中心';input.dispatchEvent(new Event('input',{bubbles:true}))})()`);
-  await wait(`document.querySelector('.lw-cmd-list-wrap')?.innerText.includes('搜索全部资料')`);
-  const click = (selector,title) => evaluate(`[...document.querySelectorAll('${selector}')].find(b=>b.innerText.includes('${title}')).click()`);
-  await click('.lw-cmd-item','搜索全部资料');
-  await wait(`document.querySelector('.fc .list')?.innerText.includes('Fixture prompt')`);
-  await click('.fc .row','Fixture article'); await click('.fc button','添加引用');
-  await click('.fc .row','Fixture prompt'); await click('.fc button','确认引用');
-  await wait(`document.querySelector('.fc .link')?.innerText.includes('被引用')`);
-  await wait(`chrome.storage.local.get('workspaceWindowLayoutV1').then(s=>s.workspaceWindowLayoutV1?.activeWindow==='file-center')`);
+  assert.equal(await evaluate(`Boolean(document.querySelector('.lw-cmd-list-wrap')?.innerText.includes('搜索全部资料'))`), false);
+  await evaluate(`document.querySelector('.lw-cmd-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await evaluate(`document.querySelector('#mac-dock [data-dock-tool="backpack"]').click()`);
+  await wait(`chrome.storage.local.get('workspaceWindowLayoutV1').then(s=>s.workspaceWindowLayoutV1?.activeWindow==='backpack')`);
   await evaluate(`document.body.dataset.beforeReload='1'`);
   await command('Page.reload');
-  await wait(`!document.body.dataset.beforeReload && document.querySelector('.fc .list')?.innerText.includes('Fixture article')`);
+  await wait(`!document.body.dataset.beforeReload && document.querySelector('.lw-backpack-window')`);
   const standaloneChecks = {};
   for (const [page, readyExpr, forbiddenChunk] of [
     ['options', `document.body.innerText.includes('保存')`, '/generated/options-ui.js'],
@@ -54,5 +51,5 @@ export async function checkWorkspace({ command, evaluate, wait, id, network = []
     assert.equal(pageUrls.some(u => u.endsWith(forbiddenChunk)), true, `${page} must load ${forbiddenChunk}`);
     standaloneChecks[page] = true;
   }
-  return { syntheticAudio: 'ended', palette: true, backlink: true, layout: true, standaloneShells: standaloneChecks };
+  return { syntheticAudio: 'ended', palette: true, archivedToolsHidden: true, layout: true, standaloneShells: standaloneChecks };
 }

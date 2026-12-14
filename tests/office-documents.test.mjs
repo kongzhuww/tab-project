@@ -258,12 +258,12 @@ test('real sharded orchestration joins new-device documents, blocks same-documen
 });
 
 test('editor builds and CSP are isolated from home, and the marketplace requires explicit opt-in', async () => {
-  const [html, mainBuild, officeBuild, catalog, entry, release] = await Promise.all(['office.html', 'vite.ui.config.ts', 'vite.office.config.ts', 'src/modules/market-store.ts', 'src/office/module.ts', 'scripts/build-release.mjs'].map(path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')));
+  const [html, mainBuild, officeBuild, catalog, entry, release] = await Promise.all(['office.html', 'vite.ui.config.ts', 'vite.office.config.ts', 'src/modules/market-store.ts', 'src/archived/office/module.ts', 'scripts/build-release.mjs'].map(path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')));
   assert.match(html, /connect-src 'none'/); assert.doesNotMatch(html, /unsafe-eval/);
   assert.doesNotMatch(mainBuild, /src\/office\/main/);
   assert.match(officeBuild, /generated\/office/);
   assert.match(release, /vite\.office\.config\.ts/);
-  assert.match(catalog, /id: 'office'[\s\S]*?isDev: true/);
+  assert.doesNotMatch(catalog, /id:\s*['"]office['"]/);
   assert.match(entry, /canOpen:.*isInstalled\('office'\)/);
   assert.doesNotMatch(entry, /from ['"]@univerjs/);
 });

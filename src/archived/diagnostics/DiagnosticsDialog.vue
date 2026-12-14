@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
-import { AppButton, AppIcon, AppWindowFrame } from '../sdk/ui';
-import { listDockModuleMetadata } from '../sdk/modules';
-import { pluginMarketController as market } from '../modules/market-store';
-import { pageLifecycle, type PageLifecycleSnapshot } from '../core/page-lifecycle';
-import { createModuleScope } from '../core/resource-scope';
-import { eventJournal } from '../core/event-journal';
-import { workspaceRuntime, type SyncStatusSummary, type WorkspaceRuntimeStats } from '../core/workspace-runtime';
+import { AppButton, AppIcon, AppWindowFrame } from '../../sdk/ui';
+import { listDockModuleMetadata } from '../../sdk/modules';
+import { pluginMarketController as market } from '../../modules/market-store';
+import { pageLifecycle, type PageLifecycleSnapshot } from '../../core/page-lifecycle';
+import { createModuleScope } from '../../core/resource-scope';
+import { eventJournal } from '../../core/event-journal';
+import { workspaceRuntime, type SyncStatusSummary, type WorkspaceRuntimeStats } from '../../core/workspace-runtime';
 import {
   evictExpiredCacheEntries,
   inspectStorageFootprint,
   type StorageFootprintReport,
-} from '../core/storage-tiers';
-import { storageCache } from '../services/storage-cache.service';
-import { resourceIndex, type ResourceIndexStats } from '../services/resource-index';
+} from '../../core/storage-tiers';
+import { storageCache } from '../../services/storage-cache.service';
+import { resourceIndex, type ResourceIndexStats } from '../../services/resource-index';
 import { diagnosticsState as state } from './module';
 
 const enabled = () => market.isInstalled('diagnostics');

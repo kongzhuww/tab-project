@@ -1,4 +1,14 @@
 import { clearWebDavCryptoCache } from './webdav-crypto';
+import { readExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
+
+// New consent is required: the WebDAV account, not a separate secret, controls access.
+const API_SYNC_KEY = 'webdavAccountApiSyncV1';
+export async function apiSyncEnabled() {
+  return (await readExtensionStorage(API_SYNC_KEY))[API_SYNC_KEY] === true;
+}
+export async function setApiSyncEnabled(enabled: boolean) {
+  await writeExtensionStorage({ [API_SYNC_KEY]: enabled });
+}
 
 declare const chrome: any;
 const KEY = 'webdavBackupPassphraseV1';

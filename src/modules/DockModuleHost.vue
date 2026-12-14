@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, defineComponent, h, watch, onBeforeUnmount, onMounted } from "vue";
 import "./builtins";
-import { fileCenterState } from '../file-center/module';
-import { commandRegistry } from '../core/commands';
 import { pageLifecycle } from '../core/page-lifecycle';
 import { pluginMarketController } from './market-store';
 import { listDockModules } from "./registry";
@@ -129,23 +127,10 @@ onMounted(async () => {
   }
 });
 
-// The global palette owns shortcuts. A request also survives the lazy window mount.
-const unregisterFileCommands = (['files', 'trash'] as const).map(view => commandRegistry.register({
-  id: `file-center.${view}`, category: '文件中心',
-  title: view === 'files' ? '搜索全部资料' : '管理回收站',
-  keywords: ['file-center', view, '文件中心', ...(view === 'files' ? ['背包', '书籍', '图片', '表格'] : [])],
-  enabled: () => pluginMarketController.isInstalled('file-center'),
-  run: () => {
-    dockLifecycleController.openApp('file-center');
-    fileCenterState.requestedView = view;
-    fileCenterState.commandRequest++;
-  }
-}));
 onBeforeUnmount(() => {
   tearingDown = true;
   clearTimeout(layoutSaveTimer);
   for (const stop of stopLayoutWatches) stop();
-  unregisterFileCommands.forEach(unregister => unregister());
   // Page-host teardown clears frontend ownership, never an external process or posted task.
   for (const { definition } of entries) {
     void windowManagerController.close(definition.id);

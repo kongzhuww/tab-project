@@ -399,7 +399,7 @@ test('compareShardsForUi categorizes aligned, local-ahead, remote-ahead, both-ch
 test('WebDavSyncCard exposes simplified primary upload/download, force-overwrite, and uses appDialog instead of browser confirm', async () => {
   const [card, enc] = await Promise.all([
     readFile('src/sync/WebDavSyncCard.vue', 'utf8'),
-    readFile('src/sync/BackupEncryptionSettings.vue', 'utf8')
+    readFile('src/sync/SyncOptions.vue', 'utf8')
   ]);
   assert.match(card, /handlePrimaryUpload/);
   assert.match(card, /handlePrimaryDownload/);
@@ -410,6 +410,7 @@ test('WebDavSyncCard exposes simplified primary upload/download, force-overwrite
   assert.doesNotMatch(enc, /(?<!appDialog\.)\bconfirm\(/);
   assert.match(card, /appDialog\.confirm/);
   assert.match(enc, /appDialog\.confirm/);
-  assert.match(enc, /toggleEncryption/);
-  assert.match(enc, /updateSyncCredentials/);
+  assert.doesNotMatch(enc, /口令|type="password"/);
+  assert.match(enc, /同步 API 凭据/);
+  assert.match(enc, /同步浏览器书签与文件夹/);
 });

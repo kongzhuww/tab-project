@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { AppButton, AppIcon, AppWindowFrame } from '../sdk/ui';
+import { AppButton, AppIcon, AppWindowFrame } from '../../sdk/ui';
 import { officeModuleState } from './module-state';
 
 const iframe = ref<HTMLIFrameElement | null>(null);

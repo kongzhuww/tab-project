@@ -225,22 +225,22 @@ try {
   assert.equal(coldDeleteCheck.count, 0);
   assert.equal(coldDeleteCheck.freshness, 'fresh');
 
-  // 6. Real newtab 10x + 50x toggle soak check (Diagnostics AppWindowFrame + Settings toggle)
+  // 6. Real newtab 10x + 50x toggle soak check (Backpack AppWindowFrame)
   await tabs[0].evaluate(`chrome.storage.local.set({
-    logicweaver_installed_dock_modules: ['bookmarks', 'diagnostics', 'settings'],
+    logicweaver_installed_dock_modules: ['bookmarks', 'backpack', 'settings'],
   })`);
   await Promise.all(tabs.map((tab) => tab.close()));
 
   const newtab = await browser.openFreshPageSession(`chrome-extension://${browser.id}/newtab.html`);
-  await newtab.wait("Boolean(document.querySelector('#mac-dock button[data-dock-tool=\"diagnostics\"]'))", 15000);
+  await newtab.wait("Boolean(document.querySelector('#mac-dock button[data-dock-tool=\"backpack\"]'))", 15000);
   await new Promise((r) => setTimeout(r, 200));
 
   const runToggleCycles = async (count) => {
     for (let i = 0; i < count; i++) {
-      await newtab.evaluate(`document.querySelector('#mac-dock button[data-dock-tool="diagnostics"]')?.click()`);
-      await newtab.wait("Boolean(document.querySelector('.diag-shell'))", 5000);
-      await newtab.evaluate(`document.querySelector('[aria-label="开发者诊断中心"] .lw-win-close, .lw-window-frame .lw-win-close')?.click()`);
-      await newtab.wait("!document.querySelector('.diag-shell')", 5000);
+      await newtab.evaluate(`document.querySelector('#mac-dock button[data-dock-tool="backpack"]')?.click()`);
+      await newtab.wait("Boolean(document.querySelector('.lw-backpack-window .lw-win-close')?.getClientRects().length)", 5000);
+      await newtab.evaluate(`document.querySelector('.lw-backpack-window .lw-win-close')?.click()`);
+      await newtab.wait("!document.querySelector('.lw-backpack-window')?.getClientRects().length", 5000);
     }
     await new Promise((r) => setTimeout(r, 150));
     await newtab.command('HeapProfiler.collectGarbage').catch(() => {});

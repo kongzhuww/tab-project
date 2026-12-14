@@ -1,7 +1,7 @@
 import { reactive } from 'vue';
-import type { DockModuleDefinition } from '../modules/registry';
-import { pluginMarketController } from '../modules/market-store';
-import { FILE_REFERENCES_KEY } from '../services/file-references';
+import type { DockModuleDefinition } from '../../modules/registry';
+import { pluginMarketController } from '../../modules/market-store';
+import { FILE_REFERENCES_KEY } from '../../services/file-references';
 
 export const fileCenterState = reactive({ visible: false, writing: false, commandRequest: 0, requestedView: 'files' as 'files' | 'trash' });
 export const fileCenterModule = {

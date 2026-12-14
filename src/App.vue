@@ -329,7 +329,7 @@ onMounted(() => {
     // Let the launcher paint first; the encrypted sync service runs only when enabled.
     autoSyncTimer = setTimeout(() => {
       void import('./services/webdav-auto-sync').then(async module => {
-        const result = await module.runWebDavAutoSync();
+        const result = await module.runWebDavAutoSync({ managed: true });
         if (result.status === 'error' || result.status === 'conflict') {
           notifications.show({ appType:'sync', appName:'WebDAV 同步', title:'自动同步已暂停', message:result.message || '请检查同步设置。', level:'warning', history:true, target:{type:'module',moduleId:'sync'}, actionLabel:'查看设置', showActions:true, duration:12000, onClick:() => settingsController.open('sync') });
         } else if (result.status === 'downloaded') {

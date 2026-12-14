@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
-import { AppButton, AppWindowFrame, AppIcon } from '../sdk/ui';
-import { createModuleCapabilityBroker, createScopedModuleStorage } from '../sdk/modules';
-import { getGlassSurfaceProps, attachNestedWheelScroll } from '../toolkit';
-import { pluginMarketController as market } from '../modules/market-store';
-import { readExtensionStorage, watchLocalStorageKeys } from '../core/storage-repo';
-import { ARTICLE_REVISION_KEY, PROMPT_REVISION_KEY } from '../backpack/revision-guard';
+import { AppButton, AppWindowFrame, AppIcon } from '../../sdk/ui';
+import { createModuleCapabilityBroker, createScopedModuleStorage } from '../../sdk/modules';
+import { getGlassSurfaceProps, attachNestedWheelScroll } from '../../toolkit';
+import { pluginMarketController as market } from '../../modules/market-store';
+import { readExtensionStorage, watchLocalStorageKeys } from '../../core/storage-repo';
+import { ARTICLE_REVISION_KEY, PROMPT_REVISION_KEY } from '../../backpack/revision-guard';
 import {
   ALL_RESOURCE_MODULES,
   findDuplicateResourceGroups,
@@ -14,13 +14,13 @@ import {
   resourceIndex,
   type ResourceIndexEntry,
   type ResourceModuleId,
-} from '../services/resource-index';
-import { createFileReferenceRepository, FILE_REFERENCES_KEY, type FileReferenceEdge } from '../services/file-references';
-import { UNIFIED_TRASH_KEY } from '../services/trash-and-history';
-import { LIBRARY_CHANGE_KEY } from '../stickers/library-index';
+} from '../../services/resource-index';
+import { createFileReferenceRepository, FILE_REFERENCES_KEY, type FileReferenceEdge } from '../../services/file-references';
+import { UNIFIED_TRASH_KEY } from '../../services/trash-and-history';
+import { LIBRARY_CHANGE_KEY } from '../../stickers/library-index';
 import { fileCenterModule, fileCenterState as state } from './module';
-import { identity, labels, neighbors, records, sources } from './catalog';
-import { imageKeys, imageMetadata } from './images';
+import { identity, labels, neighbors, records, sources } from '../../file-center/catalog';
+import { imageKeys, imageMetadata } from '../../file-center/images';
 import FileTrash from './FileTrash.vue';
 import Commands from './Commands.vue';
 

@@ -55,7 +55,7 @@ In Plugin Market → Widgets, use the move action on an installed widget to open
 
 | Service | Summary | Requirements |
 | :--- | :--- | :--- |
-| **WebDAV Cloud Sync** | Client-side end-to-end encrypted backup (`AES-256-GCM` + `PBKDF2-SHA-256`) for settings, GitHub groups, Bilibili/RSS subscriptions, employees, and AI library with diff preview and conflict protection | Bring your own HTTPS WebDAV endpoint, credentials, and backup passphrase |
+| **WebDAV Cloud Sync** | Sync settings and data with diff preview and conflict protection. API credentials and browser bookmarks are opt-in. The key is stored alongside the backup, so this is not end-to-end encryption. | Use a private HTTPS WebDAV folder and your WebDAV login |
 | **Sticker Directory** | Sticker library management & local folder mounting via File System Access API | Opt-in local directory access from the AI library |
 
 > **Themes & Layout**: Unified `light`, `dark`, and warm-paper (`lonetrail`) themes plus independent startup animations (`endfield` / `rhinelab`). Trigger the non-intrusive overlay sidebar anytime with `Alt+W`.

@@ -204,7 +204,7 @@ test('resourceIndex builds incremental metadata, detects content duplicates, and
   assert.equal(JSON.stringify(allowed).includes('should-never-leak-token'), false);
 });
 
-test('standalone pages use split AppShells and diagnostics defaults to disabled experimental module', async () => {
+test('standalone pages use split AppShells and diagnostics stays out of the market', async () => {
   const [optionsHtml, githubHtml, biliHtml, aihotHtml, marketSrc] = await Promise.all([
     readFile(new URL('../options.html', import.meta.url), 'utf8'),
     readFile(new URL('../github.html', import.meta.url), 'utf8'),
@@ -229,5 +229,5 @@ test('standalone pages use split AppShells and diagnostics defaults to disabled 
   assert.match(aihotHtml, /generated\/aihot-ui\.css/);
   assert.doesNotMatch(aihotHtml, /generated\/vue-ui\.(?:js|css)/);
 
-  assert.match(marketSrc, /id:\s*'diagnostics'[\s\S]*?isDev:\s*true/);
+  assert.doesNotMatch(marketSrc, /id:\s*['"]diagnostics['"]/);
 });

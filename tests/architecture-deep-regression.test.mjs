@@ -450,7 +450,7 @@ test('T20-T21 & T23-T24: TaskScheduler concurrency, StorageRegistry unknown safe
   // T20, T23, T24 structural contracts
   const [chromiumHelper, diagSrc, webdavAuto] = await Promise.all([
     readFile(new URL('../scripts/lib/isolated-chromium.mjs', import.meta.url), 'utf8'),
-    readFile(new URL('../src/diagnostics/DiagnosticsDialog.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/archived/diagnostics/DiagnosticsDialog.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/services/webdav-auto-sync.ts', import.meta.url), 'utf8'),
   ]);
   assert.match(chromiumHelper, /Target\.createTarget/);

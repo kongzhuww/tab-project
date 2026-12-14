@@ -1,6 +1,6 @@
 import { reactive } from 'vue';
-import type { DockModuleDefinition } from '../modules/registry';
-import { pluginMarketController } from '../modules/market-store';
+import type { DockModuleDefinition } from '../../modules/registry';
+import { pluginMarketController } from '../../modules/market-store';
 
 export const DIAGNOSTICS_PREFS_KEY = 'diagnosticsPrefsV1';
 

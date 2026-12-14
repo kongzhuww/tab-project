@@ -2,12 +2,12 @@ import { loadWebDavSettings, toWebDavConfig } from '../sync/settings';
 import { parseSyncBackup } from './sync-payload';
 import { SYNC_WHITELIST_KEYS } from './sync.service';
 import { webDavService } from './webdav.service';
-import { webdavVault } from './webdav-vault';
+import { apiSyncEnabled, webdavVault } from './webdav-vault';
 import { AUTO_SESSION_KEY, autoSyncEnabled, configFingerprint, connectionConflict, currentSnapshot, decideAutoSync, hasPotentialDataLoss, readBaseline, snapshotFingerprint, writeBaseline } from './webdav-baseline';
 declare const chrome: any;
 export interface AutoSyncResult { status: 'disabled' | 'noop' | 'conflict' | 'error' | 'uploaded' | 'downloaded'; message?: string }
 /** Guarded auto sync. Uses one-shot session guard unless `force: true` (background alarm / debounced edits). */
-export async function runWebDavAutoSync(options: { force?: boolean } = {}): Promise<AutoSyncResult> {
+export async function runWebDavAutoSync(options: { force?: boolean; managed?: boolean } = {}): Promise<AutoSyncResult> {
   if (typeof chrome === 'undefined' || !chrome.storage?.local) return {status:'disabled'};
   if (!chrome.storage?.session || typeof navigator === 'undefined' || !navigator.locks) {
     try { return await autoSyncEnabled() ? {status:'error', message:'浏览器不支持安全的自动同步锁，请手动同步。'} : {status:'disabled'}; }
@@ -19,20 +19,21 @@ export async function runWebDavAutoSync(options: { force?: boolean } = {}): Prom
       if (!await autoSyncEnabled()) return {status:'disabled'} as AutoSyncResult;
       if (!options.force && (await chrome.storage.session.get(AUTO_SESSION_KEY))[AUTO_SESSION_KEY]) return {status:'noop'} as AutoSyncResult;
       await chrome.storage.session.set({ [AUTO_SESSION_KEY]:true });
-      const settings = await loadWebDavSettings(), config = toWebDavConfig(settings);
+      const connection = toWebDavConfig(await loadWebDavSettings());
+      const config = options.managed ? await webDavService.openSync(connection) : connection;
       if (!config.url || !config.username || !config.password) return {status:'error',message:'请先完成 WebDAV 连接设置。'} as AutoSyncResult;
-      const encryptedMode = await webdavVault.isEncryptionEnabled();
-      const passphrase = encryptedMode ? await webdavVault.get() : null;
+      const encryptedMode = !!config.syncKey || await webdavVault.isEncryptionEnabled();
+      const passphrase = config.syncKey || (encryptedMode ? await webdavVault.get() : null);
       if (encryptedMode && !passphrase) return {status:'error',message:'已开启备份加密，请在同步设置中输入备份口令。'} as AutoSyncResult;
-      const includeCredentials = encryptedMode ? await webdavVault.isCredentialsSyncEnabled() : false;
-      const configHash = await configFingerprint(config);
+      const includeCredentials = config.syncKey ? await apiSyncEnabled() : encryptedMode && await webdavVault.isCredentialsSyncEnabled();
+      const configHash = await configFingerprint(connection);
       const beforeAutoWrite = async () => {
         const currentConfig = toWebDavConfig(await loadWebDavSettings());
-        const nowEnc = await webdavVault.isEncryptionEnabled();
-        const nowCred = nowEnc ? await webdavVault.isCredentialsSyncEnabled() : false;
-        const nowPass = nowEnc ? await webdavVault.get() : null;
+        const nowEnc = !!config.syncKey || await webdavVault.isEncryptionEnabled();
+        const nowCred = config.syncKey ? await apiSyncEnabled() : nowEnc && await webdavVault.isCredentialsSyncEnabled();
+        const nowPass = config.syncKey || (nowEnc ? await webdavVault.get() : null);
         if (!await autoSyncEnabled() || await configFingerprint(currentConfig) !== configHash || currentConfig.password !== config.password || nowEnc !== encryptedMode || nowCred !== includeCredentials || nowPass !== passphrase) {
-          throw new Error('同步设置或口令已变化，自动操作已取消');
+          throw new Error('同步设置已变化，自动操作已取消');
         }
       };
       const baseline = await readBaseline(config);
@@ -55,6 +56,7 @@ export async function runWebDavAutoSync(options: { force?: boolean } = {}): Prom
         }
         const local = await currentSnapshot({ includeCredentials });
         const res = await webDavService.syncSharded(config, {
+          bookmarkDirection: 'merge',
           prefer: 'fail-on-conflict',
           expectedRemoteEtag: probed.etag,
           expectedRemoteUrl: probed.fileUrl,
@@ -69,8 +71,8 @@ export async function runWebDavAutoSync(options: { force?: boolean } = {}): Prom
           } as AutoSyncResult;
         }
         if (res.warnings?.length) return { status: 'conflict', message: `配置同步已处理，但附件未完整：${res.warnings.join('；')}` } as AutoSyncResult;
-        if ((res.downloadedShards?.length || 0) > 0) return {status:'downloaded'} as AutoSyncResult;
-        if ((res.uploadedShards?.length || 0) > 0) return {status:'uploaded'} as AutoSyncResult;
+        if (res.bookmarkResult?.downloaded || (res.downloadedShards?.length || 0) > 0) return {status:'downloaded'} as AutoSyncResult;
+        if (res.bookmarkResult?.uploaded || (res.uploadedShards?.length || 0) > 0) return {status:'uploaded'} as AutoSyncResult;
         return {status:'noop'} as AutoSyncResult;
       }
 

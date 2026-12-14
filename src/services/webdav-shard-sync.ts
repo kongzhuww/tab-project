@@ -7,7 +7,7 @@ import { extractSyncPayload, restoreSyncBackup, SYNC_WHITELIST_KEYS } from "./sy
 import { parseSyncBackup } from "./sync-payload";
 import { extractDeletionTombstones, mergeThreeWay, mergeTombstoneMaps, type SyncConflictItem, type TombstoneMap } from "./sync-three-way";
 import { encryptBackup } from "./webdav-crypto";
-import { webdavVault } from "./webdav-vault";
+import { apiSyncEnabled, webdavVault } from "./webdav-vault";
 import { validMulticaCredential, type LegacyCredential } from "./webdav-legacy-credential";
 import { currentSnapshot, snapshotFingerprint, readSyncBase, writeBaseline, writeSyncBase } from "./webdav-baseline";
 import { getLocalDeviceInfo } from "./device-identity";
@@ -23,6 +23,7 @@ import {
   getShardFileUrl,
   isWebDavShardPayload,
   SYNC_SHARDS,
+  SYNC_SHARD_KEYS,
   WEBDAV_MANIFEST_KIND,
   WEBDAV_MANIFEST_VERSION,
   WEBDAV_SHARD_KIND,
@@ -37,6 +38,8 @@ import type { WebDavConfig, WebDavOperationResult, WebDavProbeResult } from "./w
 declare const chrome: any;
 
 export interface WebDavShardedSyncOptions {
+  bookmarkDirection?: import('./webdav-bookmarks').BookmarkDirection;
+  onProgress?: (percent: number, stage: string) => void;
   prefer?: "local" | "remote" | "fail-on-conflict";
   forceOverwrite?: "local" | "remote";
   onlyShards?: readonly SyncShardId[];
@@ -86,6 +89,7 @@ export async function executeWebDavShardedSync(
     return { ok: false, error: "请先填写 WebDAV 连接设置" };
   }
   try {
+    options.onProgress?.(10, '核对云端备份');
     const sec = await deps.resolveSyncSecurity();
     const auth = deps.getAuthHeader(config);
     const probe = await deps.probeRemote(config, sec.passphrase ? { passphrase: sec.passphrase } : {});
@@ -170,7 +174,12 @@ export async function executeWebDavShardedSync(
     const finalSettings: Record<string, unknown> = {};
     const nextBaseSettings: Record<string, unknown> = {};
     const finalShardHashes: Record<string, string> = {};
-    const nextManifestShards: Partial<Record<SyncShardId, WebDavShardMeta>> = {};
+    // A newer writer may own modules this client cannot interpret. Never discard their references.
+    const unknownShards = Object.entries(manifest?.shards ?? {}).filter(([id]) => !SYNC_SHARDS.some(s => s.id === id));
+    if (unknownShards.length && remoteIsEncrypted !== sec.encryptedMode) {
+      return { ok: false, error: '云端含新版模块，请在新版中切换加密格式，未修改数据' };
+    }
+    const nextManifestShards: Partial<Record<SyncShardId, WebDavShardMeta>> = Object.fromEntries(unknownShards);
     const uploadedShards: SyncShardId[] = [];
     const downloadedShards: SyncShardId[] = [];
     const allConflicts: SyncConflictItem[] = [];
@@ -195,9 +204,11 @@ export async function executeWebDavShardedSync(
       return entry;
     };
 
-    for (const shardDef of SYNC_SHARDS) {
+    for (const [index, shardDef] of SYNC_SHARDS.entries()) {
+      options.onProgress?.(15 + Math.floor(20 * index / SYNC_SHARDS.length), `检查${shardDef.label}`);
       const id = shardDef.id;
       if (id === "credentials" && !sec.syncCredentials) {
+        if (config.syncKey && manifest?.shards.credentials) nextManifestShards.credentials = manifest.shards.credentials;
         continue;
       }
       const effectivePrefer = options.shardPrefer?.[id] ?? prefer;
@@ -427,9 +438,11 @@ export async function executeWebDavShardedSync(
         downloadedShards.push(id);
         shouldRestoreLocal = true;
       }
-      if (mergedHash !== remShardHash) {
-        uploadedShards.push(id);
-      }
+      // Compare only what this build understands. New fields alone must not trigger a write-back.
+      const knownRemoteHash = remoteEntry && mergedHash !== remShardHash
+        ? await computeShardHash(id, remSettings, remoteEntry.payload.tombstones, remCred)
+        : remShardHash;
+      if (mergedHash !== knownRemoteHash) uploadedShards.push(id);
     }
 
     if (prefer === "fail-on-conflict" && allConflicts.length > 0) {
@@ -442,12 +455,21 @@ export async function executeWebDavShardedSync(
       };
     }
 
+    // Reuse these reads for If-Match. Never replace fields belonging to a newer build.
+    for (const id of uploadedShards) {
+      const existing = await fetchShard(id, manifest?.shards[id]);
+      if (existing && Object.keys(existing.payload.settings).some(key => !SYNC_SHARD_KEYS[id].includes(key))) {
+        return { ok: false, errorKind: 'policy', error: '云端模块含新版字段，请更新插件后再上传。未覆盖云端数据。' };
+      }
+    }
+
     // An index is publishable only after EVERY referenced original has been verified.
     let imageResult: { uploaded: number; downloaded: number } | undefined;
     if (libraryEnabled && (!targetShardSet || targetShardSet.has('library')) && finalSettings.imageLibraryV1 &&
       (uploadedShards.includes('library') || downloadedShards.includes('library') || options.forceOverwrite || probe.encrypted !== sec.encryptedMode)) {
       if (options.beforeAutoWrite) await options.beforeAutoWrite();
       await assertLocalUnchanged();
+      options.onProgress?.(35, '同步图片库原图');
       imageResult = await syncImageLibraryAssets({
         manifestUrl: targetFileUrl,
         snapshot: finalSettings.imageLibraryV1 as ImageLibrarySnapshot,
@@ -458,6 +480,7 @@ export async function executeWebDavShardedSync(
         }
       });
     }
+    options.onProgress?.(45, '同步壁纸附件');
     const warnings: string[] = [];
     const blobSyncOn = options.syncWallpaperBlobs ?? await isWallpaperBlobSyncEnabled();
     let blobResult: WallpaperBlobSyncResult | undefined;
@@ -484,7 +507,7 @@ export async function executeWebDavShardedSync(
       blobResult && (blobResult.uploadedCount > 0 || JSON.stringify(blobResult.blobs) !== JSON.stringify(manifest?.wallpaperBlobs || {}))
     );
 
-    if (uploadedShards.length === 0 && downloadedShards.length === 0 && !blobsChanged && (!blobResult || blobResult.downloadedCount === 0)) {
+    if ((manifest || !options.bookmarkDirection) && uploadedShards.length === 0 && downloadedShards.length === 0 && !blobsChanged && (!blobResult || blobResult.downloadedCount === 0)) {
       await writeSyncBase(config, finalSettings, {
         fileUrl: targetFileUrl,
         etag: probe.etag || undefined,
@@ -499,6 +522,7 @@ export async function executeWebDavShardedSync(
       return {
         ok: true,
         sharded: true,
+        fileUrl: probe.fileUrl,
         uploadedShards: [],
         downloadedShards: [],
         conflicts: allConflicts,
@@ -515,8 +539,11 @@ export async function executeWebDavShardedSync(
 
     // Upload modified shards first (with conditional ETag if shard already existed in manifest)
     const nowIso = new Date().toISOString();
-    for (const shardId of uploadedShards) {
-      if (sec.encryptedMode) {
+    for (const [index, shardId] of uploadedShards.entries()) {
+      options.onProgress?.(50 + Math.floor(35 * index / uploadedShards.length), `上传模块 ${index + 1} / ${uploadedShards.length}`);
+      if (config.syncKey) {
+        if (sec.syncCredentials !== await apiSyncEnabled()) return { ok: false, error: 'API 同步设置已变化，请重试' };
+      } else if (sec.encryptedMode) {
         if (await webdavVault.get() !== sec.passphrase) {
           return { ok: false, error: "备份口令已在其他页面变更；已中止上传" };
         }
@@ -525,11 +552,7 @@ export async function executeWebDavShardedSync(
       }
       const shardFilename = manifest?.shards[shardId]?.filename || getShardFilename(targetFileUrl, shardId);
       const shardUrl = getShardFileUrl(targetFileUrl, shardFilename, true);
-      let prevShardEtag: string | null = shardCache.get(shardId)?.etag ?? null;
-      if (manifest?.shards[shardId] && prevShardEtag === null) {
-        const existingShard = await deps.fetchAndDecodeFile(shardUrl, auth, sec.passphrase ? { passphrase: sec.passphrase } : {});
-        if (existingShard.ok) prevShardEtag = existingShard.etag ?? null;
-      }
+      const prevShardEtag = shardCache.get(shardId)?.etag;
       const scopedSettings = extractShardSettings(finalSettings, shardId);
       const scopedTombstones = filterTombstonesForShard(nextTombstones, shardId);
       const shardPayload: WebDavShardPayload = {
@@ -571,7 +594,8 @@ export async function executeWebDavShardedSync(
     const needsEncryptionRewrite = Boolean(probe.ok && probe.encrypted !== sec.encryptedMode && options.forceOverwrite === "local");
     const nextRevision = (manifest?.revision || 0) + (uploadedShards.length > 0 || blobsChanged || !manifest || needsEncryptionRewrite ? 1 : 0);
     if (uploadedShards.length > 0 || blobsChanged || !manifest || needsEncryptionRewrite) {
-      const manifestCredIncluded = Boolean(sec.encryptedMode && sec.syncCredentials && (nextManifestShards.credentials || finalCredential));
+      const manifestCredIncluded = Boolean(sec.encryptedMode && (nextManifestShards.credentials || (sec.syncCredentials && finalCredential)));
+      options.onProgress?.(86, '保存云端清单');
       const nextManifest: WebDavShardManifest = {
         kind: WEBDAV_MANIFEST_KIND,
         formatVersion: WEBDAV_MANIFEST_VERSION,

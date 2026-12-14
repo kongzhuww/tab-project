@@ -40,7 +40,7 @@
 
 - 现行 `manifest.json` 的 `host_permissions` 仅显式声明各内置模块所需站点及本机回环调试地址（B 站、网易云、塞壬唱片、GitHub、Todoist、AIHOT、Open-Meteo、内置 AI 预设、Jina Reader、坚果云、Bing/百度图片搜索及 `http://localhost/*`、`http://127.0.0.1/*`）。
 - `optional_host_permissions` 声明 `https://*/*` 与 `http://*/*`：用于用户自定义 AI 节点、自定义 WebDAV 服务器、自定义 RSS 订阅、站点实时预览元信息抓取、站点图标提取以及可选开启“AI 跳转网页时自动展开侧栏”时在运行时按需申请。
-- WebDAV 当前使用扩展内的请求与加密实现；需要用户配置服务器和独立备份口令。
+- WebDAV 当前使用扩展内的请求与加密实现；只需配置服务器和 WebDAV 登录信息，密钥与同步文件同目录保存。
 
 ## 自动检查
 

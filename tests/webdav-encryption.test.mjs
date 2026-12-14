@@ -327,7 +327,7 @@ test('automatic upload stops when WebDAV target changes during preflight', async
   assert.equal((await webDavService.pushCurrentConfig(config)).baselineRecorded,true);
   local.showWeather = false; changeConfigOnMkcol = true;
   const before = requests.filter(r=>r.method==='PUT').length;
-  const result = await runWebDavAutoSync(); assert.equal(result.status,'error'); assert.match(result.message,/同步设置或口令已变化/);
+  const result = await runWebDavAutoSync(); assert.equal(result.status,'error'); assert.match(result.message,/同步设置已变化，自动操作已取消/);
   assert.equal(requests.filter(r=>r.method==='PUT').length,before);
 }));
 

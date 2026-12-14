@@ -5,7 +5,8 @@ import { deadlineSignal } from "../core/http-timeout";
 import { mergeSyncSettings } from "./sync-merger";
 import { mergeThreeWay, mergeTombstoneMaps, type SyncConflictItem, type TombstoneMap } from "./sync-three-way";
 import { encryptBackup, decryptBackup, isEncryptedBackup } from './webdav-crypto';
-import { webdavVault } from './webdav-vault';
+import { apiSyncEnabled, webdavVault } from './webdav-vault';
+import { bookmarksEnabled, syncBrowserBookmarks, type BookmarkDirection } from './webdav-bookmarks';
 import { credentialForEncryptedBackup, restoreEncryptedCredential, validMulticaCredential, type LegacyCredential } from './webdav-legacy-credential';
 import { currentSnapshot, hasPotentialDataLoss, readSyncBase, snapshotFingerprint, writeBaseline, writeSyncBase } from './webdav-baseline';
 import { SYNC_CONNECTION_GROUPS, stripCredentialSettings } from './sync-schema';
@@ -30,6 +31,7 @@ export interface WebDavConfig {
   username: string;
   password: string;
   filename?: string;
+  syncKey?: string;
 }
 
 export interface WebDavBackpackDiff {
@@ -68,6 +70,7 @@ export interface WebDavOperationResult {
   manifestRevision?: number;
   blobResult?: WallpaperBlobSyncResult;
   imageResult?: { uploaded: number; downloaded: number };
+  bookmarkResult?: { uploaded: number; downloaded: number };
   warnings?: string[];
 }
 
@@ -479,6 +482,7 @@ export class WebDavService {
    * 仅探测主入口文件（区分 v2 单文件与 v3 分域清单，避免盲目拉取所有分片）
    */
   public async probeRemote(config: WebDavConfig, options: { passphrase?: string } = {}): Promise<WebDavProbeResult> {
+    if (config.syncKey) options = { passphrase: config.syncKey };
     if (!config.url || !config.username || !config.password) {
       return { ok: false, error: "请先在设置中填写坚果云 WebDAV 账号与应用密码" };
     }
@@ -489,6 +493,10 @@ export class WebDavService {
       const res = await this.fetchAndDecodeFile(candidate.fileUrl, auth, options);
       if (res.ok && res.data) {
         const isManifest = isWebDavManifest(res.data);
+        if (config.syncKey && (!isManifest || !res.encrypted)) return { ok: false, error: '同步文件格式不匹配，未覆盖数据' };
+        if (res.data.kind === WEBDAV_MANIFEST_KIND && !isManifest) {
+          return { ok: false, error: '云端清单格式不受支持，请更新插件后重试。未修改数据。' };
+        }
         return {
           ok: true,
           encrypted: res.encrypted,
@@ -509,7 +517,7 @@ export class WebDavService {
         encryptedLocked: res.encryptedLocked,
         fileUrl: candidate.fileUrl,
         etag: res.etag,
-        error: res.error
+        error: config.syncKey && res.encrypted ? '同步文件损坏或与当前目录不匹配，未覆盖云端数据' : res.error
       };
     }
     return { ok: false, notFound: true, error: lastError || "未找到可恢复的备份文件" };
@@ -552,7 +560,7 @@ export class WebDavService {
 
     const auth = this.getAuthHeader(config);
     const passphrase = isEncryptedManifest
-      ? (options.passphrase || await webdavVault.get())
+      ? (config.syncKey || options.passphrase || await webdavVault.get())
       : null;
     if (isEncryptedManifest && !passphrase) {
       return { ok: false, error: "云端备份已加密；请先在设置 → 同步中开启备份加密并输入口令" };
@@ -563,7 +571,7 @@ export class WebDavService {
     let multicaCredential: LegacyCredential | undefined;
 
     for (const shardDef of SYNC_SHARDS) {
-      if (!isEncryptedManifest && shardDef.id === "credentials") continue;
+      if (shardDef.id === 'credentials' && (!isEncryptedManifest || (config.syncKey && !await apiSyncEnabled()))) continue;
       const meta = manifest.shards[shardDef.id];
       if (!meta || !meta.filename) continue;
       const shardUrl = getShardFileUrl(probed.fileUrl, meta.filename, true);
@@ -574,9 +582,8 @@ export class WebDavService {
       if ((isEncryptedManifest && !shardRes.encrypted) || !isWebDavShardPayload(shardRes.data) || shardRes.data.shardId !== shardDef.id) {
         return { ok: false, error: `分域 ${shardDef.label} 格式无效，未修改本地数据` };
       }
-      const shardSettings = isEncryptedManifest
-        ? shardRes.data.settings
-        : stripCredentialSettings(shardRes.data.settings);
+      const known = extractShardSettings(shardRes.data.settings, shardDef.id);
+      const shardSettings = isEncryptedManifest ? known : stripCredentialSettings(known);
       Object.assign(assembledSettings, shardSettings);
       if (shardRes.data.tombstones) {
         assembledTombstones = mergeTombstoneMaps(assembledTombstones, shardRes.data.tombstones);
@@ -763,11 +770,56 @@ export class WebDavService {
   /**
    * Step 2 (v3)：多文件分域增量同步 + 基于 Base 快照的三方合并 + 删除墓碑传播
    */
+  // The account controls both files. This is not end-to-end encryption. Never publish a legacy vault secret.
+  public async openSync(config: WebDavConfig, create = false): Promise<WebDavConfig> {
+    if (!config.url || !config.username || !config.password) throw new Error('请先填写 WebDAV 连接设置');
+    if (await apiSyncEnabled() && new URL(config.url).protocol !== 'https:') throw new Error('同步 API 凭据需要 HTTPS 连接');
+    const stem = (config.filename || 'tab-project-settings.json').replace(/\.json$/i, '');
+    if (!stem || /[\\/?#%]/.test(stem)) throw new Error('请检查同步文件名');
+    const target = { ...config, filename: `${stem}.sync.json` };
+    const { dirUrl, fileUrl } = this.getCandidateUrls(target)[0];
+    const keyUrl = `${dirUrl}${stem}.sync-key.json`;
+    const auth = this.getAuthHeader(config);
+    let response = await this.fetchRawGet(keyUrl, auth);
+    if (response.status === 404 && create) {
+      const existing = await this.fetchRawGet(fileUrl, auth);
+      if (existing.status !== 404) throw new Error('无法确认同步目录为空，未覆盖已有文件');
+      await this.ensureDirectory(dirUrl, auth);
+      const key = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
+      const put = await this.putRawJson(keyUrl, auth, JSON.stringify({ key }), { 'If-None-Match': '*' });
+      if (!put.ok && put.status !== 412) throw new Error(`初始化同步目录失败 HTTP ${put.status}`);
+      response = await this.fetchRawGet(keyUrl, auth);
+    }
+    if (response.status === 404) throw new Error('云端尚无新版同步文件，请在原设备先上传一次。');
+    if (response.status !== 200) throw new Error(`无法读取同步目录 HTTP ${response.status}，请检查 WebDAV 连接`);
+    let key: unknown;
+    try { key = JSON.parse(response.textData || '').key; } catch { /* invalid file */ }
+    if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)) throw new Error('同步目录文件损坏，未修改数据');
+    return { ...target, url: dirUrl, syncKey: key };
+  }
+
+  public async syncBookmarks(config: WebDavConfig, fileUrl: string, direction: BookmarkDirection, beforeWrite?: () => Promise<void>) {
+    if (!await bookmarksEnabled()) return;
+    if (!this.getCandidateUrls(config).some(c => c.fileUrl === fileUrl)) throw new Error('书签同步目录已变更');
+    const passphrase = config.syncKey || (await resolveSyncSecurity()).passphrase;
+    if (!passphrase) throw new Error('请先初始化同步目录');
+    const run = () => syncBrowserBookmarks(fileUrl, this.getAuthHeader(config), passphrase, direction, {
+      fetchAndDecodeFile: (url, auth, opts) => this.fetchAndDecodeFile(url, auth, opts),
+      putRawJson: (url, auth, body, headers) => this.putRawJson(url, auth, body, headers)
+    }, async () => {
+      await beforeWrite?.();
+      if (!await bookmarksEnabled() || (!config.syncKey && (!await webdavVault.isEncryptionEnabled() || await webdavVault.get() !== passphrase))) {
+        throw new Error('书签同步设置已变更，请重试');
+      }
+    });
+    return globalThis.navigator?.locks ? navigator.locks.request('tab-project-webdav-bookmarks', run) : run();
+  }
+
   public async syncSharded(
     config: WebDavConfig,
     options: WebDavShardedSyncOptions = {}
   ): Promise<WebDavOperationResult> {
-    return executeWebDavShardedSync(config, options, {
+    const result = await executeWebDavShardedSync(config, options, {
       getAuthHeader: (cfg) => this.getAuthHeader(cfg),
       getCandidateUrls: (cfg) => this.getCandidateUrls(cfg),
       ensureDirectory: (dirUrl, auth) => this.ensureDirectory(dirUrl, auth),
@@ -775,13 +827,24 @@ export class WebDavService {
       fetchAndDecodeFile: (url, auth, opts) => this.fetchAndDecodeFile(url, auth, opts),
       putRawJson: (url, auth, jsonText, extraHeaders) => this.putRawJson(url, auth, jsonText, extraHeaders),
       fetchRawText: (url, auth) => this.fetchRawText(url, auth),
-      resolveSyncSecurity,
+      resolveSyncSecurity: async () => config.syncKey
+        ? { encryptedMode: true, passphrase: config.syncKey, syncCredentials: await apiSyncEnabled() }
+        : resolveSyncSecurity(),
       preserveLocalConnections,
       credentialForEncryptedBackup,
       restoreEncryptedCredential,
       readSyncSettings,
       isSyncBackupError: (err) => err instanceof SyncBackupError
     });
+    if (result.ok && result.fileUrl && options.bookmarkDirection) {
+      options.onProgress?.(94, '检查浏览器书签');
+      try {
+        result.bookmarkResult = await this.syncBookmarks(config, result.fileUrl, options.bookmarkDirection, options.beforeAutoWrite);
+      } catch (error) {
+        (result.warnings ??= []).push(`书签未完成同步：${error instanceof Error ? error.message : '请重试'}`);
+      }
+    }
+    return result;
   }
 }
 

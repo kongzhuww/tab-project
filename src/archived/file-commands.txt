@@ -1,0 +1,13 @@
+// The global palette owns shortcuts. A request also survives the lazy window mount.
+const unregisterFileCommands = (['files', 'trash'] as const).map(view => commandRegistry.register({
+  id: `file-center.${view}`, category: '文件中心',
+  title: view === 'files' ? '搜索全部资料' : '管理回收站',
+  keywords: ['file-center', view, '文件中心', ...(view === 'files' ? ['背包', '书籍', '图片', '表格'] : [])],
+  enabled: () => pluginMarketController.isInstalled('file-center'),
+  run: () => {
+    dockLifecycleController.openApp('file-center');
+    fileCenterState.requestedView = view;
+    fileCenterState.commandRequest++;
+  }
+}));
+onBeforeUnmount(() => unregisterFileCommands.forEach(unregister => unregister()));

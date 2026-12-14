@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue';
-import { listDockModuleMetadata } from '../sdk/modules';
-import { pluginMarketController } from '../modules/market-store';
-import { dockLifecycleController } from '../dock/dock-lifecycle.store';
+import { listDockModuleMetadata } from '../../sdk/modules';
+import { pluginMarketController } from '../../modules/market-store';
+import { dockLifecycleController } from '../../dock/dock-lifecycle.store';
 
 const emit = defineEmits<{ files: []; trash: []; ran: [] }>();
 const input = ref<HTMLInputElement>(), query = ref(''), index = ref(0);

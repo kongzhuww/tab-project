@@ -143,6 +143,7 @@ export function isWebDavShardPayload(value: unknown): value is WebDavShardPayloa
     value &&
       typeof value === "object" &&
       (value as { kind?: unknown }).kind === WEBDAV_SHARD_KIND &&
+      (value as { version?: unknown }).version === WEBDAV_SHARD_VERSION &&
       typeof (value as { shardId?: unknown }).shardId === "string" &&
       (value as { settings?: unknown }).settings &&
       typeof (value as { settings?: unknown }).settings === "object"

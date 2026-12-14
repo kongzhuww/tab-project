@@ -26,14 +26,14 @@ const { backgroundDbPut, backgroundDbGet } = await loadTsModule('src/wallpaper/b
 const { ARTICLES_STORAGE_KEY, BACKPACK_STORAGE_KEY } = await loadTsModule('src/backpack/constants.ts');
 const { OFFICE_DOCUMENTS_KEY } = await loadTsModule('src/office/schema.ts');
 
-test('file-center is experimental, opt-in by default, excluded from installAll, and localized', async () => {
+test('archived tools stay out of the market and Dock while the AI workspace remains available', async () => {
   const marketSource = await readFile(new URL('../src/modules/market-store.ts', import.meta.url), 'utf8');
-  assert.match(
-    marketSource,
-    /id:\s*'file-center'[\s\S]*?builtIn:\s*true,\s*isDev:\s*true/,
-    'file-center should be registered as builtIn experimental (isDev: true) module in market-store'
-  );
-  const moduleSource = await readFile(new URL('../src/file-center/module.ts', import.meta.url), 'utf8');
+  const builtins = await readFile(new URL('../src/modules/builtins.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(marketSource, /id:\s*['"](?:file-center|diagnostics|office)['"]/);
+  assert.doesNotMatch(builtins, /fileCenterModule|diagnosticsDockModule|officeDockModule/);
+  assert.match(marketSource, /id:\s*['"]multica['"]/);
+  assert.match(builtins, /registerDockModule\(multicaDockModule\)/);
+  const moduleSource = await readFile(new URL('../src/archived/file-center/module.ts', import.meta.url), 'utf8');
   assert.match(moduleSource, /settingsKeys:\s*\[FILE_REFERENCES_KEY\]/);
   assert.match(moduleSource, /pluginMarketController\.isInstalled\('file-center'\)/);
 

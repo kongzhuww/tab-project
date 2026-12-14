@@ -66,7 +66,7 @@ export async function triggerWebDavBackgroundSync(reason: "startup" | "alarm" | 
   syncInFlight = true;
   suppressUntil = Date.now() + 5000;
   try {
-    const res = await runWebDavAutoSync({ force: true });
+    const res = await runWebDavAutoSync({ force: true, managed: true });
     await workspaceRuntime.recordSyncSummary({
       status: res.status,
       at: Date.now(),

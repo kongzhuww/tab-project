@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue';
-import { AppButton } from '../sdk/ui';
-import { watchLocalStorageKeys } from '../core/storage-repo';
-import { pluginMarketController as market } from '../modules/market-store';
-import { createUnifiedTrashRepository, UNIFIED_TRASH_KEY, type TrashRecord } from '../services/trash-and-history';
-import { createOfficeRepository } from '../office/repository';
-import { validateOfficeDocuments } from '../office/schema';
+import { AppButton } from '../../sdk/ui';
+import { watchLocalStorageKeys } from '../../core/storage-repo';
+import { pluginMarketController as market } from '../../modules/market-store';
+import { createUnifiedTrashRepository, UNIFIED_TRASH_KEY, type TrashRecord } from '../../services/trash-and-history';
+import { createOfficeRepository } from '../../office/repository';
+import { validateOfficeDocuments } from '../../office/schema';
 import { fileCenterState as state } from './module';
 const emit = defineEmits<{ changed: [] }>();
 const trash = createUnifiedTrashRepository(), office = createOfficeRepository();

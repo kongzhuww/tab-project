@@ -1,6 +1,6 @@
-import type { DockModuleDefinition } from '../modules/registry';
-import { pluginMarketController } from '../modules/market-store';
-import { OFFICE_DOCUMENTS_KEY } from './schema';
+import type { DockModuleDefinition } from '../../modules/registry';
+import { pluginMarketController } from '../../modules/market-store';
+import { OFFICE_DOCUMENTS_KEY } from '../../office/schema';
 import { officeModuleState } from './module-state';
 
 export const officeDockModule = {

@@ -37,7 +37,7 @@ function setup(t) {
   globalThis.indexedDB = idb;
   const mirrors = new Map();
   globalThis.localStorage = { get length() { return mirrors.size; }, key: i => [...mirrors.keys()][i], getItem: k => mirrors.get(k) ?? null, setItem: (k, v) => mirrors.set(k, String(v)), removeItem: k => mirrors.delete(k) };
-  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'fixture', locks: { request: async (_name, operation) => operation() } } });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'fixture', locks: { request: async (_name, options, callback) => (callback ?? options)({}) } } });
   const files = new Map(), calls = [];
   let etag = 0;
   globalThis.fetch = async (url, options = {}) => {
@@ -68,6 +68,150 @@ async function putInternal(groups, images) {
 }
 const groups = () => [{ name: '默认', order: 0, createdAt: 0 }, { name: '收藏', order: 1, createdAt: 1 }, { name: '收藏/动物', order: 0, createdAt: 1 }];
 const row = (id = 'image-1') => ({ id, name: '猫.png', group: '收藏/动物', blob: png(), mimeType: 'image/png', size: png().size, createdAt: 12 });
+
+test('encrypted browser bookmarks roundtrip across devices without IDs, duplicates, destructive writes or plaintext', async t => {
+  const { local, files, calls } = setup(t);
+  local.webdavImageLibrarySyncEnabledV1 = false;
+  const { webdavVault } = await loadTsModule('src/services/webdav-vault.ts');
+  const { decryptBackup } = await loadTsModule('src/services/webdav-crypto.ts');
+  const { setBookmarksEnabled } = await loadTsModule('src/services/webdav-bookmarks.ts');
+  const pass = 'offline-bookmark-fixture';
+  await webdavVault.remember(pass, true);
+  const bar = { id: '1', children: [{ id: 'foreign-id', title: 'Reading', children: [
+    { title: 'Example', url: 'https://example.test/path?q=1#top' },
+    { title: 'Internal', url: 'chrome://settings/' }, { title: 'Empty', children: [] }
+  ] }] };
+  let created = 0;
+  const find = (node, id) => node.id === id ? node : node.children?.map(n => find(n, id)).find(Boolean);
+  globalThis.chrome.bookmarks = {
+    async getTree() { return [{ children: [bar] }]; },
+    async create({ parentId, title, url }) {
+      const node = { id: `local-${++created}`, title, ...(url ? { url } : { children: [] }) };
+      find(bar, parentId).children.push(node);
+      return node;
+    }
+  };
+  await setBookmarksEnabled(true);
+  const progress = [];
+  const first = await webDavService.syncSharded(config, { bookmarkDirection: 'upload', onProgress: n => progress.push(n) });
+  assert.equal(first.ok, true, first.error);
+  assert.deepEqual(first.bookmarkResult, { uploaded: 3, downloaded: 0 }, JSON.stringify(first.warnings));
+  assert.deepEqual(progress, [...progress].sort((a,b) => a-b));
+  const sidecar = [...files.keys()].find(k => k.endsWith('.browser-bookmarks.json'));
+  const body = files.get(sidecar).body;
+  assert.doesNotMatch(body, /Reading|example\.test/);
+  const data = await decryptBackup(JSON.parse(body), pass);
+  assert.doesNotMatch(JSON.stringify(data), /foreign-id|chrome:/);
+  assert.equal((await webDavService.probeRemote(config, { passphrase: 'wrong-fixture' })).ok, false);
+  assert.equal((await webDavService.probeRemote(config, { passphrase: pass })).ok, true);
+  bar.children = [{ title: 'Keep', url: 'https://keep.test/' }];
+  const pull = await webDavService.syncSharded(config, { bookmarkDirection: 'download' });
+  assert.equal(pull.bookmarkResult?.downloaded, 3, JSON.stringify(pull.warnings));
+  assert.equal(bar.children[0].title, 'Keep');
+  assert.equal(bar.children[1].children.find(n => n.url)?.url, 'https://example.test/path?q=1#top');
+  assert.equal(files.get(sidecar).body, body);
+  const repeat = await webDavService.syncBookmarks(config, first.fileUrl, 'merge');
+  assert.deepEqual(repeat, { uploaded: 1, downloaded: 0 });
+  assert.equal(created, 3);
+  await setBookmarksEnabled(false);
+  const count = calls.length;
+  await webDavService.syncBookmarks(config, first.fileUrl, 'upload');
+  assert.equal(calls.length, count);
+  assert.ok(files.has(sidecar));
+});
+
+test('account-only sync needs no shared passphrase, keeps old files and requires fresh API consent on each device', async t => {
+  const { local, files, calls } = setup(t);
+  const { setApiSyncEnabled } = await loadTsModule('src/services/webdav-vault.ts');
+  const { setBookmarksEnabled } = await loadTsModule('src/services/webdav-bookmarks.ts');
+  const original = config.url + config.filename;
+  files.set(original, { body: 'old-encrypted-fixture', etag: 'old' });
+  Object.assign(local, { ghToken: 'fixture-token', ghUser: 'fixture-user', webdavEncryptionEnabledV1: true,
+    webdavBackupPassphraseV1: 'unused-legacy-secret', webdavSyncCredentialsV1: true, webdavImageLibrarySyncEnabledV1: false });
+  await assert.rejects(webDavService.openSync(config), /先上传/);
+  assert.equal(calls.some(c => c.method === 'PUT'), false);
+  const source = await webDavService.openSync(config, true);
+  const first = await webDavService.syncSharded(source, { bookmarkDirection: 'upload' });
+  assert.equal(first.ok, true, first.error);
+  assert.equal(first.uploadedShards.includes('credentials'), false);
+  await setApiSyncEnabled(true);
+  await setBookmarksEnabled(true);
+  const bar = { id: '1', children: [{ title: 'Fixture', url: 'https://bookmark.test/' }] };
+  globalThis.chrome.bookmarks = { async getTree() { return [{ children: [bar] }]; }, async create(node) { bar.children.push(node); return node; } };
+  const sent = await webDavService.syncSharded(source, { bookmarkDirection: 'upload' });
+  assert.equal(sent.ok, true, sent.error);
+  assert.ok(sent.uploadedShards.includes('credentials'));
+  assert.equal(sent.bookmarkResult?.uploaded, 1);
+  assert.doesNotMatch(JSON.stringify([...files.values()]), /unused-legacy-secret|fixture-token|bookmark\.test/);
+  for (const key of Object.keys(local)) delete local[key];
+  bar.children = [];
+  const target = await webDavService.openSync({ ...config, password: 'other-app-password' });
+  assert.equal((await webDavService.download(target)).data.settings.ghToken, undefined);
+  await setApiSyncEnabled(true);
+  await setBookmarksEnabled(true);
+  const pulled = await webDavService.syncSharded(target, { forceOverwrite: 'remote', bookmarkDirection: 'download' });
+  assert.equal(pulled.ok, true, pulled.error);
+  assert.equal(local.ghToken, 'fixture-token');
+  assert.equal(bar.children[0]?.url, 'https://bookmark.test/');
+  assert.equal(local.webdavBackupPassphraseV1, undefined);
+  assert.equal(files.get(original).body, 'old-encrypted-fixture');
+  const { runWebDavAutoSync } = await loadTsModule('src/services/webdav-auto-sync.ts');
+  Object.assign(local, { webdavUrl: config.url, webdavUsername: config.username, webdavPassword: 'other-app-password',
+    webdavFilename: config.filename, webdavAutoEnabledV1: true, theme: 'dark' });
+  await setApiSyncEnabled(false);
+  const result = await runWebDavAutoSync({ managed: true, force: true });
+  assert.equal(result.status, 'uploaded', result.message);
+  await setApiSyncEnabled(true);
+  const after = await webDavService.download(target);
+  assert.equal(after.data.settings.ghToken, 'fixture-token');
+  files.delete(config.url + 'settings.sync-key.json');
+  await assert.rejects(webDavService.openSync(config, true), /未覆盖/);
+});
+
+test('unknown future shards survive writes and future manifest versions are never treated as legacy settings', async t => {
+  const { local, files } = setup(t);
+  local.webdavImageLibrarySyncEnabledV1 = false;
+  const main = await webDavService.syncSharded(config);
+  const file = files.get(main.fileUrl);
+  const manifest = JSON.parse(file.body);
+  const future = { filename: 'future.json', hash: 'opaque', version: 99 };
+  manifest.shards.future = future;
+  file.body = JSON.stringify(manifest);
+  local.theme = 'dark';
+  const changed = await webDavService.syncSharded(config);
+  assert.equal(changed.ok, true, changed.error);
+  assert.deepEqual(JSON.parse(files.get(main.fileUrl).body).shards.future, future);
+  files.get(main.fileUrl).body = JSON.stringify({ ...manifest, formatVersion: 999 });
+  const blocked = await webDavService.syncSharded(config, { forceOverwrite: 'local', upgradeLegacyV2: true });
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.error, /清单格式/);
+});
+
+test('newer settings download known fields but cannot be erased by an older writer', async t => {
+  const { local, files } = setup(t);
+  local.webdavImageLibrarySyncEnabledV1 = false;
+  const { fileUrl } = await webDavService.syncSharded(config);
+  const manifest = JSON.parse(files.get(fileUrl).body);
+  const core = files.get(config.url + manifest.shards.core.filename);
+  const data = JSON.parse(core.body);
+  data.settings.theme = 'dark';
+  data.settings.futureField = 'preserve';
+  core.body = JSON.stringify(data);
+  manifest.shards.core.hash = 'newer-hash';
+  files.get(fileUrl).body = JSON.stringify(manifest);
+  const preview = await webDavService.download(config);
+  assert.equal(preview.data.settings.theme, 'dark');
+  assert.equal(preview.data.settings.futureField, undefined);
+  const pull = await webDavService.syncSharded(config);
+  assert.equal(pull.ok, true, pull.error);
+  assert.equal(local.theme, 'dark');
+  assert.equal(local.futureField, undefined);
+  local.theme = 'light';
+  const push = await webDavService.syncSharded(config, { forceOverwrite: 'local' });
+  assert.equal(push.ok, false);
+  assert.match(push.error, /新版字段/);
+  assert.equal(JSON.parse(files.get(config.url + manifest.shards.core.filename).body).settings.futureField, 'preserve');
+});
 
 test('one module registry generates the entire whitelist and every module has exactly one shard', () => {
   assert.deepEqual(SYNC_WHITELIST_KEYS, getKeysForBackupModules(BACKUP_MODULES.map(m => m.id)));
