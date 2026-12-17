@@ -1,3 +1,5 @@
+import { notifications } from "../sdk/notifications";
+import { snapshotMemberships, restoreUnchangedMemberships, type Memberships } from "../github/batch-group-undo";
 /**
  * GitHubService - GitHub Star repository, category and AI-analysis business service.
  * 物理抽离并彻底归仓 newtab-github.js
@@ -1544,11 +1546,16 @@ export class GitHubService {
     });
 
     let confirmed = 0;
+    let uncertain = 0;
+    const retryable = new Set<string>();
     const failedRecords: typeof records = [];
     for (let i = 0; i < targets.length; i++) {
       const repo = targets[i];
       if (revision !== this.accountRevision || signal?.aborted || signal !== this.viewReadSignal) {
-        for (let j = i; j < records.length; j++) failedRecords.push(records[j]);
+        for (let j = i; j < records.length; j++) {
+          failedRecords.push(records[j]);
+          retryable.add(targets[j].full_name);
+        }
         break;
       }
       const res = await this.enqueueStarWrite(() => submitGitHubStar(repo.full_name, headers, false), 650);
@@ -1556,8 +1563,9 @@ export class GitHubService {
         confirmed++;
       } else {
         if (res.state === "unknown") {
+          uncertain++;
           this.uncertainStars.set(`${owner}/${repo.full_name.toLowerCase()}`, { owner, repo });
-        }
+        } else retryable.add(repo.full_name);
         failedRecords.push(records[i]);
       }
     }
@@ -1565,9 +1573,12 @@ export class GitHubService {
       this.rollbackOptimisticStarRemoval(failedRecords[i]);
     }
     void this.savePageCache(() => true, false);
-    this.actionMessage = failedRecords.length
-      ? `已取消 ${confirmed}/${targets.length} 项 Star，未确认或失败项已恢复。`
-      : `已取消 ${confirmed}/${targets.length} 项 Star（本地分类与备注保留）。`;
+    if (batch && retryable.size && this.cacheKey === owner) {
+      for (const name of retryable) this.selectedRepos.add(name);
+      this.batchMode = true;
+    }
+    this.actionMessage = "已取消 Star " + confirmed + " 项，失败或未提交 " + retryable.size + " 项，待核对 " + uncertain + " 项。" +
+      (retryable.size && batch ? "失败项已保留选中。" : "") + (uncertain ? "请先刷新核对，不要重复提交。" : "");
     this.actionError = failedRecords.length > 0;
     this.publishAll();
   }
@@ -1645,8 +1656,30 @@ export class GitHubService {
   private async batchLocalGroups(names: string[], folder: string, owner: string): Promise<boolean> {
     const target = folder ? this.lists.find(list => list.name === folder && list.kind !== "container") : undefined;
     if (!names.length || owner !== this.cacheKey || (folder && !target)) return false;
-    return this.mutateLocalGroups(data => assignLocalGroup(data, names, target?.id || null, target ? "add" : "clear"),
-      `已在本机整理 ${names.length} 个仓库，GitHub 收藏未改变。`, owner);
+    let before: Memberships = {}, after: Memberships = {};
+    const ok = await this.mutateLocalGroups(data => {
+      before = snapshotMemberships(data.memberships, names);
+      assignLocalGroup(data, names, target?.id || null, target ? "add" : "clear");
+      after = snapshotMemberships(data.memberships, names);
+    }, "已在本机整理 " + names.length + " 个仓库，GitHub Star 未改变。", owner);
+    if (!ok) return false;
+    const changed = Object.keys(before).filter(key => JSON.stringify(before[key]) !== JSON.stringify(after[key])).length;
+    if (!changed) return true;
+    const deadline = Date.now() + 10000;
+    let used = false;
+    notifications.show({
+      appType: "github", appName: "GitHub", title: "已更新 " + changed + " 个仓库分组", actionLabel: "撤销",
+      showActions: true, duration: 10000, history: false, onClick: async () => {
+        if (used || Date.now() > deadline || owner !== this.cacheKey) return;
+        used = true;
+        let restored = 0;
+        const saved = await this.mutateLocalGroups(data => {
+          restored = restoreUnchangedMemberships(data.memberships, before, after, new Set(data.groups.map(group => group.id)));
+        }, "", owner);
+        if (saved) notifications.show({ appType: "github", appName: "GitHub", title: "已撤销 " + restored + " 项分组改动", message: restored < changed ? "跳过了已被再次修改的项目。" : undefined });
+      },
+    });
+    return true;
   }
 
   public async batchAddToList(targetListTitle: string): Promise<boolean> {
@@ -1886,7 +1919,11 @@ export class GitHubService {
 
   /** Same category and search-rule semantics used by the Star workspace. */
   public getDashboardSearchResults(): GitHubRawRepo[] {
-    return this.getFilteredRepositories();
+    return filterStarredRepos({
+      repos: this.allStarsLoaded && this.categoryRepos.length ? this.categoryRepos : this.repos,
+      active: "全部", uncatLabel: this.UNCAT, searchQuery: this.searchQuery, searchRule: this.searchRule,
+      remarks: this.remarks, getRepoFolders: (fullName) => this.getRepoFolders(fullName),
+    });
   }
 
   private getFilteredRepositories(): GitHubRawRepo[] {

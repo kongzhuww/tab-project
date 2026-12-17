@@ -17,6 +17,7 @@ const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true }
 
 const emit = defineEmits<{
   "ensure-stars-channel": [];
+  "switch-to-my-repos": [];
 }>();
 
 const FOLDER_DRAG_TYPE = "application/x-gh-sidebar-folder-id";
@@ -389,17 +390,9 @@ onUnmounted(() => {
       @dragleave="onRootDragLeave"
       @drop="onRootDrop"
     >
-      <span class="gh-sf-section-title">我创建的收藏夹</span>
+      <span class="gh-sf-section-title">我创建的分组</span>
       <div class="gh-sf-head-actions">
-        <button
-          type="button"
-          class="gh-sf-head-btn"
-          title="新建目录分组（只整理左侧树，可拖入多个收藏夹收纳）"
-          aria-label="新建目录分组"
-          @click.stop="gitHubService.promptCreateContainer()"
-        >
-          <AppIcon name="folder" :size="13" />
-        </button>
+        <button type="button" class="gh-switch-collection" @click.stop="emit('switch-to-my-repos')">⇄ 我的仓库</button>
         <button
           id="gh-folder-add-btn"
           type="button"
@@ -537,17 +530,7 @@ onUnmounted(() => {
       <template v-else-if="menuState.row">
         <button type="button" class="gh-sf-menu-item" role="menuitem" @click="handleCreateSubFolder">
           <AppIcon name="folder" :size="13" />
-          <span>{{ menuState.row.isContainer ? "新建子收藏夹" : "新建子分类" }}</span>
-        </button>
-        <button
-          v-if="menuState.row.isContainer"
-          type="button"
-          class="gh-sf-menu-item"
-          role="menuitem"
-          @click="handleCreateSubContainer"
-        >
-          <AppIcon name="plus" :size="13" />
-          <span>新建子目录</span>
+          <span>新建子分组</span>
         </button>
         <button type="button" class="gh-sf-menu-item" role="menuitem" @click="handleRenameNode">
           <AppIcon name="edit" :size="13" />
@@ -574,19 +557,9 @@ onUnmounted(() => {
           <span>移到顶层</span>
         </button>
         <div class="gh-sf-menu-sep"></div>
-        <button
-          v-if="menuState.row.isContainer"
-          type="button"
-          class="gh-sf-menu-item"
-          role="menuitem"
-          @click="handleUnwrapContainer"
-        >
-          <AppIcon name="folder" :size="13" />
-          <span>解散目录（保留下级）</span>
-        </button>
         <button type="button" class="gh-sf-menu-item danger" role="menuitem" @click="handleDeleteNode">
           <AppIcon name="trash" :size="13" />
-          <span>{{ menuState.row.isContainer ? "删除目录及子项" : "删除分组" }}</span>
+          <span>删除分组</span>
         </button>
       </template>
     </ContextMenuSurface>
@@ -931,4 +904,5 @@ onUnmounted(() => {
   margin: 3px 4px;
   background: var(--border);
 }
+.gh-switch-collection{padding:2px 5px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:10px;cursor:pointer;white-space:nowrap}
 </style>

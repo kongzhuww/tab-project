@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import { AppIcon, AppSwitch, EmptyState, SearchInput, SegmentedTabs, type SegmentedTabOption } from "../sdk/ui";
-import HomeSkinPicker from "./HomeSkinPicker.vue";
 import ExternalWebPluginsSection from "./ExternalWebPluginsSection.vue";
 import { openWidgetSettings } from "./widget-settings-store";
 import { pluginMarketController, PLUGIN_CATALOG, type StoreItemKind } from "./market-store";
@@ -173,7 +172,6 @@ function getItemTags(id: string, fallback: string[]): string[] {
     <p v-if="state.errorMessage" role="alert" class="pm-operation-error">{{ state.errorMessage }}</p>
 
     <div class="pm-body">
-      <HomeSkinPicker v-if="activeKind === 'widget'" />
       <ExternalWebPluginsSection v-if="activeKind !== 'widget'" :search-query="searchQuery" />
 
       <EmptyState

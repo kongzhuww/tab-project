@@ -3,6 +3,8 @@ import { ref, computed, nextTick, onMounted } from "vue";
 import { isImeComposing } from "../core/ime-keyboard";
 import { clockState } from "./store";
 import { openWidgetSettings } from "../modules/widget-settings-store";
+import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
+import { getWidgetSkin } from "../modules/widget-skin-store";
 import { mottoState, mottoController } from "./motto-store";
 import { notificationController } from "../notifications/store";
 import { t } from "../i18n";
@@ -101,6 +103,7 @@ onMounted(() => {
       ref="mottoInputRef"
       v-model="editingInput"
       class="hero-motto-input"
+      :style="{ fontFamily: getHomeWidgetFontFamily('home-motto') }"
       type="text"
       :placeholder="t('motto.placeholder')"
       maxlength="60"
@@ -111,8 +114,9 @@ onMounted(() => {
       v-else
       id="greeting"
       class="hero-motto-text"
+      :data-widget-skin="getWidgetSkin('home-motto')"
       :style="{
-        fontFamily: clockState.fontFamily,
+        fontFamily: getHomeWidgetFontFamily('home-motto'),
         ...(clockState.isCustomColor
           ? {
               color: clockState.greetColor,
@@ -189,8 +193,9 @@ onMounted(() => {
   border-radius: 6px;
   padding: 3px 12px;
   outline: none;
-  width: 280px;
-  max-width: 100%;
+  field-sizing: content;
+  min-inline-size: 3em;
+  max-inline-size: 100%;
   box-sizing: border-box;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
 }

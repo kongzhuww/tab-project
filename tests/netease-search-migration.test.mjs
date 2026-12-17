@@ -48,3 +48,45 @@ test('music workspace distinguishes empty search and errors without duplicate re
  const ws=ctx.make(()=>true);await ws.search('歌曲');assert.equal(calls,1);assert.equal(ws.state.neteaseSearchResults.length,0);assert.equal(ws.state.message,'');
  fail=true;await ws.search('另一个');assert.equal(calls,2);assert.match(ws.state.message,/官网暂不可用/);assert.equal(ws.state.neteaseLoading,false);ws.dispose();
 });
+
+
+test('guest mode skips cached playlists and remote charts but can still search', async () => {
+  let user = null;
+  let cacheReads = 0;
+  const calls = [];
+  const result = { id: 42, name: '测试歌曲' };
+  const neteaseService = {
+    whenReady: async () => {},
+    getUser: () => user,
+    getRecentSongs: () => [],
+    getToplists: async () => { throw Error('guest must not fetch charts'); },
+    request: async (route) => {
+      calls.push(route);
+      if (route === '/cloudsearch') return { result: { songs: [result] } };
+      if (route === '/user/playlist') return { playlist: [{ id: 7, name: '我的歌单' }] };
+      return { songs: [result] };
+    }
+  };
+  const ctx = vm.createContext({ AbortController, clearTimeout, setTimeout, reactive: x => x, neteaseService,
+    musicModuleState: { pendingWrites: 0 }, CACHED_PLAYLISTS_KEY: 'lists', CACHED_FAVORITES_KEY: 'songs',
+    readPlaylistCache: () => { cacheReads++; return []; }, writePlaylistCache: () => {} });
+  vm.runInContext(await source('src/music/workspace-data.ts') + '\nglobalThis.make=createMusicWorkspaceData;', ctx);
+  const ws = ctx.make(() => true);
+  ws.syncLocal();
+  await ws.refresh();
+  await ws.selectPlaylist({ id: 9 });
+  assert.equal(cacheReads, 0);
+  assert.deepEqual(calls, []);
+  assert.equal(ws.state.neteaseActivePlaylist, null);
+  assert.equal(ws.state.message, '');
+  await ws.search('测试');
+  assert.deepEqual(calls, ['/cloudsearch']);
+  assert.equal(ws.state.neteaseSearchResults[0], result);
+
+  user = { uid: 1, nickname: '测试账号' };
+  await ws.refresh();
+  assert.deepEqual(calls.slice(1), ['/user/playlist', '/playlist/track/all', '/playlist/track/all']);
+  assert.equal(ws.state.neteaseActivePlaylist.id, 7);
+  assert.equal(ws.state.neteaseSongs[0], result);
+  ws.dispose();
+});

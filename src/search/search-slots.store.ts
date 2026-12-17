@@ -1,4 +1,6 @@
 import { ref, computed } from "vue";
+import { pluginMarketController } from "../modules/market-store";
+import { LINK_PREFIX, SEARCH_LINK_CHANGED, linkedSearchAvailable, readSearchEpoch } from "../sdk/search-module-policy";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
 
 export interface SearchSlotDef {
@@ -11,6 +13,7 @@ export interface SearchSlotDef {
   searchUrl: string;
   suggestUrl?: string;
   enabled: boolean;
+  moduleOverride?: string;
   isBuiltin: boolean;
 }
 
@@ -227,8 +230,27 @@ if (typeof window !== "undefined") {
   });
 }
 
+const linkRevision = ref(0);
+if (typeof window !== "undefined") {
+  window.addEventListener(SEARCH_LINK_CHANGED, () => { linkRevision.value++; });
+  window.addEventListener("storage", event => { if (event.key === null || event.key.startsWith(LINK_PREFIX)) linkRevision.value++; });
+}
+export function isSearchSlotAvailable(id: string) { return linkedSearchAvailable(id, key => pluginMarketController.isInstalled(key)); }
+export function isSearchSlotEnabled(slot: SearchSlotDef): boolean {
+  void linkRevision.value;
+  return slot.enabled && (isSearchSlotAvailable(slot.id) || slot.moduleOverride === readSearchEpoch(slot.id));
+}
+export function setSearchSlotEnabled(id: string, enabled: boolean): void {
+  const slot = searchSlots.value.find(item => item.id === id);
+  if (!slot) return;
+  slot.enabled = enabled;
+  if (enabled && !isSearchSlotAvailable(id)) slot.moduleOverride = readSearchEpoch(id);
+  else delete slot.moduleOverride;
+  persistSlots();
+}
+
 export const enabledSearchSlots = computed(() => {
-  const list = searchSlots.value.filter((s) => s.enabled);
+  const list = searchSlots.value.filter(isSearchSlotEnabled);
   return list.length > 0 ? list : DEFAULT_BUILTIN_SLOTS.slice(0, 1);
 });
 
@@ -295,8 +317,7 @@ export function toggleSearchSlot(id: string): void {
     if (slot.enabled && enabledCount <= 1) {
       return;
     }
-    slot.enabled = !slot.enabled;
-    persistSlots();
+    setSearchSlotEnabled(id, !isSearchSlotEnabled(slot));
   }
 }
 

@@ -61,11 +61,6 @@
     --surface-hover: rgba(38, 34, 26, 0.09);
     --panel: #f1ede2;
   }
-  html[data-theme="lonetrail"] .search-history-btn {
-    border-color: rgba(180, 83, 9, 0.35);
-    background: rgba(180, 83, 9, 0.08);
-    color: #b45309;
-  }
   html[data-theme="lonetrail"] .search-clear-btn {
     background: rgba(38, 34, 26, 0.12);
     color: #26221a;

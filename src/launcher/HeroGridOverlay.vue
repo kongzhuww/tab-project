@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { AppIcon } from '../sdk/ui';
+import { PLUGIN_CATALOG, pluginMarketController } from '../modules/market-store';
+import HeroWidgetShelf from './HeroWidgetShelf.vue';
+import { createShelfPointer } from './hero-shelf-pointer';
 import { activeWidgetSettingsId, openWidgetSettings } from '../modules/widget-settings-store';
 import { useHeroGridDrag, type HeroDragPointer } from './useHeroGridDrag';
 import { useHeroGridResize, type HeroResizeEdge } from './useHeroGridResize';
@@ -8,6 +11,8 @@ import HeroWidgetSizeButton from './HeroWidgetSizeButton.vue';
 import {
   HERO_GRID_COLUMNS,
   HERO_ID_TO_WIDGET_MARKET,
+  WIDGET_MARKET_TO_HERO_ID,
+  centerHeroShelfPlacement,
   getHeroComponentLabel,
   normalizeHeroGridPlacements,
   resolveComponentSpan,
@@ -23,7 +28,9 @@ import {
   getHeroOverlayGridRows,
   heroPlacementState,
   pickHeroWidgetForMove,
+  returnHeroWidgetToShelf,
   setHeroPlacementHoverCell,
+  startAddHeroWidget,
 } from './hero-placement-store';
 
 const props = defineProps<{ initialPointer: HeroDragPointer | null }>();
@@ -34,6 +41,201 @@ const { isDragging } = drag;
 const { isResizing } = resize;
 const isAdding = computed(() => heroPlacementState.originMode === 'add');
 const RESIZE_EDGES: readonly HeroResizeEdge[] = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'];
+
+const shelfCollapsed = ref(false);
+const savingRemovals = ref(false);
+
+const shelfDragId = ref<string | null>(null);
+const shelfSaving = ref(false);
+const shelfItems = computed(() => PLUGIN_CATALOG.filter(item =>
+  item.kind === 'widget' && item.id in WIDGET_MARKET_TO_HERO_ID && !pluginMarketController.isInstalled(item.id),
+));
+
+function shelfCanPick(id: string): boolean {
+  return !shelfSaving.value && !savingRemovals.value && !isDragging.value && !isResizing.value
+    && shelfItems.value.some(item => item.id === id);
+}
+
+async function placeFromShelf(col: number, row: number) {
+  if (shelfSaving.value || savingRemovals.value) return;
+  shelfSaving.value = true;
+  try {
+    await commitHeroPlacementAt(col, row);
+  } finally { shelfSaving.value = false; }
+}
+
+function selectShelfWidget(id: string, event: MouseEvent) {
+  if (shelfPointer.consumesClick(performance.now(), id, event) || !shelfCanPick(id) || !startAddHeroWidget(id, { keepEditing: true })) return;
+  // Keyboard activation uses a free cell directly. Pointer taps can choose a cell.
+  if (event.detail === 0) {
+    const firstFit = gridCells.value.find(cell => evaluateHeroHoverPlacement(cell)?.valid);
+    if (firstFit) void placeFromShelf(firstFit.col, firstFit.row);
+    else heroPlacementState.statusMessage = '没有足够的空间，请先调整已有组件。';
+  }
+}
+
+
+let shelfCapture: HTMLElement | null = null;
+let shelfCaptureId: number | null = null;
+let draggedPreview: HTMLElement | null = null;
+let lastShelfHover: { cell: { col: number; row: number }; x: number; y: number; id: string | null; scrollTop: number } | null = null;
+
+function shelfCell(point: Pick<PointerEvent, 'clientX' | 'clientY'>): { col: number; row: number } | null {
+  const grid = layer.value;
+  const canvas = grid?.closest('.hero-matrix-canvas');
+  if (!grid || !canvas) return null;
+  const target = document.elementFromPoint(point.clientX, point.clientY);
+  if (!target || target.closest('.hero-grid-hud, .hero-widget-shelf') || !grid.contains(target)) return null;
+  const first = grid.querySelector<HTMLElement>("[data-shelf-drop-col='1'][data-shelf-drop-row='1']");
+  const span = heldSpan.value;
+  if (!first || !span) return null;
+  const gridBounds = grid.getBoundingClientRect();
+  const canvasBounds = canvas.getBoundingClientRect();
+  if (point.clientX < Math.max(gridBounds.left, canvasBounds.left) || point.clientX >= Math.min(gridBounds.right, canvasBounds.right) ||
+      point.clientY < Math.max(gridBounds.top, canvasBounds.top) || point.clientY >= Math.min(gridBounds.bottom, canvasBounds.bottom)) return null;
+  const box = first.getBoundingClientRect();
+  const styles = getComputedStyle(grid);
+  const colStep = box.width + (parseFloat(styles.columnGap) || 0);
+  const rowStep = box.height + (parseFloat(styles.rowGap) || 0);
+  if (!colStep || !rowStep) return null;
+  return centerHeroShelfPlacement(
+    1 + (point.clientX - box.left - box.width / 2) / colStep,
+    1 + (point.clientY - box.top - box.height / 2) / rowStep,
+    span.cols, span.rows, totalRows.value,
+  );
+}
+
+function previewShelfCell(point: Pick<PointerEvent, "clientX" | "clientY">) {
+  const cell = shelfCell(point);
+  const grid = layer.value?.closest(".hero-matrix-canvas");
+  lastShelfHover = cell ? { cell, x: point.clientX, y: point.clientY,
+    id: heroPlacementState.placingWidgetId, scrollTop: grid?.scrollTop ?? 0 } : null;
+  setHeroPlacementHoverCell(cell);
+}
+
+function confirmShelfCell(point: Pick<PointerEvent, "clientX" | "clientY">) {
+  const cell = shelfCell(point);
+  if (!cell) return null;
+  const previous = lastShelfHover;
+  const grid = layer.value?.closest(".hero-matrix-canvas");
+  // Pointer and click events can round subpixels differently at exactly half a grid step.
+  if (previous && previous.id === heroPlacementState.placingWidgetId &&
+      previous.scrollTop === (grid?.scrollTop ?? 0) &&
+      Math.hypot(point.clientX - previous.x, point.clientY - previous.y) <= 2) return previous.cell;
+  return cell;
+}
+
+function clearShelfPreview() {
+  lastShelfHover = null;
+  shelfDragId.value = null;
+  draggedPreview?.remove();
+  draggedPreview = null;
+}
+
+const shelfPointer = createShelfPointer({
+  pick(id) {
+    if (!shelfCanPick(id) || !shelfCapture || !startAddHeroWidget(id, { keepEditing: true })) return false;
+    const card = shelfCapture;
+    const rect = card.getBoundingClientRect();
+    const preview = card.cloneNode(true) as HTMLElement;
+    preview.setAttribute('aria-hidden', 'true');
+    preview.inert = true;
+    Object.assign(preview.style, { position: 'fixed', margin: '0', width: rect.width + 'px', height: rect.height + 'px',
+      pointerEvents: 'none', transform: 'translate(-50%, -50%)', zIndex: '2147483200' });
+    document.body.append(preview);
+    draggedPreview = preview;
+    shelfDragId.value = id;
+    return true;
+  },
+  move(point) {
+    if (draggedPreview) {
+      draggedPreview.style.left = point.clientX + 'px';
+      draggedPreview.style.top = point.clientY + 'px';
+    }
+    const canvas = layer.value?.closest('.hero-matrix-canvas');
+    const bounds = canvas?.getBoundingClientRect();
+    if (canvas && bounds && point.clientX >= bounds.left && point.clientX < bounds.right &&
+        point.clientY >= bounds.top && point.clientY < bounds.bottom) {
+      if (point.clientY > bounds.bottom - 28) canvas.scrollTop += 10;
+      else if (point.clientY < bounds.top + 22) canvas.scrollTop -= 10;
+    }
+    previewShelfCell(point);
+  },
+  drop(point) {
+    const cell = confirmShelfCell(point);
+    clearShelfPreview();
+    if (cell) {
+      setHeroPlacementHoverCell(cell);
+      void placeFromShelf(cell.col, cell.row);
+    } else if (heroPlacementState.keepEditorOnAdd) cancelCurrentHeldWidgetOrExit();
+  },
+  cancel() {
+    clearShelfPreview();
+    if (heroPlacementState.keepEditorOnAdd) cancelCurrentHeldWidgetOrExit();
+  },
+});
+
+function startShelfPointer(id: string, event: PointerEvent) {
+  if (!event.isPrimary || event.button !== 0 || !shelfCanPick(id) || !(event.currentTarget instanceof HTMLElement)) return;
+  if (!shelfPointer.begin(id, event)) return;
+  shelfCapture = event.currentTarget;
+  shelfCaptureId = event.pointerId;
+  try { shelfCapture.setPointerCapture(event.pointerId); } catch { /* Window listeners are the fallback. */ }
+}
+function releaseShelfCapture() {
+  const node = shelfCapture;
+  const id = shelfCaptureId;
+  shelfCapture = null;
+  shelfCaptureId = null;
+  if (node && id !== null && node.hasPointerCapture(id)) node.releasePointerCapture(id);
+}
+function moveShelfPointer(event: PointerEvent) {
+  if (event.pointerId === shelfCaptureId) shelfPointer.move(event);
+}
+function endShelfPointer(event: PointerEvent) {
+  if (event.pointerId !== shelfCaptureId) return;
+  if (shelfPointer.end(event, performance.now())) event.preventDefault();
+  releaseShelfCapture();
+}
+function cancelShelfPointer(event?: PointerEvent) {
+  if (event && event.pointerId !== shelfCaptureId) return;
+  shelfPointer.cancel(event?.pointerId);
+  releaseShelfCapture();
+}
+
+function hoverShelfSelection(event: PointerEvent) {
+  if (heroPlacementState.keepEditorOnAdd && !shelfDragId.value && !shelfSaving.value) {
+    previewShelfCell(event);
+  }
+}
+function clickCenteredShelfCell(event: MouseEvent) {
+  if (!heroPlacementState.keepEditorOnAdd || shelfDragId.value || shelfSaving.value) return;
+  const cell = confirmShelfCell(event);
+  if (cell) {
+    setHeroPlacementHoverCell(cell);
+    void placeFromShelf(cell.col, cell.row);
+  }
+}
+
+async function moveToShelf(id: HeroComponentId) {
+  if (savingRemovals.value || shelfSaving.value || isDragging.value || isResizing.value) return;
+  savingRemovals.value = true;
+  try {
+    if (await returnHeroWidgetToShelf(id)) shelfCollapsed.value = false;
+    else heroPlacementState.statusMessage = "未能收回「" + getHeroComponentLabel(id) + "」，请重试。";
+  } finally { savingRemovals.value = false; }
+}
+function cancelEdit() {
+  if (savingRemovals.value || shelfSaving.value) return;
+  const wasDragging = Boolean(shelfDragId.value);
+  cancelShelfPointer();
+  if (wasDragging) return;
+  if (!resize.cancel() && !drag.cancel()) cancelCurrentHeldWidgetOrExit();
+}
+function finishEdit() {
+  if (savingRemovals.value || shelfSaving.value) return;
+  finishHeroPlacementMode();
+}
 
 const activeIds = computed(() => getActiveHeroComponentIds());
 const totalRows = computed(() => getHeroOverlayGridRows());
@@ -80,7 +282,7 @@ const ghostPlacement = computed(() => {
   const hint = check.outOfBounds
     ? `超出网格边界 · 需要 ${span.cols}×${span.rows} 格`
     : check.valid
-      ? `${isAdding.value ? '点击放置' : '松开放置'}到第 ${hover.col} 列、第 ${hover.row} 行`
+      ? `${isAdding.value && !shelfDragId.value ? '点击放置' : '松开放置'}到第 ${hover.col} 列、第 ${hover.row} 行`
       : `与「${check.conflicts.map(getHeroComponentLabel).join('、')}」重叠`;
   return {
     col: hover.col,
@@ -142,8 +344,9 @@ const toolbarMessage = computed(() =>
   ghostPlacement.value?.hint || (isDragging.value ? '拖到网格内再松开' : heroPlacementState.statusMessage) || '拖动组件调整位置，点击尺寸调整大小。',
 );
 
-function handleCellClick(col: number, row: number) {
+function handleCellClick(col: number, row: number, event: MouseEvent) {
   if (!isAdding.value || !heroPlacementState.placingWidgetId) return;
+  if (heroPlacementState.keepEditorOnAdd) { clickCenteredShelfCell(event); return; }
   setHeroPlacementHoverCell({ col, row });
   void commitHeroPlacementAt(col, row);
 }
@@ -153,18 +356,19 @@ function handlePickExisting(id: HeroComponentId) {
 }
 
 function startDrag(id: HeroComponentId, event: PointerEvent) {
-  if (!event.isPrimary || event.button !== 0) return;
+  if (!event.isPrimary || event.button !== 0 || shelfSaving.value) return;
   const target = event.target as Element;
   if (target.closest('.hero-matrix-size-btn, .hero-grid-resize-handle')) return;
   drag.start(id, event.currentTarget as HTMLElement, event);
 }
 
 function startResize(id: HeroComponentId, edge: HeroResizeEdge, event: PointerEvent) {
-  if (!event.isPrimary || event.button !== 0) return;
+  if (!event.isPrimary || event.button !== 0 || shelfSaving.value) return;
   resize.start(id, edge, event.currentTarget as HTMLElement, event);
 }
 
 function handleLayerMove(event: PointerEvent) {
+  hoverShelfSelection(event);
   if (resize.move(event)) return;
   drag.move(event);
 }
@@ -183,6 +387,7 @@ function handleLayerCancel(event: PointerEvent) {
 }
 
 function cancelActivePointers() {
+  cancelShelfPointer();
   resize.cancel();
   drag.cancel();
 }
@@ -191,13 +396,17 @@ function onKeyDown(e: KeyboardEvent) {
   if (!heroPlacementState.editing || e.defaultPrevented || activeWidgetSettingsId.value) return;
   if (e.key === 'Escape') {
     e.preventDefault();
-    if (!resize.cancel() && !drag.cancel()) cancelCurrentHeldWidgetOrExit();
+    cancelEdit();
   }
 }
 
 onMounted(() => {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('blur', cancelActivePointers);
+  window.addEventListener('pointermove', moveShelfPointer, true);
+  window.addEventListener('pointerup', endShelfPointer, true);
+  window.addEventListener('pointercancel', cancelShelfPointer, true);
+  window.addEventListener('lostpointercapture', cancelShelfPointer, true);
   const id = heroPlacementState.placingWidgetId;
   const frame = layer.value?.querySelector<HTMLElement>(`[data-layout-frame="${id}"]`);
   if (id && frame && props.initialPointer) drag.start(id, frame, props.initialPointer);
@@ -206,29 +415,49 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('blur', cancelActivePointers);
+  window.removeEventListener('pointermove', moveShelfPointer, true);
+  window.removeEventListener('pointerup', endShelfPointer, true);
+  window.removeEventListener('pointercancel', cancelShelfPointer, true);
+  window.removeEventListener('lostpointercapture', cancelShelfPointer, true);
+  cancelShelfPointer();
 });
 </script>
 
 <template>
+  <Teleport to="#hero-widget-shelf-host">
+    <HeroWidgetShelf
+      :items="shelfItems"
+      :selected="heroPlacementState.placingMarketId"
+      :collapsed="shelfCollapsed"
+      :dragging="Boolean(shelfDragId)"
+      @toggle="shelfCollapsed = !shelfCollapsed"
+      :blocked="savingRemovals || shelfSaving || isDragging || isResizing"
+      @select="selectShelfWidget"
+      @press="startShelfPointer"
+    />
+  </Teleport>
   <div
     ref="layer"
     class="hero-grid-editor-layer"
     :class="{ 'is-holding': isAdding || isDragging || isResizing, 'is-adding': isAdding, 'is-dragging': isDragging, 'is-resizing': isResizing }"
     :style="{ gridRow: `1 / span ${totalRows}` }"
-    @mouseleave="isAdding && setHeroPlacementHoverCell(null)"
+    @mouseleave="isAdding && !shelfDragId && setHeroPlacementHoverCell(null)"
     @pointermove="handleLayerMove"
     @pointerup="handleLayerDrop"
     @pointercancel="handleLayerCancel"
     @lostpointercapture="handleLayerCancel"
+    @click.self="clickCenteredShelfCell"
   >
     <div
       v-for="cell in gridCells"
       :key="cell.key"
       class="hero-grid-cell"
+      :data-shelf-drop-col="cell.col"
+      :data-shelf-drop-row="cell.row"
       :style="{ gridColumn: cell.col, gridRow: cell.row }"
-      @mouseenter="isAdding && heroPlacementState.placingWidgetId && setHeroPlacementHoverCell({ col: cell.col, row: cell.row })"
-      @mouseleave="isAdding && setHeroPlacementHoverCell(null)"
-      @click.stop="handleCellClick(cell.col, cell.row)"
+      @mouseenter="isAdding && !heroPlacementState.keepEditorOnAdd && heroPlacementState.placingWidgetId && setHeroPlacementHoverCell({ col: cell.col, row: cell.row })"
+      @mouseleave="isAdding && !heroPlacementState.keepEditorOnAdd && setHeroPlacementHoverCell(null)"
+      @click.stop="handleCellClick(cell.col, cell.row, $event)"
     />
 
     <div
@@ -262,6 +491,12 @@ onUnmounted(() => {
           :hide-move-action="true"
         />
         <span v-else class="hero-grid-widget-size">{{ item.cols }}×{{ item.rows }}</span>
+        <button v-if="!isAdding && HERO_ID_TO_WIDGET_MARKET[item.id]" class="hero-grid-remove" type="button"
+           :disabled="savingRemovals || shelfSaving" title="收回备用组件"
+          :aria-label="'收回' + item.label"
+          @pointerdown.stop @click.stop="moveToShelf(item.id)">
+          <AppIcon name="close" :size="12" />
+        </button>
       </div>
       <template v-if="item.isResizable && !isAdding">
         <div
@@ -294,7 +529,7 @@ onUnmounted(() => {
       </span>
       <div class="hero-grid-hud-info">
         <strong>{{ toolbarTitle }}</strong>
-        <p :class="{ 'is-error': ghostPlacement && !ghostPlacement.valid }" :title="toolbarMessage">
+        <p role="status" :class="{ 'is-error': ghostPlacement && !ghostPlacement.valid }" :title="toolbarMessage">
           {{ toolbarMessage }}
         </p>
       </div>
@@ -320,11 +555,12 @@ onUnmounted(() => {
           v-if="heroPlacementState.placingWidgetId"
           type="button"
           class="hero-grid-hud-btn"
-          @click.stop="cancelCurrentHeldWidgetOrExit"
+           :disabled="savingRemovals || shelfSaving"
+          @click.stop="cancelEdit"
         >
           取消
         </button>
-        <button type="button" class="hero-grid-hud-btn primary" @click.stop="finishHeroPlacementMode">
+        <button type="button" class="hero-grid-hud-btn primary"  :disabled="savingRemovals || shelfSaving" @click.stop="finishEdit">
           <AppIcon name="check" :size="14" />
           完成
         </button>
@@ -389,6 +625,8 @@ onUnmounted(() => {
   touch-action: none;
   user-select: none;
 }
+
+.is-adding .hero-grid-placed-badge { pointer-events: none; }
 
 .is-adding .hero-grid-placed-frame {
   pointer-events: none;
@@ -653,4 +891,7 @@ onUnmounted(() => {
     display: none;
   }
 }
+.hero-grid-remove { flex:0 0 22px; width:22px; height:22px; display:grid; place-items:center; padding:0; border:1px solid transparent; border-radius:5px; background:transparent; color:var(--muted); pointer-events:auto; cursor:pointer; }
+.hero-grid-remove:hover:not(:disabled) { color:#dc2626; background:var(--surface-hover); }
+.hero-grid-remove:focus-visible { outline:2px solid var(--editor-accent); outline-offset:-2px; }
 </style>

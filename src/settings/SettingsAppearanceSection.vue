@@ -107,6 +107,13 @@
         </div>
       </div>
 
+      <div class="field full-width">
+        <label>右键菜单字体</label>
+        <p class="field-hint">仅影响 TabProject 菜单，不会改变网页或时钟字体。</p>
+        <CustomSelect :model-value="menuFont" :options="fontOptions" @update:model-value="chooseMenuFont" />
+        <p :style="{ fontFamily: menuFontFamily(menuFont) }">菜单预览：移动到分组 · 重命名</p>
+        <button v-if="menuFont !== 'system'" type="button" class="btn-secondary" @click="chooseMenuFont('system')">恢复默认</button>
+      </div>
       <div class="field full-width"><WorkspaceWallpaperSettings /></div>
 
       <SettingsWallpaperLibrary />
@@ -115,7 +122,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { CustomSelect } from "../sdk/ui";
+import { menuFontFamily, menuFontOptions } from "../sdk/ui/font-presets";
+import { menuFontChanged, readMenuFont, setMenuFont } from "../theme/menu-font";
 import { t, currentLanguage, setLanguage, SUPPORTED_LANGUAGES } from "../i18n";
 import { normalizeSystemTheme } from "../theme/system-theme";
 import {
@@ -132,6 +142,12 @@ declare const chrome: any;
 
 const WorkspaceWallpaperSettings = defineResilientAsyncComponent(() => import("./WorkspaceWallpaperSettings.vue"));
 
+const menuFont = ref(readMenuFont());
+const fontOptions = computed(() => menuFontOptions(currentLanguage.value === "zh"));
+const syncMenuFont = () => { menuFont.value = readMenuFont(); };
+function chooseMenuFont(value: string | number) { if (setMenuFont(String(value))) syncMenuFont(); }
+onMounted(() => window.addEventListener(menuFontChanged, syncMenuFont));
+onUnmounted(() => window.removeEventListener(menuFontChanged, syncMenuFont));
 const { form, saveImmediate } = useSettingsSession();
 
 const SYSTEM_THEMES = computed(() => [

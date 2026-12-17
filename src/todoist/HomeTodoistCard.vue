@@ -2,12 +2,14 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { todoistTaskListController, todoistTaskListState } from "./task-list-store";
 import { clockState } from "../clock/store";
+import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
+import { getWidgetSkin } from "../modules/widget-skin-store";
 import { attachNestedWheelScroll, getGlassSurfaceProps } from "../toolkit";
 
 const todoGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 18 });
 const todoTypographyStyle = computed(() => ({
   ...todoGlass.style,
-  fontFamily: clockState.bottom.fontFamily,
+  fontFamily: getHomeWidgetFontFamily("home-todo"),
   ...(clockState.bottom.isCustomColor ? { color: clockState.bottom.colorHex } : {}),
 }));
 
@@ -45,6 +47,7 @@ onUnmounted(() => {
   <section
     class="launcher-group launcher-todoist-home"
     :class="todoGlass.class"
+    :data-widget-skin="getWidgetSkin('home-todo')"
     :style="todoTypographyStyle"
     aria-label="Todoist"
   >

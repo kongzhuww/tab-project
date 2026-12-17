@@ -40,28 +40,7 @@
           <span>消息中心</span>
         </div>
 
-        <nav class="bili-mc-nav" role="tablist" aria-orientation="vertical">
-          <button
-            v-for="tab in tabs"
-            :key="tab.kind"
-            type="button"
-            role="tab"
-            class="bili-mc-nav-item"
-            :class="{ 'is-active': state.activeKind === tab.kind }"
-            :aria-selected="state.activeKind === tab.kind"
-            @click="onSwitchKind(tab.kind)"
-          >
-            <span class="bili-mc-nav-dot" aria-hidden="true"></span>
-            <span class="bili-mc-nav-label">{{ tab.label }}</span>
-            <span
-              v-if="unreadCountFor(tab.kind) > 0"
-              class="bili-mc-unread-badge"
-              :title="`${unreadCountFor(tab.kind)} 条未读`"
-            >
-              {{ unreadCountFor(tab.kind) > 99 ? "99+" : unreadCountFor(tab.kind) }}
-            </span>
-          </button>
-        </nav>
+        <MessageCenterNav class="bili-mc-nav" scope="bili-message" label="B 站消息分类" :items="tabs.map(tab => ({ ...tab, count: unreadCountFor(tab.kind), unread: true }))" :active="state.activeKind" @select="onSwitchKind($event as typeof state.activeKind)" />
 
         <div class="bili-mc-sidebar-foot">
           <span class="bili-mc-foot-note">支持回复评论、点赞与私信</span>
@@ -663,6 +642,7 @@
 </template>
 
 <script setup lang="ts">
+import MessageCenterNav from "../sdk/ui/MessageCenterNav.vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { onImeEnter } from "../core/ime-keyboard";

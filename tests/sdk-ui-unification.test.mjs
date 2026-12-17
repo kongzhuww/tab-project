@@ -413,7 +413,7 @@ test("AppIcon sprite includes more-vertical and migrated menus, cards, modals, a
     "src/bilibili/BiliRadioPane.vue",
     "src/bilibili/BiliTheaterDialog.vue",
     "src/bilibili/BiliUpGroupManager.vue",
-    "src/bilibili/BiliOrganizerDialogs.vue",
+    "src/sdk/ui/AppPromptModal.vue",
     "src/bilibili/BiliHeroSearchBar.vue",
     "src/github/GitHubWorkspaceCard.vue",
     "src/bookmarks/DawnLauncherSection.vue",

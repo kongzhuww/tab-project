@@ -35,29 +35,7 @@
             <span>消息中心</span>
           </div>
 
-          <nav class="gh-mc-nav" role="tablist" aria-orientation="vertical">
-            <button
-              v-for="tab in tabs"
-              :key="tab.kind"
-              type="button"
-              role="tab"
-              class="gh-mc-nav-item"
-              :class="{ 'is-active': state.activeKind === tab.kind }"
-              :aria-selected="state.activeKind === tab.kind"
-              @click="state.activeKind = tab.kind"
-            >
-              <span class="gh-mc-nav-dot" aria-hidden="true"></span>
-              <span class="gh-mc-nav-label">{{ tab.label }}</span>
-              <span
-                v-if="tab.count > 0"
-                class="gh-mc-count-badge"
-                :class="{ 'is-unread': tab.kind === 'unread' }"
-                :title="`${tab.label}：${tab.count} 条`"
-              >
-                {{ tab.count > 99 ? "99+" : tab.count }}
-              </span>
-            </button>
-          </nav>
+          <MessageCenterNav class="gh-mc-nav" scope="github-message" label="GitHub 消息分类" :items="tabs.map(tab => ({ ...tab, unread: tab.kind === 'unread' }))" :active="state.activeKind" @select="state.activeKind = $event as typeof state.activeKind" />
 
           <div class="gh-mc-sidebar-foot">
             <span class="gh-mc-foot-note">点击条目打开详情预览，支持直接跳转网页</span>
@@ -141,6 +119,7 @@
 </template>
 
 <script setup lang="ts">
+import MessageCenterNav from "../sdk/ui/MessageCenterNav.vue";
 import { computed, onMounted, onUnmounted } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { AppWindowFrame } from "../sdk/ui";

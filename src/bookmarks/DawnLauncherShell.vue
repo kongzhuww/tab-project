@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import AppIcon from "../components/AppIcon.vue";
 import { AppWindowFrame } from "../sdk/ui";
-import { clockState } from "../clock/store";
+import { computed } from "vue";
+import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
 import DawnDeleteFolderModal from "./DawnDeleteFolderModal.vue";
 import DawnLauncherContextMenu from "./DawnLauncherContextMenu.vue";
 import DawnLauncherSection from "./DawnLauncherSection.vue";
@@ -24,6 +25,7 @@ const emit = defineEmits<{
 }>();
 
 provideDawnLauncherSession(props.session);
+const launcherFont = computed(() => getHomeWidgetFontFamily(props.windowId === "github-stars-launcher" ? "home-github" : "home-sites"));
 
 const {
   board,
@@ -57,7 +59,7 @@ const {
       :min-height="380"
       :show-minimize="false"
       :show-maximize="false"
-      :style="{ fontFamily: clockState.bottom.fontFamily }"
+      :style="{ fontFamily: launcherFont }"
       custom-class="lw-dawn-launcher-window"
       @close="emit('close')"
     >
@@ -144,7 +146,7 @@ const {
     <DawnDeleteFolderModal
       :folder="deleteConfirmFolder"
       :saving="saving"
-      :font-family="clockState.bottom.fontFamily"
+      :font-family="launcherFont"
       @close="closeDeleteConfirm"
       @confirm="executeDeleteFolder"
     />

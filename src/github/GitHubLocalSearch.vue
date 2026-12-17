@@ -6,7 +6,7 @@ import { githubRepoDetailController } from "./repo-detail-store";
 import GitHubStarButton from "./GitHubStarButton.vue";
 import { EmptyState, PaginationBar } from "../sdk/ui";
 import { githubStatusState } from "./store";
-const emit = defineEmits<{ back: [] }>();
+const emit = defineEmits<{ back: []; locate: [repo: string] }>();
 const page = ref(1);
 const results = computed(() => {
   // The service publishes fresh board snapshots after any category, data or search change.
@@ -20,7 +20,7 @@ watch(totalPages, total => { if (page.value > total) page.value = total; });
 </script>
 <template>
   <div class="local-search">
-    <header><div><h3>当前分类搜索</h3><p>{{ gitHubService.active }} · “{{ starBoardData.searchQuery }}”</p></div><button type="button" @click="emit('back')">返回首页</button></header>
+    <header><div><h3>全部 Star 搜索</h3><p>“{{ starBoardData.searchQuery }}”</p></div><button type="button" @click="emit('back')">返回首页</button></header>
     <EmptyState
       v-if="githubStatusState.accountConfigured === false"
       compact
@@ -34,16 +34,16 @@ watch(totalPages, total => { if (page.value > total) page.value = total; });
       compact
       :variant="starBoardData.loading ? 'loading' : 'empty'"
       :icon-name="starBoardData.loading ? undefined : 'search'"
-      :title="starBoardData.loading ? '正在读取仓库…' : '当前分类没有匹配的仓库'"
+      :title="starBoardData.loading ? '正在读取仓库…' : '没有匹配的 Star 仓库'"
     />
     <div v-if="items.length" class="grid">
       <article v-for="repo in items" :key="repo.full_name" class="repo-card">
-        <div class="repo-head"><button type="button" class="repo-name" @click="githubRepoDetailController.open(repo.full_name, undefined, repo)">{{ repo.full_name }}</button><GitHubStarButton :repo="repo" already-starred /></div>
+        <div class="repo-head"><button type="button" class="repo-name" @click="githubRepoDetailController.open(repo.full_name, undefined, repo)">{{ repo.full_name }}</button><button type="button" @click="emit('locate', repo.full_name)">定位</button><GitHubStarButton :repo="repo" already-starred /></div>
         <p>{{ repo.description || '暂无描述' }}</p>
         <div class="meta"><span v-if="repo.language">{{ repo.language }}</span><span>★ {{ (repo.stargazers_count || 0).toLocaleString() }}</span><span>⑂ {{ (repo.forks_count || 0).toLocaleString() }}</span></div>
       </article>
     </div>
-    <PaginationBar v-if="totalPages > 1" class="pager" :current-page="page" :total-pages="totalPages" aria-label="当前分类搜索分页" @page="page = $event" />
+    <PaginationBar v-if="totalPages > 1" class="pager" :current-page="page" :total-pages="totalPages" aria-label="全部 Star 搜索分页" @page="page = $event" />
   </div>
 </template>
 <style scoped>

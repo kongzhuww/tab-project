@@ -12,7 +12,7 @@ import {
   type HeroPlacementCheckResult,
 } from './hero-grid';
 import type { HeroComponentId, HeroGridPlacementsMap } from './home-prefs-state';
-import { homePrefsState, saveHeroGridPlacements } from './home-prefs.store';
+import { homePrefsState, saveHeroGridPlacements, setAllowSitesGithubOverlap } from './home-prefs.store';
 import { pluginMarketController } from '../modules/market-store';
 import { settingsController } from '../settings/store';
 
@@ -29,6 +29,7 @@ export interface HeroPlacementUiState {
   placingMarketId: string | null;
   /** Original placement before picking up an existing widget (for Esc cancel) */
   originMode: 'add' | 'edit';
+  keepEditorOnAdd: boolean;
   hoverCell: HeroGridCellCoord | null;
   statusMessage: string;
   conflictTrigger: number;
@@ -39,6 +40,7 @@ export const heroPlacementState = reactive<HeroPlacementUiState>({
   placingWidgetId: null,
   placingMarketId: null,
   originMode: 'edit',
+  keepEditorOnAdd: false,
   hoverCell: null,
   statusMessage: '',
   conflictTrigger: 0,
@@ -69,8 +71,8 @@ export function getActiveHeroComponentIds(): HeroComponentId[] {
   if (homePrefsState.showSites) active.push('sites');
   const githubOverlapped = homePrefsState.showSites && homePrefsState.allowSitesGithubOverlap;
   if (homePrefsState.showHomeGitHub && !githubOverlapped) active.push('github');
-  if (homePrefsState.showHomeNews) active.push('media');
-  if (homePrefsState.showTodo) active.push('todo');
+  if (pluginMarketController.isInstalled('home-aihot')) active.push('media');
+  if (pluginMarketController.isInstalled('home-todo')) active.push('todo');
   return active;
 }
 
@@ -141,12 +143,13 @@ function dismissSettingsOverlaysForPlacement(): void {
   }
 }
 
-export function startAddHeroWidget(marketId: string): boolean {
+export function startAddHeroWidget(marketId: string, options: { keepEditing?: boolean } = {}): boolean {
   const heroId = WIDGET_MARKET_TO_HERO_ID[marketId];
   if (!heroId) return false;
   dismissSettingsOverlaysForPlacement();
   heroPlacementState.editing = true;
   heroPlacementState.originMode = 'add';
+  heroPlacementState.keepEditorOnAdd = options.keepEditing === true;
   heroPlacementState.placingWidgetId = heroId;
   heroPlacementState.placingMarketId = marketId;
   heroPlacementState.hoverCell = null;
@@ -158,6 +161,7 @@ export function enterHeroGridEditMode(focusHeroId?: HeroComponentId | null): voi
   dismissSettingsOverlaysForPlacement();
   heroPlacementState.editing = true;
   heroPlacementState.originMode = 'edit';
+  heroPlacementState.keepEditorOnAdd = false;
   heroPlacementState.placingMarketId = null;
   heroPlacementState.hoverCell = null;
   heroPlacementState.placingWidgetId = focusHeroId ?? null;
@@ -167,6 +171,7 @@ export function enterHeroGridEditMode(focusHeroId?: HeroComponentId | null): voi
 export function pickHeroWidgetForMove(heroId: HeroComponentId): void {
   heroPlacementState.editing = true;
   heroPlacementState.originMode = 'edit';
+  heroPlacementState.keepEditorOnAdd = false;
   heroPlacementState.placingMarketId = null;
   heroPlacementState.placingWidgetId = heroId;
   heroPlacementState.hoverCell = null;
@@ -226,15 +231,29 @@ export async function commitHeroPlacementAt(
   const pendingMarketId =
     heroPlacementState.placingMarketId || HERO_ID_TO_WIDGET_MARKET[targetId] || null;
   const isAddMode = heroPlacementState.originMode === 'add' && Boolean(heroPlacementState.placingMarketId);
+  const keepEditing = heroPlacementState.keepEditorOnAdd;
   if (pendingMarketId && !pluginMarketController.isInstalled(pendingMarketId)) {
-    await pluginMarketController.install(pendingMarketId);
+    const installed = await pluginMarketController.install(pendingMarketId);
+    if (!installed) {
+      const current = normalizeHeroGridPlacements(homePrefsState.heroGridPlacements, homePrefsState.bottomMatrixSizes);
+      await saveHeroGridPlacements({ ...current, [targetId]: normalized[targetId] });
+      triggerConflictFeedback(`未能添加「${getHeroComponentLabel(targetId)}」，请重试`);
+      return { valid: false, outOfBounds: false, conflicts: [] };
+    }
+  }
+
+  if (keepEditing && homePrefsState.allowSitesGithubOverlap &&
+      homePrefsState.showSites && homePrefsState.showHomeGitHub && (targetId === 'github' || targetId === 'sites')) {
+    await setAllowSitesGithubOverlap(false);
   }
 
   heroPlacementState.placingWidgetId = null;
   heroPlacementState.placingMarketId = null;
   heroPlacementState.hoverCell = null;
 
-  if (isAddMode) {
+  heroPlacementState.keepEditorOnAdd = false;
+  heroPlacementState.originMode = 'edit';
+  if (isAddMode && !keepEditing) {
     heroPlacementState.editing = false;
     heroPlacementState.statusMessage = '';
   } else {
@@ -245,6 +264,15 @@ export async function commitHeroPlacementAt(
 }
 
 export function cancelCurrentHeldWidgetOrExit(): void {
+  if (heroPlacementState.placingWidgetId && heroPlacementState.keepEditorOnAdd) {
+    heroPlacementState.keepEditorOnAdd = false;
+    heroPlacementState.originMode = 'edit';
+    heroPlacementState.placingMarketId = null;
+    heroPlacementState.placingWidgetId = null;
+    heroPlacementState.hoverCell = null;
+    heroPlacementState.statusMessage = '已放回备用组件';
+    return;
+  }
   if (heroPlacementState.placingWidgetId && heroPlacementState.originMode === 'edit') {
     heroPlacementState.placingWidgetId = null;
     heroPlacementState.hoverCell = null;
@@ -254,8 +282,22 @@ export function cancelCurrentHeldWidgetOrExit(): void {
   finishHeroPlacementMode();
 }
 
+export async function returnHeroWidgetToShelf(id: HeroComponentId): Promise<boolean> {
+  const marketId = HERO_ID_TO_WIDGET_MARKET[id];
+  if (!marketId || !pluginMarketController.isInstalled(marketId)) return false;
+  // This ID is a home widget, so uninstall only switches its home visibility off.
+  if (!await pluginMarketController.uninstall(marketId)) return false;
+  if (heroPlacementState.placingWidgetId === id) {
+    heroPlacementState.placingWidgetId = null;
+    heroPlacementState.hoverCell = null;
+  }
+  heroPlacementState.statusMessage = "「" + getHeroComponentLabel(id) + "」已收回备用组件";
+  return true;
+}
+
 export function finishHeroPlacementMode(): void {
   heroPlacementState.editing = false;
+  heroPlacementState.keepEditorOnAdd = false;
   heroPlacementState.placingWidgetId = null;
   heroPlacementState.placingMarketId = null;
   heroPlacementState.hoverCell = null;

@@ -11,13 +11,14 @@ import {
 import { getHeroComponentGridStyle, getHeroComponentSpan } from "../launcher/hero-placement-store";
 import { pluginMarketController } from "../modules/market-store";
 import { clockState } from "../clock/store";
+import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
+import { getWidgetSkin } from "../modules/widget-skin-store";
 import { getGlassSurfaceProps } from "../toolkit";
 
 const sitesGlass = getGlassSurfaceProps({ active: true, blur: 10, saturate: 120, radius: 18 });
 const sitesTypographyStyle = computed(() => ({
   ...sitesGlass.style,
   "--lw-glass-opacity-scale": "calc(var(--sites-opacity, 0.94) / 0.94)",
-  fontFamily: clockState.bottom.fontFamily,
   ...(clockState.bottom.isCustomColor ? { color: clockState.bottom.colorHex } : {}),
 }));
 
@@ -51,6 +52,7 @@ const todoMatrix = computed(() => matrixAttrs("todo"));
 const sitesMergedStyle = computed(() => ({
   ...sitesTypographyStyle.value,
   ...sitesMatrix.value.style,
+  fontFamily: getHomeWidgetFontFamily(effectiveBoardMode.value === "github" ? "home-github" : "home-sites"),
 }));
 
 const HOME_SITES_BOARD_MODE_KEY = "lw_home_sites_board_mode";
@@ -97,6 +99,7 @@ function closeLauncher() {
   <section
     class="launcher-group launcher-sites"
     data-hero-widget="sites"
+    :data-widget-skin="getWidgetSkin(effectiveBoardMode === 'github' ? 'home-github' : 'home-sites')"
     :class="[sitesGlass.class, { 'home-module-hidden': !homePrefsState.showSites }]"
     :style="sitesMergedStyle"
     :data-matrix-cols="sitesMatrix.cols"
@@ -155,7 +158,6 @@ function closeLauncher() {
   <!-- 独立星标看板底部模块（未开启重叠时显示） -->
   <HomeGitHubSection
     v-if="showBottomGithub"
-    data-hero-widget="github"
     :matrix-style="githubMatrix.style"
     :matrix-cols="githubMatrix.cols"
     :matrix-rows="githubMatrix.rows"

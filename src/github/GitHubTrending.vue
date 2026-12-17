@@ -101,16 +101,16 @@ function formatStars(count?: number): string {
         <span>正在读取公开仓库数据…</span>
       </div>
 
-      <div class="repos" v-else-if="state.repos.length">
+      <div class="gh-trend-results" role="list" aria-label="仓库榜单" v-else-if="state.repos.length">
         <div
           v-for="(rp, idx) in state.repos"
           :key="rp.html_url + idx"
-          class="repo gh-trend-card"
+          class="gh-trend-card" role="listitem"
           @click="handleCardClick($event, rp)"
         >
           <div class="gh-trend-rank-tag">#{{ idx + 1 }}</div>
-          <div class="name">
-            <span class="owner" v-if="rp.owner?.login">{{ rp.owner.login }} / </span>
+          <div class="gh-trend-name">
+            <span class="gh-trend-owner" v-if="rp.owner?.login">{{ rp.owner.login }} / </span>
             <a
               :href="rp.html_url"
               target="_blank"
@@ -123,13 +123,13 @@ function formatStars(count?: number): string {
               <span class="gh-trend-out-icon">↗</span>
             </a>
           </div>
-          <p class="desc" v-if="rp.description">{{ rp.description }}</p>
-          <div class="meta">
-            <span class="lang" v-if="rp.language">
-              <i class="lang-dot"></i>{{ rp.language }}
+          <p class="gh-trend-desc" v-if="rp.description">{{ rp.description }}</p>
+          <div class="gh-trend-meta">
+            <span class="gh-trend-lang" v-if="rp.language">
+              <i class="gh-trend-lang-dot"></i>{{ rp.language }}
             </span>
-            <span class="stars">★ {{ formatStars(rp.stargazers_count) }}</span>
-            <span class="forks" v-if="rp.forks_count != null">⌥ {{ formatStars(rp.forks_count) }}</span>
+            <span class="gh-trend-stars" title="Star">★ {{ formatStars(rp.stargazers_count) }}</span>
+            <span class="gh-trend-forks" title="Fork" v-if="rp.forks_count != null">Fork {{ formatStars(rp.forks_count) }}</span>
           </div>
         </div>
       </div>
@@ -286,11 +286,6 @@ function formatStars(count?: number): string {
   opacity: 0.6;
 }
 
-.gh-trend-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(239, 68, 68, 0.4) !important;
-}
-
 .gh-trend-rank-tag {
   position: absolute;
   top: 10px;
@@ -329,16 +324,43 @@ html[data-theme="lonetrail"] .gh-trend-card {
   box-shadow: 0 1px 2px rgba(38, 34, 26, 0.05) !important;
 }
 
-html[data-theme="lonetrail"] .gh-trend-card .name strong,
-html[data-theme="lonetrail"] .gh-trend-card .name span {
+html[data-theme="lonetrail"] .gh-trend-card .gh-trend-name strong,
+html[data-theme="lonetrail"] .gh-trend-card .gh-trend-name span {
   color: #26221a !important;
 }
 
-html[data-theme="lonetrail"] .gh-trend-card .desc {
+html[data-theme="lonetrail"] .gh-trend-card .gh-trend-desc {
   color: rgba(38, 34, 26, 0.72) !important;
 }
 
 html[data-theme="lonetrail"] .gh-trend-rank-tag {
   color: rgba(38, 34, 26, 0.45) !important;
 }
+
+/* Trends own their layout; do not depend on Star's generic repo classes. */
+.vue-github-trending-wrapper{min-height:0}
+.gh-trend-range-pills{flex-wrap:wrap}
+.gh-trend-body{min-height:0;container-type:inline-size}
+.gh-trend-source{margin:0 0 14px;padding:9px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--muted)}
+.gh-trend-results{display:grid;gap:10px;min-width:0}
+.gh-trend-results .gh-trend-card{display:grid;grid-template-columns:30px minmax(0,1fr) auto;grid-template-areas:"rank title meta" "rank desc desc";column-gap:12px;row-gap:5px;align-items:center;min-width:0;padding:11px 14px;border:1px solid var(--border);border-radius:11px;background:var(--panel);box-sizing:border-box}
+.gh-trend-results .gh-trend-card:hover,.gh-trend-results .gh-trend-card:focus-within{transform:none;background:var(--surface);border-color:var(--border-strong,var(--border))}
+.gh-trend-results .gh-trend-rank-tag{grid-area:rank;position:static;display:grid;place-items:center;align-self:start;min-height:25px;border-radius:7px;background:var(--surface-hover);font-family:var(--font-mono,monospace);font-size:10px;color:var(--muted)}
+.gh-trend-card:nth-child(-n+3) .gh-trend-rank-tag{background:color-mix(in srgb,#f97316 15%,var(--panel));color:var(--heading)}
+.gh-trend-name{grid-area:title;display:flex;align-items:baseline;gap:4px;min-width:0;font-size:13px;line-height:1.4;color:var(--heading)}
+.gh-trend-owner{flex:0 1 auto;max-width:45%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.gh-trend-name .gh-trend-title-link{min-width:0;max-width:100%;color:inherit}
+.gh-trend-name .gh-trend-title-link strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gh-trend-out-icon{flex:none}
+.gh-trend-title-link:focus-visible,.gh-trend-pill:focus-visible{outline:2px solid var(--window-focus-color,#0284c7);outline-offset:2px;border-radius:4px}
+.gh-trend-desc{grid-area:desc;margin:0;min-width:0;color:var(--muted);font-size:12px;line-height:1.45;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.gh-trend-meta{grid-area:meta;justify-self:end;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 12px;min-width:0;font-size:11px;line-height:1.4;color:var(--muted);font-variant-numeric:tabular-nums}
+.gh-trend-meta>span{display:inline-flex;gap:4px;align-items:center;white-space:nowrap}
+.gh-trend-lang-dot{inline-size:6px;block-size:6px;border-radius:50%;background:currentColor;opacity:.7}
+.gh-trend-stars{color:var(--heading)}
+@container(max-width:620px){
+  .gh-trend-results .gh-trend-card{grid-template-columns:30px minmax(0,1fr);grid-template-areas:"rank title" "rank desc" "rank meta"}
+  .gh-trend-meta{justify-self:start;justify-content:flex-start}
+}
+
 </style>

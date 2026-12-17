@@ -1,3 +1,4 @@
+import { noteSearchModuleDisabled } from "../sdk/search-module-policy";
 import { reactive, readonly } from "vue";
 import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 import { homePrefsState } from "../launcher/home-prefs-state";
@@ -412,6 +413,7 @@ async function commitWidgetPref(id: string, enabled: boolean): Promise<boolean> 
     if (hasExtensionLocalStorage()) {
       await writeExtensionStorage({ [prefKey]: enabled });
     }
+    if (!enabled) noteSearchModuleDisabled(id);
     return true;
   } catch {
     homePrefsState[prefKey] = previous;
@@ -617,6 +619,7 @@ export const pluginMarketController = {
     return commitInstalledIds(latest => CORE_PLUGIN_IDS.includes(id)
       ? [...latest.filter(entry => entry !== id), `disabled:${id}`]
       : latest.filter(entry => entry !== id)).then(ok => {
+      if (ok) noteSearchModuleDisabled(id);
       if (ok && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('tab-project:module-state-changed', { detail: { id } }));
       }

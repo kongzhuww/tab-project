@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted } from "vue";
 import { AppIcon } from "../sdk/ui";
 import { notificationController, notificationItems, type NotificationItem } from "./store";
 import { notificationHistoryController } from "./history-store";
@@ -8,8 +8,6 @@ import { t } from "../i18n";
 const timers = new Map<string, number>();
 const startedAt = new Map<string, number>();
 const remaining = new Map<string, number>();
-const progress = ref<Record<string, number>>({});
-const paused = ref<Record<string, boolean>>({});
 let observer: MutationObserver | null = null;
 
 function clearTimer(id: string): void {
@@ -22,11 +20,6 @@ function startTimer(item: NotificationItem, duration = item.duration): void {
   clearTimer(item.id);
   remaining.set(item.id, duration);
   startedAt.set(item.id, Date.now());
-  paused.value[item.id] = false;
-  progress.value[item.id] = Math.max(0, Math.min(100, (duration / item.duration) * 100));
-  nextTick(() => requestAnimationFrame(() => {
-    progress.value[item.id] = 0;
-  }));
   timers.set(item.id, window.setTimeout(() => {
     timers.delete(item.id);
     notificationController.close(item.id);
@@ -38,8 +31,6 @@ function pause(item: NotificationItem): void {
   const elapsed = Date.now() - (startedAt.get(item.id) || Date.now());
   const timeLeft = Math.max(0, (remaining.get(item.id) ?? item.duration) - elapsed);
   remaining.set(item.id, timeLeft);
-  paused.value[item.id] = true;
-  progress.value[item.id] = Math.max(0, Math.min(100, (timeLeft / item.duration) * 100));
 }
 
 function resume(item: NotificationItem): void {
@@ -62,14 +53,6 @@ function activate(item: NotificationItem): void {
   }
 }
 
-function progressStyle(item: NotificationItem): Record<string, string> {
-  const timeLeft = Math.max(500, remaining.get(item.id) ?? item.duration);
-  return {
-    width: `${progress.value[item.id] ?? 100}%`,
-    transition: paused.value[item.id] ? "none" : `width ${timeLeft}ms linear`
-  };
-}
-
 onMounted(() => {
   observer = new MutationObserver(() => {
     const activeIds = new Set(notificationItems.map((item) => item.id));
@@ -81,8 +64,6 @@ onMounted(() => {
       clearTimer(id);
       remaining.delete(id);
       startedAt.delete(id);
-      delete progress.value[id];
-      delete paused.value[id];
     }
   });
   const host = document.getElementById("win-toast-container");
@@ -126,7 +107,7 @@ onBeforeUnmount(() => {
           <button type="button" class="win-toast-btn primary" @click="activate(item)">{{ item.actionLabel }}</button>
           <button type="button" class="win-toast-btn" @click="close(item)">{{ t('common.close') }}</button>
         </footer>
-        <div class="win-toast-progress" :style="progressStyle(item)"></div>
+
       </article>
     </TransitionGroup>
     </div>

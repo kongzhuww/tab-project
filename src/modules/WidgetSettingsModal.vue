@@ -3,8 +3,11 @@ import { computed, ref, watch } from "vue";
 import { AppIcon, AppModalShell, AppSwitch } from "../sdk/ui";
 import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 import WidgetTypographySettings from "../clock/WidgetTypographySettings.vue";
+import HomeSkinPicker from "./HomeSkinPicker.vue";
+import { getWidgetSkin } from "./widget-skin-store";
 import MottoWidgetSettings from "../clock/MottoWidgetSettings.vue";
 import type { HomeStyleTarget } from "../clock/store";
+import type { HomeWidgetFontId } from "./widget-font-store";
 import { activeWidgetSettingsId as widgetId, closeWidgetSettings } from "./widget-settings-store";
 import SettingsSearchSlots from "../settings/SettingsSearchSlots.vue";
 import SearchBookmarkFilter from "./SearchBookmarkFilter.vue";
@@ -22,7 +25,7 @@ type TransparencyKey =
   | "playerTransparency";
 
 const WIDGET_META: Record<
-  string,
+  HomeWidgetFontId | "home-clock",
   {
     title: string;
     subtitle: string;
@@ -99,7 +102,11 @@ const WIDGET_META: Record<
   },
 };
 
-const meta = computed(() => (widgetId.value ? WIDGET_META[widgetId.value] : undefined));
+const widgetKey = computed(() => {
+  const id = widgetId.value;
+  return id && Object.prototype.hasOwnProperty.call(WIDGET_META, id) ? id as keyof typeof WIDGET_META : undefined;
+});
+const meta = computed(() => widgetKey.value ? WIDGET_META[widgetKey.value] : undefined);
 const isOpen = computed(() => Boolean(widgetId.value && meta.value));
 
 const transparencyValue = ref(6);
@@ -112,7 +119,7 @@ watch(
   () => widgetId.value,
   async (id) => {
     citySavedNotice.value = "";
-    const info = id ? WIDGET_META[id] : undefined;
+    const info = meta.value;
     if (!info || !hasExtensionLocalStorage()) {
       transparencyValue.value = 6;
       visualizerEnabled.value = true;
@@ -227,7 +234,8 @@ async function saveCity(): Promise<void> {
         />
       </div>
 
-      <WidgetTypographySettings v-if="meta.styleTarget" :target="meta.styleTarget" :sample-label="meta.title" />
+      <HomeSkinPicker v-if="widgetKey" :widget-id="widgetKey" :sample-label="meta.title" />
+      <WidgetTypographySettings v-if="widgetKey" :widget-id="widgetKey" :target="meta.styleTarget" :sample-label="meta.title" />
       <MottoWidgetSettings v-if="widgetId === 'home-motto'" />
 
       <template v-if="widgetId === 'home-search'">
@@ -235,7 +243,7 @@ async function saveCity(): Promise<void> {
         <SettingsSearchSlots />
       </template>
 
-      <div v-if="meta.transparencyKey" class="ws-section ws-section-card">
+      <div v-if="meta.transparencyKey && widgetKey && getWidgetSkin(widgetKey) === 'glass'" class="ws-section ws-section-card">
         <div class="ws-section-head">
           <strong>背景透明度</strong>
           <div class="ws-pct-actions">

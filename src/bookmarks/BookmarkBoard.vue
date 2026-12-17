@@ -700,7 +700,6 @@ onUnmounted(() => {
     ref="boardRef"
     :header-target="headerTarget"
     tab-aria-label="书签板块"
-    :sources="board.sources"
     v-model:source-id="sourceId"
     :source-select-disabled="Boolean(menu)"
     :sections="sectionTabs"

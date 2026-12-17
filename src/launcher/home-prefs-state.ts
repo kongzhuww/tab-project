@@ -39,8 +39,8 @@ export interface HeroComponentMatrixSpec {
   defaultSize: HeroMatrixSizeSpec;
 }
 
-export const DEFAULT_HOME_SKIN: HomeSkinId = "glass";
-export const DEFAULT_HOME_BOTTOM_ORDER: readonly HomeBottomModuleId[] = ["sites", "github", "media", "todo"];
+export const DEFAULT_HOME_SKIN: HomeSkinId = "transparent";
+export const DEFAULT_HOME_BOTTOM_ORDER: readonly HomeBottomModuleId[] = ["sites", "media", "github", "todo"];
 
 export const HERO_MATRIX_SIZE_META: Readonly<
   Record<HeroPresetMatrixSizeId, { id: HeroPresetMatrixSizeId; label: string; shortLabel: string; cols: 4 | 6 | 8 | 12; rows: 2 | 3 }>
@@ -209,9 +209,9 @@ export const HERO_COMPONENT_SPECS: Readonly<Record<HeroComponentId, HeroComponen
 };
 
 export const DEFAULT_HERO_MATRIX_SIZES: Readonly<HeroBottomMatrixSizes> = {
-  sites: "6x2",
+  sites: "6x3",
   github: "6x2",
-  media: "6x2",
+  media: "6x3",
   todo: "6x2",
 };
 
@@ -221,10 +221,10 @@ export const HERO_GRID_DEFAULT_PLACEMENTS: Readonly<HeroGridPlacementsMap> = {
   clock: { col: 5, row: 2, cols: HERO_TOP_WIDGET_SIZES.clock.cols, rows: HERO_TOP_WIDGET_SIZES.clock.rows },
   weather: { col: 10, row: 2, cols: HERO_TOP_WIDGET_SIZES.weather.cols, rows: HERO_TOP_WIDGET_SIZES.weather.rows },
   search: { col: 4, row: 3, cols: HERO_TOP_WIDGET_SIZES.search.cols, rows: HERO_TOP_WIDGET_SIZES.search.rows },
-  sites: { col: 1, row: 4, cols: 6, rows: 2 },
-  github: { col: 7, row: 4, cols: 6, rows: 2 },
-  media: { col: 1, row: 6, cols: 6, rows: 2 },
-  todo: { col: 7, row: 6, cols: 6, rows: 2 },
+  sites: { col: 1, row: 4, cols: 6, rows: 3 },
+  github: { col: 1, row: 7, cols: 6, rows: 2 },
+  media: { col: 7, row: 4, cols: 6, rows: 3 },
+  todo: { col: 7, row: 7, cols: 6, rows: 2 },
 };
 
 export function cloneDefaultHeroGridPlacements(): HeroGridPlacementsMap {
@@ -242,7 +242,7 @@ export function cloneDefaultHeroGridPlacements(): HeroGridPlacementsMap {
 }
 
 export function normalizeHomeSkin(raw?: unknown, _fallbackExperimental?: unknown): HomeSkinId {
-  return raw === "solid" || raw === "transparent" ? raw : DEFAULT_HOME_SKIN;
+  return raw === "solid" || raw === "transparent" || raw === "glass" ? raw : DEFAULT_HOME_SKIN;
 }
 
 export function normalizeHomeBottomOrder(raw: unknown): HomeBottomModuleId[] {
@@ -315,7 +315,7 @@ export const homePrefsState = reactive({
   showSearch: true,
   showWeather: true,
   showSites: true,
-  showHomeGitHub: true,
+  showHomeGitHub: false,
   allowSitesGithubOverlap: false,
   showHomeNews: true,
   showHomePlayer: true,

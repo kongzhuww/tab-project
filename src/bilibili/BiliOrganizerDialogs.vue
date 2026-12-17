@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { AppIcon, AppModalShell, EmptyState, SearchInput } from "../sdk/ui";
+import { AppPromptModal, AppModalShell, EmptyState, SearchInput, type CreationPromptState } from "../sdk/ui";
 import { biliOrganizerDialogController, biliOrganizerDialogState } from "./organizer-dialog-store";
 
 const create = computed(() => biliOrganizerDialogState.create);
@@ -21,40 +21,27 @@ function submit(): void {
   }
   biliOrganizerDialogController.submitCreate({ name, privacy: create.value.privacy });
 }
+const creation: CreationPromptState = {
+  get isOpen() { return create.value.open; },
+  type: "prompt", inputType: "text", danger: false, maxLength: 48, cancelText: "取消",
+  get title() { return realFolder.value ? "新建 B 站收藏夹" : "新建插件分组"; },
+  get message() { return realFolder.value ? "会同步创建到你的 B 站账号" : "只整理左侧收藏夹，不修改 B 站数据"; },
+  get placeholder() { return realFolder.value ? "输入收藏夹名称" : "输入分组名称"; },
+  get busy() { return create.value.submitting; },
+  get error() { return create.value.error; },
+  get status() { return create.value.status; },
+  get confirmText() { return create.value.submitting ? "创建中…" : realFolder.value ? "创建收藏夹" : "创建分组"; },
+  get value() { return create.value.name; },
+  set value(name) { create.value.name = name; },
+};
 </script>
 
 <template>
-  <AppModalShell
-    :open="create.open"
-    window-id="bili-create-folder"
-    :default-width="440"
-    :default-height="create.kind === 'bili' ? 356 : 248"
-    :min-width="360"
-    :min-height="220"
-    no-body-padding
-    :close-disabled="create.submitting"
-    :close-on-outside="true"
-    :z-index="2147483600"
-    shell-class="fo-create-modal-shell"
-    close-label="关闭"
-    @close="biliOrganizerDialogController.closeCreate()"
-  >
-    <template #header-left>
-      <div class="fo-create-head-info">
-        <AppIcon name="folder" :size="18" />
-        <div>
-          <b>{{ realFolder ? '新建 B站收藏夹' : '新建插件分组' }}</b>
-          <small>{{ realFolder ? '会同步创建到你的 B站账号' : '只整理左侧收藏夹，不修改 B站数据' }}</small>
-        </div>
-      </div>
+  <AppPromptModal :model="creation" @submit="submit" @cancel="biliOrganizerDialogController.closeCreate()">
+    <template v-if="realFolder" #fields>
+      <fieldset class="bili-create-privacy" v-if="realFolder"><legend>可见范围</legend><label><input v-model.number="create.privacy" type="radio" :value="0" :disabled="create.submitting" /><span><b>公开</b><small>其他人可以看到</small></span></label><label><input v-model.number="create.privacy" type="radio" :value="1" :disabled="create.submitting" /><span><b>私密</b><small>仅自己可见</small></span></label></fieldset>
     </template>
-    <form class="fo-create-form" @submit.prevent="submit">
-      <label><span>{{ realFolder ? '收藏夹名称' : '分组名称' }}</span><input v-model="create.name" maxlength="48" autocomplete="off" placeholder="输入名称" required :disabled="create.submitting" autofocus /></label>
-      <fieldset v-if="realFolder"><legend>可见范围</legend><label><input v-model.number="create.privacy" type="radio" :value="0" :disabled="create.submitting" /><span><b>公开</b><small>其他人可以看到</small></span></label><label><input v-model.number="create.privacy" type="radio" :value="1" :disabled="create.submitting" /><span><b>私密</b><small>仅自己可见</small></span></label></fieldset>
-      <p class="fo-create-status" :class="{ error: create.error }" role="status">{{ create.status }}</p>
-      <footer><button type="button" :disabled="create.submitting" @click="biliOrganizerDialogController.closeCreate()">取消</button><button class="primary" type="submit" :disabled="create.submitting">{{ create.submitting ? '创建中…' : (realFolder ? '创建收藏夹' : '创建分组') }}</button></footer>
-    </form>
-  </AppModalShell>
+  </AppPromptModal>
 
   <AppModalShell
     :open="channelPicker.open"

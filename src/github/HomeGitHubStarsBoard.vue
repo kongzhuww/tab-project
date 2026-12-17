@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { nextTick } from "vue";
+import { HOME_LOCATE_STAR, type HomeLocateDetail } from "./locate-star";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import HomeCollectionBoard, { type BoardSectionTab } from "../launcher/HomeCollectionBoard.vue";
 import { EmptyState } from "../sdk/ui";
@@ -433,7 +435,26 @@ watch(
   { immediate: true }
 );
 
+async function revealHomeStar(repo: string): Promise<boolean> {
+  let match = [...projected.value.linkMetaById.entries()].filter(([, meta]) => meta.fullName.toLowerCase() === repo);
+  if (!match.length && starBoardData.ownerKey && !gitHubService.allStarsLoaded) {
+    await gitHubService.ensureAllStarsLoaded({ silent:true });
+    match = [...projected.value.linkMetaById.entries()].filter(([, meta]) => meta.fullName.toLowerCase() === repo);
+  }
+  const entry = match.find(([, meta]) => meta.listId === activeSectionId.value) || match[0];
+  if (!entry || !boardRef.value) return false;
+  const [id, meta] = entry;
+  if (!orderedFolders.value.has(meta.listId)) return false;
+  selectSection(meta.listId);
+  await nextTick();
+  return await boardRef.value.revealRootItem(id);
+}
+function onHomeLocate(event: Event) {
+  const detail = (event as CustomEvent<HomeLocateDetail>).detail;
+  detail?.respond(revealHomeStar(detail.repo));
+}
 onMounted(async () => {
+  window.addEventListener(HOME_LOCATE_STAR, onHomeLocate);
   if (starBoardData.ownerKey || starBoardData.loading || gitHubService.repos.length) {
     if (
       starBoardData.ownerKey &&
@@ -464,6 +485,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener(HOME_LOCATE_STAR, onHomeLocate);
   menuState.value = null;
   if (localReadScope && fullscreenCardState.activeId !== "card-github") {
     localReadScope.abort();

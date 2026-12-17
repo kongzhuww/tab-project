@@ -1,4 +1,4 @@
-import { watch, type WatchStopHandle } from "vue";
+import { ref, watch, type WatchStopHandle } from "vue";
 import { hasExtensionLocalStorage, writeExtensionStorage } from "../core/storage-repo";
 import {
   HERO_COMPONENT_SPECS,
@@ -199,6 +199,8 @@ function syncView(): void {
   document.body.classList.toggle("hide-bookmarks", !prefs.showBookmarkPanel);
 }
 
+export const homePrefsReady = ref(!hasExtensionLocalStorage());
+let readyTimer: ReturnType<typeof setTimeout> | undefined;
 export const homePrefsRuntime = {
   start(): void {
     if (started) return;
@@ -214,14 +216,21 @@ export const homePrefsRuntime = {
     };
     chrome?.storage?.onChanged?.addListener(listener);
     if (chrome?.storage?.local) {
+      readyTimer = setTimeout(() => { if (started && generation === currentGeneration) homePrefsReady.value = true; }, 1200);
       void chrome.storage.local.get(keys).then((stored: Record<string, unknown>) => {
         if (started && generation === currentGeneration) applyPrefs({ homeSkin: undefined, ...stored });
-      }).catch((error: unknown) => console.warn("[HomePrefs] 读取首页设置失败", error));
-    }
+      }).catch((error: unknown) => console.warn("[HomePrefs] 读取首页设置失败", error)).finally(() => {
+        if (started && generation === currentGeneration) {
+          clearTimeout(readyTimer);
+          homePrefsReady.value = true;
+        }
+      });
+    } else homePrefsReady.value = true;
   },
   stop(): void {
     started = false;
     generation++;
+    clearTimeout(readyTimer);
     stopWatch?.();
     stopWatch = undefined;
     if (listener) (globalThis as any).chrome?.storage?.onChanged?.removeListener(listener);

@@ -8,7 +8,7 @@ import HomeMusicCard from "../music/HomeMusicCard.vue";
 import HomeBookmarksSection from "../bookmarks/HomeBookmarksSection.vue";
 import HeroGridOverlay from "../launcher/HeroGridOverlay.vue";
 import { useHeroLayoutLongPress } from "../launcher/useHeroLayoutLongPress";
-import { homePrefsState } from "../launcher/home-prefs.store";
+import { homePrefsReady, homePrefsState } from "../launcher/home-prefs.store";
 import { getHeroComponentGridStyle, getHeroComponentSpan, heroPlacementState } from "../launcher/hero-placement-store";
 import { pluginMarketController } from "../modules/market-store";
 import { WallpaperService } from "../services/wallpaper.service";
@@ -16,6 +16,8 @@ import { weatherState, weatherController } from "../weather/store";
 import { getGlassSurfaceProps } from "../toolkit";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
 import { t } from "../i18n";
+import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
+import { getWidgetSkin, widgetSkinsReady } from "../modules/widget-skin-store";
 
 const layoutLongPress = useHeroLayoutLongPress();
 const { longPressPointer, longPressIndicator } = layoutLongPress;
@@ -58,7 +60,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section id="launcher" class="launcher" :data-home-skin="homePrefsState.homeSkin" aria-label="快捷入口" :style="{
+  <section id="launcher" class="launcher" aria-label="快捷入口" :style="{
     '--sites-opacity': (100 - transparency.sitesTransparency) / 100,
     '--github-opacity': (100 - transparency.githubTransparency) / 100,
     '--weather-opacity': (100 - transparency.weatherTransparency) / 100,
@@ -68,7 +70,9 @@ onUnmounted(() => {
     <div id="hero-background-media" class="hero-background-media" aria-hidden="true"></div>
 
     <div class="launcher-inner">
+      <div v-if="heroPlacementState.editing" id="hero-widget-shelf-host" class="hero-widget-shelf-host"></div>
       <div
+        v-if="homePrefsReady && widgetSkinsReady"
         class="hero-matrix-canvas"
         :class="{ 'is-editing': heroPlacementState.editing }"
         @pointerdown.capture="layoutLongPress.start"
@@ -133,8 +137,9 @@ onUnmounted(() => {
               id="search"
               class="search"
               :class="searchGlass.class"
-              :style="{ ...searchGlass.style, ...getHeroComponentGridStyle('search') }"
+              :style="{ ...searchGlass.style, ...getHeroComponentGridStyle('search'), fontFamily: getHomeWidgetFontFamily('home-search') }"
               data-hero-widget="search"
+              :data-widget-skin="getWidgetSkin('home-search')"
               :data-matrix-cols="getHeroComponentSpan('search').cols"
               :data-matrix-rows="getHeroComponentSpan('search').rows"
               @submit.prevent
@@ -196,6 +201,18 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.hero-widget-shelf-host {
+  position: absolute;
+  z-index: 90;
+  inset-inline-start: 8px;
+  inset-block-start: clamp(48px, 7vh, 80px);
+  inline-size: clamp(116px, 11vw, 150px);
+  max-block-size: calc(100% - clamp(48px, 7vh, 80px) - 20px);
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
 .hero-matrix-canvas :deep(.hero-music-slot.home-module-hidden),
 .hero-matrix-canvas :deep(.hero-weather-slot.home-module-hidden) {
   position: absolute;
@@ -351,40 +368,38 @@ onUnmounted(() => {
   }
 }
 
-/* Keep the skin override in the launcher so shared glass styles still apply elsewhere. */
-.launcher[data-home-skin="solid"] .hero-matrix-canvas :deep(:is(
-  [data-hero-widget].lw-glass-surface,
-  .launcher-media-stack > .lw-glass-surface,
-  .hero-clock-card,
-  .hero-music-card,
-  .weather-hero-card,
-  .hero-motto-text
-)) {
-  background: var(--panel);
+/* Each surface reads only its own widget's appearance. */
+#launcher .hero-matrix-canvas :deep([data-widget-skin="solid"]) {
+  background: var(--panel) !important;
   border-color: var(--border);
   color: var(--text);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   box-shadow: 0 3px 12px rgba(15, 23, 42, 0.12);
 }
 
-.launcher[data-home-skin="glass"] .hero-matrix-canvas :deep(.hero-motto-text) {
+#launcher .hero-matrix-canvas :deep(.hero-motto-text[data-widget-skin="glass"]) {
   background: color-mix(in srgb, var(--panel) 55%, transparent);
   border-color: var(--border);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
 
-.launcher[data-home-skin="transparent"] .hero-matrix-canvas :deep(:is(
-  .hero-clock-card:not(:hover),
-  .hero-music-card:not(:hover),
-  .weather-hero-card:not(.is-expanded, .is-forecast-open)
+#launcher .hero-matrix-canvas :deep([data-widget-skin="transparent"]:not(
+  .hero-music-card:hover, .hero-clock-card:hover,
+  .weather-hero-card.is-expanded, .weather-hero-card.is-forecast-open,
+  .hero-motto-wrapper:hover .hero-motto-text
 )) {
   background: transparent;
   border-color: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
+}
+
+#launcher .hero-matrix-canvas #search[data-widget-skin="transparent"]:focus-within {
+  border-color: var(--window-focus-color, #0284c7);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
 }
 
 .hero-longpress-ring {
@@ -435,4 +450,10 @@ onUnmounted(() => {
   border-radius: 999px;
   background: #0284c7;
 }
+
+/* Keep native text controls on the same preset as the search widget. */
+.hero-matrix-canvas #search :deep(:is(input, button)) {
+  font-family: inherit;
+}
+
 </style>

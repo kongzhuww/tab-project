@@ -1,0 +1,34 @@
+/* TabProject SDK: semantic typography tokens, independent of widget preferences. */
+:root{
+  --tp-font-body: system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --tp-font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
+  --font-mono: var(--tp-font-mono);
+  --tp-text-body: 13px;
+  --tp-text-section: 14px;
+  --tp-text-muted: 11.5px;
+  --tp-leading-body: 1.55;
+  --tp-leading-heading: 1.4;
+  --tp-leading-muted: 1.45;
+  --tp-control-xs: 11.5px;
+  --tp-control-sm: 12.5px;
+  --tp-control-md: 13px;
+  --tp-control-leading: 1.35;
+}
+
+/* TabProject scrollbars: hide native chrome without changing overflow or scroll input. */
+@layer tp-scrollbar-policy {
+  html, html * { scrollbar-width: none !important; }
+  html::-webkit-scrollbar, html *::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+}
+
+/* TabProject shared menu typography, restricted to extension-owned surfaces. */
+html[data-context-menu-font] :is(.lw-context-menu,.folder-menu,.folder-submenu,.move-tree-panel,.dock-context-menu,.win-context-menu,.win-popover-menu,.gh-sf-context-menu,.myrepo-group-menu,.fo-cover-context-menu,.fo-context-menu,.fo-card-menu,.bili-comment-img-menu,.todoist-section-menu,.todoist-task-context-menu,.dl-dropdown-menu,.bili-mini-speed-menu){font-family:var(--tp-context-font)!important;font-size:13px;line-height:1.4;}
+html[data-context-menu-font] :is(.lw-context-menu,.folder-menu,.folder-submenu,.move-tree-panel,.dock-context-menu,.win-context-menu,.win-popover-menu,.gh-sf-context-menu,.myrepo-group-menu,.fo-cover-context-menu,.fo-context-menu,.fo-card-menu,.bili-comment-img-menu,.todoist-section-menu,.todoist-task-context-menu,.dl-dropdown-menu,.bili-mini-speed-menu) :is(button,a,input,textarea,select,label,span,strong,small,p,h1,h2,h3,h4):not([aria-hidden="true"]):not([class*="icon"]):not([class*="-ico"]):not([class*="symbol"]){font-family:var(--tp-context-font)!important;}
+html[data-context-menu-font] :is(.lw-context-menu,.folder-menu,.folder-submenu,.move-tree-panel,.dock-context-menu,.win-context-menu,.win-popover-menu,.gh-sf-context-menu,.myrepo-group-menu,.fo-cover-context-menu,.fo-context-menu,.fo-card-menu,.bili-comment-img-menu,.todoist-section-menu,.todoist-task-context-menu,.dl-dropdown-menu,.bili-mini-speed-menu) :is(button,a,[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"]):not([aria-hidden="true"]):not([class*="icon-only"]){font-size:13px!important;line-height:1.4;font-weight:500;}
+html[data-context-menu-font] :is(.lw-context-menu,.folder-menu,.folder-submenu,.move-tree-panel,.dock-context-menu,.win-context-menu,.win-popover-menu,.gh-sf-context-menu,.myrepo-group-menu,.fo-cover-context-menu,.fo-context-menu,.fo-card-menu,.bili-comment-img-menu,.todoist-section-menu,.todoist-task-context-menu,.dl-dropdown-menu,.bili-mini-speed-menu) :is(.move-tree-text,.ctx-move-label,.dock-menu-text,.todoist-menu-text,.section-menu-text,.bili-comment-img-menu-label,.gh-sf-menu-item > span,.fo-cover-menu-item > span){font-size:13px!important;line-height:inherit;}
+
+.tp-locate-target { outline:2px solid var(--window-focus-color,#0284c7)!important; outline-offset:2px; }

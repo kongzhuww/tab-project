@@ -34,7 +34,7 @@ export const defaultForm: SettingsConfig = {
   showSearch: true,
   showWeather: true,
   showSites: true,
-  showHomeGitHub: true,
+  showHomeGitHub: false,
   allowSitesGithubOverlap: false,
   showHomeNews: true,
   showHomePlayer: true,

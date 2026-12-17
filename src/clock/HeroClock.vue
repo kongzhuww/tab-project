@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getWidgetSkin } from "../modules/widget-skin-store";
 import { onMounted, onUnmounted, watch } from "vue";
 import { clockState, clockController } from "./store";
 import { clockSettingsController } from "./settings-store";
@@ -112,6 +113,7 @@ onUnmounted(() => {
   <div class="hero-clock-slot">
     <div
       class="hero-clock-vue-container hero-clock-card"
+      :data-widget-skin="getWidgetSkin('home-clock')"
       :class="clockGlass.class"
       :style="clockGlass.style"
     >

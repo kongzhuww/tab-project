@@ -69,108 +69,6 @@
 .search-clear-btn:active {
   transform: scale(0.95);
 }
-.search-history-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 13px;
-  border: 1px solid rgba(236, 65, 65, 0.32);
-  background: rgba(236, 65, 65, 0.08);
-  color: #e11d48;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  flex: none;
-  line-height: 1;
-  transition: all 0.18s ease;
-  user-select: none;
-}
-.search-history-btn:hover {
-  background: rgba(236, 65, 65, 0.16);
-  border-color: rgba(236, 65, 65, 0.52);
-  color: #be123c;
-}
-.search-history-btn:active {
-  transform: scale(0.96);
-}
-.search-history-btn.active {
-  background: #e11d48;
-  color: #ffffff;
-  border-color: #e11d48;
-  box-shadow: 0 2px 8px rgba(225, 29, 72, 0.28);
-}
-.search-bili-btn {
-  border-color: rgba(251, 114, 153, 0.38);
-  background: rgba(251, 114, 153, 0.08);
-  color: #fb7299;
-}
-.search-bili-btn:hover {
-  background: rgba(251, 114, 153, 0.16);
-  border-color: rgba(251, 114, 153, 0.55);
-  color: #f43f5e;
-}
-.search-bili-btn.active {
-  background: #fb7299;
-  color: #ffffff;
-  border-color: #fb7299;
-  box-shadow: 0 2px 8px rgba(251, 114, 153, 0.32);
-}
-
-/* 首页中央搜索框 GitHub 规则切换胶囊按钮 */
-.search-gh-rule-btn {
-  border-color: rgba(56, 189, 248, 0.4);
-  background: rgba(56, 189, 248, 0.1);
-  color: #0284c7;
-  font-weight: 650;
-  gap: 4px;
-}
-.search-gh-rule-btn:hover {
-  background: rgba(56, 189, 248, 0.2);
-  border-color: #0284c7;
-  color: #0369a1;
-}
-.search-gh-rule-btn.rule-exact {
-  color: #0284c7;
-  border-color: rgba(56, 189, 248, 0.45);
-  background: rgba(56, 189, 248, 0.12);
-}
-.search-gh-rule-btn.rule-fuzzy {
-  color: #9333ea;
-  border-color: rgba(192, 132, 252, 0.45);
-  background: rgba(192, 132, 252, 0.12);
-}
-.search-gh-rule-btn.rule-fuzzy:hover {
-  background: rgba(192, 132, 252, 0.22);
-  color: #7e22ce;
-  border-color: #9333ea;
-}
-.search-gh-rule-btn.rule-topic {
-  color: #d97706;
-  border-color: rgba(251, 191, 36, 0.45);
-  background: rgba(251, 191, 36, 0.12);
-}
-.search-gh-rule-btn.rule-topic:hover {
-  background: rgba(251, 191, 36, 0.22);
-  color: #b45309;
-  border-color: #d97706;
-}
-.search-gh-rule-btn.rule-smart {
-  color: #059669;
-  border-color: rgba(52, 211, 153, 0.45);
-  background: rgba(52, 211, 153, 0.12);
-}
-.search-gh-rule-btn.rule-smart:hover {
-  background: rgba(52, 211, 153, 0.22);
-  color: #047857;
-  border-color: #059669;
-}
-.search-gh-rule-btn .gh-search-rule-icon {
-  font-size: 11px;
-}
-
 /* 首页中央搜索框 网页检索范围（全部 / 书签 / 常用网站）切换胶囊按钮 */
 .search-web-scope-btn,
 html[data-theme="light"] .search-web-scope-btn {
@@ -224,24 +122,6 @@ html[data-theme="light"] .search-web-scope-btn.scope-extract:hover {
   background: rgba(16, 185, 129, 0.22);
   border-color: #059669;
   color: #047857;
-}
-.search-history-btn svg {
-  display: block;
-  flex-shrink: 0;
-}
-html[data-theme="light"] .search-history-btn {
-  background: rgba(236, 65, 65, 0.08);
-  color: #dc2626;
-  border-color: rgba(236, 65, 65, 0.3);
-}
-html[data-theme="light"] .search-history-btn:hover {
-  background: rgba(236, 65, 65, 0.15);
-  color: #b91c1c;
-}
-html[data-theme="light"] .search-history-btn.active {
-  background: #dc2626;
-  color: #ffffff;
-  border-color: #dc2626;
 }
 html[data-theme="light"] .search-clear-btn {
   background: rgba(0, 0, 0, 0.09);
@@ -381,24 +261,6 @@ html[data-theme="dark"] .search-suggestion-badge.badge-custom {
 .search-suggestion:focus-visible .search-suggestion-badge.badge-qcc {
   background: rgba(14, 165, 233, 0.22);
   border-color: #0284c7;
-}
-.search-qcc-btn {
-  border-color: rgba(14, 165, 233, 0.4);
-  background: rgba(14, 165, 233, 0.1);
-  color: #0284c7;
-  font-weight: 600;
-  gap: 4px;
-}
-.search-qcc-btn:hover {
-  background: rgba(14, 165, 233, 0.2);
-  border-color: #0284c7;
-  color: #0369a1;
-}
-.search-qcc-btn.active {
-  background: #0284c7;
-  color: #ffffff;
-  border-color: #0284c7;
-  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.32);
 }
 .search-suggestion:hover .search-suggestion-badge.badge-bing,
 .search-suggestion:focus-visible .search-suggestion-badge.badge-bing {

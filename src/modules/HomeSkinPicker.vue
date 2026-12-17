@@ -1,52 +1,23 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, ref } from "vue";
 import { AppIcon } from "../sdk/ui";
-import { readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
-import { homePrefsState, normalizeHomeSkin, type HomeSkinId } from "../launcher/home-prefs.store";
-import { optionsService } from "../services/options.service";
+import type { HomeSkinId } from "../launcher/home-prefs-state";
 import { t } from "../i18n";
+import { getWidgetSkin, setWidgetSkin, WIDGET_SKINS, widgetSkinsReady, type WidgetSkinTarget } from "./widget-skin-store";
 
-const HOME_SKINS = ["transparent", "glass", "solid"] as const;
-const loading = ref(true);
+const props = defineProps<{ widgetId: WidgetSkinTarget; sampleLabel: string }>();
+const current = computed(() => getWidgetSkin(props.widgetId));
+const sample = computed(() => props.widgetId === "home-clock" ? "12:45" : props.sampleLabel);
 const saving = ref(false);
 const error = ref("");
-let mounted = true;
-let unwatch: (() => void) | undefined;
 
-onMounted(async () => {
-  let changed = false;
-  unwatch = watchLocalStorageKeys(["homeSkin"], changes => {
-    changed = true;
-    homePrefsState.homeSkin = normalizeHomeSkin(changes.homeSkin?.newValue);
-  });
-  try {
-    const stored = await readExtensionStorage(["homeSkin"]);
-    if (!changed && mounted) homePrefsState.homeSkin = normalizeHomeSkin(stored.homeSkin);
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : t("settings.homeSkin.saveError");
-  } finally {
-    loading.value = false;
-  }
-});
-
-onUnmounted(() => {
-  mounted = false;
-  unwatch?.();
-});
-
-async function selectHomeSkin(skin: HomeSkinId) {
-  if (loading.value || saving.value || homePrefsState.homeSkin === skin) return;
+async function selectSkin(skin: HomeSkinId) {
+  if (!widgetSkinsReady.value || saving.value || current.value === skin) return;
   error.value = "";
   saving.value = true;
-  try {
-    const { homeSkin } = await readExtensionStorage(["homeSkin"]);
-    const accepted = await optionsService.saveSettings({ homeSkin: skin }, { homeSkin });
-    homePrefsState.homeSkin = normalizeHomeSkin(accepted.homeSkin);
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : t("settings.homeSkin.saveError");
-  } finally {
-    saving.value = false;
-  }
+  try { await setWidgetSkin(props.widgetId, skin); }
+  catch { error.value = t("settings.homeSkin.saveError"); }
+  finally { saving.value = false; }
 }
 </script>
 
@@ -55,23 +26,20 @@ async function selectHomeSkin(skin: HomeSkinId) {
     <h3>{{ t('settings.homeSkin.label') }}</h3>
     <div class="hero-skin-options" role="group" :aria-label="t('settings.homeSkin.label')">
       <button
-        v-for="skin in HOME_SKINS"
+        v-for="skin in WIDGET_SKINS"
         :key="skin"
         type="button"
         class="hero-skin-option"
-        :aria-pressed="homePrefsState.homeSkin === skin"
-        :disabled="loading || saving"
-        @click="selectHomeSkin(skin)"
+        :aria-pressed="current === skin"
+        :disabled="!widgetSkinsReady || saving"
+        @click="selectSkin(skin)"
       >
         <span class="hero-skin-preview" :data-skin="skin" aria-hidden="true">
-          <span class="hero-skin-preview-clock">12:45</span>
-          <span class="hero-skin-preview-search"></span>
-          <span class="hero-skin-preview-board"></span>
-          <span class="hero-skin-preview-board"></span>
+          <span class="hero-skin-example">{{ sample }}</span>
         </span>
         <span class="hero-skin-title">
           {{ t(`settings.homeSkin.${skin}`) }}
-          <AppIcon v-if="homePrefsState.homeSkin === skin" name="check" :size="15" />
+          <AppIcon v-if="current === skin" name="check" :size="15" />
         </span>
         <small>{{ t(`settings.homeSkin.${skin}Desc`) }}</small>
       </button>
@@ -130,51 +98,30 @@ async function selectHomeSkin(skin: HomeSkinId) {
 
 .hero-skin-preview {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  grid-template-rows: 24px 10px minmax(0, 1fr);
-  gap: 5px;
-  min-height: 86px;
-  padding: 8px 20%;
+  place-items: center;
+  min-height: 46px;
+  padding: 5px;
   border-radius: 6px;
   background: linear-gradient(135deg, #7ea8bf 15%, #486b86 54%, #9eb5bb 55%, #647e95 85%);
 }
-
-.hero-skin-preview > span {
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--panel) 53%, transparent);
-  border: 1px solid color-mix(in srgb, var(--panel) 60%, transparent);
+.hero-skin-example {
+  max-width: 100%;
+  padding: 4px 7px;
+  border-radius: 5px;
+  color: var(--heading);
+  background: color-mix(in srgb, var(--panel) 60%, transparent);
   backdrop-filter: blur(5px);
-}
-
-.hero-skin-preview[data-skin="solid"] > span {
-  background: var(--panel);
-  border-color: var(--border);
-  backdrop-filter: none;
-}
-
-.hero-skin-preview[data-skin="transparent"] > .hero-skin-preview-clock {
-  background: transparent;
-  border-color: transparent;
-  backdrop-filter: none;
-  color: white;
-}
-
-.hero-skin-preview-clock,
-.hero-skin-preview-search {
-  grid-column: 1 / -1;
-  justify-self: center;
-}
-
-.hero-skin-preview-clock {
-  display: grid;
-  place-items: center;
-  min-width: 54px;
   font-size: 11px;
   font-weight: 700;
+  text-align: center;
+  text-wrap: balance;
 }
-
-.hero-skin-preview-search {
-  width: 72%;
+[data-skin="solid"] .hero-skin-example { background: var(--panel); backdrop-filter: none; }
+[data-skin="transparent"] .hero-skin-example {
+  background: transparent;
+  backdrop-filter: none;
+  color: white;
+  text-shadow: 0 1px 3px #222;
 }
 
 .hero-skin-title {

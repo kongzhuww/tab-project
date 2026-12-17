@@ -315,7 +315,8 @@ test('HomeBookmarksSection and HomeGitHubSection mount independent matrix cards 
   assert.doesNotMatch(dawnBundle, /新建子分类|添加网站到|删除此子分类|DawnItemDialog|dl-search-bar|刷新浏览器书签/);
   assert.match(dawnBundle, /创建文件夹/);
   assert.match(dawnBundle, /图标大小/);
-  assert.match(dawnBundle, /clockState\.bottom\.fontFamily/);
+  assert.match(dawnBundle, /getHomeWidgetFontFamily\([^)]*\"home-github\"\s*:\s*\"home-sites\"/);
+  assert.doesNotMatch(dawnBundle, /clockState\.bottom\.fontFamily/);
   assert.doesNotMatch(dawnBundle, /statusText/);
   assert.doesNotMatch(dawnBundle, /#0f172a|#121212/i);
 });

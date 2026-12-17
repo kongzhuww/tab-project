@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AppPromptModal, type CreationPromptState } from "../sdk/ui";
 import { InlineTitleInput } from "../sdk/interactions";
 import { useDawnLauncherSession } from "./useDawnLauncherBoard";
 
@@ -17,7 +18,6 @@ const {
   catFormTarget,
   catFormDraft,
   catFormError,
-  bindCatFormInput,
   cancelCatForm,
   submitCatForm,
   selectTopCategory,
@@ -27,6 +27,18 @@ const {
   onDropTargetOver,
   onDropTargetDrop,
 } = useDawnLauncherSession();
+const creation: CreationPromptState = {
+  get isOpen() { return Boolean(catFormMode.value); },
+  type: "prompt", inputType: "text", danger: false, maxLength: 100, cancelText: "取消", placeholder: "输入名称",
+  get title() { return catFormMode.value === "create-child" ? labels.childCreatePrefix : labels.rootCreateTitle; },
+  get message() { return catFormMode.value === "create-child" && catFormTarget.value?.title ? "位置：" + catFormTarget.value.title : ""; },
+  get busy() { return saving.value; },
+  get status() { return catFormError.value; },
+  get error() { return Boolean(catFormError.value); },
+  get confirmText() { return saving.value ? "创建中…" : "创建"; },
+  get value() { return catFormDraft.value; },
+  set value(text) { catFormDraft.value = text; },
+};
 </script>
 
 <template>
@@ -74,38 +86,10 @@ const {
       </template>
     </div>
 
-    <form
-      v-if="catFormMode"
-      class="dl-cat-form"
-      @submit.prevent="submitCatForm"
-    >
-      <div class="dl-cat-form-hint">
-        {{
-          catFormMode === "create-child"
-            ? `${labels.childCreatePrefix}（${catFormTarget?.title || ""}）`
-            : labels.rootCreateTitle
-        }}
-      </div>
-      <input
-        :ref="bindCatFormInput"
-        v-model="catFormDraft"
-        type="text"
-        class="dl-cat-input"
-        maxlength="100"
-        placeholder="输入名称回车保存"
-        :disabled="saving"
-      />
-      <p v-if="catFormError" class="dl-cat-err">{{ catFormError }}</p>
-      <div class="dl-cat-form-btns">
-        <button type="submit" class="dl-mini-btn primary" :disabled="saving">保存</button>
-        <button type="button" class="dl-mini-btn" :disabled="saving" @click="cancelCatForm">
-          取消
-        </button>
-      </div>
-    </form>
+    <AppPromptModal :model="creation" @submit="submitCatForm" @cancel="cancelCatForm" />
 
     <button
-      v-else
+      v-if="!catFormMode"
       type="button"
       class="dl-sidebar-add"
       :title="labels.rootCreateTitle"
@@ -194,46 +178,6 @@ const {
 .dl-sidebar-add:hover:not(:disabled) {
   border-color: var(--primary, #0284c7);
   color: var(--heading);
-}
-
-.dl-cat-form {
-  margin-top: 8px;
-  padding: 8px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.dl-cat-form-hint {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--heading);
-}
-.dl-cat-input {
-  width: 100%;
-  box-sizing: border-box;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  font-size: 12px;
-  outline: none;
-}
-.dl-cat-input:focus {
-  border-color: var(--primary, #0284c7);
-}
-.dl-cat-err {
-  margin: 0;
-  font-size: 11px;
-  color: #ef4444;
-}
-.dl-cat-form-btns {
-  display: flex;
-  gap: 4px;
 }
 
 .dl-cat-item.is-editing {

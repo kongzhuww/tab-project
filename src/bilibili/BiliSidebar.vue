@@ -1,53 +1,10 @@
 <template>
   <aside class="fo-bili-sidebar">
-    <div
-      class="fo-sidebar-toggle-bar"
-      :class="{ 'is-collapsed': isFeaturesCollapsed }"
-      :title="isFeaturesCollapsed ? t('bili.channel.expandTip') : t('bili.channel.collapseTip')"
-      @click="toggleFeatures"
-    >
-      <div class="fo-sidebar-toggle-title">
-        <span class="fo-sidebar-toggle-icon">⚡</span>
-        <span>{{ t('bili.channel.title') }}</span>
-        <span v-if="isFeaturesCollapsed" class="fo-sidebar-toggle-pill">5</span>
-      </div>
-      <button
-        type="button"
-        class="fo-sidebar-toggle-action"
-        :aria-expanded="!isFeaturesCollapsed"
-        :title="isFeaturesCollapsed ? t('bili.channel.expand') : t('bili.channel.collapse')"
-      >
-        <span>{{ isFeaturesCollapsed ? t('bili.channel.expand') : t('bili.channel.collapse') }}</span>
-        <span class="fo-sidebar-toggle-chevron">{{ isFeaturesCollapsed ? '▾' : '▴' }}</span>
-      </button>
-    </div>
-
-    <div v-show="!isFeaturesCollapsed" class="fo-sidebar-features-wrap">
-      <div class="fo-sidebar-sub-wrap fo-sidebar-cache-wrap">
-        <button id="fo-sidebar-cache-btn" type="button" class="fo-sidebar-sub-btn" :class="{ on: organizer.mode === 'cache' }" :title="t('bili.channel.cacheVideoTip')" @click="dispatch('open-cache')">
-          <div class="fo-sidebar-sub-main"><span class="fo-sidebar-sub-icon">💾</span><div class="fo-sidebar-sub-text"><strong>{{ t('bili.channel.cacheVideo') }}</strong><small>{{ t('bili.channel.cacheVideoSub') }}</small></div></div>
-          <span class="fo-sidebar-sub-badge">LOCAL</span>
-        </button>
-      </div>
-      <div class="fo-sidebar-sub-wrap fo-sidebar-following-wrap">
-        <button id="fo-sidebar-following-btn" type="button" class="fo-sidebar-sub-btn" :class="{ on: organizer.mode === 'following' }" :title="t('bili.channel.followingTip')" @click="dispatch('open-following')">
-          <div class="fo-sidebar-sub-main"><span class="fo-sidebar-sub-icon">📺</span><div class="fo-sidebar-sub-text"><strong>{{ t('bili.channel.following') }}</strong><small>{{ t('bili.channel.followingSub') }}</small></div></div>
-          <span class="fo-sidebar-sub-badge">FEED</span>
-        </button>
-      </div>
-      <div class="fo-sidebar-sub-wrap fo-sidebar-recommend-wrap">
-        <button id="fo-sidebar-recommend-btn" type="button" class="fo-sidebar-sub-btn" :class="{ on: organizer.mode === 'recommendations' }" :title="t('bili.channel.forYouTip')" @click="dispatch('open-recommendations')">
-          <div class="fo-sidebar-sub-main"><span class="fo-sidebar-sub-icon">✨</span><div class="fo-sidebar-sub-text"><strong>{{ t('bili.channel.forYou') }}</strong><small>{{ t('bili.channel.forYouSub') }}</small></div></div>
-          <span class="fo-sidebar-sub-badge">FOR YOU</span>
-        </button>
-      </div>
-      <div class="fo-sidebar-sub-wrap fo-sidebar-radio-wrap">
-        <button id="fo-sidebar-radio-btn" type="button" class="fo-sidebar-sub-btn" :class="{ on: organizer.mode === 'radio' }" :title="t('bili.channel.radioTip')" @click="dispatch('open-radio')">
-          <div class="fo-sidebar-sub-main"><span class="fo-sidebar-sub-icon">📻</span><div class="fo-sidebar-sub-text"><strong>{{ t('bili.channel.radio') }}</strong><small>{{ t('bili.channel.radioSub') }}</small></div></div>
-          <span class="fo-sidebar-sub-badge">RADIO</span>
-        </button>
-      </div>
-    </div>
+    <WorkspaceChannels :collapsed="isFeaturesCollapsed" :count="5" :items="channelItems"
+      :title="t('bili.channel.title')"
+      :action="isFeaturesCollapsed ? t('bili.channel.expand') : t('bili.channel.collapse')"
+      :tip="isFeaturesCollapsed ? t('bili.channel.expandTip') : t('bili.channel.collapseTip')"
+      @toggle="toggleFeatures" />
 
     <div class="fo-sidebar-favorite-hub">
       <div class="fo-sidebar-sub-main"><span class="fo-sidebar-sub-icon">📁</span><div class="fo-sidebar-sub-text"><strong>{{ t('bili.channel.foldersHub') }}</strong><small>{{ t('bili.channel.foldersHubSub') }}</small></div></div>
@@ -152,8 +109,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
-import { AppIcon } from "../sdk/ui";
+import { computed, ref } from "vue";
+import { AppIcon, WorkspaceChannels, type WorkspaceChannelItem } from "../sdk/ui";
 import { t } from "../i18n";
 import type { BiliOrganizerFolderView } from "./bili-favorites-store";
 import { useBiliWorkspaceSession } from "./bili-workspace-session";
@@ -164,6 +121,16 @@ const isFeaturesCollapsed = ref<boolean>(
   typeof localStorage !== "undefined" && localStorage.getItem("bili_sidebar_features_collapsed") === "true"
 );
 
+const channelItems = computed<WorkspaceChannelItem[]>(() => ([
+  ["cache", "💾", "LOCAL", "cacheVideo", "cache", "open-cache"],
+  ["following", "📺", "FEED", "following", "following", "open-following"],
+  ["recommend", "✨", "FOR YOU", "forYou", "recommendations", "open-recommendations"],
+  ["radio", "📻", "RADIO", "radio", "radio", "open-radio"],
+] as const).map(([tone, icon, badge, text, mode, action]) => ({
+  id: "fo-sidebar-" + tone + "-btn", tone, icon, badge, active: organizer.value.mode === mode,
+  label: t(("bili.channel." + text) as Parameters<typeof t>[0]), detail: t(("bili.channel." + text + "Sub") as Parameters<typeof t>[0]),
+  tip: t(("bili.channel." + text + "Tip") as Parameters<typeof t>[0]), select: () => dispatch(action),
+})));
 function toggleFeatures(): void {
   isFeaturesCollapsed.value = !isFeaturesCollapsed.value;
   try {

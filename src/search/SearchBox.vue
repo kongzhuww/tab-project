@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { locateStarRepo, normalizeRepoName, RETURN_SEARCH, SEARCH_RETURN_CHANNEL } from "../github/locate-star";
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { isImeComposing } from "../core/ime-keyboard";
@@ -145,6 +146,15 @@ watch(() => searchState.isSuggestionsVisible, (visible) => {
 
 function onKeydown(e: KeyboardEvent) {
   if (isImeComposing(e)) return;
+  if (e.key === "Escape") {
+    if (!searchState.isSuggestionsVisible && !searchState.query) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (searchState.isSuggestionsVisible) searchController.setSuggestionsVisible(false);
+    else searchController.clear();
+    return;
+  }
+  if (e.key === "Enter") e.preventDefault();
   if (!searchState.isSuggestionsVisible || !searchState.suggestions.length) {
     if (e.key === "Enter") onSubmit();
     return;
@@ -173,8 +183,6 @@ function onKeydown(e: KeyboardEvent) {
     } else {
       onSubmit();
     }
-  } else if (e.key === "Escape") {
-    searchController.setSuggestionsVisible(false);
   }
 }
 
@@ -211,6 +219,18 @@ const canLocateBookmark = computed(() => {
   return Boolean(contextItem.value.bookmarkId || contextItem.value.badge?.text?.includes("书签"));
 });
 
+const starToLocate = computed(() => contextItem.value?.badge?.className === "badge-github" ? normalizeRepoName(contextItem.value?.title) : null);
+let returnToken = "";
+let returnSearch: BroadcastChannel | undefined;
+function restoreResults() { searchController.setSuggestionsVisible(true); inputRef.value?.focus(); }
+async function onLocateStar() {
+  const repo = starToLocate.value;
+  if (!repo) return;
+  contextMenuVisible.value = false;
+  searchController.setSuggestionsVisible(false);
+  returnToken = globalThis.crypto.randomUUID();
+  try { if (!await locateStarRepo(repo, returnToken)) restoreResults(); } catch { restoreResults(); }
+}
 async function onLocateBookmark(itemToLocate?: SearchSuggestionItem) {
   const item = (itemToLocate && "id" in itemToLocate) ? itemToLocate : contextItem.value;
   contextMenuVisible.value = false;
@@ -244,6 +264,11 @@ function onDocumentClick(e: MouseEvent) {
 
 onMounted(() => {
   document.addEventListener("click", onDocumentClick);
+  window.addEventListener(RETURN_SEARCH, restoreResults);
+  if (typeof BroadcastChannel !== "undefined") {
+    returnSearch = new BroadcastChannel(SEARCH_RETURN_CHANNEL);
+    returnSearch.onmessage = event => { if (returnToken && event.data?.token === returnToken) { returnToken = ""; restoreResults(); } };
+  }
   searchController.setFocusAction(() => {
     inputRef.value?.focus();
     searchService.handleFocus();
@@ -251,6 +276,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener(RETURN_SEARCH, restoreResults);
+  returnSearch?.close();
   document.removeEventListener("click", onDocumentClick);
 });
 </script>
@@ -288,59 +315,54 @@ onUnmounted(() => {
   />
   <span
     v-if="searchState.mode === 'web'"
-    class="search-web-status"
+    class="search-meta-pill"
     :title="searchState.hasQuery ? t('search.webStatus.query') : t('search.webStatus.idle')"
   >{{ webStatus }}</span>
   <button
     v-if="searchState.mode === 'netease'"
     id="search-netease-history-btn"
-    class="search-history-btn"
-    :class="{ active: isHistoryActive }"
+    class="search-meta-pill"
+    :aria-pressed="isHistoryActive"
     type="button"
     :title="t('search.historyBtnTip')"
     :aria-label="t('search.historyBtn')"
     @click="onToggleHistory"
   >
-    <AppIcon name="clock" :size="13" class="search-history-icon" />
     <span>{{ t('search.historyBtn') }}</span>
   </button>
   <button
     v-if="searchState.mode === 'github'"
     id="search-github-rule-btn"
-    class="search-history-btn search-gh-rule-btn"
-    :class="`rule-${activeGhRuleMeta.id}`"
+    class="search-meta-pill"
     type="button"
     :title="`当前匹配规则：${activeGhRuleMeta.name}（${activeGhRuleMeta.desc}）\n点击切换下一个规则`"
     aria-label="切换GitHub搜索规则"
     @click="onCycleGhRule"
   >
-    <span class="gh-search-rule-icon">{{ activeGhRuleMeta.icon }}</span>
     <span>{{ activeGhRuleMeta.name }}</span>
   </button>
   <button
     v-if="searchState.mode === 'bilibili'"
     id="search-bilibili-rec-btn"
-    class="search-history-btn search-bili-btn"
-    :class="{ active: isBiliRecActive }"
+    class="search-meta-pill"
+    :aria-pressed="isBiliRecActive"
     type="button"
     :title="t('search.biliRecBtnTip')"
     :aria-label="t('search.biliRecBtn')"
     @click="onToggleBiliRec"
   >
-    <AppIcon name="star" :size="13" class="search-history-icon" />
     <span>{{ t('search.biliRecBtn') }}</span>
   </button>
   <button
     v-if="searchState.mode === 'qcc'"
     id="search-qcc-tips-btn"
-    class="search-history-btn search-qcc-btn"
-    :class="{ active: isQccActive }"
+    class="search-meta-pill"
+    :aria-pressed="isQccActive"
     type="button"
     :title="t('search.qccTipsBtnTip')"
     :aria-label="t('search.qccTipsAria')"
     @click="onToggleQccTips"
   >
-    <span class="gh-search-rule-icon">🏢</span>
     <span>{{ t('search.qccTipsBtn') }}</span>
   </button>
   <button
@@ -410,6 +432,9 @@ onUnmounted(() => {
         <strong>{{ contextItem?.title }}</strong>
         <small v-if="contextItem?.url">{{ contextItem?.url }}</small>
       </div>
+      <button v-if="starToLocate" type="button" class="search-suggestion-menu-btn" @click="onLocateStar">
+        <AppIcon name="github" :size="13" /> <span>定位到仓库</span>
+      </button>
       <button
         v-if="canLocateBookmark"
         type="button"
@@ -432,7 +457,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.search-web-status {
+.search-meta-pill {
   display: inline-flex;
   align-items: center;
   flex: none;
@@ -443,10 +468,26 @@ onUnmounted(() => {
   background: var(--panel);
   color: var(--muted);
   font-size: 12px;
+  font-weight: 400;
   line-height: 1;
   white-space: nowrap;
   cursor: default;
   user-select: none;
+}
+button.search-meta-pill {
+  cursor: pointer;
+}
+button.search-meta-pill:hover {
+  color: var(--heading);
+  border-color: var(--border-strong);
+}
+button.search-meta-pill[aria-pressed="true"] {
+  color: var(--heading);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+button.search-meta-pill:focus-visible {
+  outline: 2px solid var(--brand-accent);
+  outline-offset: 2px;
 }
 
 .search-suggestion-context-menu {

@@ -199,7 +199,7 @@ test("AI workspace, agents, and core modals adopt unified glass, CustomSelect, a
     read("src/agents/SiteFinderModal.vue"),
     read("src/agents/OrganizerPeekModal.vue"),
     read("src/agents/organizer-peek-modal.css"),
-    read("src/core/AppPromptModal.vue"),
+    read("src/sdk/ui/AppPromptModal.vue"),
   ]);
 
   const appModalShell = await read("src/sdk/ui/AppModalShell.vue");

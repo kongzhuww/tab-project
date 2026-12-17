@@ -22,12 +22,12 @@ onMounted(() => {
     <!-- 原位模块宿主：空闲时准备容器，加载时机由各卡片注册策略保留。 -->
     <main id="daily-section" class="wrap" v-if="isDailyReady">
       <!-- b站插件 -->
-      <div id="vue-bili-favorites-root">
+      <div id="vue-bili-favorites-root" :hidden="fullscreenCardState.activeId !== 'daily-bilibili'" :inert="fullscreenCardState.activeId !== 'daily-bilibili'">
         <DockCardModuleHost id="daily-bilibili" />
       </div>
 
       <!-- AI HOT -->
-      <div id="vue-aihot-root">
+      <div id="vue-aihot-root" :hidden="fullscreenCardState.activeId !== 'daily-aihot'" :inert="fullscreenCardState.activeId !== 'daily-aihot'">
         <DockCardModuleHost id="daily-aihot" />
       </div>
 
@@ -35,7 +35,7 @@ onMounted(() => {
       <div id="vue-multica-root" :hidden="fullscreenCardState.activeId !== 'multica'"><DockCardModuleHost id="multica" /></div>
 
       <!-- GitHub 综合仪表盘（纯血 Vue 3 统一卡片工作台） -->
-      <DockCardModuleHost id="card-github" />
+      <div id="vue-github-root" :hidden="fullscreenCardState.activeId !== 'card-github'" :inert="fullscreenCardState.activeId !== 'card-github'"><DockCardModuleHost id="card-github" /></div>
 
 
 
@@ -45,5 +45,5 @@ onMounted(() => {
 
 <style scoped>
 /* Keep the component mounted, but hard-hide its entire host when another card is active. */
-#vue-multica-root[hidden] { display: none !important; }
+#vue-bili-favorites-root[hidden], #vue-aihot-root[hidden], #vue-github-root[hidden], #vue-multica-root[hidden] { display: none !important; }
 </style>

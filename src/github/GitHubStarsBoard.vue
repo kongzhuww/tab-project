@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { repositoryGridOptions } from "../sdk/ui/repository-grid";
 import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick } from "vue";
 import { gitHubService, type GitHubRawRepo } from "../services/github.service";
 import { starBoardController as controller, starBoardState, UNGROUPED_FOLDER_KEY } from "./stars-board-store";
@@ -23,17 +24,7 @@ const props = defineProps<{
 const ungroupedGridRef = ref<HTMLElement | null>(null);
 const groupedGridRef = ref<HTMLElement | null>(null);
 
-const GRID_LAYOUT_OPTIONS = {
-  minCardWidth: 268,
-  cardHeight: 120,
-  gapX: 10,
-  gapY: 10,
-  minCols: 1,
-  maxCols: 6,
-  minRows: 1,
-  defaultCols: 4,
-  defaultRows: 4
-};
+const GRID_LAYOUT_OPTIONS = repositoryGridOptions;
 
 const ungroupedLayout = useViewportGridPageSize(ungroupedGridRef, GRID_LAYOUT_OPTIONS);
 const groupedLayout = useViewportGridPageSize(groupedGridRef, GRID_LAYOUT_OPTIONS);
@@ -323,6 +314,19 @@ function handleOpenContextMenu(e: MouseEvent, repo: GitHubRawRepo, fromList: str
 const justMovedRepo = ref<string | null>(null);
 let justMovedTimer: number | null = null;
 
+async function locateRepo(fullName: string): Promise<boolean> {
+  await nextTick();
+  const source = isUngroupedView.value ? controller.filteredUncatRepos : groupedRepos.value;
+  const i = source.findIndex(repo => repo.full_name.toLowerCase() === fullName);
+  if (i < 0) return false;
+  const page = isUngroupedView.value ? ungroupedGridPage : groupedGridPage;
+  const layout = isUngroupedView.value ? ungroupedLayout : groupedLayout;
+  page.value = Math.floor(i / Math.max(1, layout.pageSize.value)) + 1;
+  await focusMovedCard("", source[i].full_name);
+  return true;
+}
+defineExpose({ locateRepo });
+
 async function focusMovedCard(_targetList: string, fullName: string): Promise<void> {
   if (justMovedTimer !== null) {
     clearTimeout(justMovedTimer);
@@ -541,23 +545,7 @@ onUnmounted(() => {
   <div class="stars-board-workspace">
     <!-- 0. 「未分组」专属视图：纯卡片网格 + 分页栏 -->
     <section v-if="isUngroupedView" class="ungrouped-grid-view">
-      <header class="ungrouped-grid-head">
-        <div class="shelf-left">
-          <i class="fo-folder-icon" aria-hidden="true"></i>
-          <span class="shelf-title">{{ defaultFolderName }}</span>
-          <button
-            type="button"
-            class="gh-grid-head-btn icon-only"
-            title="重命名默认仓库"
-            aria-label="重命名默认仓库"
-            @click="gitHubService.renameDefaultFolder()"
-          >
-            <AppIcon name="edit" :size="12" />
-          </button>
-          <span class="shelf-badge">{{ ungroupedTotalCount }}</span>
-          <span class="shelf-sub-tip">默认收纳未单独分组的 Star 仓库 · 拖到左侧自建收藏夹或使用批量移动</span>
-        </div>
-
+      <header v-if="batchMode" class="ungrouped-grid-head">
         <BatchActionBar
           v-if="batchMode"
           :selected-count="selectedCount"
@@ -718,29 +706,6 @@ onUnmounted(() => {
           </button>
         </div>
       </header>
-
-      <!-- 子分组快捷切换条（当选中包含子分组的父分组或其子分组时显示） -->
-      <div v-if="activeSubFolders.length && activeSubFolderRoot" class="gh-grid-subbar">
-        <span class="gh-grid-subbar-label">当前层级：</span>
-        <button
-          type="button"
-          class="gh-grid-sub-pill"
-          :class="{ active: selectedFolderName === activeSubFolderRoot }"
-          @click="controller.selectFolder(activeSubFolderRoot)"
-        >
-          {{ activeSubFolderRoot }} 直接归属 ({{ controller.getReposForList(activeSubFolderRoot).length }})
-        </button>
-        <button
-          v-for="sub in activeSubFolders"
-          :key="sub.id"
-          type="button"
-          class="gh-grid-sub-pill"
-          :class="{ active: selectedFolderName === sub.name }"
-          @click="controller.selectFolder(sub.name)"
-        >
-          {{ getSubFolderLabel(sub.name) }} ({{ controller.getReposForList(sub.name).length }})
-        </button>
-      </div>
 
       <div ref="groupedGridRef" class="ungrouped-grid-scroll">
         <div

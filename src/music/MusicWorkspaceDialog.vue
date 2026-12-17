@@ -80,7 +80,7 @@
             </div>
 
             <!-- 历史听歌记录 -->
-            <div v-if="workspaceState.neteaseRecentSongs.length > 0" class="ms-dropdown-section">
+            <div v-if="hasAccount && workspaceState.neteaseRecentSongs.length > 0" class="ms-dropdown-section">
               <div class="ms-dropdown-head">
                 <span class="ms-dropdown-title"><AppIcon name="clock" :size="12" /> 历史听歌记录</span>
                 <button type="button" class="ms-dropdown-clear" @click="workspace.clearRecent()">清空</button>
@@ -101,7 +101,7 @@
               </div>
             </div>
 
-            <div v-if="!searchHistory.length && !workspaceState.neteaseRecentSongs.length" class="ms-dropdown-empty">
+            <div v-if="!searchHistory.length && (!hasAccount || !workspaceState.neteaseRecentSongs.length)" class="ms-dropdown-empty">
               暂无搜索与播放历史，输入歌名或歌手即可开始畅听
             </div>
           </div>
@@ -125,10 +125,10 @@
         </div>
       </div>
 
-      <!-- 歌单与歌曲双栏布局 -->
-      <div class="ms-netease-body">
+      <!-- 免登录只显示搜索；连接账户后才显示歌单。 -->
+      <div class="ms-netease-body" :class="{ 'ms-netease-body--guest': !hasAccount }">
         <!-- 左侧歌单列表 -->
-        <div class="ms-netease-playlists">
+        <div v-if="hasAccount" class="ms-netease-playlists">
           <div class="ms-netease-section-title">我的歌单 & 精选推荐</div>
 
           <!-- 1. 我喜欢的音乐专属置顶卡片 -->
@@ -186,19 +186,19 @@
           <div class="ms-netease-tracks-head">
             <div>
               <div class="ms-netease-tracks-title">
-                {{ isSearching ? `搜索结果 (${workspaceState.neteaseSearchResults.length})` : isShowingRecent ? `最近播放记录 (${workspaceState.neteaseRecentSongs.length})` : isShowingFavorites ? `我喜欢的音乐 (${workspaceState.neteaseSongs.length})` : (workspaceState.neteaseActivePlaylist?.name || "我喜欢的音乐") }}
+                {{ isSearching ? `搜索结果 (${workspaceState.neteaseSearchResults.length})` : !hasAccount ? t('netease.guestSearchTitle') : isShowingRecent ? `最近播放记录 (${workspaceState.neteaseRecentSongs.length})` : isShowingFavorites ? `我喜欢的音乐 (${workspaceState.neteaseSongs.length})` : (workspaceState.neteaseActivePlaylist?.name || "我喜欢的音乐") }}
               </div>
             </div>
             <button v-if="isSearching" type="button" class="ms-netease-logout-btn" @click="clearSearch">清除搜索</button>
-            <button v-else-if="isShowingRecent && workspaceState.neteaseRecentSongs.length > 0" type="button" class="ms-netease-logout-btn" @click="workspace.clearRecent()">清空记录</button>
+            <button v-else-if="hasAccount && isShowingRecent && workspaceState.neteaseRecentSongs.length > 0" type="button" class="ms-netease-logout-btn" @click="workspace.clearRecent()">清空记录</button>
           </div>
 
           <!-- 加载中 -->
           <EmptyState
-            v-if="workspaceState.neteaseLoading"
+            v-if="workspaceState.neteaseLoading && (hasAccount || isSearching)"
             class="ms-netease-loading-box"
             variant="loading"
-            description="正在同步网易云音源与歌单…"
+            :description="isSearching ? t('netease.searching') : '正在同步网易云音源与歌单…'"
           />
 
           <!-- 歌曲列表 -->
@@ -221,7 +221,7 @@
             <EmptyState
               v-if="!currentSongList.length"
               icon="🎵"
-              :description="workspaceState.message ? '搜索未完成，请查看上方提示。' : isSearching ? '未找到匹配的歌曲，请尝试其他关键词。' : '暂无曲目，可尝试在上方搜索框输入关键词。'"
+              :description="workspaceState.message ? '搜索未完成，请查看上方提示。' : isSearching ? '未找到匹配的歌曲，请尝试其他关键词。' : hasAccount ? '暂无曲目，可尝试在上方搜索框输入关键词。' : t('netease.guestSearchHint')"
             />
 
               <!-- 10 首分页控制底栏 -->
@@ -351,6 +351,7 @@ const pageVisible = ref(!document.hidden);
 const active = computed(() => musicModuleState.visible && pageVisible.value);
 const workspace = createMusicWorkspaceData(() => active.value);
 const workspaceState = workspace.state;
+const hasAccount = computed(() => Boolean(workspaceState.neteaseUser?.uid));
 
 const isSettingsOpen = ref(false);
 const neteaseAuthState = useMachine(neteaseAuthMachine);
@@ -489,6 +490,7 @@ const currentSongList = computed<NeteaseSong[]>(() => {
   if (isSearching.value) {
     return workspaceState.neteaseSearchResults;
   }
+  if (!hasAccount.value) return [];
   if (isShowingRecent.value) {
     return workspaceState.neteaseRecentSongs;
   }
@@ -571,11 +573,12 @@ function clearSearch() {
   if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
   workspace.pause();
   searchQuery.value = "";
-  workspaceState.neteaseSearchResults = [];
+  void workspace.search("");
 }
 
 function playNetease(song: NeteaseSong) {
-  controller.playNeteaseTrack(song, currentSongList.value);
+  const list = currentSongList.value;
+  controller.playNeteaseTrack(song, list.length ? list : [song]);
 }
 
 function isCurrentSong(song: any): boolean {

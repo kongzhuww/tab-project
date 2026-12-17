@@ -8,6 +8,8 @@ import { weatherService, type WeatherCityItem } from "../services/weather.servic
 import { t, currentLanguage } from "../i18n";
 import { getGlassSurfaceProps, useHoverGlass } from "../toolkit";
 import { clockState } from "../clock/store";
+import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
+import { getWidgetSkin } from "../modules/widget-skin-store";
 
 ensureIconSprite();
 
@@ -36,7 +38,7 @@ const weatherGlass = computed(() =>
 const weatherTypographyStyle = computed(() => ({
   ...weatherGlass.value.style,
   "--lw-glass-opacity-scale": "calc(var(--weather-opacity, 0.94) / 0.94)",
-  fontFamily: clockState.side.fontFamily,
+  fontFamily: getHomeWidgetFontFamily("home-weather"),
   ...(clockState.side.isCustomColor ? { color: clockState.side.colorHex } : {}),
 }));
 
@@ -251,6 +253,7 @@ function handleCloseModal(): void {
       <!-- 悬停横向拉开，点击向下展开预报。 -->
       <div
         class="weather-hero-card"
+        :data-widget-skin="getWidgetSkin('home-weather')"
         :class="[
           ...weatherGlass.class,
           {

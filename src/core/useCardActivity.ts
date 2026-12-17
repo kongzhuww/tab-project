@@ -3,7 +3,7 @@ import { fullscreenCardState } from "./fullscreen-cards.store";
 
 /** A retained fullscreen card and its standalone page share activity, not window Quit semantics. */
 export function useCardActivity(id: NonNullable<typeof fullscreenCardState.activeId>, standalonePath: string) {
-  const standalone = typeof location !== "undefined" && location.pathname.endsWith(standalonePath);
+  const standalone = typeof location !== "undefined" && location.pathname === standalonePath;
   const mounted = ref(false);
   const pageVisible = ref(typeof document !== "undefined" && !document.hidden);
   const pagePresent = ref(true);

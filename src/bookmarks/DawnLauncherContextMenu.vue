@@ -2,7 +2,6 @@
 import { computed, ref, watch } from "vue";
 import LauncherMoveMenu from "../launcher/LauncherMoveMenu.vue";
 import { ContextMenuSurface } from "../sdk/ui";
-import { clockState } from "../clock/store";
 import { safeHref } from "./dawn-launcher-utils";
 import { useDawnLauncherSession } from "./useDawnLauncherBoard";
 
@@ -55,7 +54,6 @@ async function handleMoveLink(destId: string) {
     :z-index="999900"
     :overflow-visible="flyout"
     class="folder-menu dl-ctx-menu"
-    :style="{ fontFamily: clockState.bottom.fontFamily }"
     @pointerdown.stop
     @close="dismissCtxMenu"
   >

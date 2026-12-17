@@ -1,3 +1,5 @@
+import { watch } from "vue";
+import { pluginMarketController } from "../modules/market-store";
 ﻿/**
  * SearchService — 纯 TypeScript 现代化综合搜索与联想推荐服务 (Zero DOM)
  * 提纯自历史脚本 newtab-discovery.js，承接 Web/B站/GitHub/网易云 跨源检索
@@ -64,6 +66,9 @@ export class SearchService {
     this.initHistory();
     this.initMode();
     this.bindController();
+    if (typeof window !== "undefined") watch(enabledSearchSlots, slots => {
+      if (!slots.some(slot => slot.id === this.currentMode)) this.setMode(slots[0]?.id || "web");
+    });
     watchLocalStorageKeys(["ghStarredCache"], () => {
       this.githubReposCache = null;
       this.githubReposPromise = null;
@@ -203,8 +208,8 @@ export class SearchService {
   }
 
   public setMode(mode: SearchMode): void {
-    const validSlot = searchSlots.value.find((s) => s.id === mode && s.enabled);
-    if (!validSlot && !SEARCH_MODES.includes(mode)) {
+    const validSlot = enabledSearchSlots.value.find((s) => s.id === mode);
+    if (!validSlot) {
       mode = enabledSearchSlots.value[0]?.id || "web";
     }
     this.currentMode = mode;
@@ -885,6 +890,12 @@ export class SearchService {
   private async openWorkspaceSearch(target: WorkspaceSearchTarget, keyword: string): Promise<void> {
     this.readSlot.cancel();
     searchController.setSuggestionsVisible(false);
+    const module = target === "github" ? "card-github" : target === "bilibili" ? "daily-bilibili" : "music";
+    if (!pluginMarketController.isInstalled(module)) {
+      const slot = searchSlots.value.find(item => item.id === target);
+      if (slot) this.openUrl(buildSlotSearchUrl(slot, keyword));
+      return;
+    }
     if (isQuickSearchPage()) {
       try { await handoffQuickSearch({target,keyword,githubRule:target === 'github' ? getGitHubSearchRule() : undefined}); }
       catch (error) {

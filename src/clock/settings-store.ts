@@ -1,3 +1,4 @@
+import { clockFonts, DEFAULT_CLOCK_FONT_ID } from "../sdk/ui/font-presets";
 import { reactive } from "vue";
 import { activeWidgetSettingsId, closeWidgetSettings, openWidgetSettings } from "../modules/widget-settings-store";
 import { clockController, type HomeStyleTarget } from "./store";
@@ -24,15 +25,7 @@ export interface ClockTimezoneItem {
   offset: string;
 }
 
-export const CLOCK_FONTS: ClockFontItem[] = [
-  { id: "mono", label: "极简等宽", font: "ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace", sample: "15:50:10" },
-  { id: "sans", label: "现代无衬线", font: "-apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', Roboto, 'PingFang SC', sans-serif", sample: "15:50:10" },
-  { id: "din", label: "经典几何", font: "'DIN Alternate', 'DIN Pro', 'Franklin Gothic Medium', Futura, sans-serif", sample: "15:50:10" },
-  { id: "digital", label: "数码管等宽", font: "'Courier New', Courier, monospace", sample: "15:50:10" },
-  { id: "impact", label: "硬派力量", font: "Impact, 'Arial Black', 'Trebuchet MS', sans-serif", sample: "15:50:10" },
-  { id: "serif", label: "典雅衬线", font: "'Playfair Display', Georgia, 'Times New Roman', serif", sample: "15:50:10" },
-  { id: "rounded", label: "圆润亲和", font: "'Quicksand', 'Comic Sans MS', 'Segoe UI', sans-serif", sample: "15:50:10" }
-];
+export const CLOCK_FONTS: ClockFontItem[] = clockFonts;
 
 export const CLOCK_COLORS: ClockColorItem[] = [
   { id: "white", label: "纯净皓白 (默认)", hex: "#ffffff" },
@@ -74,7 +67,7 @@ const state = reactive<ClockSettingsState>({
   get isOpen() { return activeWidgetSettingsId.value === "home-clock"; },
   x: 200,
   y: 200,
-  font: "mono",
+  font: DEFAULT_CLOCK_FONT_ID,
   color: "auto",
   timezone: "local",
   sideFont: "mono",

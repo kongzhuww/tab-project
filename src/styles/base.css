@@ -1,3 +1,4 @@
+@import "../sdk/ui/typography.css";
 html {
   height: 100%;
   overflow: hidden;
@@ -12,7 +13,7 @@ body::-webkit-scrollbar {
 
 /* Design tokens ported from the LogicWeaver site (dark theme). */
 :root {
-  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
+
   --background: #060911;
   --heading: #ffffff;
   --text: #dbe4ee;
@@ -210,11 +211,6 @@ html[data-theme="lonetrail"] .background-history-dialog { box-shadow:0 28px 80px
 html[data-theme="lonetrail"] .background-history-dialog::backdrop { background:rgba(226,232,240,.45); }
 html[data-theme="lonetrail"] .background-library-import button,
 html[data-theme="lonetrail"] .background-history-main { border-color:rgba(15,23,42,.1); }
-html[data-theme="lonetrail"] .search-history-btn {
-  border-color: rgba(180, 83, 9, 0.35);
-  background: rgba(180, 83, 9, 0.08);
-  color: #b45309;
-}
 html[data-theme="lonetrail"] .search-clear-btn {
   background: rgba(38, 34, 26, 0.12);
   color: #26221a;
@@ -237,7 +233,7 @@ body {
   min-height: 100vh;
   overflow: hidden;
   color: var(--text);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--tp-font-body, system-ui, sans-serif);
   -webkit-font-smoothing: antialiased;
   background: var(--background);
 }

@@ -9,7 +9,7 @@
         v-for="(slot, idx) in searchSlots"
         :key="slot.id"
         class="search-slot-row"
-        :class="{ disabled: !slot.enabled }"
+        :class="{ disabled: !isSearchSlotEnabled(slot) }"
       >
         <div class="search-slot-order">
           <button
@@ -55,7 +55,7 @@
           ><AppIcon name="close" :size="12" /></button>
 
           <AppSwitch
-            :model-value="slot.enabled"
+            :model-value="isSearchSlotEnabled(slot)"
             :aria-label="slot.name"
             size="sm"
             @update:model-value="handleToggleSlot(slot.id, $event)"
@@ -202,6 +202,7 @@ import {
   moveSearchSlot,
   resetSearchSlotsToDefault,
   persistSlots,
+  isSearchSlotEnabled, setSearchSlotEnabled,
 } from "../search/search-slots.store";
 const feedback = ref("");
 const confirmReset = ref(false);
@@ -264,7 +265,7 @@ function handleAddSlotSubmit() {
 
 function canRemoveEnabledSlot(id: string): boolean {
   const slot = searchSlots.value.find(item => item.id === id);
-  if (slot?.enabled && !searchSlots.value.some(item => item.id !== id && item.enabled)) {
+  if (slot && isSearchSlotEnabled(slot) && !searchSlots.value.some(item => item.id !== id && isSearchSlotEnabled(item))) {
     feedback.value = "至少保留一个启用的搜索栏位";
     return false;
   }
@@ -275,9 +276,8 @@ function canRemoveEnabledSlot(id: string): boolean {
 function handleToggleSlot(id: string, enabled: boolean) {
   const slot = searchSlots.value.find(item => item.id === id);
   if (!slot || (!enabled && !canRemoveEnabledSlot(id))) return;
-  slot.enabled = enabled;
+  setSearchSlotEnabled(id, enabled);
   feedback.value = "";
-  persistSlots();
 }
 
 function handleDeleteSlot(id: string) {

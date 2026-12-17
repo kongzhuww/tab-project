@@ -12,12 +12,14 @@ import { sirenModuleState } from "./siren-module-state";
 import { t, currentLanguage } from "../i18n";
 import { getGlassSurfaceProps } from "../toolkit";
 import { clockState } from "../clock/store";
+import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
+import { getWidgetSkin } from "../modules/widget-skin-store";
 
 const musicGlass = getGlassSurfaceProps({ active: true, radius: 18 });
 const musicTypographyStyle = computed(() => ({
   ...musicGlass.style,
   "--lw-glass-opacity-scale": "calc(var(--player-opacity, 0.94) / 0.94)",
-  fontFamily: clockState.side.fontFamily,
+  fontFamily: getHomeWidgetFontFamily("home-player"),
   ...(clockState.side.isCustomColor ? { color: clockState.side.colorHex } : {}),
 }));
 
@@ -112,6 +114,7 @@ function onCoverError() {
   <div
     id="home-music-player-view"
     class="hero-music-card"
+    :data-widget-skin="getWidgetSkin('home-player')"
     :class="[...musicGlass.class, { 'is-degraded': isPartyOrConsoleActive }]"
     :style="musicTypographyStyle"
   >

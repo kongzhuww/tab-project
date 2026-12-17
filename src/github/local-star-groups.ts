@@ -217,7 +217,8 @@ function decode(value: any, owner: string): LocalStarGroups {
   sanitizeParentIds(groups);
 
   const ids = new Set(groups.map((group) => group.id));
-  const containerIds = new Set(groups.filter((g) => g.kind === "container").map((g) => g.id));
+  // Legacy type changes do not discard any repository assignments.
+  for (const group of groups) if (group.kind === "container") delete group.kind;
   const memberships: Record<string, string[]> = Object.create(null);
   const sortedNames = Object.keys(value.memberships).sort();
   for (const name of sortedNames) {
@@ -229,7 +230,7 @@ function decode(value: any, owner: string): LocalStarGroups {
     ) {
       throw new Error("本地仓库归属格式异常。");
     }
-    const validIds = [...new Set(raw.filter((id) => !containerIds.has(id)))].sort() as string[];
+    const validIds = [...new Set(raw)].sort() as string[];
     if (validIds.length) {
       memberships[name.toLowerCase()] = validIds;
     }
@@ -294,7 +295,13 @@ async function readOrSeed(owner: string, seed?: LocalGroupSeed): Promise<LocalSt
     const raw = stored[key];
     const decoded = decode(raw, owner);
     // Persist one-time legacy section migration cleanly without waiting for another mutation
-    if (!raw?.migratedSectionsV2 || Array.isArray(raw?.sections) || raw?.activeSection !== undefined) {
+    const hasLegacyContainers = raw.groups.some((group: { kind?: string }) => group.kind === "container");
+    if (hasLegacyContainers || !raw?.migratedSectionsV2 || Array.isArray(raw?.sections) || raw?.activeSection !== undefined) {
+      const backupKey = key + "_before_folder_only_v1";
+      if (hasLegacyContainers && (await readExtensionStorage(backupKey))[backupKey] === undefined) {
+        await writeExtensionStorage({ [backupKey]: raw });
+        if ((await readExtensionStorage(backupKey))[backupKey] === undefined) throw new Error("无法备份旧分组，未迁移。");
+      }
       await save(owner, decoded);
     }
     return decoded;

@@ -20,6 +20,7 @@ export function createMusicWorkspaceData(canRead: () => boolean) {
     if (disposed) return;
     state.neteaseUser = neteaseService.getUser();
     state.neteaseRecentSongs = neteaseService.getRecentSongs();
+    if (!state.neteaseUser?.uid) return;
     if (!state.neteasePlaylists.length) {
       try {
         const parsed = readPlaylistCache<NeteasePlaylist>(CACHED_PLAYLISTS_KEY);
@@ -79,15 +80,14 @@ export function createMusicWorkspaceData(canRead: () => boolean) {
       syncLocal();
       const user = state.neteaseUser;
       const uid = user?.uid;
+      if (!uid) return;
       let lists: NeteasePlaylist[] = [];
-      if (uid) {
-        try {
-          const res = await neteaseService.request("/user/playlist", { uid, limit: 100 }, signal);
-          lists = res.playlist || [];
-        } catch (e: any) {
-          if (current()) state.message = e?.message || "官网歌单读取失败，请重新连接账户。";
-          return;
-        }
+      try {
+        const res = await neteaseService.request("/user/playlist", { uid, limit: 100 }, signal);
+        lists = res.playlist || [];
+      } catch (e: any) {
+        if (current()) state.message = e?.message || "官网歌单读取失败，请重新连接账户。";
+        return;
       }
       if (!lists.length) {
         lists = await neteaseService.getToplists();
@@ -132,6 +132,7 @@ export function createMusicWorkspaceData(canRead: () => boolean) {
   async function selectPlaylist(playlist: NeteasePlaylist) {
     await read(async (signal, current) => {
       const uid = neteaseService.getUser()?.uid;
+      if (!uid) return;
       state.neteaseActivePlaylist = playlist;
 
       // 阶段 1：首屏先拉前 10 首瞬间加载展现
@@ -154,7 +155,7 @@ export function createMusicWorkspaceData(canRead: () => boolean) {
     });
   }
   async function search(query: string) {
-    if (!query.trim()) { pause(); state.neteaseSearchResults = []; return; }
+    if (!query.trim()) { pause(); state.neteaseSearchResults = []; state.message = ""; return; }
     await read(async (signal, current) => {
       state.neteaseSearchResults = [];
       const uid = neteaseService.getUser()?.uid;

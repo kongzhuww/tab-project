@@ -1,4 +1,5 @@
 import { reactive, readonly } from "vue";
+import { clockFonts, DEFAULT_CLOCK_FONT_ID } from "../sdk/ui/font-presets";
 
 export interface ModuleTypographyStyle {
   fontFamily: string;
@@ -55,7 +56,7 @@ const initialState = (): ClockSnapshot => ({
   secsText: ":--",
   greetingText: "你好",
   dateText: "",
-  fontFamily: DEFAULT_FONT_FAMILY,
+  fontFamily: clockFonts.find(({ id }) => id === DEFAULT_CLOCK_FONT_ID)?.font ?? DEFAULT_FONT_FAMILY,
   colorHex: "#ffffff",
   greetColor: "#ffffff",
   dateColor: "#ffffff",

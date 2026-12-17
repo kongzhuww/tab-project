@@ -96,11 +96,11 @@ test('checkHeroPlacement rejects out-of-bounds right edge and overlapping cells 
   assert.equal(conflictCheck.outOfBounds, false);
   assert.deepEqual(conflictCheck.conflicts, ['sites']);
 
-  // Empty row (row 7, col 1..6) is valid when todo was not there
+  // Row 7 is now occupied by GitHub; test a genuinely empty area below the default layout.
   const validCheck = checkHeroPlacement({
     targetId: 'todo',
     col: 1,
-    row: 7,
+    row: HERO_GRID_MIN_ROWS + 1,
     cols: 6,
     rows: 2,
     placements,
@@ -231,4 +231,26 @@ test('PluginMarketPanel and HeroGridOverlay wire widget add and red conflict pla
   assert.deepEqual(heroGrid.resolveComponentSpan('search', customSizes), { cols: 8, rows: 1 });
   assert.deepEqual(heroGrid.resolveComponentSpan('motto', customSizes), { cols: 3, rows: 1 });
   assert.doesNotMatch(overlayVue, /RESIZABLE_BOTTOM_IDS/);
+});
+
+
+test('layout remove control stays within the editing toolbar', async () => {
+  const overlay = await readFile(new URL('../src/launcher/HeroGridOverlay.vue', import.meta.url), 'utf8');
+  const toolbar = overlay.match(/<div class="hero-grid-placed-badge">[\s\S]*?<\/div>/)?.[0];
+  assert.ok(toolbar);
+  assert.match(toolbar, /class="hero-grid-remove"/);
+  assert.match(toolbar, /@pointerdown\.stop @click\.stop="moveToShelf\(item\.id\)"/);
+  const rule = overlay.match(/\.hero-grid-remove \{[^}]+\}/)?.[0];
+  assert.ok(rule);
+  assert.doesNotMatch(rule, /position:\s*absolute|transform:\s*translate/);
+});
+
+test("shelf drag snaps the footprint around the pointer instead of starting at it", async () => {
+  const { heroGrid } = await loadHeroGridModules();
+  const { centerHeroShelfPlacement } = heroGrid;
+  assert.deepEqual(centerHeroShelfPlacement(6.5, 4, 6, 3, 10), {col:4,row:3});
+  assert.deepEqual(centerHeroShelfPlacement(6.2, 4.5, 6, 2, 10), {col:4,row:4});
+  assert.deepEqual(centerHeroShelfPlacement(7, 5, 1, 1, 10), {col:7,row:5});
+  assert.deepEqual(centerHeroShelfPlacement(12, 10, 6, 3, 10), {col:7,row:8});
+  assert.deepEqual(centerHeroShelfPlacement(1, 1, 6, 3, 10), {col:1,row:1});
 });

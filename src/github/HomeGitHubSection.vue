@@ -3,6 +3,8 @@ import { computed, defineAsyncComponent, ref } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import HomeGitHubStarsBoard from "./HomeGitHubStarsBoard.vue";
 import { clockState } from "../clock/store";
+import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
+import { getWidgetSkin } from "../modules/widget-skin-store";
 import { getGlassSurfaceProps } from "../toolkit";
 
 const props = defineProps<{
@@ -17,7 +19,7 @@ const githubGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165
 const githubMergedStyle = computed(() => ({
   ...githubGlass.style,
   "--lw-glass-opacity-scale": "calc(var(--github-opacity, 0.94) / 0.94)",
-  fontFamily: clockState.bottom.fontFamily,
+  fontFamily: getHomeWidgetFontFamily("home-github"),
   ...(clockState.bottom.isCustomColor ? { color: clockState.bottom.colorHex } : {}),
   ...(props.matrixStyle || {}),
 }));
@@ -34,6 +36,8 @@ function closeLauncher() {
 <template>
   <section
     class="launcher-group launcher-sites launcher-github"
+    data-hero-widget="github"
+    :data-widget-skin="getWidgetSkin('home-github')"
     :class="githubGlass.class"
     :style="githubMergedStyle"
     :data-matrix-cols="matrixCols"

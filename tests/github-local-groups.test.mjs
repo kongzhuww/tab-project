@@ -69,6 +69,7 @@ async function fixture(t) {
   const hooksExpr = `globalThis.__ghLocalGroupHooks[${id}]`;
   const mocks = {
     vue: `export const { computed, reactive, shallowReactive } = globalThis.__ghTestVue;`,
+    '../sdk/notifications': 'export const notifications = { show() {} };',
     '../github/store': `export const githubStatusController = { update() {} };`,
     '../github/folders': `export const githubFolderController = { update() {}, setActions() {} };`,
     '../github/hero': `export const githubHeroController = { update() {}, setActions() {} };`,
@@ -221,10 +222,10 @@ test('legacy sections migrate cleanly into unified tree without losing repos or 
   });
   await f.api.loadLists();
 
-  // 旧「默认」下的文件夹回到顶层，「具身智能」收敛为纯目录分组，「空板块」被清理
+  // 旧「默认」下的文件夹回到顶层，「具身智能」收敛为普通分组，「空板块」被清理
   const embodied = f.api.lists.find(l => l.name === '具身智能');
   assert.ok(embodied);
-  assert.equal(embodied.kind, 'container');
+  assert.equal(embodied.kind, 'folder');
   assert.equal(f.api.lists.find(l => l.id === 'g1')?.parentId, undefined);
   assert.equal(f.api.lists.find(l => l.id === 'g2')?.parentId, 'g1');
   assert.equal(f.api.lists.find(l => l.id === 'g3')?.parentId, embodied.id);
@@ -305,7 +306,7 @@ test('active classification paths contain no GitHub Lists mutation/query calls',
   assert.match(book, /props.helpSelector/);
 });
 
-test('unified draggable tree supports containers, before/after/into/root moves, unwrap, collapse, and rename/delete cascades', async t => {
+test('ordinary group tree supports before/after/into/root moves, collapse, and rename/delete cascades', async t => {
   const f = await fixture(t);
   f.records.set('ghLocalStarGroupsV1:github-id:42', {
     version: 1,
@@ -316,17 +317,17 @@ test('unified draggable tree supports containers, before/after/into/root moves, 
   });
   await f.api.loadLists();
 
-  // 创建纯目录容器与子收藏夹
-  const dirRes = await f.api.createLocalContainerDirect('机器人硬件');
+  // 创建普通分组和子分组
+  const dirRes = await f.api.createLocalFolderDirect('机器人硬件');
   assert.equal(dirRes.ok, true);
   const childRes = await f.api.createLocalFolderDirect('具身/机械臂');
   assert.equal(childRes.ok, true);
   const childId = childRes.id;
   assert.equal(f.api.lists.find(l => l.id === childId)?.parentId, 'g-emb');
 
-  // 仓库不能直接放入纯目录容器，但可以放入真实收藏夹
-  await f.api.dropRepositoryIntoFolder('fixture/robot', '机器人硬件');
-  assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/robot')), []);
+  // 普通分组与子分组都可以收纳仓库
+  await f.api.dropRepositoryIntoFolder('fixture/parent', '机器人硬件');
+  assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/parent')), ['机器人硬件']);
   await f.api.dropRepositoryIntoFolder('fixture/robot', '具身/机械臂');
   assert.deepEqual(Array.from(f.api.getRepoFolders('fixture/robot')), ['具身/机械臂']);
 
@@ -348,8 +349,9 @@ test('unified draggable tree supports containers, before/after/into/root moves, 
   assert.equal(f.api.lists.find(l => l.id === childId)?.parentId, 'g-emb');
   assert.equal(f.api.lists.find(l => l.id === childId)?.detached, undefined);
 
-  // 解散纯目录容器：保留下级收藏夹并移回上一级
-  await f.api.unwrapContainer(dirRes.id);
+  // 先把子分组移回顶层，再删除原分组
+  await f.api.moveFolderNode('g-emb', 'root', 'into');
+  await f.api.deleteFolder('机器人硬件');
   assert.equal(f.api.lists.some(l => l.id === dirRes.id), false);
   assert.equal(f.api.lists.find(l => l.id === 'g-emb')?.parentId, undefined);
 
@@ -372,4 +374,20 @@ test('unified draggable tree supports containers, before/after/into/root moves, 
   await f.api.createLocalFolderDirect('AI工具');
   assert.equal((await f.api.renameDefaultFolderDirect('AI工具')).ok, false);
   assert.equal(f.api.defaultFolderName, '收集箱');
+});
+
+test('legacy container becomes an ordinary group without changing IDs, nesting or assignments', async t => {
+  const f = await fixture(t), key = 'ghLocalStarGroupsV1:github-id:42';
+  const legacy = {
+    version: 1, owner: 'github-id:42', migratedSectionsV2: true,
+    groups: [{ id: 'root', name: '旧目录', kind: 'container' }, { id: 'child', name: '下级', parentId: 'root' }],
+    memberships: { 'fixture/one': ['root', 'child'] },
+  };
+  f.records.set(key, legacy);
+  await f.api.loadLists();
+  assert.equal(f.api.lists.find(group => group.id === 'root')?.kind, 'folder');
+  assert.equal(f.api.lists.find(group => group.id === 'child')?.parentId, 'root');
+  assert.deepEqual(new Set(f.api.getRepoFolders('fixture/one')), new Set(['旧目录', '下级']));
+  assert.deepEqual(f.records.get(key + '_before_folder_only_v1'), legacy);
+  assert.equal(f.networkCalls(), 0);
 });

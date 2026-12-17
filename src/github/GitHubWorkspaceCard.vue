@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, watch, onBeforeUnmount, defineAsyncComponent } from "vue";
+import { resolveGitHubGroupParentMap } from "./local-star-groups";
+import { normalizeRepoName, returnToStarSearch } from "./locate-star";
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, defineAsyncComponent } from "vue";
 import { AppIcon } from "../sdk/ui";
 import { useCardActivity } from "../core/useCardActivity";
 import { useRetainedMount } from "../core/useRetainedMount";
@@ -10,10 +12,10 @@ import { loadGitHubAccountSettings } from "./settings";
 import GitHubStatus from "./GitHubStatus.vue";
 import AccountSetupGuide from "../core/AccountSetupGuide.vue";
 import { githubStatusState } from "./store";
+import { WorkspaceChannels, CustomSelect, type WorkspaceChannelItem } from "../sdk/ui";
 import GitHubSidebarFolders from "./GitHubSidebarFolders.vue";
 import GitHubHero from "./GitHubHero.vue";
 import GitHubTrending from "./GitHubTrending.vue";
-import GitHubAwesome from "./GitHubAwesome.vue";
 import GitHubMyRepos from "./GitHubMyRepos.vue";
 import GitHubStarsBoard from "./GitHubStarsBoard.vue";
 import GitHubGlobalSearch from "./GitHubGlobalSearch.vue";
@@ -30,7 +32,7 @@ const GitHubBookGuide = defineAsyncComponent(() => import("../launcher/LauncherB
 import { githubGuideSpreads } from "./guide-content";
 import { gitHubService, type GitHubSearchRule } from "../services/github.service";
 import { starBoardData } from "./stars-board-data";
-import { starBoardState, starBoardController } from "./stars-board-store";
+import { starBoardState, starBoardController, UNGROUPED_FOLDER_KEY } from "./stars-board-store";
 import { fullscreenCardState } from "../core/fullscreen-card-state";
 import { useWorkspaceWallpaper } from "../wallpaper/workspace-wallpaper";
 import WorkspaceWallpaperLayer from "../wallpaper/WorkspaceWallpaperLayer.vue";
@@ -50,18 +52,58 @@ let initialVersion = 0, initialized = false;
 let repositoryReadScope: AbortController | undefined;
 const initialError = ref("");
 
-type GitHubChannel = "dashboard" | "stars" | "trending" | "awesome" | "repos" | "search";
+type GitHubChannel = "dashboard" | "stars" | "trending" | "repos" | "search";
 const GITHUB_CHANNEL_SESSION_KEY = "lw-github-active-channel";
 function readSavedGitHubChannel(): GitHubChannel {
   try {
     const saved = sessionStorage.getItem(GITHUB_CHANNEL_SESSION_KEY);
-    if (saved === "dashboard" || saved === "stars" || saved === "trending" || saved === "awesome" || saved === "repos") {
+    if (saved === "dashboard" || saved === "stars" || saved === "trending" || saved === "repos") {
       return saved;
     }
   } catch {}
   return "dashboard";
 }
 const activeChannel = ref<GitHubChannel>(readSavedGitHubChannel());
+
+const starBoardView = ref<{ locateRepo: (repo: string) => Promise<boolean> } | null>(null);
+const showSearchReturn = typeof location !== "undefined" && new URLSearchParams(location.search).has("locateReturnToken");
+const requestedStar = ref(typeof location === "undefined" ? null : normalizeRepoName(new URLSearchParams(location.search).get("locateStar")));
+async function locateWorkspaceStar(name: string) {
+  const repo = normalizeRepoName(name);
+  if (!repo) return;
+  clearSearch();
+  searchScope.value = "local";
+  switchChannel("stars");
+  await gitHubService.ensureAllStarsLoaded({ silent: true });
+  const folders = starBoardData.repoListNames.get(repo) || [];
+  const group = starBoardData.lists.find(row => folders.includes(row.name));
+  if (group) {
+    const parents = resolveGitHubGroupParentMap(starBoardData.lists);
+    let parent = parents.get(group.id);
+    while (parent) {
+      if (starBoardData.collapsedIds.has(parent)) await gitHubService.toggleCollapsedFolder(parent);
+      parent = parents.get(parent);
+    }
+  }
+  starBoardController.selectFolder(group?.name || UNGROUPED_FOLDER_KEY);
+  await nextTick();
+  await starBoardView.value?.locateRepo(repo);
+}
+watch([active, () => starBoardData.ownerKey, () => starBoardData.loading, requestedStar], ([visible, owner, busy, repo]) => {
+  if (!visible || !owner || busy || !repo) return;
+  requestedStar.value = null;
+  void locateWorkspaceStar(repo);
+}, { immediate: true, flush: "post" });
+
+const myReposView = ref<{ openCreate: () => void } | null>(null);
+const channelItems = computed<WorkspaceChannelItem[]>(() => ([
+  ["dashboard", "cache", "🏠", "HOME", "首页", "工作区概览", "GitHub 首页"],
+  ["stars", "following", "⭐", "STAR", t("github.channel.stars"), t("github.channel.starsSub"), t("github.channel.starsTitle")],
+  ["trending", "recommend", "🔥", "HOT", t("github.channel.trending"), t("github.channel.trendingSub"), t("github.channel.trendingTitle")],
+] as const).map(([channel, tone, icon, badge, label, detail, tip]) => ({
+  id: "gh-sidebar-" + channel + "-btn", tone, icon, badge, label, detail, tip,
+  active: activeChannel.value === channel, select: () => switchChannel(channel),
+})));
 if (activeChannel.value === "trending") {
   gitHubTrendingController.switchTab("trending");
 }
@@ -133,7 +175,7 @@ function cycleSearchRule(): void {
 
 const searchPlaceholder = computed(() => {
   if (searchScope.value === "global") return t("github.searchGlobalPlaceholder");
-  return t("github.searchLocalPlaceholder", { rule: activeRuleMeta.value.name });
+  return "在全部 Star 仓库中" + activeRuleMeta.value.name + "搜索…";
 });
 
 function switchTab(tab: "stars" | "trending") {
@@ -146,9 +188,11 @@ function updateLocalSearch(): void {
   searchTimer = window.setTimeout(() => gitHubService.setSearchQuery(searchText.value.trim().toLowerCase()), 180);
 }
 
-function toggleSearchScope(): void {
-  searchScope.value = searchScope.value === "local" ? "global" : "local";
-  if (searchScope.value === "local") updateLocalSearch();
+function setSearchScope(value: string | number): void {
+  if (value !== "local" && value !== "global") return;
+  searchScope.value = value;
+  if (value === "local") updateLocalSearch();
+  else { clearTimeout(searchTimer); gitHubService.resetLocalSearch(); }
 }
 
 function clearSearch(): void {
@@ -254,150 +298,33 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
       <div class="gh-bili-layout" :style="githubWallpaperStyle" :class="{ 'has-workspace-wallpaper': !!githubWallpaperStyle, 'fo-picking-move-target': starBoardState.isTargetPickMode }">
         <WorkspaceWallpaperLayer :media="githubWallpaperMedia" />
         <aside class="gh-bili-sidebar fo-bili-sidebar" id="gh-bili-sidebar">
-          <!-- 1. B站同款快捷频道区域 -->
-          <div
-            class="fo-sidebar-toggle-bar"
-            :class="{ 'is-collapsed': isChannelsCollapsed }"
-            :title="isChannelsCollapsed ? t('github.channel.toggleExpand') : t('github.channel.toggleCollapse')"
-            @click="isChannelsCollapsed = !isChannelsCollapsed"
-          >
-            <div class="fo-sidebar-toggle-title">
-              <span class="fo-sidebar-toggle-icon">⚡</span>
-              <span>{{ t('github.channel.channels') }}</span>
-              <span v-if="isChannelsCollapsed" class="fo-sidebar-toggle-pill">5</span>
-            </div>
-            <button
-              type="button"
-              class="fo-sidebar-toggle-action"
-              :aria-expanded="!isChannelsCollapsed"
-              :title="isChannelsCollapsed ? t('github.expand') : t('github.collapse')"
-            >
-              <span>{{ isChannelsCollapsed ? t('github.expand') : t('github.collapse') }}</span>
-              <span class="fo-sidebar-toggle-chevron">{{ isChannelsCollapsed ? "▾" : "▴" }}</span>
-            </button>
-          </div>
-
-          <div v-if="!isChannelsCollapsed" class="fo-sidebar-features-wrap">
-            <div class="fo-sidebar-sub-wrap">
-              <button id="gh-sidebar-dashboard-btn" type="button" class="fo-sidebar-sub-btn" :class="{ on: activeChannel === 'dashboard' }" title="GitHub 首页" @click="switchChannel('dashboard')">
-                <div class="fo-sidebar-sub-main"><span class="fo-sidebar-sub-icon">⌂</span><div class="fo-sidebar-sub-text"><strong>首页</strong><small>工作区概览</small></div></div>
-                <span class="fo-sidebar-sub-badge" style="background:var(--surface-hover);color:var(--muted);">HOME</span>
-              </button>
-            </div>
-            <!-- 频道 1: Star 收藏 -->
-            <div class="fo-sidebar-sub-wrap">
-              <button
-                id="gh-sidebar-stars-btn"
-                type="button"
-                class="fo-sidebar-sub-btn"
-                :class="{ on: activeChannel === 'stars' }"
-                :title="t('github.channel.starsTitle')"
-                @click="switchChannel('stars')"
-              >
-                <div class="fo-sidebar-sub-main">
-                  <span class="fo-sidebar-sub-icon">⭐</span>
-                  <div class="fo-sidebar-sub-text">
-                    <strong>{{ t('github.channel.stars') }}</strong>
-                    <small>{{ t('github.channel.starsSub') }}</small>
-                  </div>
-                </div>
-                <span class="fo-sidebar-sub-badge" style="background: linear-gradient(135deg, #f59e0b, #d97706);">STAR</span>
-              </button>
-            </div>
-
-            <!-- 频道 2: 趋势榜单 -->
-            <div class="fo-sidebar-sub-wrap fo-sidebar-following-wrap">
-              <button
-                id="gh-sidebar-trending-btn"
-                type="button"
-                class="fo-sidebar-sub-btn"
-                :class="{ on: activeChannel === 'trending' }"
-                :title="t('github.channel.trendingTitle')"
-                @click="switchChannel('trending')"
-              >
-                <div class="fo-sidebar-sub-main">
-                  <span class="fo-sidebar-sub-icon">🔥</span>
-                  <div class="fo-sidebar-sub-text">
-                    <strong>{{ t('github.channel.trending') }}</strong>
-                    <small>{{ t('github.channel.trendingSub') }}</small>
-                  </div>
-                </div>
-                <span class="fo-sidebar-sub-badge" style="background: linear-gradient(135deg, #ef4444, #f97316);">HOT</span>
-              </button>
-            </div>
-
-            <!-- 频道 3: Awesome 专区 -->
-            <div class="fo-sidebar-sub-wrap fo-sidebar-cache-wrap">
-              <button
-                id="gh-sidebar-awesome-btn"
-                type="button"
-                class="fo-sidebar-sub-btn"
-                :class="{ on: activeChannel === 'awesome' }"
-                :title="t('github.channel.awesomeTitle')"
-                @click="switchChannel('awesome')"
-              >
-                <div class="fo-sidebar-sub-main">
-                  <span class="fo-sidebar-sub-icon">🌟</span>
-                  <div class="fo-sidebar-sub-text">
-                    <strong>{{ t('github.channel.awesome') }}</strong>
-                    <small>{{ t('github.channel.awesomeSub') }}</small>
-                  </div>
-                </div>
-                <span class="fo-sidebar-sub-badge" style="background: linear-gradient(135deg, #0284c7, #0ea5e9);">AWESOME</span>
-              </button>
-            </div>
-
-            <!-- 频道 4: 我的仓库 -->
-            <div class="fo-sidebar-sub-wrap fo-sidebar-repos-wrap">
-              <button
-                id="gh-sidebar-repos-btn"
-                type="button"
-                class="fo-sidebar-sub-btn"
-                :class="{ on: activeChannel === 'repos' }"
-                :title="t('github.channel.reposTitle')"
-                @click="switchChannel('repos')"
-              >
-                <div class="fo-sidebar-sub-main">
-                  <span class="fo-sidebar-sub-icon">📦</span>
-                  <div class="fo-sidebar-sub-text">
-                    <strong>{{ t('github.channel.repos') }}</strong>
-                    <small>{{ t('github.channel.reposSub') }}</small>
-                  </div>
-                </div>
-                <span class="fo-sidebar-sub-badge" style="background: linear-gradient(135deg, #0284c7, #0ea5e9);">REPOS</span>
-              </button>
-            </div>
-          </div>
+          <WorkspaceChannels :collapsed="isChannelsCollapsed" :items="channelItems" equal-icons
+            :title="t('github.channel.channels')"
+            :action="isChannelsCollapsed ? t('github.expand') : t('github.collapse')"
+            :tip="isChannelsCollapsed ? t('github.channel.toggleExpand') : t('github.channel.toggleCollapse')"
+            @toggle="isChannelsCollapsed = !isChannelsCollapsed" />
 
           <!-- 2. B站同款极简左侧收藏夹树 -->
-          <nav class="gh-bili-folder-list" id="gh-folder-list" aria-label="GitHub 收藏夹">
-            <GitHubSidebarFolders
-              :active="active"
-              @ensure-stars-channel="switchChannel('stars')"
-            />
+          <nav class="gh-bili-folder-list" id="gh-folder-list" aria-label="GitHub 分组">
+            <template v-if="activeChannel === 'repos'">
+              <div class="gh-owned-section">
+                <span>我创建的分组</span>
+                <button type="button" class="gh-switch-collection" @click="switchChannel('stars')">⇄ Star 收藏</button>
+                <button type="button" class="gh-switch-collection" aria-label="新建分组" @click="myReposView?.openCreate()">＋</button>
+              </div>
+              <div id="gh-owned-folders"></div>
+            </template>
+            <GitHubSidebarFolders v-else :active="active"
+              @ensure-stars-channel="switchChannel('stars')" @switch-to-my-repos="switchChannel('repos')" />
           </nav>
         </aside>
 
         <!-- 3. 主视图容器：根据当前频道动态切换 -->
         <section class="gh-bili-main" id="gh-bili-main">
           <GitHubDashboard v-if="activeChannel === 'dashboard'" :active="active" :account-revision="accountRevision" :show-results="Boolean(dashboardSearchMode)" @channel="switchChannel" @settings="openAccountSettings" @notifications="gitHubNotificationsController.open()">
-            <template #search>
-              <div class="card-fullscreen-gh-search">
-                <form class="gh-search-box" role="search" @submit.prevent="submitDashboardSearch">
-                  <button type="button" class="gh-search-mode-toggle" :title="searchScope === 'local' ? t('github.searchScope.toGlobal') : t('github.searchScope.toLocal')" @click="toggleSearchScope">
-                    <span class="gh-mode-icon"><AppIcon :name="searchScope === 'local' ? 'star' : 'github'" :size="13" /></span>
-                    <span class="gh-mode-text">{{ searchScope === 'local' ? t('github.searchScope.local') : t('github.searchScope.global') }}</span><span class="gh-mode-arrow">▾</span>
-                  </button>
-                  <input v-model="searchText" :placeholder="searchPlaceholder" aria-label="搜索 GitHub 仓库" autocomplete="off" />
-                  <button v-if="searchScope === 'local'" type="button" class="gh-search-rule-btn" :class="`rule-${activeRuleMeta.id}`" :title="t('github.ruleHint', { rule: activeRuleMeta.name, desc: activeRuleMeta.desc })" @click.stop="cycleSearchRule"><span class="gh-search-rule-icon">{{ activeRuleMeta.icon }}</span><span class="gh-search-rule-text">{{ activeRuleMeta.name }}</span></button>
-                  <button v-show="searchText" type="button" class="gh-search-clear-btn" :title="t('github.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="12" /></button>
-                  <button type="submit" title="搜索" aria-label="搜索"><AppIcon name="search" :size="14" /></button>
-                </form>
-              </div>
-            </template>
             <template #results>
               <GitHubGlobalSearch v-if="dashboardSearchMode === 'global'" embedded :query="globalSearchQuery" :request-id="globalSearchRequestId" :rule="globalSearchRule" @back="clearSearch" />
-              <GitHubLocalSearch v-else-if="dashboardSearchMode === 'local'" @back="clearSearch" />
+              <GitHubLocalSearch v-else-if="dashboardSearchMode === 'local'" @back="clearSearch" @locate="locateWorkspaceStar" />
             </template>
           </GitHubDashboard>
           <!-- 全站搜索不依赖已配置的 Star 账号。 -->
@@ -412,16 +339,15 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
           />
           <template v-else-if="activeChannel === 'stars'">
             <header class="gh-bili-hero" id="gh-hero">
+              <button v-if="showSearchReturn" type="button" class="gh-switch-collection" @click="returnToStarSearch()">‹ 返回搜索结果</button>
               <GitHubHero @open-ai-settings="openAiSettings" @open-guide="isGuideOpen = true">
                 <template #search>
                   <div class="card-fullscreen-gh-search gh-hero-search-box-wrap" id="gh-head-search-wrap">
                     <form id="gh-search-form" class="gh-search-box" @submit.prevent="submitSearch">
-                      <button type="button" id="gh-search-mode-toggle" class="gh-search-mode-toggle" :title="searchScope === 'local' ? t('github.searchScope.toGlobal') : t('github.searchScope.toLocal')" @click="toggleSearchScope">
-                        <span id="gh-mode-icon" class="gh-mode-icon"><AppIcon :name="searchScope === 'local' ? 'star' : 'github'" :size="13" /></span>
-                        <span id="gh-mode-text" class="gh-mode-text">{{ searchScope === 'local' ? t('github.searchScope.local') : t('github.searchScope.global') }}</span>
-                        <span class="gh-mode-arrow">▾</span>
-                      </button>
-                      <input id="gh-search-input" v-model="searchText" :placeholder="searchPlaceholder" autocomplete="off" @input="updateLocalSearch" />
+                      <CustomSelect class="gh-star-scope" :model-value="searchScope" size="sm"
+                        :options="[{ value: 'local', label: '全部 Star', icon: '☆' }, { value: 'global', label: 'GitHub 全站', icon: '◎' }]"
+                        @update:model-value="setSearchScope" />
+                      <input id="gh-search-input" v-model="searchText" :placeholder="searchPlaceholder" autocomplete="off" @input="updateLocalSearch" @keydown.esc.stop.prevent="clearSearch" />
 
                       <!-- 🌟 规则切换按钮：放置在右边，点击切换下一个匹配规则 -->
                       <button
@@ -462,7 +388,8 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
               </GitHubHero>
             </header>
             <div id="vue-github-repositories-root" style="flex: 1; min-height: 0; display: flex; flex-direction: column;">
-              <GitHubStarsBoard :active="active && activeChannel === 'stars'" />
+              <GitHubLocalSearch v-if="searchScope === 'local' && starBoardData.searchQuery" @back="clearSearch" @locate="locateWorkspaceStar" />
+              <GitHubStarsBoard v-else ref="starBoardView" :active="active && activeChannel === 'stars'" />
             </div>
           </template>
 
@@ -472,13 +399,9 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
           </template>
 
           <!-- 视图 C: Awesome 专区 -->
-          <template v-else-if="activeChannel === 'awesome'">
-            <GitHubAwesome />
-          </template>
-
           <!-- 视图 D: 我的仓库 (Topic 看板) -->
           <template v-else-if="activeChannel === 'repos'">
-            <GitHubMyRepos :active="active && activeChannel === 'repos'" />
+            <GitHubMyRepos ref="myReposView" sidebar-target="#gh-owned-folders" :active="active && activeChannel === 'repos'" />
           </template>
         </section>
       </div>
@@ -561,4 +484,11 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
   box-shadow: inset 0 0 0 2px #00aeec;
   border-radius: 14px 0 0 14px;
 }
+.gh-owned-section{display:flex;align-items:center;gap:4px;padding:6px 4px;font-size:11px;font-weight:700;color:var(--heading)}
+.gh-owned-section span{margin-inline-end:auto}
+.gh-switch-collection{padding:2px 5px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:10px;cursor:pointer;white-space:nowrap}
+.gh-search-box .gh-star-scope { flex:0 0 auto; width:auto; min-inline-size:110px; }
+.gh-search-box input { flex:1; min-width:0; }
+.gh-search-box .gh-star-scope :deep(.lw-select-trigger) { box-shadow:none; min-height:30px; height:30px; background:transparent; border:0; }
+.gh-search-box .gh-star-scope :deep(.lw-select-dropdown) { min-inline-size:145px; }
 </style>

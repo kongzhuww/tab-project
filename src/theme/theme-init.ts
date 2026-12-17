@@ -5,7 +5,10 @@
 import { normalizeSystemTheme } from './system-theme';
 import { normalizeFocusColor, WINDOW_FOCUS_STORAGE_KEY } from './focus-color';
 
+import { initMenuFont } from "./menu-font";
+
 (() => {
+  initMenuFont();
   try {
     const saved = localStorage.getItem("theme");
     const t = normalizeSystemTheme(saved);

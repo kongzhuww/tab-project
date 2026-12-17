@@ -1,16 +1,18 @@
 <script setup lang="ts">
+import { repositoryGridOptions } from "../sdk/ui/repository-grid";
 import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { onImeEnter } from "../core/ime-keyboard";
 import { myReposState, myReposController, type MyRepoItem } from "./my-repos-store";
 import { notifications } from "../sdk/notifications";
 import { githubTaskModalController } from "./github-task-modal-store";
-import { AppIcon, ContextMenuSurface, EmptyState, PaginationBar, SearchInput, useViewportGridPageSize } from "../sdk/ui";
+import { AppIcon, AppPromptModal, type CreationPromptState, ContextMenuSurface, EmptyState, PaginationBar, SearchInput, useViewportGridPageSize } from "../sdk/ui";
 import ContextMoveSubmenu from "../launcher/ContextMoveSubmenu.vue";
 import type { MoveTreeNode } from "../launcher/move-tree";
 import { t } from "../i18n";
 
 const props = defineProps<{
   active?: boolean;
+  sidebarTarget?: string;
 }>();
 
 const ALL_FILTER = "__all__";
@@ -21,20 +23,30 @@ const searchQuery = ref("");
 const currentPage = ref(1);
 
 const gridViewportRef = ref<HTMLElement | null>(null);
-const gridLayout = useViewportGridPageSize(gridViewportRef, {
-  minCardWidth: 268,
-  cardHeight: 120,
-  gapX: 10,
-  gapY: 10,
-  minCols: 1,
-  maxCols: 6,
-  minRows: 1,
-  defaultCols: 4,
-  defaultRows: 4
-});
+const gridLayout = useViewportGridPageSize(gridViewportRef, repositoryGridOptions);
 
 const newGroupInput = ref("");
 const isCreatingGroup = ref(false);
+const creationBusy = ref(false);
+const creationError = ref("");
+function openCreate() {
+  if (creationBusy.value) return;
+  newGroupInput.value = "";
+  creationError.value = "";
+  isCreatingGroup.value = true;
+}
+defineExpose({ openCreate });
+const creation: CreationPromptState = {
+  get isOpen() { return Boolean(props.active) && isCreatingGroup.value; },
+  title: "新建仓库分组", message: "只在本机整理「我的仓库」，不修改 GitHub 仓库。",
+  type: "prompt", inputType: "text", danger: false, placeholder: "输入分组名称", cancelText: "取消",
+  get confirmText() { return creationBusy.value ? "创建中…" : "创建分组"; },
+  get busy() { return creationBusy.value; },
+  get status() { return creationError.value; },
+  get error() { return Boolean(creationError.value); },
+  get value() { return newGroupInput.value; },
+  set value(text) { newGroupInput.value = text; creationError.value = ""; },
+};
 const activeMenuGroup = ref<string | null>(null);
 const groupMenuAnchor = ref<{ x: number; y: number } | null>(null);
 const renameGroupInput = ref("");
@@ -239,13 +251,22 @@ watch(activeGroupColumns, (groups) => {
 
 // 分组 CRUD
 async function handleCreateGroup(): Promise<void> {
+  if (creationBusy.value) return;
   const name = newGroupInput.value.trim();
-  if (!name) return;
-  const created = await myReposController.createGroup(name);
-  if (created) {
-    newGroupInput.value = "";
-    isCreatingGroup.value = false;
-    selectedFilter.value = name;
+  if (!name) { creationError.value = "请输入分组名称"; return; }
+  if (activeGroupColumns.value.includes(name)) { creationError.value = "该分组已存在"; return; }
+  creationBusy.value = true;
+  try {
+    const created = await myReposController.createGroup(name);
+    if (created) {
+      newGroupInput.value = "";
+      isCreatingGroup.value = false;
+      selectedFilter.value = created;
+    } else creationError.value = "无法创建，请检查分组名称";
+  } catch (error) {
+    creationError.value = error instanceof Error ? error.message : "创建失败，请重试";
+  } finally {
+    creationBusy.value = false;
   }
 }
 
@@ -401,39 +422,21 @@ onUnmounted(() => {
           aria-label="筛选我的仓库"
         />
 
-        <div v-if="isCreatingGroup" class="myrepos-inline-create">
-          <input
-            v-model="newGroupInput"
-            type="text"
-            placeholder="输入分组名回车"
-            class="myrepos-inline-input"
-            autofocus
-            @keydown="onImeEnter($event, handleCreateGroup)"
-            @keydown.esc="isCreatingGroup = false"
-          />
-          <button type="button" class="myrepos-btn primary" @click="handleCreateGroup">创建</button>
-          <button type="button" class="myrepos-btn" @click="isCreatingGroup = false">{{ t('common.cancel') }}</button>
-        </div>
-        <button
-          v-else
-          type="button"
-          class="myrepos-btn primary"
-          @click="isCreatingGroup = true"
-        >
-          ＋ 新建分组
-        </button>
+        <button v-if="!sidebarTarget" type="button" class="myrepos-btn primary" @click="openCreate">＋ 新建分组</button>
+        <AppPromptModal :model="creation" @submit="handleCreateGroup" @cancel="isCreatingGroup = false" />
       </div>
     </header>
 
     <!-- 分组筛选与拖拽归类条 -->
-    <nav class="myrepos-group-bar" aria-label="我的仓库分组筛选">
+    <Teleport :to="sidebarTarget || 'body'" :disabled="!sidebarTarget" defer>
+    <nav class="myrepos-group-bar" :class="{ 'in-sidebar': sidebarTarget }" aria-label="我的仓库分组筛选">
       <button
         type="button"
         class="myrepos-group-pill"
         :class="{ active: selectedFilter === ALL_FILTER }"
         @click="selectedFilter = ALL_FILTER"
       >
-        <span>全部</span>
+        <span>默认</span>
         <small>{{ allRepos.length }}</small>
       </button>
 
@@ -450,7 +453,7 @@ onUnmounted(() => {
         @dragleave="onTargetDragLeave($event, UNCAT_FILTER)"
         @drop="onDropToGroup($event, UNCAT_FILTER)"
       >
-        <span>未分类</span>
+        <span>仅看未分组</span>
         <small>{{ uncatRepos.length }}</small>
       </button>
 
@@ -513,6 +516,7 @@ onUnmounted(() => {
         </ContextMenuSurface>
       </div>
     </nav>
+    </Teleport>
 
     <!-- 免滚轮按屏自适应卡片网格 -->
     <div ref="gridViewportRef" class="myrepos-grid-viewport">
@@ -1101,4 +1105,14 @@ onUnmounted(() => {
   border-top: 1px solid var(--border);
   background: var(--panel, #ffffff);
 }
+.myrepos-group-bar.in-sidebar { display:grid; padding:0; border:0; gap:2px; }
+.in-sidebar .myrepos-group-pill-wrap { display:block; min-width:0; }
+.in-sidebar .myrepos-group-pill { display:flex; width:100%; box-sizing:border-box; min-height:34px; padding:7px 10px; border-radius:7px; }
+.in-sidebar .myrepos-group-pill small { margin-inline-start:auto; }
+.in-sidebar .myrepos-group-pill.active { background:#00aeec; color:#fff; }
+.in-sidebar .myrepos-group-pill.active small { color:inherit; }
+.in-sidebar .myrepos-inline-rename { min-width:0; }
+.in-sidebar .myrepos-inline-input { min-width:0; }
+.myrepos-cards-grid { gap: 14px; grid-auto-rows: 132px; }
+.myrepos-cards-grid .myrepo-card { box-sizing: border-box; height: 132px; min-height: 0; }
 </style>

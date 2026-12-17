@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { revealLocated } from "../sdk/ui/locate-feedback";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
 import { useSectionTabDrag, type SectionMoveCommit } from "../bookmarks/section-tab-drag";
@@ -404,6 +405,12 @@ defineExpose({
     tabDrag.cancel();
   },
   openFolder,
+  async revealRootItem(id: string) {
+    const index = props.rootItems.findIndex(item => item.id === id);
+    if (index < 0) return false;
+    limit.value = Math.max(limit.value, index + 1);
+    return revealLocated(() => document.querySelector<HTMLElement>('[data-board-drop="' + CSS.escape(props.rootDropId) + '"] [data-board-node="' + CSS.escape(id) + '"]'));
+  },
   closeFolder,
   syncOpenedFolders(validIds: ReadonlySet<string>) {
     openedFolderIds.value = openedFolderIds.value.filter((id) => validIds.has(id));

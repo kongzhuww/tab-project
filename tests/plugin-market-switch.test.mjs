@@ -62,6 +62,8 @@ test('default modules can be disabled and restored without changing other prefer
 
   // Desktop widget entries manage homePrefsState directly and sync parent plugins cleanly.
   assert.equal(market.isInstalled('home-weather'), true);
+  assert.equal(market.isInstalled('home-github'), false);
+  assert.equal(await market.install('home-github'), true);
   assert.equal(market.isInstalled('home-github'), true);
   assert.equal(await market.uninstall('home-github'), true);
   assert.equal(market.isInstalled('home-github'), false);

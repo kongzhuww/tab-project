@@ -54,8 +54,8 @@ test('saved home visibility and subsequent changes do not affect other switches'
   homePrefsRuntime.stop();
 });
 
-test('homeSkin supports transparent and solid and leaves legacy preferences on glass', async t => {
-  const saved = { experimentalHome: false, homeSkin: 'classic' };
+test('homeSkin defaults to transparent and preserves explicit glass and solid preferences', async t => {
+  const saved = { experimentalHome: false, homeSkin: 'glass' };
   const toggled = new Map();
   let listener;
   const old = { chrome: globalThis.chrome, document: globalThis.document };
@@ -63,9 +63,9 @@ test('homeSkin supports transparent and solid and leaves legacy preferences on g
   globalThis.chrome = { storage: { local: { get: async () => saved }, onChanged: { addListener(fn) { listener = fn; }, removeListener() {} } } };
   const bundle = await build({ entryPoints: [fileURLToPath(new URL('../src/launcher/home-prefs.store.ts', import.meta.url))], bundle: true, format: 'esm', write: false, platform: 'node' });
   const { homePrefsRuntime, homePrefsState, normalizeHomeSkin } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
-  assert.equal(normalizeHomeSkin(undefined, false), 'glass');
-  assert.equal(normalizeHomeSkin('classic', false), 'glass');
-  assert.equal(normalizeHomeSkin('unknown', true), 'glass');
+  assert.equal(normalizeHomeSkin(undefined, false), 'transparent');
+  assert.equal(normalizeHomeSkin('classic', false), 'transparent');
+  assert.equal(normalizeHomeSkin('unknown', true), 'transparent');
 
   const body = { dataset: {}, classList: { toggle(name, force) { toggled.set(name, force); }, remove(name) { toggled.set(name, false); } } };
   globalThis.document = { body };
@@ -86,9 +86,9 @@ test('homeSkin supports transparent and solid and leaves legacy preferences on g
   assert.equal(homePrefsState.homeSkin, 'transparent');
   assert.equal(body.dataset.homeSkin, 'transparent');
   listener({ homeSkin: { newValue: undefined } }, 'local');
-  assert.equal(body.dataset.homeSkin, 'glass');
+  assert.equal(body.dataset.homeSkin, 'transparent');
 
-  listener({ homeSkin: { newValue: 'classic' } }, 'local');
+  listener({ homeSkin: { newValue: 'glass' } }, 'local');
   assert.equal(homePrefsState.homeSkin, 'glass');
   assert.equal(homePrefsState.experimentalHome, true);
   assert.equal(body.dataset.homeSkin, 'glass');
@@ -96,7 +96,7 @@ test('homeSkin supports transparent and solid and leaves legacy preferences on g
   homePrefsRuntime.stop();
 });
 
-test('showHomeGitHub defaults to true, Settings uses pointer drag, and external plugins show beta badge', async () => {
+test('showHomeGitHub defaults to false, Settings uses pointer drag, and external plugins show beta badge', async () => {
   const bundle = await build({
     entryPoints: [fileURLToPath(new URL('../src/launcher/home-prefs-state.ts', import.meta.url))],
     bundle: true,
@@ -105,7 +105,7 @@ test('showHomeGitHub defaults to true, Settings uses pointer drag, and external 
     platform: 'node',
   });
   const { homePrefsState, HERO_COMPONENT_SPECS, HERO_TOP_WIDGET_SIZES } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
-  assert.equal(homePrefsState.showHomeGitHub, true);
+  assert.equal(homePrefsState.showHomeGitHub, false);
   assert.deepEqual(
     Object.fromEntries(Object.entries(HERO_TOP_WIDGET_SIZES).map(([k, v]) => [k, `${v.cols}x${v.rows}`])),
     { motto: '2x1', clock: '4x1', search: '6x1', player: '3x2', weather: '3x2' }
@@ -159,7 +159,7 @@ test('showHomeGitHub defaults to true, Settings uses pointer drag, and external 
   assert.match(syncSchemaSource, /"allowSitesGithubOverlap"/);
   assert.match(syncSchemaSource, /"githubTransparency"/);
   assert.match(syncSchemaSource, /"bottomMatrixSizes"/);
-  assert.match(sessionSource, /showHomeGitHub:\s*true/);
+  assert.match(sessionSource, /showHomeGitHub:\s*false/);
   assert.match(sessionSource, /allowSitesGithubOverlap:\s*false/);
   assert.match(sessionSource, /githubTransparency:\s*6/);
   assert.match(homeBookmarksSource, /homePrefsState\.showHomeGitHub/);

@@ -151,6 +151,14 @@ export function checkHeroPlacement(options: {
   };
 }
 
+export function centerHeroShelfPlacement(
+  pointerCol: number, pointerRow: number, cols: number, rows: number, maxRows: number,
+): { col: number; row: number } {
+  const snap = (pointer: number, span: number, limit: number) =>
+    Math.max(1, Math.min(Math.max(1, limit - span + 1), Math.round(pointer - (span - 1) / 2)));
+  return { col: snap(pointerCol, cols, HERO_GRID_COLUMNS), row: snap(pointerRow, rows, maxRows) };
+}
+
 export function getHeroComponentLabel(id: HeroComponentId): string {
   return HERO_COMPONENT_SPECS[id]?.label || id;
 }

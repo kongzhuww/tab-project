@@ -165,11 +165,11 @@ function toggleDropdown() {
 
 function selectOption(option: CustomSelectOption) {
   if (option.disabled || props.disabled) return;
-  closeDropdown();
   if (String(option.value) !== String(props.modelValue)) {
     emit("update:modelValue", option.value);
     emit("change", option.value);
   }
+  closeDropdown();
 }
 
 function handlePointerDown(e: PointerEvent) {
@@ -181,9 +181,22 @@ function handlePointerDown(e: PointerEvent) {
 
 function handleKeydown(e: KeyboardEvent) {
   if (!isOpen.value) return;
+  if (e.isComposing || !containerRef.value?.contains(e.target as Node)) return;
   if (e.key === "Escape") {
+    e.preventDefault();
     closeDropdown();
+    containerRef.value.querySelector<HTMLButtonElement>(".lw-select-trigger")?.focus();
+    return;
   }
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+  const options = [...(listRef.value?.querySelectorAll<HTMLButtonElement>(".lw-select-item:not(:disabled)") ?? [])];
+  if (!options.length) return;
+  e.preventDefault();
+  const focused = options.findIndex(item => item === document.activeElement);
+  const last = options.length - 1;
+  const next = e.key === "Home" ? 0 : e.key === "End" ? last : e.key === "ArrowDown"
+    ? (focused + 1) % options.length : focused < 1 ? last : focused - 1;
+  options[next]?.focus();
 }
 
 onMounted(() => {

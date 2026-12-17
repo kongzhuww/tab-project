@@ -3,6 +3,8 @@ import { ref, onMounted, computed } from "vue";
 import { aihotViewerController } from "../viewers/store";
 import { aiHotService } from "../services/aihot.service";
 import { clockState } from "../clock/store";
+import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
+import { getWidgetSkin } from "../modules/widget-skin-store";
 import { getGlassSurfaceProps } from "../toolkit";
 import { withDeadlineSignal } from "../core/http-timeout";
 import { t, currentLanguage } from "../i18n";
@@ -11,7 +13,7 @@ const aihotGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165,
 const aihotTypographyStyle = computed(() => ({
   ...aihotGlass.style,
   "--lw-glass-opacity-scale": "calc(var(--news-opacity, 0.94) / 0.94)",
-  fontFamily: clockState.bottom.fontFamily,
+  fontFamily: getHomeWidgetFontFamily("home-aihot"),
   ...(clockState.bottom.isCustomColor ? { color: clockState.bottom.colorHex } : {}),
 }));
 
@@ -259,6 +261,7 @@ onMounted(() => {
   <section
     class="launcher-group launcher-aihot launcher-todoist"
     :class="aihotGlass.class"
+    :data-widget-skin="getWidgetSkin('home-aihot')"
     :style="aihotTypographyStyle"
     id="launcher-todoist"
   >
