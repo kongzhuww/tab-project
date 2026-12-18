@@ -419,6 +419,13 @@ test('WebDavSyncCard exposes simplified primary upload/download, force-overwrite
   assert.doesNotMatch(enc, /口令|type="password"/);
   assert.match(enc, /同步 API 凭据/);
   assert.match(enc, /同步浏览器书签与文件夹/);
+  assert.match(card, /<span>合并两端<\/span>/);
+  assert.doesNotMatch(card, /<span>智能合并<\/span>|<span>留本机<\/span>|<span>用云端<\/span>|<span>保留本机<\/span>|<span>采用云端<\/span>|智能合并导入/);
+  assert.match(card, /合并导入/);
+  assert.match(card, /pluginMarketController\.isInstalled\("office"\)/);
+  assert.match(card, /excludeShards/);
+  assert.match(card, /onProgress: primaryDirection\.value \? reportProgress/);
+  assert.match(card, /同步阶段进度/);
 });
 
 test('P0 & P1: download skips unchanged shards via baseline hash, limits concurrency to <=3, and reuses inspection shard cache during syncSharded', async (t) => {
@@ -572,4 +579,21 @@ test('P0 & P1: download skips unchanged shards via baseline hash, limits concurr
   const coldShardGets = requests.filter((r) => r.method === 'GET' && r.url.includes('.shard.'));
   assert.equal(coldShardGets.length, 5);
   assert.ok(maxInFlight <= 3, `Expected max concurrency <= 3, got ${maxInFlight}`);
+
+  // Disabled experimental shard exclusion (`excludeShards: ['office']`) skips syncing office while preserving cloud meta
+  const latestM = await decryptBackup(JSON.parse(files.get(manifestUrl).body), 'pass-p0p1');
+  latestM.shards.office = {
+    filename: 'tab-project-settings.shard.office.json',
+    hash: 'cloud-office-hash',
+    updatedAt: new Date().toISOString(),
+    itemCount: 1,
+    byteLength: 100
+  };
+  files.set(manifestUrl, { body: JSON.stringify(await encryptBackup(latestM, 'pass-p0p1')), etag: '"m-v3"' });
+  localStore.theme = 'light';
+  const exclRes = await webDavService.syncSharded(config, { excludeShards: ['office'] });
+  assert.equal(exclRes.ok, true, exclRes.error);
+  assert.equal(exclRes.downloadedShards.includes('office'), false);
+  const afterExcl = await decryptBackup(JSON.parse(files.get(manifestUrl).body), 'pass-p0p1');
+  assert.deepEqual(afterExcl.shards.office, latestM.shards.office);
 });

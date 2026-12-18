@@ -44,6 +44,7 @@ export interface WebDavShardedSyncOptions {
   prefer?: "local" | "remote" | "fail-on-conflict";
   forceOverwrite?: "local" | "remote";
   onlyShards?: readonly SyncShardId[];
+  excludeShards?: readonly SyncShardId[];
   shardPrefer?: Partial<Record<SyncShardId, "local" | "remote">>;
   upgradeLegacyV2?: boolean;
   syncWallpaperBlobs?: boolean;
@@ -233,18 +234,24 @@ export async function executeWebDavShardedSync(
 
     // Only prefetch reads already required by the force operation. Keep writes and
     // conflict checks ordered, and bound simultaneous requests to the WebDAV provider.
-    const prefetch = async (ids: SyncShardId[]) => {
+    const prefetch = async (ids: SyncShardId[], reportDownloadProgress = false) => {
       if (!manifest) return;
+      const targets = ids.filter((id) => Boolean(manifest.shards[id]?.filename));
+      let completed = 0;
       for (let i = 0; i < ids.length; i += 3) {
         const results = await Promise.allSettled(ids.slice(i, i + 3).map(id => fetchShard(id, manifest.shards[id])));
         const failure = results.find(result => result.status === 'rejected');
         if (failure) throw failure.reason;
+        if (reportDownloadProgress && targets.length) {
+          completed = Math.min(targets.length, completed + results.length);
+          options.onProgress?.(15 + Math.floor((20 * completed) / targets.length), `下载模块 ${completed} / ${targets.length}`);
+        }
       }
     };
     if (options.forceOverwrite === 'remote') {
       await prefetch(SYNC_SHARDS.map(s => s.id).filter(id =>
         (!targetShardSet || targetShardSet.has(id)) && (id !== 'library' || libraryEnabled) &&
-        (id !== 'credentials' || sec.syncCredentials)));
+        (id !== 'credentials' || sec.syncCredentials)), true);
     }
 
     for (const [index, shardDef] of SYNC_SHARDS.entries()) {
@@ -263,7 +270,7 @@ export async function executeWebDavShardedSync(
 
       // Disabled binary datasets preserve cloud metadata and their baseline: absence is not deletion.
       // Skip unselected shards when user runs single-module/selective sync, preserving existing base & cloud meta.
-      if ((id === 'library' && !libraryEnabled) || (targetShardSet && !targetShardSet.has(id))) {
+      if ((id === 'library' && !libraryEnabled) || options.excludeShards?.includes(id) || (targetShardSet && !targetShardSet.has(id))) {
         Object.assign(finalSettings, locShard);
         Object.assign(nextBaseSettings, baseShard ?? locShard);
         finalShardHashes[id] = baseShardHash ?? locShardHash;
@@ -717,6 +724,7 @@ export async function executeWebDavShardedSync(
 
     let restoredCount = 0;
     if (shouldRestoreLocal) {
+      options.onProgress?.(88, '应用云端配置到本机');
       const safeSettingsToRestore = { ...(sec.syncCredentials ? finalSettings : stripCredentialSettings(finalSettings)) };
       if (!downloadedShards.includes('library')) delete safeSettingsToRestore.imageLibraryV1;
       const allowCredRestore = Boolean(sec.encryptedMode && sec.syncCredentials);

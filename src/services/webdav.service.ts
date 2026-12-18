@@ -518,9 +518,10 @@ export class WebDavService {
 
   private async fetchRawGet(
     fileUrl: string,
-    auth: string
+    auth: string,
+    timeoutMs = 45000
   ): Promise<{ status: number; etag: string | null; textData?: string; tooLarge?: boolean }> {
-    const deadline = deadlineSignal(25000);
+    const deadline = deadlineSignal(timeoutMs);
     try {
       const resp = await webDavFetch(fileUrl, {
         method: "GET",
@@ -551,10 +552,10 @@ export class WebDavService {
   private async fetchAndDecodeFile(
     fileUrl: string,
     auth: string,
-    options: { passphrase?: string } = {}
+    options: { passphrase?: string; timeoutMs?: number } = {}
   ): Promise<{ ok: boolean; status?: number; notFound?: boolean; encrypted?: boolean; encryptedLocked?: boolean; data?: Record<string, any>; etag?: string | null; error?: string }> {
     try {
-      const resp = await this.fetchRawGet(fileUrl, auth);
+      const resp = await this.fetchRawGet(fileUrl, auth, options.timeoutMs);
 
       if (resp.status === 200) {
         if (resp.tooLarge || resp.textData === undefined) {
@@ -591,8 +592,12 @@ export class WebDavService {
       if (resp.status === 403) return { ok: false, status: 403, error: "WebDAV 返回 HTTP 403，无法确认云端备份，未修改数据" };
       if (resp.status === 404) return { ok: false, status: 404, notFound: true, error: "云端未找到备份文件，请确认是否已先在另一台电脑上执行过备份" };
       return { ok: false, status: resp.status, error: `读取云端失败（HTTP ${resp.status}），未修改数据` };
-    } catch {
-      return { ok: false, error: "读取云端失败或超时，未修改数据" };
+    } catch (err: any) {
+      const isTimeout = err?.name === "AbortError" || /超时|timeout|aborted/i.test(String(err?.message || ""));
+      return {
+        ok: false,
+        error: isTimeout ? "读取云端超时（文件较大或网盘响应较慢），未修改数据" : "读取云端失败或超时，未修改数据"
+      };
     }
   }
 
@@ -608,7 +613,7 @@ export class WebDavService {
     const candidates = this.getCandidateUrls(config);
     let lastError = "";
     for (const candidate of candidates) {
-      const res = await this.fetchAndDecodeFile(candidate.fileUrl, auth, options);
+      const res = await this.fetchAndDecodeFile(candidate.fileUrl, auth, { ...options, timeoutMs: 20000 });
       if (res.ok && res.data) {
         const isManifest = isWebDavManifest(res.data);
         if (config.syncKey && (!isManifest || !res.encrypted)) return { ok: false, error: '同步文件格式不匹配，未覆盖数据' };
@@ -971,9 +976,9 @@ export class WebDavService {
     const { dirUrl, fileUrl } = this.getCandidateUrls(target)[0];
     const keyUrl = `${dirUrl}${stem}.sync-key.json`;
     const auth = this.getAuthHeader(config);
-    let response = await this.fetchRawGet(keyUrl, auth);
+    let response = await this.fetchRawGet(keyUrl, auth, 20000);
     if (response.status === 404 && create) {
-      const existing = await this.fetchRawGet(fileUrl, auth);
+      const existing = await this.fetchRawGet(fileUrl, auth, 20000);
       if (existing.status !== 404) throw new Error('无法确认同步目录为空，未覆盖已有文件');
       await this.ensureDirectory(dirUrl, auth);
       const key = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');

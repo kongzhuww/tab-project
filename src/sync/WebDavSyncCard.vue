@@ -44,6 +44,7 @@ import {
   type WebDavSettings,
 } from "./settings";
 import { ensureOriginPermission } from "../core/origin-permissions";
+import { pluginMarketController } from "../modules/market-store";
 
 const emit = defineEmits<{
   notify: [message: string, isError?: boolean];
@@ -85,15 +86,24 @@ function showBookmarkResult(result?: { uploaded: number; downloaded: number; upd
       (result.moved ? `，移动或排序 ${result.moved} 项` : '') +
       (result.archived ? `，移入本机保留 ${result.archived} 项` : '');
 }
+const officeSyncEnabled = computed(() => pluginMarketController.isInstalled("office"));
+const visibleExportModules = computed(() =>
+  BACKUP_MODULES.filter((mod) => officeSyncEnabled.value || mod.id !== "office")
+);
+
 const webDavService = {
   download: webDavServiceImpl.download.bind(webDavServiceImpl),
   probeRemote: webDavServiceImpl.probeRemote.bind(webDavServiceImpl),
   testConnection: webDavServiceImpl.testConnection.bind(webDavServiceImpl),
   async syncSharded(...args: Parameters<typeof webDavServiceImpl.syncSharded>) {
     syncWarnings.value = [];
+    const excludeShards = officeSyncEnabled.value
+      ? args[1]?.excludeShards
+      : Array.from(new Set([...(args[1]?.excludeShards || []), "office" as SyncShardId]));
     const result = await webDavServiceImpl.syncSharded(args[0], {
       ...args[1], bookmarkDirection: primaryDirection.value,
-      onProgress: primaryDirection.value === 'upload' ? reportProgress : args[1]?.onProgress
+      ...(excludeShards?.length ? { excludeShards } : {}),
+      onProgress: primaryDirection.value ? reportProgress : args[1]?.onProgress
     });
     showBookmarkResult(result.bookmarkResult);
     syncWarnings.value = result.warnings || [];
@@ -116,7 +126,9 @@ const githubSubmitUnavailable = computed(() => !githubInspection.value?.etag || 
   ? '请重新检查；服务器须支持强 ETag 才能安全提交' : '');
 
 const showModularExport = ref(false);
-const selectedExportModules = ref<BackupModuleId[]>([...NON_SENSITIVE_BACKUP_MODULE_IDS]);
+const selectedExportModules = ref<BackupModuleId[]>(
+  NON_SENSITIVE_BACKUP_MODULE_IDS.filter((id) => officeSyncEnabled.value || id !== "office")
+);
 
 interface PendingImportState {
   fileName: string;
@@ -247,7 +259,7 @@ async function handleInspectRemoteSync(silent = false) {
         Boolean(localCred),
         Boolean(data.multicaCredential),
         { includeCredentials: includeCreds }
-      );
+      ).filter((row) => officeSyncEnabled.value || row.shardId !== "office");
       githubPreview.value = buildGitHubSyncPreview(localSettings, remoteSettings);
       corePreview.value = buildCorePreview(localSettings, remoteSettings);
       const nextShardPreviews: Partial<Record<SyncShardId, ShardSyncPreviewData>> = {};
@@ -536,6 +548,7 @@ async function handlePrimaryDownload() {
     if (!ok) return;
   }
   webdavBusy.value = true;
+  reportProgress(3, '连接云端');
   webdavStatusMsg.value = forceOverwriteMode.value ? "正在用云端强制覆盖本机…" : "正在从云端拉取更新…";
   let shouldRefreshRemote = false;
   try {
@@ -569,7 +582,9 @@ async function handlePrimaryDownload() {
         .filter((r) => (r.shardId !== "credentials" || includeCreds) && (r.state === "remote-ahead" || r.state === "both-changed" || r.state === "conflict"))
         .map((r) => r.shardId);
       if (!target.length) {
+        reportProgress(65, '检查浏览器书签');
         if (probe.fileUrl) showBookmarkResult(await webDavServiceImpl.syncBookmarks(config, probe.fileUrl, 'download'));
+        reportProgress(82, '核对壁纸附件');
         syncWarnings.value = await webDavServiceImpl.repairWallpaperFiles(config, probe);
         void handleInspectRemoteSync(true);
         webdavStatusMsg.value = syncWarnings.value.length ? '配置无需下载，壁纸未完整核对。' : '✓ 云端配置无需下载。';
@@ -584,7 +599,10 @@ async function handlePrimaryDownload() {
     });
 
     if (res.ok) {
-      if (onlyShards && !onlyShards.includes('core')) syncWarnings.value.push(...await webDavServiceImpl.repairWallpaperFiles(config, probe));
+      if (onlyShards && !onlyShards.includes('core')) {
+        reportProgress(90, '核对壁纸附件');
+        syncWarnings.value.push(...await webDavServiceImpl.repairWallpaperFiles(config, probe));
+      }
       const down = res.downloadedShards?.length || 0;
       const up = res.uploadedShards?.length || 0;
       webdavStatusMsg.value = down || up
@@ -603,6 +621,8 @@ async function handlePrimaryDownload() {
     webdavStatusMsg.value = `✕ 下载异常: ${e.message}`;
   } finally {
     primaryDirection.value = undefined;
+    if (webdavStatusMsg.value.startsWith('✓') && !syncWarnings.value.length) reportProgress(100, '下载完成');
+    else progress.value = undefined;
     webdavBusy.value = false;
   }
   if (shouldRefreshRemote) void handleInspectRemoteSync(true);
@@ -635,8 +655,8 @@ async function handleSyncSingleShard(shardId: SyncShardId, mode: "local" | "remo
       expectedRemoteEtag: coreInspection.value?.etag || undefined,
       expectedRemoteUrl: coreInspection.value?.fileUrl,
       expectedManifestRevision: remoteSyncMeta.value?.manifestRevision,
-      onProgress: mode === 'remote' ? undefined : reportProgress });
-    if (mode !== 'remote' && res.ok && !syncWarnings.value.length) reportProgress(100, '同步完成');
+      onProgress: reportProgress });
+    if (res.ok && !syncWarnings.value.length) reportProgress(100, '同步完成');
     else progress.value = undefined;
     if (res.ok) {
       webdavStatusMsg.value = mode === "merge"
@@ -727,9 +747,13 @@ function toggleExportModule(id: BackupModuleId) {
 }
 
 function selectExportPreset(preset: "non-sensitive" | "all" | "none") {
-  if (preset === "non-sensitive") selectedExportModules.value = [...NON_SENSITIVE_BACKUP_MODULE_IDS];
-  else if (preset === "all") selectedExportModules.value = BACKUP_MODULES.map((m) => m.id);
-  else selectedExportModules.value = [];
+  if (preset === "non-sensitive") {
+    selectedExportModules.value = visibleExportModules.value.filter((m) => !m.sensitive).map((m) => m.id);
+  } else if (preset === "all") {
+    selectedExportModules.value = visibleExportModules.value.map((m) => m.id);
+  } else {
+    selectedExportModules.value = [];
+  }
 }
 
 async function handleExportModularJson() {
@@ -778,14 +802,17 @@ async function handleImportLocalJson(event: Event) {
     const text = await file.text();
     const data = JSON.parse(text);
     const preview = await previewSyncBackup(data);
-    if (!preview.modules.length) {
+    const filteredModules = officeSyncEnabled.value
+      ? preview.modules
+      : preview.modules.filter((m) => m.id !== "office");
+    if (!filteredModules.length) {
       throw new Error("备份文件中未检测到可识别的模块数据");
     }
     pendingImport.value = {
       fileName: file.name,
       rawData: data,
-      preview,
-      selectedModules: preview.modules.filter((m) => !m.sensitive).map((m) => m.id)
+      preview: { ...preview, modules: filteredModules },
+      selectedModules: filteredModules.filter((m) => !m.sensitive).map((m) => m.id)
     };
   } catch (e: any) {
     pendingImport.value = null;
@@ -1101,7 +1128,7 @@ onMounted(() => {
 
       <div v-if="progress" class="upload-progress" role="status">
         <span>{{ progress.stage }} · {{ progress.percent }}%</span>
-        <progress aria-label="上传阶段进度" max="100" :value="progress.percent" />
+        <progress aria-label="同步阶段进度" max="100" :value="progress.percent" />
       </div>
       <div v-if="bookmarkStatus" class="sync-status-line" role="status">{{ bookmarkStatus }}</div>
       <div
@@ -1174,21 +1201,21 @@ onMounted(() => {
                 <template v-else-if="row.state === 'both-changed'">
                   <button type="button" class="btn-primary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'merge')">
                     <AppIcon name="refresh" :size="12" />
-                    <span>智能合并</span>
+                    <span>合并两端</span>
                   </button>
                   <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'local')">
-                    <span>留本机</span>
+                    <span>保留本地</span>
                   </button>
                   <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'remote')">
-                    <span>用云端</span>
+                    <span>下载云端</span>
                   </button>
                 </template>
                 <template v-else-if="row.state === 'conflict'">
                   <button type="button" class="btn-primary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'local')">
-                    <span>保留本机</span>
+                    <span>保留本地</span>
                   </button>
                   <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'remote')">
-                    <span>采用云端</span>
+                    <span>下载云端</span>
                   </button>
                 </template>
               </div>
@@ -1263,7 +1290,7 @@ onMounted(() => {
             </div>
             <div class="sync-mod-grid">
               <label
-                v-for="mod in BACKUP_MODULES"
+                v-for="mod in visibleExportModules"
                 :key="mod.id"
                 class="sync-mod-check"
               >
@@ -1300,7 +1327,7 @@ onMounted(() => {
               </label>
             </div>
             <div class="sync-advanced-actions">
-              <button type="button" class="btn-save-green sync-sm-btn" :disabled="importBusy" @click="confirmImportBackup(true)">智能合并导入</button>
+              <button type="button" class="btn-save-green sync-sm-btn" :disabled="importBusy" @click="confirmImportBackup(true)">合并导入</button>
               <button type="button" class="btn-secondary sync-sm-btn" :disabled="importBusy" @click="confirmImportBackup(false)">覆盖所选模块</button>
               <button type="button" class="btn-secondary sync-sm-btn" :disabled="importBusy" @click="pendingImport = null">取消</button>
             </div>
