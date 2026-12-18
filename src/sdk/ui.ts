@@ -28,6 +28,7 @@ export { useWindowDraggable } from "../core/useWindowDraggable";
 export type { UseWindowDraggableOptions, WindowRect } from "../core/useWindowDraggable";
 export { computeViewportGridLayout, useViewportGridPageSize } from "./ui/useViewportGridPageSize";
 export type { ViewportGridLayout, ViewportGridOptions } from "./ui/useViewportGridPageSize";
+export { default as WorkspaceFolderCover } from "./ui/WorkspaceFolderCover.vue";
 export { default as WorkspaceChannels } from "./ui/WorkspaceChannels.vue";
 export type { WorkspaceChannelItem } from "./ui/workspace-channels";
 export { repositoryGridOptions } from "./ui/repository-grid";

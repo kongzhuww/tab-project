@@ -787,7 +787,7 @@ export class GitHubService {
   /**
    * 按需保障看板「未分组」第 targetBoardPage 页的数据就绪（优先 0ms 命中预取缓冲池，并自动预取下一页）
    */
-  public async prepareBoardUncatPage(targetBoardPage: number, boardPageSize: number): Promise<void> {
+  public async prepareBoardUncatPage(targetBoardPage: number, boardPageSize: number, maxAdditionalPages = Number.POSITIVE_INFINITY): Promise<void> {
     if (this.allStarsLoaded || !this.baseUrl || this.initializing || this.viewReadSignal?.aborted) return;
     const neededTotal = Math.max(boardPageSize, targetBoardPage * boardPageSize);
     const buf = this.getStarBuffer();
@@ -803,19 +803,23 @@ export class GitHubService {
     }
 
     // 2. 若仍不够（例如用户直接跳到很靠后的页码），按需拉取缺失页
-    if (this.getLoadedUncatCount() < neededTotal && !this.allStarsLoaded) {
+    const boundedRead = Number.isFinite(maxAdditionalPages);
+    if (this.getLoadedUncatCount() < neededTotal && !this.allStarsLoaded && !(boundedRead && buf.fetching)) {
+      if (boundedRead) this.cancelScheduledStarPrefetch();
       const session = this.getReadSession();
       if (!session) return;
       const owner = this.cacheKey;
       const headers = { ...this.headers }, token = this.token, baseUrl = this.baseUrl;
       try {
-        while (this.getLoadedUncatCount() < neededTotal && !this.allStarsLoaded) {
+        let fetchedPages = 0;
+        while (this.getLoadedUncatCount() < neededTotal && !this.allStarsLoaded && fetchedPages < maxAdditionalPages) {
           if (!this.isReadCurrent(session) || owner !== this.cacheKey) return;
           const apiPage = Math.max(2, buf.key === owner ? buf.nextApiPage : 2);
           if (this.pages.has(apiPage)) {
             if (buf.key === owner) buf.nextApiPage = apiPage + 1;
             continue;
           }
+          fetchedPages++;
           const res = await this.fetchStarredWithRetry(
             `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}per_page=20&page=${apiPage}`,
             headers,

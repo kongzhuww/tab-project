@@ -24,7 +24,13 @@ const props = defineProps<{
 const ungroupedGridRef = ref<HTMLElement | null>(null);
 const groupedGridRef = ref<HTMLElement | null>(null);
 
-const GRID_LAYOUT_OPTIONS = repositoryGridOptions;
+const GRID_LAYOUT_OPTIONS = { ...repositoryGridOptions, cardHeight: 116, gapX: 10, gapY: 10 };
+const gridStyle = {
+  "--gh-star-card-height": `${GRID_LAYOUT_OPTIONS.cardHeight}px`,
+  "--gh-star-card-min-width": `${GRID_LAYOUT_OPTIONS.minCardWidth}px`,
+  "--gh-star-gap-x": `${GRID_LAYOUT_OPTIONS.gapX}px`,
+  "--gh-star-gap-y": `${GRID_LAYOUT_OPTIONS.gapY}px`,
+};
 
 const ungroupedLayout = useViewportGridPageSize(ungroupedGridRef, GRID_LAYOUT_OPTIONS);
 const groupedLayout = useViewportGridPageSize(groupedGridRef, GRID_LAYOUT_OPTIONS);
@@ -81,6 +87,34 @@ function goToUngroupedPage(page: number): void {
     pageFetching.value = false;
   });
 }
+
+// The network's first page may be partly classified. Fill this board page once, even before anyone presses Next.
+let lastAutomaticRefill = "";
+watch(
+  [
+    () => props.active, isUngroupedView, ungroupedGridRef, ungroupedLayout.pageSize,
+    currentUngroupedPage, pageFetching, () => starBoardData.ownerKey,
+    () => starBoardData.loading, () => starBoardData.searchQuery,
+  ],
+  () => {
+    if (!props.active || !isUngroupedView.value || starBoardData.searchQuery.trim()) {
+      lastAutomaticRefill = "";
+      return;
+    }
+    if (!ungroupedGridRef.value || starBoardData.loading || pageFetching.value || starBoardData.allStarsLoaded || !starBoardData.ownerKey) return;
+    const size = ungroupedLayout.pageSize.value, page = currentUngroupedPage.value;
+    const need = Math.min(ungroupedTotalCount.value, page * size);
+    if (controller.filteredUncatRepos.length >= need) return;
+    const key = JSON.stringify([starBoardData.ownerKey, page, size]);
+    if (key === lastAutomaticRefill) return;
+    lastAutomaticRefill = key;
+    pageFetching.value = true;
+    void gitHubService.prepareBoardUncatPage(page, size, 1).catch(() => {}).finally(() => {
+      pageFetching.value = false;
+    });
+  },
+  { flush: "post" }
+);
 
 // 分组板块当前选中文件夹与子分组信息
 const selectedFolderName = computed(() => {
@@ -542,7 +576,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="stars-board-workspace">
+  <div class="stars-board-workspace" :style="gridStyle">
     <!-- 0. 「未分组」专属视图：纯卡片网格 + 分页栏 -->
     <section v-if="isUngroupedView" class="ungrouped-grid-view">
       <header v-if="batchMode" class="ungrouped-grid-head">
@@ -759,7 +793,7 @@ onUnmounted(() => {
           :description="starBoardData.searchQuery
             ? '请尝试更换关键词'
             : !controller.lists.length
-              ? '可点击右上角「+ 新建列表」或左侧「＋」创建'
+              ? '点击左侧「我创建的分组」旁的「＋」新建'
               : selectedFolderName && activeSubFolders.length && selectedFolderName === activeSubFolderRoot
                 ? '请点击上方子分组标签或左侧子文件夹查看'
                 : selectedFolderName

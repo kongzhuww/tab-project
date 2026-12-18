@@ -89,7 +89,7 @@ function handleCardClick(): void {
     <!-- 卡片内容 -->
     <div class="gh-card-body">
       <div class="gh-card-badges">
-        <span v-if="!listName" class="gh-badge-folder uncat">＋ 未分类</span>
+        <span v-if="!listName" class="gh-badge-folder uncat">未分类</span>
         <span v-else class="gh-badge-folder" :title="'属于列表: ' + listName">
           <i class="fo-folder-icon gh-badge-folder-ico" aria-hidden="true"></i>
           <span class="gh-badge-folder-label">{{ listName }}</span>
@@ -110,15 +110,75 @@ function handleCardClick(): void {
 
     <!-- 底栏元数据 -->
     <div class="meta">
-      <span class="gh-stars">★ {{ repo.stargazers_count }}</span>
-      <span v-if="repo.language" class="gh-lang">{{ repo.language }}</span>
-      <span class="gh-updated">更新 {{ formatStarDate(repo.updated_at) }}</span>
+      <span class="gh-stars">★ {{ (repo.stargazers_count ?? 0).toLocaleString() }}</span>
+      <span v-if="repo.language" class="gh-lang" :title="repo.language">{{ repo.language }}</span>
+      <time v-if="repo.updated_at" class="gh-updated" :datetime="repo.updated_at">更新 {{ formatStarDate(repo.updated_at) }}</time>
     </div>
   </article>
 </template>
 
 <style scoped>
+.gh-card-head {
+  min-height: 20px;
+  line-height: 18px;
+}
+.gh-card-head .gh-owner-avatar { box-sizing: border-box; }
+.gh-card-body {
+  margin: 0;
+  gap: 3px;
+}
+.gh-card-badges {
+  flex: none;
+  flex-wrap: nowrap;
+  margin: 0;
+}
+.repo.gh-card .desc {
+  flex: none;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.repo.gh-card .meta {
+  margin-top: 0 !important;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+  gap: 8px;
+  color: var(--muted);
+  line-height: 15px;
+}
+.gh-stars,
+.gh-updated {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.gh-stars { color: var(--heading); font-weight: 600; }
+.gh-lang {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline-start: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gh-lang::before {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(50% - 1.5px);
+  inset-inline-start: 0;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--dim);
+}
+.gh-updated { margin-inline-start: auto; }
 .gh-badge-folder {
+  box-sizing: border-box;
+  min-height: 17px;
+  padding: 0 6px;
+  line-height: 15px;
   max-width: 100%;
   min-width: 0;
   white-space: nowrap;

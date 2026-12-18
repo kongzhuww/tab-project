@@ -298,9 +298,14 @@ test('active classification paths contain no GitHub Lists mutation/query calls',
   assert.match(board, /创建子分类/);
   assert.match(board, /handleCreateSubList/);
   const hero = await read('src/github/GitHubHero.vue');
-  assert.match(hero, /gh-github-help-btn/);
+  assert.doesNotMatch(hero, /gh-github-help-btn|gh-hero-add-folder-btn/);
+  assert.match(hero, /controller\.toggleBatch\(\)/);
   const workspace = await read('src/github/GitHubWorkspaceCard.vue');
-  assert.match(workspace, /:spreads="githubGuideSpreads"/);
+  assert.match(workspace, /gh-header-msg-center-btn/);
+  assert.match(workspace, /gh-collection-switch-btn" title="切换到 Star 收藏"[^>]*><AppIcon name="repeat"/);
+  const sidebar = await read('src/github/GitHubSidebarFolders.vue');
+  assert.match(sidebar, /gh-collection-switch-btn" title="切换到我的仓库"[^>]*><AppIcon name="repeat"/);
+  assert.match(sidebar, /id="gh-folder-add-btn"[\s\S]*?gitHubService\.promptCreateFolder\(\)/);
   const book = await read('src/launcher/LauncherBookGuideDialog.vue');
   assert.match(book, /props.spreads/); assert.match(book, /bookCaseRef.value/);
   assert.match(book, /props.helpSelector/);

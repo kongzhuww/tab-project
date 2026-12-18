@@ -13,7 +13,7 @@ import { fullscreenCardState } from "../core/fullscreen-card-state";
 import { t, currentLanguage } from "../i18n";
 import RssChannels from "./RssChannels.vue";
 import AihotArticleContextMenu from "./AihotArticleContextMenu.vue";
-import { EmptyState, PaginationBar, SegmentedTabs } from "../sdk/ui";
+import { EmptyState, PaginationBar, SegmentedTabs, WorkspaceChannels, type WorkspaceChannelItem } from "../sdk/ui";
 import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, writeExtensionStorage } from "../core/storage-repo";
 
 const state = aihotFeedState;
@@ -41,6 +41,27 @@ function openArticleMenu(article: AiHotFeedArticle, event: MouseEvent) {
 }
 const owner = Symbol("aihot-feed-view");
 const rssActive = ref(false);
+const CHANNELS_COLLAPSED_KEY = "aihot_sidebar_channels_collapsed";
+function readChannelsCollapsed(): boolean {
+  try { return localStorage.getItem(CHANNELS_COLLAPSED_KEY) === "true"; }
+  catch { return false; }
+}
+const channelsCollapsed = ref(readChannelsCollapsed());
+function toggleChannels(): void {
+  channelsCollapsed.value = !channelsCollapsed.value;
+  try { localStorage.setItem(CHANNELS_COLLAPSED_KEY, String(channelsCollapsed.value)); } catch {}
+}
+const channelItems = computed<WorkspaceChannelItem[]>(() => [{
+  id: "aihot-sidebar-feed-btn",
+  tone: "cache",
+  icon: "✦",
+  label: t("aihot.nav.feed"),
+  detail: t("aihot.nav.feedDesc"),
+  badge: "NEWS",
+  tip: t("aihot.nav.feed"),
+  active: !rssActive.value,
+  select: handleSelectAiHotFeed,
+}]);
 let initialized = false;
 watch(active, visible => {
   if (!visible) { articleMenu.value = null; aiHotService.pause(owner); return; }
@@ -174,9 +195,14 @@ function handleSelectWindow(win: "24h" | "7d") {
     <section id="daily-aihot" class="card wide" :class="{ 'card-fullscreen': fullscreenCardState.activeId === 'daily-aihot' }">
       <div class="aihot-workspace">
       <nav id="aihot-tabs" class="aihot-tabs" :aria-label="t('aihot.nav.label')">
-        <div class="aihot-nav-wrap"><button type="button" data-view="feed" class="aihot-nav-card feed" :class="{ active: !rssActive }" :aria-pressed="!rssActive" @click="handleSelectAiHotFeed">
-          <span class="aihot-nav-main"><span class="aihot-nav-icon" aria-hidden="true">✦</span><span class="aihot-nav-copy"><strong>{{ t('aihot.nav.feed') }}</strong><small>{{ t('aihot.nav.feedDesc') }}</small></span></span><span class="aihot-nav-badge">NEWS</span>
-        </button></div>
+        <WorkspaceChannels
+          :collapsed="channelsCollapsed"
+          :items="channelItems"
+          :title="t('workspace.channels.title')"
+          :action="channelsCollapsed ? t('workspace.channels.expand') : t('workspace.channels.collapse')"
+          :tip="channelsCollapsed ? t('workspace.channels.expand') : t('workspace.channels.collapse')"
+          @toggle="toggleChannels"
+        />
       </nav>
       <main class="aihot-main">
         <header class="card-head">

@@ -12,7 +12,7 @@ import { loadGitHubAccountSettings } from "./settings";
 import GitHubStatus from "./GitHubStatus.vue";
 import AccountSetupGuide from "../core/AccountSetupGuide.vue";
 import { githubStatusState } from "./store";
-import { WorkspaceChannels, CustomSelect, type WorkspaceChannelItem } from "../sdk/ui";
+import { WorkspaceChannels, SearchInput, type WorkspaceChannelItem } from "../sdk/ui";
 import GitHubSidebarFolders from "./GitHubSidebarFolders.vue";
 import GitHubHero from "./GitHubHero.vue";
 import GitHubTrending from "./GitHubTrending.vue";
@@ -28,8 +28,6 @@ import {
   gitHubNotificationsState,
   gitHubNotificationsController
 } from "./github-notifications-store";
-const GitHubBookGuide = defineAsyncComponent(() => import("../launcher/LauncherBookGuideDialog.vue"));
-import { githubGuideSpreads } from "./guide-content";
 import { gitHubService, type GitHubSearchRule } from "../services/github.service";
 import { starBoardData } from "./stars-board-data";
 import { starBoardState, starBoardController, UNGROUPED_FOLDER_KEY } from "./stars-board-store";
@@ -72,7 +70,6 @@ async function locateWorkspaceStar(name: string) {
   const repo = normalizeRepoName(name);
   if (!repo) return;
   clearSearch();
-  searchScope.value = "local";
   switchChannel("stars");
   await gitHubService.ensureAllStarsLoaded({ silent: true });
   const folders = starBoardData.repoListNames.get(repo) || [];
@@ -109,18 +106,13 @@ if (activeChannel.value === "trending") {
 }
 watch(() => active.value && activeChannel.value === "stars", visible => gitHubService.setAiViewActive(visible), { immediate: true, flush: "sync" });
 const isChannelsCollapsed = ref(false);
-const searchScope = ref<"local" | "global">("local");
+const globalSearchText = ref("");
 const searchText = ref("");
+const hasStarCollection = computed(() => githubStatusState.accountConfigured !== false);
 const globalSearchQuery = ref("");
 const globalSearchRequestId = ref(0);
 const globalSearchRule = ref<GitHubSearchRule>("fuzzy");
 const dashboardSearchMode = ref<"local" | "global" | null>(null);
-const isGuideOpen = ref(false);
-watch(active, visible => { if (!visible) isGuideOpen.value = false; });
-function openAiSettings() {
-  if (!active.value) return;
-  settingsController.open("accounts");
-}
 const accountRevision = ref(0);
 function openAccountSettings(): void {
   settingsController.open("accounts");
@@ -173,26 +165,10 @@ function cycleSearchRule(): void {
   currentRule.value = next;
 }
 
-const searchPlaceholder = computed(() => {
-  if (searchScope.value === "global") return t("github.searchGlobalPlaceholder");
-  return "在全部 Star 仓库中" + activeRuleMeta.value.name + "搜索…";
-});
-
-function switchTab(tab: "stars" | "trending") {
-  switchChannel(tab);
-}
-
 function updateLocalSearch(): void {
   clearTimeout(searchTimer);
-  if (!active.value || searchScope.value !== "local") return;
+  if (!active.value) return;
   searchTimer = window.setTimeout(() => gitHubService.setSearchQuery(searchText.value.trim().toLowerCase()), 180);
-}
-
-function setSearchScope(value: string | number): void {
-  if (value !== "local" && value !== "global") return;
-  searchScope.value = value;
-  if (value === "local") updateLocalSearch();
-  else { clearTimeout(searchTimer); gitHubService.resetLocalSearch(); }
 }
 
 function clearSearch(): void {
@@ -209,38 +185,29 @@ function openGlobalSearch(query: string, rule: GitHubSearchRule): void {
   globalSearchQuery.value = q;
   globalSearchRule.value = rule;
   globalSearchRequestId.value++;
-  searchScope.value = "global";
-  searchText.value = q;
+  globalSearchText.value = q;
   switchChannel("dashboard");
   dashboardSearchMode.value = "global";
 }
 
-function submitSearch(): void {
-  const query = searchText.value.trim();
-  if (searchScope.value === "local") {
-    clearTimeout(searchTimer);
-    gitHubService.setSearchQuery(query.toLowerCase());
-  } else if (query) {
-    openGlobalSearch(query, "fuzzy");
-  }
+function submitStarSearch(): void {
+  clearTimeout(searchTimer);
+  gitHubService.setSearchQuery(searchText.value.trim().toLowerCase());
 }
 
+function submitGlobalSearch(): void {
+  const query = globalSearchText.value.trim();
+  if (!query) return;
+  globalSearchQuery.value = query;
+  globalSearchRule.value = "fuzzy";
+  globalSearchRequestId.value++;
+  switchChannel("search");
+}
 watch(() => [active.value, workspaceSearchRequests.github?.id] as const, ([visible, id]) => {
   if (!visible || !id) return;
   const request = consumeWorkspaceSearch("github");
   if (request) openGlobalSearch(request.keyword, gitHubService.searchRule || "exact");
 }, { immediate: true });
-
-function submitDashboardSearch(): void {
-  if (!searchText.value.trim()) return;
-  if (searchScope.value === "local") {
-    clearTimeout(searchTimer);
-    gitHubService.setSearchQuery(searchText.value.trim().toLowerCase());
-    dashboardSearchMode.value = "local";
-  } else {
-    submitSearch();
-  }
-}
 
 watch(() => starBoardData.ownerKey, () => {
   ++accountRevision.value;
@@ -309,8 +276,8 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
             <template v-if="activeChannel === 'repos'">
               <div class="gh-owned-section">
                 <span>我创建的分组</span>
-                <button type="button" class="gh-switch-collection" @click="switchChannel('stars')">⇄ Star 收藏</button>
-                <button type="button" class="gh-switch-collection" aria-label="新建分组" @click="myReposView?.openCreate()">＋</button>
+                <button type="button" class="gh-collection-icon-btn gh-collection-switch-btn" title="切换到 Star 收藏" aria-label="切换到 Star 收藏" @click="switchChannel('stars')"><AppIcon name="repeat" :size="14" /></button>
+                <button type="button" class="gh-collection-icon-btn" title="新建分组" aria-label="新建分组" @click="myReposView?.openCreate()"><AppIcon name="plus" :size="14" /></button>
               </div>
               <div id="gh-owned-folders"></div>
             </template>
@@ -330,42 +297,20 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
           <!-- 全站搜索不依赖已配置的 Star 账号。 -->
           <GitHubGlobalSearch v-else-if="activeChannel === 'search'" :query="globalSearchQuery" :request-id="globalSearchRequestId" :rule="globalSearchRule" @back="switchChannel('stars')" />
           <!-- 视图 A: Star 收藏 -->
-          <AccountSetupGuide
-            v-else-if="activeChannel === 'stars' && githubStatusState.accountConfigured === false"
-            icon="⭐"
-            title="尚未配置 GitHub 账号"
-            description="填写 GitHub 用户名即可查看 Star 收藏；Token 可选，用于提高访问额度及管理 Star。"
-            @configure="openAccountSettings()"
-          />
           <template v-else-if="activeChannel === 'stars'">
-            <header class="gh-bili-hero" id="gh-hero">
-              <button v-if="showSearchReturn" type="button" class="gh-switch-collection" @click="returnToStarSearch()">‹ 返回搜索结果</button>
-              <GitHubHero @open-ai-settings="openAiSettings" @open-guide="isGuideOpen = true">
+            <header class="gh-bili-hero" :class="{ 'gh-hero-global-only': !hasStarCollection }" :id="hasStarCollection ? 'gh-hero' : undefined">
+              <button v-if="hasStarCollection && showSearchReturn" type="button" class="gh-search-return" @click="returnToStarSearch()">‹ 返回搜索结果</button>
+              <GitHubHero :has-collection="hasStarCollection">
                 <template #search>
-                  <div class="card-fullscreen-gh-search gh-hero-search-box-wrap" id="gh-head-search-wrap">
-                    <form id="gh-search-form" class="gh-search-box" @submit.prevent="submitSearch">
-                      <CustomSelect class="gh-star-scope" :model-value="searchScope" size="sm"
-                        :options="[{ value: 'local', label: '全部 Star', icon: '☆' }, { value: 'global', label: 'GitHub 全站', icon: '◎' }]"
-                        @update:model-value="setSearchScope" />
-                      <input id="gh-search-input" v-model="searchText" :placeholder="searchPlaceholder" autocomplete="off" @input="updateLocalSearch" @keydown.esc.stop.prevent="clearSearch" />
-
-                      <!-- 🌟 规则切换按钮：放置在右边，点击切换下一个匹配规则 -->
-                      <button
-                        v-if="searchScope === 'local'"
-                        type="button"
-                        class="gh-search-rule-btn"
-                        :class="`rule-${activeRuleMeta.id}`"
-                        :title="t('github.ruleHint', { rule: activeRuleMeta.name, desc: activeRuleMeta.desc })"
-                        @click.stop="cycleSearchRule"
-                      >
-                        <span class="gh-search-rule-icon">{{ activeRuleMeta.icon }}</span>
-                        <span class="gh-search-rule-text">{{ activeRuleMeta.name }}</span>
-                      </button>
-
-                      <button v-show="searchText" type="button" id="gh-search-clear-btn" class="gh-search-clear-btn" :title="t('github.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="12" /></button>
-                      <button type="submit" id="gh-search-submit-btn" title="搜索"><AppIcon name="search" :size="14" /></button>
-                    </form>
-                  </div>
+                  <SearchInput
+                    class="gh-global-search-top"
+                    v-model="globalSearchText"
+                    input-id="gh-global-top-search-input"
+                    :placeholder="t('github.searchGlobalPlaceholder')"
+                    :aria-label="t('github.searchGlobalLabel')"
+                    :submit-label="t('github.searchGlobalLabel')"
+                    @enter="submitGlobalSearch"
+                  />
                 </template>
 
                 <template #actions-prefix>
@@ -378,7 +323,7 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
                     :title="gitHubNotificationsState.unreadCount > 0 ? t('github.header.msgUnread', { count: gitHubNotificationsState.unreadCount }) : t('github.header.msgCenter')"
                     @click="gitHubNotificationsController.toggle()"
                   >
-                    <span class="gh-header-msg-icon">🔔</span>
+                    <span class="gh-header-msg-icon"><AppIcon name="bell" :size="14" /></span>
                     <span class="gh-header-msg-label">{{ t('github.header.msg') }}</span>
                     <span v-if="gitHubNotificationsState.unreadCount > 0" class="gh-header-msg-badge">
                       {{ gitHubNotificationsState.unreadCount > 99 ? '99+' : gitHubNotificationsState.unreadCount }}
@@ -387,8 +332,36 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
                 </template>
               </GitHubHero>
             </header>
-            <div id="vue-github-repositories-root" style="flex: 1; min-height: 0; display: flex; flex-direction: column;">
-              <GitHubLocalSearch v-if="searchScope === 'local' && starBoardData.searchQuery" @back="clearSearch" @locate="locateWorkspaceStar" />
+            <div v-if="hasStarCollection" class="gh-star-search-row">
+              <SearchInput
+                class="gh-star-search-input"
+                v-model="searchText"
+                input-id="gh-search-input"
+                :placeholder="t('github.starSearchPlaceholder')"
+                :aria-label="t('github.starSearchLabel')"
+                :submit-label="t('github.starSearchLabel')"
+                @update:model-value="updateLocalSearch"
+                @enter="submitStarSearch"
+                @clear="submitStarSearch"
+              >
+                <template #actions>
+                  <button type="button" class="gh-search-rule-btn" :class="'rule-' + activeRuleMeta.id"
+                    :aria-label="t('github.ruleHint', { rule: activeRuleMeta.name, desc: activeRuleMeta.desc })"
+                    :title="t('github.ruleHint', { rule: activeRuleMeta.name, desc: activeRuleMeta.desc })" @click="cycleSearchRule">
+                    <span class="gh-search-rule-text">{{ activeRuleMeta.name }}</span>
+                  </button>
+                </template>
+              </SearchInput>
+            </div>
+            <AccountSetupGuide
+              v-if="!hasStarCollection"
+              icon="⭐"
+              title="尚未配置 GitHub 账号"
+              description="填写 GitHub 用户名即可查看 Star 收藏；Token 可选，用于提高访问额度及管理 Star。"
+              @configure="openAccountSettings()"
+            />
+            <div v-else id="vue-github-repositories-root" style="flex: 1; min-height: 0; display: flex; flex-direction: column;">
+              <GitHubLocalSearch v-if="starBoardData.searchQuery" @back="clearSearch" @locate="locateWorkspaceStar" />
               <GitHubStarsBoard v-else ref="starBoardView" :active="active && activeChannel === 'stars'" />
             </div>
           </template>
@@ -406,7 +379,6 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
         </section>
       </div>
     </div>
-    <GitHubBookGuide v-if="isGuideOpen" :open="isGuideOpen" title="GitHub 使用手册" :spreads="githubGuideSpreads" help-selector=".gh-github-help-btn" @close="isGuideOpen = false" />
     <!-- GitHub 消息与通知中心弹窗 -->
     <GitHubNotificationPanel />
     <!-- GitHub 消息通知详情抽屉 -->
@@ -433,7 +405,7 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
   background: var(--surface, rgba(255, 255, 255, 0.08)) !important;
   border: 1px solid var(--border, rgba(0, 0, 0, 0.12)) !important;
   color: var(--text, #334155) !important;
-  font-size: 11.5px !important;
+  font-size: 12px !important;
   font-weight: 500 !important;
   transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
   flex-shrink: 0 !important;
@@ -455,11 +427,6 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
   font-size: 12px;
 }
 
-.gh-hero-search-box-wrap {
-  width: 100% !important;
-  max-width: 100% !important;
-  margin: 0 !important;
-}
 
 .gh-header-msg-label {
   letter-spacing: 0.02em;
@@ -486,9 +453,28 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
 }
 .gh-owned-section{display:flex;align-items:center;gap:4px;padding:6px 4px;font-size:11px;font-weight:700;color:var(--heading)}
 .gh-owned-section span{margin-inline-end:auto}
-.gh-switch-collection{padding:2px 5px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:10px;cursor:pointer;white-space:nowrap}
-.gh-search-box .gh-star-scope { flex:0 0 auto; width:auto; min-inline-size:110px; }
-.gh-search-box input { flex:1; min-width:0; }
-.gh-search-box .gh-star-scope :deep(.lw-select-trigger) { box-shadow:none; min-height:30px; height:30px; background:transparent; border:0; }
-.gh-search-box .gh-star-scope :deep(.lw-select-dropdown) { min-inline-size:145px; }
+.gh-search-return{grid-area:return;justify-self:start;padding:2px 5px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:10px;cursor:pointer;white-space:nowrap}
+.gh-hero-global-only {
+  grid-template: "search" auto / minmax(0, 1fr);
+  padding-bottom: 4px;
+  border-bottom: 0;
+}
+.gh-hero-global-only :deep(.gh-hero-search-area) { justify-self: end; }
+.gh-star-search-row {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  padding-block: 4px 6px;
+}
+.gh-star-search-row .gh-star-search-input.is-workspace {
+  width: min(216px, 100%);
+  min-width: 0;
+  height: 34px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.gh-star-search-input.is-workspace:not(:focus-within) { box-shadow: none; }
+.gh-star-search-input :deep(.lw-search-field) { padding-inline-start: 10px; }
+.gh-star-search-input :deep(.lw-search-submit) { flex-basis: 32px; border-radius: 0 7px 7px 0; }
+.gh-star-search-input :deep(.gh-search-rule-btn) { flex: none; height: 22px; margin: 0; padding-inline: 6px; font-size: 10px; }
 </style>

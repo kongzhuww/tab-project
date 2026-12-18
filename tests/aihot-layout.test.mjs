@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import postcss from 'postcss';
 import { readModuleBundle } from './helpers/scan-source.mjs';
 
 test('AI Hot navigation stays to the left of its main content', async () => {
@@ -10,15 +9,17 @@ test('AI Hot navigation stays to the left of its main content', async () => {
   const workspace = component.split('<div class="aihot-workspace">')[1].split('</section>')[0];
   assert.ok(workspace.indexOf('<nav id="aihot-tabs"') < workspace.indexOf('<main class="aihot-main">'));
   assert.ok(workspace.indexOf('<main class="aihot-main">') < workspace.indexOf('id="aihot-body"'));
-  assert.equal((workspace.match(/class="aihot-nav-card /g) || []).length, 1);
+  assert.match(workspace, /<WorkspaceChannels\b[\s\S]*?:items="channelItems"[\s\S]*?@toggle="toggleChannels"/);
+  assert.match(component, /id: "aihot-sidebar-feed-btn"[\s\S]*?active: !rssActive\.value,[\s\S]*?select: handleSelectAiHotFeed/);
+  assert.match(component, /aihot_sidebar_channels_collapsed/);
+  assert.doesNotMatch(workspace, /aihot-nav-card/);
   assert.match(css, /\.aihot-workspace\s*\{[^}]*grid-template-columns:var\(--workspace-sidebar-width,210px\)/);
   assert.match(css, /\.aihot-tabs\s*\{[^}]*flex-direction:column/);
   assert.match(css, /@container \(max-width: 740px\)/);
   assert.match(css, /#daily-aihot\.card-fullscreen \.aihot-workspace\s*\{[^}]*--workspace-sidebar-fullscreen-width/);
 });
 
-test('Bilibili and AI Hot use shared sidebar rules and width tokens', async () => {
-  const css = postcss.parse(await readFile('src/styles/sidebar-features.css', 'utf8'));
+test('Bilibili, GitHub and AI Hot render the same SDK shortcut navigation', async () => {
   const bili = await readModuleBundle('src/bilibili', ['.css']);
   const ai = await readModuleBundle('src/styles', ['.css']);
   const imports = await readFile('src/assets/styles.css', 'utf8');
@@ -27,14 +28,11 @@ test('Bilibili and AI Hot use shared sidebar rules and width tokens', async () =
     assert.ok(bili.includes(`var(${token},`), `Bilibili misses ${token}`);
     assert.ok(ai.includes(`var(${token},`), `AI Hot misses ${token}`);
   }
-  for (const [left,right] of [
-    ['.fo-sidebar-sub-wrap','.aihot-nav-wrap'], ['.fo-sidebar-sub-btn','.aihot-tabs .aihot-nav-card'],
-    ['.fo-sidebar-sub-main','.aihot-nav-main'], ['.fo-sidebar-sub-icon','.aihot-nav-icon'],
-    ['.fo-sidebar-sub-text','.aihot-nav-copy'], ['.fo-sidebar-sub-text strong','.aihot-nav-copy strong'],
-    ['.fo-sidebar-sub-text small','.aihot-nav-copy small'], ['.fo-sidebar-sub-badge','.aihot-nav-badge']
-  ]) {
-    let found = false;
-    css.walkRules(rule => { const selectors=rule.selectors || []; if (selectors.includes(left) && selectors.includes(right)) found=true; });
-    assert.ok(found, `${left} and ${right} must share one rule`);
+  for (const path of ['src/bilibili/BiliSidebar.vue', 'src/github/GitHubWorkspaceCard.vue', 'src/aihot/AihotFeed.vue']) {
+    assert.match(await readFile(path, 'utf8'), /<WorkspaceChannels\b/);
   }
+  const sdk = await readFile('src/sdk/ui/WorkspaceChannels.vue', 'utf8');
+  assert.match(sdk, /:aria-expanded="!collapsed"/);
+  assert.match(sdk, /:aria-current="item.active/);
+  assert.doesNotMatch(ai, /\.aihot-nav-(?:card|wrap)/);
 });

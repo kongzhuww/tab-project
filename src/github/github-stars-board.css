@@ -1,4 +1,5 @@
 .stars-board-workspace {
+  --gh-star-card-padding: 6px 12px;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -29,61 +30,25 @@
 .ungrouped-grid-scroll {
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow: hidden auto;
   padding: 10px 16px;
 }
 
 .ungrouped-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
-  grid-auto-rows: 120px;
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(var(--gh-star-card-min-width), 1fr));
+  grid-auto-rows: var(--gh-star-card-height);
+  column-gap: var(--gh-star-gap-x);
+  row-gap: var(--gh-star-gap-y);
   align-items: stretch;
 }
 
 .ungrouped-cards-grid .repo.gh-card {
-  width: 100% !important;
-  height: 120px !important;
-  min-height: 120px !important;
-  max-height: 120px !important;
-  padding: 8px 12px !important;
-  gap: 4px !important;
-  display: flex !important;
-  flex-direction: column !important;
-  justify-content: space-between !important;
-  box-sizing: border-box !important;
-  margin-bottom: 0 !important;
+  width: 100%;
+  gap: 3px;
+  justify-content: flex-start;
+  margin-bottom: 0;
   background: var(--panel, #ffffff);
-  overflow: hidden;
-}
-
-.ungrouped-cards-grid .repo.gh-card :deep(.gh-card-body) {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 4px !important;
-  min-height: 0 !important;
-  flex: 1 !important;
-  overflow: hidden !important;
-}
-
-.ungrouped-cards-grid .repo.gh-card :deep(.gh-card-badges) {
-  flex-wrap: nowrap !important;
-  overflow: hidden !important;
-  flex-shrink: 0 !important;
-}
-
-.ungrouped-cards-grid .repo.gh-card :deep(.desc) {
-  -webkit-line-clamp: 2 !important;
-  font-size: 11px !important;
-  line-height: 1.38 !important;
-  max-height: 31px !important;
-  margin: 0 !important;
-}
-
-.ungrouped-cards-grid .repo.gh-card :deep(.meta) {
-  margin-top: 0 !important;
-  padding-top: 4px !important;
-  flex-shrink: 0 !important;
 }
 
 .ungrouped-grid-empty {

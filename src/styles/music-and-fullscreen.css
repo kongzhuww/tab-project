@@ -289,8 +289,6 @@ html[data-theme="dark"] .card-fullscreen-bili-keyword-row.primary { color:#f472b
 @media(max-width:900px){
   .gh-bili-layout { grid-template-columns: 180px minmax(0, 1fr); }
   .gh-bili-main { padding: 13px; }
-  .gh-bili-hero { grid-template-columns: 46px minmax(0, 1fr); }
-  .gh-bili-cover { width: 46px; height: 38px; font-size: 18px; }
   .gh-bili-actions { grid-column: 1/-1; }
 }
 @media(max-width:620px){

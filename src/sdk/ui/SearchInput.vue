@@ -14,6 +14,7 @@ const props = withDefaults(
     disabled?: boolean;
     inputId?: string;
     stopKeydown?: boolean;
+    submitLabel?: string;
   }>(),
   {
     placeholder: "搜索…",
@@ -86,11 +87,14 @@ defineExpose({
 </script>
 
 <template>
-  <label
+  <component
+    :is="submitLabel ? 'div' : 'label'"
+    :role="submitLabel ? 'search' : undefined"
+    :aria-label="submitLabel"
     class="lw-search-input"
-    :class="[`is-${size}`, { 'is-pill': pill, 'is-disabled': disabled }]"
+    :class="[`is-${size}`, { 'is-pill': pill, 'is-disabled': disabled, 'is-workspace': submitLabel }]"
   >
-    <span class="lw-search-icon" aria-hidden="true">
+    <span v-if="!submitLabel" class="lw-search-icon" aria-hidden="true">
       <AppIcon name="search" :size="iconSize" />
     </span>
     <input
@@ -119,7 +123,10 @@ defineExpose({
     >
       <AppIcon name="close" :size="11" />
     </button>
-  </label>
+    <slot name="actions" />
+    <button v-if="submitLabel" type="button" class="lw-search-submit" :aria-label="submitLabel" :title="submitLabel"
+      :disabled="disabled" @click="emit('enter', modelValue)"><AppIcon name="search" :size="14" /></button>
+  </component>
 </template>
 
 <style>
@@ -234,4 +241,15 @@ defineExpose({
   background: var(--surface-hover, rgba(15, 23, 42, 0.08));
   color: var(--heading, #0f172a);
 }
+.lw-search-input.is-workspace {
+  height: 44px; padding: 0; gap: 4px; border-radius: 10px; color: var(--heading);
+  background: var(--panel); box-shadow: 0 2px 8px rgb(15 23 42 / 9%); font-size: 13.5px;
+}
+.is-workspace .lw-search-field { padding-inline: 14px 0; }
+.lw-search-submit {
+  display: grid; place-items: center; align-self: stretch; flex: 0 0 42px;
+  padding: 0; border: 0; border-radius: 0 9px 9px 0; color: var(--heading); background: transparent; cursor: pointer;
+}
+.lw-search-submit:hover:not(:disabled) { background: var(--surface-hover); }
+.lw-search-submit:focus-visible { outline: 2px solid var(--brand-accent, #0284c7); outline-offset: -3px; }
 </style>

@@ -392,16 +392,16 @@ onUnmounted(() => {
     >
       <span class="gh-sf-section-title">我创建的分组</span>
       <div class="gh-sf-head-actions">
-        <button type="button" class="gh-switch-collection" @click.stop="emit('switch-to-my-repos')">⇄ 我的仓库</button>
+        <button type="button" class="gh-collection-icon-btn gh-collection-switch-btn" title="切换到我的仓库" aria-label="切换到我的仓库" @click.stop="emit('switch-to-my-repos')"><AppIcon name="repeat" :size="14" /></button>
         <button
           id="gh-folder-add-btn"
           type="button"
-          class="gh-sf-head-btn"
+          class="gh-collection-icon-btn"
           title="新建本地收藏夹"
           aria-label="新建本地收藏夹"
           @click.stop="gitHubService.promptCreateFolder()"
         >
-          ＋
+          <AppIcon name="plus" :size="14" />
         </button>
       </div>
     </div>
@@ -654,30 +654,6 @@ onUnmounted(() => {
   gap: 4px;
 }
 
-.gh-sf-head-btn {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
-}
-
-.gh-sf-head-btn:hover {
-  border-color: #00aeec;
-  color: #00aeec;
-  background: rgba(0, 174, 236, 0.08);
-}
-
 .gh-sf-scroll {
   flex: 1;
   min-height: 0;
@@ -904,5 +880,4 @@ onUnmounted(() => {
   margin: 3px 4px;
   background: var(--border);
 }
-.gh-switch-collection{padding:2px 5px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:10px;cursor:pointer;white-space:nowrap}
 </style>

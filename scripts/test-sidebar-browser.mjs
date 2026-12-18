@@ -24,10 +24,16 @@ try {
   for (const width of [1440, 800]) {
     await page.cdp('Emulation.setDeviceMetricsOverride', { width, height:900, deviceScaleFactor:1, mobile:false });
     await open('/aihot.html');
-    const ai = await measures('.aihot-tabs','.aihot-nav-card');
+    const ai = await measures('.aihot-tabs','#aihot-sidebar-feed-btn');
     assert.ok(ai.sidebar && ai.card, 'AI Hot sidebar is missing');
-    await page.click('css:button[data-view="feed"]', { label:'切换精选资讯' });
-    assert.equal(await page.evaluate(() => document.querySelector('button[data-view="feed"]')?.getAttribute('aria-pressed')), 'true');
+    await page.click('css:#aihot-sidebar-feed-btn', { label:'切换精选资讯' });
+    assert.equal(await page.evaluate(() => document.querySelector('#aihot-sidebar-feed-btn')?.getAttribute('aria-current')), 'true');
+    const toggle = 'css:.aihot-tabs .fo-sidebar-toggle-bar';
+    await page.click(toggle, { label:'收起 AI HOT 快捷频道' });
+    assert.equal(await page.evaluate(() => document.querySelector('.aihot-tabs .fo-sidebar-toggle-bar')?.getAttribute('aria-expanded')), 'false');
+    await open('/aihot.html');
+    assert.equal(await page.evaluate(() => document.querySelector('.aihot-tabs .fo-sidebar-toggle-bar')?.getAttribute('aria-expanded')), 'false');
+    await page.click(toggle, { label:'展开 AI HOT 快捷频道' });
     await open('/bilibili.html');
     const bili = await measures('.fo-bili-sidebar','.fo-sidebar-sub-btn');
     assert.ok(bili.sidebar && bili.card, 'Bilibili sidebar is missing');
