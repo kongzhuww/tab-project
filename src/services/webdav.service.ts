@@ -8,22 +8,27 @@ import { encryptBackup, decryptBackup, isEncryptedBackup } from './webdav-crypto
 import { apiSyncEnabled, webdavVault } from './webdav-vault';
 import { bookmarksEnabled, prepareBookBindings, readBookmarkSnapshot, syncBrowserBookmarks, type BookmarkDirection, type BookmarkRemote } from './webdav-bookmarks';
 import { credentialForEncryptedBackup, restoreEncryptedCredential, validMulticaCredential, type LegacyCredential } from './webdav-legacy-credential';
-import { currentSnapshot, hasPotentialDataLoss, readSyncBase, snapshotFingerprint, writeBaseline, writeSyncBase } from './webdav-baseline';
-import { SYNC_CONNECTION_GROUPS, stripCredentialSettings } from './sync-schema';
+import { currentSnapshot, hasPotentialDataLoss, readSyncBase, snapshotFingerprint, updateSyncBaseWallpaperDescriptors, writeBaseline, writeSyncBase } from './webdav-baseline';
+import { DEVICE_ONLY_SYNC_KEYS, SENSITIVE_SYNC_KEYS, SYNC_CONNECTION_GROUPS, stripCredentialSettings } from './sync-schema';
 import { syncWallpaperBlobs, isWallpaperBlobSyncEnabled, collectWallpaperStorageKeys, type WallpaperBlobSyncResult } from './webdav-blobs';
 import { executeWebDavShardedSync, type WebDavShardedSyncOptions } from './webdav-shard-sync';
 import { submitWebDavEntry, type GitHubChangeRequest } from './webdav-github-change';
 import { getLocalDeviceInfo } from './device-identity';
 import {
+  computeShardHash,
   extractShardSettings,
+  filterTombstonesForShard,
   getShardFileUrl,
   isWebDavManifest,
   isWebDavShardPayload,
+  SYNC_SHARD_KEYS,
   SYNC_SHARDS,
   WEBDAV_MANIFEST_KIND,
   WEBDAV_MANIFEST_VERSION,
   type SyncShardId,
   type WebDavShardManifest,
+  type WebDavShardMeta,
+  type WebDavShardPayload
 } from "./webdav-shards";
 
 declare const chrome: any;
@@ -154,8 +159,23 @@ async function recordAlignedBaseline(
   } catch { return false; /* Without a baseline, automatic sync asks for confirmation. */ }
 }
 
+const SHARD_CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_SHARD_CACHE_ENTRIES = 48;
+
+interface CachedShardEntry {
+  shardUrl: string;
+  shardId: SyncShardId;
+  hash: string;
+  encrypted: boolean;
+  passDigest: string;
+  payload: WebDavShardPayload;
+  etag: string | null;
+  cachedAt: number;
+}
+
 export class WebDavService {
   private static instance: WebDavService;
+  private shardReadCache = new Map<string, CachedShardEntry>();
 
   private constructor() {}
 
@@ -164,6 +184,95 @@ export class WebDavService {
       WebDavService.instance = new WebDavService();
     }
     return WebDavService.instance;
+  }
+
+  public clearShardCache(): void {
+    this.shardReadCache.clear();
+  }
+
+  private async hashPassphraseForCache(passphrase?: string | null): Promise<string> {
+    if (!passphrase) return "plain";
+    const bytes = new TextEncoder().encode(passphrase);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  private buildShardCacheKey(shardUrl: string, shardId: SyncShardId, hash: string, encrypted: boolean, passDigest: string): string {
+    return `${shardUrl}|${shardId}|${hash}|${encrypted ? "1" : "0"}|${passDigest}`;
+  }
+
+  private async getCachedShard(
+    shardUrl: string,
+    shardId: SyncShardId,
+    meta: WebDavShardMeta,
+    encrypted: boolean,
+    passphrase?: string | null
+  ): Promise<{ payload: WebDavShardPayload; etag: string | null } | null> {
+    if (!meta.hash) return null;
+    const passDigest = await this.hashPassphraseForCache(encrypted ? passphrase : null);
+    const key = this.buildShardCacheKey(shardUrl, shardId, meta.hash, encrypted, passDigest);
+    const entry = this.shardReadCache.get(key);
+    if (!entry) return null;
+    if (Date.now() - entry.cachedAt > SHARD_CACHE_TTL_MS) {
+      this.shardReadCache.delete(key);
+      return null;
+    }
+    // Refresh LRU order
+    this.shardReadCache.delete(key);
+    this.shardReadCache.set(key, entry);
+    return { payload: structuredClone(entry.payload), etag: entry.etag };
+  }
+
+  private async setCachedShard(
+    shardUrl: string,
+    shardId: SyncShardId,
+    meta: WebDavShardMeta,
+    encrypted: boolean,
+    passphrase: string | null | undefined,
+    entry: { payload: WebDavShardPayload; etag: string | null }
+  ): Promise<void> {
+    if (!meta.hash) return;
+    const passDigest = await this.hashPassphraseForCache(encrypted ? passphrase : null);
+    const key = this.buildShardCacheKey(shardUrl, shardId, meta.hash, encrypted, passDigest);
+    this.shardReadCache.delete(key);
+    this.shardReadCache.set(key, {
+      shardUrl,
+      shardId,
+      hash: meta.hash,
+      encrypted,
+      passDigest,
+      payload: structuredClone(entry.payload),
+      etag: entry.etag,
+      cachedAt: Date.now()
+    });
+    while (this.shardReadCache.size > MAX_SHARD_CACHE_ENTRIES) {
+      const oldestKey = this.shardReadCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.shardReadCache.delete(oldestKey);
+    }
+  }
+
+  private clearCachedShardsForFile(fileUrl?: string): void {
+    if (!fileUrl) {
+      this.shardReadCache.clear();
+      return;
+    }
+    let dirPrefix = "";
+    try {
+      dirPrefix = new URL(".", fileUrl).href;
+    } catch {
+      this.shardReadCache.clear();
+      return;
+    }
+    for (const [key, entry] of this.shardReadCache.entries()) {
+      try {
+        if (new URL(".", entry.shardUrl).href === dirPrefix) {
+          this.shardReadCache.delete(key);
+        }
+      } catch {
+        this.shardReadCache.delete(key);
+      }
+    }
   }
 
   /**
@@ -328,7 +437,11 @@ export class WebDavService {
     json: string,
     headersExtra: Record<string, string> = {}
   ): Promise<Response> {
-    const deadline = deadlineSignal(20000);
+    // Allow larger payloads (multi-MB images/wallpaper blobs) extra time on proxied WebDAV (e.g. AList -> Drive)
+    const timeoutMs = json.length > 1024 * 1024
+      ? Math.min(60000, 20000 + Math.ceil(json.length / (512 * 1024)) * 2000)
+      : 20000;
+    const deadline = deadlineSignal(timeoutMs);
     try {
       return await webDavFetch(fileUrl, {
         method: "PUT",
@@ -394,7 +507,10 @@ export class WebDavService {
       if (options.beforePut) await options.beforePut();
       submitted = true;
       const response = await this.putRawJson(candidate.fileUrl, auth, json, remote.ok ? { 'If-Match':remote.etag! } : { 'If-None-Match':'*' });
-      if ([200,201,204].includes(response.status)) return { ok:true, byteLength:new TextEncoder().encode(json).length, etag:response.headers.get('etag') || undefined, fileUrl:candidate.fileUrl };
+      if ([200,201,204].includes(response.status)) {
+        this.clearCachedShardsForFile(candidate.fileUrl);
+        return { ok:true, byteLength:new TextEncoder().encode(json).length, etag:response.headers.get('etag') || undefined, fileUrl:candidate.fileUrl };
+      }
       if (response.status === 412 || response.status === 409) return { ok:false, error:'云端备份已变化，请重新读取后再试；未覆盖' };
       return { ok:false, error:`WebDAV 上传失败（HTTP ${response.status}），请检查权限和目录` };
     } catch (error) { return { ok:false, error:submitted ? '上传结果未确认；可能已生效，请先刷新云端核对，勿重复上传' : error instanceof Error ? error.message : '上传失败；未提交云端' }; }
@@ -404,7 +520,7 @@ export class WebDavService {
     fileUrl: string,
     auth: string
   ): Promise<{ status: number; etag: string | null; textData?: string; tooLarge?: boolean }> {
-    const deadline = deadlineSignal(15000);
+    const deadline = deadlineSignal(25000);
     try {
       const resp = await webDavFetch(fileUrl, {
         method: "GET",
@@ -572,26 +688,99 @@ export class WebDavService {
     let assembledTombstones: TombstoneMap = {};
     let multicaCredential: LegacyCredential | undefined;
 
+    const baseState = await readSyncBase(config).catch(() => null);
+    const canUseBase = Boolean(baseState && baseState.fileUrl === probed.fileUrl);
+
+    type DecodedShardResult = {
+      shardId: SyncShardId;
+      settings: Record<string, unknown>;
+      tombstones?: TombstoneMap;
+      multicaCredential?: LegacyCredential;
+    };
+    const resolvedByShard = new Map<SyncShardId, DecodedShardResult>();
+    const toFetch: Array<{ shardId: SyncShardId; label: string; meta: WebDavShardMeta }> = [];
+
     for (const shardDef of SYNC_SHARDS) {
       if (shardDef.id === 'credentials' && (!isEncryptedManifest || (config.syncKey && !await apiSyncEnabled()))) continue;
       const meta = manifest.shards[shardDef.id];
       if (!meta || !meta.filename) continue;
-      const shardUrl = getShardFileUrl(probed.fileUrl, meta.filename, true);
-      const shardRes = await this.fetchAndDecodeFile(shardUrl, auth, passphrase ? { passphrase } : {});
-      if (!shardRes.ok || !shardRes.data) {
-        return { ok: false, error: shardRes.error || `读取分域 ${shardDef.label} 失败，未修改本地数据` };
+
+      const isSensitiveShard = shardDef.sensitive || SYNC_SHARD_KEYS[shardDef.id].some((k) => SENSITIVE_SYNC_KEYS.has(k));
+      if (canUseBase && baseState && !isSensitiveShard && meta.hash && baseState.shardHashes?.[shardDef.id] === meta.hash) {
+        const baseKnown = extractShardSettings(baseState.baseSettings, shardDef.id);
+        const baseTomb = filterTombstonesForShard(baseState.tombstones, shardDef.id);
+        if (await computeShardHash(shardDef.id, baseKnown, baseTomb) === meta.hash) {
+          resolvedByShard.set(shardDef.id, {
+            shardId: shardDef.id,
+            settings: baseKnown,
+            tombstones: Object.keys(baseTomb).length ? baseTomb : undefined
+          });
+          continue;
+        }
       }
-      if ((isEncryptedManifest && !shardRes.encrypted) || !isWebDavShardPayload(shardRes.data) || shardRes.data.shardId !== shardDef.id) {
-        return { ok: false, error: `分域 ${shardDef.label} 格式无效，未修改本地数据` };
+
+      toFetch.push({ shardId: shardDef.id, label: shardDef.label, meta });
+    }
+
+    const fetchOneShard = async (item: { shardId: SyncShardId; label: string; meta: WebDavShardMeta }): Promise<DecodedShardResult> => {
+      const shardUrl = getShardFileUrl(probed.fileUrl!, item.meta.filename, true);
+      let payload: WebDavShardPayload | null = null;
+      if (item.meta.hash) {
+        const cached = await this.getCachedShard(shardUrl, item.shardId, item.meta, isEncryptedManifest, passphrase);
+        if (cached && isWebDavShardPayload(cached.payload) && cached.payload.shardId === item.shardId) {
+          payload = cached.payload;
+        }
       }
-      const known = extractShardSettings(shardRes.data.settings, shardDef.id);
+      if (!payload) {
+        const shardRes = await this.fetchAndDecodeFile(shardUrl, auth, passphrase ? { passphrase } : {});
+        if (!shardRes.ok || !shardRes.data) {
+          throw new Error(shardRes.error || `读取分域 ${item.label} 失败，未修改本地数据`);
+        }
+        if ((isEncryptedManifest && !shardRes.encrypted) || !isWebDavShardPayload(shardRes.data) || shardRes.data.shardId !== item.shardId) {
+          throw new Error(`分域 ${item.label} 格式无效，未修改本地数据`);
+        }
+        payload = shardRes.data;
+        if (item.meta.hash) {
+          await this.setCachedShard(shardUrl, item.shardId, item.meta, isEncryptedManifest, passphrase, {
+            payload,
+            etag: shardRes.etag ?? null
+          });
+        }
+      }
+      const known = extractShardSettings(payload.settings, item.shardId);
       const shardSettings = isEncryptedManifest ? known : stripCredentialSettings(known);
-      Object.assign(assembledSettings, shardSettings);
-      if (shardRes.data.tombstones) {
-        assembledTombstones = mergeTombstoneMaps(assembledTombstones, shardRes.data.tombstones);
+      return {
+        shardId: item.shardId,
+        settings: shardSettings,
+        tombstones: payload.tombstones,
+        ...(isEncryptedManifest && item.shardId === "credentials" && payload.multicaCredential !== undefined
+          ? { multicaCredential: payload.multicaCredential }
+          : {})
+      };
+    };
+
+    for (let i = 0; i < toFetch.length; i += 3) {
+      const results = await Promise.allSettled(toFetch.slice(i, i + 3).map((item) => fetchOneShard(item)));
+      for (const result of results) {
+        if (result.status === "rejected") {
+          return {
+            ok: false,
+            error: result.reason instanceof Error ? result.reason.message : "读取云端分域失败，未修改本地数据"
+          };
+        }
+        resolvedByShard.set(result.value.shardId, result.value);
       }
-      if (isEncryptedManifest && shardDef.id === "credentials" && shardRes.data.multicaCredential !== undefined) {
-        multicaCredential = shardRes.data.multicaCredential;
+    }
+
+    for (const shardDef of SYNC_SHARDS) {
+      const resolved = resolvedByShard.get(shardDef.id);
+      if (!resolved) continue;
+      Object.assign(assembledSettings, resolved.settings);
+      if (resolved.tombstones) {
+        assembledTombstones = mergeTombstoneMaps(assembledTombstones, resolved.tombstones);
+      }
+      if (isEncryptedManifest && shardDef.id === "credentials" && resolved.multicaCredential !== undefined) {
+        multicaCredential = resolved.multicaCredential;
       }
     }
 
@@ -637,7 +826,7 @@ export class WebDavService {
         if (options.migrateLegacy && !remote.encrypted) {
           const raw = isRecord(remote.data.settings) ? remote.data.settings : remote.data;
           const metadata = new Set(['formatVersion','clientDevice','deviceId','deviceName','exportedAt','backupKind','credentialsIncluded','changeSummary']);
-          const unsafe = Object.keys(raw).some(key => !metadata.has(key) && (!SYNC_WHITELIST_KEYS.includes(key) || (raw[key] != null && !Object.hasOwn(parsedRemote.sanitized, key))));
+          const unsafe = Object.keys(raw).some(key => !metadata.has(key) && !DEVICE_ONLY_SYNC_KEYS.has(key) && (!SYNC_WHITELIST_KEYS.includes(key) || (raw[key] != null && !Object.hasOwn(parsedRemote.sanitized, key))));
           if (unsafe) return { ok:false, errorKind:'policy', error:'旧备份含未知或无法完整迁移的数据；请保留原文件并使用新文件名备份，未覆盖' };
         }
         if (sec.encryptedMode && !remote.encrypted && !options.migrateLegacy) return { ok:false, errorKind:'policy', error:'云端是旧版明文备份；请先使用「迁移旧备份并加密」，未覆盖原文件' };
@@ -809,8 +998,10 @@ export class WebDavService {
     const auth = this.getAuthHeader(config);
     const passphrase = config.syncKey || (probe.encrypted ? await webdavVault.get() : null);
     if (probe.encrypted && !passphrase) return ['未能解密壁纸，请重新连接同步目录。'];
+    const baseState = await readSyncBase(config).catch(() => null);
     const result = await syncWallpaperBlobs({
       settings, manifestUrl: probe.fileUrl, existingBlobs: probe.manifest.wallpaperBlobs,
+      verifiedDescriptors: baseState?.wallpaperDescriptors,
       passphrase, downloadOnly: true, allowChunked: true,
       transport: {
         fetchDecoded: url => this.fetchAndDecodeFile(url, auth, passphrase ? { passphrase } : {}),
@@ -818,6 +1009,11 @@ export class WebDavService {
         putJson: async () => { throw new Error('仅下载时禁止上传附件'); }
       }
     });
+    if (baseState && result.verifiedDescriptors && result.skippedCount === 0) {
+      if (JSON.stringify(baseState.wallpaperDescriptors || {}) !== JSON.stringify(result.verifiedDescriptors)) {
+        await updateSyncBaseWallpaperDescriptors(config, result.verifiedDescriptors);
+      }
+    }
     if (result.downloadedCount && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('logicweaver:wallpaper-blobs-restored'));
     return result.warnings.length ? result.warnings : result.skippedCount ? ['部分壁纸未能下载，请确认源设备已上传原文件。'] : [];
   }
@@ -906,7 +1102,10 @@ export class WebDavService {
       credentialForEncryptedBackup,
       restoreEncryptedCredential,
       readSyncSettings,
-      isSyncBackupError: (err) => err instanceof SyncBackupError
+      isSyncBackupError: (err) => err instanceof SyncBackupError,
+      getCachedShard: (shardUrl, shardId, meta, encrypted, passphrase) => this.getCachedShard(shardUrl, shardId, meta, encrypted, passphrase),
+      setCachedShard: (shardUrl, shardId, meta, encrypted, passphrase, entry) => this.setCachedShard(shardUrl, shardId, meta, encrypted, passphrase, entry),
+      invalidateShardCache: (fileUrl) => this.clearCachedShardsForFile(fileUrl)
     });
     if (result.ok && result.fileUrl && options.bookmarkDirection) {
       options.onProgress?.(94, '检查浏览器书签');

@@ -1,4 +1,4 @@
-import { canonicalJson, SENSITIVE_SYNC_KEYS, SYNC_CONNECTION_GROUPS } from "./sync-schema";
+import { canonicalJson, isStarGroupBackupKey, SENSITIVE_SYNC_KEYS, SYNC_CONNECTION_GROUPS } from "./sync-schema";
 import { mergeSyncSettings } from "./sync-merger";
 
 export const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -523,7 +523,7 @@ export function mergeThreeWay(
       const bStars = isPlainObject(bVal) ? bVal : {};
       const lStars = isPlainObject(lVal) ? lVal : {};
       const rStars = isPlainObject(rVal) ? rVal : {};
-      const accounts = new Set([...Object.keys(bStars), ...Object.keys(lStars), ...Object.keys(rStars)]);
+      const accounts = new Set([...Object.keys(bStars), ...Object.keys(lStars), ...Object.keys(rStars)].filter((acc) => !isStarGroupBackupKey(acc)));
       const mergedStars: Record<string, unknown> = {};
       for (const acc of accounts) {
         const ba = bStars[acc], la = lStars[acc], ra = rStars[acc];

@@ -36,37 +36,88 @@ export async function syncImageLibraryAssets(params: {
   transport: LibraryAssetTransport;
   localBlobs?: Map<string, Blob>;
   cache?: { get(hash: string): Promise<Blob | undefined>; put(hash: string, blob: Blob): Promise<void> };
+  knownRemoteHashes?: ReadonlySet<string>;
+  skipPreflightGetWhenLocalAvailable?: boolean;
+  onProgress?: (done: number, total: number) => void;
 }): Promise<{ uploaded: number; downloaded: number }> {
   const snapshot = validateImageLibrarySnapshot(params.snapshot);
   const cache = params.cache || { get: getImageAsset, put: putImageAsset };
   const local = params.localBlobs || (await captureImageLibrary()).blobs;
-  const unique = new Map(snapshot.images.map(image => [image.hash, image]));
-  let uploaded = 0, downloaded = 0;
-  for (const [hash, image] of unique) {
-    if (image.size > MAX_RAW_BYTES) throw new Error('图片超过单张 14 MB 同步限制，未发布不完整图库；请压缩后重试');
-    const url = getShardFileUrl(params.manifestUrl, imageAssetFilename(params.manifestUrl, hash, Boolean(params.passphrase)), true);
-    const remote = await params.transport.fetchDecoded(url);
-    let blob: Blob;
-    if (remote.ok) {
-      if (Boolean(remote.encrypted) !== Boolean(params.passphrase)) throw new Error('图片附件加密状态不匹配');
-      blob = await decodeImageAsset(remote.data, hash, image.size);
-      downloaded++;
-    } else {
-      if (!remote.notFound) throw new Error(remote.error || '图片附件读取失败，未继续同步');
-      const available = local.get(hash) || await cache.get(hash);
-      if (!available || available.size !== image.size || await imageDigest(available) !== hash) throw new Error('图片原图缺失，未上传空索引或覆盖本机图库');
-      blob = available;
-      const payload = { kind: 'tab-project-image', version: 1, data: encode(new Uint8Array(await blob.arrayBuffer())) };
-      const wire = params.passphrase ? await encryptBackup(payload, params.passphrase, { sessionEnvelope: true }) : payload;
-      const response = await params.transport.putJson(url, JSON.stringify(wire), { 'If-None-Match': '*' });
-      if (response.status === 412) {
-        const existing = await params.transport.fetchDecoded(url);
-        if (!existing.ok || Boolean(existing.encrypted) !== Boolean(params.passphrase)) throw new Error('并发图片附件未确认');
-        blob = await decodeImageAsset(existing.data, hash, image.size);
-      } else if (![200, 201, 204].includes(response.status)) throw new Error(`图片附件上传失败（HTTP ${response.status}），未更新图库索引`);
-      else uploaded++;
+  const uniqueEntries = Array.from(new Map(snapshot.images.map(image => [image.hash, image])).entries());
+  const total = uniqueEntries.length;
+  let uploaded = 0, downloaded = 0, done = 0;
+
+  if (total === 0) return { uploaded, downloaded };
+
+  const putUniqueImage = async (url: string, hash: string, expectedSize: number, available: Blob): Promise<{ blob: Blob; wasUploaded: boolean }> => {
+    const payload = { kind: 'tab-project-image', version: 1, data: encode(new Uint8Array(await available.arrayBuffer())) };
+    const wire = params.passphrase ? await encryptBackup(payload, params.passphrase, { sessionEnvelope: true }) : payload;
+    const response = await params.transport.putJson(url, JSON.stringify(wire), { 'If-None-Match': '*' });
+    if (response.status === 412) {
+      const existing = await params.transport.fetchDecoded(url);
+      if (!existing.ok || Boolean(existing.encrypted) !== Boolean(params.passphrase)) throw new Error('并发图片附件未确认');
+      return { blob: await decodeImageAsset(existing.data, hash, expectedSize), wasUploaded: false };
     }
-    await cache.put(hash, blob);
+    if (![200, 201, 204].includes(response.status)) throw new Error(`图片附件上传失败（HTTP ${response.status}），未更新图库索引`);
+    return { blob: available, wasUploaded: true };
+  };
+
+  let nextIdx = 0;
+  let aborted = false;
+  const workerCount = Math.min(3, total);
+
+  const runWorker = async () => {
+    while (!aborted) {
+      const idx = nextIdx++;
+      if (idx >= total) return;
+      const [hash, image] = uniqueEntries[idx];
+      if (image.size > MAX_RAW_BYTES) throw new Error('图片超过单张 14 MB 同步限制，未发布不完整图库；请压缩后重试');
+
+      const localBlob = local.get(hash);
+      if (params.knownRemoteHashes?.has(hash) && localBlob && localBlob.size === image.size) {
+        done++;
+        params.onProgress?.(done, total);
+        continue;
+      }
+
+      const url = getShardFileUrl(params.manifestUrl, imageAssetFilename(params.manifestUrl, hash, Boolean(params.passphrase)), true);
+      let blob: Blob;
+
+      if (params.skipPreflightGetWhenLocalAvailable && localBlob && localBlob.size === image.size && await imageDigest(localBlob) === hash) {
+        const res = await putUniqueImage(url, hash, image.size, localBlob);
+        blob = res.blob;
+        if (res.wasUploaded) uploaded++;
+      } else {
+        const remote = await params.transport.fetchDecoded(url);
+        if (remote.ok) {
+          if (Boolean(remote.encrypted) !== Boolean(params.passphrase)) throw new Error('图片附件加密状态不匹配');
+          blob = await decodeImageAsset(remote.data, hash, image.size);
+          downloaded++;
+        } else {
+          if (!remote.notFound) throw new Error(remote.error || '图片附件读取失败，未继续同步');
+          const available = localBlob || await cache.get(hash);
+          if (!available || available.size !== image.size || await imageDigest(available) !== hash) throw new Error('图片原图缺失，未上传空索引或覆盖本机图库');
+          const res = await putUniqueImage(url, hash, image.size, available);
+          blob = res.blob;
+          if (res.wasUploaded) uploaded++;
+        }
+      }
+
+      const existingCached = await cache.get(hash);
+      if (!existingCached || existingCached.size !== blob.size) {
+        await cache.put(hash, blob);
+      }
+      done++;
+      params.onProgress?.(done, total);
+    }
+  };
+
+  try {
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  } catch (err) {
+    aborted = true;
+    throw err;
   }
+
   return { uploaded, downloaded };
 }

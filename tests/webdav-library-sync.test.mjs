@@ -398,6 +398,27 @@ test('newer settings download known fields but cannot be erased by an older writ
   assert.equal(JSON.parse(files.get(config.url + manifest.shards.core.filename).body).settings.futureField, 'preserve');
 });
 
+test('forceOverwrite local replaces retired DEVICE_ONLY_SYNC_KEYS in cloud shards without treating them as newer fields', async t => {
+  const { local, files } = setup(t);
+  local.webdavImageLibrarySyncEnabledV1 = false;
+  const { fileUrl } = await webDavService.syncSharded(config);
+  const manifest = JSON.parse(files.get(fileUrl).body);
+  const core = files.get(config.url + manifest.shards.core.filename);
+  const data = JSON.parse(core.body);
+  data.settings.logicweaverLauncherSearchMode = 'instant';
+  core.body = JSON.stringify(data);
+  manifest.shards.core.hash = 'legacy-retired-hash';
+  files.get(fileUrl).body = JSON.stringify(manifest);
+
+  local.theme = 'light';
+  const push = await webDavService.syncSharded(config, { forceOverwrite: 'local' });
+  assert.equal(push.ok, true, push.error);
+  const updatedManifest = JSON.parse(files.get(fileUrl).body);
+  const updatedCore = JSON.parse(files.get(config.url + updatedManifest.shards.core.filename).body);
+  assert.equal(updatedCore.settings.theme, 'light');
+  assert.equal(updatedCore.settings.logicweaverLauncherSearchMode, undefined);
+});
+
 test('one module registry generates the entire whitelist and every module has exactly one shard', () => {
   assert.deepEqual(SYNC_WHITELIST_KEYS, getKeysForBackupModules(BACKUP_MODULES.map(m => m.id)));
   const keys = BACKUP_MODULES.flatMap(m => m.keys);
@@ -625,4 +646,55 @@ test('encrypted originals roundtrip, corrupted bytes fail hash checks, and stale
   await assert.rejects(assets.decodeImageAsset({ kind: 'tab-project-image', version: 1, data: btoa('corrupt') }, image.hash, image.size), /校验失败/);
   const raceTransport = { fetchDecoded: async () => ({ ok: false, notFound: true }), putJson: async () => new Response(null, { status: 412 }) };
   await assert.rejects(assets.syncImageLibraryAssets({ manifestUrl: `${config.url}settings.json`, snapshot, passphrase: null, transport: raceTransport, localBlobs: blobs, cache: { get: async () => undefined, put: async () => {} } }), /并发图片附件未确认/);
+});
+
+test('image library upload skips 404 GETs on fresh folders, updates progress <=3 concurrency, and skips aligned hashes incrementally', async t => {
+  const f = setup(t);
+  const imgA = new Blob([new Uint8Array([0x89, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4])], { type: 'image/png' });
+  const imgB = new Blob([new Uint8Array([0x89, 80, 78, 71, 13, 10, 26, 10, 5, 6, 7, 8])], { type: 'image/png' });
+  const imgC = new Blob([new Uint8Array([0x89, 80, 78, 71, 13, 10, 26, 10, 9, 10, 11, 12])], { type: 'image/png' });
+  const imgD = new Blob([new Uint8Array([0x89, 80, 78, 71, 13, 10, 26, 10, 13, 14, 15, 16])], { type: 'image/png' });
+  await putInternal(groups(), [
+    { ...row('a'), blob: imgA, size: imgA.size },
+    { ...row('b'), blob: imgB, size: imgB.size },
+    { ...row('c'), blob: imgC, size: imgC.size },
+    { ...row('d'), blob: imgD, size: imgD.size }
+  ]);
+
+  const baseFetch = globalThis.fetch;
+  let inFlight = 0, maxInFlight = 0;
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).includes('.image.')) {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    try { return await baseFetch(url, opts); }
+    finally { if (String(url).includes('.image.')) inFlight--; }
+  };
+
+  const stages = [];
+  const first = await webDavService.syncSharded(config, { onProgress: (pct, stage) => stages.push({ pct, stage }) });
+  assert.equal(first.ok, true, first.error);
+  assert.equal(first.imageResult?.uploaded, 4);
+  assert.ok(maxInFlight <= 3, `Expected image concurrency <= 3, got ${maxInFlight}`);
+  assert.equal(f.calls.filter(c => c.url.includes('.image.') && c.method === 'GET').length, 0, 'Fresh upload must skip futile 404 GETs');
+  assert.ok(stages.some(s => s.stage.includes('(4/4)') && s.pct >= 35), 'Progress must advance past 35% per image');
+
+  // Add 1 new image -> only the 1 new image triggers .image. requests (4 aligned hashes skipped completely)
+  const imgE = new Blob([new Uint8Array([0x89, 80, 78, 71, 13, 10, 26, 10, 17, 18, 19, 20])], { type: 'image/png' });
+  await putInternal(groups(), [
+    { ...row('a'), blob: imgA, size: imgA.size },
+    { ...row('b'), blob: imgB, size: imgB.size },
+    { ...row('c'), blob: imgC, size: imgC.size },
+    { ...row('d'), blob: imgD, size: imgD.size },
+    { ...row('e'), blob: imgE, size: imgE.size }
+  ]);
+  f.calls.length = 0;
+  const second = await webDavService.syncSharded(config);
+  assert.equal(second.ok, true, second.error);
+  assert.equal(second.imageResult?.uploaded, 1);
+  const imageCalls = f.calls.filter(c => c.url.includes('.image.'));
+  assert.equal(imageCalls.filter(c => c.method === 'PUT').length, 1);
+  assert.equal(imageCalls.filter(c => c.method === 'GET').length, 1);
 });

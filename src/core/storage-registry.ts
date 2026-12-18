@@ -108,6 +108,7 @@ const BUILTIN_LOCAL_RESOURCES: readonly StorageResourceDefinition[] = [
   { key: 'byokConfigV1', owner: 'multica', kind: 'secure', backend: 'chrome-storage', sync: 'never', encryption: 'required', retention: 'persistent' },
   { key: 'webdavConfig', owner: 'sync', kind: 'secure', backend: 'chrome-storage', sync: 'never', encryption: 'required', retention: 'persistent' },
   { key: 'webdavConfigV1', owner: 'sync', kind: 'secure', backend: 'chrome-storage', sync: 'never', encryption: 'required', retention: 'persistent' },
+  { key: 'webdavProfilesV1', owner: 'sync', kind: 'secure', backend: 'chrome-storage', sync: 'never', encryption: 'required', retention: 'persistent' },
   { key: 'webdavVaultV1', owner: 'sync', kind: 'secure', backend: 'chrome-storage', sync: 'never', encryption: 'required', retention: 'persistent' },
   { key: 'biliProfileCacheV1', owner: 'daily-bilibili', kind: 'cache', backend: 'chrome-storage', sync: 'never', encryption: 'none', retention: 'ttl' },
   { key: 'biliMessageUserCacheV1', owner: 'daily-bilibili', kind: 'cache', backend: 'chrome-storage', sync: 'never', encryption: 'none', retention: 'ttl' },

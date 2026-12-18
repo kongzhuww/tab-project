@@ -1,4 +1,4 @@
-import { canonicalJson, projectStarGroups } from '../services/sync-schema';
+import { canonicalJson, isStarGroupBackupKey, projectStarGroups } from '../services/sync-schema';
 import { SYNC_WHITELIST_KEYS } from "../services/sync.service";
 import { runWebDavAutoSync, type AutoSyncResult } from "../services/webdav-auto-sync";
 import { autoSyncEnabled } from "../services/webdav-baseline";
@@ -28,7 +28,7 @@ let syncInFlight = false;
 let suppressUntil = 0;
 
 export function isSyncableStorageKey(key: string): boolean {
-  if (!key) return false;
+  if (!key || isStarGroupBackupKey(key)) return false;
   if ([WALLPAPER_BLOB_SYNC_ENABLED_KEY, IMAGE_LIBRARY_ENABLED_KEY, IMAGE_LIBRARY_VIEW_KEY, 'stickerLibraryIndexRevision', 'stickerRootHandleRevision'].includes(key)) return true;
   if (WHITELIST_SET.has(key)) return true;
   return SYNC_PREFIXES.some((prefix) => key.startsWith(prefix));

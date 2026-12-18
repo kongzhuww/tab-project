@@ -190,3 +190,201 @@ test('large previews render a bounded initial page and disclose remaining rows',
   assert.equal((html.match(/scope="row"/g) || []).length, 40);
   assert.match(html, /再显示 30 项（共 70 项）/);
 });
+
+test('preview hides github-id account UIDs and ignores migration backup keys', async () => {
+  const { selectSyncSettings } = await loadTsModule('src/services/sync-payload.ts');
+  const { compareShardsForUi } = await loadTsModule('src/services/sync-diff.ts');
+  const { mergeSyncSettings } = await loadTsModule('src/services/sync-merger.ts');
+  const owner = 'github-id:202195365';
+  const backupOwner = `${owner}_before_folder_only_v1`;
+  const local = snapshot([group('a', 'Tools')], { 'demo/repo': ['a'] }, owner);
+  const remote = {
+    ghLocalStarGroupsV1: {
+      [`ghLocalStarGroupsV1:${owner}`]: { version: 1, owner, groups: [group('a', 'Tools', { kind: 'container' })], memberships: { 'demo/repo': ['a'] } },
+      [`ghLocalStarGroupsV1:${backupOwner}`]: { version: 1, owner: backupOwner, groups: [group('b', 'Legacy')], memberships: {} },
+    },
+  };
+  const result = preview(local, remote);
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.rows[0].title, '分组：Tools');
+  assert.doesNotMatch(result.rows[0].title, /202195365|账号 #/);
+  assert.doesNotMatch(JSON.stringify(result), /账号 #|before_folder_only_v1/);
+
+  const sanitized = selectSyncSettings(remote, ['ghLocalStarGroupsV1']).sanitized;
+  assert.deepEqual(Object.keys(sanitized.ghLocalStarGroupsV1), [`ghLocalStarGroupsV1:${owner}`]);
+  const aligned = compareShardsForUi(null, local, {
+    ghLocalStarGroupsV1: {
+      ...local.ghLocalStarGroupsV1,
+      [`ghLocalStarGroupsV1:${backupOwner}`]: { version: 1, owner: backupOwner, groups: [group('b', 'Legacy')], memberships: {} },
+    },
+  }).find(row => row.shardId === 'github');
+  assert.equal(aligned?.state, 'aligned');
+  const merged = mergeSyncSettings(local, remote);
+  assert.deepEqual(Object.keys(merged.ghLocalStarGroupsV1), [`ghLocalStarGroupsV1:${owner}`]);
+});
+
+test('preview omits category filter buttons and expands bookmarkFolderSizesV1 per folder', async () => {
+  const { buildCorePreview, applyCoreChange } = await loadTsModule('src/services/core-sync-change.ts');
+  const local = {
+    bookmarkFolderSizesV1: {
+      '书签栏 / AI工具': 'large',
+      '书签栏 / 前端': 'large',
+    },
+  };
+  const remote = {
+    bookmarkFolderSizesV1: {
+      '书签栏 / AI工具': 'large',
+      '书签栏 / 前端': 'small',
+      '书签栏 / 论文': 'large',
+    },
+  };
+  const coreData = buildCorePreview(local, remote);
+  assert.equal(coreData.rows.length, 2);
+  const frontRow = coreData.rows.find(r => r.title.includes('书签栏 / 前端'));
+  const paperRow = coreData.rows.find(r => r.title.includes('书签栏 / 论文'));
+  assert.deepEqual(frontRow.local, ['大卡片']);
+  assert.deepEqual(frontRow.remote, ['小卡片']);
+  assert.deepEqual(paperRow.local, []);
+  assert.deepEqual(paperRow.remote, ['大卡片']);
+  assert.throws(() => applyCoreChange(local, remote, frontRow.id));
+
+  const html = await renderPreview(coreData, { core: true });
+  assert.doesNotMatch(html, /preview-filters|>关联设置<|>快捷导航<|>全部</);
+  assert.doesNotMatch(html, /<small/);
+  assert.match(html, /书签文件夹卡片尺寸 · 书签栏 \/ 前端/);
+  assert.match(html, /书签文件夹卡片尺寸 · 书签栏 \/ 论文/);
+  assert.match(html, /大卡片/);
+  assert.match(html, /小卡片/);
+});
+
+test('shard sync preview never returns empty rows when backpack or other shards differ', async () => {
+  const { buildShardSyncPreview } = await loadTsModule('src/services/shard-sync-preview.ts');
+  // Case 1: backpack only differs in prompt ordering and bookPaths
+  const promptA = { id: 'a', title: 'Prompt A', category: '', tags: [], content: 'hello', createdAt: 1, updatedAt: 1 };
+  const promptB = { id: 'b', title: 'Prompt B', category: '', tags: [], content: 'world', createdAt: 2, updatedAt: 2 };
+  const reordered = buildShardSyncPreview(
+    'backpack',
+    { logicweaver_prompt_backpack_v1: [promptA, promptB], bookmarkBooksV1: { bookIds: [], bookPaths: ['书签栏 / A'], notes: {}, images: {}, slots: {}, books: {} } },
+    { logicweaver_prompt_backpack_v1: [promptB, promptA], bookmarkBooksV1: { bookIds: [], bookPaths: ['书签栏 / B'], notes: {}, images: {}, slots: {}, books: {} } }
+  );
+  assert.equal(reordered.rows.length, 2);
+  assert.ok(reordered.rows.some(r => r.title.includes('排列顺序')));
+  assert.ok(reordered.rows.some(r => r.title.includes('书架关联目录')));
+
+  // Case 2: other non-sensitive shards (office, library, bilibili, todoist, feeds_media, file_lifecycle)
+  const office = buildShardSyncPreview('office', {}, { officeDocumentsV1: [{ schemaVersion: 1, id: 'doc1', name: '预算表', editToken: 't', createdAt: 1, updatedAt: 1, data: { id: 'doc1', name: '预算表', sheetOrder: ['s1'], sheets: { s1: { id: 's1', name: 'Sheet1', rowCount: 10, columnCount: 5, cellData: { 0: { 0: { v: '100' } } } } }, styles: {} } }] });
+  assert.equal(office.rows.length, 1);
+  assert.match(office.rows[0].title, /表格 · 预算表/);
+
+  const bili = buildShardSyncPreview('bilibili', { bili_radio_mode: 'loop' }, { bili_radio_mode: 'random' });
+  assert.equal(bili.rows.length, 1);
+
+  const todoist = buildShardSyncPreview('todoist', { todoistTimerDurationV1: 25 }, { todoistTimerDurationV1: 45 });
+  assert.equal(todoist.rows.length, 1);
+
+  const feeds = buildShardSyncPreview(
+    'feeds_media',
+    { byokProviderPrefsV1: { label: 'DeepSeek', model: 'deepseek-chat' } },
+    { byokProviderPrefsV1: { label: 'DeepSeek', model: 'deepseek-reasoner' } }
+  );
+  assert.equal(feeds.rows.length, 1);
+  assert.match(feeds.rows[0].local.join('\n'), /deepseek-chat/);
+  assert.match(feeds.rows[0].remote.join('\n'), /deepseek-reasoner/);
+});
+
+test('shard sync preview computes prompt/article line diffs and renders read-only diff table', async () => {
+  const { buildShardSyncPreview } = await loadTsModule('src/services/shard-sync-preview.ts');
+  const local = {
+    logicweaver_prompt_backpack_categories_v1: [{ id: 'cat-1', name: '工程提示词' }],
+    logicweaver_prompt_backpack_v1: [
+      {
+        id: 'p-1',
+        title: '代码审查助手',
+        category: 'cat-1',
+        tags: ['code', 'review'],
+        content: '第一行规范\n第二行旧规则\n第三行输出要求',
+        createdAt: 1000,
+        updatedAt: 2000,
+      },
+      {
+        id: 'p-local',
+        title: '<script>xss()</script>',
+        category: 'cat-1',
+        tags: [],
+        content: '仅本地新增一行\n第二行',
+        createdAt: 1000,
+        updatedAt: 2000,
+      },
+    ],
+  };
+  const remote = {
+    logicweaver_prompt_backpack_categories_v1: [{ id: 'cat-1', name: '工程提示词' }],
+    logicweaver_prompt_backpack_v1: [
+      {
+        id: 'p-1',
+        title: '代码审查助手',
+        category: 'cat-1',
+        tags: ['code'],
+        content: '第一行规范\n第二行云端规则\n第三行输出要求\n第四行补充说明',
+        createdAt: 1000,
+        updatedAt: 1500,
+      },
+    ],
+  };
+
+  const backpackPreview = buildShardSyncPreview('backpack', local, remote);
+  assert.equal(backpackPreview.rows.length, 2);
+  const edited = backpackPreview.rows.find(r => r.title === '提示词 · 代码审查助手');
+  assert.equal(edited.state, 'different');
+  assert.deepEqual(edited.diffStats, { added: 1, removed: 2 });
+  assert.ok(edited.diffLines.some(l => l.kind === 'add' && l.text === '第二行旧规则'));
+  assert.ok(edited.diffLines.some(l => l.kind === 'remove' && l.text === '第二行云端规则'));
+  assert.ok(edited.diffLines.some(l => l.kind === 'remove' && l.text === '第四行补充说明'));
+
+  const html = await renderPreview(backpackPreview, { readOnly: true, label: '提示词、文章与书籍' });
+  assert.match(html, /查看 提示词、文章与书籍 具体差异/);
+  assert.match(html, /\+1/);
+  assert.match(html, /-2/);
+  assert.match(html, /第二行旧规则/);
+  assert.match(html, /第四行补充说明/);
+  assert.match(html, /&lt;script&gt;xss\(\)&lt;\/script&gt;/);
+  assert.doesNotMatch(html, /<script>|class="preview-submit"/);
+});
+
+test('WebDAV card attaches generic shard previews for remaining non-aligned modules', async () => {
+  const source = await readFile(new URL('../src/sync/WebDavSyncCard.vue', import.meta.url), 'utf8');
+  assert.match(source, /buildShardSyncPreview\(shardRow\.shardId, localSettings, remoteSettings\)/);
+  assert.match(source, /shardPreviews\[row\.shardId\]/);
+  assert.match(source, /<span>下载云端<\/span>/);
+  assert.match(source, /<span>保留本地<\/span>/);
+  assert.doesNotMatch(source, /<span>下载此项<\/span>/);
+});
+
+test('book note diff ignores empty placeholder item notes while showing real note differences', async () => {
+  const { buildShardSyncPreview } = await loadTsModule('src/services/shard-sync-preview.ts');
+  const result = buildShardSyncPreview(
+    'backpack',
+    {
+      bookmarkBooksV1: {
+        bookIds: [],
+        bookPaths: ['书签栏 / A'],
+        notes: { 'id:sync-item:uuid-1': '', 'site:https://example.com': '本地真实备注' },
+        images: {},
+        slots: {},
+        books: {},
+      },
+    },
+    {
+      bookmarkBooksV1: {
+        bookIds: [],
+        bookPaths: ['书签栏 / A'],
+        notes: { 'id:sync-item:sync-book:legacy-1': '' },
+        images: {},
+        slots: {},
+        books: {},
+      },
+    }
+  );
+  assert.equal(result.rows.length, 1);
+  assert.match(result.rows[0].title, /https:\/\/example\.com/);
+});

@@ -16,7 +16,7 @@ import { importLegacySiteRemarks } from '../bookmarks/site-assets';
 import { OFFICE_WRITE_LOCK } from '../office/repository';
 import { FILE_LIFECYCLE_WRITE_LOCK } from './file-references';
 import {
-  BACKUP_MODULES, projectStarGroups,
+  BACKUP_MODULES, isPortableStarGroupKey, isStarGroupBackupKey, projectStarGroups,
   BASE_SYNC_KEYS,
   getKeysForBackupModules,
   SENSITIVE_SYNC_KEYS,
@@ -138,8 +138,8 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
     for (const k of SYNC_WHITELIST_KEYS) {
       if (all[k] !== undefined) data[k] = all[k];
     }
-    // 自动汇聚所有按账号划分的 ghLocalStarGroupsV1: 及其他前缀配置映射
-    const starGroupKeys = Object.keys(all).filter(k => k.startsWith("ghLocalStarGroupsV1:"));
+    // 自动汇聚所有按账号划分的 ghLocalStarGroupsV1: 及其他前缀配置映射（排除一次性迁移备份键）
+    const starGroupKeys = Object.keys(all).filter(isPortableStarGroupKey);
     if (starGroupKeys.length) {
       const map: Record<string, unknown> = {};
       for (const gk of starGroupKeys) map[gk] = all[gk];
@@ -204,7 +204,7 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
       // 聚合备份所有按前缀划分的配置（GitHub Star 分组/排序/尺寸），逐账号补齐进 chrome.storage.local，消除 SW 读取不对称
       for (const prefixKey of PREFIX_GROUP_SYNC_KEYS) {
         const prefix = `${prefixKey}:`;
-        const localPrefixKeys = Object.keys(localStorage).filter(k => k.startsWith(prefix));
+        const localPrefixKeys = Object.keys(localStorage).filter(k => k.startsWith(prefix) && !isStarGroupBackupKey(k));
         if (!localPrefixKeys.length) continue;
         const existingMap =
           data[prefixKey] && typeof data[prefixKey] === "object" && !Array.isArray(data[prefixKey])
@@ -296,7 +296,7 @@ export async function restoreSyncBackup(
     const groups = settings.ghLocalStarGroupsV1 as Record<string,unknown> | undefined;
     if (!groups) return;
     const keys = typeof groups.owner === 'string' ? ['ghLocalStarGroupsV1:' + groups.owner]
-      : Object.keys(groups).filter(key => key.startsWith('ghLocalStarGroupsV1:'));
+      : Object.keys(groups).filter(isPortableStarGroupKey);
     const local = hasExtensionLocalStorage() && keys.length ? await readExtensionStorage(keys) : {};
     if (typeof localStorage !== 'undefined') {
       for (const key of keys) {
@@ -393,7 +393,7 @@ export async function restoreSyncBackup(
       const gMap = settings["ghLocalStarGroupsV1"] as Record<string, unknown>;
       const toSet: Record<string, unknown> = {};
       for (const [gk, gVal] of Object.entries(gMap)) {
-        if (gk.startsWith("ghLocalStarGroupsV1:")) {
+        if (isPortableStarGroupKey(gk)) {
           toSet[gk] = gVal;
           if (typeof localStorage !== "undefined") {
             try { localStorage.setItem(gk, JSON.stringify(gVal)); } catch {}
@@ -403,9 +403,11 @@ export async function restoreSyncBackup(
       // 容错兼容：如果远端存储的是单一账号的 LocalStarGroups 结构（包含 owner 字段），自动还原对应账号的前缀 key
       if (typeof (gMap as any).owner === "string" && (gMap as any).owner) {
         const ownerKey = `ghLocalStarGroupsV1:${(gMap as any).owner}`;
-        toSet[ownerKey] = gMap;
-        if (typeof localStorage !== "undefined") {
-          try { localStorage.setItem(ownerKey, JSON.stringify(gMap)); } catch {}
+        if (isPortableStarGroupKey(ownerKey)) {
+          toSet[ownerKey] = gMap;
+          if (typeof localStorage !== "undefined") {
+            try { localStorage.setItem(ownerKey, JSON.stringify(gMap)); } catch {}
+          }
         }
       }
       if (Object.keys(toSet).length) {

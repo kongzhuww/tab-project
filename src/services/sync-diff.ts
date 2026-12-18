@@ -1,4 +1,4 @@
-import { SENSITIVE_SYNC_KEYS, SYNC_ALL_FIELD_LABELS, SYNC_DIFF_SETTING_LABELS, canonicalJson } from "./sync-schema";
+import { isPortableStarGroupKey, SENSITIVE_SYNC_KEYS, SYNC_ALL_FIELD_LABELS, SYNC_DIFF_SETTING_LABELS, canonicalJson } from "./sync-schema";
 import { mergeThreeWay, type SyncConflictItem } from "./sync-three-way";
 import { extractShardSettings, SYNC_SHARDS, type SyncShardId } from "./webdav-shards";
 
@@ -33,7 +33,7 @@ const extractStarGroupNames = (obj: any): string[] => {
   if (!obj || typeof obj !== "object") return [];
   const names = new Set<string>();
   for (const [k, v] of Object.entries(obj)) {
-    if (k.startsWith("ghLocalStarGroupsV1:") && v && typeof v === "object") {
+    if (isPortableStarGroupKey(k) && v && typeof v === "object") {
       const groups = (v as any).groups;
       if (Array.isArray(groups)) {
         groups.forEach((g: any) => { if (g?.name) names.add(g.name); });

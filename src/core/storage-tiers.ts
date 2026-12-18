@@ -77,6 +77,7 @@ const SECURE_EXACT_KEYS = new Set<string>([
   "byokConfigV1",
   "webdavConfig",
   "webdavConfigV1",
+  "webdavProfilesV1",
   "webdavSyncConfigV1",
   "webdavVaultV1",
   "webdavPassphraseV1",

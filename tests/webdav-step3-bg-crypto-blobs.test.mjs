@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { loadTsModule } from './helpers/load-ts.mjs';
 
 const { encryptBackup, decryptBackup, clearWebDavCryptoCache } = await loadTsModule('src/services/webdav-crypto.ts');
-const { computeBlobContentHash, syncWallpaperBlobs, WALLPAPER_BLOB_SYNC_ENABLED_KEY, MAX_WALLPAPER_BLOB_RAW_BYTES } = await loadTsModule('src/services/webdav-blobs.ts');
+const { computeBlobContentHash, collectWallpaperStorageKeys, syncWallpaperBlobs, WALLPAPER_BLOB_SYNC_ENABLED_KEY, MAX_WALLPAPER_BLOB_RAW_BYTES } = await loadTsModule('src/services/webdav-blobs.ts');
 const { isSyncableStorageKey, initWebDavBackgroundSync, WEBDAV_PERIODIC_ALARM, WEBDAV_DEBOUNCE_ALARM } = await loadTsModule('src/background/webdav-sync-worker.ts');
 const { runWebDavAutoSync } = await loadTsModule('src/services/webdav-auto-sync.ts');
 
@@ -165,6 +165,7 @@ test('syncWallpaperBlobs deduplicates uploads by content hash, skips oversized f
 test('background sync worker filters keys, schedules periodic/debounced alarms, and supports forced runs', async (t) => {
   assert.equal(isSyncableStorageKey('theme'), true);
   assert.equal(isSyncableStorageKey('ghLocalStarGroupsV1:alice'), true);
+  assert.equal(isSyncableStorageKey('ghLocalStarGroupsV1:github-id:42_before_folder_only_v1'), false);
   assert.equal(isSyncableStorageKey('todoist_reminder_v2:t1'), true);
   assert.equal(isSyncableStorageKey(WALLPAPER_BLOB_SYNC_ENABLED_KEY), true);
   assert.equal(isSyncableStorageKey('webdavAutoBaselineV1'), false);
@@ -240,4 +241,106 @@ test('background sync worker filters keys, schedules periodic/debounced alarms, 
   const forced = await runWebDavAutoSync({ force: true });
   assert.equal(forced.status, 'error');
   assert.match(forced.message, /WebDAV/);
+});
+
+test('P2: syncWallpaperBlobs skips re-hashing unchanged aligned blobs via verifiedDescriptors and avoids duplicate dbGet reads', async () => {
+  const manifestUrl = 'https://dav.example.test/dav/p2/settings.json';
+  const cloudFiles = new Map();
+  let dbGetCount = 0;
+  let arrayBufferCount = 0;
+
+  const makeTrackedBlob = (bytes, type = 'image/png', name = 'wall.png') => {
+    const blob = new Blob([bytes], { type });
+    const origArrayBuffer = blob.arrayBuffer.bind(blob);
+    Object.defineProperty(blob, 'name', { value: name });
+    blob.arrayBuffer = async () => {
+      arrayBufferCount++;
+      return origArrayBuffer();
+    };
+    return blob;
+  };
+
+  const localDb = new Map([
+    ['bg-p2', makeTrackedBlob(new Uint8Array([1, 2, 3, 4, 5, 6]))]
+  ]);
+  const settings = { heroBackground: { type: 'db', storageKey: 'bg-p2' } };
+  const transport = {
+    async fetchDecoded(url) {
+      const body = cloudFiles.get(url);
+      if (!body) return { ok: false, notFound: true };
+      return { ok: true, encrypted: false, data: JSON.parse(body) };
+    },
+    async putJson(url, json) {
+      cloudFiles.set(url, json);
+      return new Response(null, { status: 201 });
+    }
+  };
+  const db = {
+    async get(k) { dbGetCount++; return localDb.get(k) ?? null; },
+    async put(v, k) { localDb.set(k, v); }
+  };
+
+  // First sync: reads local bytes once, hashes, uploads once, and only calls db.get once (not twice)
+  const first = await syncWallpaperBlobs({ manifestUrl, settings, transport, db });
+  assert.equal(first.uploadedCount, 1);
+  assert.equal(dbGetCount, 1);
+  assert.equal(arrayBufferCount, 1);
+  assert.ok(first.verifiedDescriptors['bg-p2']);
+
+  // Second sync (normal & downloadOnly): descriptor + cloud meta match -> ZERO arrayBuffer() / SHA-256 work, 1 db.get check
+  dbGetCount = 0;
+  arrayBufferCount = 0;
+  const second = await syncWallpaperBlobs({
+    manifestUrl,
+    settings,
+    existingBlobs: first.blobs,
+    verifiedDescriptors: first.verifiedDescriptors,
+    transport,
+    db
+  });
+  assert.equal(second.uploadedCount, 0);
+  assert.equal(second.downloadedCount, 0);
+  assert.equal(second.skippedCount, 0);
+  assert.equal(dbGetCount, 1);
+  assert.equal(arrayBufferCount, 0);
+
+  dbGetCount = 0;
+  arrayBufferCount = 0;
+  const repair = await syncWallpaperBlobs({
+    manifestUrl,
+    settings,
+    existingBlobs: first.blobs,
+    verifiedDescriptors: second.verifiedDescriptors,
+    downloadOnly: true,
+    transport,
+    db
+  });
+  assert.equal(repair.skippedCount, 0);
+  assert.equal(dbGetCount, 1);
+  assert.equal(arrayBufferCount, 0);
+
+  // Changing local blob under the same storageKey invalidates descriptor and triggers collision detection
+  localDb.set('bg-p2', makeTrackedBlob(new Uint8Array([9, 8, 7, 6, 5, 4, 3, 2, 1])));
+  arrayBufferCount = 0;
+  const collision = await syncWallpaperBlobs({
+    manifestUrl,
+    settings,
+    existingBlobs: first.blobs,
+    verifiedDescriptors: second.verifiedDescriptors,
+    transport,
+    db
+  });
+  assert.equal(arrayBufferCount, 1);
+  assert.match(collision.warnings.join(' '), /内容不同/);
+
+  assert.deepEqual(
+    collectWallpaperStorageKeys({
+      heroBackground: { type: 'web', isWorkshop: true, workshopId: '123', storageKey: 'bg-phantom-ws' },
+      heroBackgroundHistory: [
+        { id: '1', value: { type: 'video', workshopId: '456', storageKey: 'bg-phantom-hist' } },
+        { id: '2', value: { type: 'db', storageKey: 'bg-real' } }
+      ]
+    }),
+    ['bg-real']
+  );
 });

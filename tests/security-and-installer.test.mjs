@@ -351,3 +351,66 @@ test('background service worker manifest module config matches built bundle', as
     assert.doesNotMatch(bundle, /(?:^|\n)export\s+\{/);
   }
 });
+
+test('multi-WebDAV profiles migrate legacy single config, sync active keys, stay local-only, and flip cards cleanly', async (t) => {
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  t.after(() => {
+    if (prevStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prevStorage;
+  });
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+  };
+
+  store.set('webdavUrl', 'https://dav.jianguoyun.com/dav/tab-project/');
+  store.set('webdavUsername', 'user1@example.com');
+  store.set('webdavPassword', 'pass-1');
+  store.set('webdavFilename', 'tab-project-settings.json');
+
+  const syncSettings = await loadTsModule('src/sync/settings.ts');
+  const { resolveStorageResource } = await loadTsModule('src/core/storage-registry.ts');
+  const { SYNC_WHITELIST_KEYS } = await loadTsModule('src/services/sync.service.ts');
+
+  const initial = await syncSettings.loadWebDavProfiles();
+  assert.equal(initial.profiles.length, 1);
+  assert.equal(initial.profiles[0].name, 'WebDAV 1');
+  assert.equal(initial.profiles[0].webdavUsername, 'user1@example.com');
+
+  const p2 = syncSettings.createNewWebDavProfile(initial.profiles);
+  assert.equal(p2.name, 'WebDAV 2');
+  p2.name = 'AList 谷歌云盘';
+  p2.webdavUrl = 'https://alist.example.test/dav/%E8%B0%B7%E6%AD%8C%E4%BA%91%E7%9B%98/tab-project/';
+  p2.webdavUsername = 'alist-user';
+  p2.webdavPassword = 'alist-password';
+
+  const p3 = syncSettings.createNewWebDavProfile([...initial.profiles, p2]);
+  assert.equal(p3.name, 'WebDAV 3');
+  p3.webdavUrl = 'https://nas.example.test/dav/';
+
+  const saved = await syncSettings.saveWebDavProfiles({
+    activeId: p2.id,
+    profiles: [...initial.profiles, p2, p3],
+  });
+  assert.equal(saved.activeId, p2.id);
+  assert.equal(saved.profiles.length, 3);
+  assert.equal(store.get('webdavUsername'), 'alist-user');
+  assert.equal(store.get('webdavPassword'), 'alist-password');
+  assert.equal(syncSettings.formatWebDavEndpointSummary(p2.webdavUrl), 'alist.example.test/dav/谷歌云盘/tab-project/');
+
+  const reloaded = await syncSettings.loadWebDavProfiles();
+  assert.equal(reloaded.activeId, p2.id);
+  assert.equal(reloaded.profiles.length, 3);
+
+  await assert.rejects(() => syncSettings.saveWebDavProfiles({ activeId: 'x', profiles: [] }), /empty-profiles/);
+  assert.equal(resolveStorageResource('webdavProfilesV1')?.sync, 'never');
+  assert.equal(SYNC_WHITELIST_KEYS.includes('webdavProfilesV1'), false);
+
+  const cardSrc = await readFile(new URL('../src/sync/WebDavSyncCard.vue', import.meta.url), 'utf8');
+  assert.match(cardSrc, /webdav-flip-card/);
+  assert.match(cardSrc, /toggleCardFlip/);
+  assert.match(cardSrc, /新增 WebDAV/);
+  assert.match(cardSrc, /切换使用/);
+  assert.match(cardSrc, /背面配置/);
+});

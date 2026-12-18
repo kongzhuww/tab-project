@@ -15,6 +15,16 @@ function record(value: unknown): value is Fields {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
+export const STAR_GROUP_BACKUP_SUFFIX = '_before_folder_only_v1';
+
+export function isStarGroupBackupKey(key: string): boolean {
+  return key.startsWith('ghLocalStarGroupsV1:') && key.endsWith(STAR_GROUP_BACKUP_SUFFIX);
+}
+
+export function isPortableStarGroupKey(key: string): boolean {
+  return key.startsWith('ghLocalStarGroupsV1:') && !key.endsWith(STAR_GROUP_BACKUP_SUFFIX);
+}
+
 // Handle both a legacy single account and the current account-keyed map.
 // A restore may reattach this device's fold state, never the sender's.
 export function projectStarGroups(value: unknown, local: Fields = {}): unknown {
@@ -30,7 +40,11 @@ export function projectStarGroups(value: unknown, local: Fields = {}): unknown {
     return portable;
   }
   if (typeof value.owner === 'string') return project(value, 'ghLocalStarGroupsV1:' + value.owner);
-  return Object.fromEntries(Object.entries(value).map(([key,account]) => [key,project(account,key)]));
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !isStarGroupBackupKey(key))
+      .map(([key, account]) => [key, project(account, key)])
+  );
 }
 
 export const SYNC_CONNECTION_GROUPS: readonly (readonly string[])[] = [

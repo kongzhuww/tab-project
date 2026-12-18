@@ -1,4 +1,4 @@
-import { canonicalJson } from './sync-schema';
+import { canonicalJson, isPortableStarGroupKey, STAR_GROUP_BACKUP_SUFFIX } from './sync-schema';
 
 export type GitHubDiffCategory = 'groups' | 'memberships' | 'order' | 'other';
 export interface GitHubDiffRow {
@@ -20,7 +20,11 @@ const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 const text = (value: unknown, fallback: string) => typeof value === 'string' && value ? value : fallback;
-const accountLabel = (owner: string) => owner.startsWith('github-id:') ? `账号 #${owner.slice('github-id:'.length)}` : owner;
+const accountLabel = (owner: string) => owner.startsWith('github-id:') ? '' : owner;
+const withAccount = (owner: string, title: string) => {
+  const label = accountLabel(owner);
+  return label ? `${label} · ${title}` : title;
+};
 
 export function splitGitHubOrderScope(suffix: string, owners: readonly string[] = []): { owner: string; folder: string } {
   const owner = [...owners].sort((a, b) => b.length - a.length).find(owner => suffix.startsWith(`${owner}:`))
@@ -37,7 +41,7 @@ function project(settings: Record<string, unknown>): Map<string, Entry> {
   };
   const groupNames = new Map<string, Map<string, string>>();
   for (const [key, raw] of Object.entries(record(settings.ghLocalStarGroupsV1))) {
-    if (!key.startsWith('ghLocalStarGroupsV1:')) continue;
+    if (!isPortableStarGroupKey(key)) continue;
     const owner = key.slice('ghLocalStarGroupsV1:'.length);
     const data = record(raw);
     const groups = Array.isArray(data.groups) ? data.groups.map(record) : [];
@@ -59,22 +63,22 @@ function project(settings: Record<string, unknown>): Map<string, Entry> {
       const id = text(group.id, '');
       if (!id) continue;
       const parent = text(group.parentId, '');
-      put(JSON.stringify(['star-group', owner, id]), 'groups', `${accountLabel(owner)} · 分组：${groupPath(id)}`, [
+      put(JSON.stringify(['star-group', owner, id]), 'groups', withAccount(owner, `分组：${groupPath(id)}`), [
         text(group.name, '未命名分组'),
         `上级：${parent ? name(parent) : '顶层'}`,
         group.kind === 'container' ? '类型：目录' : '类型：收藏分组',
         ...(group.pinned ? ['已置顶'] : []),
       ], group);
     }
-    put(JSON.stringify(['star-order', owner]), 'order', `${accountLabel(owner)} · Star 分组顺序`,
+    put(JSON.stringify(['star-order', owner]), 'order', withAccount(owner, 'Star 分组顺序'),
       groups.map((g, i) => `${i + 1}. ${text(g.name, '未命名分组')}`), groups.map(g => g.id));
     for (const [repo, ids] of Object.entries(record(data.memberships))) {
       const sorted = [...new Set(strings(ids))].sort();
-      put(JSON.stringify(['star-member', owner, repo]), 'memberships', `${accountLabel(owner)} · 仓库：${repo}`,
+      put(JSON.stringify(['star-member', owner, repo]), 'memberships', withAccount(owner, `仓库：${repo}`),
         sorted.length ? sorted.map(name) : ['未分组'], sorted);
     }
     const { groups: _groups, memberships: _memberships, ...preferences } = data;
-    put(JSON.stringify(['star-preferences', owner]), 'other', `${accountLabel(owner)} · Star 显示偏好`,
+    put(JSON.stringify(['star-preferences', owner]), 'other', withAccount(owner, 'Star 显示偏好'),
       ['包含默认目录、折叠状态等设置；不展示原始数据'], preferences);
   }
 
@@ -94,10 +98,11 @@ function project(settings: Record<string, unknown>): Map<string, Entry> {
     for (const [key, raw] of Object.entries(record(settings[prefix]))) {
       const suffix = key.startsWith(`${prefix}:`) ? key.slice(prefix.length + 1) : key;
       const { owner, folder } = splitGitHubOrderScope(suffix, [...groupNames.keys()]);
+      if (owner.endsWith(STAR_GROUP_BACKUP_SUFFIX)) continue;
       const names = groupNames.get(owner);
       const displayId = (id: string) => names?.get(id) || names?.get(id.replace(/^(folder|list):/, '')) || id.replace(/^repo:/, '').replace(/^default$/, '默认');
       const order = strings(raw);
-      put(JSON.stringify([prefix, key]), 'order', `${accountLabel(owner)} · ${label} · ${displayId(folder || 'default')}`,
+      put(JSON.stringify([prefix, key]), 'order', withAccount(owner, `${label} · ${displayId(folder || 'default')}`),
         order.map((id, i) => `${i + 1}. ${displayId(id)}`), raw);
     }
   }

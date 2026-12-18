@@ -251,7 +251,8 @@ test('saved order resolves colon-containing account IDs and refuses missing clou
   const local = { ...base(), ghFolderRepoOrderV1: { [key]: ['demo/two', 'demo/one'] } };
   const cloud = { ...base(), ghFolderRepoOrderV1: { [key]: ['demo/one', 'demo/two'] } };
   const row = buildGitHubSyncPreview(local, cloud).rows.find(row => row.category === 'order');
-  assert.match(row.title, /账号 #42.*Tools/);
+  assert.match(row.title, /组内仓库排列.*Tools/);
+  assert.doesNotMatch(row.title, /账号 #/);
   assert.deepEqual(applyGitHubChange(local, cloud, row.id).settings.ghFolderRepoOrderV1[key], ['demo/two', 'demo/one']);
   cloud.ghLocalStarGroupsV1[account].groups = [];
   assert.throws(() => applyGitHubChange(local, cloud, row.id), /缺少对应分组/);

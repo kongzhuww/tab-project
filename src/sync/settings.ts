@@ -62,3 +62,141 @@ export function toWebDavConfig(settings: WebDavSettings): WebDavConfig {
     filename: settings.webdavFilename.trim() || (hasAccount ? LEGACY_WEBDAV_DEFAULTS.webdavFilename : WEBDAV_DEFAULTS.webdavFilename)
   };
 }
+
+export const WEBDAV_PROFILES_KEY = "webdavProfilesV1";
+
+export interface WebDavProfile extends WebDavSettings {
+  id: string;
+  name: string;
+}
+
+export interface WebDavProfilesState {
+  activeId: string;
+  profiles: WebDavProfile[];
+}
+
+function validateWebDavDraftFields(draft: WebDavSettings): void {
+  if (draft.webdavUrl.trim()) {
+    const url = new URL(draft.webdavUrl.trim());
+    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) throw new Error("invalid-url");
+  }
+  if (/[\\/]/.test(draft.webdavFilename)) throw new Error("invalid-filename");
+}
+
+function sanitizeWebDavProfile(raw: unknown, index: number): WebDavProfile | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const id = typeof r.id === "string" && r.id.trim() ? r.id.trim() : `webdav-${index + 1}`;
+  const name = typeof r.name === "string" && r.name.trim() ? r.name.trim() : `WebDAV ${index + 1}`;
+  return {
+    id,
+    name,
+    webdavUrl: typeof r.webdavUrl === "string" ? r.webdavUrl : WEBDAV_DEFAULTS.webdavUrl,
+    webdavUsername: typeof r.webdavUsername === "string" ? r.webdavUsername : "",
+    webdavPassword: typeof r.webdavPassword === "string" ? r.webdavPassword : "",
+    webdavFilename: typeof r.webdavFilename === "string" && r.webdavFilename.trim()
+      ? r.webdavFilename
+      : WEBDAV_DEFAULTS.webdavFilename,
+  };
+}
+
+export function createNewWebDavProfile(existing: readonly WebDavProfile[]): WebDavProfile {
+  const usedNames = new Set(existing.map((p) => p.name.trim()));
+  let num = existing.length + 1;
+  while (usedNames.has(`WebDAV ${num}`)) num++;
+  const uid = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID().slice(0, 8)
+    : `${Date.now().toString(36)}-${num}`;
+  return {
+    id: `webdav-${uid}`,
+    name: `WebDAV ${num}`,
+    webdavUrl: "",
+    webdavUsername: "",
+    webdavPassword: "",
+    webdavFilename: WEBDAV_DEFAULTS.webdavFilename,
+  };
+}
+
+export function formatWebDavEndpointSummary(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "未填写服务器地址";
+  try {
+    const parsed = new URL(trimmed);
+    const decodedPath = decodeURIComponent(parsed.pathname || "/");
+    return `${parsed.host}${decodedPath}`;
+  } catch {
+    return trimmed;
+  }
+}
+
+export async function loadWebDavProfiles(): Promise<WebDavProfilesState> {
+  let rawProfiles: unknown;
+  if (hasExtensionLocalStorage()) {
+    const stored = await readExtensionStorage([WEBDAV_PROFILES_KEY]);
+    rawProfiles = stored[WEBDAV_PROFILES_KEY];
+  } else {
+    try {
+      const raw = localStorage.getItem(WEBDAV_PROFILES_KEY);
+      rawProfiles = raw ? JSON.parse(raw) : undefined;
+    } catch {
+      rawProfiles = undefined;
+    }
+  }
+
+  if (rawProfiles && typeof rawProfiles === "object" && !Array.isArray(rawProfiles)) {
+    const obj = rawProfiles as Record<string, unknown>;
+    const list = Array.isArray(obj.profiles)
+      ? obj.profiles.map((item, idx) => sanitizeWebDavProfile(item, idx)).filter((p): p is WebDavProfile => Boolean(p))
+      : [];
+    if (list.length) {
+      const activeId = typeof obj.activeId === "string" && list.some((p) => p.id === obj.activeId)
+        ? obj.activeId
+        : list[0].id;
+      return { activeId, profiles: list };
+    }
+  }
+
+  const migrated = await loadWebDavSettings();
+  const defaultProfile: WebDavProfile = {
+    id: "webdav-1",
+    name: "WebDAV 1",
+    ...migrated,
+  };
+  return { activeId: defaultProfile.id, profiles: [defaultProfile] };
+}
+
+export async function saveWebDavProfiles(state: WebDavProfilesState): Promise<WebDavProfilesState> {
+  if (!state.profiles.length) throw new Error("empty-profiles");
+  const seenIds = new Set<string>();
+  const cleanProfiles: WebDavProfile[] = state.profiles.map((profile, idx) => {
+    const normalized: WebDavProfile = {
+      id: profile.id.trim() || `webdav-${idx + 1}`,
+      name: profile.name.trim() || `WebDAV ${idx + 1}`,
+      webdavUrl: profile.webdavUrl.trim(),
+      webdavUsername: profile.webdavUsername.trim(),
+      webdavPassword: profile.webdavPassword,
+      webdavFilename: profile.webdavFilename.trim() || WEBDAV_DEFAULTS.webdavFilename,
+    };
+    validateWebDavDraftFields(normalized);
+    if (seenIds.has(normalized.id)) normalized.id = `${normalized.id}-${idx + 1}`;
+    seenIds.add(normalized.id);
+    return normalized;
+  });
+  const active = cleanProfiles.find((p) => p.id === state.activeId) || cleanProfiles[0];
+  const cleanState: WebDavProfilesState = { activeId: active.id, profiles: cleanProfiles };
+
+  const payload: Record<string, unknown> = {
+    [WEBDAV_PROFILES_KEY]: cleanState,
+    webdavUrl: active.webdavUrl,
+    webdavUsername: active.webdavUsername,
+    webdavPassword: active.webdavPassword,
+    webdavFilename: active.webdavFilename,
+  };
+  if (hasExtensionLocalStorage()) {
+    await writeExtensionStorage(payload);
+  } else {
+    localStorage.setItem(WEBDAV_PROFILES_KEY, JSON.stringify(cleanState));
+    for (const key of WEBDAV_SETTINGS_KEYS) localStorage.setItem(key, String(payload[key]));
+  }
+  return cleanState;
+}

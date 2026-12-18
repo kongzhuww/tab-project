@@ -8,6 +8,7 @@ import { buildCorePreview, type CorePreview } from '../services/core-sync-change
 import { moduleIcons, stickerAvatar } from '../sdk/ui/module-icons';
 import GitHubSyncPreview from './GitHubSyncPreview.vue';
 import { buildGitHubSyncPreview, type GitHubSyncPreview as GitHubSyncPreviewData } from '../services/github-sync-preview';
+import { buildShardSyncPreview, type ShardSyncPreview as ShardSyncPreviewData } from '../services/shard-sync-preview';
 import {
   compareShardsForUi,
   type ShardSyncStatusRow
@@ -32,7 +33,16 @@ import { hasLocalWallpaperFile, isWallpaperBlobSyncEnabled } from '../services/w
 import { bookmarksEnabled } from '../services/webdav-bookmarks';
 import { extractShardSettings, type SyncShardId } from "../services/webdav-shards";
 import type { GitHubChangeRequest } from '../services/webdav-github-change';
-import { loadWebDavSettings, saveWebDavSettings, toWebDavConfig, WEBDAV_DEFAULTS, type WebDavSettings } from "./settings";
+import {
+  createNewWebDavProfile,
+  formatWebDavEndpointSummary,
+  loadWebDavProfiles,
+  saveWebDavProfiles,
+  toWebDavConfig,
+  WEBDAV_DEFAULTS,
+  type WebDavProfile,
+  type WebDavSettings,
+} from "./settings";
 import { ensureOriginPermission } from "../core/origin-permissions";
 
 const emit = defineEmits<{
@@ -41,7 +51,11 @@ const emit = defineEmits<{
 
 const webdavDraft = reactive<WebDavSettings>({ ...WEBDAV_DEFAULTS });
 const webdavInitial = ref<WebDavSettings>({ ...webdavDraft });
-const showConnectionEditor = ref(false);
+const webdavProfiles = ref<WebDavProfile[]>([{ id: "webdav-1", name: "WebDAV 1", ...WEBDAV_DEFAULTS }]);
+const activeProfileId = ref("webdav-1");
+const flippedCardIds = ref<string[]>([]);
+const cardDrafts = reactive<Record<string, WebDavProfile>>({});
+const activeProfile = computed(() => webdavProfiles.value.find((p) => p.id === activeProfileId.value) || webdavProfiles.value[0]);
 const showAlignedModules = ref(false);
 const forceOverwriteMode = ref(false);
 const webdavStatusMsg = ref("");
@@ -96,6 +110,7 @@ const corePreview = ref<CorePreview | null>(null);
 const coreInspection = ref<Omit<GitHubChangeRequest, 'rowId'> | null>(null);
 const githubPreview = ref<GitHubSyncPreviewData | null>(null);
 const githubInspection = ref<Omit<GitHubChangeRequest, 'rowId'> | null>(null);
+const shardPreviews = ref<Partial<Record<SyncShardId, ShardSyncPreviewData>>>({});
 const submittingGitHubRow = ref('');
 const githubSubmitUnavailable = computed(() => !githubInspection.value?.etag || /^W\//i.test(githubInspection.value.etag)
   ? '请重新检查；服务器须支持强 ETag 才能安全提交' : '');
@@ -132,8 +147,51 @@ function formatTimeAgo(dateStr: string): string {
   }
 }
 
-async function ensureWebDavOrigin(request = true): Promise<boolean> {
-  const targetUrl = toWebDavConfig(webdavDraft).url;
+function applyActiveProfileToDraft(profile: WebDavProfile) {
+  const settings: WebDavSettings = {
+    webdavUrl: profile.webdavUrl,
+    webdavUsername: profile.webdavUsername,
+    webdavPassword: profile.webdavPassword,
+    webdavFilename: profile.webdavFilename,
+  };
+  webdavInitial.value = { ...settings };
+  Object.assign(webdavDraft, settings);
+}
+
+function resetInspectionState() {
+  shardRows.value = [];
+  remoteSyncMeta.value = null;
+  githubPreview.value = null;
+  githubInspection.value = null;
+  coreInspection.value = null;
+  corePreview.value = null;
+  shardPreviews.value = {};
+  attachmentStatus.value = "";
+  bookmarkStatus.value = "";
+  syncWarnings.value = [];
+  progress.value = undefined;
+}
+
+function isProfileConfigured(profile: Pick<WebDavProfile, "webdavUrl" | "webdavUsername" | "webdavPassword">): boolean {
+  return Boolean(profile.webdavUrl.trim() && profile.webdavUsername.trim() && profile.webdavPassword);
+}
+
+function isCardFlipped(id: string): boolean {
+  return flippedCardIds.value.includes(id);
+}
+
+function toggleCardFlip(profile: WebDavProfile) {
+  if (isCardFlipped(profile.id)) {
+    flippedCardIds.value = flippedCardIds.value.filter((id) => id !== profile.id);
+    delete cardDrafts[profile.id];
+  } else {
+    cardDrafts[profile.id] = { ...profile };
+    flippedCardIds.value = [...flippedCardIds.value, profile.id];
+  }
+}
+
+async function ensureWebDavOrigin(request = true, customUrl?: string): Promise<boolean> {
+  const targetUrl = customUrl ? toWebDavConfig({ ...WEBDAV_DEFAULTS, webdavUrl: customUrl }).url : toWebDavConfig(webdavDraft).url;
   const granted = await ensureOriginPermission(targetUrl, { request, label: "WebDAV 服务器地址" });
   if (!granted && request) {
     webdavStatusMsg.value = "✕ 未授予该 WebDAV 域名的网络访问权限，未发起请求";
@@ -156,6 +214,7 @@ async function handleInspectRemoteSync(silent = false) {
     githubInspection.value = null;
     coreInspection.value = null;
     corePreview.value = null;
+    shardPreviews.value = {};
     remoteSyncMeta.value = null;
     attachmentStatus.value = '';
     const config = await webDavServiceImpl.openSync(toWebDavConfig(webdavDraft));
@@ -191,6 +250,12 @@ async function handleInspectRemoteSync(silent = false) {
       );
       githubPreview.value = buildGitHubSyncPreview(localSettings, remoteSettings);
       corePreview.value = buildCorePreview(localSettings, remoteSettings);
+      const nextShardPreviews: Partial<Record<SyncShardId, ShardSyncPreviewData>> = {};
+      for (const shardRow of shardRows.value) {
+        if (shardRow.state === 'aligned' || shardRow.shardId === 'github' || shardRow.shardId === 'core' || shardRow.shardId === 'credentials') continue;
+        nextShardPreviews[shardRow.shardId] = buildShardSyncPreview(shardRow.shardId, localSettings, remoteSettings);
+      }
+      shardPreviews.value = nextShardPreviews;
       if (res.isManifest && res.fileUrl) coreInspection.value = {
         expectedLocal: extractShardSettings(localSettings, 'core'),
         expectedRemote: extractShardSettings(remoteSettings, 'core'),
@@ -232,42 +297,128 @@ async function handleInspectRemoteSync(silent = false) {
 
 async function initWebDav() {
   try {
-    const s = await loadWebDavSettings();
-    webdavInitial.value = { ...s };
-    Object.assign(webdavDraft, s);
-    showConnectionEditor.value = !(s.webdavUsername.trim() && s.webdavPassword);
-    if (s.webdavUrl && s.webdavUsername && s.webdavPassword) {
+    const state = await loadWebDavProfiles();
+    webdavProfiles.value = state.profiles;
+    activeProfileId.value = state.activeId;
+    const current = activeProfile.value;
+    applyActiveProfileToDraft(current);
+    if (!isProfileConfigured(current)) {
+      cardDrafts[current.id] = { ...current };
+      flippedCardIds.value = [current.id];
+    } else {
       void handleInspectRemoteSync(true);
     }
   } catch {}
 }
 
-async function handleSaveWebDav() {
+async function handleAddWebDavProfile() {
   if (webdavBusy.value) return;
+  const created = createNewWebDavProfile(webdavProfiles.value);
+  webdavProfiles.value = [...webdavProfiles.value, created];
+  cardDrafts[created.id] = { ...created };
+  flippedCardIds.value = [...flippedCardIds.value, created.id];
+  try {
+    await saveWebDavProfiles({ activeId: activeProfileId.value, profiles: webdavProfiles.value });
+  } catch {}
+}
+
+async function handleActivateWebDavProfile(profile: WebDavProfile) {
+  if (webdavBusy.value || activeProfileId.value === profile.id) return;
   webdavBusy.value = true;
   webdavStatusMsg.value = "";
   try {
-    if (!(await ensureWebDavOrigin(true))) return;
-    await saveWebDavSettings(webdavDraft, webdavInitial.value);
-    webdavInitial.value = { ...webdavDraft };
-    showConnectionEditor.value = !(webdavDraft.webdavUsername.trim() && webdavDraft.webdavPassword);
-    webdavStatusMsg.value = "✓ WebDAV 连接设置已保存";
-    emit("notify", "WebDAV 连接设置已保存");
-    if (!showConnectionEditor.value) void handleInspectRemoteSync(true);
+    const saved = await saveWebDavProfiles({ activeId: profile.id, profiles: webdavProfiles.value });
+    webdavProfiles.value = saved.profiles;
+    activeProfileId.value = saved.activeId;
+    applyActiveProfileToDraft(activeProfile.value);
+    resetInspectionState();
+    webdavStatusMsg.value = `✓ 已切换到「${activeProfile.value.name}」`;
+    emit("notify", `已切换同步目标至 ${activeProfile.value.name}`);
   } catch (e: any) {
-    webdavStatusMsg.value = `保存失败: ${e.message || "请检查URL格式"}`;
+    webdavStatusMsg.value = `✕ 切换失败: ${e.message || "无法保存配置"}`;
+    return;
+  } finally {
+    webdavBusy.value = false;
+  }
+  if (isProfileConfigured(activeProfile.value)) {
+    void handleInspectRemoteSync(true);
+  }
+}
+
+async function handleSaveWebDavProfile(profileId: string) {
+  if (webdavBusy.value) return;
+  const draft = cardDrafts[profileId];
+  if (!draft) return;
+  webdavBusy.value = true;
+  webdavStatusMsg.value = "";
+  try {
+    if (draft.webdavUrl.trim() && !(await ensureWebDavOrigin(true, draft.webdavUrl))) return;
+    const nextProfiles = webdavProfiles.value.map((p) => (p.id === profileId ? { ...draft } : p));
+    const saved = await saveWebDavProfiles({ activeId: activeProfileId.value, profiles: nextProfiles });
+    webdavProfiles.value = saved.profiles;
+    activeProfileId.value = saved.activeId;
+    flippedCardIds.value = flippedCardIds.value.filter((id) => id !== profileId);
+    delete cardDrafts[profileId];
+    if (profileId === activeProfileId.value) {
+      applyActiveProfileToDraft(activeProfile.value);
+      resetInspectionState();
+    }
+    const savedProfile = saved.profiles.find((p) => p.id === profileId);
+    webdavStatusMsg.value = `✓ 「${savedProfile?.name || "WebDAV"}」连接设置已保存`;
+    emit("notify", `${savedProfile?.name || "WebDAV"} 连接设置已保存`);
+    if (profileId === activeProfileId.value && isProfileConfigured(activeProfile.value)) {
+      void handleInspectRemoteSync(true);
+    }
+  } catch (e: any) {
+    webdavStatusMsg.value = `保存失败: ${e.message || "请检查 URL 或文件名格式"}`;
   } finally {
     webdavBusy.value = false;
   }
 }
 
-async function handleTestWebDav() {
+async function handleDeleteWebDavProfile(profile: WebDavProfile) {
+  if (webdavBusy.value || webdavProfiles.value.length <= 1) return;
+  const ok = await appDialog.confirm({
+    title: "删除 WebDAV 配置",
+    message: `确认删除「${profile.name}」的本地连接卡片？不会删除云端网盘里的备份文件。`,
+    confirmText: "删除卡片",
+    danger: true,
+  });
+  if (!ok) return;
+  webdavBusy.value = true;
+  const wasActive = profile.id === activeProfileId.value;
+  try {
+    const remaining = webdavProfiles.value.filter((p) => p.id !== profile.id);
+    const nextActiveId = wasActive ? remaining[0].id : activeProfileId.value;
+    const saved = await saveWebDavProfiles({ activeId: nextActiveId, profiles: remaining });
+    webdavProfiles.value = saved.profiles;
+    activeProfileId.value = saved.activeId;
+    flippedCardIds.value = flippedCardIds.value.filter((id) => id !== profile.id);
+    delete cardDrafts[profile.id];
+    applyActiveProfileToDraft(activeProfile.value);
+    if (wasActive) {
+      resetInspectionState();
+    }
+    webdavStatusMsg.value = `✓ 已移除「${profile.name}」，当前使用「${activeProfile.value.name}」`;
+  } catch (e: any) {
+    webdavStatusMsg.value = `✕ 删除失败: ${e.message || "无法保存配置"}`;
+    return;
+  } finally {
+    webdavBusy.value = false;
+  }
+  if (wasActive && isProfileConfigured(activeProfile.value)) {
+    void handleInspectRemoteSync(true);
+  }
+}
+
+async function handleTestWebDav(target?: WebDavSettings) {
   if (webdavBusy.value) return;
+  const settings = target || webdavDraft;
   webdavBusy.value = true;
   webdavStatusMsg.value = "正在测试 WebDAV 连接…";
   try {
-    if (!(await ensureWebDavOrigin(true))) return;
-    const config = toWebDavConfig(webdavDraft);
+    if (!(await ensureWebDavOrigin(true, settings.webdavUrl))) return;
+    const config = toWebDavConfig(settings);
     const res = await webDavService.testConnection(config);
     if (res.ok) {
       webdavStatusMsg.value = "✓ 连接成功！WebDAV 服务响应正常。";
@@ -704,74 +855,201 @@ onMounted(() => {
 
 <template>
   <div class="sync-workspace">
-    <!-- 1. 云端连接与安全卡片（两行清单 + 分割线，去套娃） -->
+    <!-- 1. 多 WebDAV 云端连接卡片（可新增、一键切换与正反面翻转编辑） -->
     <section class="sync-card">
-      <div v-if="isConnectionConfigured && !showConnectionEditor" class="sync-row">
+      <div class="sync-row">
         <div class="sync-row-lead">
           <span class="sync-icon-badge is-accent">
             <AppIcon name="cloud" :size="16" />
           </span>
           <div class="sync-row-copy">
-            <strong>已连接 WebDAV 云端</strong>
+            <strong>WebDAV 云端配置</strong>
             <span class="sync-row-sub">
-              {{ webdavDraft.webdavUsername }} · 文件：{{ webdavDraft.webdavFilename }}
+              支持坚果云、AList、Nextcloud 与私有 NAS · 可添加多张卡片随时切换
             </span>
           </div>
         </div>
-        <div class="sync-row-actions">
-          <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="showConnectionEditor = true">
-            编辑连接
-          </button>
-          <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="handleTestWebDav">
-            测试连接
-          </button>
-        </div>
+        <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="handleAddWebDavProfile">
+          <AppIcon name="plus" :size="13" />
+          <span>新增 WebDAV</span>
+        </button>
       </div>
 
-      <div v-else class="sync-connection-form">
-        <div class="sync-row">
-          <div class="sync-row-lead">
-            <span class="sync-icon-badge is-accent">
-              <AppIcon name="cloud" :size="16" />
-            </span>
-            <div class="sync-row-copy">
-              <strong>WebDAV 云端账号</strong>
-              <span class="sync-row-sub">支持坚果云、Nextcloud 与私有 NAS · 使用应用专用密码</span>
-            </div>
-          </div>
-          <button v-if="isConnectionConfigured" type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="showConnectionEditor = false">
-            收起
-          </button>
-        </div>
+      <div class="webdav-cards-grid">
+        <div
+          v-for="profile in webdavProfiles"
+          :key="profile.id"
+          class="webdav-flip-card"
+          :class="{ 'is-flipped': isCardFlipped(profile.id), 'is-active': profile.id === activeProfileId }"
+        >
+          <div class="webdav-flip-inner">
+            <!-- 卡片正面：摘要展示与一键切换 -->
+            <div class="webdav-card-face is-front" :aria-hidden="isCardFlipped(profile.id)" :inert="isCardFlipped(profile.id)">
+              <div class="webdav-card-head">
+                <div class="webdav-card-title">
+                  <span class="webdav-card-dot" :class="{ 'is-online': isProfileConfigured(profile) }" />
+                  <strong>{{ profile.name }}</strong>
+                </div>
+                <span class="webdav-card-pill" :class="profile.id === activeProfileId ? 'is-active' : ''">
+                  {{ profile.id === activeProfileId ? '当前使用' : isProfileConfigured(profile) ? '备用' : '待配置' }}
+                </span>
+              </div>
 
-        <div class="sync-form-fields">
-          <div class="sync-field-item">
-            <label class="sync-input-label" for="webdav-url-input">WebDAV 服务器地址</label>
-            <input
-              id="webdav-url-input"
-              v-model="webdavDraft.webdavUrl"
-              type="url"
-              :placeholder="WEBDAV_DEFAULTS.webdavUrl"
-              class="sync-input"
-            />
-          </div>
-          <div class="sync-grid-3">
-            <div class="sync-field-item">
-              <label class="sync-input-label" for="webdav-user-input">账号 / 邮箱</label>
-              <input id="webdav-user-input" v-model="webdavDraft.webdavUsername" type="text" placeholder="account@example.com" class="sync-input" />
+              <dl class="webdav-card-meta">
+                <div>
+                  <dt>地址</dt>
+                  <dd :title="profile.webdavUrl">{{ formatWebDavEndpointSummary(profile.webdavUrl) }}</dd>
+                </div>
+                <div>
+                  <dt>账号</dt>
+                  <dd>{{ profile.webdavUsername || '未填写' }}</dd>
+                </div>
+                <div>
+                  <dt>文件</dt>
+                  <dd>{{ profile.webdavFilename || WEBDAV_DEFAULTS.webdavFilename }}</dd>
+                </div>
+              </dl>
+
+              <div class="webdav-card-actions">
+                <button
+                  v-if="profile.id !== activeProfileId"
+                  type="button"
+                  class="btn-primary sync-sm-btn"
+                  :disabled="webdavBusy"
+                  @click="handleActivateWebDavProfile(profile)"
+                >
+                  <AppIcon name="check" :size="12" />
+                  <span>切换使用</span>
+                </button>
+                <button
+                  v-else
+                  type="button"
+                  class="btn-secondary sync-sm-btn"
+                  :disabled="webdavBusy"
+                  @click="() => handleTestWebDav(profile)"
+                >
+                  <AppIcon name="refresh" :size="12" />
+                  <span>测试连接</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn-secondary sync-sm-btn"
+                  :disabled="webdavBusy"
+                  @click="toggleCardFlip(profile)"
+                >
+                  <AppIcon name="edit" :size="12" />
+                  <span>背面配置</span>
+                </button>
+              </div>
             </div>
-            <div class="sync-field-item">
-              <label class="sync-input-label" for="webdav-pass-input">应用专用密码</label>
-              <input id="webdav-pass-input" v-model="webdavDraft.webdavPassword" type="password" placeholder="••••••••••••" class="sync-input" />
+
+            <!-- 卡片背面：编辑表单、测试与删除 -->
+            <div class="webdav-card-face is-back" :aria-hidden="!isCardFlipped(profile.id)" :inert="!isCardFlipped(profile.id)">
+              <div class="webdav-card-head">
+                <div class="webdav-card-title">
+                  <strong>编辑 · {{ profile.name }}</strong>
+                </div>
+                <div class="webdav-card-head-tools">
+                  <button
+                    v-if="webdavProfiles.length > 1"
+                    type="button"
+                    class="sync-text-btn webdav-del-btn"
+                    title="删除此 WebDAV 卡片"
+                    :disabled="webdavBusy"
+                    @click="handleDeleteWebDavProfile(profile)"
+                  >
+                    <AppIcon name="trash" :size="13" />
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-secondary sync-sm-btn"
+                    :disabled="webdavBusy"
+                    @click="toggleCardFlip(profile)"
+                  >
+                    <AppIcon name="refresh" :size="12" />
+                    <span>正面</span>
+                  </button>
+                </div>
+              </div>
+
+              <div v-if="cardDrafts[profile.id]" class="webdav-back-fields">
+                <div class="webdav-back-row">
+                  <div class="sync-field-item">
+                    <label class="sync-input-label" :for="`webdav-name-${profile.id}`">卡片名称</label>
+                    <input
+                      :id="`webdav-name-${profile.id}`"
+                      v-model="cardDrafts[profile.id].name"
+                      type="text"
+                      placeholder="例如：坚果云 / 谷歌云盘"
+                      class="sync-input"
+                    />
+                  </div>
+                  <div class="sync-field-item">
+                    <label class="sync-input-label" :for="`webdav-file-${profile.id}`">备份文件名</label>
+                    <input
+                      :id="`webdav-file-${profile.id}`"
+                      v-model="cardDrafts[profile.id].webdavFilename"
+                      type="text"
+                      :placeholder="WEBDAV_DEFAULTS.webdavFilename"
+                      class="sync-input"
+                    />
+                  </div>
+                </div>
+                <div class="sync-field-item">
+                  <label class="sync-input-label" :for="`webdav-url-${profile.id}`">WebDAV 服务器地址</label>
+                  <input
+                    :id="`webdav-url-${profile.id}`"
+                    v-model="cardDrafts[profile.id].webdavUrl"
+                    type="url"
+                    :placeholder="WEBDAV_DEFAULTS.webdavUrl"
+                    class="sync-input"
+                  />
+                </div>
+                <div class="webdav-back-row">
+                  <div class="sync-field-item">
+                    <label class="sync-input-label" :for="`webdav-user-${profile.id}`">账号 / 邮箱</label>
+                    <input
+                      :id="`webdav-user-${profile.id}`"
+                      v-model="cardDrafts[profile.id].webdavUsername"
+                      type="text"
+                      placeholder="account@example.com"
+                      class="sync-input"
+                    />
+                  </div>
+                  <div class="sync-field-item">
+                    <label class="sync-input-label" :for="`webdav-pass-${profile.id}`">应用专用密码</label>
+                    <input
+                      :id="`webdav-pass-${profile.id}`"
+                      v-model="cardDrafts[profile.id].webdavPassword"
+                      type="password"
+                      placeholder="••••••••••••"
+                      class="sync-input"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div class="webdav-card-actions">
+                <button
+                  type="button"
+                  class="btn-primary sync-sm-btn"
+                  :disabled="webdavBusy"
+                  @click="handleSaveWebDavProfile(profile.id)"
+                >
+                  <AppIcon name="check" :size="12" />
+                  <span>保存并翻回</span>
+                </button>
+                <button
+                  v-if="cardDrafts[profile.id]"
+                  type="button"
+                  class="btn-secondary sync-sm-btn"
+                  :disabled="webdavBusy"
+                  @click="() => handleTestWebDav(cardDrafts[profile.id])"
+                >
+                  <span>测试连接</span>
+                </button>
+              </div>
             </div>
-            <div class="sync-field-item">
-              <label class="sync-input-label" for="webdav-file-input">备份文件名</label>
-              <input id="webdav-file-input" v-model="webdavDraft.webdavFilename" type="text" :placeholder="WEBDAV_DEFAULTS.webdavFilename" class="sync-input" />
-            </div>
-          </div>
-          <div class="sync-form-actions">
-            <button type="button" class="btn-primary sync-sm-btn" :disabled="webdavBusy" @click="handleSaveWebDav">保存连接设置</button>
-            <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="handleTestWebDav">测试连接</button>
           </div>
         </div>
       </div>
@@ -785,7 +1063,7 @@ onMounted(() => {
     <section class="sync-card">
       <div class="sync-row">
         <div class="sync-row-copy">
-          <strong>云端同步与差异检查</strong>
+          <strong>云端同步与差异检查 <span class="webdav-target-badge">{{ activeProfile.name }}</span></strong>
           <span class="sync-row-sub" v-if="remoteSyncMeta">
             云端最新来自 {{ remoteSyncMeta.deviceName }} · {{ remoteSyncMeta.timeAgo }}
             <template v-if="!remoteSyncMeta.isSharded"> · 旧版单文件格式</template>
@@ -886,7 +1164,11 @@ onMounted(() => {
                 <template v-else-if="row.state === 'remote-ahead'">
                   <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'remote')">
                     <AppIcon name="download" :size="12" />
-                    <span>下载此项</span>
+                    <span>下载云端</span>
+                  </button>
+                  <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'local')">
+                    <AppIcon name="upload" :size="12" />
+                    <span>保留本地</span>
                   </button>
                 </template>
                 <template v-else-if="row.state === 'both-changed'">
@@ -916,8 +1198,9 @@ onMounted(() => {
             <template v-if="row.state !== 'aligned'">
               <GitHubSyncPreview v-if="row.shardId === 'github' && githubPreview" :preview="githubPreview"
                 :busy="webdavBusy" :submitting="submittingGitHubRow" :unavailable-reason="githubSubmitUnavailable" @submit="submitEntry('github', $event)" />
-              <GitHubSyncPreview v-if="row.shardId === 'core' && corePreview" core :preview="corePreview"
+              <GitHubSyncPreview v-else-if="row.shardId === 'core' && corePreview" core :preview="corePreview"
                 :busy="webdavBusy" :submitting="submittingGitHubRow" :unavailable-reason="githubSubmitUnavailable" @submit="submitEntry('core', $event)" />
+              <GitHubSyncPreview v-else-if="shardPreviews[row.shardId]" read-only :label="row.label" :preview="shardPreviews[row.shardId]!" />
 
               <ul v-if="row.conflictItems.length" class="sync-conflict-list">
                 <li v-for="(c, idx) in row.conflictItems.slice(0, 6)" :key="idx">
@@ -1490,8 +1773,169 @@ onMounted(() => {
   accent-color: #0284c7;
 }
 @media (max-width: 720px) {
-  .sync-grid-3 {
+  .sync-grid-3,
+  .webdav-back-row {
     grid-template-columns: 1fr;
+  }
+}
+.webdav-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+.webdav-flip-card {
+  perspective: 1200px;
+}
+.webdav-flip-inner {
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.webdav-flip-card.is-flipped .webdav-flip-inner {
+  transform: rotateY(180deg);
+}
+.webdav-card-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-sizing: border-box;
+  min-width: 0;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.webdav-flip-card.is-active .webdav-card-face.is-front {
+  border-color: rgba(2, 132, 199, 0.52);
+  box-shadow: 0 0 0 1px rgba(2, 132, 199, 0.16);
+}
+.webdav-card-face.is-back {
+  transform: rotateY(180deg);
+  pointer-events: none;
+}
+.webdav-flip-card.is-flipped .webdav-card-face.is-front {
+  pointer-events: none;
+}
+.webdav-flip-card.is-flipped .webdav-card-face.is-back {
+  pointer-events: auto;
+}
+.webdav-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.webdav-card-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.webdav-card-title strong {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.webdav-card-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+.webdav-card-dot.is-online {
+  background: #10b981;
+  opacity: 1;
+}
+.webdav-card-pill {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.webdav-card-pill.is-active {
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.12);
+  border-color: rgba(2, 132, 199, 0.28);
+}
+.webdav-card-head-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.webdav-del-btn {
+  color: #dc2626;
+}
+.webdav-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+}
+.webdav-card-meta > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.webdav-card-meta dt {
+  flex: 0 0 32px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.webdav-card-meta dd {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  color: var(--heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.webdav-back-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.webdav-back-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.webdav-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.webdav-target-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.12);
+  vertical-align: middle;
+}
+@media (prefers-reduced-motion: reduce) {
+  .webdav-flip-inner {
+    transition: none;
   }
 }
 </style>

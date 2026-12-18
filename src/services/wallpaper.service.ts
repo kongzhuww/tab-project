@@ -442,7 +442,7 @@ export const WallpaperService = {
   async addHistory(value: any, payload: any = null, previewUrl?: string): Promise<any> {
     const id = `bg-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     let itemValue = value;
-    if (value && typeof value === "object") itemValue = { ...value, storageKey: id };
+    if (payload && value && typeof value === "object") itemValue = { ...value, storageKey: id };
     if (payload) await backgroundDbPut(payload, id);
     const stored = await storageGet([BACKGROUND_HISTORY_KEY, "heroBackground"]);
     const history: WallpaperHistoryItem[] = Array.isArray(stored[BACKGROUND_HISTORY_KEY]) ? stored[BACKGROUND_HISTORY_KEY] : [];

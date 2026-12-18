@@ -40,12 +40,18 @@ export interface SerializedWallpaperBlob {
   files?: Array<{ path: string; mime?: string; dataBase64: string }>;
 }
 
+export interface VerifiedWallpaperBlobEntry {
+  hash: string;
+  descriptor: string;
+}
+
 export interface WallpaperBlobSyncResult {
   blobs: Record<string, WebDavBlobMeta>;
   uploadedCount: number;
   downloadedCount: number;
   skippedCount: number;
   warnings: string[];
+  verifiedDescriptors?: Record<string, VerifiedWallpaperBlobEntry>;
 }
 
 export async function hasLocalWallpaperFile(storageKey: string): Promise<boolean> {
@@ -107,23 +113,57 @@ export function getWallpaperChunkFilename(manifestUrl: string, chunkHash: string
 export function collectWallpaperStorageKeys(settings: Record<string, unknown>): string[] {
   const keys: string[] = [];
   const seen = new Set<string>();
-  const add = (k: unknown) => {
-    if (typeof k === "string" && k.trim() && !seen.has(k.trim())) {
-      seen.add(k.trim());
-      keys.push(k.trim());
+  const addFromValue = (val: unknown) => {
+    if (!val || typeof val !== "object") return;
+    const obj = val as { storageKey?: unknown; isWorkshop?: unknown; workshopId?: unknown };
+    // Steam Workshop wallpapers live in local Workshop folders / OPFS, not IndexedDB blob attachments.
+    if (obj.isWorkshop === true || (typeof obj.workshopId === "string" && obj.workshopId.trim())) return;
+    if (typeof obj.storageKey === "string" && obj.storageKey.trim() && !seen.has(obj.storageKey.trim())) {
+      seen.add(obj.storageKey.trim());
+      keys.push(obj.storageKey.trim());
     }
   };
-  const current = settings.heroBackground as any;
-  if (current && typeof current === "object") {
-    add(current.storageKey);
-  }
+  addFromValue(settings.heroBackground);
   const history = settings.heroBackgroundHistory;
   if (Array.isArray(history)) {
     for (const item of history.slice(0, MAX_SYNCED_WALLPAPER_HISTORY_BLOBS)) {
-      add((item as any)?.value?.storageKey);
+      addFromValue((item as any)?.value);
     }
   }
   return keys;
+}
+
+export function computeWallpaperRawDescriptor(raw: unknown, maxBytes = MAX_WALLPAPER_BLOB_RAW_BYTES): string | null {
+  if (!raw) return null;
+  if (raw instanceof Blob) {
+    if (raw.size > maxBytes) return null;
+    const blobMeta = raw as Blob & { name?: unknown; lastModified?: unknown };
+    const name = typeof blobMeta.name === "string" ? blobMeta.name : "";
+    const lastModified = typeof blobMeta.lastModified === "number" ? blobMeta.lastModified : "";
+    return `blob:${raw.size}:${raw.type || "application/octet-stream"}:${name}:${lastModified}`;
+  }
+  if (typeof raw === "object" && (raw as { type?: unknown }).type === "web" && Array.isArray((raw as { files?: unknown }).files)) {
+    const pack = raw as {
+      type: "web";
+      entry?: string;
+      name?: string;
+      properties?: Record<string, unknown>;
+      files: Array<{ path?: string; mime?: string; file?: unknown }>;
+    };
+    let total = 0;
+    const parts: string[] = [];
+    const sorted = [...pack.files].sort((a, b) => String(a?.path || "").localeCompare(String(b?.path || "")));
+    for (const f of sorted) {
+      if (!f || typeof f.path !== "string" || !(f.file instanceof Blob)) return null;
+      total += f.file.size;
+      if (total > maxBytes) return null;
+      const fileMeta = f.file as Blob & { lastModified?: unknown };
+      const lm = typeof fileMeta.lastModified === "number" ? fileMeta.lastModified : "";
+      parts.push(`${f.path}:${f.mime || f.file.type || ""}:${f.file.size}:${lm}`);
+    }
+    return `web:${pack.entry || "index.html"}:${pack.name || ""}:${canonicalJson(pack.properties || {})}:${parts.join("|")}`;
+  }
+  return null;
 }
 
 export async function serializeWallpaperPayload(
@@ -221,6 +261,7 @@ export async function syncWallpaperBlobs(params: {
   passphrase?: string | null;
   settings: Record<string, unknown>;
   existingBlobs?: Record<string, WebDavBlobMeta>;
+  verifiedDescriptors?: Record<string, VerifiedWallpaperBlobEntry>;
   downloadOnly?: boolean;
   allowChunked?: boolean;
   chunkSize?: number;
@@ -238,9 +279,12 @@ export async function syncWallpaperBlobs(params: {
   const dbPut = params.db?.put ?? ((v: any, k: string) => backgroundDbPut(v, k));
   const targetKeys = collectWallpaperStorageKeys(params.settings);
   const existing = params.existingBlobs || {};
+  const priorVerified = params.verifiedDescriptors || {};
   const currentEncrypted = Boolean(params.passphrase);
   let currentKeyScope: string | undefined;
   const nextBlobs: Record<string, WebDavBlobMeta> = {};
+  const nextVerified: Record<string, VerifiedWallpaperBlobEntry> = { ...priorVerified };
+  const localPresence = new Map<string, boolean>();
   const uploadedHashes = new Map<string, WebDavBlobMeta>();
   for (const [k, meta] of Object.entries(existing)) {
     if (meta && typeof meta.hash === "string" && typeof meta.filename === "string") {
@@ -284,6 +328,7 @@ export async function syncWallpaperBlobs(params: {
   for (const storageKey of targetKeys) {
     try {
       const localRaw = await dbGet(storageKey);
+      localPresence.set(storageKey, Boolean(localRaw));
       if (!localRaw) {
         if (!existing[storageKey]) {
           skippedCount++;
@@ -293,6 +338,18 @@ export async function syncWallpaperBlobs(params: {
       }
       if (params.downloadOnly && !existing[storageKey]) continue;
       const maxAllowed = params.allowChunked ? MAX_CHUNKED_WALLPAPER_BYTES : MAX_WALLPAPER_BLOB_RAW_BYTES;
+      const prevMeta = existing[storageKey];
+      const descriptor = computeWallpaperRawDescriptor(localRaw, maxAllowed);
+      const cachedVerified = descriptor ? priorVerified[storageKey] : undefined;
+      if (prevMeta && descriptor && cachedVerified && cachedVerified.descriptor === descriptor && cachedVerified.hash === prevMeta.hash) {
+        currentKeyScope ??= await deriveChunkKeyScope(params.passphrase, params.manifestUrl);
+        const prevScopeMatches = Boolean(prevMeta.encrypted) === currentEncrypted
+          && (prevMeta.keyScope === currentKeyScope || (!currentEncrypted && !prevMeta.keyScope));
+        if (params.downloadOnly || prevScopeMatches) {
+          if (!params.downloadOnly) nextBlobs[storageKey] = prevMeta;
+          continue;
+        }
+      }
       const serialized = await serializeWallpaperPayload(localRaw, maxAllowed);
       if (!serialized) {
         skippedCount++;
@@ -301,23 +358,29 @@ export async function syncWallpaperBlobs(params: {
       }
       const hash = await computeBlobContentHash(serialized.payload);
       currentKeyScope ??= await deriveChunkKeyScope(params.passphrase, params.manifestUrl);
-      const prevMeta = existing[storageKey];
       if (prevMeta && prevMeta.hash !== hash) {
         skippedCount++;
         warnings.push('同一壁纸标识的本机与云端内容不同，已保留两端原文件，未覆盖。');
         continue;
       }
-      if (params.downloadOnly) continue;
+      if (params.downloadOnly) {
+        if (descriptor && prevMeta?.hash === hash) {
+          nextVerified[storageKey] = { hash, descriptor };
+        }
+        continue;
+      }
       const prevScopeMatches = prevMeta
         && Boolean(prevMeta.encrypted) === currentEncrypted
         && (prevMeta.keyScope === currentKeyScope || (!currentEncrypted && !prevMeta.keyScope));
       if (prevMeta?.hash === hash && prevScopeMatches) {
         nextBlobs[storageKey] = prevMeta;
+        if (descriptor) nextVerified[storageKey] = { hash, descriptor };
         continue;
       }
       const dedupMeta = uploadedHashes.get(`${currentKeyScope}:${hash}`);
       if (dedupMeta && Boolean(dedupMeta.encrypted) === currentEncrypted && dedupMeta.keyScope === currentKeyScope) {
         nextBlobs[storageKey] = { ...dedupMeta, updatedAt: nowIso };
+        if (descriptor) nextVerified[storageKey] = { hash, descriptor };
         continue;
       }
 
@@ -349,6 +412,7 @@ export async function syncWallpaperBlobs(params: {
           };
           nextBlobs[storageKey] = meta;
           uploadedHashes.set(`${currentKeyScope}:${hash}`, meta);
+          if (descriptor) nextVerified[storageKey] = { hash, descriptor };
           if (resp.status !== 412) uploadedCount++;
         } else {
           skippedCount++;
@@ -376,6 +440,7 @@ export async function syncWallpaperBlobs(params: {
         };
         nextBlobs[storageKey] = meta;
         uploadedHashes.set(`${currentKeyScope}:${hash}`, meta);
+        if (descriptor) nextVerified[storageKey] = { hash, descriptor };
         if (resp.status !== 412) uploadedCount++;
       } else {
         skippedCount++;
@@ -390,6 +455,7 @@ export async function syncWallpaperBlobs(params: {
   // 2. Download missing local wallpaper payloads from cloud on demand
   for (const storageKey of targetKeys) {
     try {
+      if (localPresence.get(storageKey)) continue;
       const localRaw = await dbGet(storageKey);
       if (localRaw) continue;
       const meta = nextBlobs[storageKey] || existing[storageKey];
@@ -427,6 +493,8 @@ export async function syncWallpaperBlobs(params: {
       await dbPut(restored, storageKey);
       nextBlobs[storageKey] = meta;
       downloadedCount++;
+      const restoredDescriptor = computeWallpaperRawDescriptor(restored, params.allowChunked ? MAX_CHUNKED_WALLPAPER_BYTES : MAX_WALLPAPER_BLOB_RAW_BYTES);
+      if (restoredDescriptor) nextVerified[storageKey] = { hash: meta.hash, descriptor: restoredDescriptor };
       if ((params.settings.heroBackground as any)?.storageKey === storageKey && restored.type === "web") {
         void saveActiveWallpaperToOpfs(restored).catch(() => {});
       }
@@ -436,5 +504,14 @@ export async function syncWallpaperBlobs(params: {
     }
   }
 
-  return { blobs: nextBlobs, uploadedCount, downloadedCount, skippedCount, warnings };
+  // Keep only active wallpaper keys in verifiedDescriptors so dropped history blobs don't accumulate
+  const activeKeySet = new Set(targetKeys);
+  const prunedVerified: Record<string, VerifiedWallpaperBlobEntry> = {};
+  for (const [k, entry] of Object.entries(nextVerified)) {
+    if (activeKeySet.has(k) || existing[k]) {
+      prunedVerified[k] = entry;
+    }
+  }
+
+  return { blobs: nextBlobs, uploadedCount, downloadedCount, skippedCount, warnings, verifiedDescriptors: prunedVerified };
 }

@@ -3,6 +3,7 @@ import { SENSITIVE_SYNC_KEYS, SYNC_CONNECTION_GROUPS, canonicalJson, stripCreden
 import { pruneTombstones, type TombstoneMap } from './sync-three-way';
 import { credentialForEncryptedBackup } from './webdav-legacy-credential';
 import { webdavVault } from './webdav-vault';
+import type { VerifiedWallpaperBlobEntry } from './webdav-blobs';
 import type { WebDavConfig } from './webdav.service';
 declare const chrome: any;
 const BASELINE_KEY = 'webdavAutoBaselineV1';
@@ -19,6 +20,7 @@ export interface SyncBaseStateV2 {
   sensitiveHashes?: Record<string, string>;
   tombstones: TombstoneMap;
   shardHashes?: Record<string, string>;
+  wallpaperDescriptors?: Record<string, VerifiedWallpaperBlobEntry>;
   updatedAt: number;
 }
 async function digest(value: unknown): Promise<string> {
@@ -54,12 +56,26 @@ export async function writeBaseline(config: WebDavConfig, localHash: string, eta
   if (!/^[a-f0-9]{64}$/.test(localHash) || !etag || !fileUrl) throw new Error('同步基准无效');
   await area().set({ [BASELINE_KEY]:{ configHash:await configFingerprint(config), localHash, etag, fileUrl } });
 }
+function sanitizeWallpaperDescriptors(raw: unknown): Record<string, VerifiedWallpaperBlobEntry> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: Record<string, VerifiedWallpaperBlobEntry> = {};
+  for (const [k, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (entry && typeof entry === 'object' && typeof (entry as { hash?: unknown }).hash === 'string' && typeof (entry as { descriptor?: unknown }).descriptor === 'string') {
+      out[k] = {
+        hash: (entry as { hash: string }).hash,
+        descriptor: (entry as { descriptor: string }).descriptor
+      };
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 export async function readSyncBase(config: WebDavConfig): Promise<SyncBaseStateV2 | null> {
   try {
     const raw = (await area().get(BASE_STATE_V2_KEY))[BASE_STATE_V2_KEY];
     if (!raw || typeof raw !== 'object' || typeof raw.fileUrl !== 'string' || !raw.fileUrl) return null;
     if (raw.configHash !== await configFingerprint(config)) return null;
     if (!raw.baseSettings || typeof raw.baseSettings !== 'object' || Array.isArray(raw.baseSettings)) return null;
+    const wallpaperDescriptors = sanitizeWallpaperDescriptors(raw.wallpaperDescriptors);
     return {
       configHash: raw.configHash,
       fileUrl: raw.fileUrl,
@@ -69,6 +85,7 @@ export async function readSyncBase(config: WebDavConfig): Promise<SyncBaseStateV
       sensitiveHashes: raw.sensitiveHashes && typeof raw.sensitiveHashes === 'object' ? raw.sensitiveHashes as Record<string, string> : undefined,
       tombstones: pruneTombstones(raw.tombstones as TombstoneMap | undefined),
       shardHashes: raw.shardHashes && typeof raw.shardHashes === 'object' ? raw.shardHashes as Record<string, string> : undefined,
+      ...(wallpaperDescriptors ? { wallpaperDescriptors } : {}),
       updatedAt: Number(raw.updatedAt) || Date.now()
     };
   } catch {
@@ -84,6 +101,7 @@ export async function writeSyncBase(
     manifestRevision?: number;
     tombstones?: TombstoneMap;
     shardHashes?: Record<string, string>;
+    wallpaperDescriptors?: Record<string, VerifiedWallpaperBlobEntry>;
   }
 ): Promise<void> {
   if (!options.fileUrl) throw new Error('同步基准路径无效');
@@ -97,6 +115,7 @@ export async function writeSyncBase(
       safeBase[k] = v;
     }
   }
+  const wallpaperDescriptors = sanitizeWallpaperDescriptors(options.wallpaperDescriptors);
   const state: SyncBaseStateV2 = {
     configHash: await configFingerprint(config),
     fileUrl: options.fileUrl,
@@ -106,9 +125,24 @@ export async function writeSyncBase(
     ...(Object.keys(sensitiveHashes).length ? { sensitiveHashes } : {}),
     tombstones: pruneTombstones(options.tombstones),
     ...(options.shardHashes ? { shardHashes: { ...options.shardHashes } } : {}),
+    ...(wallpaperDescriptors ? { wallpaperDescriptors } : {}),
     updatedAt: Date.now()
   };
   await area().set({ [BASE_STATE_V2_KEY]: state });
+}
+export async function updateSyncBaseWallpaperDescriptors(
+  config: WebDavConfig,
+  wallpaperDescriptors?: Record<string, VerifiedWallpaperBlobEntry>
+): Promise<void> {
+  try {
+    const raw = (await area().get(BASE_STATE_V2_KEY))[BASE_STATE_V2_KEY];
+    if (!raw || typeof raw !== 'object' || raw.configHash !== await configFingerprint(config)) return;
+    const cleaned = sanitizeWallpaperDescriptors(wallpaperDescriptors);
+    const next = { ...(raw as Record<string, unknown>) };
+    if (cleaned) next.wallpaperDescriptors = cleaned;
+    else delete next.wallpaperDescriptors;
+    await area().set({ [BASE_STATE_V2_KEY]: next });
+  } catch { /* best-effort cache update */ }
 }
 export async function autoSyncEnabled(): Promise<boolean> { return (await area().get(AUTO_ENABLED_KEY))[AUTO_ENABLED_KEY] === true; }
 export async function setAutoSyncEnabled(enabled: boolean): Promise<void> {

@@ -44,10 +44,13 @@ export function mergeSyncSettings(
   if (loc.ghLocalStarGroupsV1 || rem.ghLocalStarGroupsV1) {
     const localStars = typeof loc.ghLocalStarGroupsV1 === "object" && loc.ghLocalStarGroupsV1 && !Array.isArray(loc.ghLocalStarGroupsV1) ? loc.ghLocalStarGroupsV1 : {};
     const remoteStars = typeof rem.ghLocalStarGroupsV1 === "object" && rem.ghLocalStarGroupsV1 && !Array.isArray(rem.ghLocalStarGroupsV1) ? rem.ghLocalStarGroupsV1 : {};
-    const mergedStars: Record<string, any> = { ...localStars, ...remoteStars };
+    const isBackupKey = (accKey: string) => accKey.endsWith("_before_folder_only_v1");
+    const mergedStars: Record<string, any> = Object.fromEntries(
+      Object.entries({ ...localStars, ...remoteStars }).filter(([accKey]) => !isBackupKey(accKey))
+    );
 
     // 对相同的账号前缀 key 做深度合并
-    const allAccountKeys = new Set([...Object.keys(localStars), ...Object.keys(remoteStars)]);
+    const allAccountKeys = new Set([...Object.keys(localStars), ...Object.keys(remoteStars)].filter((accKey) => !isBackupKey(accKey)));
     for (const accKey of allAccountKeys) {
       const lAcc = localStars[accKey];
       const rAcc = remoteStars[accKey];

@@ -11,7 +11,7 @@ import { apiSyncEnabled, webdavVault } from "./webdav-vault";
 import { validMulticaCredential, type LegacyCredential } from "./webdav-legacy-credential";
 import { currentSnapshot, snapshotFingerprint, readSyncBase, writeBaseline, writeSyncBase } from "./webdav-baseline";
 import { getLocalDeviceInfo } from "./device-identity";
-import { SYNC_CONNECTION_GROUPS, stripCredentialSettings } from "./sync-schema";
+import { DEVICE_ONLY_SYNC_KEYS, SYNC_CONNECTION_GROUPS, stripCredentialSettings } from "./sync-schema";
 import { collectWallpaperStorageKeys, isWallpaperBlobSyncEnabled, syncWallpaperBlobs, type WallpaperBlobSyncResult } from "./webdav-blobs";
 import { isImageLibrarySyncEnabled, type ImageLibrarySnapshot } from './image-library-sync';
 import { syncImageLibraryAssets } from './webdav-library-assets';
@@ -76,6 +76,22 @@ export interface WebDavShardedSyncDeps {
   restoreEncryptedCredential: (credential: LegacyCredential) => Promise<"restored" | "kept">;
   readSyncSettings: () => Promise<Record<string, any>>;
   isSyncBackupError: (err: unknown) => boolean;
+  getCachedShard?: (
+    shardUrl: string,
+    shardId: SyncShardId,
+    meta: WebDavShardMeta,
+    encrypted: boolean,
+    passphrase?: string | null
+  ) => Promise<{ payload: WebDavShardPayload; etag: string | null } | null>;
+  setCachedShard?: (
+    shardUrl: string,
+    shardId: SyncShardId,
+    meta: WebDavShardMeta,
+    encrypted: boolean,
+    passphrase: string | null | undefined,
+    entry: { payload: WebDavShardPayload; etag: string | null }
+  ) => Promise<void>;
+  invalidateShardCache?: (fileUrl?: string) => void;
 }
 
 /**
@@ -192,6 +208,13 @@ export async function executeWebDavShardedSync(
       if (shardCache.has(shardId)) return shardCache.get(shardId)!;
       if (!meta?.filename) return null;
       const url = getShardFileUrl(targetFileUrl, meta.filename, true);
+      if (meta.hash && deps.getCachedShard) {
+        const cached = await deps.getCachedShard(url, shardId, meta, remoteIsEncrypted, sec.passphrase);
+        if (cached && isWebDavShardPayload(cached.payload) && cached.payload.shardId === shardId) {
+          shardCache.set(shardId, cached);
+          return cached;
+        }
+      }
       const res = await deps.fetchAndDecodeFile(url, auth, sec.passphrase ? { passphrase: sec.passphrase } : {});
       if (!res.ok) {
         if (res.notFound) throw new Error('清单引用的云端模块 ' + shardId + ' 缺失，已暂停，未按空模块处理。');
@@ -202,6 +225,9 @@ export async function executeWebDavShardedSync(
       }
       const entry = { payload: res.data, etag: res.etag ?? null };
       shardCache.set(shardId, entry);
+      if (meta.hash && deps.setCachedShard) {
+        await deps.setCachedShard(url, shardId, meta, remoteIsEncrypted, sec.passphrase, entry);
+      }
       return entry;
     };
 
@@ -476,7 +502,7 @@ export async function executeWebDavShardedSync(
     if (options.forceOverwrite === 'local') await prefetch(uploadedShards);
     for (const id of uploadedShards) {
       const existing = await fetchShard(id, manifest?.shards[id]);
-      if (existing && Object.keys(existing.payload.settings).some(key => !SYNC_SHARD_KEYS[id].includes(key))) {
+      if (existing && Object.keys(existing.payload.settings).some(key => !SYNC_SHARD_KEYS[id].includes(key) && !DEVICE_ONLY_SYNC_KEYS.has(key))) {
         return { ok: false, errorKind: 'policy', error: '云端模块含新版字段，请更新插件后再上传。未覆盖云端数据。' };
       }
     }
@@ -487,11 +513,25 @@ export async function executeWebDavShardedSync(
       (uploadedShards.includes('library') || downloadedShards.includes('library') || options.forceOverwrite || probe.encrypted !== sec.encryptedMode)) {
       if (options.beforeAutoWrite) await options.beforeAutoWrite();
       await assertLocalUnchanged();
-      options.onProgress?.(35, '同步图片库原图');
+      const baseLibImages = baseState && baseState.fileUrl === targetFileUrl && manifest?.shards.library &&
+        remoteIsEncrypted === sec.encryptedMode && !options.forceOverwrite
+        ? (baseState.baseSettings.imageLibraryV1 as ImageLibrarySnapshot | undefined)?.images
+        : undefined;
+      const knownRemoteHashes = Array.isArray(baseLibImages) && baseLibImages.length
+        ? new Set(baseLibImages.map((img) => img.hash))
+        : undefined;
+      const snapshotForAssets = finalSettings.imageLibraryV1 as ImageLibrarySnapshot;
+      const totalAssets = new Set(snapshotForAssets.images.map((img) => img.hash)).size;
+      options.onProgress?.(35, totalAssets ? `同步图片库原图 (0/${totalAssets})` : '同步图片库原图');
       imageResult = await syncImageLibraryAssets({
         manifestUrl: targetFileUrl,
-        snapshot: finalSettings.imageLibraryV1 as ImageLibrarySnapshot,
+        snapshot: snapshotForAssets,
         passphrase: sec.passphrase,
+        knownRemoteHashes,
+        skipPreflightGetWhenLocalAvailable: !manifest?.shards.library && options.forceOverwrite !== 'remote',
+        onProgress: (done, total) => {
+          options.onProgress?.(35 + Math.floor((10 * done) / Math.max(1, total)), `同步图片库原图 (${done}/${total})`);
+        },
         transport: {
           fetchDecoded: url => deps.fetchAndDecodeFile(url, auth, sec.passphrase ? { passphrase: sec.passphrase } : {}),
           putJson: (url, json, headers) => deps.putRawJson(url, auth, json, headers)
@@ -512,6 +552,7 @@ export async function executeWebDavShardedSync(
         passphrase: sec.passphrase,
         settings: finalSettings,
         existingBlobs: manifest?.wallpaperBlobs,
+        verifiedDescriptors: baseState?.wallpaperDescriptors,
         downloadOnly: options.forceOverwrite === 'remote' || options.bookmarkDirection === 'download',
         allowChunked: options.allowChunkedWallpaperBlobs ?? true,
         transport: {
@@ -551,7 +592,8 @@ export async function executeWebDavShardedSync(
         etag: probe.etag || undefined,
         manifestRevision: manifest?.revision,
         tombstones: nextTombstones,
-        shardHashes: finalShardHashes
+        shardHashes: finalShardHashes,
+        wallpaperDescriptors: blobResult?.verifiedDescriptors ?? baseState?.wallpaperDescriptors
       });
       if (probe.etag) {
         const snap = await currentSnapshot({ includeCredentials: sec.syncCredentials });
@@ -665,6 +707,7 @@ export async function executeWebDavShardedSync(
         }
         return { ok: false, error: `同步清单更新失败（HTTP ${manifestResp.status}）` };
       }
+      deps.invalidateShardCache?.(targetFileUrl);
       latestEtag = manifestResp.headers.get("etag") || undefined;
       if (!latestEtag) {
         const recheck = await deps.probeRemote(config, sec.passphrase ? { passphrase: sec.passphrase } : {});
@@ -708,7 +751,8 @@ export async function executeWebDavShardedSync(
       etag: latestEtag,
       manifestRevision: nextRevision,
       tombstones: nextTombstones,
-      shardHashes: finalShardHashes
+      shardHashes: finalShardHashes,
+      wallpaperDescriptors: blobResult?.verifiedDescriptors ?? baseState?.wallpaperDescriptors
     });
     let baselineRecorded = false;
     if (latestEtag) {

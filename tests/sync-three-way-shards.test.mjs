@@ -420,3 +420,156 @@ test('WebDavSyncCard exposes simplified primary upload/download, force-overwrite
   assert.match(enc, /同步 API 凭据/);
   assert.match(enc, /同步浏览器书签与文件夹/);
 });
+
+test('P0 & P1: download skips unchanged shards via baseline hash, limits concurrency to <=3, and reuses inspection shard cache during syncSharded', async (t) => {
+  const oldChrome = globalThis.chrome;
+  const oldLocalStorage = globalThis.localStorage;
+  const oldFetch = globalThis.fetch;
+  const oldNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => {
+    webDavService.clearShardCache();
+    if (oldChrome === undefined) delete globalThis.chrome; else globalThis.chrome = oldChrome;
+    if (oldLocalStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = oldLocalStorage;
+    if (oldFetch === undefined) delete globalThis.fetch; else globalThis.fetch = oldFetch;
+    if (oldNavigator) Object.defineProperty(globalThis, 'navigator', oldNavigator); else delete globalThis.navigator;
+  });
+
+  const config = {
+    url: 'https://dav.example.test/dav/p0p1/',
+    username: 'tester',
+    password: 'app-password',
+    filename: 'tab-project-settings.json'
+  };
+  let localStore = {};
+  const sessionStore = {};
+  const localMap = new Map();
+  const files = new Map();
+  const requests = [];
+  let etagCounter = 0;
+  let inFlight = 0;
+  let maxInFlight = 0;
+
+  const makeArea = (getter) => ({
+    get(keys, cb) {
+      const src = getter();
+      const res = keys == null ? { ...src } : Object.fromEntries((Array.isArray(keys) ? keys : [keys]).filter((k) => Object.hasOwn(src, k)).map((k) => [k, src[k]]));
+      cb?.(res);
+      return Promise.resolve(res);
+    },
+    set(values, cb) { Object.assign(getter(), values); cb?.(); return Promise.resolve(); },
+    remove(keys, cb) { for (const k of Array.isArray(keys) ? keys : [keys]) delete getter()[k]; cb?.(); return Promise.resolve(); },
+    async setAccessLevel() {}
+  });
+
+  globalThis.chrome = {
+    runtime: { id: 'test-ext', lastError: null },
+    storage: { local: makeArea(() => localStore), session: makeArea(() => sessionStore) },
+    declarativeNetRequest: { async getSessionRules() { return []; }, async updateSessionRules() {} }
+  };
+  globalThis.localStorage = {
+    get length() { return localMap.size; },
+    key: (i) => [...localMap.keys()][i] ?? null,
+    getItem: (k) => localMap.get(k) ?? null,
+    setItem: (k, v) => { localMap.set(k, String(v)); },
+    removeItem: (k) => { localMap.delete(k); }
+  };
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { userAgent: 'test', locks: { request: async (_n, opts, cb) => (typeof opts === 'function' ? opts({}) : cb({})) } }
+  });
+  globalThis.fetch = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    const urlStr = String(url);
+    requests.push({ url: urlStr, method });
+    inFlight++;
+    if (inFlight > maxInFlight) maxInFlight = inFlight;
+    await new Promise((r) => setTimeout(r, 5));
+    try {
+      if (method === 'MKCOL') return new Response(null, { status: 201 });
+      if (method === 'GET') {
+        const item = files.get(urlStr);
+        return item ? new Response(item.body, { status: 200, headers: { etag: item.etag } }) : new Response(null, { status: 404 });
+      }
+      if (method === 'PUT') {
+        const item = files.get(urlStr);
+        if (item && init.headers?.['If-Match'] && init.headers['If-Match'] !== item.etag) return new Response(null, { status: 412 });
+        if (!item && init.headers?.['If-None-Match'] && init.headers['If-None-Match'] !== '*') return new Response(null, { status: 412 });
+        const etag = `"etag-${++etagCounter}"`;
+        files.set(urlStr, { body: String(init.body), etag });
+        return new Response(null, { status: 201, headers: { etag } });
+      }
+      throw new Error(`Unexpected method: ${method}`);
+    } finally {
+      inFlight--;
+    }
+  };
+
+  localStore = {
+    webdavUrl: config.url,
+    webdavUsername: config.username,
+    webdavPassword: config.password,
+    webdavFilename: config.filename,
+    theme: 'dark',
+    city: 'Hangzhou',
+    logicweaver_prompt_backpack_v1: [{ id: 'p1', title: 'Prompt', content: 'A' }],
+    gh_my_repo_groups_v2: ['AI'],
+    bili_radio_mode: 'order',
+    todoistDefaultSectionName: 'Work'
+  };
+  await webdavVault.remember('pass-p0p1', true);
+
+  const initRes = await webDavService.syncSharded(config);
+  assert.equal(initRes.ok, true, initRes.error);
+  const manifestUrl = `${config.url}${config.filename}`;
+
+  // Simulate another device modifying ONLY github shard on cloud
+  const { computeShardHash } = await loadTsModule('src/services/webdav-shards.ts');
+  const manifest = await decryptBackup(JSON.parse(files.get(manifestUrl).body), 'pass-p0p1');
+  assert.equal(Object.keys(manifest.shards).length, 5);
+  const ghUrl = new URL(manifest.shards.github.filename, manifestUrl).href;
+  const remGh = await decryptBackup(JSON.parse(files.get(ghUrl).body), 'pass-p0p1');
+  remGh.settings.gh_my_repo_groups_v2 = ['AI', 'CloudAdded'];
+  files.set(ghUrl, { body: JSON.stringify(await encryptBackup(remGh, 'pass-p0p1')), etag: '"gh-v2"' });
+  manifest.revision += 1;
+  manifest.shards.github.hash = await computeShardHash('github', remGh.settings);
+  files.set(manifestUrl, { body: JSON.stringify(await encryptBackup(manifest, 'pass-p0p1')), etag: '"m-v2"' });
+
+  // P0: download() only fetches the changed github shard (+ manifest probe), skipping aligned shards
+  webDavService.clearShardCache();
+  requests.length = 0;
+  const preview = await webDavService.download(config);
+  assert.equal(preview.ok, true, preview.error);
+  assert.deepEqual(preview.data.settings.gh_my_repo_groups_v2, ['AI', 'CloudAdded']);
+  assert.equal(preview.data.settings.theme, 'dark');
+  assert.equal(preview.data.settings.bili_radio_mode, 'order');
+  assert.equal(preview.data.settings.todoistDefaultSectionName, 'Work');
+  const shardGetsOnPreview = requests.filter((r) => r.method === 'GET' && r.url.includes('.shard.')).map((r) => r.url);
+  assert.deepEqual(shardGetsOnPreview, [ghUrl]);
+
+  // P1: immediate syncSharded() reuses cached github shard decoded during download() -> ZERO shard GETs
+  requests.length = 0;
+  const synced = await webDavService.syncSharded(config);
+  assert.equal(synced.ok, true, synced.error);
+  assert.deepEqual(synced.downloadedShards, ['github']);
+  assert.deepEqual(localStore.gh_my_repo_groups_v2, ['AI', 'CloudAdded']);
+  const shardGetsOnSync = requests.filter((r) => r.method === 'GET' && r.url.includes('.shard.'));
+  assert.equal(shardGetsOnSync.length, 0);
+
+  // Security check: changing passphrase must NOT hit stale cached shards from prior passphrase
+  await webdavVault.remember('different-pass', true);
+  requests.length = 0;
+  const wrongPassSync = await webDavService.download(config);
+  assert.equal(wrongPassSync.ok, false);
+  await webdavVault.remember('pass-p0p1', true);
+
+  // Fresh device (no baseline & empty cache) downloads all 5 shards with bounded concurrency <= 3
+  delete localStore.webdavSyncBaseV2;
+  webDavService.clearShardCache();
+  requests.length = 0;
+  maxInFlight = 0;
+  const coldDownload = await webDavService.download(config);
+  assert.equal(coldDownload.ok, true, coldDownload.error);
+  const coldShardGets = requests.filter((r) => r.method === 'GET' && r.url.includes('.shard.'));
+  assert.equal(coldShardGets.length, 5);
+  assert.ok(maxInFlight <= 3, `Expected max concurrency <= 3, got ${maxInFlight}`);
+});

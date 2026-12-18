@@ -19,7 +19,7 @@ test('WebDAV sync payload whitelist includes and preserves ghLocalStarGroupsV1',
   assert.match(syncPayloadRaw, /"ghLocalStarGroupsV1"/);
 
   // 2. 静态契约：readSyncSettings 必须聚合按账号前缀划分的本地 Star 分组
-  assert.match(syncServiceRaw, /startsWith\("ghLocalStarGroupsV1:"\)/);
+  assert.match(syncServiceRaw, /isPortableStarGroupKey|startsWith\("ghLocalStarGroupsV1:"\)/);
 
   // 3. 静态契约：restoreSyncBackup 必须包含还原 ghLocalStarGroupsV1 的写入逻辑
   assert.match(syncServiceRaw, /settings\["ghLocalStarGroupsV1"\]/);
