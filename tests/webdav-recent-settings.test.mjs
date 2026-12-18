@@ -15,7 +15,8 @@ test('recent home settings, RSS and Rhine favorites survive payload validation',
     'lw-rss-channels-v1': [{ name: 'News', url: 'https://example.com/feed' }],
     'lw-rss-selected-v1': 'https://example.com/feed', msFavoriteSongs: { 1: { cid: '1', name: 'song' } },
   };
-  assert.deepEqual(selectSyncSettings(data, Object.keys(data)).sanitized, data);
+  const { 'lw-rss-selected-v1': _deviceOnly, ...portable } = data;
+  assert.deepEqual(selectSyncSettings(data, Object.keys(data)).sanitized, portable);
   assert.throws(() => selectSyncSettings({ msFavoriteSongs: [] }, ['msFavoriteSongs']));
 });
 
@@ -50,13 +51,15 @@ test('snapshot and restore use live RSS data and keep new employees paused', asy
   assert.equal(data.digitalEmployeesV1[0].lastRunAt, 42);
   assert.equal(data.digitalEmployeesV1[1].enabled, false);
   assert.equal(data.digitalEmployeeOrganizerSeededV1, true);
-  assert.equal(local.get('lw-rss-selected-v1'), 'https://remote.test/feed');
+  assert.equal(local.get('lw-rss-selected-v1'), 'https://example.test/feed');
+  assert.equal(Object.hasOwn(snapshot, 'lw-rss-selected-v1'), false);
+  assert.equal(Object.hasOwn(data, 'lw-rss-selected-v1'), false);
   assert.equal((await readSyncSettings())['lw-rss-channels-v1'][0].name, 'remote');
 });
 
-test('RSS restoration retains raw selected URL and watches local changes', async () => {
+test('RSS restoration keeps selection local and watches channel changes', async () => {
   const [sync, rss] = await Promise.all([readFile('src/services/sync.service.ts', 'utf8'), readFile('src/aihot/RssChannels.vue', 'utf8')]);
-  assert.match(sync, /key === 'lw-rss-selected-v1'/);
+  assert.doesNotMatch(sync, /lw-rss-selected-v1/);
   assert.match(sync, /localStorage\.getItem\(key\)/);
   assert.match(rss, /logicweaver:sync-restored/);
 });

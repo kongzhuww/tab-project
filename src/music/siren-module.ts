@@ -1,3 +1,4 @@
+import { moduleIcons } from '../sdk/ui/module-icons';
 import type { DockModuleDefinition } from "../modules/registry";
 import { sirenModuleState, pauseSirenReads } from "./siren-module-state";
 import { ensureMusicWorkspaceStyles } from "./styles";
@@ -6,7 +7,7 @@ export const sirenDockModule = {
   schemaVersion: 1,
   id: "siren",
   title: "莱茵唱片",
-  icon: "assets/siren.svg",
+  icon: moduleIcons.siren,
   emoji: "💿",
   rootId: "vue-siren-workspace-root",
   settingsKeys: ["msFavoriteSongs"],

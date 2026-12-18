@@ -97,17 +97,17 @@ const BOTTOM_ALLOWED_SIZES: readonly HeroMatrixSizeSpec[] = HERO_MATRIX_SIZE_IDS
 export const HERO_TOP_WIDGET_SIZES: Readonly<Record<HeroTopWidgetId, HeroMatrixSizeSpec>> = {
   motto: { id: "2x1", label: "2×1 · 标语", shortLabel: "2×1", cols: 2, rows: 1 },
   clock: { id: "4x1", label: "4×1 · 核心时钟", shortLabel: "4×1", cols: 4, rows: 1 },
-  search: { id: "6x1", label: "6×1 · 居中搜索栏", shortLabel: "6×1", cols: 6, rows: 1 },
-  player: { id: "3x2", label: "3×2 · 黑胶播放器", shortLabel: "3×2", cols: 3, rows: 2 },
-  weather: { id: "3x2", label: "3×2 · 实时天气", shortLabel: "3×2", cols: 3, rows: 2 },
+  search: { id: "4x1", label: "4×1 · 居中搜索栏", shortLabel: "4×1", cols: 4, rows: 1 },
+  player: { id: "2x1", label: "2×1 · 黑胶播放器", shortLabel: "2×1", cols: 2, rows: 1 },
+  weather: { id: "3x1", label: "3×1 · 实时天气", shortLabel: "3×1", cols: 3, rows: 1 },
 };
 
 const HERO_TOP_PRESET_IDS: Readonly<Record<HeroTopWidgetId, readonly HeroMatrixSizeId[]>> = {
   motto: ["2x1", "3x1", "4x1", "6x1", "2x2", "4x2"],
   clock: ["3x1", "4x1", "5x1", "6x1", "4x2", "6x2"],
   search: ["4x1", "6x1", "8x1", "10x1", "12x1", "6x2"],
-  player: ["2x2", "3x2", "4x2", "6x2", "3x3", "4x3"],
-  weather: ["2x2", "3x2", "4x2", "6x2", "3x3", "4x3"],
+  player: ["2x1", "2x2", "3x2", "4x2", "6x2", "3x3", "4x3"],
+  weather: ["3x1", "2x2", "3x2", "4x2", "6x2", "3x3", "4x3"],
 };
 
 export function getHeroComponentMinSpan(id: HeroComponentId): { cols: number; rows: number } {
@@ -129,7 +129,7 @@ export function getHeroComponentDefaultSpec(id: HeroComponentId): HeroMatrixSize
   if (id in HERO_TOP_WIDGET_SIZES) {
     return HERO_TOP_WIDGET_SIZES[id as HeroTopWidgetId];
   }
-  return HERO_MATRIX_SIZE_META["6x2"];
+  return HERO_MATRIX_SIZE_META[id === "sites" || id === "media" ? "6x3" : "6x2"];
 }
 
 export function getHeroWidgetPresets(id: HeroComponentId): HeroMatrixSizeSpec[] {
@@ -183,7 +183,7 @@ export const HERO_COMPONENT_SPECS: Readonly<Record<HeroComponentId, HeroComponen
     label: "书签看板",
     region: "bottom",
     allowedSizes: BOTTOM_ALLOWED_SIZES,
-    defaultSize: HERO_MATRIX_SIZE_META["6x2"],
+    defaultSize: HERO_MATRIX_SIZE_META["6x3"],
   },
   github: {
     id: "github",
@@ -197,7 +197,7 @@ export const HERO_COMPONENT_SPECS: Readonly<Record<HeroComponentId, HeroComponen
     label: "AI HOT 资讯",
     region: "bottom",
     allowedSizes: BOTTOM_ALLOWED_SIZES,
-    defaultSize: HERO_MATRIX_SIZE_META["6x2"],
+    defaultSize: HERO_MATRIX_SIZE_META["6x3"],
   },
   todo: {
     id: "todo",
@@ -217,10 +217,10 @@ export const DEFAULT_HERO_MATRIX_SIZES: Readonly<HeroBottomMatrixSizes> = {
 
 export const HERO_GRID_DEFAULT_PLACEMENTS: Readonly<HeroGridPlacementsMap> = {
   motto: { col: 6, row: 1, cols: HERO_TOP_WIDGET_SIZES.motto.cols, rows: HERO_TOP_WIDGET_SIZES.motto.rows },
-  player: { col: 1, row: 2, cols: HERO_TOP_WIDGET_SIZES.player.cols, rows: HERO_TOP_WIDGET_SIZES.player.rows },
+  player: { col: 3, row: 2, cols: HERO_TOP_WIDGET_SIZES.player.cols, rows: HERO_TOP_WIDGET_SIZES.player.rows },
   clock: { col: 5, row: 2, cols: HERO_TOP_WIDGET_SIZES.clock.cols, rows: HERO_TOP_WIDGET_SIZES.clock.rows },
-  weather: { col: 10, row: 2, cols: HERO_TOP_WIDGET_SIZES.weather.cols, rows: HERO_TOP_WIDGET_SIZES.weather.rows },
-  search: { col: 4, row: 3, cols: HERO_TOP_WIDGET_SIZES.search.cols, rows: HERO_TOP_WIDGET_SIZES.search.rows },
+  weather: { col: 9, row: 2, cols: HERO_TOP_WIDGET_SIZES.weather.cols, rows: HERO_TOP_WIDGET_SIZES.weather.rows },
+  search: { col: 5, row: 3, cols: HERO_TOP_WIDGET_SIZES.search.cols, rows: HERO_TOP_WIDGET_SIZES.search.rows },
   sites: { col: 1, row: 4, cols: 6, rows: 3 },
   github: { col: 1, row: 7, cols: 6, rows: 2 },
   media: { col: 7, row: 4, cols: 6, rows: 3 },
@@ -294,7 +294,7 @@ export function getHeroMatrixTileAttrs(
   orderPos: number,
   sizes: Readonly<HeroBottomMatrixSizes>
 ): { style: Record<string, string>; cols: number; rows: number } {
-  const spec = parseHeroMatrixSize(sizes[id]) || HERO_MATRIX_SIZE_META["6x2"];
+  const spec = parseHeroMatrixSize(sizes[id]) || getHeroComponentDefaultSpec(id);
   return {
     style: {
       order: String(orderPos + 1),

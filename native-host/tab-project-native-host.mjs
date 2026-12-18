@@ -251,18 +251,37 @@ export function discoverBuiltinAgents() {
 }
 
 /** Split a command line string into argv tokens without invoking a shell. */
-export function splitCommandArgs(commandText) {
+export function splitCommandArgs(commandText, platform = process.platform) {
   const tokens = [];
   let current = '';
   let quote = '';
   let escaped = false;
-  for (const ch of String(commandText || '').trim()) {
+  const input = String(commandText || '').trim();
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    // Windows path separators are literal unless a run precedes a double quote.
+    // In that case pairs are literal slashes and an odd remainder escapes it.
+    if (platform === 'win32' && ch === '\\' && quote !== "'") {
+      let end = i;
+      while (input[end] === '\\') end++;
+      const count = end - i;
+      if (input[end] === '"') {
+        current += '\\'.repeat(Math.floor(count / 2));
+        if (count % 2) current += '"';
+        else quote = quote === '"' ? '' : '"';
+        i = end;
+      } else {
+        current += '\\'.repeat(count);
+        i = end - 1;
+      }
+      continue;
+    }
     if (escaped) {
       current += ch;
       escaped = false;
       continue;
     }
-    if (ch === '\\' && quote !== "'") {
+    if (platform !== 'win32' && ch === '\\' && quote !== "'") {
       escaped = true;
       continue;
     }
@@ -354,7 +373,7 @@ function runShellCommand(command, cwd, timeoutMs) {
   const isWindows = process.platform === 'win32';
   const env = buildAugmentedEnv();
   return isWindows
-    ? runProcess(process.env.COMSPEC || 'cmd.exe', ['/d', '/s', '/c', command], { cwd, env, windowsHide: true, timeoutMs })
+    ? runProcess(process.env.COMSPEC || 'cmd.exe', ['/d', '/s', '/c', `"${command}"`], { cwd, env, windowsHide: true, windowsVerbatimArguments: true, timeoutMs })
     : runProcess(process.env.SHELL || '/bin/sh', ['-lc', command], { cwd, env, windowsHide: true, timeoutMs });
 }
 

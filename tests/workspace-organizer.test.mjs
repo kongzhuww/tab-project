@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { loadTsModule } from './helpers/load-ts.mjs';
 
 const org = await loadTsModule('src/agents/workspace-organizer.ts');
@@ -211,7 +212,7 @@ test('write journaling is awaited before business writes; unknown-status steps c
 test('worker persists approvals and undo; legacy plans and uncertain writes are blocked', async t => {
   const f = fixture(t);
   const { build } = await import('esbuild');
-  const bundle = await build({ entryPoints: [new URL('../src/background/employee-worker.ts', import.meta.url).pathname], bundle: true, format: 'esm', write: false, platform: 'node', target: 'node20', external: ['node:*'] });
+  const bundle = await build({ entryPoints: [fileURLToPath(new URL('../src/background/employee-worker.ts', import.meta.url))], bundle: true, format: 'esm', write: false, platform: 'node', target: 'node20', external: ['node:*'] });
   const worker = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
   worker.initEmployeeWorker();
   const employee = f.store[contract.DIGITAL_EMPLOYEES_KEY][0];

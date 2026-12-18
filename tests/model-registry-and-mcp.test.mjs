@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadTsModule } from './helpers/load-ts.mjs';
@@ -298,7 +298,9 @@ rl.on('line', (line) => {
     assert.equal(call.ok, true);
     assert.equal(call.content[0].text, 'HELLO MCP');
   } finally {
-    rmSync(tmpDir, { recursive: true, force: true });
+    // Yield to child close events before retrying transient Windows directory locks.
+    const { rm } = await import('node:fs/promises');
+    await rm(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 

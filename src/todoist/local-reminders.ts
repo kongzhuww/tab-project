@@ -1,6 +1,9 @@
 import { readExtensionSubset } from '../core/storage-repo';
 declare const chrome: any;
 const PREFIX = 'todoist_reminder_v2:';
+// Receipts never enter the sync registry. Restoring a stale snapshot must not replay a delivered alarm.
+const RECEIPT = 'todoistReminderDeliveredLocalV1:';
+const inFlight = new Map<string,Promise<void>>();
 export const REMINDER_ALARM = 'todoist_remind_';
 export interface LocalReminder { time: string; title: string }
 export async function readReminder(taskId: string): Promise<LocalReminder | undefined> {
@@ -21,23 +24,33 @@ export async function saveReminder(taskId: string, time: string, title: string):
   await chrome.storage.local.set({ [key]: time ? { time, title } : null });
   if (time) await chrome.alarms.create(name, { when: timestamp });
 }
-export async function deliverReminder(taskId: string): Promise<void> {
+export function deliverReminder(taskId: string): Promise<void> {
+  const pending = inFlight.get(taskId);
+  if (pending) return pending;
+  const delivery = deliverOnce(taskId).finally(() => inFlight.delete(taskId));
+  inFlight.set(taskId, delivery);
+  return delivery;
+}
+async function deliverOnce(taskId: string): Promise<void> {
   const reminder = await readReminder(taskId);
   if (!reminder) return;
   const when = new Date(reminder.time).getTime();
   if (!Number.isFinite(when)) return;
   if (when > Date.now() + 1000) { await chrome.alarms.create(REMINDER_ALARM + taskId, { when }); return; }
+  const receipt = RECEIPT + taskId;
+  if ((await chrome.storage.local.get(receipt))[receipt] === when) return;
   await chrome.notifications.create(REMINDER_ALARM + taskId, { type: 'basic', iconUrl: chrome.runtime.getURL('assets/icon-128.png'), title: '待办提醒', message: reminder.title || '任务时间已到', priority: 2 });
-  await chrome.storage.local.set({ [PREFIX + taskId]: null });
+  const current = await readReminder(taskId);
+  await chrome.storage.local.set({ [receipt]: when, ...(current?.time === reminder.time ? { [PREFIX + taskId]: null } : {}) });
 }
 export async function restoreReminderAlarms(): Promise<void> {
-  const stored = await readExtensionSubset(['todoist_reminders_map_v1'], [PREFIX]);
+  const stored = await readExtensionSubset(['todoist_reminders_map_v1'], [PREFIX, RECEIPT]);
   const tasks = new Map<string, LocalReminder | null>();
   for (const [id, value] of Object.entries(stored.todoist_reminders_map_v1 || {})) tasks.set(id, value as LocalReminder);
   for (const [key, value] of Object.entries(stored)) if (key.startsWith(PREFIX)) tasks.set(key.slice(PREFIX.length), value as LocalReminder | null);
   for (const [id, value] of tasks) {
     if (!value) continue;
     const time = new Date(value.time).getTime();
-    if (Number.isFinite(time)) await chrome.alarms.create(REMINDER_ALARM + id, { when: Math.max(Date.now() + 1000, time) });
+    if (Number.isFinite(time) && stored[RECEIPT + id] !== time) await chrome.alarms.create(REMINDER_ALARM + id, { when: Math.max(Date.now() + 1000, time) });
   }
 }

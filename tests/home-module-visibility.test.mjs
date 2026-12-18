@@ -108,7 +108,7 @@ test('showHomeGitHub defaults to false, Settings uses pointer drag, and external
   assert.equal(homePrefsState.showHomeGitHub, false);
   assert.deepEqual(
     Object.fromEntries(Object.entries(HERO_TOP_WIDGET_SIZES).map(([k, v]) => [k, `${v.cols}x${v.rows}`])),
-    { motto: '2x1', clock: '4x1', search: '6x1', player: '3x2', weather: '3x2' }
+    { motto: '2x1', clock: '4x1', search: '4x1', player: '2x1', weather: '3x1' }
   );
   for (const heroId of ['motto', 'clock', 'search', 'player', 'weather']) {
     assert.equal(HERO_COMPONENT_SPECS[heroId].allowedSizes.length, 1);

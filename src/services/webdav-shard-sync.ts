@@ -12,7 +12,7 @@ import { validMulticaCredential, type LegacyCredential } from "./webdav-legacy-c
 import { currentSnapshot, snapshotFingerprint, readSyncBase, writeBaseline, writeSyncBase } from "./webdav-baseline";
 import { getLocalDeviceInfo } from "./device-identity";
 import { SYNC_CONNECTION_GROUPS, stripCredentialSettings } from "./sync-schema";
-import { isWallpaperBlobSyncEnabled, syncWallpaperBlobs, type WallpaperBlobSyncResult } from "./webdav-blobs";
+import { collectWallpaperStorageKeys, isWallpaperBlobSyncEnabled, syncWallpaperBlobs, type WallpaperBlobSyncResult } from "./webdav-blobs";
 import { isImageLibrarySyncEnabled, type ImageLibrarySnapshot } from './image-library-sync';
 import { syncImageLibraryAssets } from './webdav-library-assets';
 import {
@@ -194,7 +194,7 @@ export async function executeWebDavShardedSync(
       const url = getShardFileUrl(targetFileUrl, meta.filename, true);
       const res = await deps.fetchAndDecodeFile(url, auth, sec.passphrase ? { passphrase: sec.passphrase } : {});
       if (!res.ok) {
-        if (res.notFound) return null;
+        if (res.notFound) throw new Error('清单引用的云端模块 ' + shardId + ' 缺失，已暂停，未按空模块处理。');
         throw new Error(res.error || `读取分域 ${shardId} 失败`);
       }
       if ((remoteIsEncrypted && !res.encrypted) || (!remoteIsEncrypted && res.encrypted) || !isWebDavShardPayload(res.data) || res.data.shardId !== shardId) {
@@ -502,12 +502,17 @@ export async function executeWebDavShardedSync(
     const warnings: string[] = [];
     const blobSyncOn = options.syncWallpaperBlobs ?? await isWallpaperBlobSyncEnabled();
     let blobResult: WallpaperBlobSyncResult | undefined;
-    if (blobSyncOn) {
+    const touchesCore = !targetShardSet || targetShardSet.has('core');
+    if (touchesCore && !blobSyncOn && collectWallpaperStorageKeys(finalSettings).length) {
+      warnings.push('本机未开启「同步自定义壁纸」，配置只包含壁纸引用，未核对或传输原文件。');
+    }
+    if (touchesCore && blobSyncOn) {
       blobResult = await syncWallpaperBlobs({
         manifestUrl: targetFileUrl,
         passphrase: sec.passphrase,
         settings: finalSettings,
         existingBlobs: manifest?.wallpaperBlobs,
+        downloadOnly: options.forceOverwrite === 'remote' || options.bookmarkDirection === 'download',
         allowChunked: options.allowChunkedWallpaperBlobs ?? true,
         transport: {
           fetchDecoded: (u) => deps.fetchAndDecodeFile(u, auth, sec.passphrase ? { passphrase: sec.passphrase } : {}),
@@ -521,12 +526,27 @@ export async function executeWebDavShardedSync(
       if (blobResult?.skippedCount) warnings.push(...(blobResult.warnings.length ? blobResult.warnings : [`${blobResult.skippedCount} 个壁纸附件未完成同步，请重试。`]));
     }
 
+    if (uploadedShards.includes('core') && manifest?.shards.core) {
+      const cloudCore = await fetchShard('core', manifest.shards.core);
+      if (!cloudCore) throw new Error('云端外观配置缺失，未覆盖');
+      const oldKey = (cloudCore.payload.settings.heroBackground as { storageKey?: string } | undefined)?.storageKey;
+      const newKey = (finalSettings.heroBackground as { storageKey?: string } | undefined)?.storageKey;
+      if (oldKey && oldKey !== newKey) {
+        if (!options.forceOverwrite && (!blobSyncOn || !finalSettings.heroBackground)) {
+          throw new Error('云端使用自定义壁纸，本机未开启壁纸同步或缺少当前配置，已暂停覆盖。可单独同步书签。');
+        }
+        if (newKey && !(blobResult?.blobs[newKey] || manifest.wallpaperBlobs?.[newKey])) {
+          throw new Error('新壁纸没有可用的云端附件，未替换原壁纸。请在原设备开启自定义壁纸同步后上传。');
+        }
+      }
+    }
+
     const blobsChanged = Boolean(
       blobResult && (blobResult.uploadedCount > 0 || JSON.stringify(blobResult.blobs) !== JSON.stringify(manifest?.wallpaperBlobs || {}))
     );
 
     if ((manifest || !options.bookmarkDirection) && uploadedShards.length === 0 && downloadedShards.length === 0 && !blobsChanged && (!blobResult || blobResult.downloadedCount === 0)) {
-      await writeSyncBase(config, finalSettings, {
+      await writeSyncBase(config, nextBaseSettings, {
         fileUrl: targetFileUrl,
         etag: probe.etag || undefined,
         manifestRevision: manifest?.revision,
@@ -555,7 +575,10 @@ export async function executeWebDavShardedSync(
     if (options.beforeAutoWrite) await options.beforeAutoWrite();
     await assertLocalUnchanged();
 
-    // Upload modified shards first (with conditional ETag if shard already existed in manifest)
+    // Publish new files first. A failed manifest CAS must leave the previous snapshot readable.
+    if (manifest && (uploadedShards.length || blobsChanged) && (!probe.etag || /^W\//i.test(probe.etag))) {
+      return { ok: false, error: '缺少可靠的云端版本标识，未覆盖同步清单。' };
+    }
     const nowIso = new Date().toISOString();
     for (const [index, shardId] of uploadedShards.entries()) {
       options.onProgress?.(50 + Math.floor(35 * index / uploadedShards.length), `上传模块 ${index + 1} / ${uploadedShards.length}`);
@@ -568,9 +591,12 @@ export async function executeWebDavShardedSync(
       } else if (await webdavVault.isEncryptionEnabled()) {
         return { ok: false, error: "备份加密设置已在其他页面变更；已中止上传" };
       }
-      const shardFilename = manifest?.shards[shardId]?.filename || getShardFilename(targetFileUrl, shardId);
+      const baseFilename = getShardFilename(targetFileUrl, shardId);
+      const shardFilename = manifest
+        ? baseFilename.replace(/\.json$/, ".entry-" + crypto.randomUUID() + ".json")
+        : baseFilename;
       const shardUrl = getShardFileUrl(targetFileUrl, shardFilename, true);
-      const prevShardEtag = shardCache.get(shardId)?.etag;
+
       const scopedSettings = extractShardSettings(finalSettings, shardId);
       const scopedTombstones = filterTombstonesForShard(nextTombstones, shardId);
       const shardPayload: WebDavShardPayload = {
@@ -587,9 +613,7 @@ export async function executeWebDavShardedSync(
         ? await encryptBackup(shardPayload, sec.passphrase!, { sessionEnvelope: true })
         : shardPayload;
       const shardJson = JSON.stringify(wireShard);
-      const putHeaders: Record<string, string> = {
-        ...(prevShardEtag ? { "If-Match": prevShardEtag } : (!manifest?.shards[shardId] ? { "If-None-Match": "*" } : {}))
-      };
+      const putHeaders = { "If-None-Match": "*" };
       const putResp = await deps.putRawJson(shardUrl, auth, shardJson, putHeaders);
       if (![200, 201, 204].includes(putResp.status)) {
         if (putResp.status === 412 || putResp.status === 409) {

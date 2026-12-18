@@ -80,9 +80,6 @@ export function mergeSyncSettings(
         const lSections = Array.isArray(lAcc.sections) ? lAcc.sections : [];
         const rSections = Array.isArray(rAcc.sections) ? rAcc.sections : [];
         const sections = Array.from(new Set([...lSections, ...rSections]));
-        const lCollapsed = Array.isArray(lAcc.collapsedIds) ? lAcc.collapsedIds : [];
-        const rCollapsed = Array.isArray(rAcc.collapsedIds) ? rAcc.collapsedIds : [];
-        const collapsedIds = Array.from(new Set([...lCollapsed, ...rCollapsed].filter((id: unknown): id is string => typeof id === "string")));
         const migratedSectionsV2 = Boolean(lAcc.migratedSectionsV2 || rAcc.migratedSectionsV2);
 
         const defaultFolderName =
@@ -97,7 +94,6 @@ export function mergeSyncSettings(
               groups: Array.from(groupsMap.values()),
               memberships,
               ...(defaultFolderName ? { defaultFolderName } : {}),
-              ...(collapsedIds.length ? { collapsedIds } : {}),
               migratedSectionsV2: true
             }
           : {
@@ -178,7 +174,6 @@ export function mergeSyncSettings(
     "ghSidebarTileOrderV1",
     "ghFolderRepoOrderV1",
     "ghFolderSizesV1",
-    "biliEmbeddedPlaybackPositionsV1",
     "todoist_task_start_dates",
     "googleTodoistCalendarLinksV1",
     "todoist_reminder_v2"

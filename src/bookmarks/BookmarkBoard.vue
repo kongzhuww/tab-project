@@ -40,6 +40,7 @@ import {
   type BookmarkFolderSize,
 } from "./folder-size";
 import { removeBookmarkIcon } from "./icon-storage";
+import { BOOKMARK_BINDINGS, readBindings } from '../services/bookmark-identities';
 import { readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from '../core/storage-repo';
 import { ACTIVE_BOOKMARK_SECTION } from './section-state';
 import { pendingBookmarkLocate } from "./bookmark-locate";
@@ -56,6 +57,7 @@ const sourceId = ref("");
 const sectionId = ref("");
 let pendingSection = '';
 let unwatchSync = () => {};
+let bookmarkBindings = readBindings(null);
 const writeUncertain = ref(false);
 const loading = ref(false);
 const saving = ref(false);
@@ -305,7 +307,7 @@ async function refreshBoard(retainPreview = false) {
       }
       const validFolderIds = new Set(board.value.folders.keys());
       boardRef.value?.syncOpenedFolders(validFolderIds);
-      syncBoardBooks(board.value.folders.values());
+      syncBoardBooks(board.value.folders.values(), bookmarkBindings);
       const resolvedSizes = resolveBookmarkFolderSizes(
         board.value.folders.entries(),
         typeof localStorage === "undefined" ? undefined : localStorage,
@@ -655,8 +657,12 @@ function onSyncRestoredEvent(e: Event) {
 }
 
 onMounted(() => {
-  const ready = Promise.all([initBookmarkBooksStore(), readExtensionStorage(ACTIVE_BOOKMARK_SECTION).catch(() => ({} as Record<string, unknown>))]);
-  unwatchSync = watchLocalStorageKeys([ACTIVE_BOOKMARK_SECTION, BOOKMARK_BOOKS_STORAGE_KEY], changes => {
+  const ready = Promise.all([initBookmarkBooksStore(), readExtensionStorage([ACTIVE_BOOKMARK_SECTION, BOOKMARK_BINDINGS]).catch(() => ({} as Record<string, unknown>))]);
+  unwatchSync = watchLocalStorageKeys([ACTIVE_BOOKMARK_SECTION, BOOKMARK_BOOKS_STORAGE_KEY, BOOKMARK_BINDINGS], changes => {
+    if (changes[BOOKMARK_BINDINGS]) {
+      bookmarkBindings = readBindings(changes[BOOKMARK_BINDINGS].newValue);
+      scheduleRefresh();
+    }
     const selected = changes[ACTIVE_BOOKMARK_SECTION]?.newValue;
     if (typeof selected === 'string' && selected !== sectionId.value) {
       pendingSection = selected;
@@ -672,6 +678,7 @@ onMounted(() => {
   window.addEventListener("logicweaver:sync-restored", onSyncRestoredEvent);
   void ready.then(async ([, stored]) => {
     if (!mounted) return;
+    bookmarkBindings = readBindings(stored[BOOKMARK_BINDINGS]);
     const selected = stored[ACTIVE_BOOKMARK_SECTION];
     if (!pendingSection && !sectionId.value && typeof selected === 'string') pendingSection = selected;
     await refresh();

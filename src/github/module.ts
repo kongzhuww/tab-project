@@ -1,9 +1,10 @@
+import { moduleIcons } from '../sdk/ui/module-icons';
 import type { DockModuleDefinition } from "../modules/registry";
 import { fullscreenCardState, openRegisteredCard, hideRegisteredCard } from "../core/fullscreen-card-state";
 import { ensureGitHubWorkspaceStyles } from "./styles";
 
 export const githubDockModule = {
-  schemaVersion: 1, id: "card-github", title: "github插件", icon: "assets/nav-github.svg",
+  schemaVersion: 1, id: "card-github", title: "github插件", icon: moduleIcons.github,
   presentation: "card", dockBefore: "daily-aihot", rootId: "card-github",
   settingsKeys: ["ghUser", "ghToken", "ghAiServiceConfigV1", "ghArchifyWebhookUrl"],
   capabilities: ["workspace:fullscreen", "view:retained", "github:repositories"],

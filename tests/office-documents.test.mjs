@@ -235,7 +235,9 @@ test('real sharded orchestration joins new-device documents, blocks same-documen
   local = { [OFFICE_DOCUMENTS_KEY]: [b] }; sessionStore = {};
   const second = await webDavService.syncSharded(config); assert.equal(second.ok, true, second.error);
   assert.deepEqual(local[OFFICE_DOCUMENTS_KEY].map(doc => doc.id).sort(), [a.id, b.id].sort());
-  const manifestUrl = `${config.url}office.json`, shardUrl = `${config.url}office.shard.office.json`;
+  const manifestUrl = `${config.url}office.json`;
+  const currentOfficeUrl = () => new URL(JSON.parse(files.get(manifestUrl).body).shards.office.filename, manifestUrl).href;
+  const shardUrl = currentOfficeUrl();
   const remote = JSON.parse(files.get(shardUrl).body);
   const remoteA = remote.settings[OFFICE_DOCUMENTS_KEY].find(doc => doc.id === a.id);
   remoteA.name = remoteA.data.name = 'cloud edit'; remoteA.updatedAt = 9000; remoteA.editToken = 'cloud-token';
@@ -252,7 +254,9 @@ test('real sharded orchestration joins new-device documents, blocks same-documen
   const resolved = await webDavService.syncSharded(config, { forceOverwrite: 'local' }); assert.equal(resolved.ok, true, resolved.error);
   local[OFFICE_DOCUMENTS_KEY] = local[OFFICE_DOCUMENTS_KEY].filter(doc => doc.id !== b.id);
   const deletion = await webDavService.syncSharded(config); assert.equal(deletion.ok, true, deletion.error);
-  const latestShard = JSON.parse(files.get(shardUrl).body);
+  assert.notEqual(currentOfficeUrl(), shardUrl);
+  assert.deepEqual(JSON.parse(files.get(shardUrl).body),remote);
+  const latestShard = JSON.parse(files.get(currentOfficeUrl()).body);
   assert.deepEqual(latestShard.settings[OFFICE_DOCUMENTS_KEY].map(doc => doc.id), [a.id]);
   assert.ok(latestShard.tombstones[OFFICE_DOCUMENTS_KEY][b.id]);
 });

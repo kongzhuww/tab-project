@@ -60,7 +60,7 @@ export const SYNC_SHARDS: readonly SyncShardDefinition[] = [
   },
   {
     id: "github",
-    label: "GitHub 工作区",
+    label: "GitHub 分组与备注",
     modules: ["github"],
     sensitive: false
   },
@@ -72,7 +72,7 @@ export const SYNC_SHARDS: readonly SyncShardDefinition[] = [
   },
   {
     id: "todoist",
-    label: "Todoist 与日历配置",
+    label: "Todoist 扩展配置",
     modules: ["todoist"],
     sensitive: false
   },
@@ -206,6 +206,15 @@ export async function computeShardHash(
   const payload = shardId === "credentials"
     ? { settings: scopedSettings, tombstones: scopedTombstones, multicaCredential: credential || null }
     : { settings: scopedSettings, tombstones: scopedTombstones };
+  return hashShardPayload(payload);
+}
+
+// Only used when verifying an existing manifest. New snapshots exclude device-only fields.
+export async function verifyLegacyShardHash(settings: Record<string, unknown>, tombstones: TombstoneMap, hash: string) {
+  return await hashShardPayload({ settings, tombstones }) === hash;
+}
+
+async function hashShardPayload(payload: unknown) {
   const bytes = new TextEncoder().encode(canonicalJson(payload));
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");

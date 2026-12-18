@@ -48,6 +48,11 @@ export interface WallpaperBlobSyncResult {
   warnings: string[];
 }
 
+export async function hasLocalWallpaperFile(storageKey: string): Promise<boolean> {
+  const file = await backgroundDbGet(storageKey);
+  return file instanceof Blob || (file?.type === 'web' && Array.isArray(file.files) && file.files.length > 0);
+}
+
 export async function isWallpaperBlobSyncEnabled(): Promise<boolean> {
   if (typeof chrome === "undefined" || !chrome.storage?.local) return false;
   try {
@@ -178,7 +183,10 @@ export function deserializeWallpaperPayload(decoded: unknown): any | null {
   if (obj.kind !== "tab-project-wallpaper-blob" || obj.version !== 1) return null;
   if (obj.mode === "blob" && typeof obj.dataBase64 === "string") {
     const bytes = base64ToBytes(obj.dataBase64);
-    return new Blob([bytes as BlobPart], { type: obj.mime || "application/octet-stream" });
+    const options = { type: obj.mime || "application/octet-stream" };
+    return obj.name && typeof File !== 'undefined'
+      ? new File([bytes as BlobPart], obj.name, options)
+      : new Blob([bytes as BlobPart], options);
   }
   if (obj.mode === "web-pack" && Array.isArray(obj.files)) {
     return {
@@ -202,7 +210,7 @@ export function deserializeWallpaperPayload(decoded: unknown): any | null {
   return null;
 }
 
-async function computeBlobContentHash(payload: SerializedWallpaperBlob): Promise<string> {
+export async function computeBlobContentHash(payload: SerializedWallpaperBlob): Promise<string> {
   const bytes = new TextEncoder().encode(canonicalJson(payload));
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -213,6 +221,7 @@ export async function syncWallpaperBlobs(params: {
   passphrase?: string | null;
   settings: Record<string, unknown>;
   existingBlobs?: Record<string, WebDavBlobMeta>;
+  downloadOnly?: boolean;
   allowChunked?: boolean;
   chunkSize?: number;
   transport: {
@@ -235,7 +244,8 @@ export async function syncWallpaperBlobs(params: {
   const uploadedHashes = new Map<string, WebDavBlobMeta>();
   for (const [k, meta] of Object.entries(existing)) {
     if (meta && typeof meta.hash === "string" && typeof meta.filename === "string") {
-      if (targetKeys.includes(k)) nextBlobs[k] = meta;
+      // Another device may still depend on a wallpaper absent from this device's history.
+      nextBlobs[k] = meta;
       const metaScope = meta.keyScope || (meta.encrypted === true ? "enc-legacy" : meta.encrypted === false ? "plain" : undefined);
       if (metaScope) uploadedHashes.set(`${metaScope}:${meta.hash}`, meta);
     }
@@ -281,6 +291,7 @@ export async function syncWallpaperBlobs(params: {
         }
         continue;
       }
+      if (params.downloadOnly && !existing[storageKey]) continue;
       const maxAllowed = params.allowChunked ? MAX_CHUNKED_WALLPAPER_BYTES : MAX_WALLPAPER_BLOB_RAW_BYTES;
       const serialized = await serializeWallpaperPayload(localRaw, maxAllowed);
       if (!serialized) {
@@ -291,6 +302,12 @@ export async function syncWallpaperBlobs(params: {
       const hash = await computeBlobContentHash(serialized.payload);
       currentKeyScope ??= await deriveChunkKeyScope(params.passphrase, params.manifestUrl);
       const prevMeta = existing[storageKey];
+      if (prevMeta && prevMeta.hash !== hash) {
+        skippedCount++;
+        warnings.push('同一壁纸标识的本机与云端内容不同，已保留两端原文件，未覆盖。');
+        continue;
+      }
+      if (params.downloadOnly) continue;
       const prevScopeMatches = prevMeta
         && Boolean(prevMeta.encrypted) === currentEncrypted
         && (prevMeta.keyScope === currentKeyScope || (!currentEncrypted && !prevMeta.keyScope));
@@ -392,9 +409,19 @@ export async function syncWallpaperBlobs(params: {
         });
         payloadToDecode = JSON.parse(new TextDecoder().decode(assembled));
       }
+      if (await computeBlobContentHash(payloadToDecode) !== meta.hash) {
+        skippedCount++;
+        warnings.push('云端壁纸内容校验失败，未写入本机，请重新上传原文件。');
+        continue;
+      }
       const restored = deserializeWallpaperPayload(payloadToDecode);
       if (!restored) {
         skippedCount++;
+        continue;
+      }
+      if (await dbGet(storageKey)) {
+        skippedCount++;
+        warnings.push('壁纸下载期间本机文件已变化，未覆盖，请重试。');
         continue;
       }
       await dbPut(restored, storageKey);
@@ -405,6 +432,7 @@ export async function syncWallpaperBlobs(params: {
       }
     } catch {
       skippedCount++;
+      warnings.push("壁纸下载或保存失败，请检查网络和本机存储后重试。");
     }
   }
 

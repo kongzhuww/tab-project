@@ -349,10 +349,9 @@ export function compareLocalAndRemote(
     ["foTree", "收藏夹目录树"],
     ["biliFollowingGroupsV1", "关注分组"],
     ["biliSubCustomChannelsV1", "自定义订阅频道"],
-    ["biliRadioSeriesV1", "电台系列"],
-    ["biliEmbeddedPlaybackPositionsV1", "小窗播放进度"]
+    ["biliRadioSeriesV1", "电台系列"]
   ]);
-  checkModuleKeysDiff("todoist", "Todoist 与日历", [
+  checkModuleKeysDiff("todoist", "Todoist 扩展配置", [
     ["todoist_task_start_dates", "任务开始日期"],
     ["todoist_github_task_target_v1", "GitHub 投递目标"],
     ["googleTodoistCalendarLinksV1", "Google 日历关联"],
@@ -435,8 +434,6 @@ const VALUE_HUMAN_MAP: Record<string, Record<string, string>> = {
   app_language: { zh: "简体中文", en: "English" },
   dockPosition: { bottom: "底部", left: "左侧", right: "右侧", top: "顶部" },
   bili_radio_mode: { order: "顺序播放", one: "单曲循环", shuffle: "随机播放" },
-  todoist_last_active_view: { inbox: "收件箱", today: "今天", projects: "项目" },
-  logicweaverLauncherSearchMode: { web: "网页", bilibili: "B 站", github: "GitHub", netease: "网易云", qcc: "企查查" },
   startupAnimationStyle: { endfield: "终末地风格", minimal: "极简风格", none: "无" }
 };
 

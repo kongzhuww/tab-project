@@ -28,7 +28,7 @@ export interface ClockTimezoneItem {
 export const CLOCK_FONTS: ClockFontItem[] = clockFonts;
 
 export const CLOCK_COLORS: ClockColorItem[] = [
-  { id: "white", label: "纯净皓白 (默认)", hex: "#ffffff" },
+  { id: "white", label: "纯净皓白", hex: "#ffffff" },
   { id: "black", label: "曜石极黑", hex: "#0f172a" },
   { id: "gold", label: "香槟金砂", hex: "#f59e0b" },
   { id: "cyan", label: "科技青蓝", hex: "#38bdf8" },

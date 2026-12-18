@@ -120,6 +120,104 @@ test('encrypted browser bookmarks roundtrip across devices without IDs, duplicat
   assert.ok(files.has(sidecar));
 });
 
+test('Mac to Windows to Mac: bookmark-only merge protects wallpaper and both bookmark sets', async t => {
+  const {local, files, calls, mirrors} = setup(t);
+  const { setBookmarksEnabled } = await loadTsModule('src/services/webdav-bookmarks.ts');
+  const bar = {id:'1',children:[]};
+  globalThis.chrome.bookmarks = {
+    async getTree() {return [{children:[bar]}];},
+    async create(node) {bar.children.push(node);return node;}
+  };
+  const mac = {id:'mac1',title:'Mac',url:'https://mac.test/a#p'};
+  const win = {id:'win1',title:'Windows',url:'https://win.test/b?q=1'};
+  bar.children = [mac];
+  local.heroBackground = {type:'db', storageKey:'mac-photo'};
+  const source = await webDavService.openSync(config,true);
+  await setBookmarksEnabled(true);
+  const sent = await webDavService.syncSharded(source,{bookmarkDirection:'upload'});
+  assert.equal(sent.ok,true,sent.error);
+  assert.match(sent.warnings.join(' '),/自定义壁纸/);
+  const before = structuredClone(files);
+  for (const k of Object.keys(local)) delete local[k];
+  mirrors.clear();
+  bar.children = [];
+  const target = await webDavService.openSync({...config,password:'win-password'});
+  const merge = cfg => webDavService.syncBookmarks(cfg,sent.fileUrl,'merge');
+  assert.equal(await merge(target),undefined);
+  await setBookmarksEnabled(true);
+  calls.length = 0;
+  assert.deepEqual(await merge(target),{uploaded:0,downloaded:1});
+  bar.children.push(win);
+  local.theme = 'dark';
+  assert.deepEqual(await merge(target),{uploaded:1,downloaded:0});
+  bar.children = [mac];
+  assert.deepEqual(await merge(source),{uploaded:0,downloaded:1});
+  assert.deepEqual(await merge(source),{uploaded:0,downloaded:0});
+  assert.deepEqual(bar.children.map(n=>n.url),[mac.url,win.url]);
+  assert.ok(calls.every(c=>c.url.endsWith('.browser-bookmarks.json')));
+  for(const [url,v] of before) if(!url.endsWith('.browser-bookmarks.json')) assert.deepEqual(files.get(url),v);
+});
+
+test('Windows can repair missing Mac wallpaper even after settings are aligned, without cloud writes', async t => {
+  const {local, files, calls} = setup(t);
+  const {backgroundDbPut,backgroundDbGet} = await loadTsModule('src/wallpaper/background-db.ts');
+  const key = 'mac-snow';
+  local.heroBackground = {type:'db',storageKey:key};
+  local.webdavWallpaperBlobSyncEnabledV1 = true;
+  await backgroundDbPut(new Blob(['mac wallpaper'],{type:'image/png'}),key);
+  const source = await webDavService.openSync(config,true);
+  const sent = await webDavService.syncSharded(source,{bookmarkDirection:'upload'});
+  assert.equal(sent.ok,true,sent.error);
+  assert.equal(sent.blobResult?.uploadedCount,1,JSON.stringify(sent.warnings));
+  const probe = await webDavService.probeRemote(source);
+  const meta = probe.manifest.wallpaperBlobs[key];
+  assert.ok(meta);
+  idb.reset();
+  calls.length=0;
+  assert.deepEqual(await webDavService.repairWallpaperFiles(source,probe),[]);
+  assert.equal(await (await backgroundDbGet(key)).text(),'mac wallpaper');
+  assert.equal(calls.some(c=>c.method==='PUT'),false);
+  local.heroBackground = 'other';
+  local.gh_my_repo_groups_v2 = ['local'];
+  const single = await webDavService.syncSharded(source,{onlyShards:['github']});
+  assert.equal(single.ok,true,single.error);
+  const after = await webDavService.probeRemote(source);
+  assert.deepEqual(after.manifest.wallpaperBlobs,probe.manifest.wallpaperBlobs);
+  assert.deepEqual(after.manifest.shards.core,probe.manifest.shards.core);
+  assert.ok(files.has(new URL(meta.filename,sent.fileUrl).href));
+  local.webdavWallpaperBlobSyncEnabledV1 = false;
+  const blocked = await webDavService.syncSharded(source,{bookmarkDirection:'upload'});
+  assert.equal(blocked.ok,false);
+  assert.match(blocked.error,/自定义壁纸/);
+  assert.deepEqual((await webDavService.probeRemote(source)).manifest,after.manifest);
+  local.webdavWallpaperBlobSyncEnabledV1 = true;
+  local.heroBackground = {type:'db',storageKey:'absent-win-file'};
+  const missing = await webDavService.syncSharded(source,{bookmarkDirection:'upload'});
+  assert.equal(missing.ok,false);
+  assert.match(missing.error,/未替换原壁纸/);
+  assert.deepEqual((await webDavService.probeRemote(source)).manifest,after.manifest);
+});
+
+test('failed manifest race leaves published settings readable and retryable', async t => {
+  const {local,files} = setup(t);
+  const source = await webDavService.openSync(config,true);
+  const first = await webDavService.syncSharded(source,{bookmarkDirection:'upload'});
+  assert.equal(first.ok,true,first.error);
+  const saved = structuredClone(files);
+  const real = globalThis.fetch;
+  globalThis.fetch = (url,options) => String(url)===first.fileUrl && options?.method==='PUT'
+    ? new Response(null,{status:412}) : real(url,options);
+  local.theme='dark';
+  const blocked = await webDavService.syncSharded(source);
+  assert.equal(blocked.ok,false);
+  assert.match(blocked.error,/清单/);
+  for(const [url,v] of saved) assert.deepEqual(files.get(url),v);
+  assert.equal((await webDavService.download(source)).data.settings.theme,'light');
+  globalThis.fetch = real;
+  assert.equal((await webDavService.syncSharded(source)).ok,true);
+  assert.equal((await webDavService.download(source)).data.settings.theme,'dark');
+});
+
 test('account-only sync needs no shared passphrase, keeps old files and requires fresh API consent on each device', async t => {
   const { local, files, calls } = setup(t);
   const { setApiSyncEnabled } = await loadTsModule('src/services/webdav-vault.ts');
@@ -204,6 +302,9 @@ test('forced board restore keeps mixed order, restores active section by path an
   local.bookmarkBooksV1 = { bookIds: [tools.children[1].id], bookPaths: ['书签栏 / 工具 / 教学'], notes: {}, images: {}, slots: {}, books: {
     [tools.children[1].id]: { id: tools.children[1].id, title: '教学', path: '书签栏 / 工具 / 教学', updatedAt: 100, items: [{ ...lesson, note: '笔记' }] }
   } };
+  const imageKey = 'id:' + tools.children[1].id + ':' + lesson.id;
+  local.bookmarkBooksV1.images[imageKey] = 'data:image/png;base64,AA==';
+  local.bookmarkBooksV1.slots[imageKey] = 5;
   const send = () => webDavService.syncSharded(source, { forceOverwrite: 'local', bookmarkDirection: 'upload', mirrorBookmarks: true });
   assert.equal((await send()).ok, true);
   const old = folder('就业', [link('简历', 'https://cv.test/')]);
@@ -220,6 +321,11 @@ test('forced board restore keeps mixed order, restores active section by path an
   assert.deepEqual(winTools.children.map(c => c.title), ['站点','教学','末尾','同址别名']);
   assert.equal(winTools.children[1].children[0].url, lesson.url);
   assert.equal(Object.values(local.bookmarkBooksV1.books)[0].items[0].note, '笔记');
+  const restoredBook = Object.values(local.bookmarkBooksV1.books)[0];
+  const rebound = rebindBookAssets(local.bookmarkBooksV1,restoredBook,{id:winTools.children[1].id,items:winTools.children[1].children});
+  const winKey = 'id:' + winTools.children[1].id + ':' + winTools.children[1].children[0].id;
+  assert.equal(rebound.images[winKey],'data:image/png;base64,AA==');
+  assert.equal(rebound.slots[winKey],5);
   assert.equal(find(old.id, other).children[0].title, '简历');
   const after = structuredClone(root);
   await restore();
@@ -309,6 +415,10 @@ test('book snapshots preserve notes, images and slot positions without foreign n
   assert.equal(portable.images[`id:${book.id}:${item.id}`], 'data:image/png;base64,AA==');
   assert.equal(portable.slots[`id:${book.id}:${item.id}`], 3);
   assert.deepEqual(portableBookSnapshot(portable), portable, 'Projection must be idempotent');
+  const duplicate = structuredClone(portable);
+  duplicate.books[book.id].items.push({...item,url:'https://another.test/'});
+  assert.throws(()=>portableBookSnapshot(duplicate), /标识重复/);
+  assert.throws(()=>extractSyncPayload({bookmarkBooksV1:duplicate}), /未生成不完整/);
   assert.deepEqual(extractSyncPayload({ bookmarkBooksV1: portable }).sanitized.bookmarkBooksV1, portable);
   const rebound = rebindBookAssets(portable, book, { id: '99', items: [{ id: '100', url: item.url }] });
   assert.equal(rebound.notes['id:100'], '正文备注');

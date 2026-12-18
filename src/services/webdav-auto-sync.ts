@@ -71,7 +71,7 @@ export async function runWebDavAutoSync(options: { force?: boolean; managed?: bo
           } as AutoSyncResult;
         }
         if (res.warnings?.length) return { status: 'conflict', message: `配置同步已处理，但附件未完整：${res.warnings.join('；')}` } as AutoSyncResult;
-        if (res.bookmarkResult?.downloaded || (res.downloadedShards?.length || 0) > 0) return {status:'downloaded'} as AutoSyncResult;
+        if (res.bookmarkResult?.downloaded || res.bookmarkResult?.updated || res.bookmarkResult?.moved || (res.downloadedShards?.length || 0) > 0) return {status:'downloaded'} as AutoSyncResult;
         if (res.bookmarkResult?.uploaded || (res.uploadedShards?.length || 0) > 0) return {status:'uploaded'} as AutoSyncResult;
         return {status:'noop'} as AutoSyncResult;
       }

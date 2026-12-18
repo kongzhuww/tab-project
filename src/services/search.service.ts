@@ -28,11 +28,9 @@ import {
   buildSlotSearchUrl,
   type SearchSlotDef
 } from "../search/search-slots.store";
-import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, watchLocalStorageKeys } from "../core/storage-repo";
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
 import { ReadSessionSlot } from "../core/read-session";
 
-export const SEARCH_MODE_KEY = "logicweaverLauncherSearchMode";
-export const SEARCH_MODES: SearchMode[] = ["web", "bilibili", "github", "netease", "qcc"];
 
 export interface SearchHistoryItem {
   url: string;
@@ -64,7 +62,7 @@ export class SearchService {
 
   private constructor() {
     this.initHistory();
-    this.initMode();
+    this.setMode("web");
     this.bindController();
     if (typeof window !== "undefined") watch(enabledSearchSlots, slots => {
       if (!slots.some(slot => slot.id === this.currentMode)) this.setMode(slots[0]?.id || "web");
@@ -156,44 +154,6 @@ export class SearchService {
     }
   }
 
-  private initMode(): void {
-    if (typeof localStorage !== "undefined") {
-      const saved = localStorage.getItem(SEARCH_MODE_KEY) as SearchMode | null;
-      if (saved && SEARCH_MODES.includes(saved)) {
-        this.currentMode = saved;
-      }
-    }
-    searchController.setMode(this.currentMode);
-    if (hasExtensionLocalStorage()) {
-      void readExtensionStorage([SEARCH_MODE_KEY]).then((res) => {
-        const saved = res?.[SEARCH_MODE_KEY];
-        if (typeof saved === "string" && saved && saved !== this.currentMode) {
-          this.currentMode = saved;
-          try { localStorage.setItem(SEARCH_MODE_KEY, saved); } catch {}
-          searchController.setMode(saved);
-        }
-      }).catch(() => {});
-      chrome.storage?.onChanged?.addListener?.((changes: Record<string, { newValue?: unknown }>, area: string) => {
-        const next = changes?.[SEARCH_MODE_KEY]?.newValue;
-        if (area === "local" && typeof next === "string" && next && next !== this.currentMode) {
-          this.currentMode = next;
-          try { localStorage.setItem(SEARCH_MODE_KEY, next); } catch {}
-          searchController.setMode(next);
-        }
-      });
-    }
-    if (typeof window !== "undefined") {
-      window.addEventListener("logicweaver:sync-restored", (ev: any) => {
-        const next = ev?.detail?.[SEARCH_MODE_KEY];
-        if (typeof next === "string" && next) {
-          this.currentMode = next;
-          try { localStorage.setItem(SEARCH_MODE_KEY, next); } catch {}
-          searchController.setMode(next);
-        }
-      });
-    }
-  }
-
   private bindController(): void {
     searchController.setCycleModeAction(() => this.cycleMode());
     searchController.setQueryAction((query) => this.scheduleSuggestions(query));
@@ -213,7 +173,6 @@ export class SearchService {
       mode = enabledSearchSlots.value[0]?.id || "web";
     }
     this.currentMode = mode;
-    void syncMirroredValue(SEARCH_MODE_KEY, mode, { rawString: true }).catch(() => {});
     searchController.setMode(mode);
 
     if (searchState.query.trim()) {

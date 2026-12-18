@@ -44,6 +44,14 @@ git diff --check
 
 当前仅接入部分界面；设置提示明确说明仍有中文区域。已打开页面的响应式翻译和轮盘管理操作随语言更新；已经生成的通知、用户网站名称及未接入翻译的模块不自动重译。跨页模拟测试通过不等于 Edge/Chrome 实机验收。
 
+## 设备状态隔离
+
+`node --test tests/sync-device-state.test.mjs tests/webdav-coverage-p0.test.mjs tests/webdav-recent-settings.test.mjs tests/webdav-github-change.test.mjs` 覆盖平台缓存与设备状态排除、恢复旧备份、分组折叠不触发同步、旧清单摘要核对、RSS 和音乐收藏，以及 Todoist 提醒本机去重。
+
+## 书签树 V2
+
+`node --test tests/bookmark-tree.test.mjs tests/bookmark-books.test.mjs tests/webdav-library-sync.test.mjs` 使用独立浏览器树、内存 WebDAV 与合成书籍，验证 V1 升级、并发修改、重名路径、重复 URL、跨根移动、改名、混排、反向提交、重复合并、冲突、图片和格子绑定。真机需另外确认两端浏览器的书签根、移动索引语义、配额及浏览器自带同步的影响。
+
 ## 已覆盖：资料库 WebDAV 同步
 
 `tests/webdav-library-sync.test.mjs` 使用合成图片、内存 WebDAV 和 IndexedDB 事务 fixture，验证书籍备注/配图/格子位置与可移植 ID、图片索引/嵌套目录和原图往返、内容去重、损坏检测、加密格式迁移、附件失败不发布索引、同步关闭保留云端、恢复期间并发修改拒绝、事务回滚和壁纸不完整警告。fixture 不访问真实目录、凭据或云端；不等于 Chromium 真机的配额、授权或事务验收。同步策略、附件限制和后续开发检查表见 [SYNC_DATA_POLICY.md](SYNC_DATA_POLICY.md)。
@@ -51,6 +59,13 @@ git diff --check
 ## 已覆盖：网站与书籍共用素材
 
 `tests/site-assets.test.mjs` 用合成数据验证网站预览/书籍/悬浮预览共用备注和截图、完整网址区分、旧备注冲突保留、删除标记不复活、单份截图与无书籍网站素材的可移植备份、跨页写锁/旧草稿保护、写入失败无假成功及截图类型/大小校验和压缩。剪贴板、文件选择器和看图界面的真实浏览器交互仍需独立验收。
+
+## GitHub 同步差异预览与 Windows 回归
+
+- `node --test tests/github-sync-preview.test.mjs`：仅使用合成快照，覆盖稳定分组 ID、账号隔离、层级/归属/排序、只读投影、Webhook 和备注值不泄露，以及 Vue 服务端渲染的双栏展示、HTML 转义和首屏条数限制。预览只描述本次检查的两端快照，不把独有记录推断为新增或删除。备注、卡片大小和其他偏好不展开原始值。每行使用简洁「提交」按钮；云端独有记录不通过该按钮删除，显示偏好暂不支持单条提交。
+- `node --test tests/webdav-github-change.test.mjs`：合成快照与内存 WebDAV 覆盖单条上传保留其他云端条目/本地草稿/大附件引用、加密、强 ETag、清单并发竞争、上传期间本地变动、响应丢失、未知字段及路径拦截、依赖分组校验、选中墓碑清理和不推进整份同步基准。先创建独立候选 GitHub 分域，再用清单 `If-Match` 发布，不覆盖旧清单正在引用的分域文件。WebDAV 仍传输整个 GitHub 配置文件，不是字节级差分；失败可能留下未引用候选文件，不自动删除。
+- Windows 原生桥回归使用临时模拟 CLI 的 `.cmd` shim，不调用真实 AI 服务；覆盖命令引号和 Windows 反斜杠路径解析。MCP 临时目录异步清理允许子进程退出后释放目录句柄。源码契约测试归一化 CRLF，构建入口使用 `fileURLToPath` 解码路径。
+- 上述服务端渲染和离线测试不等于真实浏览器交互、真实 WebDAV 或多设备验收。
 
 ## 未覆盖与下一步
 

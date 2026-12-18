@@ -1,8 +1,9 @@
+import { moduleIcons } from '../sdk/ui/module-icons';
 import type { DockModuleDefinition } from "../modules/registry";
 import { fullscreenCardState, openRegisteredCard, hideRegisteredCard } from "../core/fullscreen-card-state";
 
 export const aihotDockModule = {
-  schemaVersion: 1, id: "daily-aihot", title: "ai hot插件", icon: "assets/nav-aihot.svg",
+  schemaVersion: 1, id: "daily-aihot", title: "ai hot插件", icon: moduleIcons.aihot,
   presentation: "card", rootId: "daily-aihot",
   // Existing localStorage preferences; registration neither reads nor migrates them.
   settingsKeys: ["lw-info-feed-view", "lw-aihot-feed-cat", "lw-aihot-feed-window"],

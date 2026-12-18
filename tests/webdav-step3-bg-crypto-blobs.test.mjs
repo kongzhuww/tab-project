@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { loadTsModule } from './helpers/load-ts.mjs';
 
 const { encryptBackup, decryptBackup, clearWebDavCryptoCache } = await loadTsModule('src/services/webdav-crypto.ts');
-const { syncWallpaperBlobs, WALLPAPER_BLOB_SYNC_ENABLED_KEY, MAX_WALLPAPER_BLOB_RAW_BYTES } = await loadTsModule('src/services/webdav-blobs.ts');
+const { computeBlobContentHash, syncWallpaperBlobs, WALLPAPER_BLOB_SYNC_ENABLED_KEY, MAX_WALLPAPER_BLOB_RAW_BYTES } = await loadTsModule('src/services/webdav-blobs.ts');
 const { isSyncableStorageKey, initWebDavBackgroundSync, WEBDAV_PERIODIC_ALARM, WEBDAV_DEBOUNCE_ALARM } = await loadTsModule('src/background/webdav-sync-worker.ts');
 const { runWebDavAutoSync } = await loadTsModule('src/services/webdav-auto-sync.ts');
 
@@ -33,6 +33,33 @@ test('v2 sessionEnvelope encryption roundtrips, caches KEK safely, and rejects t
   clearWebDavCryptoCache();
   const encC = await encryptBackup(payloadA, 'strong-passphrase', { sessionEnvelope: true });
   assert.notEqual(encC.salt, encA.salt);
+});
+
+test('wallpaper download rejects corrupt bytes and never overwrites either copy on a key collision', async () => {
+  const db = new Map();
+  const manifestUrl = 'https://dav.example.test/dav/settings.json';
+  const stored = {kind:'tab-project-wallpaper-blob',version:1,mode:'blob',name:'mac.png',mime:'image/png',dataBase64:btoa('original')};
+  const meta = {filename:'wall.json',hash:await computeBlobContentHash(stored)};
+  let puts=0;
+  const options = {
+    manifestUrl,settings:{heroBackground:{storageKey:'shared'}},
+    existingBlobs:{shared:meta,older:{...meta,filename:'keep.json'}},
+    db:{get:async k=>db.get(k),put:async (v,k)=>db.set(k,v)},
+    transport:{
+      fetchDecoded:async()=>({ok:true,encrypted:false,data:{...stored,dataBase64:btoa('corrupt')}}),
+      putJson:async()=>{puts++;return new Response(null,{status:201});}
+    }
+  };
+  const corrupt = await syncWallpaperBlobs({...options,downloadOnly:true});
+  assert.equal(corrupt.downloadedCount,0);
+  assert.match(corrupt.warnings.join(' '),/校验失败/);
+  assert.equal(db.size,0);
+  db.set('shared',new Blob(['windows']));
+  const collision = await syncWallpaperBlobs(options);
+  assert.match(collision.warnings.join(' '),/内容不同/);
+  assert.deepEqual(collision.blobs,options.existingBlobs);
+  assert.equal(await db.get('shared').text(),'windows');
+  assert.equal(puts,0);
 });
 
 test('syncWallpaperBlobs deduplicates uploads by content hash, skips oversized files, and restores missing local blobs', async () => {
@@ -84,7 +111,7 @@ test('syncWallpaperBlobs deduplicates uploads by content hash, skips oversized f
     dataBase64: btoa('remote-jpeg-bytes')
   };
   const remoteOnlyMeta = {
-    hash: 'deadbeef'.repeat(8),
+    hash: await computeBlobContentHash(remoteOnlyPayload),
     filename: 'tab-project-settings.blob.deadbeefdeadbeefdeadbeefdeadbeef.json',
     byteLength: 100,
     updatedAt: '2026-12-08T00:00:00Z',

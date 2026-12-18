@@ -1,7 +1,6 @@
 import {
   HERO_COMPONENT_SPECS,
   HERO_GRID_DEFAULT_PLACEMENTS,
-  HERO_MATRIX_SIZE_META,
   HERO_TOP_WIDGET_SIZES,
   parseHeroMatrixSize,
   type HeroBottomMatrixSizes,
@@ -70,7 +69,8 @@ export function resolveComponentSpan(
     const spec = HERO_TOP_WIDGET_SIZES[id];
     return { cols: spec.cols, rows: spec.rows };
   }
-  return { cols: HERO_MATRIX_SIZE_META["6x2"].cols, rows: HERO_MATRIX_SIZE_META["6x2"].rows };
+  const { cols, rows } = HERO_GRID_DEFAULT_PLACEMENTS[id];
+  return { cols, rows };
 }
 
 export function normalizeHeroGridPlacements(

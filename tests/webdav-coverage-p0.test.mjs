@@ -27,7 +27,7 @@ test('P0 sync schema covers previously missing module keys and keeps API keys se
 
   const launcherKeys = new Set(getKeysForBackupModules(['launcher']));
   assert.ok(launcherKeys.has('tab_project_search_slots'));
-  assert.ok(launcherKeys.has('logicweaverLauncherSearchMode'));
+  assert.equal(launcherKeys.has('logicweaverLauncherSearchMode'), false);
 
   const githubKeys = new Set(getKeysForBackupModules(['github']));
   for (const key of ['ghSidebarTileOrderV1', 'ghFolderRepoOrderV1', 'ghFolderSizesV1', 'ghArchifyWebhookUrl']) {
@@ -101,9 +101,10 @@ test('readSyncSettings and restoreSyncBackup round-trip raw string mirrors, alia
   };
 
   const snapshot = await readSyncSettings();
+  assert.equal(Object.hasOwn(snapshot, 'logicweaverLauncherSearchMode'),false);
   assert.equal(snapshot.lw_clock_font, 'mono');
   assert.equal(snapshot.app_language, 'zh');
-  assert.equal(snapshot.bili_radio_active_folder_id, '98765');
+  assert.equal(Object.hasOwn(snapshot, 'bili_radio_active_folder_id'), false);
   assert.deepEqual(snapshot.ghSidebarTileOrderV1, { 'ghSidebarTileOrderV1:alice:default': ['g1', 'g2'] });
   assert.deepEqual(snapshot.todoist_reminder_v2, { 'todoist_reminder_v2:t1': { time: '2026-12-09T09:00:00Z', title: 'Review' } });
 
@@ -122,7 +123,7 @@ test('readSyncSettings and restoreSyncBackup round-trip raw string mirrors, alia
 
   assert.equal(localMap.get('lw_clock_font'), 'mono');
   assert.equal(localMap.get('app_language'), 'zh');
-  assert.equal(localMap.get('bili_radio_active_folder_id'), '98765');
+  assert.equal(localMap.has('bili_radio_active_folder_id'), false);
   assert.equal(localMap.get('logicweaver_dock_position'), 'left');
   assert.equal(localMap.get('logicweaver_dock_auto_hide'), '1');
   assert.equal(localMap.get('showStartupAnimation'), '1');

@@ -253,7 +253,10 @@ test('v3 sharded sync uploads only changed shards, auto-merges cross-shard & sam
   assert.deepEqual(inc.uploadedShards, ['core']);
   const putUrls = requests.filter((r) => r.method === 'PUT').map((r) => r.url);
   assert.equal(putUrls.length, 2);
-  assert.ok(putUrls.some((u) => u.endsWith('.shard.core.json')));
+  const published = await decryptBackup(JSON.parse(files.get(manifestUrl).body), 'independent-password');
+  const publishedCoreUrl = new URL(published.shards.core.filename, manifestUrl).href;
+  assert.notEqual(published.shards.core.filename, manifest.shards.core.filename);
+  assert.ok(putUrls.includes(publishedCoreUrl));
   assert.ok(putUrls.some((u) => u === manifestUrl));
 
   // 3. Cross-shard + same-shard 3-way auto-sync:
@@ -298,11 +301,12 @@ test('v3 sharded sync uploads only changed shards, auto-merges cross-shard & sam
   assert.deepEqual(assembled.data.settings.gh_my_repo_groups_v2, ['AI', 'RemoteGroup']);
 
   // 5. Same-field conflict pauses under fail-on-conflict and resolves under prefer: 'remote'
-  const coreUrl = 'https://dav.example.test/dav/tab-project/tab-project-settings.shard.core.json';
+  const m2 = await decryptBackup(JSON.parse(files.get(manifestUrl).body), 'independent-password');
+  const coreUrl = new URL(m2.shards.core.filename, manifestUrl).href;
   const remCore = await decryptBackup(JSON.parse(files.get(coreUrl).body), 'independent-password');
   remCore.settings.theme = 'auto';
   files.set(coreUrl, { body: JSON.stringify(await encryptBackup(remCore, 'independent-password')), etag: '"ext-core-2"' });
-  const m2 = await decryptBackup(JSON.parse(files.get(manifestUrl).body), 'independent-password');
+
   m2.revision += 1;
   m2.shards.core.hash = await computeShardHash('core', remCore.settings);
   files.set(manifestUrl, { body: JSON.stringify(await encryptBackup(m2, 'independent-password')), etag: '"ext-m-2"' });
@@ -324,6 +328,8 @@ test('v3 sharded sync uploads only changed shards, auto-merges cross-shard & sam
   assert.equal(single.ok, true, single.error);
   assert.deepEqual(single.uploadedShards, ['github']);
   assert.deepEqual(single.downloadedShards, []);
+  const afterSingle = await decryptBackup(JSON.parse(files.get(manifestUrl).body), 'independent-password');
+  assert.deepEqual(afterSingle.shards.core, m2.shards.core);
   const afterSingleCore = await decryptBackup(JSON.parse(files.get(coreUrl).body), 'independent-password');
   assert.equal(afterSingleCore.settings.city, 'Hangzhou'); // core was NOT overwritten!
 

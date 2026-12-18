@@ -54,7 +54,6 @@ const RECORD_COLLECTION_KEYS = new Set<string>([
   "ghSidebarTileOrderV1",
   "ghFolderRepoOrderV1",
   "ghFolderSizesV1",
-  "biliEmbeddedPlaybackPositionsV1",
   "customShortcuts",
 ]);
 
@@ -401,9 +400,6 @@ function mergeStarAccountThreeWay(
     activeSection = sections[0] || "默认";
   }
 
-  const lCollapsed = Array.isArray(locAcc?.collapsedIds) ? locAcc.collapsedIds : [];
-  const rCollapsed = Array.isArray(remAcc?.collapsedIds) ? remAcc.collapsedIds : [];
-  const collapsedIds = [...new Set([...lCollapsed, ...rCollapsed].filter((id): id is string => typeof id === "string" && validGroupIds.has(id)))];
   const migratedSectionsV2 = Boolean(locAcc?.migratedSectionsV2 || remAcc?.migratedSectionsV2);
 
   const lDefaultName = typeof locAcc?.defaultFolderName === "string" ? locAcc.defaultFolderName.trim() : "";
@@ -417,7 +413,6 @@ function mergeStarAccountThreeWay(
       groups: mergedGroups,
       memberships: cleanedMemberships,
       ...(defaultFolderName ? { defaultFolderName } : {}),
-      ...(collapsedIds.length ? { collapsedIds } : {}),
       migratedSectionsV2: true,
     };
   }
@@ -496,7 +491,7 @@ export function mergeThreeWay(
     if (protectConnections && isConnectionProtectedKey(key, loc)) {
       if (lVal !== undefined) merged[key] = cloneVal(lVal);
       if (!sameVal(lVal, rVal) && (rVal !== undefined || bVal !== undefined)) {
-        if (SENSITIVE_SYNC_KEYS.has(key) || key === "ghUser" || key === "todoistActiveProjectIdV1") {
+        if (SENSITIVE_SYNC_KEYS.has(key) || key === "ghUser") {
           conflicts.push({
             key,
             reason: "connection-mismatch",

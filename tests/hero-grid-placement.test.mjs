@@ -31,11 +31,25 @@ async function loadHeroGridModules() {
 test('top hero widgets register single fixed matrix sizes across 12 columns', async () => {
   const { prefsState } = await loadHeroGridModules();
   const sizes = prefsState.HERO_TOP_WIDGET_SIZES;
-  assert.deepEqual({ cols: sizes.player.cols, rows: sizes.player.rows }, { cols: 3, rows: 2 });
-  assert.deepEqual({ cols: sizes.weather.cols, rows: sizes.weather.rows }, { cols: 3, rows: 2 });
+  assert.deepEqual({ cols: sizes.player.cols, rows: sizes.player.rows }, { cols: 2, rows: 1 });
+  assert.deepEqual({ cols: sizes.weather.cols, rows: sizes.weather.rows }, { cols: 3, rows: 1 });
   assert.deepEqual({ cols: sizes.clock.cols, rows: sizes.clock.rows }, { cols: 4, rows: 1 });
-  assert.deepEqual({ cols: sizes.search.cols, rows: sizes.search.rows }, { cols: 6, rows: 1 });
+  assert.deepEqual({ cols: sizes.search.cols, rows: sizes.search.rows }, { cols: 4, rows: 1 });
   assert.deepEqual({ cols: sizes.motto.cols, rows: sizes.motto.rows }, { cols: 2, rows: 1 });
+});
+
+test('new user grid matches reference and honors explicit saved sizes', async () => {
+  const { heroGrid, prefsState } = await loadHeroGridModules();
+  const grid = heroGrid.normalizeHeroGridPlacements({});
+  for (const [id,col,row,cols,rows] of [
+    ['motto',6,1,2,1], ['player',3,2,2,1], ['clock',5,2,4,1], ['weather',9,2,3,1],
+    ['search',5,3,4,1], ['sites',1,4,6,3], ['media',7,4,6,3],
+  ]) {
+    assert.deepEqual(grid[id],{col,row,cols,rows});
+    assert.equal(prefsState.getHeroComponentDefaultSpec(id).id,cols+'x'+rows);
+  }
+  const custom = heroGrid.normalizeHeroGridPlacements({search:{col:4,row:3}},{search:'6x1'});
+  assert.deepEqual(custom.search,{col:4,row:3,cols:6,rows:1});
 });
 
 test('default hero grid placements are completely collision-free', async () => {
@@ -128,7 +142,7 @@ test('normalizeHeroGridPlacements respects custom coordinates and clamps cols wi
   // todo is 6 cols -> max col = 12 - 6 + 1 = 7
   assert.equal(normalized.todo.col, HERO_GRID_COLUMNS - 6 + 1);
   assert.equal(normalized.todo.row, 7);
-  assert.deepEqual(resolveComponentSpan('weather'), { cols: 3, rows: 2 });
+  assert.deepEqual(resolveComponentSpan('weather'), { cols: 3, rows: 1 });
   assert.equal(normalized.weather.col, 1);
   assert.equal(normalized.weather.row, 1);
   assert.deepEqual(normalized.motto, { col: 4, row: 3, cols: 2, rows: 1 });

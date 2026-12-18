@@ -1,3 +1,4 @@
+import { moduleIcons } from '../sdk/ui/module-icons';
 import type { DockModuleDefinition } from "../modules/registry";
 import { fullscreenCardState, openRegisteredCard, hideRegisteredCard } from "../core/fullscreen-card-state";
 import { todoistModuleState, pauseTodoistReads } from "./module-state";
@@ -5,7 +6,7 @@ import { TODOIST_SETTINGS_KEYS } from "./settings-keys";
 import { ensureTodoistWorkspaceStyles } from "./styles";
 
 export const todoistDockModule = {
-  schemaVersion: 1, id: "todoist", title: "todoist", icon: "assets/nav-todoist.svg",
+  schemaVersion: 1, id: "todoist", title: "todoist", icon: moduleIcons.todoist,
   dockBefore: "stickers", rootId: "todoist",
   settingsKeys: TODOIST_SETTINGS_KEYS,
   capabilities: ["view:retained", "tasks:read-write", "attachments:explicit-upload", "settings:account-rules", "calendar:shared"],

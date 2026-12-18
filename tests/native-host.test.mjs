@@ -21,6 +21,7 @@ import {
   splitCommandArgs,
 } from '../native-host/tab-project-native-host.mjs';
 import { loadTsModule } from './helpers/load-ts.mjs';
+import { executableMockCli } from './helpers/mock-cli.mjs';
 
 const installer = await loadTsModule('src/native-bridge/installer.ts');
 
@@ -157,6 +158,19 @@ test('buildSpawnSpec wraps Windows .cmd/.bat shims via cmd.exe without shell inj
   assert.equal(posixCmd.extraOptions.windowsVerbatimArguments, undefined);
 });
 
+test('command splitting preserves Windows drive, UNC and quoted trailing separators', () => {
+  assert.deepEqual(splitCommandArgs(String.raw`"C:\Program Files\node\node.exe" "C:\mock cli\agent.mjs"`, 'win32'), [
+    String.raw`C:\Program Files\node\node.exe`, String.raw`C:\mock cli\agent.mjs`,
+  ]);
+  assert.deepEqual(splitCommandArgs(String.raw`agent --cwd "C:\work dir\\" --share \\server\tools`, 'win32'), [
+    'agent', '--cwd', 'C:\\work dir\\', '--share', String.raw`\\server\tools`,
+  ]);
+  assert.deepEqual(splitCommandArgs(String.raw`agent "say \"hello\""`, 'win32'), ['agent', 'say "hello"']);
+  assert.deepEqual(splitCommandArgs(String.raw`agent escaped\ space "quoted value"`, 'linux'), [
+    'agent', 'escaped space', 'quoted value',
+  ]);
+});
+
 test('native-bridge service enforces optional permission and wraps sendNativeMessage', async t => {
   const before = globalThis.chrome;
   t.after(() => { globalThis.chrome = before; });
@@ -280,8 +294,7 @@ console.log(JSON.stringify({
   message: { role: 'assistant', provider: 'antigravity', model: 'claude-opus-5-5', durationMs: 42, content: [{ type: 'text', text: 'mocked-pi-ok' }] }
 }));
 `, 'utf8');
-  chmodSync(fakePi, 0o755);
-  process.env.TAB_PROJECT_PI_BIN = fakePi;
+  process.env.TAB_PROJECT_PI_BIN = executableMockCli(fakePi);
 
   const ping = await handleNativeRequest({ id: 'p-pi', action: 'ping' });
   assert.equal(ping.piAvailable, true);
@@ -356,8 +369,7 @@ test('native host drives ACP JSON-RPC stdio agent and discovers Claude/Codex CLI
   writeFileSync(fakeClaude, `#!/usr/bin/env node
 console.log(JSON.stringify({ type: 'result', session_id: 'cs-1', duration_ms: 15, is_error: false, result: 'claude-ok' }));
 `, 'utf8');
-  chmodSync(fakeClaude, 0o755);
-  process.env.TAB_PROJECT_CLAUDE_BIN = fakeClaude;
+  process.env.TAB_PROJECT_CLAUDE_BIN = executableMockCli(fakeClaude);
 
   const ping = await handleNativeRequest({ id: 'p-multi', action: 'ping' });
   assert.ok(Array.isArray(ping.agents));
@@ -479,8 +491,7 @@ console.log(JSON.stringify({
   }
 }));
 `, 'utf8');
-  chmodSync(fakePiLarge, 0o755);
-  process.env.TAB_PROJECT_PI_BIN = fakePiLarge;
+  process.env.TAB_PROJECT_PI_BIN = executableMockCli(fakePiLarge);
 
   const bigRun = await handleNativeRequest({ id: 'big-1', action: 'pi_run', cwd: os.tmpdir(), prompt: 'BIG' });
   assert.equal(bigRun.ok, true);

@@ -1,3 +1,4 @@
+import { DEVICE_ONLY_SYNC_KEYS, projectStarGroups } from './sync-schema';
 import { validateImageLibrarySnapshot } from './image-library-schema';
 import { validateOfficeDocuments } from '../office/schema';
 import { validateFileReferences } from './file-references';
@@ -34,7 +35,7 @@ const objectKeys = new Set([
   "gh_my_repo_groups_map_v2", "msFavoriteSongs",
   "logicweaver_dock_custom_order", "heroCustomMottoV1",
   "ghSidebarTileOrderV1", "ghFolderRepoOrderV1", "ghFolderSizesV1",
-  "ghAiServiceConfigV1", "biliEmbeddedPlaybackPositionsV1",
+  "ghAiServiceConfigV1",
   "todoist_task_start_dates", "todoist_github_task_target_v1",
   "googleTodoistCalendarLinksV1", "todoist_reminder_v2"
 ]);
@@ -101,10 +102,16 @@ function validateSetting(key: string, value: unknown): void {
       !Object.values(books.notes as object).every(note => typeof note === 'string') ||
       !Object.values(books.images as object).every(image => typeof image === 'string' && (image === '' || image.startsWith('data:image/'))) ||
       !Object.values(books.slots as object).every(slot => Number.isSafeInteger(slot) && Number(slot) >= 0)) fail('书籍素材格式无效');
+    const portableIds = new Set<string>();
     for (const [id, raw] of Object.entries(books.books as object)) {
       const book = raw as Record<string, unknown>;
       if (!isRecord(book) || book.id !== id || typeof book.title !== 'string' || typeof book.path !== 'string' || !Number.isFinite(book.updatedAt) || !Array.isArray(book.items) ||
         !book.items.every(item => isRecord(item) && typeof item.id === 'string' && typeof item.title === 'string' && typeof item.url === 'string' && typeof item.note === 'string')) fail('书籍条目格式无效');
+      for (const item of book.items as { id: string }[]) {
+        if (!item.id.startsWith('sync-item:')) continue;
+        if (portableIds.has(item.id)) fail('书籍条目标识重复');
+        portableIds.add(item.id);
+      }
     }
   }
   if (key === "customShortcuts"
@@ -158,13 +165,13 @@ export function selectSyncSettings(data: unknown, keys: readonly string[]): Sync
   if (!isRecord(data)) throw new SyncBackupError("备份配置必须是对象，操作已取消");
   const selected: Record<string, unknown> = {};
   for (const key of keys) {
-    if (!Object.hasOwn(data, key) || data[key] === undefined || data[key] === null) continue;
+    if (DEVICE_ONLY_SYNC_KEYS.has(key) || !Object.hasOwn(data, key) || data[key] === undefined || data[key] === null) continue;
     try {
       validateJson(data[key]);
       // Validation may fill legacy defaults; never mutate the caller or an in-flight snapshot.
       const value = JSON.parse(JSON.stringify(data[key]));
       validateSetting(key, value);
-      selected[key] = value;
+      selected[key] = key === "ghLocalStarGroupsV1" ? projectStarGroups(value) : value;
     } catch (err) {
       // 如果本地或远端某单个历史配置项格式不合规（如残留的旧版本缓存或空字符串），跳过该脏字段，绝不因单个脏字段导致整个备份崩溃！
       if (["officeDocumentsV1", "unifiedTrashV1", "fileReferencesV1", "bookmarkBooksV1", "imageLibraryV1", "logicweaver_prompt_backpack_v1", "logicweaver_prompt_backpack_categories_v1", "logicweaver_saved_articles_v1", "logicweaver_saved_article_categories_v1", "lw-rss-channels-v1", "msFavoriteSongs", "digitalEmployeesV1", "tab_project_installed_web_plugins_v1"].includes(key)) {

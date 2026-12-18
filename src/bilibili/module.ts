@@ -1,9 +1,10 @@
+import { moduleIcons } from '../sdk/ui/module-icons';
 import type { DockModuleDefinition } from "../modules/registry";
 import { fullscreenCardState, openRegisteredCard, hideRegisteredCard } from "../core/fullscreen-card-state";
 import { ensureBilibiliWorkspaceStyles } from "./styles";
 
 export const bilibiliDockModule = {
-  schemaVersion: 1, id: "daily-bilibili", title: "b站插件", icon: "assets/bilibili.svg",
+  schemaVersion: 1, id: "daily-bilibili", title: "b站插件", icon: moduleIcons.bilibili,
   presentation: "card", dockBefore: "card-github", rootId: "daily-bilibili",
   // Preserve the existing workspace-ready mount while shared playback/startup is audited.
   mountPolicy: "workspace-ready",

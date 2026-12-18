@@ -1,3 +1,4 @@
+import { moduleIcons } from '../sdk/ui/module-icons';
 import type { DockModuleDefinition } from "../modules/registry";
 import { pluginMarketController } from "../modules/market-store";
 import { fullscreenCardState, openRegisteredCard, hideRegisteredCard } from "../core/fullscreen-card-state";
@@ -8,7 +9,7 @@ export const multicaDockModule = {
   schemaVersion: 1,
   id: "multica",
   title: "AI 工作区",
-  icon: "assets/nav-ai.svg",
+  icon: moduleIcons.multica,
   emoji: "✦",
   presentation: "card",
   rootId: "multica",

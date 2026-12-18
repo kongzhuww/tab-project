@@ -6,12 +6,14 @@ import { mergeSyncSettings } from "./sync-merger";
 import { mergeThreeWay, mergeTombstoneMaps, type SyncConflictItem, type TombstoneMap } from "./sync-three-way";
 import { encryptBackup, decryptBackup, isEncryptedBackup } from './webdav-crypto';
 import { apiSyncEnabled, webdavVault } from './webdav-vault';
-import { bookmarksEnabled, readBookmarkSnapshot, syncBrowserBookmarks, type BookmarkDirection, type BookmarkRemote } from './webdav-bookmarks';
+import { bookmarksEnabled, prepareBookBindings, readBookmarkSnapshot, syncBrowserBookmarks, type BookmarkDirection, type BookmarkRemote } from './webdav-bookmarks';
 import { credentialForEncryptedBackup, restoreEncryptedCredential, validMulticaCredential, type LegacyCredential } from './webdav-legacy-credential';
 import { currentSnapshot, hasPotentialDataLoss, readSyncBase, snapshotFingerprint, writeBaseline, writeSyncBase } from './webdav-baseline';
 import { SYNC_CONNECTION_GROUPS, stripCredentialSettings } from './sync-schema';
-import type { WallpaperBlobSyncResult } from './webdav-blobs';
+import { syncWallpaperBlobs, isWallpaperBlobSyncEnabled, collectWallpaperStorageKeys, type WallpaperBlobSyncResult } from './webdav-blobs';
 import { executeWebDavShardedSync, type WebDavShardedSyncOptions } from './webdav-shard-sync';
+import { submitWebDavEntry, type GitHubChangeRequest } from './webdav-github-change';
+import { getLocalDeviceInfo } from './device-identity';
 import {
   extractShardSettings,
   getShardFileUrl,
@@ -70,7 +72,7 @@ export interface WebDavOperationResult {
   manifestRevision?: number;
   blobResult?: WallpaperBlobSyncResult;
   imageResult?: { uploaded: number; downloaded: number };
-  bookmarkResult?: { uploaded: number; downloaded: number; moved?: number; archived?: number };
+  bookmarkResult?: { uploaded: number; downloaded: number; updated?: number; moved?: number; archived?: number };
   warnings?: string[];
 }
 
@@ -798,6 +800,28 @@ export class WebDavService {
     return { ...target, url: dirUrl, syncKey: key };
   }
 
+  // A matching settings snapshot does not imply the referenced wallpaper files exist.
+  public async repairWallpaperFiles(config: WebDavConfig, probe: WebDavProbeResult) {
+    if (!probe.ok || !probe.fileUrl || !probe.manifest) return [];
+    const settings = await readSyncSettings();
+    if (!collectWallpaperStorageKeys(settings).length) return [];
+    if (!await isWallpaperBlobSyncEnabled()) return ['本机未开启「同步自定义壁纸」，未下载壁纸原文件。'];
+    const auth = this.getAuthHeader(config);
+    const passphrase = config.syncKey || (probe.encrypted ? await webdavVault.get() : null);
+    if (probe.encrypted && !passphrase) return ['未能解密壁纸，请重新连接同步目录。'];
+    const result = await syncWallpaperBlobs({
+      settings, manifestUrl: probe.fileUrl, existingBlobs: probe.manifest.wallpaperBlobs,
+      passphrase, downloadOnly: true, allowChunked: true,
+      transport: {
+        fetchDecoded: url => this.fetchAndDecodeFile(url, auth, passphrase ? { passphrase } : {}),
+        fetchRaw: url => this.fetchRawText(url, auth),
+        putJson: async () => { throw new Error('仅下载时禁止上传附件'); }
+      }
+    });
+    if (result.downloadedCount && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('logicweaver:wallpaper-blobs-restored'));
+    return result.warnings.length ? result.warnings : result.skippedCount ? ['部分壁纸未能下载，请确认源设备已上传原文件。'] : [];
+  }
+
   public async syncBookmarks(config: WebDavConfig, fileUrl: string, direction: BookmarkDirection, beforeWrite?: () => Promise<void>, mirror = false, checked?: BookmarkRemote) {
     if (!await bookmarksEnabled()) return;
     if (!this.getCandidateUrls(config).some(c => c.fileUrl === fileUrl)) throw new Error('书签同步目录已变更');
@@ -813,6 +837,29 @@ export class WebDavService {
       }
     }, mirror);
     return globalThis.navigator?.locks ? navigator.locks.request('tab-project-webdav-bookmarks', run) : run();
+  }
+
+  public async submitGitHubChange(config: WebDavConfig, request: GitHubChangeRequest): Promise<WebDavOperationResult> {
+    return this.submitEntry(config, request, 'github');
+  }
+
+  public async submitEntry(config: WebDavConfig, request: GitHubChangeRequest, shard: 'github' | 'core'): Promise<WebDavOperationResult> {
+    if (!globalThis.navigator?.locks) return { ok: false, error: '当前环境缺少同步锁，未提交' };
+    return navigator.locks.request('tab-project:webdav-auto-sync', { ifAvailable: true }, async lock => {
+      if (!lock) return { ok: false, error: '同步正在进行，请稍后重试' };
+      return submitWebDavEntry(config, request, {
+        getDeviceInfo: getLocalDeviceInfo,
+        getAuthHeader: cfg => this.getAuthHeader(cfg),
+        getCandidateUrls: cfg => this.getCandidateUrls(cfg),
+        probeRemote: (cfg, opts) => this.probeRemote(cfg, opts),
+        fetchAndDecodeFile: (url, auth, opts) => this.fetchAndDecodeFile(url, auth, opts),
+        putRawJson: (url, auth, body, headers) => this.putRawJson(url, auth, body, headers),
+        readSyncSettings,
+        resolveSyncSecurity: async () => config.syncKey
+          ? { encryptedMode: true, passphrase: config.syncKey, syncCredentials: await apiSyncEnabled() }
+          : resolveSyncSecurity(),
+      }, shard);
+    });
   }
 
   public async syncSharded(
@@ -832,6 +879,16 @@ export class WebDavService {
         readBookmarkSnapshot(checked, true);
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : '无法核对云端书签' };
+      }
+    }
+    if (options.bookmarkDirection && config.syncKey) {
+      try {
+        if (await bookmarksEnabled()) {
+          const url = getShardFileUrl(this.getFullFileUrl(config), 'browser-bookmarks');
+          await prepareBookBindings(async () => checked ?? this.fetchAndDecodeFile(url, this.getAuthHeader(config), { passphrase: config.syncKey }));
+        }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : '无法核对书籍身份' };
       }
     }
     const result = await executeWebDavShardedSync(config, options, {

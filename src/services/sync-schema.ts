@@ -3,9 +3,39 @@
  * backup snapshots, WebDAV encryption baseline checks, and diff reporting.
  */
 
+// Retired snapshot fields: never import them, even from old JSON exports or encrypted shards.
+export const DEVICE_ONLY_SYNC_KEYS: ReadonlySet<string> = new Set([
+  "logicweaverLauncherSearchMode", "todoistActiveProjectIdV1", "todoist_last_active_view",
+  "bili_radio_active_folder_id", "biliEmbeddedPlaybackPositionsV1", "bili_upg_only_ungrouped_pref",
+  "lw-rss-selected-v1"
+]);
+
+type Fields = Record<string, unknown>;
+function record(value: unknown): value is Fields {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+// Handle both a legacy single account and the current account-keyed map.
+// A restore may reattach this device's fold state, never the sender's.
+export function projectStarGroups(value: unknown, local: Fields = {}): unknown {
+  if (!record(value)) return value;
+  function project(account: unknown, key: string) {
+    if (!record(account)) return account;
+    const { collapsedIds: _discard, ...portable } = account;
+    const existing = local[key];
+    if (record(existing) && Array.isArray(existing.collapsedIds) && Array.isArray(account.groups)) {
+      const valid = new Set(account.groups.filter(record).map(group => group.id));
+      portable.collapsedIds = existing.collapsedIds.filter(id => typeof id === 'string' && valid.has(id));
+    }
+    return portable;
+  }
+  if (typeof value.owner === 'string') return project(value, 'ghLocalStarGroupsV1:' + value.owner);
+  return Object.fromEntries(Object.entries(value).map(([key,account]) => [key,project(account,key)]));
+}
+
 export const SYNC_CONNECTION_GROUPS: readonly (readonly string[])[] = [
   ["ghUser", "ghToken"],
-  ["todoistToken", "todoistActiveProjectIdV1"],
+  ["todoistToken"],
   ["googleCalendarSessionTokenV1"]
 ];
 
@@ -56,7 +86,7 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
     description: "自定义快捷键、搜索引擎槽位、书签搜索排除目录与大文件夹布局",
     keys: [
       "customShortcuts", "searchIgnoredBookmarkFolders", "bookmarkFolderSizesV1",
-      "tab_project_search_slots", "logicweaverLauncherSearchMode"
+      "tab_project_search_slots"
     ],
     sensitive: false
   },
@@ -99,7 +129,7 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
   },
   {
     id: "github",
-    label: "GitHub 工作区",
+    label: "GitHub 分组与备注",
     description: "Star 仓库本地分组、排序布局、仓库备注、我的仓库分组与 Archify Webhook",
     keys: [
       "ghRepoRemarksV1", "ghLocalStarGroupsV1",
@@ -115,19 +145,18 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
     description: "收藏夹目录树、关注分组、自定义订阅频道、电台系列与播放偏好",
     keys: [
       "foTree", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1",
-      "bili_radio_mode", "bili_radio_active_folder_id",
-      "biliEmbeddedPlaybackPositionsV1", "bili_upg_only_ungrouped_pref"
+      "bili_radio_mode"
     ],
     sensitive: false
   },
   {
     id: "todoist",
-    label: "Todoist 与日历配置",
+    label: "Todoist 扩展配置",
     description: "默认分组、番茄钟时长、任务开始日期、本地提醒、GitHub 投递目标与日历关联",
     keys: [
       "todoistDefaultSectionName", "todoistTimerDurationV1",
       "todoist_task_start_dates", "todoist_github_task_target_v1",
-      "googleTodoistCalendarLinksV1", "todoist_last_active_view",
+      "googleTodoistCalendarLinksV1",
       "todoist_reminder_v2"
     ],
     sensitive: false
@@ -135,9 +164,9 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
   {
     id: "rss",
     label: "RSS 订阅频道",
-    description: "自定义 RSS / Atom 订阅列表与当前选中频道",
+    description: "自定义 RSS / Atom 订阅列表，不含当前阅读位置",
     keys: [
-      "lw-rss-channels-v1", "lw-rss-selected-v1"
+      "lw-rss-channels-v1"
     ],
     sensitive: false
   },
@@ -176,7 +205,7 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
     label: "账号连接与凭据（敏感）",
     description: "GitHub、Todoist、Google 日历与 GitHub AI 配置（含明文 Token / Key）",
     keys: [
-      "ghUser", "ghToken", "ghAiServiceConfigV1", "todoistToken", "todoistActiveProjectIdV1",
+      "ghUser", "ghToken", "ghAiServiceConfigV1", "todoistToken",
       "googleCalendarSessionTokenV1"
     ],
     sensitive: true
@@ -233,7 +262,6 @@ export const SYNC_DIFF_SETTING_LABELS: Record<string, string> = {
   lw_clock_font: "时钟字体",
   lw_clock_color: "时钟颜色",
   lw_clock_tz: "时钟时区",
-  logicweaverLauncherSearchMode: "默认搜索模式",
   showMotto: "标语组件",
   showClock: "时钟组件",
   showSearch: "搜索栏",
@@ -307,23 +335,17 @@ export const SYNC_ALL_FIELD_LABELS: Record<string, string> = {
   biliFollowingGroupsV1: "B 站关注分组",
   biliSubCustomChannelsV1: "B 站自定义订阅频道",
   biliRadioSeriesV1: "B 站电台合集",
-  bili_radio_active_folder_id: "B 站电台默认目录",
-  biliEmbeddedPlaybackPositionsV1: "B 站小窗播放进度",
-  bili_upg_only_ungrouped_pref: "B 站仅看未分组",
   todoist_task_start_dates: "Todoist 任务开始日期",
   todoist_github_task_target_v1: "GitHub 任务投递目标",
   googleTodoistCalendarLinksV1: "Google 日历关联",
-  todoist_last_active_view: "Todoist 默认视图",
   todoist_reminder_v2: "Todoist 本地提醒",
   "lw-rss-channels-v1": "RSS 订阅频道",
-  "lw-rss-selected-v1": "当前选中的 RSS 频道",
   digitalEmployeesV1: "数字员工",
   tab_project_installed_web_plugins_v1: "外部网页插件",
   ghUser: "GitHub 账号",
   ghToken: "GitHub 登录凭据",
   ghAiServiceConfigV1: "GitHub AI 密钥设置",
   todoistToken: "Todoist 登录凭据",
-  todoistActiveProjectIdV1: "Todoist 默认项目",
   googleCalendarSessionTokenV1: "Google 日历凭据",
   multicaCredentialV1: "Multica 账号连接",
   credentials: "账号与凭据"

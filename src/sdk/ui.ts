@@ -5,6 +5,7 @@ export { default as AppModalShell } from "./ui/AppModalShell.vue";
 export { default as WindowControls } from "./ui/WindowControls.vue";
 export { default as CustomSelect } from "../core/CustomSelect.vue";
 export type { CustomSelectOption } from "../core/CustomSelect.vue";
+export { moduleIcons, stickerAvatar } from './ui/module-icons';
 export { default as AppIcon } from "../components/AppIcon.vue";
 export { default as AppPromptModal } from "./ui/AppPromptModal.vue";
 export type { CreationPromptState } from "./ui/creation-prompt";

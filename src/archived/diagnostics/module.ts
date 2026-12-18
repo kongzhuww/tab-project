@@ -1,3 +1,4 @@
+import { moduleIcons } from '../../sdk/ui/module-icons';
 import { reactive } from 'vue';
 import type { DockModuleDefinition } from '../../modules/registry';
 import { pluginMarketController } from '../../modules/market-store';
@@ -13,7 +14,7 @@ export const diagnosticsDockModule = {
   id: 'diagnostics',
   title: '开发者诊断',
   rootId: 'vue-diagnostics-root',
-  icon: 'assets/nav-workbench.svg',
+  icon: moduleIcons.diagnostics,
   settingsKeys: [DIAGNOSTICS_PREFS_KEY],
   capabilities: ['ui:diagnostics', 'runtime:inspect', 'storage:cache-prune'],
   loadView: () => import('./DiagnosticsDialog.vue').then((m) => m.default),

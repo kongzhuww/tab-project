@@ -10,12 +10,13 @@ import { ARTICLE_REVISION_KEY, PROMPT_REVISION_KEY, parseBackpackRevision } from
 import { employeeBackup, employeesForRestore } from './employee-sync';
 import { sanitizeByokProviderPrefs } from './byok.service';
 import { BOOKMARK_FOLDER_SIZES_SYNC_KEY } from '../bookmarks/folder-size';
+import { BOOKMARK_BINDINGS, readBindings } from './bookmark-identities';
 import { portableBookSnapshot } from '../bookmarks/book-sync';
 import { importLegacySiteRemarks } from '../bookmarks/site-assets';
 import { OFFICE_WRITE_LOCK } from '../office/repository';
 import { FILE_LIFECYCLE_WRITE_LOCK } from './file-references';
 import {
-  BACKUP_MODULES,
+  BACKUP_MODULES, projectStarGroups,
   BASE_SYNC_KEYS,
   getKeysForBackupModules,
   SENSITIVE_SYNC_KEYS,
@@ -65,25 +66,17 @@ const RAW_LOCAL_STRING_KEYS = new Set<string>([
   "lw_side_color",
   "lw_bottom_font",
   "lw_bottom_color",
-  "logicweaverLauncherSearchMode",
   "bili_radio_mode",
-  "bili_radio_active_folder_id",
-  "bili_upg_only_ungrouped_pref",
   "todoistDefaultSectionName",
-  "todoist_last_active_view",
   "ghUser",
   "ghToken",
   "ghArchifyWebhookUrl",
   "todoistToken",
-  "todoistActiveProjectIdV1"
 ]);
 
 function formatLocalMirrorValue(key: string, value: unknown): string {
-  if ((key === 'lw-rss-selected-v1' || RAW_LOCAL_STRING_KEYS.has(key)) && typeof value === 'string') {
+  if (RAW_LOCAL_STRING_KEYS.has(key) && typeof value === 'string') {
     return value;
-  }
-  if (key === 'bili_radio_active_folder_id' && typeof value === 'number') {
-    return String(value);
   }
   if ((key === 'showStartupAnimation' || key === 'dockAutoHide') && typeof value === 'boolean') {
     return value ? "1" : "0";
@@ -138,7 +131,7 @@ export const BACKPACK_SYNC_KEYS = [
 export async function readSyncSettings(): Promise<Record<string, unknown>> {
   if (hasExtensionLocalStorage()) {
     const all = await readExtensionSubset(
-      [...SYNC_WHITELIST_KEYS, 'byokConfigV1', 'bookmarkRemarks'],
+      [...SYNC_WHITELIST_KEYS, 'byokConfigV1', 'bookmarkRemarks', BOOKMARK_BINDINGS],
       PREFIX_GROUP_SYNC_KEYS.map(key => `${key}:`), true
     );
     const data: Record<string, unknown> = {};
@@ -180,20 +173,17 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
       const extraKeys = [
         "ghUser", "ghToken", "ghAiServiceConfigV1", "ghArchifyWebhookUrl",
         "todoistToken", "googleCalendarSessionTokenV1",
-        "todoistDefaultSectionName", "todoist_task_start_dates", "todoist_github_task_target_v1", "todoist_last_active_view",
-        "biliRadioSeriesV1", "bili_radio_mode", "bili_radio_active_folder_id", "bili_upg_only_ungrouped_pref",
+        "todoistDefaultSectionName", "todoist_task_start_dates", "todoist_github_task_target_v1",
+        "biliRadioSeriesV1", "bili_radio_mode",
         "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2", "tab_project_installed_web_plugins_v1",
         "app_language", "logicweaver_installed_dock_modules", "logicweaver_dock_custom_order",
         "heroCustomMottoV1",
         "lw_clock_font", "lw_clock_color", "lw_clock_tz",
         "lw_side_font", "lw_side_color", "lw_bottom_font", "lw_bottom_color",
-        "tab_project_search_slots", "logicweaverLauncherSearchMode",
+        "tab_project_search_slots",
         ...BACKPACK_SYNC_KEYS, "bookmarkBooksV1"
       ];
       const backfilled = collectLegacyLocalValues(extraKeys, data);
-      if (typeof backfilled.bili_radio_active_folder_id === "number") {
-        backfilled.bili_radio_active_folder_id = String(backfilled.bili_radio_active_folder_id);
-      }
       if (data.dockPosition === undefined) {
         const dockPos = localStorage.getItem("logicweaver_dock_position");
         if (dockPos === "bottom" || dockPos === "left" || dockPos === "right" || dockPos === "top") {
@@ -235,20 +225,16 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
         }
       }
       // RSS live values in page localStorage override stale snapshots and self-heal into chrome.storage.local for SW parity.
-      for (const key of ['lw-rss-channels-v1', 'lw-rss-selected-v1']) {
-        const raw = localStorage.getItem(key);
-        if (raw === null) { delete data[key]; continue; }
-        if (key === 'lw-rss-selected-v1') {
-          data[key] = raw;
-          if (all[key] !== raw) backfilled[key] = raw;
-        } else {
-          try {
-            const parsed = JSON.parse(raw);
-            data[key] = parsed;
-            if (JSON.stringify(all[key]) !== JSON.stringify(parsed)) backfilled[key] = parsed;
-          } catch {
-            throw new SyncBackupError('RSS 订阅数据格式无效，未生成备份');
-          }
+      const key = 'lw-rss-channels-v1';
+      const raw = localStorage.getItem(key);
+      if (raw === null) delete data[key];
+      else {
+        try {
+          const parsed = JSON.parse(raw);
+          data[key] = parsed;
+          if (JSON.stringify(all[key]) !== JSON.stringify(parsed)) backfilled[key] = parsed;
+        } catch {
+          throw new SyncBackupError('RSS 订阅数据格式无效，未生成备份');
         }
       }
       if (Object.keys(backfilled).length) {
@@ -258,7 +244,8 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
     if (data.bookmarkBooksV1 !== undefined || all.bookmarkRemarks) {
       const rawBooks = data.bookmarkBooksV1 || { bookIds: [], bookPaths: [], notes: {}, images: {}, slots: {}, books: {} };
       const bookData = selectSyncSettings({ bookmarkBooksV1: rawBooks }, ['bookmarkBooksV1']).sanitized.bookmarkBooksV1 as Parameters<typeof portableBookSnapshot>[0];
-      data.bookmarkBooksV1 = portableBookSnapshot(importLegacySiteRemarks(bookData, (all.bookmarkRemarks || {}) as Record<string, unknown>));
+      const bindings = readBindings(all[BOOKMARK_BINDINGS]);
+      data.bookmarkBooksV1 = portableBookSnapshot(importLegacySiteRemarks(bookData, (all.bookmarkRemarks || {}) as Record<string, unknown>), bindings);
     }
     // Binary datasets are projected from their repository, never JSON-serialized from handles.
     delete data.imageLibraryV1;
@@ -266,6 +253,7 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
     if (await library.isImageLibrarySyncEnabled()) {
       data.imageLibraryV1 = (await library.captureImageLibrary()).snapshot;
     }
+    if (data.ghLocalStarGroupsV1) data.ghLocalStarGroupsV1 = projectStarGroups(data.ghLocalStarGroupsV1);
     return data;
   }
   if (typeof localStorage === "undefined") throw new Error("本地存储不可用");
@@ -275,6 +263,7 @@ export async function readSyncSettings(): Promise<Record<string, unknown>> {
     if (raw === null) continue;
     try { result[key] = JSON.parse(raw); } catch { result[key] = raw; }
   }
+  if (result.ghLocalStarGroupsV1) result.ghLocalStarGroupsV1 = projectStarGroups(result.ghLocalStarGroupsV1);
   if (result.digitalEmployeesV1 !== undefined) result.digitalEmployeesV1 = employeeBackup(result.digitalEmployeesV1);
   return result;
 }
@@ -303,6 +292,20 @@ export async function restoreSyncBackup(
         .map((key) => [key, merged[key]])
     );
   }
+  async function restoreLocalFolds() {
+    const groups = settings.ghLocalStarGroupsV1 as Record<string,unknown> | undefined;
+    if (!groups) return;
+    const keys = typeof groups.owner === 'string' ? ['ghLocalStarGroupsV1:' + groups.owner]
+      : Object.keys(groups).filter(key => key.startsWith('ghLocalStarGroupsV1:'));
+    const local = hasExtensionLocalStorage() && keys.length ? await readExtensionStorage(keys) : {};
+    if (typeof localStorage !== 'undefined') {
+      for (const key of keys) {
+        if (local[key] !== undefined) continue;
+        try { local[key] = JSON.parse(localStorage.getItem(key) || 'null'); } catch {}
+      }
+    }
+    settings.ghLocalStarGroupsV1 = projectStarGroups(groups, local);
+  }
   // Validate every attachment before the first visible write. JSON-only imports fail closed if originals are unavailable.
   const restoreImages = Object.hasOwn(settings, 'imageLibraryV1')
     ? await (await import('./image-library-sync')).prepareImageLibraryRestore(settings.imageLibraryV1)
@@ -318,6 +321,7 @@ export async function restoreSyncBackup(
   if (hasExtensionLocalStorage()) {
     const commit = async () => {
       if (options.beforeCommit) await options.beforeCommit();
+      await restoreLocalFolds();
       const values: Record<string, unknown> = { ...settings };
       if (Object.hasOwn(settings, 'digitalEmployeesV1')) {
         const current = await readExtensionStorage('digitalEmployeesV1');
@@ -439,6 +443,7 @@ export async function restoreSyncBackup(
     if (lockNames.length || restoreImages) throw new SyncBackupError('当前环境无法安全恢复资料库，未修改数据');
     if (options.beforeCommit) await options.beforeCommit();
     if (typeof localStorage === "undefined") throw new Error("本地存储不可用");
+    await restoreLocalFolds();
     const writes: [string, string][] = Object.entries(settings).map(([key, value]) => [
       key,
       formatLocalMirrorValue(key, value)

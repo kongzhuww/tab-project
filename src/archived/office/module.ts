@@ -1,10 +1,11 @@
+import { moduleIcons } from '../../sdk/ui/module-icons';
 import type { DockModuleDefinition } from '../../modules/registry';
 import { pluginMarketController } from '../../modules/market-store';
 import { OFFICE_DOCUMENTS_KEY } from '../../office/schema';
 import { officeModuleState } from './module-state';
 
 export const officeDockModule = {
-  schemaVersion: 1, id: 'office', title: '表格编辑器（实验性）', icon: 'assets/nav-office.svg',
+  schemaVersion: 1, id: 'office', title: '表格编辑器（实验性）', icon: moduleIcons.office,
   rootId: 'vue-office-root', settingsKeys: [OFFICE_DOCUMENTS_KEY],
   capabilities: ['storage:own-keys', 'worker:compute', 'spreadsheet:local-edit', 'csv:import-export', 'snapshot:backup', 'sync:registered'],
   loadView: () => import('./OfficeWindow.vue').then(module => module.default),

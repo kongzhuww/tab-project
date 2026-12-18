@@ -81,6 +81,41 @@ test('bulk book restore writes once, preserves partial folders and skips unchang
   assert.equal(lib.bookmarkBooksState.value.books.f99.items[1].note, 'N99-1');
 });
 
+test('ambiguous paths and local image conflicts never consume a portable book', async () => {
+  const lib = await loadBookmarkBooks();
+  const path = '书签栏 / 阅读', id = 'sync-book:r';
+  const items = ['a','b'].map(s=>({id:'sync-item:'+s,title:s,note:s,url:'https://example.test/'+s}));
+  const original = {bookIds:[id],bookPaths:[path],books:{[id]:{id,path,title:'阅读',updatedAt:1,items}},
+    notes:{},images:{'id:sync-book:r:sync-item:b':'data:image/png;base64,AA=='},slots:{'id:sync-book:r:sync-item:a':3}};
+  const f = {id:'42',path,title:'阅读',items:items.map((x,i)=>({...x,id:String(i)}))};
+  lib.bookmarkBooksState.value = structuredClone(original);
+  lib.syncBoardBooks([f,{...f,path:'Favorites bar / 阅读',id:'43'}]);
+  assert.deepEqual(lib.bookmarkBooksState.value,original);
+  original.images['id:42:1']='data:image/png;base64,AQ==';
+  lib.bookmarkBooksState.value = structuredClone(original);
+  lib.syncBoardBooks([f]);
+  assert.deepEqual(lib.bookmarkBooksState.value,original);
+});
+
+test('stable book and item identities override renamed paths and duplicate URL order for images and slots', async () => {
+  const lib = await loadBookmarkBooks();
+  const path = '书签栏 / 旧名', id = 'sync-book:folder';
+  const items = ['a','b'].map(s=>({id:'sync-item:'+s,title:s,note:s,url:'https://same.test/'}));
+  lib.bookmarkBooksState.value = {bookIds:[id],bookPaths:[path],books:{[id]:{id,path,title:'旧名',updatedAt:9,items}},
+    notes:{},images:{'id:sync-book:folder:sync-item:a':'data:image/png;base64,AA==','id:sync-book:folder:sync-item:b':'data:image/png;base64,AQ=='},
+    slots:{'id:sync-book:folder:sync-item:a':7,'id:sync-book:folder:sync-item:b':3}};
+  const incoming = {id:'55',title:'新名',path:'其他书签 / 新名',items:[{...items[1],id:'56'},{...items[0],id:'57'}]};
+  lib.syncBoardBooks([{...incoming,id:'wrong',path},incoming],{'55':'folder','56':'b','57':'a'});
+  const stored = lib.bookmarkBooksState.value;
+  assert.deepEqual([...stored.bookIds],['55']);
+  assert.deepEqual([...stored.bookPaths],[incoming.path]);
+  assert.equal(stored.images['id:55:57'],'data:image/png;base64,AA==');
+  assert.equal(stored.images['id:55:56'],'data:image/png;base64,AQ==');
+  assert.equal(stored.slots['id:55:57'],7);
+  assert.equal(stored.slots['id:55:56'],3);
+  assert.equal(stored.books['55'].items[0].note,'b');
+});
+
 test('Mac books bind on Edge only after all links arrive, retaining notes and slots across root translations', async () => {
   const lib = await loadBookmarkBooks();
   const path = '书签栏 / 工具 / 教学';

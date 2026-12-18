@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, toRaw } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { AppSwitch } from "../sdk/ui";
 import { appDialog } from "../core/app-dialog.store";
 import SyncOptions from "./SyncOptions.vue";
+import { buildCorePreview, type CorePreview } from '../services/core-sync-change';
+import { moduleIcons, stickerAvatar } from '../sdk/ui/module-icons';
+import GitHubSyncPreview from './GitHubSyncPreview.vue';
+import { buildGitHubSyncPreview, type GitHubSyncPreview as GitHubSyncPreviewData } from '../services/github-sync-preview';
 import {
   compareShardsForUi,
   type ShardSyncStatusRow
@@ -24,8 +28,10 @@ import { webDavService as webDavServiceImpl } from "../services/webdav.service";
 import { readSyncBase } from "../services/webdav-baseline";
 import { credentialForEncryptedBackup } from "../services/webdav-legacy-credential";
 import { apiSyncEnabled } from "../services/webdav-vault";
+import { hasLocalWallpaperFile, isWallpaperBlobSyncEnabled } from '../services/webdav-blobs';
 import { bookmarksEnabled } from '../services/webdav-bookmarks';
-import type { SyncShardId } from "../services/webdav-shards";
+import { extractShardSettings, type SyncShardId } from "../services/webdav-shards";
+import type { GitHubChangeRequest } from '../services/webdav-github-change';
 import { loadWebDavSettings, saveWebDavSettings, toWebDavConfig, WEBDAV_DEFAULTS, type WebDavSettings } from "./settings";
 import { ensureOriginPermission } from "../core/origin-permissions";
 
@@ -41,16 +47,29 @@ const forceOverwriteMode = ref(false);
 const webdavStatusMsg = ref("");
 const syncWarnings = ref<string[]>([]);
 const primaryDirection = ref<'upload' | 'download'>();
+const shardIcons = {
+  core: moduleIcons.home, backpack: moduleIcons.backpack, library: stickerAvatar,
+  office: moduleIcons.office, file_lifecycle: moduleIcons.backpack,
+  github: moduleIcons.github, bilibili: moduleIcons.bilibili, todoist: moduleIcons.todoist,
+  feeds_media: moduleIcons.multica, credentials: moduleIcons.account,
+} satisfies Record<SyncShardId, string>;
 const bookmarkStatus = ref('');
+const attachmentStatus = ref('');
 const progress = ref<{ percent: number; stage: string }>();
 function reportProgress(percent: number, stage: string) {
   progress.value = { percent, stage };
 }
-function showBookmarkResult(result?: { uploaded: number; downloaded: number; moved?: number; archived?: number }) {
-  if (!result) return;
+function showBookmarkResult(result?: { uploaded: number; downloaded: number; updated?: number; moved?: number; archived?: number }) {
+  if (!result) {
+    if (primaryDirection.value) bookmarkStatus.value = '浏览器书签未同步，请检查本机开关和同步提示。';
+    return;
+  }
   bookmarkStatus.value = primaryDirection.value === 'upload'
     ? `书签与文件夹 · 已上传 ${result.uploaded} 项`
-    : `书签与文件夹 · 本机新增 ${result.downloaded} 项` + (result.moved === undefined ? '' : `，调整顺序 ${result.moved} 项，移入本机保留 ${result.archived} 项`);
+    : `书签与文件夹 · 本机新增 ${result.downloaded} 项` +
+      (result.updated ? `，更新 ${result.updated} 项` : '') +
+      (result.moved ? `，移动或排序 ${result.moved} 项` : '') +
+      (result.archived ? `，移入本机保留 ${result.archived} 项` : '');
 }
 const webDavService = {
   download: webDavServiceImpl.download.bind(webDavServiceImpl),
@@ -73,6 +92,13 @@ const localBackupError = ref(false);
 const localExportFilename = ref("");
 const remoteSyncMeta = ref<any>(null);
 const shardRows = ref<ShardSyncStatusRow[]>([]);
+const corePreview = ref<CorePreview | null>(null);
+const coreInspection = ref<Omit<GitHubChangeRequest, 'rowId'> | null>(null);
+const githubPreview = ref<GitHubSyncPreviewData | null>(null);
+const githubInspection = ref<Omit<GitHubChangeRequest, 'rowId'> | null>(null);
+const submittingGitHubRow = ref('');
+const githubSubmitUnavailable = computed(() => !githubInspection.value?.etag || /^W\//i.test(githubInspection.value.etag)
+  ? '请重新检查；服务器须支持强 ETag 才能安全提交' : '');
 
 const showModularExport = ref(false);
 const selectedExportModules = ref<BackupModuleId[]>([...NON_SENSITIVE_BACKUP_MODULE_IDS]);
@@ -126,7 +152,12 @@ async function handleInspectRemoteSync(silent = false) {
   try {
     if (!(await ensureWebDavOrigin(!silent))) return;
     shardRows.value = [];
+    githubPreview.value = null;
+    githubInspection.value = null;
+    coreInspection.value = null;
+    corePreview.value = null;
     remoteSyncMeta.value = null;
+    attachmentStatus.value = '';
     const config = await webDavServiceImpl.openSync(toWebDavConfig(webdavDraft));
     const res = await webDavService.download(config);
     if (res.ok && res.data) {
@@ -138,6 +169,18 @@ async function handleInspectRemoteSync(silent = false) {
         credentialForEncryptedBackup().catch(() => null),
         apiSyncEnabled().catch(() => false)
       ]);
+      const wallpaperKey = remoteSettings.heroBackground?.storageKey;
+      const [bookmarkOn, wallpaperOn] = await Promise.all([bookmarksEnabled(), isWallpaperBlobSyncEnabled()]);
+      const coverage = [bookmarkOn ? '书签随上传和下载同步' : '书签同步已关闭'];
+      if (typeof wallpaperKey === 'string' && wallpaperKey) {
+        if (!wallpaperOn) coverage.push('自定义壁纸同步已关闭');
+        if (!Object.hasOwn(data.shardedManifest?.wallpaperBlobs || {},wallpaperKey)) coverage.push('当前云端壁纸缺少附件记录，请在原设备上传');
+        else {
+          const file = await hasLocalWallpaperFile(wallpaperKey).catch(() => false);
+          coverage.push(file ? '云端壁纸有附件记录，本机有对应文件' : '云端壁纸有附件记录，本机缺少原文件');
+        }
+      }
+      attachmentStatus.value = coverage.join(' · ');
       shardRows.value = compareShardsForUi(
         baseState?.baseSettings ?? null,
         localSettings,
@@ -146,6 +189,18 @@ async function handleInspectRemoteSync(silent = false) {
         Boolean(data.multicaCredential),
         { includeCredentials: includeCreds }
       );
+      githubPreview.value = buildGitHubSyncPreview(localSettings, remoteSettings);
+      corePreview.value = buildCorePreview(localSettings, remoteSettings);
+      if (res.isManifest && res.fileUrl) coreInspection.value = {
+        expectedLocal: extractShardSettings(localSettings, 'core'),
+        expectedRemote: extractShardSettings(remoteSettings, 'core'),
+        fileUrl: res.fileUrl, etag: res.etag || '',
+      };
+      if (res.isManifest && res.fileUrl) githubInspection.value = {
+        expectedLocal: structuredClone(extractShardSettings(localSettings, 'github')),
+        expectedRemote: structuredClone(extractShardSettings(remoteSettings, 'github')),
+        fileUrl: res.fileUrl, etag: res.etag || '',
+      };
       remoteSyncMeta.value = {
         deviceName: data.deviceName || (data.clientDevice === "macOS" ? "Mac" : "Windows PC"),
         clientDevice: data.clientDevice || "PC",
@@ -159,7 +214,7 @@ async function handleInspectRemoteSync(silent = false) {
         const pCount = pendingRows.value.length;
         webdavStatusMsg.value = pCount
           ? `✓ 已检查云端（来自 ${remoteSyncMeta.value.deviceName} · ${remoteSyncMeta.value.timeAgo}）：发现 ${pCount} 个模块有待处理差异`
-          : `✓ 已检查云端（来自 ${remoteSyncMeta.value.deviceName} · ${remoteSyncMeta.value.timeAgo}）：全部模块已一致`;
+          : `✓ 已检查云端（来自 ${remoteSyncMeta.value.deviceName} · ${remoteSyncMeta.value.timeAgo}）：所检查的配置一致`;
       }
     } else if (res.notFound) {
       shardRows.value = [];
@@ -272,6 +327,8 @@ async function handlePrimaryUpload() {
       const target = shardRows.value
         .filter((r) => (r.shardId !== "credentials" || includeCreds) && (r.state === "local-ahead" || r.state === "both-changed" || r.state === "conflict"))
         .map((r) => r.shardId);
+      const coreAligned = shardRows.value.some(r => r.shardId === 'core' && r.state === 'aligned');
+      if (coreAligned && await isWallpaperBlobSyncEnabled()) target.push('core');
       if (!target.length) {
         reportProgress(90, '检查浏览器书签');
         if (probe.fileUrl) showBookmarkResult(await webDavServiceImpl.syncBookmarks(config, probe.fileUrl, 'upload'));
@@ -291,31 +348,13 @@ async function handlePrimaryUpload() {
       const down = res.downloadedShards?.length || 0;
       webdavStatusMsg.value = up || down
         ? `✓ 上传完成（已同步 ${up} 个模块${down ? `，并合并 ${down} 个模块` : ""}）。`
-        : "✓ 云端与本地已一致，无需重复上传。";
-      emit("notify", "已同步上传至云端");
+        : "✓ 配置无需重复上传。";
+      if (syncWarnings.value.length) webdavStatusMsg.value = '配置已处理，但部分数据未完成，请查看下方提示。';
+      else emit("notify", "已同步上传至云端");
       shouldRefreshRemote = true;
     } else if (res.conflicts?.length) {
       shouldRefreshRemote = true;
-      const confirmOverwrite = await appDialog.confirm({
-        title: "发现与云端冲突的设置",
-        message: `这台电脑和云端有 ${res.conflicts.length} 项内容同时改动了。是否直接用这台电脑覆盖这些冲突项？你也可以点「取消」，然后在下方列表里逐个处理。`,
-        confirmText: "用本机覆盖冲突项",
-        danger: true
-      });
-      if (confirmOverwrite) {
-        const forced = await webDavService.syncSharded(config, {
-          forceOverwrite: "local",
-          ...(onlyShards ? { onlyShards } : {})
-        });
-        if (forced.ok) {
-          webdavStatusMsg.value = "✓ 已按这台电脑的配置覆盖并上传完成。";
-          emit("notify", "已覆盖上传至云端");
-        } else {
-          webdavStatusMsg.value = `✕ 覆盖上传失败: ${forced.error || "请重试"}`;
-        }
-      } else {
-        webdavStatusMsg.value = `⚠️ 有 ${res.conflicts.length} 处冲突待处理，请在下方列表选择保留本机或采用云端。`;
-      }
+      webdavStatusMsg.value = '有 ' + res.conflicts.length + ' 处冲突，已暂停。请先核对下方差异。';
     } else {
       webdavStatusMsg.value = `✕ 上传失败: ${res.error || "请检查写入权限"}`;
     }
@@ -380,7 +419,9 @@ async function handlePrimaryDownload() {
         .map((r) => r.shardId);
       if (!target.length) {
         if (probe.fileUrl) showBookmarkResult(await webDavServiceImpl.syncBookmarks(config, probe.fileUrl, 'download'));
-        webdavStatusMsg.value = '✓ 云端配置无需下载。';
+        syncWarnings.value = await webDavServiceImpl.repairWallpaperFiles(config, probe);
+        void handleInspectRemoteSync(true);
+        webdavStatusMsg.value = syncWarnings.value.length ? '配置无需下载，壁纸未完整核对。' : '✓ 云端配置无需下载。';
         return;
       }
       onlyShards = target;
@@ -392,35 +433,18 @@ async function handlePrimaryDownload() {
     });
 
     if (res.ok) {
+      if (onlyShards && !onlyShards.includes('core')) syncWarnings.value.push(...await webDavServiceImpl.repairWallpaperFiles(config, probe));
       const down = res.downloadedShards?.length || 0;
       const up = res.uploadedShards?.length || 0;
       webdavStatusMsg.value = down || up
         ? `✓ 下载完成（已更新本机 ${down} 个模块${up ? `，并回传 ${up} 个合并模块` : ""}）。`
-        : "✓ 本机与云端已一致，无需下载。";
-      emit("notify", "已从云端下载最新配置");
+        : "✓ 配置无需下载。";
+      if (syncWarnings.value.length) webdavStatusMsg.value = '配置已处理，但部分数据未完成，请查看下方提示。';
+      else emit("notify", "已从云端下载最新配置");
       shouldRefreshRemote = true;
     } else if (res.conflicts?.length) {
       shouldRefreshRemote = true;
-      const confirmOverwrite = await appDialog.confirm({
-        title: "发现与云端冲突的设置",
-        message: `云端与这台电脑有 ${res.conflicts.length} 项同时修改了。是否直接以云端为准覆盖本机这些冲突项？你也可以点「取消」在下方列表里逐个处理。`,
-        confirmText: "用云端覆盖冲突项",
-        danger: true
-      });
-      if (confirmOverwrite) {
-        const forced = await webDavService.syncSharded(config, {
-          forceOverwrite: "remote",
-          ...(onlyShards ? { onlyShards } : {})
-        });
-        if (forced.ok) {
-          webdavStatusMsg.value = "✓ 已用云端配置覆盖并更新完成。";
-          emit("notify", "已用云端覆盖冲突项");
-        } else {
-          webdavStatusMsg.value = `✕ 覆盖下载失败: ${forced.error || "请重试"}`;
-        }
-      } else {
-        webdavStatusMsg.value = `⚠️ 有 ${res.conflicts.length} 处冲突待处理，请在下方列表选择保留本机或采用云端。`;
-      }
+      webdavStatusMsg.value = '有 ' + res.conflicts.length + ' 处冲突，已暂停。请先核对下方差异。';
     } else {
       webdavStatusMsg.value = `✕ 下载失败: ${res.error || "请检查同步目录"}`;
     }
@@ -444,18 +468,31 @@ async function handleSyncSingleShard(shardId: SyncShardId, mode: "local" | "remo
   try {
     if (!(await ensureWebDavOrigin(true))) return;
     const config = await webDavServiceImpl.openSync(toWebDavConfig(webdavDraft));
+    if (mode !== 'merge') {
+      const ok = await appDialog.confirm({
+        title: '确认覆盖整个模块',
+        message: '将用' + (mode === 'local' ? '本机覆盖云端' : '云端覆盖本机') + '的整个「' + label + '」模块，不仅是当前显示的差异。未同步的修改可能丢失。',
+        confirmText: '覆盖整个模块', danger: true
+      });
+      if (!ok) { webdavStatusMsg.value = '已取消，未覆盖模块。'; return; }
+    }
     const syncOpts = mode === "merge"
-      ? { onlyShards: [shardId], prefer: "local" as const, shardPrefer: { [shardId]: "local" as const } }
+      ? { onlyShards: [shardId], prefer: "fail-on-conflict" as const }
       : { onlyShards: [shardId], forceOverwrite: mode };
 
-    const res = await webDavService.syncSharded(config, { ...syncOpts, onProgress: mode === 'remote' ? undefined : reportProgress });
+    const res = await webDavService.syncSharded(config, { ...syncOpts,
+      expectedRemoteEtag: coreInspection.value?.etag || undefined,
+      expectedRemoteUrl: coreInspection.value?.fileUrl,
+      expectedManifestRevision: remoteSyncMeta.value?.manifestRevision,
+      onProgress: mode === 'remote' ? undefined : reportProgress });
     if (mode !== 'remote' && res.ok && !syncWarnings.value.length) reportProgress(100, '同步完成');
     else progress.value = undefined;
     if (res.ok) {
       webdavStatusMsg.value = mode === "merge"
         ? `✓ 「${label}」已合并同步完成。`
         : `✓ 「${label}」已按${mode === "local" ? "本机" : "云端"}覆盖同步完成。`;
-      emit("notify", `已完成「${label}」同步`);
+      if (syncWarnings.value.length) webdavStatusMsg.value = '配置已处理，但部分数据未完成，请查看下方提示。';
+      else emit("notify", `已完成「${label}」同步`);
       shouldRefreshRemote = true;
     } else {
       webdavStatusMsg.value = `✕ 「${label}」同步失败: ${res.error || "请重试"}`;
@@ -466,6 +503,28 @@ async function handleSyncSingleShard(shardId: SyncShardId, mode: "local" | "remo
     webdavBusy.value = false;
   }
   if (shouldRefreshRemote) void handleInspectRemoteSync(true);
+}
+
+async function submitEntry(shard: 'github' | 'core', rowId: string) {
+  const inspection = shard === 'core' ? coreInspection.value : githubInspection.value;
+  if (webdavBusy.value || !inspection || githubSubmitUnavailable.value) return;
+  const request = structuredClone({ ...toRaw(inspection), rowId });
+  webdavBusy.value = true;
+  submittingGitHubRow.value = rowId;
+  webdavStatusMsg.value = '正在提交…';
+  try {
+    if (!(await ensureWebDavOrigin(true))) return;
+    const config = await webDavServiceImpl.openSync(toWebDavConfig(webdavDraft));
+    const result = await webDavServiceImpl.submitEntry(config, request, shard);
+    webdavStatusMsg.value = result.ok ? '✓ 已提交此项，其他差异保持不变。' : `✕ ${result.error || '提交失败，请重新检查'}`;
+    emit('notify', result.ok ? '已提交' : result.error || '提交失败', !result.ok);
+    await handleInspectRemoteSync(true);
+  } catch (error) {
+    webdavStatusMsg.value = `✕ ${error instanceof Error ? error.message : '提交失败，请重新检查'}`;
+  } finally {
+    submittingGitHubRow.value = '';
+    webdavBusy.value = false;
+  }
 }
 
 function resolveLocalExportFilename(defaultName: string): string {
@@ -739,6 +798,7 @@ onMounted(() => {
         </button>
       </div>
 
+      <div v-if="attachmentStatus" class="sync-status-line" role="status">{{ attachmentStatus }}</div>
       <div class="sync-primary-bar">
         <div class="sync-primary-buttons">
           <button type="button" class="btn-save-green" :disabled="webdavBusy" @click="handlePrimaryUpload">
@@ -784,7 +844,7 @@ onMounted(() => {
         <div class="sync-modules-head">
           <span class="sync-modules-summary">
             <AppIcon v-if="!pendingRows.length" name="check" :size="14" class="sync-ok-icon" />
-            <span v-if="!pendingRows.length">全部 {{ shardRows.length }} 个模块均已与云端一致</span>
+            <span v-if="!pendingRows.length">{{ shardRows.length }} 个模块配置一致，不代表书签和附件已同步</span>
             <span v-else>{{ pendingRows.length }} 个模块存在差异或冲突</span>
           </span>
           <button
@@ -806,6 +866,8 @@ onMounted(() => {
           >
             <div class="sync-module-head">
               <div class="sync-module-title">
+                <span v-if="shardIcons[row.shardId] === stickerAvatar" class="sync-module-icon" aria-hidden="true">{{ stickerAvatar }}</span>
+                <img v-else class="sync-module-icon" :src="shardIcons[row.shardId]" alt="" />
                 <span
                   class="sync-state-badge"
                   :style="{ color: stateBadge(row.state).color, backgroundColor: stateBadge(row.state).bg }"
@@ -851,13 +913,19 @@ onMounted(() => {
             </div>
 
             <p class="sync-module-summary">{{ row.summary }}</p>
+            <template v-if="row.state !== 'aligned'">
+              <GitHubSyncPreview v-if="row.shardId === 'github' && githubPreview" :preview="githubPreview"
+                :busy="webdavBusy" :submitting="submittingGitHubRow" :unavailable-reason="githubSubmitUnavailable" @submit="submitEntry('github', $event)" />
+              <GitHubSyncPreview v-if="row.shardId === 'core' && corePreview" core :preview="corePreview"
+                :busy="webdavBusy" :submitting="submittingGitHubRow" :unavailable-reason="githubSubmitUnavailable" @submit="submitEntry('core', $event)" />
 
-            <ul v-if="row.conflictItems.length" class="sync-conflict-list">
-              <li v-for="(c, idx) in row.conflictItems.slice(0, 6)" :key="idx">
-                <strong>{{ c.title }}</strong>：{{ c.detail }}
-              </li>
-              <li v-if="row.conflictItems.length > 6" class="sync-conflict-more">其余 {{ row.conflictItems.length - 6 }} 项已省略…</li>
-            </ul>
+              <ul v-if="row.conflictItems.length" class="sync-conflict-list">
+                <li v-for="(c, idx) in row.conflictItems.slice(0, 6)" :key="idx">
+                  <strong>{{ c.title }}</strong>：{{ c.detail }}
+                </li>
+                <li v-if="row.conflictItems.length > 6" class="sync-conflict-more">其余 {{ row.conflictItems.length - 6 }} 项已省略…</li>
+              </ul>
+            </template>
           </div>
         </div>
       </template>
@@ -1215,6 +1283,14 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.sync-module-icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  object-fit: contain;
+  font-size: 19px;
+  line-height: 22px;
 }
 .sync-module-title strong {
   font-size: 12.5px;

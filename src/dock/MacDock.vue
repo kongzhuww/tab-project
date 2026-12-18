@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { moduleIcons } from '../sdk/ui/module-icons';
 import { computed, ref, reactive, watch, onBeforeUnmount, TransitionGroup } from "vue";
 import { macDockController, macDockState } from "./store";
 import { dockLifecycleController } from "./dock-lifecycle.store";
@@ -329,7 +330,7 @@ watch(
       :title="t('dock.home')"
       @click.stop="onHomeClick($event)"
     >
-      <img class="mac-dock-icon" :src="'assets/nav-home.svg'" :alt="t('dock.home')" />
+      <img class="mac-dock-icon" :src="moduleIcons.home" :alt="t('dock.home')" />
     </button>
 
     <div class="mac-dock-divider mac-dock-divider-dark" aria-hidden="true"></div>

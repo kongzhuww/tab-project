@@ -271,22 +271,46 @@ export function syncBookAsset(folder: BookFolder): void {
 }
 
 /** Reconcile a complete board in one draft, so observers never see a half-rebound library. */
-export function syncBoardBooks(folders: Iterable<BookFolder>): void {
+export function syncBoardBooks(folders: Iterable<BookFolder>, bindings: Readonly<Record<string,string>> = {}): void {
   const current = toRaw(bookmarkBooksState.value);
   const ids = new Set(current.bookIds);
   const paths = new Set(current.bookPaths.map(bookPath));
-  const portable = new Map(Object.values(current.books).filter(b => b.id.startsWith('sync-book:') && b.path).map(b => [bookPath(b.path), b]));
+  const portable = new Map<string, BookAssetRecord>();
+  const ambiguous = new Set<string>();
+  const owners = new Map<string, string>();
+  const bound = new Set(Object.values(bindings).map(uid => 'sync-book:' + uid));
+  for (const book of Object.values(current.books)) {
+    const path = bookPath(book.path);
+    if (!path) continue;
+    if (owners.has(path)) ambiguous.add(path);
+    owners.set(path, book.id);
+    if (book.id.startsWith('sync-book:')) portable.set(path, book);
+  }
   if (!ids.size && !paths.size && !portable.size) return;
   const index = indexSiteAssets(current);
   const draft = { ...current, books: { ...current.books }, notes: { ...current.notes }, images: { ...current.images }, slots: { ...current.slots } };
   let changed = false;
-  for (const folder of folders) {
+  // Only a unique path can authorize a cross-device rebind. Never pick by iteration order.
+  const board = Array.from(folders);
+  const seen = new Set<string>();
+  for (const folder of board) {
     const path = bookPath(folder.path);
-    const previous = portable.get(path);
+    if (path && seen.has(path)) ambiguous.add(path);
+    seen.add(path);
+  }
+  for (const folder of board) {
+    const path = bookPath(folder.path);
+    const stable = bindings[folder.id] && current.books['sync-book:' + bindings[folder.id]];
+    if (!stable && ambiguous.has(path) && (!ids.has(folder.id) || portable.has(path))) continue;
+    const previous = stable || portable.get(path);
+    if (!stable && previous && bound.has(previous.id)) continue;
+    if (!previous && owners.has(path) && owners.get(path) !== folder.id && !ids.has(folder.id)) continue;
     if (!previous && !ids.has(folder.id) && !(path && paths.has(path))) continue;
     if (previous) {
-      if (!bindBookDraft(draft, previous, folder)) continue;
-      portable.delete(path);
+      if (!bindBookDraft(draft, previous, folder, bindings)) continue;
+      const oldPath = bookPath(previous.path);
+      portable.delete(oldPath);
+      if (oldPath !== path) paths.delete(oldPath);
       ids.delete(previous.id);
       ids.add(folder.id);
     }

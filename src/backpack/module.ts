@@ -1,3 +1,4 @@
+import { moduleIcons } from '../sdk/ui/module-icons';
 import type { DockModuleDefinition } from "../modules/registry";
 import { backpackModuleState } from "./module-state";
 import { ARTICLES_STORAGE_KEY, ARTICLE_CATEGORIES_KEY, BACKPACK_CATEGORIES_KEY, BACKPACK_STORAGE_KEY } from "./constants";
@@ -16,7 +17,7 @@ export const backpackDockModule = {
   schemaVersion: 1,
   id: "backpack",
   title: "资料库",
-  icon: "assets/nav-folder.svg",
+  icon: moduleIcons.backpack,
   emoji: "📁",
   dockBefore: "music",
   rootId: "vue-backpack-dialog-root",

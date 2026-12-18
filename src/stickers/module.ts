@@ -1,10 +1,11 @@
+import { stickerAvatar } from '../sdk/ui/module-icons';
 import type { DockModuleDefinition } from "../modules/registry";
 import { ensureViewStyles } from "../core/view-styles";
 import { STICKER_SETTINGS_KEYS } from "./settings-keys";
 import { stickersModuleState, pauseStickersReads } from "./module-state";
 export const stickersDockModule = {
   schemaVersion: 1,
-  id: "stickers", title: "表情包模块", emoji: "😺",
+  id: "stickers", title: "表情包模块", emoji: stickerAvatar,
   // Keep the chat picker's library management window without a standalone Dock entry.
   showInDock: false,
   rootId: "vue-stickers-dialog-root",

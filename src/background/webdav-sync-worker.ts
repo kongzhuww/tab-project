@@ -1,3 +1,4 @@
+import { canonicalJson, projectStarGroups } from '../services/sync-schema';
 import { SYNC_WHITELIST_KEYS } from "../services/sync.service";
 import { runWebDavAutoSync, type AutoSyncResult } from "../services/webdav-auto-sync";
 import { autoSyncEnabled } from "../services/webdav-baseline";
@@ -31,6 +32,13 @@ export function isSyncableStorageKey(key: string): boolean {
   if ([WALLPAPER_BLOB_SYNC_ENABLED_KEY, IMAGE_LIBRARY_ENABLED_KEY, IMAGE_LIBRARY_VIEW_KEY, 'stickerLibraryIndexRevision', 'stickerRootHandleRevision'].includes(key)) return true;
   if (WHITELIST_SET.has(key)) return true;
   return SYNC_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
+
+export function isPortableChange(key: string, change: { oldValue?: unknown; newValue?: unknown }): boolean {
+  if (!isSyncableStorageKey(key)) return false;
+  if (key !== 'ghLocalStarGroupsV1' && !key.startsWith('ghLocalStarGroupsV1:')) return true;
+  const project = (value: unknown) => projectStarGroups(key === 'ghLocalStarGroupsV1' ? value : { [key]: value });
+  return canonicalJson(project(change.oldValue)) !== canonicalJson(project(change.newValue));
 }
 
 async function notifyConflictOnce(message: string): Promise<void> {
@@ -128,7 +136,7 @@ export function initWebDavBackgroundSync(): void {
     if (area !== "local") return;
     if (syncInFlight || Date.now() < suppressUntil) return;
     const changedKeys = Object.keys(changes || {});
-    if (!changedKeys.some(isSyncableStorageKey)) return;
+    if (!changedKeys.some(key => isPortableChange(key, changes[key] as { oldValue?: unknown; newValue?: unknown }))) return;
     void autoSyncEnabled().then((enabled) => {
       if (enabled) scheduleDebouncedBackgroundSync();
     }).catch(() => {});
