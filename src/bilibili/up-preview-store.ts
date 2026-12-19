@@ -40,7 +40,9 @@ export interface BiliUpPreviewState {
   likesCount: number | null;
   viewsCount: number | null;
   followed: boolean;
+  blocked: boolean;
   submitting: boolean;
+  blockSubmitting: boolean;
   order: BiliUpVideoOrder;
   keyword: string;
   page: number;
@@ -73,7 +75,9 @@ export const biliUpPreviewState = reactive<BiliUpPreviewState>({
   likesCount: null,
   viewsCount: null,
   followed: false,
+  blocked: false,
   submitting: false,
+  blockSubmitting: false,
   order: "pubdate",
   keyword: "",
   page: 1,
@@ -88,6 +92,7 @@ export const biliUpPreviewState = reactive<BiliUpPreviewState>({
 });
 
 let followHandler: ((follow: boolean) => Promise<boolean> | boolean) | null = null;
+let blockHandler: ((block: boolean) => Promise<boolean> | boolean) | null = null;
 let queryHandler: ((query: BiliUpSpaceQuery) => Promise<void> | void) | null = null;
 let openSpaceHandler: (() => Promise<void> | void) | null = null;
 let closeCleanup: (() => void) | null = null;
@@ -98,6 +103,7 @@ export const biliUpPreviewController = {
     partial: Partial<BiliUpPreviewState>,
     handler: (follow: boolean) => Promise<boolean> | boolean,
     options?: {
+      onBlock?: (block: boolean) => Promise<boolean> | boolean;
       onOpenSpace?: () => Promise<void> | void;
       onQuery?: (query: BiliUpSpaceQuery) => Promise<void> | void;
       onClose?: () => void;
@@ -105,6 +111,7 @@ export const biliUpPreviewController = {
   ): void {
     closeCleanup?.();
     followHandler = handler;
+    blockHandler = options?.onBlock || null;
     openSpaceHandler = options?.onOpenSpace || null;
     queryHandler = options?.onQuery || null;
     closeCleanup = options?.onClose || null;
@@ -124,7 +131,9 @@ export const biliUpPreviewController = {
         followerCount: null,
         likesCount: null,
         viewsCount: null,
+        blocked: false,
         submitting: false,
+        blockSubmitting: false,
         order: "pubdate" as BiliUpVideoOrder,
         keyword: "",
         page: 1,
@@ -147,10 +156,11 @@ export const biliUpPreviewController = {
     void openSpaceHandler?.();
   },
   close(): void {
-    if (!biliUpPreviewState.submitting) {
+    if (!biliUpPreviewState.submitting && !biliUpPreviewState.blockSubmitting) {
       biliUpPreviewState.open = false;
       biliUpPreviewState.mode = "popover";
       followHandler = null;
+      blockHandler = null;
       openSpaceHandler = null;
       queryHandler = null;
       closeCleanup?.();
@@ -192,9 +202,30 @@ export const biliUpPreviewController = {
         if (typeof biliUpPreviewState.followerCount === "number") {
           biliUpPreviewState.followerCount = Math.max(0, biliUpPreviewState.followerCount + (next ? 1 : -1));
         }
+        if (next) {
+          biliUpPreviewState.blocked = false;
+        }
       }
     } finally {
       biliUpPreviewState.submitting = false;
+    }
+  },
+  async toggleBlock(): Promise<void> {
+    if (!blockHandler || biliUpPreviewState.blockSubmitting) return;
+    biliUpPreviewState.blockSubmitting = true;
+    try {
+      const next = !biliUpPreviewState.blocked;
+      if (await blockHandler(next)) {
+        biliUpPreviewState.blocked = next;
+        if (next && biliUpPreviewState.followed) {
+          biliUpPreviewState.followed = false;
+          if (typeof biliUpPreviewState.followerCount === "number") {
+            biliUpPreviewState.followerCount = Math.max(0, biliUpPreviewState.followerCount - 1);
+          }
+        }
+      }
+    } finally {
+      biliUpPreviewState.blockSubmitting = false;
     }
   }
 };

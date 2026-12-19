@@ -271,6 +271,8 @@
   flex-direction: column;
   gap: 12px;
   background: var(--panel, #ffffff);
+  user-select: text;
+  -webkit-user-select: text;
 }
 .bili-theater-comments-head {
   display: flex;
@@ -377,7 +379,11 @@
   line-height: 1.6;
   color: var(--text, #334155);
   word-break: break-word;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
 }
 .bili-comment-actions {
   display: flex;
@@ -407,6 +413,9 @@
   font-size: 11.5px;
   line-height: 1.5;
   color: var(--text, #475569);
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
 }
 .bili-comment-sub-uname {
   color: var(--brand-accent, #0284c7);

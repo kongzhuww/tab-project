@@ -30,7 +30,7 @@ import {
 } from "./github-notifications-store";
 import { gitHubService, type GitHubSearchRule } from "../services/github.service";
 import { starBoardData } from "./stars-board-data";
-import { starBoardState, starBoardController, UNGROUPED_FOLDER_KEY } from "./stars-board-store";
+import { starBoardState, starBoardController, UNGROUPED_FOLDER_KEY, type StarBoardSortMode } from "./stars-board-store";
 import { fullscreenCardState } from "../core/fullscreen-card-state";
 import { useWorkspaceWallpaper } from "../wallpaper/workspace-wallpaper";
 import WorkspaceWallpaperLayer from "../wallpaper/WorkspaceWallpaperLayer.vue";
@@ -44,8 +44,19 @@ const { active, standalone } = useCardActivity("card-github", "/github.html");
 if (standalone) ensureDocumentViewerBridges();
 const FloatingDocumentViewer = defineAsyncComponent(() => import("../viewers/FloatingDocumentViewer.vue"));
 const FloatingImageViewer = defineAsyncComponent(() => import("../viewers/FloatingImageViewer.vue"));
+const StageManagerRail = defineAsyncComponent(() => import("../core/StageManagerRail.vue"));
 const mountStandaloneDocumentViewer = useRetainedMount(() => standalone && documentViewerState.isOpen);
 const mountStandaloneImageViewer = useRetainedMount(() => standalone && imageViewerState.isOpen);
+
+const starSortOptions: Array<{ value: StarBoardSortMode; label: string }> = [
+  { value: "updated", label: "最近更新" },
+  { value: "stars", label: "最多 Star" },
+  { value: "name", label: "名称" }
+];
+
+function handleStarSortChange(mode: StarBoardSortMode): void {
+  starBoardController.setSortMode(mode);
+}
 let initialVersion = 0, initialized = false;
 let repositoryReadScope: AbortController | undefined;
 const initialError = ref("");
@@ -93,6 +104,8 @@ watch([active, () => starBoardData.ownerKey, () => starBoardData.loading, reques
 }, { immediate: true, flush: "post" });
 
 const myReposView = ref<{ openCreate: () => void } | null>(null);
+const myReposSearchText = ref("");
+const myReposHeroTitle = ref("默认");
 const channelItems = computed<WorkspaceChannelItem[]>(() => ([
   ["dashboard", "cache", "🏠", "HOME", "首页", "工作区概览", "GitHub 首页"],
   ["stars", "following", "⭐", "STAR", t("github.channel.stars"), t("github.channel.starsSub"), t("github.channel.starsTitle")],
@@ -275,9 +288,11 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
           <nav class="gh-bili-folder-list" id="gh-folder-list" aria-label="GitHub 分组">
             <template v-if="activeChannel === 'repos'">
               <div class="gh-owned-section">
-                <span>我创建的分组</span>
-                <button type="button" class="gh-collection-icon-btn gh-collection-switch-btn" title="切换到 Star 收藏" aria-label="切换到 Star 收藏" @click="switchChannel('stars')"><AppIcon name="repeat" :size="14" /></button>
-                <button type="button" class="gh-collection-icon-btn" title="新建分组" aria-label="新建分组" @click="myReposView?.openCreate()"><AppIcon name="plus" :size="14" /></button>
+                <span>我的仓库分组</span>
+                <div class="gh-owned-section-actions">
+                  <button type="button" class="gh-collection-icon-btn gh-collection-switch-btn" title="切换到 Star 收藏" aria-label="切换到 Star 收藏" @click="switchChannel('stars')"><AppIcon name="repeat" :size="12" /></button>
+                  <button type="button" class="gh-collection-icon-btn" title="新建分组" aria-label="新建分组" @click="myReposView?.openCreate()"><AppIcon name="plus" :size="12" /></button>
+                </div>
               </div>
               <div id="gh-owned-folders"></div>
             </template>
@@ -296,11 +311,16 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
           </GitHubDashboard>
           <!-- 全站搜索不依赖已配置的 Star 账号。 -->
           <GitHubGlobalSearch v-else-if="activeChannel === 'search'" :query="globalSearchQuery" :request-id="globalSearchRequestId" :rule="globalSearchRule" @back="switchChannel('stars')" />
-          <!-- 视图 A: Star 收藏 -->
-          <template v-else-if="activeChannel === 'stars'">
-            <header class="gh-bili-hero" :class="{ 'gh-hero-global-only': !hasStarCollection }" :id="hasStarCollection ? 'gh-hero' : undefined">
-              <button v-if="hasStarCollection && showSearchReturn" type="button" class="gh-search-return" @click="returnToStarSearch()">‹ 返回搜索结果</button>
-              <GitHubHero :has-collection="hasStarCollection">
+          <!-- 视图 A / D: Star 收藏 与 我的仓库 共用完全统一的 Hero 与工具栏 -->
+          <template v-else-if="activeChannel === 'stars' || activeChannel === 'repos'">
+            <header class="gh-bili-hero" :class="{ 'gh-hero-global-only': activeChannel === 'stars' && !hasStarCollection }" :id="(activeChannel === 'repos' || hasStarCollection) ? 'gh-hero' : undefined">
+              <button v-if="activeChannel === 'stars' && hasStarCollection && showSearchReturn" type="button" class="gh-search-return" @click="returnToStarSearch()">‹ 返回搜索结果</button>
+              <GitHubHero
+                :has-collection="activeChannel === 'repos' || hasStarCollection"
+                :title-override="activeChannel === 'repos' ? myReposHeroTitle : undefined"
+                :batch-disabled="activeChannel === 'repos'"
+                batch-disabled-title="我的仓库暂不支持批量操作"
+              >
                 <template #search>
                   <SearchInput
                     class="gh-global-search-top"
@@ -332,48 +352,66 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
                 </template>
               </GitHubHero>
             </header>
-            <div v-if="hasStarCollection" class="gh-star-search-row">
+            <div v-if="activeChannel === 'repos' || hasStarCollection" class="gh-star-search-row">
+              <div class="gh-bili-sort" role="group" :aria-label="activeChannel === 'repos' ? '我的仓库排序' : 'Star 仓库排序'">
+                <button
+                  v-for="item in starSortOptions"
+                  :key="item.value"
+                  type="button"
+                  :class="{ on: starBoardState.sortMode === item.value }"
+                  @click="handleStarSortChange(item.value)"
+                >{{ item.label }}</button>
+              </div>
               <SearchInput
+                v-if="activeChannel === 'stars'"
                 class="gh-star-search-input"
                 v-model="searchText"
                 input-id="gh-search-input"
-                :placeholder="t('github.starSearchPlaceholder')"
+                size="sm"
+                placeholder="请输入关键词"
                 :aria-label="t('github.starSearchLabel')"
-                :submit-label="t('github.starSearchLabel')"
                 @update:model-value="updateLocalSearch"
                 @enter="submitStarSearch"
                 @clear="submitStarSearch"
-              >
-                <template #actions>
-                  <button type="button" class="gh-search-rule-btn" :class="'rule-' + activeRuleMeta.id"
-                    :aria-label="t('github.ruleHint', { rule: activeRuleMeta.name, desc: activeRuleMeta.desc })"
-                    :title="t('github.ruleHint', { rule: activeRuleMeta.name, desc: activeRuleMeta.desc })" @click="cycleSearchRule">
-                    <span class="gh-search-rule-text">{{ activeRuleMeta.name }}</span>
-                  </button>
-                </template>
-              </SearchInput>
+              />
+              <SearchInput
+                v-else
+                class="gh-star-search-input"
+                v-model="myReposSearchText"
+                input-id="gh-my-repos-search-input"
+                size="sm"
+                placeholder="请输入关键词"
+                aria-label="筛选我的仓库"
+                @clear="myReposSearchText = ''"
+              />
             </div>
-            <AccountSetupGuide
-              v-if="!hasStarCollection"
-              icon="⭐"
-              title="尚未配置 GitHub 账号"
-              description="填写 GitHub 用户名即可查看 Star 收藏；Token 可选，用于提高访问额度及管理 Star。"
-              @configure="openAccountSettings()"
+            <template v-if="activeChannel === 'stars'">
+              <AccountSetupGuide
+                v-if="!hasStarCollection"
+                icon="⭐"
+                title="尚未配置 GitHub 账号"
+                description="填写 GitHub 用户名即可查看 Star 收藏；Token 可选，用于提高访问额度及管理 Star。"
+                @configure="openAccountSettings()"
+              />
+              <div v-else id="vue-github-repositories-root" style="flex: 1; min-height: 0; display: flex; flex-direction: column;">
+                <GitHubLocalSearch v-if="starBoardData.searchQuery" @back="clearSearch" @locate="locateWorkspaceStar" />
+                <GitHubStarsBoard v-else ref="starBoardView" :active="active && activeChannel === 'stars'" />
+              </div>
+            </template>
+            <GitHubMyRepos
+              v-else
+              ref="myReposView"
+              sidebar-target="#gh-owned-folders"
+              :active="active && activeChannel === 'repos'"
+              :external-search="myReposSearchText"
+              :sort-mode="starBoardState.sortMode"
+              @title-change="myReposHeroTitle = $event"
             />
-            <div v-else id="vue-github-repositories-root" style="flex: 1; min-height: 0; display: flex; flex-direction: column;">
-              <GitHubLocalSearch v-if="starBoardData.searchQuery" @back="clearSearch" @locate="locateWorkspaceStar" />
-              <GitHubStarsBoard v-else ref="starBoardView" :active="active && activeChannel === 'stars'" />
-            </div>
           </template>
 
           <!-- 视图 B: 趋势榜单 -->
           <template v-else-if="activeChannel === 'trending'">
             <GitHubTrending />
-          </template>
-
-          <!-- 视图 D: 我的仓库 (Topic 看板) -->
-          <template v-else-if="activeChannel === 'repos'">
-            <GitHubMyRepos ref="myReposView" sidebar-target="#gh-owned-folders" :active="active && activeChannel === 'repos'" />
           </template>
         </section>
       </div>
@@ -382,9 +420,10 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
     <GitHubNotificationPanel />
     <!-- GitHub 消息通知详情抽屉 -->
     <GitHubNotificationDetailDrawer />
-    <!-- 独立 GitHub 页面模式下挂载统一多标签记事本与看图浮窗 -->
+    <!-- 独立 GitHub 页面模式下挂载统一多标签记事本、看图浮窗与最小化侧边栏 -->
     <FloatingDocumentViewer v-if="mountStandaloneDocumentViewer" />
     <FloatingImageViewer v-if="mountStandaloneImageViewer" />
+    <StageManagerRail v-if="standalone" />
   </section>
 </template>
 
@@ -394,11 +433,11 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
   position: relative !important;
   margin: 0 !important;
   height: 32px !important;
-  padding: 0 10px !important;
+  padding: 0 12px !important;
   white-space: nowrap !important;
   display: inline-flex !important;
   align-items: center !important;
-  gap: 5px !important;
+  gap: 6px !important;
   border-radius: 8px !important;
   cursor: pointer !important;
   background: var(--surface, rgba(255, 255, 255, 0.08)) !important;
@@ -450,8 +489,9 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
   box-shadow: inset 0 0 0 2px #00aeec;
   border-radius: 14px 0 0 14px;
 }
-.gh-owned-section{display:flex;align-items:center;gap:4px;padding:6px 4px;font-size:11px;font-weight:700;color:var(--heading)}
+.gh-owned-section{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 4px 6px 8px;font-size:11px;font-weight:700;color:var(--heading)}
 .gh-owned-section span{margin-inline-end:auto}
+.gh-owned-section-actions{display:inline-flex;align-items:center;gap:4px}
 .gh-search-return{grid-area:return;justify-self:start;padding:2px 5px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:10px;cursor:pointer;white-space:nowrap}
 .gh-hero-global-only {
   grid-template: "search" auto / minmax(0, 1fr);
@@ -461,19 +501,43 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
 .gh-hero-global-only :deep(.gh-hero-search-area) { justify-self: end; }
 .gh-star-search-row {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   min-width: 0;
   padding-block: 4px 6px;
 }
-.gh-star-search-row .gh-star-search-input.is-workspace {
-  width: min(216px, 100%);
-  min-width: 0;
-  height: 34px;
-  border-radius: 8px;
-  font-size: 12px;
+.gh-bili-sort {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
-.gh-star-search-input.is-workspace:not(:focus-within) { box-shadow: none; }
-.gh-star-search-input :deep(.lw-search-field) { padding-inline-start: 10px; }
-.gh-star-search-input :deep(.lw-search-submit) { flex-basis: 32px; border-radius: 0 7px 7px 0; }
-.gh-star-search-input :deep(.gh-search-rule-btn) { flex: none; height: 22px; margin: 0; padding-inline: 6px; font-size: 10px; }
+.gh-bili-sort button {
+  padding: 8px 13px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.2;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.gh-bili-sort button:hover:not(.on) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.gh-bili-sort button.on {
+  background: #00aeec;
+  color: #fff;
+  font-weight: 700;
+}
+.gh-star-search-row .gh-star-search-input {
+  width: min(210px, 100%);
+  min-width: 0;
+}
 </style>

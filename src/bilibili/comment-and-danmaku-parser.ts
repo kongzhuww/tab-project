@@ -23,6 +23,7 @@ export interface BiliCommentItem {
   message: string;
   timeText: string;
   like: number;
+  action?: number;
   rcount?: number;
   isTop?: boolean;
   pictures?: string[];
@@ -81,10 +82,11 @@ export function parseBiliCommentPictures(pictures: unknown): string[] {
   });
 }
 
-function parseSingleReply(r: any, isTop = false, defaultUname = "匿名用户"): BiliCommentItem {
+export function parseSingleBiliReply(r: any, isTop = false, defaultUname = "匿名用户"): BiliCommentItem {
   const subReplies = Array.isArray(r.replies)
-    ? r.replies.map((sub: any) => parseSingleReply(sub, false, "B站用户"))
+    ? r.replies.map((sub: any) => parseSingleBiliReply(sub, false, "B站用户"))
     : [];
+  const rawAction = Number(r.action || 0);
   return {
     rpid: r.rpid,
     mid: Number(r.mid || 0),
@@ -93,6 +95,7 @@ function parseSingleReply(r: any, isTop = false, defaultUname = "匿名用户"):
     message: String(r.content?.message || ""),
     timeText: new Date(Number(r.ctime || 0) * 1000).toLocaleString(),
     like: Number(r.like || 0),
+    action: rawAction === 1 || rawAction === 2 ? rawAction : 0,
     ...(r.rcount !== undefined ? { rcount: Number(r.rcount || 0) } : {}),
     ...(isTop ? { isTop: true } : {}),
     pictures: parseBiliCommentPictures(r.content?.pictures),
@@ -109,13 +112,13 @@ export function parseBiliCommentsPayload(data: any, pn: number, ps: number): { c
   const comments: BiliCommentItem[] = [];
 
   if (pn === 1 && topObj && typeof topObj === "object" && topObj.rpid) {
-    comments.push({ ...parseSingleReply(topObj, true), isTop: true });
+    comments.push({ ...parseSingleBiliReply(topObj, true), isTop: true });
   }
 
   const topRpid = topObj?.rpid ? String(topObj.rpid) : "";
   for (const r of repliesRaw) {
     if (topRpid && String(r.rpid) === topRpid) continue;
-    comments.push({ ...parseSingleReply(r, false), isTop: false });
+    comments.push({ ...parseSingleBiliReply(r, false), isTop: false });
   }
 
   return { comments, total, hasMore: pn * ps < total };
@@ -132,6 +135,7 @@ export function parseBiliSubRepliesPayload(data: any, pn: number, ps: number): {
     message: String(r.content?.message || ""),
     timeText: new Date(Number(r.ctime || 0) * 1000).toLocaleString(),
     like: Number(r.like || 0),
+    action: Number(r.action || 0) === 1 || Number(r.action || 0) === 2 ? Number(r.action) : 0,
     pictures: parseBiliCommentPictures(r.content?.pictures),
     emotes: extractReplyEmotes(r.content),
     mentions: extractReplyMentions(r.content),

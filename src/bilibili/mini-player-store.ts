@@ -1,6 +1,7 @@
 import { reactive, ref } from "vue";
-import { PlaybackSession } from "./playback-request";
+import { afterMediaPlaybackStarts, PlaybackSession } from "./playback-request";
 import { notifyBili } from "./bili-notify";
+import { openCommentReplyDialog, toggleCommentReaction } from "./comment-actions";
 import {
   bilibiliService,
   getBiliQualityShortLabel,
@@ -29,6 +30,8 @@ export interface BiliMiniPlayerComment {
   message: string;
   timeStr: string;
   likeCount: number;
+  likeAction?: number;
+  actionBusy?: boolean;
   replyCount?: number;
   emotes?: Record<string, string>;
   mentions?: Record<string, string>;
@@ -39,6 +42,10 @@ export interface BiliMiniPlayerComment {
     id: string | number;
     userName: string;
     message: string;
+    timeStr?: string;
+    likeCount?: number;
+    likeAction?: number;
+    actionBusy?: boolean;
     pictures: string[];
     emotes?: Record<string, string>;
     mentions?: Record<string, string>;
@@ -367,6 +374,10 @@ export const biliMiniPlayerController = {
       expandSubReplies: (rootRpid: string | number) => this.expandSubReplies(rootRpid, sessionId),
       collapseSubReplies: (rootRpid: string | number) => this.collapseSubReplies(rootRpid, sessionId),
       loadMoreComments: () => this.loadMoreComments(sessionId),
+      reactComment: (rootRpid: string | number, kind: "like" | "hate", subRpid?: string | number) =>
+        this.reactComment(rootRpid, kind, subRpid, sessionId),
+      replyToComment: (rootRpid: string | number, subRpid?: string | number, anchorEl?: HTMLElement | null) =>
+        this.replyToComment(rootRpid, subRpid, anchorEl, sessionId),
       retryCurrentVideo: () => this.retryCurrentVideo(sessionId),
       togglePlayerMode: () => this.togglePlayerMode(sessionId)
     };
@@ -387,6 +398,7 @@ export const biliMiniPlayerController = {
   bringToFront(sessionId?: string) {
     const rt = resolveRuntime(sessionId);
     if (!rt) return;
+    if (biliActiveMiniPlayerId.value === rt.id && rt.state.zIndex === globalZIndex) return;
     biliActiveMiniPlayerId.value = rt.id;
     rt.state.zIndex = ++globalZIndex;
     syncLegacyActiveProxy();
@@ -488,6 +500,27 @@ export const biliMiniPlayerController = {
     }
 
     try {
+      const applyEarlyStream = (partial: {
+        sources: string[];
+        cid: number | string;
+        quality: number;
+        acceptQuality: number[];
+        acceptDescription: string[];
+      }) => {
+        if (signal.aborted || !partial.sources.length || s.videoSrc) return;
+        s.sourceUrls = partial.sources;
+        s.videoSrc = partial.sources[0];
+        if (partial.cid) s.cid = partial.cid;
+        if (partial.acceptQuality?.length) {
+          s.qualities = partial.acceptQuality.map((qn, idx) => ({
+            qn,
+            desc: partial.acceptDescription?.[idx] || getBiliQualityShortLabel(qn)
+          }));
+        }
+        if (partial.quality) s.currentQuality = partial.quality;
+        rt.machine.send({ type: "STREAM_RESOLVED", isPlaying: true });
+      };
+
       const resolveOnce = () => bilibiliService.resolvePlayStream({
         bvid,
         aid,
@@ -495,7 +528,7 @@ export const biliMiniPlayerController = {
         title: videoPayload.title,
         cover: videoPayload.cover,
         preferredQuality: s.currentQuality
-      }, 1, signal);
+      }, 1, signal, applyEarlyStream);
 
       let streamResult: Awaited<ReturnType<typeof bilibiliService.resolvePlayStream>>;
       try {
@@ -535,12 +568,26 @@ export const biliMiniPlayerController = {
       s.currentQuality = streamResult.currentQuality || 64;
 
       if (streamResult.sources && streamResult.sources.length) {
-        s.sourceUrls = streamResult.sources;
-        s.videoSrc = streamResult.sources[0];
-        rt.machine.send({ type: "STREAM_RESOLVED", isPlaying: true });
-        if (s.danmakuEnabled) {
-          void this.loadDanmaku(false, rt.id);
+        if (s.videoSrc !== streamResult.sources[0]) {
+          s.sourceUrls = streamResult.sources;
+          s.videoSrc = streamResult.sources[0];
         }
+        rt.machine.send({ type: "STREAM_RESOLVED", isPlaying: true });
+        afterMediaPlaybackStarts(
+          () => (typeof document !== "undefined"
+            ? (document.querySelector(`.bili-mini-player[data-session-id="${rt.id}"] video`) as HTMLVideoElement | null)
+            : null),
+          () => {
+            if (signal.aborted) return;
+            if (s.danmakuEnabled) {
+              void this.loadDanmaku(false, rt.id);
+            }
+            if (s.commentsOpen && !s.comments.length) {
+              void this.loadComments(true, rt.id);
+            }
+          },
+          { signal, fallbackMs: 1200 }
+        );
       } else {
         throw new Error("未能获取到直链源");
       }
@@ -634,7 +681,17 @@ export const biliMiniPlayerController = {
         s.currentTime = 0;
         rt.machine.send({ type: "STREAM_RESOLVED", isPlaying: true });
         if (s.danmakuEnabled) {
-          void this.loadDanmaku(false, rt.id);
+          afterMediaPlaybackStarts(
+            () => (typeof document !== "undefined"
+              ? (document.querySelector(`.bili-mini-player[data-session-id="${rt.id}"] video`) as HTMLVideoElement | null)
+              : null),
+            () => {
+              if (!signal.aborted && s.danmakuEnabled) {
+                void this.loadDanmaku(false, rt.id);
+              }
+            },
+            { signal, fallbackMs: 1200 }
+          );
         }
       } else {
         throw new Error("获取分P视频流失败");
@@ -906,6 +963,7 @@ export const biliMiniPlayerController = {
           message: c.message,
           timeStr: c.timeText,
           likeCount: c.like || 0,
+          likeAction: c.action === 1 || c.action === 2 ? c.action : 0,
           replyCount: c.rcount || 0,
           emotes: c.emotes,
           mentions: c.mentions,
@@ -916,6 +974,9 @@ export const biliMiniPlayerController = {
             id: String(r.rpid),
             userName: r.uname,
             message: r.message,
+            timeStr: r.timeText,
+            likeCount: r.like || 0,
+            likeAction: r.action === 1 || r.action === 2 ? r.action : 0,
             pictures: r.pictures || [],
             emotes: r.emotes,
             mentions: r.mentions
@@ -984,6 +1045,9 @@ export const biliMiniPlayerController = {
         id: String(r.rpid),
         userName: r.uname,
         message: r.message,
+        timeStr: r.timeText,
+        likeCount: r.like || 0,
+        likeAction: r.action === 1 || r.action === 2 ? r.action : 0,
         pictures: r.pictures || [],
         emotes: r.emotes,
         mentions: r.mentions
@@ -1022,5 +1086,48 @@ export const biliMiniPlayerController = {
     if (s.commentsLoading || !s.hasMoreComments) return;
     s.commentsPage++;
     void this.loadComments(false, rt.id);
+  },
+
+  async reactComment(
+    rootRpid: string | number,
+    kind: "like" | "hate",
+    subRpid?: string | number,
+    sessionId?: string
+  ) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const s = rt.state;
+    const root = s.comments.find((c) => String(c.id) === String(rootRpid));
+    if (!root) return;
+    const target = subRpid !== undefined
+      ? root.replies?.find((r) => String(r.id) === String(subRpid))
+      : root;
+    await toggleCommentReaction(target, s.aid, kind, (msg) => notifyToast(msg, true, s));
+  },
+
+  replyToComment(
+    rootRpid: string | number,
+    subRpid?: string | number,
+    anchorEl?: HTMLElement | null,
+    sessionId?: string
+  ) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const s = rt.state;
+    const root = s.comments.find((c) => String(c.id) === String(rootRpid));
+    if (!root) return;
+    const sub = subRpid !== undefined
+      ? root.replies?.find((r) => String(r.id) === String(subRpid))
+      : undefined;
+    openCommentReplyDialog({
+      aid: s.aid,
+      bvid: s.bvid,
+      rootComment: root,
+      rootUserName: root.uname,
+      rootMessage: root.message,
+      subReply: sub,
+      anchorEl,
+      includeSubPictures: true
+    });
   }
 };

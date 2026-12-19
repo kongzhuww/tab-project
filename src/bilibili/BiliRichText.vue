@@ -15,6 +15,7 @@
               : `搜索 ${tok.text} 的B站主页`
             : tok.url
         "
+        draggable="false"
         @click="handleTokenClick($event, tok)"
       >{{ tok.text }}</a>
       <img
@@ -65,6 +66,11 @@ const tokens = computed(() => {
 
 function handleTokenClick(event: MouseEvent, tok: BiliRichToken) {
   event.stopPropagation();
+  const selectedText = typeof window !== "undefined" ? window.getSelection?.()?.toString() || "" : "";
+  if (selectedText.length > 0) {
+    event.preventDefault();
+    return;
+  }
   if (tok.type !== "mention" || !tok.mid) return;
   if (event.ctrlKey || event.metaKey) return;
   const g = globalThis as any;
@@ -92,7 +98,10 @@ function handleTokenClick(event: MouseEvent, tok: BiliRichToken) {
 .bili-rich-text {
   display: inline;
   word-break: break-word;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
+  user-select: text !important;
+  -webkit-user-select: text !important;
 }
 
 .bili-rich-link {
@@ -100,6 +109,9 @@ function handleTokenClick(event: MouseEvent, tok: BiliRichToken) {
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  -webkit-user-drag: none !important;
   transition: opacity 0.15s ease;
 }
 

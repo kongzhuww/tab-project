@@ -13,12 +13,17 @@ import { resolveGitHubGroupParentMap } from "./local-star-groups";
 import { notifications } from "../sdk/notifications";
 
 export const UNGROUPED_FOLDER_KEY = "__uncat__";
+export type StarBoardSortMode = "updated" | "stars" | "name";
 
 interface StarBoardState {
   uncatPage: number;
   pageSize: number;
   /** 当前在左侧文件夹树中选中的视图：UNGROUPED_FOLDER_KEY = 未分组，null = 全部已分组，其余为本地收藏夹名 */
   selectedFolder: string | null;
+  /** 排序模式：最近更新 / 最多 Star / 仓库名称 */
+  sortMode: StarBoardSortMode;
+  /** 语言筛选（空字符串表示全部语言） */
+  languageFilter: string;
   /** 是否处于“点击左侧目标收藏夹移入”的拾取模式（对齐 B站 isTargetPickMode） */
   isTargetPickMode: boolean;
   /** 单条移动模式下的目标仓库 full_name（空字符串表示批量移动） */
@@ -31,6 +36,8 @@ export const starBoardState = reactive<StarBoardState>({
   uncatPage: 1,
   pageSize: 10,
   selectedFolder: UNGROUPED_FOLDER_KEY,
+  sortMode: "updated",
+  languageFilter: "",
   isTargetPickMode: false,
   movingRepoFullName: "",
   movingFromList: null
@@ -42,9 +49,23 @@ function parseRepoUpdatedAt(raw: unknown): number {
   return Number.isFinite(ts) ? ts : Number.NEGATIVE_INFINITY;
 }
 
-function sortReposByUpdatedAt(repos: readonly GitHubRawRepo[]): GitHubRawRepo[] {
+function sortRepos(repos: readonly GitHubRawRepo[], mode: StarBoardSortMode): GitHubRawRepo[] {
   if (repos.length <= 1) return [...repos];
+  if (mode === "stars") {
+    return [...repos].sort(
+      (a, b) => (b.stargazers_count ?? 0) - (a.stargazers_count ?? 0) ||
+        parseRepoUpdatedAt(b.updated_at) - parseRepoUpdatedAt(a.updated_at)
+    );
+  }
+  if (mode === "name") {
+    return [...repos].sort((a, b) => a.full_name.localeCompare(b.full_name));
+  }
   return [...repos].sort((a, b) => parseRepoUpdatedAt(b.updated_at) - parseRepoUpdatedAt(a.updated_at));
+}
+
+function filterByLanguage(repos: readonly GitHubRawRepo[], language: string): GitHubRawRepo[] {
+  if (!language) return [...repos];
+  return repos.filter((r) => (r.language || "") === language);
 }
 
 export class StarBoardController {
@@ -83,13 +104,36 @@ export class StarBoardController {
     return Math.max(1, Math.ceil(total / starBoardState.pageSize));
   }
 
+  public setSortMode(mode: StarBoardSortMode): void {
+    starBoardState.sortMode = mode;
+    starBoardState.uncatPage = 1;
+  }
+
+  public setLanguageFilter(language: string): void {
+    starBoardState.languageFilter = language;
+    starBoardState.uncatPage = 1;
+  }
+
+  public get availableLanguages(): Array<{ name: string; count: number }> {
+    const counts = new Map<string, number>();
+    for (const repo of starBoardData.repos) {
+      const lang = typeof repo.language === "string" ? repo.language.trim() : "";
+      if (!lang) continue;
+      counts.set(lang, (counts.get(lang) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([name, count]) => ({ name, count }));
+  }
+
   /**
-   * 未分类的所有 Star 仓库（带搜索过滤；全量加载时按更新时间倒序，分页缓冲模式下保持服务端顺序防止跳动）
+   * 未分类的所有 Star 仓库（带搜索/语言过滤；全量加载或非默认排序时按所选方式排序）
    */
   public get filteredUncatRepos(): GitHubRawRepo[] {
     const q = starBoardData.searchQuery.trim().toLowerCase();
+    const lang = starBoardState.languageFilter;
     const list = starBoardData.repos.filter(r => getStarBoardRepoFolders(r.full_name).length === 0);
-    const filtered = !q
+    const searched = !q
       ? list
       : list.filter(r =>
           r.full_name.toLowerCase().includes(q) ||
@@ -97,10 +141,11 @@ export class StarBoardController {
           (r.language && r.language.toLowerCase().includes(q)) ||
           (r.topics && r.topics.some(t => t.toLowerCase().includes(q)))
         );
-    if (starBoardData.pagedByServer && !q) {
+    const filtered = filterByLanguage(searched, lang);
+    if (starBoardData.pagedByServer && !q && !lang && starBoardState.sortMode === "updated") {
       return filtered;
     }
-    return sortReposByUpdatedAt(filtered);
+    return sortRepos(filtered, starBoardState.sortMode);
   }
 
   /**
@@ -310,8 +355,8 @@ export class StarBoardController {
   public getReposForList(listName: string): GitHubRawRepo[] {
     const q = starBoardData.searchQuery.trim().toLowerCase();
     const list = starBoardData.repos.filter(r => getStarBoardRepoFolders(r.full_name).includes(listName));
-    const filtered = !q ? list : list.filter(r => this.matchesSearchQuery(r, q));
-    return sortReposByUpdatedAt(filtered);
+    const searched = !q ? list : list.filter(r => this.matchesSearchQuery(r, q));
+    return sortRepos(filterByLanguage(searched, starBoardState.languageFilter), starBoardState.sortMode);
   }
 
   /**
@@ -325,12 +370,12 @@ export class StarBoardController {
       const folders = getStarBoardRepoFolders(r.full_name);
       return folders.some(f => nameSet.has(f));
     });
-    const filtered = !q ? list : list.filter(r => this.matchesSearchQuery(r, q));
-    return sortReposByUpdatedAt(filtered);
+    const searched = !q ? list : list.filter(r => this.matchesSearchQuery(r, q));
+    return sortRepos(filterByLanguage(searched, starBoardState.languageFilter), starBoardState.sortMode);
   }
 
   /**
-   * 获取全部已分组仓库（去重、带搜索过滤、按更新时间倒序）
+   * 获取全部已分组仓库（去重、带搜索/语言过滤与排序）
    */
   public getReposForAllGrouped(): GitHubRawRepo[] {
     const listNames = new Set(this.lists.map(l => l.name));
@@ -340,8 +385,8 @@ export class StarBoardController {
       const folders = getStarBoardRepoFolders(r.full_name);
       return folders.some(f => listNames.has(f));
     });
-    const filtered = !q ? list : list.filter(r => this.matchesSearchQuery(r, q));
-    return sortReposByUpdatedAt(filtered);
+    const searched = !q ? list : list.filter(r => this.matchesSearchQuery(r, q));
+    return sortRepos(filterByLanguage(searched, starBoardState.languageFilter), starBoardState.sortMode);
   }
 
   /** @deprecated Keep alias for callers; returns all grouped repos. */

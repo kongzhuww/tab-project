@@ -221,4 +221,22 @@ test("BiliUpPreview preserves compact quick-preview popover with jump button int
 
   // 3. No stale duplicate popover styles in bili-modals.css (scoped inside BiliUpPreview.vue)
   assert.doesNotMatch(modalCss, /\.fo-up-preview-popover\s*\{/);
+
+  // 4. Space header removed, minus+close buttons kept in banner, footer tip removed, message/block/report added
+  assert.match(vueSrc, /:show-header="false"/);
+  assert.match(vueSrc, /up-space-corner-btn/);
+  assert.match(vueSrc, /name="minus"/);
+  assert.match(vueSrc, /openPrivateChat/);
+  assert.match(vueSrc, /scrollbar-width:\s*none/);
+  assert.match(vueSrc, /up-space-inline-pagination/);
+  assert.match(vueSrc, /if \(state\.mode === "popover"\)/);
+  assert.match(vueSrc, /:close-on-outside="false"/);
+  assert.doesNotMatch(vueSrc, /官网主页/);
+  assert.doesNotMatch(vueSrc, /点击视频封面或标题可直接小窗播放/);
+  assert.match(vueSrc, /发消息/);
+  assert.match(vueSrc, /加入黑名单/);
+  assert.match(vueSrc, /举报/);
+
+  const previewSrc = await readFile(new URL("../../src/bilibili/up-preview.ts", import.meta.url), "utf8");
+  assert.match(previewSrc, /x\/relation\?fid=\$\{midStr\}/);
 });

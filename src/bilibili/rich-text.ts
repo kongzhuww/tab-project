@@ -15,8 +15,11 @@ export interface BiliRichToken {
   uname?: string;
 }
 
-// 常见标点结尾修剪
-const TRAILING_PUNCTUATION_REGEX = /[.,;:!?，。；：！？\s]+$/;
+// 常见标点结尾修剪（含全角括号、竖线、中文标点等）
+const TRAILING_PUNCTUATION_REGEX = /[.,;:!?，。；：！？、（）()【】《》「」『』“”‘’…|｜\s]+$/;
+// 链接中不允许出现的分隔符（空白、汉字、CJK/全角标点、竖线、零宽字符等）
+const URL_DISALLOWED_CHARS =
+  "\\s\\u4e00-\\u9fa5\\u3000-\\u303F\\uFF00-\\uFFEF\\u200B-\\u200D\\uFEFF\\u2013-\\u2026\\u2500-\\u257F\\u2800\\u3164\\u180E<>\"'()\\[\\]{}|\\\\";
 
 let globalEmoteMap: Map<string, string> | null = null;
 let emoteFetchPromise: Promise<void> | null = null;
@@ -160,11 +163,12 @@ export function parseBiliRichText(
   const mentionMap = normalizeMentionsMap(mentions);
   const mentionNames = Array.from(mentionMap.keys()).sort((a, b) => b.length - a.length);
 
+  const urlChar = `(?:(?!https?:\\/\\/)[^${URL_DISALLOWED_CHARS}])`;
   const parts = [
     // 1. 标准 HTTP/HTTPS 链接（或常见裸域名如 github.com/xxx, bilibili.com/xxx）
-    "(?<url>(?:https?:\\/\\/|(?<![\\w@])(?:[a-zA-Z0-9-]+\\.)+(?:com|cn|net|org|io|me|cc|tv|xyz|top|app|dev|site|vip)(?:\\/[^\\s\\u4e00-\\u9fa5<>\"'()\\[\\]]*)?)[^\\s\\u4e00-\\u9fa5<>\"'()\\[\\]]*)",
-    // 2. GitHub 仓库标记文本: GitHub - user/repo 或 GitHub: user/repo
-    "(?<gh>GitHub\\s*[-–—:]\\s*(?<ghUser>[A-Za-z0-9_.\\-]+)\\/(?<ghRepo>[A-Za-z0-9_.\\-]+))",
+    `(?<url>(?:https?:\\/\\/|(?<![\\w@])(?:[a-zA-Z0-9-]+\\.)+(?:com|cn|net|org|io|me|cc|tv|xyz|top|app|dev|site|vip)(?:\\/${urlChar}*)?)${urlChar}*)`,
+    // 2. GitHub 仓库标记文本: GitHub - user/repo 或 GitHub: user/repo（排除直接贴 URL/裸域名的情况）
+    "(?<gh>GitHub\\s*[-–—:]\\s*(?!https?:\\/\\/|(?:[A-Za-z0-9-]+\\.)+(?:com|cn|net|org|io|me|cc|tv|xyz|top|app|dev|site|vip)\\/)(?<ghUser>[A-Za-z0-9_.\\-]+)\\/(?<ghRepo>[A-Za-z0-9_.\\-]+))",
     // 3. B站视频号: BV 或 av
     "(?<bvid>\\b(?:BV1[0-9A-Za-z]{9}|av\\d{4,12})\\b)",
     // 4. 表情短码: [xxx]（支持带空格的装扮/动态表情名）

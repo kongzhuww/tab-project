@@ -9,13 +9,19 @@ import { starBoardData } from "./stars-board-data";
 import { starBoardState, UNGROUPED_FOLDER_KEY } from "./stars-board-store";
 import { t } from "../i18n";
 
-const props = defineProps<{ hasCollection: boolean }>();
+const props = defineProps<{
+  hasCollection: boolean;
+  titleOverride?: string;
+  batchDisabled?: boolean;
+  batchDisabledTitle?: string;
+}>();
 
 const isUngroupedView = computed(() => starBoardState.selectedFolder === UNGROUPED_FOLDER_KEY);
 
 const defaultFolderName = computed(() => starBoardData.defaultFolderName || "默认");
 
 const displayHeroTitle = computed(() => {
+  if (props.titleOverride) return props.titleOverride;
   if (isUngroupedView.value) return defaultFolderName.value;
   if (starBoardState.selectedFolder) return starBoardState.selectedFolder;
   return defaultFolderName.value;
@@ -62,8 +68,17 @@ watch(
   <div v-if="props.hasCollection" class="gh-bili-actions">
     <!-- 🌟 右侧操作栏前缀：放置消息、设置按钮 -->
     <slot name="actions-prefix" />
-    <button id="gh-batch-toggle-btn" type="button" class="gh-batch-toggle-btn" :class="{ active: githubBatchBarState.active }" :aria-pressed="githubBatchBarState.active" :title="t('github.hero.batchToggle')" @click="controller.toggleBatch()">
-      <span class="gh-batch-btn-text">{{ githubBatchBarState.active ? t('github.hero.batchBack') : t('github.hero.batch') }}</span>
+    <button
+      id="gh-batch-toggle-btn"
+      type="button"
+      class="gh-batch-toggle-btn"
+      :class="{ active: !props.batchDisabled && githubBatchBarState.active }"
+      :aria-pressed="!props.batchDisabled && githubBatchBarState.active"
+      :disabled="props.batchDisabled"
+      :title="props.batchDisabled ? (props.batchDisabledTitle || '当前视图暂不支持批量操作') : t('github.hero.batchToggle')"
+      @click="!props.batchDisabled && controller.toggleBatch()"
+    >
+      <span class="gh-batch-btn-text">{{ !props.batchDisabled && githubBatchBarState.active ? t('github.hero.batchBack') : t('github.hero.batch') }}</span>
     </button>
   </div>
 </template>

@@ -10,8 +10,8 @@
     :default-height="580"
     :min-width="600"
     :min-height="420"
-    :show-minimize="false"
-    :show-maximize="true"
+    :show-minimize="true"
+    :show-maximize="false"
     :show-close="true"
     custom-class="bili-msg-center-window lw-window-allow-select"
     @close="onClose"
@@ -736,13 +736,20 @@ function scrollThreadToBottom() {
 }
 
 watch(
-  () => [state.isOpen, state.activeKind, state.items] as const,
-  ([isOpen, kind, items]) => {
+  () => [state.isOpen, state.activeKind, state.items, state.preferredTalkerId] as const,
+  ([isOpen, kind, items, preferredTalkerId]) => {
     if (!isOpen) {
       showEmotePicker.value = false;
       return;
     }
     if (kind === "private" && items.length) {
+      if (preferredTalkerId) {
+        const preferred = items.find((it) => String(it.talkerId || "") === String(preferredTalkerId));
+        if (preferred) {
+          selectedPrivateId.value = preferred.id;
+          state.preferredTalkerId = "";
+        }
+      }
       if (!items.some((it) => it.id === selectedPrivateId.value)) {
         selectedPrivateId.value = items[0].id;
       }

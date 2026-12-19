@@ -5,7 +5,7 @@ import { onImeEnter } from "../core/ime-keyboard";
 import { myReposState, myReposController, type MyRepoItem } from "./my-repos-store";
 import { notifications } from "../sdk/notifications";
 import { githubTaskModalController } from "./github-task-modal-store";
-import { AppIcon, AppPromptModal, type CreationPromptState, ContextMenuSurface, EmptyState, PaginationBar, SearchInput, useViewportGridPageSize } from "../sdk/ui";
+import { AppIcon, AppPromptModal, type CreationPromptState, ContextMenuSurface, EmptyState, PaginationBar, SearchInput, WorkspaceFolderCover, useViewportGridPageSize } from "../sdk/ui";
 import ContextMoveSubmenu from "../launcher/ContextMoveSubmenu.vue";
 import type { MoveTreeNode } from "../launcher/move-tree";
 import { t } from "../i18n";
@@ -13,6 +13,12 @@ import { t } from "../i18n";
 const props = defineProps<{
   active?: boolean;
   sidebarTarget?: string;
+  externalSearch?: string;
+  sortMode?: "updated" | "stars" | "name";
+}>();
+
+const emit = defineEmits<{
+  "title-change": [title: string];
 }>();
 
 const ALL_FILTER = "__all__";
@@ -209,17 +215,35 @@ const displayedRepos = computed(() => {
   } else {
     base = getReposForGroup(selectedFilter.value);
   }
-  const q = searchQuery.value.trim().toLowerCase();
-  if (!q) return base;
-  return base.filter(
-    r =>
-      r.name.toLowerCase().includes(q) ||
-      r.fullName.toLowerCase().includes(q) ||
-      Boolean(r.description && r.description.toLowerCase().includes(q)) ||
-      Boolean(r.language && r.language.toLowerCase().includes(q)) ||
-      r.topics.some(topic => topic.toLowerCase().includes(q))
-  );
+  const q = (props.externalSearch !== undefined ? props.externalSearch : searchQuery.value).trim().toLowerCase();
+  const filtered = !q
+    ? base
+    : base.filter(
+        r =>
+          r.name.toLowerCase().includes(q) ||
+          r.fullName.toLowerCase().includes(q) ||
+          Boolean(r.description && r.description.toLowerCase().includes(q)) ||
+          Boolean(r.language && r.language.toLowerCase().includes(q)) ||
+          r.topics.some(topic => topic.toLowerCase().includes(q))
+      );
+  const mode = props.sortMode || "updated";
+  if (filtered.length <= 1) return filtered;
+  if (mode === "stars") {
+    return [...filtered].sort((a, b) => (b.stargazersCount ?? 0) - (a.stargazersCount ?? 0));
+  }
+  if (mode === "name") {
+    return [...filtered].sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }
+  return [...filtered].sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
 });
+
+const heroTitle = computed(() => {
+  if (selectedFilter.value === ALL_FILTER) return "默认";
+  if (selectedFilter.value === UNCAT_FILTER) return "未分组";
+  return selectedFilter.value;
+});
+
+watch(heroTitle, (title) => emit("title-change", title), { immediate: true });
 
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(displayedRepos.value.length / gridLayout.pageSize.value))
@@ -235,7 +259,7 @@ function goToPage(page: number): void {
   currentPage.value = Math.max(1, Math.min(page, totalPages.value));
 }
 
-watch([selectedFilter, searchQuery], () => {
+watch([selectedFilter, searchQuery, () => props.externalSearch, () => props.sortMode], () => {
   currentPage.value = 1;
 });
 
@@ -404,13 +428,14 @@ onUnmounted(() => {
       <button type="button" class="btn-retry" @click="myReposController.load(true)">重试</button>
     </div>
 
-    <!-- 顶栏：标题 + 搜索 + 新建分组 -->
-    <header class="myrepos-header">
+    <!-- 独立模式才渲染自身顶栏；嵌入工作台时共用 GitHubWorkspaceCard 的统一 Hero 与工具栏 -->
+    <header v-if="!sidebarTarget" class="myrepos-header">
       <div class="myrepos-head-left">
-        <i class="fo-folder-icon" aria-hidden="true"></i>
-        <h3 class="myrepos-title">我的仓库</h3>
-        <span class="myrepos-badge">{{ displayedRepos.length }}</span>
-        <span class="myrepos-tip">按屏自适应免滚轮分页 · 拖动卡片到上方分组标签即可归类</span>
+        <WorkspaceFolderCover class="myrepos-hero-cover" />
+        <div class="myrepos-hero-info">
+          <h3 class="myrepos-title">{{ heroTitle }}</h3>
+          <p class="myrepos-subtitle">共 {{ displayedRepos.length }} 个仓库</p>
+        </div>
       </div>
 
       <div class="myrepos-head-right">
@@ -418,14 +443,14 @@ onUnmounted(() => {
           v-model="searchQuery"
           class="myrepos-search-input"
           size="sm"
-          placeholder="筛选我的仓库..."
+          placeholder="请输入关键词"
           aria-label="筛选我的仓库"
         />
 
-        <button v-if="!sidebarTarget" type="button" class="myrepos-btn primary" @click="openCreate">＋ 新建分组</button>
-        <AppPromptModal :model="creation" @submit="handleCreateGroup" @cancel="isCreatingGroup = false" />
+        <button type="button" class="myrepos-btn primary" @click="openCreate">＋ 新建分组</button>
       </div>
     </header>
+    <AppPromptModal :model="creation" @submit="handleCreateGroup" @cancel="isCreatingGroup = false" />
 
     <!-- 分组筛选与拖拽归类条 -->
     <Teleport :to="sidebarTarget || 'body'" :disabled="!sidebarTarget" defer>
@@ -436,6 +461,7 @@ onUnmounted(() => {
         :class="{ active: selectedFilter === ALL_FILTER }"
         @click="selectedFilter = ALL_FILTER"
       >
+        <i class="fo-folder-icon myrepos-pill-ico" aria-hidden="true"></i>
         <span>默认</span>
         <small>{{ allRepos.length }}</small>
       </button>
@@ -453,6 +479,7 @@ onUnmounted(() => {
         @dragleave="onTargetDragLeave($event, UNCAT_FILTER)"
         @drop="onDropToGroup($event, UNCAT_FILTER)"
       >
+        <i class="fo-folder-icon myrepos-pill-ico" aria-hidden="true"></i>
         <span>仅看未分组</span>
         <small>{{ uncatRepos.length }}</small>
       </button>
@@ -549,7 +576,7 @@ onUnmounted(() => {
             ><AppIcon name="more-vertical" :size="14" /></button>
           </div>
 
-          <div class="myrepo-badges">
+          <div v-if="repo.localGroups.length" class="myrepo-badges">
             <span
               v-for="grp in repo.localGroups.slice(0, 2)"
               :key="grp"
@@ -566,20 +593,19 @@ onUnmounted(() => {
                 @click.stop="handleRemoveRepoFromGroup(repo, grp)"
               ><AppIcon name="close" :size="10" /></span>
             </span>
-            <span v-if="!repo.localGroups.length" class="myrepo-uncat-chip">未分类</span>
           </div>
 
-          <p class="myrepo-desc" :title="repo.description || ''">
+          <p class="myrepo-desc allow-copy" :class="{ 'is-empty': !repo.description, 'is-roomy': !repo.localGroups.length }" :title="repo.description || ''">
             {{ repo.description || "暂无描述" }}
           </p>
 
           <div class="myrepo-footer">
             <div class="myrepo-meta-left">
-              <span v-if="repo.language" class="myrepo-meta-item">{{ repo.language }}</span>
-              <span class="myrepo-meta-item">★ {{ repo.stargazersCount }}</span>
-              <span v-if="repo.forksCount" class="myrepo-meta-item">Fork {{ repo.forksCount }}</span>
+              <span class="myrepo-stars">★ {{ (repo.stargazersCount ?? 0).toLocaleString() }}</span>
+              <span v-if="repo.language" class="myrepo-lang" :title="repo.language">{{ repo.language }}</span>
+              <span v-if="repo.forksCount" class="myrepo-meta-item">⑂ {{ repo.forksCount }}</span>
             </div>
-            <span class="myrepo-date">{{ formatDate(repo.pushedAt || repo.updatedAt) }}</span>
+            <span class="myrepo-date">更新 {{ formatDate(repo.pushedAt || repo.updatedAt) }}</span>
           </div>
         </article>
       </div>
@@ -697,9 +723,11 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 18px;
-  background: var(--panel, #ffffff);
+  gap: 16px;
+  min-height: 56px;
+  padding: 0 0 14px;
+  box-sizing: content-box;
+  background: transparent;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
@@ -707,32 +735,33 @@ onUnmounted(() => {
 .myrepos-head-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
+}
+
+.myrepos-hero-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
 }
 
 .myrepos-title {
   margin: 0;
-  font-size: 14px;
+  font-size: 16px;
+  line-height: 1.25;
   font-weight: 700;
   color: var(--heading);
-}
-
-.myrepos-badge {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.myrepos-tip {
-  font-size: 11px;
-  color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.myrepos-subtitle {
+  margin: 0;
+  color: var(--dim);
+  font-size: 10px;
+  white-space: nowrap;
 }
 
 .myrepos-head-right {
@@ -929,29 +958,32 @@ onUnmounted(() => {
 
 .myrepos-cards-grid {
   display: grid;
-  grid-auto-rows: 120px;
-  gap: 10px;
+  grid-auto-rows: 132px;
+  gap: 14px;
   align-items: stretch;
 }
 
 .myrepo-card {
-  height: 120px;
-  padding: 8px 12px;
+  box-sizing: border-box;
+  height: 132px;
+  min-height: 0;
+  padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--panel, #ffffff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 4px;
+  gap: 6px;
   cursor: pointer;
   overflow: hidden;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
 }
 
 .myrepo-card:hover {
-  border-color: rgba(2, 132, 199, 0.45);
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, #00aeec 52%, var(--border));
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07);
 }
 
 .myrepo-card.card-dragging {
@@ -965,6 +997,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  min-height: 22px;
 }
 
 .myrepo-name {
@@ -982,19 +1015,30 @@ onUnmounted(() => {
   padding: 1px 6px;
   border-radius: 999px;
   border: 1px solid var(--border);
+  background: var(--surface);
   color: var(--muted);
   flex-shrink: 0;
 }
 
 .myrepo-card-more {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
   border: none;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
   flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.myrepo-card:hover .myrepo-card-more,
+.myrepo-card-more:focus-visible {
+  opacity: 1;
 }
 
 .myrepo-card-more:hover {
@@ -1062,15 +1106,24 @@ onUnmounted(() => {
 
 .myrepo-desc {
   margin: 0;
-  font-size: 11px;
-  line-height: 1.38;
-  max-height: 31px;
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
   flex: 1;
+}
+
+.myrepo-desc.is-roomy {
+  -webkit-line-clamp: 3;
+}
+
+.myrepo-desc.is-empty {
+  color: var(--dim, #94a3b8);
+  font-style: italic;
 }
 
 .myrepo-footer {
@@ -1078,10 +1131,13 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 4px;
-  border-top: 1px solid var(--border);
-  font-size: 10.5px;
+  margin-top: auto;
+  padding-top: 7px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
+  font-size: 11px;
   color: var(--dim);
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
@@ -1089,6 +1145,39 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.myrepo-stars {
+  color: var(--heading);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.myrepo-lang {
+  position: relative;
+  padding-inline-start: 8px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.myrepo-lang::before {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(50% - 1.5px);
+  inset-inline-start: 0;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--dim);
+}
+
+.myrepo-date {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .myrepos-foot {
@@ -1097,14 +1186,16 @@ onUnmounted(() => {
   border-top: 1px solid var(--border);
   background: var(--panel, #ffffff);
 }
-.myrepos-group-bar.in-sidebar { display:grid; padding:0; border:0; gap:2px; }
+.myrepos-group-bar.in-sidebar { display:grid; padding:0; border:0; background:transparent; gap:2px; }
 .in-sidebar .myrepos-group-pill-wrap { display:block; min-width:0; }
-.in-sidebar .myrepos-group-pill { display:flex; width:100%; box-sizing:border-box; min-height:34px; padding:7px 10px; border-radius:7px; }
-.in-sidebar .myrepos-group-pill small { margin-inline-start:auto; }
-.in-sidebar .myrepos-group-pill.active { background:#00aeec; color:#fff; }
-.in-sidebar .myrepos-group-pill.active small { color:inherit; }
+.in-sidebar .myrepos-group-pill { display:flex; align-items:center; width:100%; box-sizing:border-box; min-height:34px; gap:9px; padding:8px 10px; border:0; border-radius:7px; background:transparent; color:var(--text); font-weight:500; box-shadow:none; }
+.in-sidebar .myrepos-group-pill:hover { background:var(--surface-hover, rgba(15, 23, 42, 0.055)); color:var(--heading); border-color:transparent; }
+.in-sidebar .myrepos-group-pill small { margin-inline-start:auto; font-size:10px; color:var(--dim); font-variant-numeric:tabular-nums; }
+.in-sidebar .myrepos-group-pill.active { background:#00aeec; color:#fff; font-weight:600; box-shadow:0 5px 14px rgba(0, 174, 236, 0.22); }
+.in-sidebar .myrepos-group-pill.active small { color:rgba(255, 255, 255, 0.92); }
+.in-sidebar .myrepo-pill-more { display:none; opacity:1; padding:0 2px; }
+.in-sidebar .myrepos-group-pill:hover .myrepo-pill-more,
+.in-sidebar .myrepo-pill-more:focus-visible { display:inline-flex; align-items:center; }
 .in-sidebar .myrepos-inline-rename { min-width:0; }
 .in-sidebar .myrepos-inline-input { min-width:0; }
-.myrepos-cards-grid { gap: 14px; grid-auto-rows: 132px; }
-.myrepos-cards-grid .myrepo-card { box-sizing: border-box; height: 132px; min-height: 0; }
 </style>

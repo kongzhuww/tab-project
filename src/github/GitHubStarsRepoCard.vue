@@ -87,10 +87,9 @@ function handleCardClick(): void {
     </div>
 
     <!-- 卡片内容 -->
-    <div class="gh-card-body">
-      <div class="gh-card-badges">
-        <span v-if="!listName" class="gh-badge-folder uncat">未分类</span>
-        <span v-else class="gh-badge-folder" :title="'属于列表: ' + listName">
+    <div class="gh-card-body" :class="{ 'has-no-badge': !listName }">
+      <div v-if="listName" class="gh-card-badges">
+        <span class="gh-badge-folder" :title="'属于列表: ' + listName">
           <i class="fo-folder-icon gh-badge-folder-ico" aria-hidden="true"></i>
           <span class="gh-badge-folder-label">{{ listName }}</span>
           <span
@@ -103,7 +102,7 @@ function handleCardClick(): void {
         </span>
       </div>
 
-      <p class="desc" :title="repo.description || ''">
+      <p class="desc allow-copy" :class="{ 'is-empty': !repo.description }" :title="repo.description || ''">
         {{ repo.description || "暂无描述" }}
       </p>
     </div>
@@ -118,14 +117,31 @@ function handleCardClick(): void {
 </template>
 
 <style scoped>
-.gh-card-head {
-  min-height: 20px;
-  line-height: 18px;
+.repo.gh-card {
+  box-sizing: border-box;
+  padding: 12px 14px !important;
+  border-radius: 12px !important;
+  gap: 6px !important;
+  border: 1px solid var(--border);
+  background: var(--panel, #ffffff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
 }
-.gh-card-head .gh-owner-avatar { box-sizing: border-box; }
+.repo.gh-card:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, #00aeec 52%, var(--border));
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07);
+}
+.gh-card-head {
+  min-height: 22px;
+  line-height: 20px;
+}
+.gh-card-head .gh-owner-avatar { box-sizing: border-box; border-radius: 6px; }
 .gh-card-body {
+  flex: 1 1 auto;
+  min-height: 0;
   margin: 0;
-  gap: 3px;
+  gap: 5px;
 }
 .gh-card-badges {
   flex: none;
@@ -136,16 +152,25 @@ function handleCardClick(): void {
   flex: none;
   margin: 0;
   font-size: 12px;
-  line-height: 16px;
+  line-height: 1.5;
+  color: var(--muted, #64748b);
   -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
 }
+.gh-card-body.has-no-badge .desc {
+  -webkit-line-clamp: 3;
+}
+.repo.gh-card .desc.is-empty {
+  color: var(--dim, #94a3b8);
+  font-style: italic;
+}
 .repo.gh-card .meta {
-  margin-top: 0 !important;
-  padding-top: 4px;
-  border-top: 1px solid var(--border);
+  margin-top: auto !important;
+  padding-top: 7px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
   gap: 8px;
-  color: var(--muted);
+  font-size: 11px;
+  color: var(--dim, #94a3b8);
   line-height: 15px;
 }
 .gh-stars,

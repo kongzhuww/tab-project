@@ -71,7 +71,7 @@
             controls
             autoplay
             playsinline
-            preload="metadata"
+            preload="auto"
             :src="state.videoSrc || undefined"
             :poster="state.cover || undefined"
             :hidden="state.useIframe"
@@ -113,7 +113,7 @@
               </button>
             </div>
           </div>
-          <div id="bili-theater-comments-list" class="bili-theater-comments-list">
+          <div id="bili-theater-comments-list" class="bili-theater-comments-list allow-copy">
             <p v-if="state.commentsLoading && !state.comments.length" class="muted small" style="padding: 12px 0;">正在加载评论…</p>
             <p v-else-if="state.commentsStatus && !state.comments.length" class="muted small" style="padding: 12px 0;">{{ state.commentsStatus }}</p>
             <div
@@ -132,14 +132,31 @@
                 <div class="bili-comment-user-row">
                   <span class="bili-comment-uname">{{ c.userName }}</span>
                   <small v-if="c.level" class="bili-comment-level">LV{{ c.level }}</small>
-                  <span v-if="c.timeStr" class="bili-comment-time">{{ c.timeStr }}</span>
                 </div>
                 <div class="bili-comment-text"><BiliRichText :text="c.message" :emotes="c.emotes" :mentions="c.mentions" /></div>
                 <div v-if="c.pictures?.length" class="bili-comment-picture-grid"><a v-for="(picture, pIdx) in c.pictures" :key="`${picture}-${pIdx}`" :href="picture" target="_blank" rel="noreferrer" title="左键查看大图，右键保存到文件夹" @click.prevent.stop="images.open({ source: picture, title: `${c.userName} 的评论图片`, gallery: c.pictures.map((p, i) => ({ source: p, title: `${c.userName} 的评论图片 (${i + 1}/${c.pictures!.length})` })), index: pIdx })" @contextmenu.prevent.stop="openBiliCommentImageMenu($event, { url: picture, name: `${c.userName}_评论图片_${pIdx + 1}` })"><img :src="picture" alt="评论图片" loading="lazy" referrerpolicy="no-referrer" /></a></div>
-                <div class="bili-comment-actions"><span v-if="c.likeCount" class="bili-comment-like">👍 {{ c.likeCount }}</span><span v-if="c.replyCount">💬 {{ c.replyCount }}</span></div>
+                <BiliCommentActionsBar
+                  :time-str="c.timeStr"
+                  :like-count="c.likeCount"
+                  :like-action="c.likeAction"
+                  :busy="c.actionBusy"
+                  @toggle-like="biliTheaterController.reactComment(c.id, 'like')"
+                  @toggle-dislike="biliTheaterController.reactComment(c.id, 'hate')"
+                  @reply="biliTheaterController.replyToComment(c.id, undefined, $event.currentTarget as HTMLElement)"
+                />
                 <div v-if="c.replies?.length" class="bili-comment-sub-list">
                   <div v-for="reply in c.replies" :key="reply.id" class="bili-comment-sub-item">
                     <strong class="bili-comment-sub-uname">{{ reply.userName }}:</strong> <BiliRichText :text="reply.message" :emotes="reply.emotes" :mentions="reply.mentions" />
+                    <BiliCommentActionsBar
+                      compact
+                      :time-str="reply.timeStr"
+                      :like-count="reply.likeCount"
+                      :like-action="reply.likeAction"
+                      :busy="reply.actionBusy"
+                      @toggle-like="biliTheaterController.reactComment(c.id, 'like', reply.id)"
+                      @toggle-dislike="biliTheaterController.reactComment(c.id, 'hate', reply.id)"
+                      @reply="biliTheaterController.replyToComment(c.id, reply.id, $event.currentTarget as HTMLElement)"
+                    />
                   </div>
                   <!-- 原地展开 / 点击查看楼中楼控制条 -->
                   <div class="bili-comment-sub-more">
@@ -233,7 +250,14 @@
         </div>
         <div id="bili-srt-list" class="bili-srt-list" tabindex="0">
           <p
-            v-if="!state.srtLines.length && !state.srtLoading"
+            v-if="state.srtLoading && !state.srtLines.length"
+            class="muted small bili-srt-placeholder"
+            style="padding: 12px 6px;"
+          >
+            正在获取视频字幕…
+          </p>
+          <p
+            v-else-if="!state.srtLines.length"
             class="muted small bili-srt-placeholder"
             style="padding: 12px 6px;"
           >
@@ -267,6 +291,7 @@ import { biliTheaterController } from "./theater-store";
 import { openBiliCommentImageMenu } from "./comment-image-menu";
 import { images } from "../sdk/images";
 import BiliRichText from "./BiliRichText.vue";
+import BiliCommentActionsBar from "./BiliCommentActionsBar.vue";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
 
 // B站剧场响应式状态

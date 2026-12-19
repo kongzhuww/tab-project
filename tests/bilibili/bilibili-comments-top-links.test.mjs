@@ -126,4 +126,261 @@ test('BiliRichText intercepts @mention clicks with mid to open local UP preview'
   assert.match(richTextVue, /bilibiliChannelService\.showUpRecentVideosPreview\(/);
   assert.match(richTextVue, /LogicWeaverBiliUpPreview/);
   assert.match(richTextVue, /tok\.type !== "mention" \|\| !tok\.mid/);
+  assert.match(richTextVue, /draggable="false"/);
+  assert.match(richTextVue, /getSelection\?\.\(\)\?\.toString\(\)/);
+});
+
+test('rich-text parser keeps adjacent Bilibili and GitHub links separate across fullwidth punctuation and pipes', () => {
+  const samples = [
+    '(https://space.bilibili.com/263821388）｜https://github.com/RMvdesi/obsidian-prism',
+    '(https://space.bilibili.com/263821388) ｜ https://github.com/RMvdesi/obsidian-prism',
+    'https://space.bilibili.com/263821388|https://github.com/RMvdesi/obsidian-prism',
+    'https://www.bilibili.com/video/BV1xx411c7mDhttps://github.com/RMvdesi/obsidian-prism'
+  ];
+
+  for (const sample of samples) {
+    const links = parseBiliRichText(sample).filter(t => t.type === 'link');
+    assert.equal(links.length, 2, `Expected 2 separate links for: ${sample}`);
+    assert.match(links[0].url, /^https:\/\/(?:space|www)\.bilibili\.com\//);
+    assert.equal(links[1].url, 'https://github.com/RMvdesi/obsidian-prism');
+  }
+
+  const ghPrefix = parseBiliRichText('GitHub: github.com/RMvdesi/obsidian-prism').filter(t => t.type === 'link');
+  assert.equal(ghPrefix.length, 1);
+  assert.equal(ghPrefix[0].url, 'https://github.com/RMvdesi/obsidian-prism');
+});
+
+test('page copy policy allows drag selection and copy inside comment regions while keeping cards protected', async () => {
+  const policy = await fs.readFile(path.resolve('src/core/page-copy-policy.ts'), 'utf8');
+  const policyCss = await fs.readFile(path.resolve('src/core/page-copy-policy.css'), 'utf8');
+  const [miniPlayer, theaterDialog, subPlayer] = await Promise.all([
+    fs.readFile(path.resolve('src/bilibili/BiliMiniPlayer.vue'), 'utf8'),
+    fs.readFile(path.resolve('src/bilibili/BiliTheaterDialog.vue'), 'utf8'),
+    fs.readFile(path.resolve('src/bilibili/BiliSubscriptionPlayer.vue'), 'utf8')
+  ]);
+
+  assert.match(policy, /\.bili-mini-comments-body/);
+  assert.match(policy, /\.allow-copy/);
+  assert.match(policy, /isSelectionCopyAllowed/);
+  assert.match(policyCss, /\.lw-display-copy-disabled \.allow-copy \*/);
+  assert.match(miniPlayer, /class="bili-mini-comments-body allow-copy"/);
+  assert.match(theaterDialog, /class="bili-theater-comments-list allow-copy"/);
+  assert.match(subPlayer, /class="bili-mini-comments-body bili-sub-comments-body allow-copy"/);
+});
+
+test('resolveBiliPlayStream notifies onStreamReady before slow view metadata resolves and players defer comments/subtitles', async () => {
+  const { resolveBiliPlayStream } = await loadTsModule('src/services/bilibili-playback.ts');
+  let releaseView;
+  const viewGate = new Promise(resolve => { releaseView = resolve; });
+  const events = [];
+
+  const deps = {
+    async api(url) {
+      if (url.includes('/x/player/playurl')) {
+        events.push('playurl');
+        return {
+          quality: 64,
+          accept_quality: [64, 32],
+          accept_description: ['720P', '480P'],
+          durl: [{ url: 'https://upos-sz-mirrorcos.bilivideo.com/test.mp4' }]
+        };
+      }
+      if (url.includes('/x/web-interface/view')) {
+        await viewGate;
+        events.push('view');
+        return {
+          bvid: 'BV1fastStart1',
+          aid: 12345,
+          cid: 67890,
+          title: 'Fast Video',
+          pages: [{ cid: 67890, page: 1, part: 'P1', duration: 30 }]
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+    async getWbiKeys() {
+      return { ik: 'a', sk: 'b' };
+    },
+    resetWbiKeysCache() {}
+  };
+
+  let earlyReady = null;
+  const pending = resolveBiliPlayStream(
+    deps,
+    { bvid: 'BV1fastStart1', cid: 67890 },
+    1,
+    undefined,
+    (partial) => {
+      earlyReady = partial;
+      events.push('early-ready');
+    }
+  );
+
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(earlyReady, 'Stream URL should be surfaced as soon as playurl finishes without waiting for view metadata');
+  assert.equal(earlyReady.sources[0], 'https://upos-sz-mirrorcos.bilivideo.com/test.mp4');
+  assert.ok(events.includes('early-ready'));
+  assert.ok(!events.includes('view'));
+
+  releaseView();
+  const full = await pending;
+  assert.equal(full.aid, 12345);
+  assert.equal(full.sources[0], 'https://upos-sz-mirrorcos.bilivideo.com/test.mp4');
+
+  const [theaterStore, subPlayer] = await Promise.all([
+    fs.readFile(path.resolve('src/bilibili/theater-store.ts'), 'utf8'),
+    fs.readFile(path.resolve('src/bilibili/BiliSubscriptionPlayer.vue'), 'utf8')
+  ]);
+  assert.match(theaterStore, /afterMediaPlaybackStarts\(/);
+  assert.match(theaterStore, /if \(state\.srtDrawerOpen && !state\.srtLines\.length && !state\.srtLoading\)/);
+  assert.match(subPlayer, /afterMediaPlaybackStarts\(/);
+});
+
+test('comment parser preserves like/dislike action and comment-actions toggles reactions optimistically with rollback', async () => {
+  const { parseBiliCommentsPayload } = await loadTsModule('src/bilibili/comment-and-danmaku-parser.ts');
+  const parsed = parseBiliCommentsPayload({
+    replies: [
+      {
+        rpid: 101,
+        mid: 1,
+        action: 1,
+        like: 39,
+        rcount: 2,
+        ctime: 1700000000,
+        member: { uname: 'UserA', avatar: '' },
+        content: { message: 'hello' },
+        replies: [
+          {
+            rpid: 102,
+            mid: 2,
+            action: 2,
+            like: 3,
+            ctime: 1700000010,
+            member: { uname: 'UserB', avatar: '' },
+            content: { message: 'sub' }
+          }
+        ]
+      }
+    ],
+    page: { count: 1 }
+  }, 1, 20);
+  assert.equal(parsed.comments[0].action, 1);
+  assert.equal(parsed.comments[0].replies[0].action, 2);
+
+  const esbuild = await import('esbuild');
+  const bundle = await esbuild.build({
+    stdin: {
+      contents: `
+        export { bilibiliService } from './src/services/bilibili.service.ts';
+        export { toggleCommentReaction, openCommentReplyDialog } from './src/bilibili/comment-actions.ts';
+        export { biliCommentReplyController, biliCommentReplyState, computeRightDockPosition, serializeBiliReplyNodes } from './src/bilibili/comment-reply-store.ts';
+      `,
+      resolveDir: path.resolve('.'),
+      loader: 'ts'
+    },
+    bundle: true,
+    format: 'esm',
+    write: false,
+    platform: 'node',
+    target: 'node20',
+    external: ['node:*']
+  });
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+
+  const calls = [];
+  let nextResult = { ok: true };
+  mod.bilibiliService.reactToVideoComment = async (aid, rpid, kind, active) => {
+    calls.push({ aid, rpid, kind, active });
+    return nextResult;
+  };
+  mod.bilibiliService.getUserNav = async () => ({ isLogin: true, mid: 1, uname: 'Me', face: 'https://example.com/me.png', level: 6 });
+
+  const item = { id: '101', likeCount: 39, likeAction: 0 };
+  assert.equal(await mod.toggleCommentReaction(item, '999', 'like'), true);
+  assert.equal(item.likeAction, 1);
+  assert.equal(item.likeCount, 40);
+
+  // Switching from like to hate clears likeCount
+  assert.equal(await mod.toggleCommentReaction(item, '999', 'hate'), true);
+  assert.equal(item.likeAction, 2);
+  assert.equal(item.likeCount, 39);
+
+  // Failed request rolls back state
+  nextResult = { ok: false, reason: '风控拦截' };
+  let capturedError = '';
+  assert.equal(await mod.toggleCommentReaction(item, '999', 'hate', (msg) => { capturedError = msg; }), false);
+  assert.equal(item.likeAction, 2);
+  assert.equal(item.likeCount, 39);
+  assert.equal(capturedError, '风控拦截');
+
+  // Test reply window submission (main comment & sub-reply prefix)
+  const postCalls = [];
+  mod.bilibiliService.postVideoComment = async (params) => {
+    postCalls.push(params);
+    return {
+      ok: true,
+      reply: {
+        rpid: 555,
+        mid: 1,
+        uname: 'Me',
+        avatar: '',
+        message: params.message,
+        timeText: '刚刚',
+        like: 0,
+        action: 0
+      }
+    };
+  };
+
+  const rootComment = { id: '101', likeCount: 39, likeAction: 2, replyCount: 1, replies: [] };
+  mod.openCommentReplyDialog({
+    aid: '999',
+    bvid: 'BV1test',
+    rootComment,
+    rootUserName: 'UserA',
+    rootMessage: 'hello',
+    subReply: { id: '102', userName: 'UserB', message: 'sub' }
+  });
+  assert.equal(mod.biliCommentReplyState.isOpen, true);
+  assert.equal(mod.biliCommentReplyState.isSubReply, true);
+  mod.biliCommentReplyState.draft = '支持一下 [doge]';
+  assert.equal(await mod.biliCommentReplyController.submit(), true);
+  assert.equal(mod.biliCommentReplyState.isOpen, false);
+  assert.equal(postCalls.length, 1);
+  assert.equal(postCalls[0].root, '101');
+  assert.equal(postCalls[0].parent, '102');
+  assert.equal(postCalls[0].message, '回复 @UserB :支持一下 [doge]');
+  assert.equal(rootComment.replyCount, 2);
+  assert.equal(rootComment.replies.length, 1);
+  assert.equal(rootComment.replies[0].id, '555');
+
+  const serialized = mod.serializeBiliReplyNodes([
+    { nodeType: 3, textContent: '哈哈 ' },
+    { nodeType: 1, tagName: 'IMG', alt: '[MyGO_啧]', getAttribute: (k) => (k === 'data-emote' ? '[MyGO_啧]' : '') },
+    { nodeType: 1, tagName: 'BR' },
+    { nodeType: 3, textContent: '不错' }
+  ]);
+  assert.equal(serialized, '哈哈 [MyGO_啧]\n不错');
+});
+
+test('reply window and comment action bars are wired across players without @ or image controls', async () => {
+  const [replyWin, overlays, biliWorkspace, mini, theater, sub] = await Promise.all([
+    fs.readFile(path.resolve('src/bilibili/BiliCommentReplyWindow.vue'), 'utf8'),
+    fs.readFile(path.resolve('src/layout/AppOverlays.vue'), 'utf8'),
+    fs.readFile(path.resolve('src/bilibili/BilibiliWorkspace.vue'), 'utf8'),
+    fs.readFile(path.resolve('src/bilibili/BiliMiniPlayer.vue'), 'utf8'),
+    fs.readFile(path.resolve('src/bilibili/BiliTheaterDialog.vue'), 'utf8'),
+    fs.readFile(path.resolve('src/bilibili/BiliSubscriptionPlayer.vue'), 'utf8')
+  ]);
+
+  assert.match(replyWin, /:close-on-outside="false"/);
+  assert.match(replyWin, /getCommentEmotePackages/);
+  assert.match(replyWin, /contenteditable="true"/);
+  assert.match(replyWin, /bili-reply-inline-emote/);
+  assert.doesNotMatch(replyWin, /type="file"|同时转发到我的动态/);
+  assert.match(overlays, /BiliCommentReplyWindow/);
+  assert.match(biliWorkspace, /BiliCommentReplyWindow/);
+  for (const player of [mini, theater, sub]) {
+    assert.match(player, /<BiliCommentActionsBar/);
+  }
 });

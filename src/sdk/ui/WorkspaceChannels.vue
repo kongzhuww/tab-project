@@ -24,7 +24,8 @@ const emit = defineEmits<{ toggle: [] }>();
   </div>
 </template>
 <style scoped>
-.fo-sidebar-sub-wrap{ padding:0 4px 11px; margin-bottom:8px; }
+.fo-sidebar-sub-wrap{ padding:0 4px; margin-bottom:8px; }
+.fo-sidebar-sub-wrap:last-child{ margin-bottom:12px; }
 .fo-sidebar-sub-btn{ display:flex; align-items:center; justify-content:space-between; width:100%; padding:8px 10px; border-radius:9px; cursor:pointer; transition:all .2s ease; text-align:left; box-sizing:border-box; }
 .fo-sidebar-sub-main{ display:flex; align-items:center; gap:8px; min-width:0; }
 .fo-sidebar-sub-icon{ font-size:16px; line-height:1; flex-shrink:0; }
@@ -197,7 +198,6 @@ const emit = defineEmits<{ toggle: [] }>();
 .fo-sidebar-sub-badge { background:#00aeec; }
 .fo-sidebar-sub-btn.on { background:#00aeec !important;color:#fff !important;box-shadow:0 4px 14px rgba(0,174,236,.35) !important;border-color:#00aeec !important; }
 .fo-sidebar-sub-btn.on .fo-sidebar-sub-text strong,.fo-sidebar-sub-btn.on .fo-sidebar-sub-text small,.fo-sidebar-sub-btn.on .fo-sidebar-sub-badge { color:#fff !important; }
-.fo-sidebar-cache-wrap { margin-top:-3px; }
 .fo-sidebar-cache-wrap .fo-sidebar-sub-btn { border-color:rgba(16,185,129,.3);background:linear-gradient(135deg,rgba(16,185,129,.12),rgba(16,185,129,.04)); }
 .fo-sidebar-cache-wrap .fo-sidebar-sub-btn:hover { border-color:#10b981;background:linear-gradient(135deg,rgba(16,185,129,.2),rgba(16,185,129,.07));box-shadow:0 4px 12px rgba(16,185,129,.14); }
 .fo-sidebar-cache-wrap .fo-sidebar-sub-badge { background:#10b981; }

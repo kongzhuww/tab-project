@@ -24,7 +24,7 @@ const props = defineProps<{
 const ungroupedGridRef = ref<HTMLElement | null>(null);
 const groupedGridRef = ref<HTMLElement | null>(null);
 
-const GRID_LAYOUT_OPTIONS = { ...repositoryGridOptions, cardHeight: 116, gapX: 10, gapY: 10 };
+const GRID_LAYOUT_OPTIONS = { ...repositoryGridOptions };
 const gridStyle = {
   "--gh-star-card-height": `${GRID_LAYOUT_OPTIONS.cardHeight}px`,
   "--gh-star-card-min-width": `${GRID_LAYOUT_OPTIONS.minCardWidth}px`,

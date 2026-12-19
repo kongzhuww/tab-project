@@ -390,9 +390,9 @@ onUnmounted(() => {
       @dragleave="onRootDragLeave"
       @drop="onRootDrop"
     >
-      <span class="gh-sf-section-title">我创建的分组</span>
+      <span class="gh-sf-section-title">Star 分组</span>
       <div class="gh-sf-head-actions">
-        <button type="button" class="gh-collection-icon-btn gh-collection-switch-btn" title="切换到我的仓库" aria-label="切换到我的仓库" @click.stop="emit('switch-to-my-repos')"><AppIcon name="repeat" :size="14" /></button>
+        <button type="button" class="gh-collection-icon-btn gh-collection-switch-btn" title="切换到我的仓库" aria-label="切换到我的仓库" @click.stop="emit('switch-to-my-repos')"><AppIcon name="repeat" :size="12" /></button>
         <button
           id="gh-folder-add-btn"
           type="button"
@@ -401,7 +401,7 @@ onUnmounted(() => {
           aria-label="新建本地收藏夹"
           @click.stop="gitHubService.promptCreateFolder()"
         >
-          <AppIcon name="plus" :size="14" />
+          <AppIcon name="plus" :size="12" />
         </button>
       </div>
     </div>
@@ -829,17 +829,15 @@ onUnmounted(() => {
   color: var(--muted);
   font-size: 12px;
   cursor: pointer;
-  opacity: 0;
-  display: inline-flex;
+  display: none;
   align-items: center;
   justify-content: center;
-  transition: opacity 0.12s ease, background-color 0.12s ease;
+  transition: background-color 0.12s ease;
 }
 
 .gh-sf-row:hover .gh-sf-more,
-.gh-sf-row.active .gh-sf-more,
 .gh-sf-more:focus-visible {
-  opacity: 1;
+  display: inline-flex;
 }
 
 .gh-sf-more:hover {

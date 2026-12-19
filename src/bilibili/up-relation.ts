@@ -59,3 +59,59 @@ export async function unfollowBiliUp(mid: string | number): Promise<{ ok: boolea
     return { ok: false, reason: e?.message || "网络请求失败" };
   }
 }
+
+export async function blockBiliUp(mid: string | number): Promise<{ ok: boolean; reason?: string }> {
+  const csrf = await bilibiliService.getBiliJct();
+  if (!csrf) return { ok: false, reason: "未检测到 B站 登录态（bili_jct 缺失）" };
+  try {
+    const body = new URLSearchParams({
+      fid: String(mid),
+      act: "5",
+      re_src: "11",
+      csrf,
+      csrf_token: csrf
+    });
+    const r = await fetch("https://api.bilibili.com/x/relation/modify", {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json"
+      },
+      body: body.toString()
+    });
+    const j = await r.json();
+    if (j.code === 0) return { ok: true };
+    return { ok: false, reason: j.message || ("code " + j.code) };
+  } catch (e: any) {
+    return { ok: false, reason: e?.message || "网络请求失败" };
+  }
+}
+
+export async function unblockBiliUp(mid: string | number): Promise<{ ok: boolean; reason?: string }> {
+  const csrf = await bilibiliService.getBiliJct();
+  if (!csrf) return { ok: false, reason: "未检测到 B站 登录态（bili_jct 缺失）" };
+  try {
+    const body = new URLSearchParams({
+      fid: String(mid),
+      act: "6",
+      re_src: "11",
+      csrf,
+      csrf_token: csrf
+    });
+    const r = await fetch("https://api.bilibili.com/x/relation/modify", {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json"
+      },
+      body: body.toString()
+    });
+    const j = await r.json();
+    if (j.code === 0) return { ok: true };
+    return { ok: false, reason: j.message || ("code " + j.code) };
+  } catch (e: any) {
+    return { ok: false, reason: e?.message || "网络请求失败" };
+  }
+}
