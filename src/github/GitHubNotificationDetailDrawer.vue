@@ -803,10 +803,10 @@ onUnmounted(() => {
   border: 3px solid var(--border, rgba(0, 0, 0, 0.1));
   border-top-color: #0284c7;
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+  animation: gh-notification-spin 0.8s linear infinite;
 }
 
-@keyframes spin {
+@keyframes gh-notification-spin {
   to { transform: rotate(360deg); }
 }
 

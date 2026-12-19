@@ -1,4 +1,4 @@
-import { imageKeys, imageMetadata, type ImageCatalogEntry } from '../../file-center/images';
+import { imageKeys, imageMetadata, type ImageCatalogEntry } from '../images';
 import type { ResourceProvider, ResourceProviderMetadata } from '../../sdk/resource-provider';
 import {
   getAuthoritativeRevisionKey,

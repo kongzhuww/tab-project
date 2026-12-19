@@ -44,7 +44,7 @@
 
 ## 自动检查
 
-`tests/manifest-permissions.test.mjs` 使用 `scripts/manifest-permission-policy.mjs`：
+`tests/security/manifest-permissions.test.mjs` 使用 `scripts/manifest-permission-policy.mjs`：
 
 - API 权限只能是已审计清单中的项目；新增需同步更新策略与本文。
 - 拒绝重复项、`<all_urls>` 与非 HTTP(S) 主机模式、在 `host_permissions` 中声明 `https://*/*` / `http://*/*` 全网通配、以及 Multica/微信读书遗留域名。

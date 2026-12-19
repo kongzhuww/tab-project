@@ -153,12 +153,6 @@ const folderMoveNodes = computed(() => {
   white-space: nowrap;
 }
 
-.bili-comment-img-menu-busy {
-  flex-shrink: 0;
-  font-size: 11px;
-  color: var(--brand-accent, #0284c7);
-}
-
 .bili-comment-img-menu-divider {
   height: 1px;
   margin: 4px 6px;

@@ -254,7 +254,6 @@
 .todoist-cal-cell.selected .todoist-cal-dot {
   background: #ffffff;
 }
-.todoist-cal-cell.calendar-drop-target { z-index:2;border-color:#10b981;background:rgba(16,185,129,.16)!important;color:#047857!important;box-shadow:0 0 0 3px rgba(16,185,129,.16);transform:scale(1.08); }
 
 /* 下方：下一项安排 / 选中日安排 */
 .todoist-cal-agenda {
@@ -289,59 +288,7 @@
   overflow-y: auto;
   scrollbar-width: thin;
 }
-
-.todoist-cal-agenda-item {
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  font-size: 11.5px;
-  color: var(--text);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  transition: all 0.12s ease;
-}
-
-.todoist-cal-agenda-item:hover {
-  background: rgba(37, 99, 235, 0.06);
-  border-color: rgba(37, 99, 235, 0.3);
-  transform: translateX(2px);
-}
-.todoist-cal-agenda-item.todoist-cal-event-item { align-items:stretch;cursor:default;padding:7px 8px; }
-.todoist-cal-agenda-item.todoist-cal-event-item:hover { transform:none; }
-.agenda-event-time { display:flex;flex:none;align-items:center;width:74px;border-right:2px solid #2563eb;color:#2563eb;font-size:9.5px;font-weight:750;font-variant-numeric:tabular-nums; }
-.agenda-event-copy { display:flex;min-width:0;flex:1;flex-direction:column;gap:3px; }
-.agenda-event-copy b { overflow:hidden;color:var(--heading,#334155);font-size:11px;text-overflow:ellipsis;white-space:nowrap; }
-.agenda-event-copy small { overflow:hidden;color:var(--muted,#64748b);font-size:9px;text-overflow:ellipsis;white-space:nowrap; }
 .todoist-cal-dot.event { width:5px;height:5px;background:#65a30d;box-shadow:0 0 0 2px rgba(101,163,13,.12); }
-
-.todoist-cal-agenda-item .agenda-priority {
-  width: 4px;
-  height: 14px;
-  border-radius: 2px;
-  background: #94a3b8;
-  flex-shrink: 0;
-}
-
-.todoist-cal-agenda-item .agenda-priority.p1 { background: #ef4444; }
-.todoist-cal-agenda-item .agenda-priority.p2 { background: #f97316; }
-.todoist-cal-agenda-item .agenda-priority.p3 { background: #eab308; }
-
-.todoist-cal-agenda-item .agenda-title {
-  flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 500;
-}
-
-.todoist-cal-agenda-item .agenda-due {
-  font-size: 10px;
-  color: var(--muted, #64748b);
-  flex-shrink: 0;
-}
 
 .todoist-cal-empty {
   padding: 16px 8px;
@@ -414,19 +361,6 @@ html:not([data-theme]) .todoist-cal-cell:hover {
   background: rgba(37, 99, 235, 0.25);
   border-color: #3b82f6;
   color: #ffffff;
-}
-
-html[data-theme="dark"] .todoist-cal-agenda-item,
-html:not([data-theme]) .todoist-cal-agenda-item {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.08);
-  color: #e2e8f0;
-}
-
-html[data-theme="dark"] .todoist-cal-agenda-item:hover,
-html:not([data-theme]) .todoist-cal-agenda-item:hover {
-  background: rgba(37, 99, 235, 0.15);
-  border-color: rgba(37, 99, 235, 0.4);
 }
 
 
@@ -598,13 +532,4 @@ html[data-theme="lonetrail"] .todoist-cal-cell.selected {
   background: #c9993f !important;
   color: #ffffff !important;
   box-shadow: 0 4px 12px rgba(201, 153, 63, 0.4);
-}
-html[data-theme="lonetrail"] .todoist-cal-agenda-item {
-  background: rgba(255, 255, 255, 0.62);
-  border-color: rgba(38, 34, 26, 0.14);
-  color: #26221a;
-}
-html[data-theme="lonetrail"] .todoist-cal-agenda-item:hover {
-  background: #ffffff;
-  border-color: #c9993f;
 }

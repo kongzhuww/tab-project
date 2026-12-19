@@ -95,5 +95,4 @@ async function toggle(entry: typeof entries[number], checked: boolean) {
 .workspace-wallpaper-row strong { min-width:100px; font-size:12px; }
 .workspace-wallpaper-row :deep(.lw-custom-select),.workspace-wallpaper-row select { flex:1; min-width:140px; max-width:100%; }
 .workspace-wallpaper-switch { display:flex; align-items:center; gap:4px; font-size:12px; white-space:nowrap; }
-.workspace-wallpaper-refresh { justify-self:start; border:1px solid var(--border); border-radius:7px; background:var(--panel); color:var(--text); padding:5px 10px; cursor:pointer; }
 </style>

@@ -1,4 +1,20 @@
-import type { IWorkbookData } from '@univerjs/core';
+export interface IWorkbookData {
+  id: string;
+  name: string;
+  appVersion?: string;
+  locale?: string;
+  styles: Record<string, any>;
+  sheetOrder: string[];
+  sheets: Record<string, {
+    id: string;
+    name: string;
+    rowCount: number;
+    columnCount: number;
+    cellData?: Record<string, Record<string, any>>;
+    [key: string]: any;
+  }>;
+  [key: string]: any;
+}
 
 // User-authored data, registered for backup/WebDAV. No filesystem handles or account credentials.
 export const OFFICE_DOCUMENTS_KEY = 'officeDocumentsV1';

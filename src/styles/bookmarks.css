@@ -1,105 +1,4 @@
-/* 游戏背包式网格槽位系统 (Game-Inventory Backpack Slot Grid) */
-.launcher-slot {
-  position: relative;
-  min-height: 76px;
-  height: 76px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-  transition: transform 0.15s ease;
-}
-html[data-theme="light"] .launcher-slot {
-  border: none;
-  background: transparent;
-  box-shadow: none;
-}
 
-.launcher-slot.size-small {
-  grid-column: span 1;
-  grid-row: span 1;
-}
-.launcher-slot.size-large {
-  grid-column: span 2;
-  grid-row: span 2;
-  min-height: 157px;
-  height: 157px;
-}
-
-/* 常态空背包格子：浅灰细微虚线，整齐有序又极度轻盈 */
-.launcher-slot.is-empty {
-  border: 1px dashed rgba(0, 0, 0, 0.08) !important;
-  background: rgba(0, 0, 0, 0.015) !important;
-  border-radius: 12px;
-  cursor: default;
-  transition: all 0.15s ease;
-}
-html[data-theme="light"] .launcher-slot.is-empty {
-  border: 1px dashed rgba(0, 0, 0, 0.08) !important;
-  background: rgba(0, 0, 0, 0.015) !important;
-}
-.launcher-slot.is-empty:hover {
-  border-color: rgba(2, 132, 199, 0.4) !important;
-  background: rgba(2, 132, 199, 0.04) !important;
-}
-
-/* 拖拽激活时：所有可用格子瞬间高亮觉醒，呈现明亮的对齐槽位 */
-body.launcher-kinetic-active .launcher-slot.is-empty {
-  border: 1.5px dashed rgba(2, 132, 199, 0.55) !important;
-  background: rgba(2, 132, 199, 0.06) !important;
-  box-shadow: inset 0 0 10px rgba(2, 132, 199, 0.12) !important;
-}
-html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
-  border-color: rgba(2, 132, 199, 0.55) !important;
-  background: rgba(2, 132, 199, 0.06) !important;
-}
-
-.launcher-slot.is-placeholder {
-  border-radius: 12px;
-  border: 1.5px dashed rgba(2, 132, 199, 0.5);
-  background: rgba(2, 132, 199, 0.08);
-}
-
-/* 拖拽悬停在有效空槽上方：清澈高亮光环 */
-.launcher-slot.drop-hover-valid {
-  border: 2px solid #0284c7 !important;
-  background: rgba(2, 132, 199, 0.15) !important;
-  box-shadow: 0 0 16px rgba(2, 132, 199, 0.35), inset 0 0 8px rgba(2, 132, 199, 0.15) !important;
-  transform: scale(1.03);
-}
-
-/* 拖拽悬停在不可放置处：红框警戒并禁止手势 */
-.launcher-slot.drop-hover-invalid {
-  border: 2px solid #f43f5e !important;
-  background: rgba(244, 63, 94, 0.28) !important;
-  box-shadow: 0 0 20px rgba(244, 63, 94, 0.55) !important;
-  cursor: not-allowed !important;
-}
-
-.launcher-slot > .launcher-link,
-.launcher-slot > .launcher-folder {
-  width: 100%;
-  height: 100%;
-}
-.launcher-link.launcher-kinetic-placeholder,
-.launcher-folder.launcher-kinetic-placeholder {
-  opacity: 0.25 !important;
-  filter: grayscale(0.6);
-  pointer-events: none;
-}
-.launcher-kinetic-ghost {
-  position: fixed !important;
-  z-index: 99999 !important;
-  pointer-events: none !important;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55) !important;
-  cursor: grabbing !important;
-  will-change: transform;
-}
 .launcher-items {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
@@ -146,34 +45,10 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   filter: grayscale(0.2);
   transition: opacity 0.15s ease;
 }
-.launcher-tile-placeholder {
-  position: relative;
-  min-width: 0;
-  width: 76px;
-  height: 82px;
-  border-radius: 16px;
-  border: 2px dashed rgba(2, 132, 199, 0.65);
-  background: rgba(2, 132, 199, 0.08);
-  box-shadow: 0 0 16px rgba(2, 132, 199, 0.15) inset;
-  box-sizing: border-box;
-  pointer-events: auto;
-  animation: launcher-placeholder-pulse 1.4s ease-in-out infinite alternate;
-}
-.launcher-tile-placeholder.size-large {
-  grid-column: span 2;
-  grid-row: span 2;
-  width: 164px;
-  height: 172px;
-}
 @keyframes launcher-placeholder-pulse {
   from { border-color: rgba(2, 132, 199, 0.45); background: rgba(2, 132, 199, 0.05); }
   to { border-color: rgba(2, 132, 199, 0.85); background: rgba(2, 132, 199, 0.14); }
 }
-.launcher-grid-move,
-.launcher-folder-items-grid-move {
-  transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
-}
-.launcher-link.launcher-reorder-before::before,.launcher-folder.launcher-reorder-before::before { left:-4px; }
 .launcher-link.is-dragging {
   opacity: 0.35;
   transform: scale(0.95);
@@ -207,45 +82,11 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   font-weight: 700;
   text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
 }
-.launcher-drag-ghost.folder-ghost {
-  width: 76px;
-  height: 84px;
-}
-.launcher-drag-ghost.folder-ghost.size-large {
-  width: 148px;
-  height: 148px;
-}
-.launcher-drag-ghost.folder-ghost .launcher-folder-preview {
-  width: 58px;
-  height: 58px;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--surface, rgba(255, 255, 255, 0.65));
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(2, 132, 199, 0.4);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 3px;
-  box-sizing: border-box;
-}
-.launcher-drag-ghost.folder-ghost.size-large .launcher-folder-preview {
-  width: 124px;
-  height: 124px;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-}
-.launcher-drag-ghost.folder-ghost .launcher-folder-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: #0284c7;
-}
 .launcher-folder.is-dragging {
   opacity: 0.35 !important;
   transform: scale(0.96);
   filter: grayscale(0.2);
 }
-.launcher-link.launcher-reorder-after::after,.launcher-folder.launcher-reorder-after::after { right:-4px; }
 .launcher-link:hover .launcher-favicon {
   transform: none;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04) !important;
@@ -351,8 +192,8 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   border-color: rgba(2, 132, 199, 0.35) !important;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06) !important;
 }
-.launcher-folder.drop-target .launcher-folder-preview,
-.launcher-folder.folder-drop-hover .launcher-folder-preview {
+
+.launcher-folder.drop-target .launcher-folder-preview{
   border-color: #0284c7 !important;
   outline: 3px solid rgba(2, 132, 199, 0.35) !important;
   outline-offset: 3px;
@@ -457,12 +298,6 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
 .launcher-folder:hover .launcher-folder-label {
   color: #0284c7;
 }
-.launcher-empty {
-  grid-column: 1 / -1;
-  margin: 20px 0;
-  color: rgba(255, 255, 255, 0.78);
-  text-align: center;
-}
 .launcher-dialog {
   width: min(440px, calc(100vw - 32px));
   padding: 0;
@@ -503,25 +338,6 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
 }
 .launcher-dialog input:focus,
 .launcher-dialog select:focus { border-color: var(--border-strong); }
-.dialog-copy { margin: -6px 0 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
-.dialog-actions { display: flex; align-items: center; gap: 8px; margin-top: 22px; }
-.dialog-actions .grow { flex: 1; }
-.dialog-actions button {
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  cursor: pointer;
-}
-.dialog-actions .dialog-primary { border-color: transparent; background: #38bdf8; color: #07131d; font-weight: 700; }
-.dialog-actions .dialog-danger { color: #fb7185; }
-.folder-menu-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-}
 .folder-menu {
   position: fixed;
   z-index: 1005;
@@ -534,8 +350,8 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   color: var(--text);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
 }
-.folder-menu[hidden],
-.folder-menu-backdrop[hidden] { display: none; }
+
+.folder-menu[hidden]{ display: none; }
 .folder-menu p {
   margin: 0 0 6px;
   padding: 5px 7px;
@@ -636,9 +452,6 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   margin-top: 2px;
   border-color: #0d9488;
   box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.2);
-}
-.link-menu-note-row {
-  opacity: 0.85;
 }
 .link-menu-subtext.is-empty {
   font-style: italic;
@@ -741,67 +554,6 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
 .folder-submenu::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.35);
 }
-.folder-submenu-title {
-  margin: 2px 2px 5px;
-  padding: 3px 6px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted, #94a3b8);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-.folder-submenu-item {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  height: 34px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.4;
-  text-align: left;
-  cursor: pointer;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  box-sizing: border-box;
-}
-.folder-submenu-item:hover:not(:disabled) {
-  background: var(--surface-hover);
-  color: var(--heading, #fff);
-}
-.folder-submenu-item.is-current {
-  opacity: 0.55;
-  cursor: default;
-}
-.folder-submenu-icon {
-  font-size: 13px;
-  flex-shrink: 0;
-}
-.folder-submenu-text {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.folder-submenu-badge {
-  font-size: 10px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.12);
-  color: var(--muted, #94a3b8);
-  flex-shrink: 0;
-}
-.folder-submenu-divider {
-  height: 1px;
-  margin: 5px 0;
-  background: rgba(255, 255, 255, 0.08);
-}
 .launcher-folder-dialog {
   width: min(440px, calc(100vw - 24px));
   z-index: 68;
@@ -824,24 +576,6 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   border-color: #3b82f6 !important;
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35), 0 20px 48px rgba(0, 0, 0, 0.16) !important;
 }
-.launcher-folder-dialog-items.launcher-folder-drop-active {
-  border-radius: 12px;
-  background: rgba(59, 130, 246, 0.08);
-  box-shadow: inset 0 0 0 2px rgba(59, 130, 246, 0.28);
-}
-.launcher-folder.launcher-folder-drop-active {
-  box-shadow: 0 0 0 2px #3b82f6, 0 8px 20px rgba(59, 130, 246, 0.25) !important;
-  transform: scale(1.04);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.launcher-folder-empty-hint {
-  grid-column: 1 / -1;
-  padding: 36px 16px;
-  text-align: center;
-  color: var(--muted);
-  font-size: 13px;
-  user-select: none;
-}
 @keyframes launcherFolderPopIn {
   from {
     opacity: 0;
@@ -861,9 +595,6 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
 }
 .launcher-folder-dialog[open]:not([data-opened="active"]) {
   animation: launcherFolderPopIn 0.12s ease-out;
-}
-.launcher-folder-backdrop {
-  display: none !important;
 }
 .launcher-folder-dialog-shell {
   display: flex;
@@ -923,34 +654,6 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
 .launcher-folder-dialog-shell h2:hover {
   background: var(--surface-hover);
 }
-.launcher-folder-dialog-shell .folder-title-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.launcher-folder-dialog-shell .folder-title-edit-hint {
-  font-size: 13px;
-  color: var(--muted);
-  opacity: 0;
-  transition: opacity 0.15s ease;
-  flex-shrink: 0;
-}
-.launcher-folder-dialog-shell h2:hover .folder-title-edit-hint {
-  opacity: 1;
-}
-.launcher-folder-title-input {
-  flex: 1;
-  box-sizing: border-box;
-  font-size: 14px;
-  font-weight: 700;
-  padding: 3px 8px;
-  border: 1.5px solid #0284c7;
-  border-radius: 6px;
-  outline: none;
-  background: var(--surface);
-  color: var(--heading);
-  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
-}
 .launcher-folder-dialog-shell header button {
   width: 26px;
   height: 26px;
@@ -1006,45 +709,6 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   font-weight: 550;
   text-shadow: none !important;
 }
-
-/* 📁 文件夹解散/删除弹窗样式 */
-.folder-delete-dialog {
-  width: min(400px, calc(100vw - 28px));
-  border-radius: 12px;
-  border: 1px solid var(--border-strong, var(--border));
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--border);
-  padding: 0;
-  overflow: hidden;
-  z-index: 1000;
-}
-.folder-delete-dialog[open] {
-  display: flex;
-  flex-direction: column;
-}
-.folder-delete-dialog-shell {
-  display: flex;
-  flex-direction: column;
-  padding: 16px 18px;
-  gap: 13px;
-}
-.folder-delete-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 10px;
-}
-.folder-delete-head h3 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--heading);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .folder-delete-close-btn {
   border: none;
   background: transparent;
@@ -1059,29 +723,6 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   background: var(--surface-hover);
   color: var(--text);
 }
-.folder-delete-body {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text);
-}
-.folder-delete-desc {
-  margin: 0 0 8px;
-}
-.folder-delete-hint {
-  padding: 8px 10px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.4;
-}
-.folder-delete-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 2px;
-}
 .dialog-action-btn {
   display: flex;
   align-items: center;
@@ -1095,239 +736,6 @@ html[data-theme="light"] body.launcher-kinetic-active .launcher-slot.is-empty {
   cursor: pointer;
   text-align: left;
   transition: all 0.15s;
-}
-.dialog-action-btn .dialog-btn-icon {
-  font-size: 18px;
-  flex-shrink: 0;
-}
-.dialog-action-btn .dialog-btn-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.dialog-action-btn .dialog-btn-text strong {
-  font-size: 13px;
-  font-weight: 600;
-}
-.dialog-action-btn .dialog-btn-text small {
-  font-size: 11px;
-  color: var(--muted);
-}
-.dialog-action-release:hover {
-  background: var(--surface-hover);
-  border-color: #38bdf8;
-  color: #38bdf8;
-}
-.dialog-action-release:hover small {
-  color: #7dd3fc;
-}
-.dialog-action-danger:hover {
-  background: rgba(239, 68, 68, 0.12);
-  border-color: #f87171;
-  color: #f87171;
-}
-.dialog-action-danger:hover small {
-  color: #fca5a5;
-}
-.dialog-action-cancel {
-  justify-content: center;
-  padding: 7px 12px;
-  font-size: 12px;
-  color: var(--muted);
-  background: transparent;
-  border-color: transparent;
-}
-.dialog-action-cancel:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-/* ==========================================================================
-   天气与音乐播放器：升级为现代化纯白高质感大底座（硬件加速分层）
-   ========================================================================== */
-.launcher-weather,
-.launcher-music-card {
-  --heading: #0f172a;
-  --text: #1e293b;
-  --muted: #475569;
-  --dim: #64748b;
-  --border: rgba(0, 0, 0, 0.07);
-  --border-strong: rgba(0, 0, 0, 0.14);
-  --surface: rgba(0, 0, 0, 0.035);
-  --surface-hover: rgba(0, 0, 0, 0.07);
-  background: rgba(255, 255, 255, var(--home-widget-opacity, .94)) !important;
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
-  border: 1px solid rgba(255, 255, 255, 0.95) !important;
-  border-radius: 18px !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04), inset 0 1px 1px rgba(255, 255, 255, 0.9) !important;
-  transform: translateZ(0);
-  contain: paint;
-  color: #0f172a !important;
-  transition: box-shadow 0.25s ease;
-}
-
-.launcher-weather:hover,
-.launcher-music-card:hover {
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.18), 0 4px 10px rgba(0, 0, 0, 0.06), inset 0 1px 1px rgba(255, 255, 255, 0.95) !important;
-}
-
-.launcher-weather .card-head,
-.launcher-music-card .card-head {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06) !important;
-  padding-bottom: 7px !important;
-  margin-bottom: 8px !important;
-}
-
-.launcher-weather .card-head h2,
-.launcher-music-card .card-head h2 {
-  color: #0f172a !important;
-  font-size: 15px !important;
-  font-weight: 700 !important;
-  letter-spacing: -0.2px;
-}
-
-/* 天气卡片内部细节白底排版 */
-.launcher-weather .wx-temp {
-  color: #0f172a !important;
-  font-size: 32px !important;
-  font-weight: 800 !important;
-  font-variant-numeric: tabular-nums;
-}
-.launcher-weather .wx-sub {
-  color: #475569 !important;
-  font-size: 12px !important;
-  font-weight: 500;
-}
-.launcher-weather .wx-rain {
-  color: #0284c7 !important;
-  font-size: 11px !important;
-  font-weight: 600;
-  margin-top: 5px;
-}
-.launcher-weather .wx-h .hh {
-  color: #64748b !important;
-  font-size: 10px !important;
-  font-weight: 500;
-}
-.launcher-weather .wx-h .ht {
-  color: #0f172a !important;
-  font-size: 11.5px !important;
-  font-weight: 700;
-}
-.launcher-weather .wx-days {
-  color: #475569 !important;
-  font-size: 11px !important;
-  font-weight: 500;
-  border-top: 1px dashed rgba(0, 0, 0, 0.08);
-  padding-top: 6px;
-  margin-top: 7px;
-}
-.launcher-weather #weather-body .muted,
-.launcher-weather #weather-body .notice {
-  color: #64748b !important;
-}
-
-/* 音乐播放器内部细节白底排版 */
-.launcher-music-card .home-music-head-btn {
-  background: rgba(0, 0, 0, 0.04) !important;
-  border: 1px solid rgba(0, 0, 0, 0.08) !important;
-  border-radius: 999px !important;
-  color: #475569 !important;
-  font-size: 10.5px !important;
-  font-weight: 600 !important;
-  height: 24px !important;
-  padding: 0 10px !important;
-}
-.launcher-music-card .home-music-head-btn:hover {
-  background: rgba(0, 0, 0, 0.08) !important;
-  color: #0f172a !important;
-  border-color: rgba(0, 0, 0, 0.15) !important;
-}
-.launcher-music-card .home-music-meta-title {
-  color: #0f172a !important;
-  font-size: 14px !important;
-  font-weight: 700 !important;
-}
-.launcher-music-card .home-music-meta-artist {
-  color: #64748b !important;
-  font-size: 11px !important;
-  font-weight: 500;
-}
-.launcher-music-card .home-music-meta-lyric {
-  color: #059669 !important;
-  font-size: 11px !important;
-  font-weight: 600;
-}
-.launcher-music-card .home-music-wave-bg {
-  opacity: 0.3 !important;
-}
-.launcher-music-card .home-music-seek-bar {
-  background: rgba(0, 0, 0, 0.08) !important;
-}
-.launcher-music-card .home-music-time {
-  color: #64748b !important;
-}
-.launcher-music-card .home-music-btn {
-  background: rgba(0, 0, 0, 0.035) !important;
-  border: 1px solid rgba(0, 0, 0, 0.08) !important;
-  color: #334155 !important;
-  border-radius: 8px !important;
-}
-.launcher-music-card .home-music-btn:hover {
-  background: rgba(0, 0, 0, 0.08) !important;
-  color: #0f172a !important;
-  border-color: rgba(0, 0, 0, 0.15) !important;
-}
-.launcher-music-card .home-music-btn.play-btn {
-  background: linear-gradient(135deg, #ff5c5c, #ec4141) !important;
-  color: #ffffff !important;
-  border: none !important;
-  box-shadow: 0 3px 10px rgba(236, 65, 65, 0.35) !important;
-}
-.launcher-music-card .home-music-btn.play-btn:hover {
-  transform: none !important;
-  filter: brightness(1.1);
-}
-
-/* 点播视图适配白底 */
-.launcher-music-card .home-music-picker-view {
-  background: rgba(255, 255, 255, 0.98) !important;
-  border-radius: 12px;
-}
-.launcher-music-card .home-music-picker-head {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-}
-.launcher-music-card .home-music-tab-btn {
-  color: #64748b !important;
-}
-.launcher-music-card .home-music-tab-btn.active {
-  color: #0f172a !important;
-  border-bottom-color: #ec4141 !important;
-}
-.launcher-music-card .home-music-search {
-  background: rgba(0, 0, 0, 0.04) !important;
-  border: 1px solid rgba(0, 0, 0, 0.08) !important;
-  color: #0f172a !important;
-}
-.launcher-music-card .home-music-song-name {
-  color: #0f172a !important;
-}
-.launcher-music-card .home-music-song-artist {
-  color: #64748b !important;
-}
-.launcher-music-card .home-music-song-item:hover {
-  background: rgba(0, 0, 0, 0.04) !important;
-}
-.launcher-music-card .home-music-song-item.active {
-  background: rgba(236, 65, 65, 0.08) !important;
-}
-
-
-.badge-ai {
-  background: rgba(16, 185, 129, 0.15) !important;
-  color: #10b981 !important;
-  border-color: rgba(16, 185, 129, 0.3) !important;
 }
 
 .dl-inline-title-input {

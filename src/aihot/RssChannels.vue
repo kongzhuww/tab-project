@@ -170,10 +170,12 @@ defineExpose({ clearSelection });
 
 <style scoped>
 .rss-channels { margin-bottom: 10px; min-width: 0; }
-.rss-toolbar, .rss-form { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+
+.rss-toolbar{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
 .rss-toolbar label { color:var(--muted); font-size:12px; }
-.rss-toolbar select, .rss-form input { min-width:0; max-width:100%; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 9px; }
+
+.rss-toolbar select{ min-width:0; max-width:100%; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 9px; }
 .rss-toolbar select { flex:1; }
-.rss-form input { flex:1 1 150px; }
-.rss-toolbar button, .rss-form button { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 10px; cursor:pointer; }
+
+.rss-toolbar button{ background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 10px; cursor:pointer; }
 </style>

@@ -1,18 +1,47 @@
 # 测试与回归验证
 
+## 按改动选测试（先读到下一节即可）
+
+在仓库根目录运行。先按改动选一行，找不到再搜索测试名。目录均相对 `tests/`。
+
+- 查分组：`node tools/toolbox/run.mjs tests`，加 `--module=build` 只看一个主题。
+- 查本地改动：`node tools/toolbox/run.mjs affected`，确认范围后加 `--run` 跑推荐的 Node 测试。
+- 交付摘要：`node tools/toolbox/run.mjs verify --brief`（会重新构建；专项浏览器验收另跑）。
+
+| 改动 | 优先查找 | 需要时补跑 Toolbox |
+|---|---|---|
+| 资料库、图库、框选、虚拟滚动 | `backpack/`、`stickers/`、`sdk/virtual-sdk.test.mjs` | `interaction`、`virtual`、`batch` |
+| 书签、GitHub、B站、音乐、壁纸 | `bookmarks/`、`github/`、`bilibili/`、`music/`、`wallpaper/` | `modules` |
+| WebDAV、备份、恢复、权限 | `sync/`、`storage/`、`security/`；旧表格兼容看 `architecture/office-documents.test.mjs` | 不以性能检查代替数据验证 |
+| 侧栏、快捷键、并发、多标签 | `runtime/`；共用控件看 `sdk/` | `races`、`multitabs` |
+| AI、AI HOT、Todoist、首页 | `architecture/` 中搜 ai、model、todoist、dock、hero、widget；侧栏另查 `runtime/` | `modules`、`memory` |
+| 构建、发布、国际化 | `architecture/` 中搜 generated、release、i18n | `generated`、`delivery` |
+
+```powershell
+# 只列候选文件，再看测试标题；不用读完整测试目录
+rg -l -i 'cleanGenerated|clean-generated' tests -g '*.test.mjs'
+rg -n '^test\(' tests/architecture/clean-generated.test.mjs
+node --test tests/architecture/clean-generated.test.mjs
+node --test "tests/backpack/*.test.mjs"
+node tools/toolbox/run.mjs generated
+```
+
+- 定向用 `node --test`；`npm test` 会追加全量文件。交付前仍按 AGENTS.md 跑完整检查，只回传计数和失败摘要。
+- 构建产物或浏览器检查先跑 `npm run check`。Toolbox 的前置条件、隔离方式与参数见 [工具箱说明](../tools/toolbox/README.md)；默认命令不包含所有专项。
+- 新测试按主要职责归类，行为写进测试标题。仅特殊前置条件、真实服务边界或跨模块流程需要补文档，不维护逐文件清单。
+
 ## 性能与跨模块验收
 
-- `npm run check` 后执行 `npm run audit:startup`，或 `npm run audit:startup -- --json` 查看各入口最大的静态依赖。发布构建会校验实际扩展目录的 HTML、同步 ES 导入、入口样式及 KiB 预算，拒绝首屏直接加载表格引擎。预算不等于实测耗时或内存，动态导入、运行时请求、媒体和内联脚本不计入。
-- `OFFICE_CHROMIUM_BIN=/path/to/chromium npm run test:workspace:browser` 复用隔离浏览器，先执行 Office 验收，验证侧边栏音浪频谱显示、模式切换及切页状态清理，检查全局命令、文件双向引用和刷新恢复。不读取真实麦克风、标签页捕获、书签和用户配置。不是在线音乐或真实 WebDAV 验收。
-- `node --test tests/runtime-races.test.mjs` 验证书签失效、播放队列补全及按前缀读取的一致性。
+- `npm run check` 后执行 `npm run audit:startup`，或 `npm run audit:startup -- --json` 查看各入口最大的静态依赖。发布构建会校验实际扩展目录的 HTML、同步 ES 导入、入口样式及 KiB 预算。预算不等于实测耗时或内存，动态导入、运行时请求、媒体和内联脚本不计入。
+- `node --test tests/runtime/runtime-races.test.mjs` 验证书签失效、播放队列补全及按前缀读取的一致性。
 
-## 实验性表格验收
+## 跨端同步与历史数据兼容验收
 
-书签跨端恢复：`npm run check` 后运行 `OFFICE_CHROMIUM_BIN=/path/to/chromium node scripts/test-bookmark-sync-browser.mjs`。临时 MV3 配置、模拟云端快照与合成书签，检查覆盖前后的分组顺序、选中分组、书本封面、备注、槽位、本机保留和刷新恢复。`tests/webdav-library-sync.test.mjs` 另行覆盖内存 WebDAV 往返、无序快照拦截与重复同步。
+书签跨端恢复：`npm run check` 后运行 `OFFICE_CHROMIUM_BIN=/path/to/chromium node scripts/test-bookmark-sync-browser.mjs`。临时 MV3 配置、模拟云端快照与合成书签，检查覆盖前后的分组顺序、选中分组、书本封面、备注、槽位、本机保留和刷新恢复。`tests/sync/webdav-library-sync.test.mjs` 另行覆盖内存 WebDAV 往返、无序快照拦截与重复同步。
 
-权限、超时与分片隔离回归：`node --test tests/module-runtime-guards.test.mjs tests/architecture-prototypes.test.mjs`。隔离浏览器脚本还会导入合成 DOCX 预览，关闭再启用 Office，检查编辑器释放、重新挂载及文档数量。该脚本不等同于全 Dock 或真实 WebDAV 验收。
+权限、超时与分片隔离回归：`node --test tests/runtime/module-runtime-guards.test.mjs tests/architecture/architecture-prototypes.test.mjs`。
 
-XLSX 转换边界和交接任务见 [表格与文件服务交接](OFFICE_HANDOFF.md)。运行 `node --test tests/office-documents.test.mjs tests/office-xlsx.test.mjs` 验证 CSV、草稿、恢复和模拟 WebDAV。`npm run check` 后运行 `npm run audit:office-chunks`。可选：`OFFICE_CHROMIUM_BIN=/path/to/chromium npm run test:office:browser` 使用临时配置和最小 MV3 扩展测试开启、新建、输入文字和公式、自动保存与重新加载，检查异常和外部请求。不会连接日用浏览器或真实 WebDAV。
+历史表格数据兼容与 WebDAV 同步边界：运行 `node --test tests/architecture/office-documents.test.mjs` 验证历史表格 Schema 校验、本地写锁冲突保护及模拟 WebDAV 同步。不会连接日用浏览器或真实 WebDAV。
 
 ## 现行规则
 
@@ -26,13 +55,13 @@ npm run check
 git diff --check
 ```
 
-- `npm test`：Node 内置 test runner（Node 22.13+），包含 `tests/*.test.mjs` 下的离线自动化测试（数量以实际运行输出为准，避免新增测试后文档数字失真），无需安装额外测试依赖。覆盖发行策略、国际化、UI 统一契约（`tests/ui-unification.test.mjs`、`tests/unified-ai-workspace.test.mjs`）、多提供商模型中心与双传输 MCP 中心（`tests/model-registry-and-mcp.test.mjs`）、SVG 图标库（`tests/icon-asset-library.test.mjs`）、Manifest 权限与主机边界（`tests/manifest-permissions.test.mjs`）、存储/WebDAV 同步、核心状态机（FSM）、AI 工作区/定时调度/数字员工、书签与桌面整理专员及 GitHub 仓库分类专员（`tests/github-organizer.test.mjs`）等。部分测试使用 Node 内置 `stripTypeScriptTypes`（可能输出实验性 API 警告）。CI 与 Release 工作流均在执行前验证，依赖镜像不可达不应阻止这组零依赖测试。
+- `npm test`：Node 内置 test runner（Node 22.13+），通过 `scripts/run-tests.mjs` 递归发现 `tests/**/*.test.mjs` 下的离线自动化测试（数量以实际运行输出为准，避免新增测试后文档数字失真），无需安装额外测试依赖。覆盖发行策略、国际化、UI 统一契约（`tests/sdk/ui-unification.test.mjs`、`tests/architecture/unified-ai-workspace.test.mjs`）、多提供商模型中心与双传输 MCP 中心（`tests/architecture/model-registry-and-mcp.test.mjs`）、SVG 图标库（`tests/sdk/icon-asset-library.test.mjs`）、Manifest 权限与主机边界（`tests/security/manifest-permissions.test.mjs`）、存储/WebDAV 同步、核心状态机（FSM）、AI 工作区/定时调度/数字员工、书签与桌面整理专员及 GitHub 仓库分类专员（`tests/github/github-organizer.test.mjs`）等。部分测试使用 Node 内置 `stripTypeScriptTypes`（可能输出实验性 API 警告）。CI 与 Release 工作流均在执行前验证，依赖镜像不可达不应阻止这组零依赖测试。
 - `npm run check`：先校验所有 `_locales` 中解析后的扩展名称（最多 75 字符）和简介（最多 132 字符），再执行 TypeScript 检查及 Vite/后台构建，不冒充功能测试。隔离发行构建也包含该校验脚本。
 - `npm run release:build`：按需验证隔离发行构建，生成本地副本，不上传或发布。
 
 ## 已覆盖：发行策略
 
-`tests/release-policy.test.mjs` 从 `.github/workflows/release.yml` 的标记区提取并执行实际内联校验，使用受控文件系统、ZIP manifest 读取结果及 GitHub API 响应；没有真实 Token、外网请求或发行操作。真实 SHA256 运算保留。
+`tests/architecture/release-policy.test.mjs` 从 `.github/workflows/release.yml` 的标记区提取并执行实际内联校验，使用受控文件系统、ZIP manifest 读取结果及 GitHub API 响应；没有真实 Token、外网请求或发行操作。真实 SHA256 运算保留。
 
 覆盖新发行、普通/注解 Tag、手动触发版本推导、已有发行/草稿/预发布拒绝、鉴权/限流/服务异常、网络失败、异常响应、版本与 Tag 不一致、缺少或多余附件、非普通文件、ZIP 哈希损坏、校验和路径越界、多校验项、构建来源不匹配、manifest 格式/版本不匹配、缺少或移动 Tag、注解链有界处理。另检查工作流不含覆盖/编辑/删除旧发行、写权限任务不检出源码或安装依赖、Latest 参数及 CI/Release 测试入口。
 
@@ -40,30 +69,30 @@ git diff --check
 
 ## 已覆盖：国际化局部回归
 
-`tests/i18n.test.mjs` 在隔离 VM 中执行去除类型和导入后的真实 i18n 实现，Vue ref、浏览器存储和 document 使用虚构对象，不访问真实浏览器或个人数据。覆盖中英文键及占位符一致性、Manifest 简介长度边界、字面插值、初始语言与 HTML lang、本机缓存、扩展存储恢复、跨页面通知无回写、迟到恢复保护、连续切换、非法值和存储失败。另有针对已修 UI 调用点的静态契约检查，不等同于组件渲染或浏览器交互测试。
+`tests/architecture/i18n.test.mjs` 在隔离 VM 中执行去除类型和导入后的真实 i18n 实现，Vue ref、浏览器存储和 document 使用虚构对象，不访问真实浏览器或个人数据。覆盖中英文键及占位符一致性、Manifest 简介长度边界、字面插值、初始语言与 HTML lang、本机缓存、扩展存储恢复、跨页面通知无回写、迟到恢复保护、连续切换、非法值和存储失败。另有针对已修 UI 调用点的静态契约检查，不等同于组件渲染或浏览器交互测试。
 
 当前仅接入部分界面；设置提示明确说明仍有中文区域。已打开页面的响应式翻译和轮盘管理操作随语言更新；已经生成的通知、用户网站名称及未接入翻译的模块不自动重译。跨页模拟测试通过不等于 Edge/Chrome 实机验收。
 
 ## 设备状态隔离
 
-`node --test tests/sync-device-state.test.mjs tests/webdav-coverage-p0.test.mjs tests/webdav-recent-settings.test.mjs tests/webdav-github-change.test.mjs` 覆盖平台缓存与设备状态排除、恢复旧备份、分组折叠不触发同步、旧清单摘要核对、RSS 和音乐收藏，以及 Todoist 提醒本机去重。
+`node --test tests/sync/sync-device-state.test.mjs tests/sync/webdav-coverage-p0.test.mjs tests/sync/webdav-recent-settings.test.mjs tests/sync/webdav-github-change.test.mjs` 覆盖平台缓存与设备状态排除、恢复旧备份、分组折叠不触发同步、旧清单摘要核对、RSS 和音乐收藏，以及 Todoist 提醒本机去重。
 
 ## 书签树 V2
 
-`node --test tests/bookmark-tree.test.mjs tests/bookmark-books.test.mjs tests/webdav-library-sync.test.mjs` 使用独立浏览器树、内存 WebDAV 与合成书籍，验证 V1 升级、并发修改、重名路径、重复 URL、跨根移动、改名、混排、反向提交、重复合并、冲突、图片和格子绑定。真机需另外确认两端浏览器的书签根、移动索引语义、配额及浏览器自带同步的影响。
+`node --test tests/bookmarks/bookmark-tree.test.mjs tests/bookmarks/bookmark-books.test.mjs tests/sync/webdav-library-sync.test.mjs` 使用独立浏览器树、内存 WebDAV 与合成书籍，验证 V1 升级、并发修改、重名路径、重复 URL、跨根移动、改名、混排、反向提交、重复合并、冲突、图片和格子绑定。真机需另外确认两端浏览器的书签根、移动索引语义、配额及浏览器自带同步的影响。
 
 ## 已覆盖：资料库 WebDAV 同步
 
-`tests/webdav-library-sync.test.mjs` 使用合成图片、内存 WebDAV 和 IndexedDB 事务 fixture，验证书籍备注/配图/格子位置与可移植 ID、图片索引/嵌套目录和原图往返、内容去重、损坏检测、加密格式迁移、附件失败不发布索引、同步关闭保留云端、恢复期间并发修改拒绝、事务回滚和壁纸不完整警告。fixture 不访问真实目录、凭据或云端；不等于 Chromium 真机的配额、授权或事务验收。同步策略、附件限制和后续开发检查表见 [SYNC_DATA_POLICY.md](SYNC_DATA_POLICY.md)。
+`tests/sync/webdav-library-sync.test.mjs` 使用合成图片、内存 WebDAV 和 IndexedDB 事务 fixture，验证书籍备注/配图/格子位置与可移植 ID、图片索引/嵌套目录和原图往返、内容去重、损坏检测、加密格式迁移、附件失败不发布索引、同步关闭保留云端、恢复期间并发修改拒绝、事务回滚和壁纸不完整警告。fixture 不访问真实目录、凭据或云端；不等于 Chromium 真机的配额、授权或事务验收。同步策略、附件限制和后续开发检查表见 [SYNC_DATA_POLICY.md](SYNC_DATA_POLICY.md)。
 
 ## 已覆盖：网站与书籍共用素材
 
-`tests/site-assets.test.mjs` 用合成数据验证网站预览/书籍/悬浮预览共用备注和截图、完整网址区分、旧备注冲突保留、删除标记不复活、单份截图与无书籍网站素材的可移植备份、跨页写锁/旧草稿保护、写入失败无假成功及截图类型/大小校验和压缩。剪贴板、文件选择器和看图界面的真实浏览器交互仍需独立验收。
+`tests/wallpaper/site-assets.test.mjs` 用合成数据验证网站预览/书籍/悬浮预览共用备注和截图、完整网址区分、旧备注冲突保留、删除标记不复活、单份截图与无书籍网站素材的可移植备份、跨页写锁/旧草稿保护、写入失败无假成功及截图类型/大小校验和压缩。剪贴板、文件选择器和看图界面的真实浏览器交互仍需独立验收。
 
 ## GitHub 同步差异预览与 Windows 回归
 
-- `node --test tests/github-sync-preview.test.mjs`：仅使用合成快照，覆盖稳定分组 ID、账号隔离、层级/归属/排序、只读投影、Webhook 和备注值不泄露，以及 Vue 服务端渲染的双栏展示、HTML 转义和首屏条数限制。预览只描述本次检查的两端快照，不把独有记录推断为新增或删除。备注、卡片大小和其他偏好不展开原始值。每行使用简洁「提交」按钮；云端独有记录不通过该按钮删除，显示偏好暂不支持单条提交。
-- `node --test tests/webdav-github-change.test.mjs`：合成快照与内存 WebDAV 覆盖单条上传保留其他云端条目/本地草稿/大附件引用、加密、强 ETag、清单并发竞争、上传期间本地变动、响应丢失、未知字段及路径拦截、依赖分组校验、选中墓碑清理和不推进整份同步基准。先创建独立候选 GitHub 分域，再用清单 `If-Match` 发布，不覆盖旧清单正在引用的分域文件。WebDAV 仍传输整个 GitHub 配置文件，不是字节级差分；失败可能留下未引用候选文件，不自动删除。
+- `node --test tests/github/github-sync-preview.test.mjs`：仅使用合成快照，覆盖稳定分组 ID、账号隔离、层级/归属/排序、只读投影、Webhook 和备注值不泄露，以及 Vue 服务端渲染的双栏展示、HTML 转义和首屏条数限制。预览只描述本次检查的两端快照，不把独有记录推断为新增或删除。备注、卡片大小和其他偏好不展开原始值。每行使用简洁「提交」按钮；云端独有记录不通过该按钮删除，显示偏好暂不支持单条提交。
+- `node --test tests/sync/webdav-github-change.test.mjs`：合成快照与内存 WebDAV 覆盖单条上传保留其他云端条目/本地草稿/大附件引用、加密、强 ETag、清单并发竞争、上传期间本地变动、响应丢失、未知字段及路径拦截、依赖分组校验、选中墓碑清理和不推进整份同步基准。先创建独立候选 GitHub 分域，再用清单 `If-Match` 发布，不覆盖旧清单正在引用的分域文件。WebDAV 仍传输整个 GitHub 配置文件，不是字节级差分；失败可能留下未引用候选文件，不自动删除。
 - Windows 原生桥回归使用临时模拟 CLI 的 `.cmd` shim，不调用真实 AI 服务；覆盖命令引号和 Windows 反斜杠路径解析。MCP 临时目录异步清理允许子进程退出后释放目录句柄。源码契约测试归一化 CRLF，构建入口使用 `fileURLToPath` 解码路径。
 - 上述服务端渲染和离线测试不等于真实浏览器交互、真实 WebDAV 或多设备验收。
 
@@ -74,6 +103,6 @@ git diff --check
 - 当前测试套件以离线单测、静态契约与隔离状态机回归为主：第三方真实接口交互、跨平台真实文件系统授权及完整浏览器的视觉/交互验收仍须人工在浏览器中完成。
 - 后续按优先级补齐独立隔离配置的无头 E2E 回归；不要先固化未经审计的宽权限或旧文档为“正确基线”。
 
-- 新增测试优先验证纯 TS 模块、状态机或跨模块目录边界（借助 `tests/helpers/load-ts.mjs` 与 `tests/helpers/scan-source.mjs`），减少针对单文件 `.vue` 模板字面量或 CSS 切片的脆弱正则断言；小核心模块架构边界由 `tests/core-architecture-boundary.test.mjs` 守卫。
+- 新增测试优先验证纯 TS 模块、状态机或跨模块目录边界（借助 `tests/helpers/load-ts.mjs` 与 `tests/helpers/scan-source.mjs`），减少针对单文件 `.vue` 模板字面量或 CSS 切片的脆弱正则断言；小核心模块架构边界由 `tests/architecture/core-architecture-boundary.test.mjs` 守卫。
 
 新增测试应记录目的、fixture 来源与边界，失败先定位，不为绿灯删除有效检查或硬编码用户私有数据。真实接口、浏览器、部署与商店审核仍分项报告。

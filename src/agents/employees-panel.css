@@ -237,19 +237,6 @@
   background: rgba(14, 165, 233, 0.08);
   color: #0284c7;
 }
-.emp-switch {
-  position: relative;
-  width: 36px;
-  height: 20px;
-  flex: none;
-  border: 0;
-  border-radius: 999px;
-  background: var(--border, #cbd5e1);
-  padding: 2px;
-  cursor: pointer;
-  transition: background-color 0.16s ease;
-}
-.emp-switch.on { background: #10b981; }
 .emp-switch-knob {
   display: block;
   width: 16px;
@@ -260,7 +247,6 @@
   transform: translateX(0);
   transition: transform 0.16s ease;
 }
-.emp-switch.on .emp-switch-knob { transform: translateX(16px); }
 .emp-card-desc {
   margin: 0;
   font-size: 12px;
@@ -285,7 +271,6 @@
 }
 .emp-chip.sky { background: rgba(14, 165, 233, 0.12); color: #0284c7; }
 .emp-chip.emerald { background: rgba(16, 185, 129, 0.12); color: #059669; }
-.emp-chip.indigo { background: rgba(14, 165, 233, 0.1); color: #0369a1; }
 .emp-chip.neutral { background: var(--surface, #f3f5f8); color: var(--muted, #52627a); }
 .emp-card-err {
   font-size: 11px;

@@ -12,7 +12,7 @@ import {
 import { taskScheduler } from '../../core/task-scheduler';
 import { workspaceRuntime } from '../../core/workspace-runtime';
 import type { FileCatalogEntry } from '../file-catalog';
-import { imageKeys, type ImageCatalogEntry } from '../../file-center/images';
+import { imageKeys, type ImageCatalogEntry } from '../../resources/images';
 import { getResourceProvider } from '../../sdk/resource-provider';
 import { registerBuiltinResourceProviders } from '../../resources/providers';
 import { createImageResourceProvider } from '../../resources/providers/image.provider';

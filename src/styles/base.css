@@ -55,13 +55,15 @@ body::-webkit-scrollbar {
   --daily-card-pad-x: 24px;
 }
 
+
+
+
+
+
+
 /* 顶部工具栏、工作区状态栏、信息立方体、全屏工作区与浮窗全局彻底防误触划选与复制 */
 .topbar,
 .topbar *:not(input):not(textarea):not([contenteditable="true"]),
-.ms-top-player,
-.ms-top-player *:not(input):not(textarea):not([contenteditable="true"]),
-.ms-top-cube,
-.ms-top-cube *:not(input):not(textarea):not([contenteditable="true"]),
 .logicweaver-workspaces-layer,
 .card-fullscreen,
 .lw-window-frame:not(.lw-window-allow-select) {
@@ -207,10 +209,6 @@ html[data-theme="lonetrail"] {
   --brand-success: #10b981;
   --brand-success-soft: rgba(16, 185, 129, 0.14);
 }
-html[data-theme="lonetrail"] .background-history-dialog { box-shadow:0 28px 80px rgba(15,23,42,.2); }
-html[data-theme="lonetrail"] .background-history-dialog::backdrop { background:rgba(226,232,240,.45); }
-html[data-theme="lonetrail"] .background-library-import button,
-html[data-theme="lonetrail"] .background-history-main { border-color:rgba(15,23,42,.1); }
 html[data-theme="lonetrail"] .search-clear-btn {
   background: rgba(38, 34, 26, 0.12);
   color: #26221a;
@@ -219,11 +217,6 @@ html[data-theme="lonetrail"] .search-suggestion-badge.badge-bookmark {
   background: rgba(163, 78, 60, 0.12);
   color: #a34e3c;
   border-color: rgba(163, 78, 60, 0.28);
-}
-html[data-theme="lonetrail"] .search-suggestion-badge.badge-launcher {
-  background: rgba(201, 153, 63, 0.14);
-  color: #966c16;
-  border-color: rgba(201, 153, 63, 0.32);
 }
 
 * { box-sizing: border-box; }
@@ -330,275 +323,6 @@ html[data-startup-style="rhinelab"] .rhinelab-stage { display:block!important; }
 .rhine-white { position:absolute;inset:0;background:#ffffff;opacity:0;pointer-events:none;transition:opacity .32s ease-out; }
 .rhine-white.flash { opacity:1; }
 
-.ms-top-player {
-  position: relative;
-  flex: 0 1 680px;
-  max-width: min(720px, 42vw);
-  min-width: 240px;
-  height: 38px;
-  margin: 0 auto 0 8px;
-  perspective: 900px;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-}
-.ms-top-player[hidden] { display: none; }
-.ms-top-cube {
-  position: absolute;
-  inset: 0;
-  transform-style: preserve-3d;
-  will-change: transform;
-  transition: transform .42s cubic-bezier(.22,.75,.2,1);
-  transform: translateZ(-22px) rotateX(0deg);
-}
-.ms-top-player[data-face="music"] .ms-top-cube { transform: translateZ(-22px) rotateX(0deg); }
-
-.ms-top-face {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0,1fr) auto;
-  align-items: center;
-  align-content: center;
-  gap: 10px;
-  min-width: 0;
-  height: 38px;
-  box-sizing: border-box;
-  padding: 0 6px;
-  border-radius: 10px;
-  background: color-mix(in srgb,var(--panel) 96%,#fff 4%);
-  border: 1px solid var(--border);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
-  backface-visibility: hidden;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  transform-style: flat;
-  visibility: hidden;
-}
-html[data-theme="light"] .ms-top-face {
-  background: #ffffff !important;
-  border-color: rgba(15, 23, 42, 0.12) !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
-}
-.ms-top-player[data-face="music"] .ms-top-face-music { visibility:visible; }
-.ms-top-face-music { transform:translateZ(22px); }
-
-.ms-cube-dots { position:absolute;right:-12px;bottom:5px;display:grid;gap:3px;pointer-events:none; }
-.ms-cube-dots i { width:3px;height:3px;border-radius:50%;background:var(--border-strong);transition:background .2s,transform .2s; }
-.ms-cube-dots i.on { background:#10b981;transform:scale(1.45); }
-.ms-top-side {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 100%;
-}
-.ms-top-player button {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  cursor: pointer;
-}
-.ms-top-player button:hover { border-color: rgba(16,185,129,0.55); color: #6ee7b7; }
-.ms-top-side button {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  align-self: center;
-}
-.ms-top-player .ms-top-main {
-  position: relative;
-  min-width: 0;
-  height: 32px;
-  padding: 0 8px;
-  overflow: hidden;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  display: flex !important;
-  align-items: center !important;
-  gap: 10px !important;
-  text-align: left;
-  cursor: pointer;
-  align-self: center;
-  transition: background 0.15s ease;
-}
-.ms-top-player .ms-top-main:hover {
-  background: color-mix(in srgb, var(--surface-hover, rgba(255,255,255,0.06)) 80%, transparent);
-}
-.ms-top-wave { display: none !important; }
-
-/* 左侧固定信息块：歌名 + 歌手 + 音源 + 分割线 */
-.ms-top-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  max-width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-/* 歌名固定在左侧 */
-.ms-top-title {
-  display: inline-block;
-  color: #10b981;
-  font-size: 14px;
-  font-weight: 750;
-  line-height: 1.2;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 180px;
-  flex-shrink: 1;
-  min-width: 0;
-  transition: color 0.18s ease;
-}
-.ms-top-face-music .ms-top-source.netease ~ .ms-top-title,
-.ms-top-meta:has(.ms-top-source.netease) .ms-top-title {
-  color: #f43f5e;
-}
-.ms-top-face-music .ms-top-source.bilibili ~ .ms-top-title,
-.ms-top-meta:has(.ms-top-source.bilibili) .ms-top-title {
-  color: #00aeec;
-}
-
-/* 依次是歌手 */
-.ms-top-artist {
-  display: inline-block;
-  color: var(--muted, #94a3b8);
-  font-size: 12px;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 120px;
-  flex-shrink: 1;
-  min-width: 0;
-}
-
-/* 然后一些东西：音源徽章 */
-.ms-top-source {
-  display: inline-flex;
-  align-items: center;
-  padding: 1.5px 6px;
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.2;
-  flex-shrink: 0 !important;
-  white-space: nowrap !important;
-  letter-spacing: 0.02em;
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.25);
-  user-select: none;
-}
-.ms-top-source.netease {
-  background: rgba(244, 63, 94, 0.12);
-  color: #f43f5e;
-  border-color: rgba(244, 63, 94, 0.28);
-}
-.ms-top-source.bilibili {
-  background: rgba(0, 174, 236, 0.12);
-  color: #00aeec;
-  border-color: rgba(0, 174, 236, 0.28);
-}
-.ms-top-source.idle {
-  background: rgba(148, 163, 184, 0.1);
-  color: var(--dim, #64748b);
-  border-color: rgba(148, 163, 184, 0.2);
-}
-
-/* 竖分割线 */
-.ms-top-divider {
-  display: inline-block;
-  width: 1px;
-  height: 14px;
-  background: rgba(255, 255, 255, 0.14);
-  flex-shrink: 0;
-  margin-inline: 1px;
-}
-html[data-theme="light"] .ms-top-divider {
-  background: rgba(0, 0, 0, 0.12);
-}
-
-/* 最后是歌词：字号放大，清晰占据自适应宽屏 */
-.ms-top-lyric {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: block;
-  font-size: 15px !important; /* 显著放大歌词字号且整像素清晰 */
-  font-weight: 650 !important;
-  color: var(--heading, #ffffff) !important;
-  line-height: 1.25 !important;
-  letter-spacing: 0.015em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: left;
-  transition: color 0.15s ease, opacity 0.15s ease;
-}
-html[data-theme="light"] .ms-top-lyric {
-  color: var(--heading, #0f172a) !important;
-}
-.ms-top-player:not(.is-playing) .ms-top-lyric {
-  color: var(--muted, #94a3b8) !important;
-  font-weight: 500 !important;
-  font-size: 13px !important;
-}
-.ms-top-player .ms-top-main:hover .ms-top-lyric {
-  color: #38bdf8 !important;
-}
-
-@media (max-width: 780px) {
-  .ms-top-artist { display: none !important; }
-  .ms-top-meta { max-width: 42%; }
-}
-@media (max-width: 600px) {
-  .ms-top-source { display: none !important; }
-  .ms-top-divider { display: none !important; }
-  .ms-top-lyric { font-size: 12.5px !important; }
-}
-
-
-
-
-
-
-
-.ms-cube-divider { width:1px;height:20px;background:var(--border-strong); }
-
-.todoist-timer-toast { position:fixed;z-index:2147483500;right:16px;bottom:16px;width:min(370px,calc(100vw - 24px));overflow:hidden;border:1px solid color-mix(in srgb,var(--border) 76%,#fff 24%);border-radius:12px;background:color-mix(in srgb,var(--panel) 94%,transparent);color:var(--text);box-shadow:0 22px 60px rgba(0,0,0,.28),0 4px 14px rgba(0,0,0,.14);opacity:0;transform:translate3d(18px,18px,0) scale(.98);transition:opacity .18s ease,transform .22s cubic-bezier(.2,.9,.25,1); }
-.todoist-timer-toast.show { opacity:1;transform:translate3d(0,0,0) scale(1); }
-.todoist-timer-toast.closing { opacity:0;transform:translate3d(14px,8px,0) scale(.985); }
-.todoist-timer-toast > header { display:flex;align-items:center;gap:9px;padding:11px 12px 8px; }
-.todoist-timer-toast-icon { display:grid;width:29px;height:29px;flex:none;place-items:center;border-radius:8px;background:rgba(20,184,166,.13);color:#14b8a6;font-size:15px; }
-.todoist-timer-toast header > div { min-width:0;flex:1; }
-.todoist-timer-toast header b,.todoist-timer-toast header small { display:block; }
-.todoist-timer-toast header b { color:var(--heading);font-size:12px; }
-.todoist-timer-toast header small { margin-top:2px;color:var(--dim);font-size:8px; }
-.todoist-timer-toast header button { display:grid;width:26px;height:26px;place-items:center;padding:0;border:0;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer;font-size:16px; }
-.todoist-timer-toast header button:hover { background:var(--surface-hover);color:var(--heading); }
-.todoist-timer-toast > main { padding:5px 13px 10px; }
-.todoist-timer-toast main strong { display:block;overflow:hidden;color:var(--heading);font-size:14px;text-overflow:ellipsis;white-space:nowrap; }
-.todoist-timer-toast main p { margin:5px 0 0;color:var(--muted);font-size:10px;line-height:1.45; }
-.todoist-timer-toast-status { min-height:0;padding:0 13px;color:#14b8a6;font-size:9px; }
-.todoist-timer-toast-status:not(:empty) { padding-bottom:7px; }
-.todoist-timer-toast-status.error { color:#fb7185; }
-.todoist-timer-toast > footer { display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:9px 12px 12px;border-top:1px solid var(--border);background:color-mix(in srgb,var(--surface) 58%,transparent); }
-.todoist-timer-toast footer button { min-height:31px;padding:5px 7px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);cursor:pointer;font-size:9px; }
-.todoist-timer-toast footer button:hover { border-color:rgba(20,184,166,.45);background:rgba(20,184,166,.08); }
-.todoist-timer-toast footer button.primary { border-color:rgba(20,184,166,.4);background:rgba(20,184,166,.14);color:#34d399;font-weight:750; }
-.todoist-timer-toast.busy { cursor:progress; }
-.todoist-timer-toast button:disabled { opacity:.5;cursor:wait; }
-@media(max-width:520px){.todoist-timer-toast{right:8px;bottom:8px;width:calc(100vw - 16px)}.todoist-timer-toast>footer{grid-template-columns:1fr}.todoist-timer-toast footer button{min-height:29px}}
-.ms-top-player:focus-visible { outline:2px solid rgba(16,185,129,.55);outline-offset:3px;border-radius:10px; }
-
 .workspace-tab {
   max-width: 150px;
   height: 25px;
@@ -612,8 +336,8 @@ html[data-theme="light"] .ms-top-lyric {
   user-select: none;
   transition: all 0.15s ease;
 }
-[data-theme="dark"] .workspace-tab,
-.theme-dark .workspace-tab {
+
+[data-theme="dark"] .workspace-tab{
   border-color: rgba(255, 255, 255, 0.08);
   border-bottom-color: transparent;
   background: rgba(30, 41, 59, 0.45);
@@ -624,8 +348,8 @@ html[data-theme="light"] .ms-top-lyric {
   background: rgba(255, 255, 255, 0.85);
   color: var(--text);
 }
-[data-theme="dark"] .workspace-tab:hover,
-.theme-dark .workspace-tab:hover {
+
+[data-theme="dark"] .workspace-tab:hover{
   background: rgba(30, 41, 59, 0.75);
 }
 .workspace-tab.is-open {

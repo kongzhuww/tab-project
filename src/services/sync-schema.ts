@@ -132,8 +132,8 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
     sensitive: false
   },
   {
-    id: 'office', label: '表格文档（实验性）',
-    description: 'Univer 表格完整快照，含工作表、单元格、样式与公式；同一文档双端修改需显式处理冲突',
+    id: 'office', label: '历史表格文档',
+    description: '历史表格文档完整快照；编辑器已退役，仅保留数据兼容与同步，同一文档双端修改需显式处理冲突',
     keys: ['officeDocumentsV1'], sensitive: false
   },
   {

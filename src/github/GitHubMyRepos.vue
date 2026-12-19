@@ -747,7 +747,7 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-.myrepos-inline-create,
+
 .myrepos-inline-rename {
   display: inline-flex;
   align-items: center;
@@ -1089,14 +1089,6 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-
-.myrepos-empty {
-  margin: 0;
-  padding: 48px 16px;
-  text-align: center;
-  color: var(--muted);
-  font-size: 13px;
 }
 
 .myrepos-foot {

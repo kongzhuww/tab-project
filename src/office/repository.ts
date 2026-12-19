@@ -1,6 +1,5 @@
-import type { IWorkbookData } from '@univerjs/core';
 import { readExtensionStorage, writeExtensionStorage, hasExtensionLocalStorage } from '../core/storage-repo';
-import { OFFICE_DOCUMENTS_KEY, blankWorkbook, validateOfficeDocuments, type OfficeDocument } from './schema';
+import { OFFICE_DOCUMENTS_KEY, blankWorkbook, validateOfficeDocuments, type IWorkbookData, type OfficeDocument } from './schema';
 import { canonicalJson } from '../services/sync-schema';
 import {
   createNextRevisionToken,

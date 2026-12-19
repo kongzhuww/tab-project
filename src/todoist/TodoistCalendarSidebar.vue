@@ -336,15 +336,4 @@ function onDrop(date: string, event: DragEvent) {
   font-size: 11px;
   padding: 3px 6px;
 }
-
-.todoist-cal-sync-status {
-  margin: 4px 8px 6px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  font-size: 11px;
-  color: var(--heading, #1e293b);
-  background: var(--surface, rgba(0, 0, 0, 0.05));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
-  text-align: center;
-}
 </style>

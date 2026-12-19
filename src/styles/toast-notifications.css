@@ -35,11 +35,8 @@ html[data-theme="light"] .win-toast-btn:hover,
 :root:not([data-theme="dark"]) .win-toast-btn:hover { background: rgba(0,0,0,.08); }
 .win-toast-btn.primary { background: #0078d4; border-color: #0078d4; color: #fff; font-weight: 600; }
 .win-toast-btn.primary:hover { background: #106ebe; }
-.win-toast-progress { position: absolute; left: 0; bottom: 0; height: 2.5px; background: linear-gradient(90deg, #38bdf8, #0078d4); width: 100%; transition: width linear; border-radius: 0 0 10px 10px; }
-.win-toast-card.bili .win-toast-progress { background: linear-gradient(90deg, #fb7299, #00aeec); }
 .win-toast-card.fetch { border-color: rgba(56, 189, 248, 0.38); }
 .win-toast-card.fetch .win-toast-subtitle { color: #38bdf8; font-weight: 550; }
-.win-toast-card.fetch .win-toast-progress { background: linear-gradient(90deg, #38bdf8, #10b981); }
 .win-toast-card.bili { border-color: rgba(251, 114, 153, 0.38); }
 .win-toast-card.bili .win-toast-btn.primary {
   background: linear-gradient(135deg, #fb7299, #e05680);

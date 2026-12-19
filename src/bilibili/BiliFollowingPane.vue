@@ -122,6 +122,4 @@ const followingTotalPages = computed(() => {
 .fo-up-member-chip.active { background:#00aeec;color:#fff;border-color:#00aeec;font-weight:600; }
 .fo-btn-manage-members { flex:none;padding:4px 10px;border-radius:6px;border:1px solid var(--border);background:var(--panel);color:#00aeec;font-size:11px;cursor:pointer; }
 .fo-btn-manage-members:hover { background:rgba(0,174,236,.1);border-color:#00aeec; }
-.fo-bili-empty-group { grid-column:1/-1;margin:60px auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--dim);font-size:13px; }
-.fo-bili-empty-group button { padding:8px 18px;border-radius:8px;border:1px solid #00aeec;background:#00aeec;color:#fff;font-size:12px;font-weight:600;cursor:pointer;box-shadow:0 4px 12px rgba(0,174,236,.25); }
 </style>

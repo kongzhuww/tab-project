@@ -1,8 +1,11 @@
-# tab-project
-
 <p align="center">
   <img src="assets/icon-128.png" alt="tab-project" width="80" height="80" />
 </p>
+
+<h1 align="center">TabProject</h1>
+
+<p align="center"><strong>一个新标签页，一张自己的工作桌面。</strong><br>
+在 Chrome 和 Edge 里，用已有的书签和搜索开始，按需添上任务、资料和音乐。</p>
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/tab-project-%E6%96%B0%E6%A0%87%E7%AD%BE%E9%A1%B5/hogpkihhicjhiakkgjkbchpdoicmbolj"><img src="https://img.shields.io/badge/Chrome_Web_Store-Install-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="从 Chrome 网上应用店安装" /></a>
@@ -10,72 +13,66 @@
 </p>
 
 <p align="center">
-  <a href="README.en.md">English</a> · <strong>简体中文</strong>
-</p>
-
-<p align="center">
-  <a href="https://chromewebstore.google.com/detail/tab-project-%E6%96%B0%E6%A0%87%E7%AD%BE%E9%A1%B5/hogpkihhicjhiakkgjkbchpdoicmbolj"><strong>Chrome 商店安装</strong></a> ·
-  <a href="https://microsoftedge.microsoft.com/addons/detail/tabproject-%E6%96%B0%E6%A0%87%E7%AD%BE%E9%A1%B5/dbkaiojfbolnkpaegflocfbdgpmhjcco"><strong>Edge 商店安装</strong></a> ·
+  <a href="README.en.md">English</a> · <strong>简体中文</strong> ·
   <a href="https://github.com/kongzhuww/tab-project/releases/latest">Release 下载</a> ·
   <a href="CHANGELOG.md">更新日志</a> ·
   <a href="#安装">安装指南</a> ·
   <a href="#开发">开发说明</a>
 </p>
 
-`tab-project` 是面向 Chrome 和 Edge 的新标签页扩展，提供书签看板、搜索和可调整布局的首页小组件。它采用 Vue 3、TypeScript 和 Chromium Manifest V3。
-
-仓库版本见 [manifest.json](manifest.json)，发布记录见 [更新日志](CHANGELOG.md)。
-
-## 反馈与更新
-
-[报告问题](https://github.com/kongzhuww/tab-project/issues/new?template=bug_report.yml) · [功能建议](https://github.com/kongzhuww/tab-project/issues/new?template=feature_request.yml) · [使用交流](https://github.com/kongzhuww/tab-project/discussions) · [版本更新](https://github.com/kongzhuww/tab-project/releases)
-
-反馈问题时请附上实际版本号、浏览器版本与复现步骤；截图前请先遮挡个人隐私，切勿公开 Token、Cookie 或密钥。
-
----
+**从手动加载版切换到商店版？** 扩展 ID 可能不同，数据不会自动迁移。先导出备份，确认恢复成功后再停用旧版。
 
 ## 核心功能概览
 
-| 模块 | 核心能力 | 使用条件与说明 |
-| :--- | :--- | :--- |
-| **动态壁纸与沙箱工坊** | 纯浏览器壁纸运行时（OPFS 本地缓存、Steam 创意工坊目录扫描、视频 / Web / 静态图一键应用、音频频谱）、视网膜屏 DPR 限幅与帧率节流保护、**各工作区独立壁纸配置** | 默认可用；支持关联本地 Steam 工坊目录或自定义目录 |
-| **书签看板（Dawn Launch）** | 基于浏览器原生书签树展示与管理（书签栏/其他书签切换、多分区标签页、`2×2` 大文件夹、拖拽排序、内联重命名、整理专员提案预览与撤销），并由 Web Worker 提供离线拼音/模糊搜索 | 默认可用；需授予 `bookmarks` 权限 |
-| **搜索与首页小组件** | 合并检索历史与浏览器书签（支持 `/bm` 过滤，GitHub / B 站 / 网易云 / 企查查直达，网页搜索调用浏览器默认搜索引擎）；3D 时钟、可编辑标语（滚轮切换历史）、Open-Meteo 天气与首屏快捷播放器 | 默认可用；天气发送只读坐标/气象请求 |
-| **GitHub 工作区** | Star 仓库与我的仓库免滚轮按屏自适应 4 列分页、文件夹树与多级子分类（`/` 三级树形移动）、拖拽归类、趋势榜单、Awesome 精选、Markdown README 阅读与关联 Todoist 任务 | 公开浏览免鉴权；个人仓库管理与高频请求可在设置中配置 GitHub Token |
-| **B 站工作台与电台** | 收藏夹整理与全局搜索、个性推荐、关注 UP 主与分组管理；**电台封面主舞台**（收藏夹连播、Offscreen 后台续播、刷新恢复）；多标签并行悬浮视频小窗、评论区表情包与 `@` 提及本地 UP 预览、AI 字幕提取 | 公开浏览免登录；个人收藏、关注与评论交互需在同一浏览器登录 B 站 |
-| **Todoist 任务看板** | 本地优先缓存、今日/项目看板有序排布、日历联动、附件看图与 GitHub 仓库双向关联任务 | 需在设置中填写 Todoist API Token |
-| **音乐工作区** | 网易云音乐（浏览器官网会话只读连接）与塞壬唱片（开箱即用）双队列分离、首屏 3D 唱片机、歌词联动与多标签页防重复播放 | 塞壬唱片默认可用；网易云需在同一浏览器登录官网后连接 |
-| **AIHOT 精选资讯 & RSS** | AIHOT 实时精选资讯流（支持 `24h` / `7d` 切换、游标分页续拉、非模态可拖拽正文阅读器），以及集中于设置页管理的自选 RSS / Atom 订阅频道 | 默认可用；自定义 RSS 域名按需申请站点权限 |
-| **AI 工作区与数字员工（实验性）** | 多提供商模型中心（DeepSeek / Kimi / 硅基流动 / 智谱 / 百炼 / OpenAI / OpenRouter / Ollama / LM Studio，支持模型拉取、能力识别与 JSON 导入）；双传输 MCP 工具中心（远程 StreamableHTTP/SSE 与本机 Stdio、`mcpServers` JSON 导入与 `allow/ask/deny` 内联审批）；Native Messaging 本机 CLI/ACP 代理桥接；数字员工（含 GitHub 仓库分类专员）与定时任务；覆盖式侧栏 (`Alt+W`) 与快速回主页 (`Alt+H`) | 新用户默认关闭，需单独启用；按需配置 API Key 或本机宿主，核对权限与调用费用 |
-| **AI 资料库 & 表情包** | 本地管理提示词、模板与沉淀文章，正文图片支持悬浮看图器滚轮缩放；辅助表情包窗口支持本地目录挂载与紧凑分页管理 | 默认可用；支持本地存储与备份导出 |
+**找回一个网页**：在搜索框里输入关键词，同时查找历史记录与书签。只想看书签时，用 `/bm` 缩小范围。
 
-在「插件市场 → 小组件」中，已添加的组件可通过「调整位置」打开首页网格。点击组件后选择空格放置，支持缩放的看板可在同一界面选择尺寸。标语占用两列一行。
+**整理常用网站**：授予书签权限后，直接在看板上拖放浏览器书签。这里的改动会反映在浏览器里，不用再维护一份收藏。
+
+**布置首页**：在「插件市场 → 小组件」中选择「调整位置」，点选组件和空格即可移动。部分看板还能就地调整大小。
+
+<details>
+<summary><strong>把文章、提示词和图片放在手边</strong></summary>
+
+在资料库保存文章和提示词模板，放大查看正文图片，或挂载本地表情包目录。资料支持本地存储与备份导出。
+
+</details>
+
+<details>
+<summary><strong>整理 GitHub 仓库和 Todoist 任务</strong></summary>
+
+- **GitHub**：按文件夹整理 Star，查看趋势和 README。公开浏览无需登录；管理个人仓库时可在设置中配置 GitHub Token。
+- **Todoist**：配置 API Token 后，在今日或项目看板里排列任务、查看日历，也可以将任务与仓库关联。
+
+</details>
+
+<details>
+<summary><strong>读订阅、看 B 站、听音乐</strong></summary>
+
+- **AIHOT 与 RSS**：浏览近 24 小时或 7 天的精选资讯。添加自定义订阅时按需申请站点权限。
+- **B 站**：搜索和浏览公开内容，或在同一浏览器登录后整理收藏、查看关注和连续播放收藏夹。
+- **音乐**：塞壬唱片可直接播放；网易云需先在同一浏览器登录官网。两者使用独立队列。
+
+</details>
+
+<details>
+<summary><strong>更换主题与工作区壁纸</strong></summary>
+
+选择白天、夜晚或暖纸色主题，给不同工作区设置独立壁纸。支持静态图片、视频和网页壁纸，也可以关联本地 Steam 创意工坊目录或自定义目录。天气组件需要联网查询位置和气象数据。
+
+</details>
+
+<details>
+<summary><strong>可选：AI 工作区与数字员工（实验性）</strong></summary>
+
+新用户默认关闭。可连接云端或本地模型、配置 MCP 工具，或通过本机桥接调用 CLI。启用前请检查提供商、发送的数据、工具权限和计费方式。侧栏快捷键为 `Alt+W`，返回首页为 `Alt+H`。
+
+</details>
 
 ### 可选云同步与隐私安全
 
-- **WebDAV 同步**：支持坚果云、Nextcloud 与私有 HTTPS WebDAV 服务。内置**分域三方合并（Three-Way Merge）**、冲突检测与强行覆盖弹窗（无浏览器 `prompt()`）。
-- **WebDAV 同步**：只需 WebDAV 登录信息，API 凭据和浏览器书签分别开启，默认关闭。自动生成的密钥与同步文件同目录保存，不提供端到端保密，请使用私密目录。首次使用请在原设备上传，再到另一台设备下载。
+使用私有 HTTPS WebDAV 目录（如坚果云或 Nextcloud）同步设置和资料。先在原设备上传，再在新设备下载。可预览差异并处理冲突。浏览器书签和 API 凭据需分别开启，默认不同步。
 
-> **主题与交互**：支持 **白天 (`light`) / 夜晚 (`dark`) / 暖纸色 (`lonetrail`)** 三套主题、独立窗口聚焦色（`--window-focus-color`）与独立启动动效（`endfield` / `rhinelab`）；全站弹窗与阅读器默认采用**无模态可拖拽**设计。
-
----
-
-## 近期更新
-
-- **表格编辑器（实验性）**：在组件商店单独开启，默认关闭。独立页面按需加载 Univer，支持多工作表、基础公式、本机自动保存和 WebDAV 同步。可导入 UTF-8 CSV/TSV 或本模块 JSON；导出 CSV 仅含当前工作表的值，保留公式与样式请下载 JSON。导入创建新文档，不覆盖原文件。XLSX 仅交换所有表的值（包括隐藏数据），不执行导入公式，缓存可能过期；不保留格式、图表或合并。暂不支持 Word 或 PPT。
-
-- **v1.0.34-rc.1**
-  - **AIHOT 资讯精简与分页阅读**：移除模型榜与官方日报，将自定义 RSS/Atom 管理迁入「设置 → 模块与布局」；精选资讯接入 `nextCursor` 游标分页（复用统一分页栏）并将文章阅读器改为**非模态可拖拽浮窗**。
-  - **GitHub 与书签菜单优化**：仓库右键「移动到」重构为 **`分区 → 文件夹 → 子文件夹`** 三级树形联动菜单；隐藏顶层书签弹窗多余的返回箭头，移除仓库详情冗余 `#topic` 标签。
-- **v1.0.33**
-  - **WebDAV 同步与设置重设计**：重构整个设置面板（新增独立「账号与连接」页）；上线分域三方合并、强行覆盖选项与备份加密开关（默认脱离同步的 API 凭据保护）。
-  - **GitHub 左侧未分组直拖分类**：用「未分组」替换左下角分组入口并支持直接拖入右侧分类列，修复跨组件拖拽边缘滚边锁定及触控板滚轮问题，提示消息统一收口至右下角 Toast。
-- **v1.0.30 ~ v1.0.32**
-  - 全面转向原生书签看板并退役 Wasm 搜索；接入 `chrome.search.query()` 与运行时最小权限申请；B 站电台封面主舞台与多标签小窗；Chrome / Edge 双商店自动化提交流水线。
-
-> 完整历史变更请参阅 [CHANGELOG.md](CHANGELOG.md)。
-
----
+**同步密钥与文件保存在同一目录，不提供端到端保密。** 请限制目录访问权限。详见[隐私说明](PRIVACY.md)。
 
 ## 安装
 
@@ -83,8 +80,6 @@
 
 - **Google Chrome**：打开 [Chrome 网上应用店页面](https://chromewebstore.google.com/detail/tab-project-%E6%96%B0%E6%A0%87%E7%AD%BE%E9%A1%B5/hogpkihhicjhiakkgjkbchpdoicmbolj)，点击「添加至 Chrome」。
 - **Microsoft Edge**：打开 [Microsoft Edge 加载项商店页面](https://microsoftedge.microsoft.com/addons/detail/tabproject-%E6%96%B0%E6%A0%87%E7%AD%BE%E9%A1%B5/dbkaiojfbolnkpaegflocfbdgpmhjcco)，点击「获取」。
-
-> **从手动解压版迁移提示**：商店版与手动开发者加载版的扩展 ID 不同，不会自动继承原存储。切换前请在设置中导出备份并保留旧版，确认数据恢复无误后再停用旧版本。
 
 ### 手动安装：使用 Release 打包产物
 
@@ -130,7 +125,25 @@ npm run check
 
 ---
 
+## 反馈与更新
+
+[报告问题](https://github.com/kongzhuww/tab-project/issues/new?template=bug_report.yml) · [功能建议](https://github.com/kongzhuww/tab-project/issues/new?template=feature_request.yml) · [使用交流](https://github.com/kongzhuww/tab-project/discussions) · [版本更新](https://github.com/kongzhuww/tab-project/releases)
+
+反馈问题时请附上实际版本号、浏览器版本与复现步骤；截图前请先遮挡个人隐私，切勿公开 Token、Cookie 或密钥。
+
 ## 开发
+
+TabProject 使用 Vue 3、TypeScript 和 Chromium Manifest V3。仓库版本见 [manifest.json](manifest.json)。评估一项交互是否值得增加时，先看[产品判断](docs/agent/product.md)。
+
+[定位模块](docs/MODULE_INDEX.md) · [选择测试](docs/TESTING.md) · [浏览器与性能专项](tools/toolbox/README.md)
+
+```bash
+node tools/toolbox/run.mjs tests --module=github  # 查看模块测试示例
+node tools/toolbox/run.mjs affected               # 按本地改动推荐测试，不执行
+node tools/toolbox/run.mjs verify --brief         # 重新构建、全量测试及离线检查
+```
+
+只需执行某一步时，可单独运行：
 
 ```bash
 npm test              # 运行离线回归与策略测试

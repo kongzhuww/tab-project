@@ -1,0 +1,109 @@
+# TabProject 开发工具箱
+
+在仓库根目录使用项目现有 Node.js 环境和依赖。工具不进入扩展，不改源码，不需要登录。
+仅在信任的本地仓库运行：测试会在 Node 中编译并执行当前工作区的 TS 和 Vue 函数。
+
+## 测试导航与简报
+
+在仓库根目录运行，命令名放在参数前。三条命令都支持 `--json`。
+
+```powershell
+node tools/toolbox/run.mjs tests
+node tools/toolbox/run.mjs tests --module=github
+node tools/toolbox/run.mjs affected
+node tools/toolbox/run.mjs affected --run
+node tools/toolbox/run.mjs verify --brief
+```
+
+- **tests** 只读取文件，不执行测试。统计的是文件数，不是用例数。按目录及文件名前缀分组，ai、aihot、todoist、home、build、virtual 等主题可与目录重叠。指定模块时展示文件路径和首个可识别的用例标题样例，非覆盖承诺。
+- **affected** 合并暂存、未暂存和未跟踪的非忽略路径；按路径规则推荐，不分析完整调用链。未识别的改动（包括删除的旧测试）回退全量。没有本地变更时不会比较上一次提交。加 `--run` 仅执行选中的 Node 测试，Toolbox 建议仍需手动执行。仅文档或工具箱修改可能没有 Node 测试，不能代替交付验收。
+- **verify --brief** 会在当前工作区运行 npm run check（重建 generated）、npm test、默认 Toolbox、races、generated、delivery 和两种 git diff --check。构建失败跳过 generated。不会自动安装、暂存、提交或启动浏览器。省略 --brief 显示各日志路径。
+- **日志**：verify 与 affected --run 的运行输出保存在已忽略的 tools/toolbox/reports/ 下，按时间和进程分目录。仅保留在本地，按需清理。REVIEW 需人工复核但不改变退出码；检查失败返回 1，参数错误返回 2。未跟踪文件不在 git diff --check 范围内。
+
+## 提交与构建验收
+
+```powershell
+node tools/toolbox/run.mjs delivery
+node tools/toolbox/run.mjs generated --json
+```
+
+- `delivery`：只读统计 Git 暂存、未暂存和未跟踪路径（可重叠）；未纳入索引的改动标记 review，不自动暂存。检查 Office 编辑器和 Awesome 的已知退役入口，以及 README.md、AGENTS.md、docs/MODULE_INDEX.md、docs/TESTING.md 中用反引号标出的仓库相对文件路径。不是完整依赖分析。
+- `generated`：先执行项目构建。对照 build-info.json 核对 chunks/ 和 assets/，额外文件可能是上一代保留资源，只提示复核。再在独立临时目录执行真实清理脚本，验证相对路径引用及 CSS 缺失资源保护，不清理当前构建。失败返回 1；合成用例失败不代表线上已出现故障。
+- 两项均为显式命令，不改变默认套件。review 不影响退出码，自动化可读取 JSON 的 results[].metrics.review。
+
+## 快速使用
+
+```powershell
+node tools/toolbox/run.mjs
+node tools/toolbox/run.mjs interaction
+node tools/toolbox/run.mjs virtual
+node tools/toolbox/run.mjs batch --json
+```
+
+默认 `all` 只跑以上三个源码套件，无需构建、浏览器或网络。每项独立报告，失败不阻断其他检查。
+
+- **interaction**：通过 Vue 编译器和 TypeScript AST 提取背包、表情图库的真实键盘函数，注入合成结果集和选择 SDK。覆盖 Ctrl/Cmd+A、空结果、输入框、修饰键、跨区域让行和框选。手动推进动画帧，检查松手、失焦和取消后的状态。函数级测试不覆盖 DOM 事件路由。
+- **virtual**：用固定 900×600 视口和一万项数据，比较拖拽前后的虚拟网格索引数，检查拖拽载荷和边缘滚动清理。这里不是实测 DOM 数量或 FPS。
+- **batch**：用实际表情控制器、批量处理函数和组件动作，模拟成功、部分失败、异常、忙碌、非活动和没有处理器。没有明确执行结果时不得清空选择或声称成功。不会接触图库或文件系统中的用户数据。
+
+## 构建和浏览器检查（显式运行）
+
+```powershell
+npm run check
+node tools/toolbox/run.mjs bundle
+$env:OFFICE_CHROMIUM_BIN = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+node tools/toolbox/run.mjs browser
+node tools/toolbox/run.mjs startup --runs=5
+```
+
+按实际安装位置指定支持加载未打包扩展的 Chromium。仅使用仓库的隔离无头浏览器工具和临时配置，不附加到日常浏览器。构建过期会导致这些检查反映旧代码。
+
+- **bundle**：复用 `scripts/audit-startup.mjs`，校验各入口首屏资源预算，输出字节数，不代表加载耗时。
+- **browser**：独立临时 MV3 扩展中放入 3 条合成提示词，启动首页并打开背包。搜索命中 2 条后用 CDP 发送鼠标和按键，检查输入框文字全选和结果条目全选。只覆盖背包，不代表表情图库浏览器验收。
+- **startup**：复用 `scripts/benchmark-startup.mjs`；默认 5 轮，允许 1–20 轮。DCL、FCP 等为页面指标，不是模块可交互时间。单轮仅用于验证工具可运行，正式比较建议同机同版本串行运行 20 轮。
+
+## 模块交互测速与内存复验
+
+先按上节构建并设置 `OFFICE_CHROMIUM_BIN`，再串行执行：
+
+```powershell
+node tools/toolbox/run.mjs modules
+node tools/toolbox/run.mjs modules --module=backpack --runs=20 --json
+node tools/toolbox/run.mjs memory
+node tools/toolbox/run.mjs memory --module=backpack --runs=50 --json
+```
+
+模块 ID：`backpack`、`todoist`、`music`、`siren`、`multica`、`daily-aihot`、`daily-bilibili`、`card-github`、`settings`、`stickers`。图库通过资料库侧栏进入，其他入口在 Dock。覆盖这些工作区，不覆盖所有首页小组件。每个模块使用同一临时浏览器内的新标签页，共享临时存储和资源缓存。模块失败会单独报告并继续下一项。未连接第三方账号、真实图库、外部 API 或音频设备。
+
+- **modules**：页面初始化后触发入口 click，按动画帧等待目标控件有布局、可见、未禁用、中心可命中且能够获得焦点。检测窗口渲染错误。窗口用关闭按钮，卡片返回主页，图库切回提示词。首开 `firstMs` 是本页首次打开，并非进程冷启动；其后重开 1–20 次（默认 5），输出中位数，至少 5 次时输出 P95。不是远程内容完成时间，不代表所有控件均可用。页面预热、关闭和冷却不计入打开时间。小于一帧的差异不宜解读为改进。
+- **memory**：每页先预热 3 次，然后再开关 2–100 次（默认 10）。在预热结束、进行一半和结束时，等待后台清理并通过 CDP 请求 GC，采集整页 JS 堆、节点、事件监听器、文档、当前 DOM 元素，以及存活的 IndexedDB 数据库与打开请求 JS 对象数。对象计数不等于未关闭连接数；检查后释放调试句柄。不读取记录。表格显示增量，JSON 含原始三点。
+- **REVIEW**：若两段均上升且总增量达到下列任一阈值，输出 `metrics.review` 并提示复核：堆 1024 KiB、节点 120、监听器 25、文档 2、元素 30、数据库或打开请求 2。仅为调查线索，可能包含框架缓存或页面异步任务，不直接判泄漏、不单独导致非零退出。用同一模块增加轮数复验，不要将整页内存称作单个组件的占用。
+- **FAIL**：控制不可用、渲染错误、未能关闭或采样失败等。不要用 0 毫秒代替失败测量。要增加模块，在 `workspaces.mjs` 中登记入口、窗口、业务控件和关闭路径；优先选择不触发外部副作用的控件。
+
+## 跨标签、参数竞态与稳定性
+
+```powershell
+node tools/toolbox/run.mjs races
+node tools/toolbox/run.mjs multitabs
+node tools/toolbox/run.mjs multitabs --tabs=15 --seconds=30 --json
+node tools/toolbox/run.mjs soak --module=backpack --seconds=600 --json
+```
+
+- **races**：独立的 Node 行为测试，不需构建或浏览器。使用当前源码和模拟 fetch，先挂起第一份结果，再发出第二次调用。检查换城市后使用的天气数据、AI HOT 同条数合并及不同条数响应完整性。隔离本地存储、锁与广播，专测单页面同时在途的调用。不同于跨标签同参数测试，须单独运行，失败时检查协调器的请求参数和取消语义。
+- **multitabs**：先按上节构建和设置浏览器。默认分 1、5、15 页三组，或 `--tabs=1|5|15` 单组。每组使用新的临时配置。
+  1. 并发请求：用 esbuild 将实际 AI HOT 快讯和天气后台刷新函数放进测试扩展页，模拟 fetch 响应；跨页共享真实 Chrome 存储、Web Locks 和 BroadcastChannel。每页都必须拿到预期内容，冷缓存的快讯、地理编码、预报各应调用一次，热缓存不应多调用。并非真实网络流量、闹钟调度或 Service Worker 生命周期测试。
+  2. 后台活动：清掉测试响应，关闭测试页，打开同等数量的实际新标签页。最后一个页面就绪后等待 1.2 秒，再观察 `--seconds` 秒（1 到 3600，默认 5）。统计 Long Tasks API 的长任务和 CDP 所见的外网请求尝试；测试浏览器拦截外网，不能当作成功请求数。hidden 仅统计全程隐藏且未切换的页面，数量异常提示 REVIEW。没有长任务不代表 CPU 零占用。两阶段数据不能相互替代。
+- **soak**：使用构建产物和隔离浏览器，默认仅测 backpack，可用 `--module` 选择一个模块。预热 3 轮后，按实际时间反复开关，轮间至少 5 秒，默认 60 秒，可用 `--seconds` 指定 10 秒至 6 小时。每轮确认可交互且能关闭，监测未捕获异常。分 2–60 段记录 GC 后资源，JSON 的 `metrics.timeline` 保留完整采样序列；REVIEW 使用初始、中间、末尾三点。耗时还包括浏览器启动、预热和最后一次 GC，不是持续保持窗口打开的测试。长测请保持机器唤醒、独占执行。失败或中断不会覆盖已有基准。
+
+## 自动化和比较
+
+```powershell
+node tools/toolbox/run.mjs bundle --save
+node tools/toolbox/run.mjs bundle --compare --json
+```
+
+`--save` 仅在全部通过时覆盖本套件的 `reports/<suite>[.<module或tabs>].baseline.json`（Git 已忽略）。
+`--compare` 对照同套件基准，列出共有数值指标变化；正数表示增加，不自动判定退化。
+对比要求套件、测试项、浏览器版本、轮数和采样秒数一致（如适用）。单模块、单标签规模和全套件分开保存。只比较共有顶层数值，不对时间序列做逐点比较。两种参数不能同时使用。
+`--json` 将单个 JSON 对象写入标准输出。退出码 0 = 全通过，1 = 有检查失败（含缺少构建或浏览器），2 = 参数、基准或运行器错误。
+若需新增检查，在相应套件中调用 `check(name, fn)`；函数抛错表示失败，返回值为可选的指标对象。不要用源码字符串存在代替行为断言。

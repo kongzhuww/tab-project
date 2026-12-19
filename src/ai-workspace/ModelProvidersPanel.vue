@@ -807,8 +807,6 @@ const JSON_IMPORT_EXAMPLE = `{
 .mp-latency-pill.ok{background:rgba(16,185,129,.12);color:#059669}
 .mp-latency-pill.err{background:rgba(239,68,68,.12);color:#dc2626}
 .mp-head-controls{display:flex;align-items:center;gap:8px}
-.mp-switch{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text,#334155);cursor:pointer}
-.mp-switch input{accent-color:#10b981;margin:0}
 
 .mp-field-grid{display:grid;grid-template-columns:1fr;gap:10px}
 .mp-field{display:flex;flex-direction:column;gap:4px}

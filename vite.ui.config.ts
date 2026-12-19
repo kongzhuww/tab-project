@@ -3,16 +3,34 @@ import vue from "@vitejs/plugin-vue";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 // renderChunk replaces placeholders on every bundle, including watch rebuilds.
-let buildInfo = { id: "", builtAt: "" };
+let buildInfo: { id: string; builtAt: string; previousReachable: string[] } = { id: "", builtAt: "", previousReachable: [] };
 
 export default defineConfig({
   base: "/generated/",
   plugins: [vue(), {
     name: "tab-project-build-info",
-    buildStart() { buildInfo = { id: randomUUID(), builtAt: new Date().toISOString() }; },
+    buildStart() {
+      let previousReachable: string[] = [];
+      try {
+        const infoPath = resolve(projectRoot, "generated/build-info.json");
+        if (existsSync(infoPath)) {
+          const existing = JSON.parse(readFileSync(infoPath, "utf8"));
+          const candidate = Array.isArray(existing?.reachableFiles)
+            ? existing.reachableFiles
+            : existing?.previousReachable;
+          if (Array.isArray(candidate)) {
+            previousReachable = candidate.filter((entry: unknown): entry is string => typeof entry === "string");
+          }
+        }
+      } catch {
+        // Missing/corrupt metadata only loses cross-build retention, never the build.
+      }
+      buildInfo = { id: randomUUID(), builtAt: new Date().toISOString(), previousReachable };
+    },
     renderChunk(code) {
       if (!code.includes('__TAB_UI_BUILD_ID__') && !code.includes('__TAB_UI_BUILD_TIME__')) return null;
       return { code: code.replaceAll('__TAB_UI_BUILD_ID__', buildInfo.id).replaceAll('__TAB_UI_BUILD_TIME__', buildInfo.builtAt), map: null };

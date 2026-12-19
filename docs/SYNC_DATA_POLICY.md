@@ -9,7 +9,7 @@
 - `resourceIndexV1`（`Search Index` 层）仅保存本机可重建的跨模块资料元数据摘要、标签与内容哈希（SHA-256），不保存正文全文或原始图片，不同步至 WebDAV；可随时删除并从权威数据重建。`resourceSourceRevisionV1:*`（各来源模块独立单调修订标记，避免跨模块并发互相覆盖并实现免读大正文冷启动校验）、`resourceRecentAccessV1`（仅最近 400 条本地访问时间）与 `resourceFavoritesV1` / `resourceIndexTitleOnlyV1` 同样仅存本机。
 - `aiCrossModuleRetrievalEnabled`、`aiCrossModuleRetrievalPolicyV1` 与 `aiCrossModuleRetrievalAuthRevV1` 默认关闭（`false`），用于跨标签页分权控制 AI 助手是否允许检索标题、摘要、正文、Office 或发送至远程服务商；选择“仅本次会话”时授权策略写入 `chrome.storage.session` 下的 `aiCrossModuleRetrievalSessionPolicyV1`（关闭浏览器即自动过期，不持久化到 `local`）。撤销授权会立即中止在途检索并清空待发送上下文，始终隔离 `Secure` 层凭据。
 - `tab_project_shared_task_v1:*`（写入 `chrome.storage.session`）为多标签页共享任务冷却结果与元数据，按条目上限（40 条）、总大小上限（1 MiB）与 TTL 自动淘汰，退出登录或切账号时按前缀清理，不进同步。
-- `diagnostics` 开发者诊断中心默认关闭、纯本地运行，不创建遥测上报或新增同步键。
+- `diagnosticsPrefsV1` 为已退役诊断模块的历史本机键，不创建遥测上报或同步至云端。
 
 ## 文件生命周期与附件隔离
 
@@ -124,6 +124,6 @@
 
 ## 验证边界
 
-`tests/webdav-library-sync.test.mjs` 使用合成图片、内存 WebDAV 和 IndexedDB 事务 fixture，覆盖跨设备恢复、书签 ID 隔离、原图去重/哈希、目录结构、加密迁移、失败不发布索引、图库并发修改、事务回滚及关闭同步保留云端。
+`tests/sync/webdav-library-sync.test.mjs` 使用合成图片、内存 WebDAV 和 IndexedDB 事务 fixture，覆盖跨设备恢复、书签 ID 隔离、原图去重/哈希、目录结构、加密迁移、失败不发布索引、图库并发修改、事务回滚及关闭同步保留云端。
 
 fixture 不等于 Chromium 的真实存储配额/权限/事务行为。正式使用前，需在独立测试配置中验证：两台设备上传/下载、刷新后的图库展示、挂载目录重新授权、接近配额时失败提示、真实服务端 ETag 与断网恢复。不得默认连接用户真实 WebDAV 或修改用户原图作测试。

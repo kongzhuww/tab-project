@@ -121,7 +121,7 @@ function show(options: NotificationOptions): NotificationHandle | null {
   return Object.freeze({ id, close: () => close(id) });
 }
 
-function fetchToast(appName: string, title: string, subtitle = "", icon = "assets/logo.png", duration = 3200): NotificationHandle | null {
+function fetchToast(appName: string, title: string, subtitle = "", icon = "assets/icon-48.png", duration = 3200): NotificationHandle | null {
   return show({ appType: "fetch", appName, title, subtitle, icon, duration, showActions: false, actionLabel: "" });
 }
 

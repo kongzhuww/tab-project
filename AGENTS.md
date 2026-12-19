@@ -9,7 +9,12 @@
 
 - 仅在获准委派 Pi 时，AI 按需用 `tools/pi-profiles/route`（见同目录 README），不要求用户选预设，不递归委派。
 
-## 按任务读取（命中才读，不递归展开链接）
+## 测试捷径
+- `node tools/toolbox/run.mjs affected` 预览本地改动涉及的测试，加 `--run` 定向执行。仅供开发，不代替全量验收。
+- 代码交付用 `node tools/toolbox/run.mjs verify --brief` 一次执行上述检查，无需重复跑。失败只查对应日志；REVIEW 需复核。浏览器专项另跑。
+
+## 按任务选读（只查相关条目，不顺序通读）
+- 功能取舍、交互或默认行为变化 → [产品判断](docs/agent/product.md)。复用已有习惯；新增常驻入口或跨模块自动写入前先确认范围。
 - 入口、权限、原生桥、模块增删 → [运行边界](docs/agent/runtime.md)。现行 `manifest.json` 在 `optional_permissions` 中包含 `nativeMessaging`（HOST_VERSION 1.3.1）。
 - 业务定位 → 在 [模块映射](docs/agent/modules.md) 和 [专题索引](docs/MODULE_INDEX.md) 中只查目标模块。B站订阅不预置 UP 主；AI 工作区 / Multica 入口 `AiWorkspaceDialog.vue`。实验模块默认关闭，逐项启用。
 - 新功能或重构 → [共享 SDK](docs/agent/sdk.md)，优先复用；视图 → 控制器 → 无 DOM 服务 → 存储。异步提交前复核活动状态与权限。

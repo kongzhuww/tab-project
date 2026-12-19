@@ -6,92 +6,6 @@
 .gh-repo-context-menu { min-width: 156px; z-index: 2147483647 !important; }
 .gh-repo-context-menu .fo-cover-menu-item:hover { background: var(--surface-hover); color: #38bdf8; }
 .gh-repo-context-menu .fo-cover-menu-item.primary { color: #38bdf8; font-weight: 600; }
-
-/* GitHub 仓库卡片备注标签：位置在“未分类”右边 */
-.gh-badge-remark {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 7px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 550;
-  cursor: pointer;
-  transition: all 0.16s ease;
-  max-width: 140px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  background: rgba(14, 165, 233, 0.12);
-  color: #0284c7;
-  border: 1px solid rgba(14, 165, 233, 0.3);
-}
-.gh-badge-remark:hover {
-  background: rgba(14, 165, 233, 0.22);
-  border-color: #0284c7;
-  color: #0369a1;
-}
-.gh-badge-remark.empty {
-  background: transparent;
-  color: var(--dim, #94a3b8);
-  border: 1px dashed var(--border, rgba(148, 163, 184, 0.4));
-}
-.gh-badge-remark.empty:hover {
-  background: rgba(148, 163, 184, 0.1);
-  color: var(--heading, #334155);
-  border-style: solid;
-}
-.gh-badge-remark-icon {
-  font-size: 10px;
-  flex-shrink: 0;
-}
-.gh-badge-remark-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-html[data-theme="dark"] .gh-badge-remark {
-  background: rgba(56, 189, 248, 0.14);
-  color: #38bdf8;
-  border-color: rgba(56, 189, 248, 0.32);
-}
-html[data-theme="dark"] .gh-badge-remark:hover {
-  background: rgba(56, 189, 248, 0.24);
-  color: #7dd3fc;
-}
-
-/* GitHub 仓库卡片备注就地内联输入框（紧跟未分类右侧，0模糊，无模态弹窗） */
-.gh-inline-remark-box {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 22px;
-  padding: 0 3px 0 6px;
-  border-radius: 6px;
-  background: rgba(14, 165, 233, 0.15);
-  border: 1.5px solid #0284c7;
-  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.18);
-  max-width: 230px;
-  box-sizing: border-box;
-  animation: fo-pop-in 0.12s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.gh-inline-remark-input {
-  height: 18px;
-  line-height: 18px;
-  border: none;
-  outline: none;
-  background: transparent;
-  font-size: 11px;
-  font-weight: 550;
-  color: var(--heading, #0f172a);
-  width: 100px;
-  padding: 0 2px;
-  font-family: inherit;
-}
-html[data-theme="dark"] .gh-inline-remark-input {
-  color: #f1f5f9;
-}
 .gh-inline-remark-btn {
   height: 16px;
   width: 16px;
@@ -121,61 +35,6 @@ html[data-theme="dark"] .gh-inline-remark-input {
 html[data-theme="dark"] .gh-inline-remark-btn.cancel {
   background: rgba(255, 255, 255, 0.15);
   color: #cbd5e1;
-}
-
-/* 🌤️ 天气栏位右键切换地点上下文菜单 */
-.weather-location-context-menu {
-  position: fixed;
-  z-index: 2147483647 !important;
-  width: 278px;
-  background: var(--panel);
-  border: 1px solid var(--border-strong, var(--border));
-  border-radius: 14px;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  animation: fo-pop-in 0.14s cubic-bezier(0.16, 1, 0.3, 1);
-  user-select: none;
-}
-.weather-location-head {
-  padding-bottom: 2px;
-}
-.weather-location-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.weather-location-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--heading, var(--text));
-  letter-spacing: 0.2px;
-}
-.weather-location-curr-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  background: rgba(56, 189, 248, 0.12);
-  border: 1px solid rgba(56, 189, 248, 0.25);
-  border-radius: 20px;
-  font-size: 11px;
-  color: #38bdf8;
-  font-weight: 600;
-  max-width: 110px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.weather-curr-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #38bdf8;
-  box-shadow: 0 0 6px #38bdf8;
-  flex-shrink: 0;
 }
 .weather-location-form {
   display: flex;
@@ -291,14 +150,6 @@ html[data-theme="dark"] .gh-inline-remark-btn.cancel {
   color: #38bdf8;
   font-weight: 700;
 }
-.weather-location-suggestions {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  max-height: 188px;
-  overflow-y: auto;
-  padding-right: 2px;
-}
 .weather-suggestion-item {
   width: 100%;
   display: flex;
@@ -335,14 +186,4 @@ html[data-theme="dark"] .gh-inline-remark-btn.cancel {
   color: var(--muted);
   text-align: center;
   line-height: 1.5;
-}
-.weather-city-chip {
-  padding: 5px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  cursor: pointer;
-  transition: all 0.12s;
 }

@@ -48,7 +48,7 @@
               class="win-cmd-icon-btn"
               title="移动到文件夹"
               aria-label="移动到文件夹"
-              :disabled="!selectedItem || busy"
+              :disabled="selectedCount === 0 || busy"
               @click="toggleTopMenu('move')"
             >
               <svg class="win-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
@@ -57,7 +57,7 @@
                 <path d="M5.7 9.9 11 3M10.3 9.9 5 3" stroke-linecap="round" />
               </svg>
             </button>
-            <div v-if="openTopMenu === 'move' && selectedItem" class="win-popover-menu win-popover-scroll" @click.stop>
+            <div v-if="openTopMenu === 'move' && selectedCount > 0" class="win-popover-menu win-popover-scroll" @click.stop>
               <div class="win-popover-title">移动到文件夹</div>
               <MoveMenuTree
                 v-if="topMoveTreeNodes.length"
@@ -130,9 +130,9 @@
             </button>
             <div v-if="openTopMenu === 'delete' && canDeleteSelected" class="win-popover-menu win-confirm-popover">
               <p class="win-confirm-text">
-                确定删除「{{ selectedItem ? selectedItem.file : selectedFolder?.name }}」？
+                {{ selectedCount > 1 ? `确定删除选中的 ${selectedCount} 个项目？` : `确定删除「${selectedItem ? selectedItem.file : selectedFolder?.name}」？` }}
               </p>
-              <p v-if="selectedFolder" class="win-confirm-sub">
+              <p v-if="selectedFolder && selectedCount === 0" class="win-confirm-sub">
                 文件夹内的图片将移至上一级或默认文件夹，不会丢失。
               </p>
               <div class="win-confirm-actions">
@@ -328,13 +328,25 @@
         <!-- 右侧文件列表主区 -->
         <main
           id="sticker-items"
+          ref="stickerMainPane"
           class="win-main-pane sticker-main-pane"
           :class="{ 'is-external-dragging': isExternalDragOver }"
           @click="clearSelection"
+          @pointerdown="onStickerPanePointerDown"
           @dragover.prevent="onMainDragOver"
           @dragleave="onMainDragLeave"
           @drop.prevent="onDrop"
         >
+          <div
+            v-if="marqueeRect"
+            class="win-marquee-box"
+            :style="{
+              left: `${marqueeRect.left}px`,
+              top: `${marqueeRect.top}px`,
+              width: `${marqueeRect.width}px`,
+              height: `${marqueeRect.height}px`
+            }"
+          />
           <!-- 本地图库未授权提示 -->
           <EmptyState
             v-if="state.needsReadPermission"
@@ -407,6 +419,7 @@
             <div
               v-for="folder in sortedSubFolders"
               :key="`dir:${folder.path}`"
+              :data-folder-path="folder.path"
               class="win-details-row explorer-folder-tile"
               :class="{
                 selected: selectedFolderPath === folder.path,
@@ -445,46 +458,58 @@
               </div>
             </div>
 
-            <!-- 图片文件行 -->
-            <div
-              v-for="item in sortedItems"
-              :key="item.id"
-              class="win-details-row sticker-item"
-              :class="{ selected: selectedItemId === item.id }"
-              role="row"
-              draggable="true"
-              @click.stop="selectFileRow(item)"
-              @dblclick.stop="renamingItemId !== item.id && openPreviewForItem(item)"
-              @contextmenu.prevent.stop="selectFileRow(item); openItemContextMenu(item, $event)"
-              @dragstart="onFileDragStart(item, $event)"
-              @dragend="onFileDragEnd"
+            <!-- 图片文件行（虚拟列表） -->
+            <VirtualList
+              v-if="sortedItems.length > 0"
+              ref="virtualListRef"
+              :items="sortedItems"
+              :item-key="(item) => item.id"
+              :fixed-height="42"
+              :overscan="8"
+              :scroll-container="stickerMainPane"
+              :pinned-keys="pinnedDragKeys"
+              :scroll-key="stickerScrollKey"
             >
-              <div class="win-cell-name">
-                <div class="win-row-thumb-wrap">
-                  <img v-if="item.url" class="win-row-thumb" :src="item.url" :alt="item.file" loading="lazy" />
-                  <span v-else class="win-row-thumb-placeholder"><AppIcon name="maximize" :size="15" /></span>
+              <template #default="{ item }">
+                <div
+                  class="win-details-row sticker-item"
+                  :class="{ selected: isStickerSelected(item.id) }"
+                  role="row"
+                  draggable="true"
+                  @click.stop="selectFileRow(item, $event)"
+                  @dblclick.stop="renamingItemId !== item.id && openPreviewForItem(item)"
+                  @contextmenu.prevent.stop="openItemContextMenu(item, $event)"
+                  @dragstart="onFileDragStart(item, $event)"
+                  @dragend="onFileDragEnd"
+                >
+                  <div class="win-cell-name">
+                    <div class="win-row-thumb-wrap">
+                      <img v-if="item.url" class="win-row-thumb" :src="item.url" :alt="item.file" loading="lazy" />
+                      <span v-else class="win-row-thumb-placeholder"><AppIcon name="maximize" :size="15" /></span>
+                    </div>
+                    <input
+                      v-if="renamingItemId === item.id"
+                      ref="renameInputRef"
+                      v-model="renamingDraft"
+                      type="text"
+                      class="win-inline-input"
+                      maxlength="120"
+                      @click.stop
+                      @dblclick.stop
+                      @keydown="onImeEnter($event, () => commitInlineRename(item))"
+                      @keydown.esc.prevent="cancelInlineRename"
+                      @keydown.stop
+                      @blur="commitInlineRename(item)"
+                    />
+                    <span v-else class="win-name-text" :title="item.file">{{ item.file }}</span>
+                    <span v-if="copiedId === item.id" class="win-copied-pill">已复制</span>
+                  </div>
+                  <div class="win-cell-date">{{ formatModifiedDate(item.modified) }}</div>
+                  <div class="win-cell-type">{{ getFileTypeLabel(item) }}</div>
+                  <div class="win-cell-size">{{ item.sizeText || '—' }}</div>
                 </div>
-                <input
-                  v-if="renamingItemId === item.id"
-                  ref="renameInputRef"
-                  v-model="renamingDraft"
-                  type="text"
-                  class="win-inline-input"
-                  maxlength="120"
-                  @click.stop
-                  @dblclick.stop
-                  @keydown="onImeEnter($event, () => commitInlineRename(item))"
-                  @keydown.esc.prevent="cancelInlineRename"
-                  @keydown.stop
-                  @blur="commitInlineRename(item)"
-                />
-                <span v-else class="win-name-text" :title="item.file">{{ item.file }}</span>
-                <span v-if="copiedId === item.id" class="win-copied-pill">已复制</span>
-              </div>
-              <div class="win-cell-date">{{ formatModifiedDate(item.modified) }}</div>
-              <div class="win-cell-type">{{ getFileTypeLabel(item) }}</div>
-              <div class="win-cell-size">{{ item.sizeText || '—' }}</div>
-            </div>
+              </template>
+            </VirtualList>
 
             <!-- 空状态 -->
             <EmptyState
@@ -516,11 +541,12 @@
               <button type="button" class="win-inline-btn" @click="cancelInlineCreateFolder">取消</button>
             </div>
 
-            <div class="win-icon-grid">
+            <div v-if="sortedSubFolders.length > 0" class="win-icon-grid win-folder-grid">
               <!-- 文件夹磁贴 -->
               <div
                 v-for="folder in sortedSubFolders"
                 :key="`gdir:${folder.path}`"
+                :data-folder-path="folder.path"
                 class="win-icon-tile explorer-folder-tile"
                 :class="{
                   selected: selectedFolderPath === folder.path,
@@ -551,42 +577,56 @@
                 />
                 <div v-else class="win-tile-label" :title="folder.name">{{ folder.name }}</div>
               </div>
-
-              <!-- 图片文件磁贴 -->
-              <div
-                v-for="item in sortedItems"
-                :key="`gfile:${item.id}`"
-                class="win-icon-tile sticker-item"
-                :class="{ selected: selectedItemId === item.id }"
-                draggable="true"
-                @click.stop="selectFileRow(item)"
-                @dblclick.stop="renamingItemId !== item.id && openPreviewForItem(item)"
-                @contextmenu.prevent.stop="selectFileRow(item); openItemContextMenu(item, $event)"
-                @dragstart="onFileDragStart(item, $event)"
-                @dragend="onFileDragEnd"
-              >
-                <div class="win-tile-thumb">
-                  <img v-if="item.url" :src="item.url" :alt="item.file" loading="lazy" />
-                  <span v-else class="win-row-thumb-placeholder"><AppIcon name="maximize" :size="15" /></span>
-                  <span v-if="copiedId === item.id" class="win-tile-copied">已复制</span>
-                </div>
-                <input
-                  v-if="renamingItemId === item.id"
-                  ref="renameInputRef"
-                  v-model="renamingDraft"
-                  type="text"
-                  class="win-inline-input win-tile-input"
-                  maxlength="120"
-                  @click.stop
-                  @dblclick.stop
-                  @keydown="onImeEnter($event, () => commitInlineRename(item))"
-                  @keydown.esc.prevent="cancelInlineRename"
-                  @keydown.stop
-                  @blur="commitInlineRename(item)"
-                />
-                <div v-else class="win-tile-label" :title="item.file">{{ item.file }}</div>
-              </div>
             </div>
+
+            <!-- 图片文件磁贴（虚拟网格） -->
+            <VirtualGrid
+              v-if="sortedItems.length > 0"
+              ref="virtualGridRef"
+              :items="sortedItems"
+              :item-key="(item) => item.id"
+              :min-column-width="viewMode === 'large' ? 136 : 104"
+              :item-height="viewMode === 'large' ? 152 : 120"
+              :gap="viewMode === 'large' ? 10 : 8"
+              :overscan-rows="2"
+              :scroll-container="stickerMainPane"
+              :pinned-keys="pinnedDragKeys"
+              :scroll-key="stickerScrollKey"
+            >
+              <template #default="{ item }">
+                <div
+                  class="win-icon-tile sticker-item"
+                  :class="{ selected: isStickerSelected(item.id) }"
+                  draggable="true"
+                  @click.stop="selectFileRow(item, $event)"
+                  @dblclick.stop="renamingItemId !== item.id && openPreviewForItem(item)"
+                  @contextmenu.prevent.stop="openItemContextMenu(item, $event)"
+                  @dragstart="onFileDragStart(item, $event)"
+                  @dragend="onFileDragEnd"
+                >
+                  <div class="win-tile-thumb">
+                    <img v-if="item.url" :src="item.url" :alt="item.file" loading="lazy" />
+                    <span v-else class="win-row-thumb-placeholder"><AppIcon name="maximize" :size="15" /></span>
+                    <span v-if="copiedId === item.id" class="win-tile-copied">已复制</span>
+                  </div>
+                  <input
+                    v-if="renamingItemId === item.id"
+                    ref="renameInputRef"
+                    v-model="renamingDraft"
+                    type="text"
+                    class="win-inline-input win-tile-input"
+                    maxlength="120"
+                    @click.stop
+                    @dblclick.stop
+                    @keydown="onImeEnter($event, () => commitInlineRename(item))"
+                    @keydown.esc.prevent="cancelInlineRename"
+                    @keydown.stop
+                    @blur="commitInlineRename(item)"
+                  />
+                  <div v-else class="win-tile-label" :title="item.file">{{ item.file }}</div>
+                </div>
+              </template>
+            </VirtualGrid>
 
             <EmptyState
               v-if="!state.loading && sortedSubFolders.length === 0 && sortedItems.length === 0 && !showInlineCreate"
@@ -612,7 +652,11 @@
       <footer class="win-status-bar">
         <div class="win-status-left">
           <span>{{ totalVisibleItemsCount }} 个项目</span>
-          <template v-if="selectedItem">
+          <template v-if="selectedCount > 1">
+            <span class="win-status-sep">|</span>
+            <span>已选择 {{ selectedCount }} 个项目</span>
+          </template>
+          <template v-else-if="selectedItem">
             <span class="win-status-sep">|</span>
             <span>已选择 1 个项目（{{ selectedItem.sizeText || '—' }}）</span>
           </template>
@@ -661,16 +705,19 @@
         @click.stop
         @close="closeContextMenu"
       >
-        <button type="button" class="win-ctx-item" @click="handleMenuView">
-          <AppIcon name="search" :size="14" /><span>查看大图</span>
-        </button>
-        <button type="button" class="win-ctx-item" @click="handleMenuCopy">
-          <AppIcon name="copy" :size="14" /><span>复制图片</span>
-        </button>
-        <button type="button" class="win-ctx-item" @click="handleMenuRename">
-          <AppIcon name="edit" :size="14" /><span>重命名</span>
-        </button>
-        <div class="win-popover-sep" />
+        <template v-if="contextMenu.items.length <= 1">
+          <button type="button" class="win-ctx-item" @click="handleMenuView">
+            <AppIcon name="search" :size="14" /><span>查看大图</span>
+          </button>
+          <button type="button" class="win-ctx-item" @click="handleMenuCopy">
+            <AppIcon name="copy" :size="14" /><span>复制图片</span>
+          </button>
+          <button type="button" class="win-ctx-item" @click="handleMenuRename">
+            <AppIcon name="edit" :size="14" /><span>重命名</span>
+          </button>
+          <div class="win-popover-sep" />
+        </template>
+        <div v-else class="win-popover-title">已选择 {{ contextMenu.items.length }} 个项目</div>
         <ContextMoveSubmenu
           :visible="contextMenu.visible && active()"
           :nodes="ctxMoveTreeNodes"
@@ -686,7 +733,13 @@
           @click="handleMenuDelete($event)"
         >
           <AppIcon name="trash" :size="14" />
-          <span>{{ contextMenu.isConfirmingDelete ? '再次点击确认删除' : '删除' }}</span>
+          <span>
+            {{
+              contextMenu.isConfirmingDelete
+                ? (contextMenu.items.length > 1 ? `再次点击确认删除 ${contextMenu.items.length} 项` : '再次点击确认删除')
+                : (contextMenu.items.length > 1 ? `删除所选 (${contextMenu.items.length})` : '删除')
+            }}
+          </span>
         </button>
       </ContextMenuSurface>
 
@@ -766,13 +819,20 @@ import { stickersService as sharedService, StickersService } from "../services/s
 import {
   stickerBoardController as sharedController,
   createStickerBoardController,
+  type OperationResult,
   type StickerCardItem,
   type StickerSubFolderCard,
   type StickerBoardAction
 } from "./sticker-board-store";
+import {
+  dispatchStickerAction,
+  executeStickerBatchDelete,
+  executeStickerBatchMove
+} from "./sticker-batch-ops";
 import { stickersModuleState, withStickersWrite, onStickersPause } from "./module-state";
 import { AppIcon, ContextMenuSurface, EmptyState, PaginationBar, SearchInput } from "../sdk/ui";
 import { InlineTitleInput } from "../sdk/interactions";
+import { VirtualList, VirtualGrid, useVirtualSelection, useVirtualDrag, computePostDeleteAnchor, type VirtualListHandle, type VirtualGridHandle } from "../sdk/virtual";
 import ContextMoveSubmenu from "../launcher/ContextMoveSubmenu.vue";
 import MoveMenuTree from "../launcher/MoveMenuTree.vue";
 import { buildFolderMoveTree, type MoveFolderItem, type MoveTreeNode } from "../launcher/move-tree";
@@ -849,32 +909,136 @@ function closeTopMenus() {
 }
 
 // 选中态（文件或文件夹）
-const selectedItemId = ref<string | null>(null);
 const selectedFolderPath = ref<string | null>(null);
-const selectedItem = computed(() => (selectedItemId.value ? state.items.find((i) => i.id === selectedItemId.value) || null : null));
+const stickerMainPane = ref<HTMLElement | null>(null);
+const virtualListRef = ref<VirtualListHandle | null>(null);
+const virtualGridRef = ref<VirtualGridHandle | null>(null);
+const stickerScrollKey = computed(() => `sticker:${state.activePath || "root"}:${viewMode.value}`);
+
+const {
+  selectedKeys: stickerSelectedKeys,
+  focusedKey: stickerFocusedKey,
+  anchorKey: stickerAnchorKey,
+  marqueeRect,
+  clearSelection: clearVirtualSelection,
+  selectKey: selectVirtualKey,
+  pruneInvalidKeys,
+  selectAll: selectAllVirtualStickers,
+  navigateByKey: navigateStickerByKey,
+  startMarquee: startStickerMarquee
+} = useVirtualSelection({
+  keys: () => sortedItems.value.map((i) => i.id),
+  columns: () => (viewMode.value === "details" ? 1 : Number(virtualGridRef.value?.columns || 1)),
+  scrollToIndex: (index) => {
+    if (viewMode.value === "details") {
+      virtualListRef.value?.scrollToIndex(index, "auto");
+    } else {
+      virtualGridRef.value?.scrollToIndex(index, "auto");
+    }
+  },
+  getItemRect: (index) => {
+    if (viewMode.value === "details") {
+      return virtualListRef.value?.getItemRect(index) ?? null;
+    }
+    return virtualGridRef.value?.getItemRect(index) ?? null;
+  },
+  queryMarqueeKeys: (localBox) => {
+    if (viewMode.value === "details") {
+      return virtualListRef.value?.queryMarqueeKeys(localBox) ?? [];
+    }
+    return virtualGridRef.value?.queryMarqueeKeys(localBox) ?? [];
+  },
+  getCanvasElement: () => {
+    if (viewMode.value === "details") {
+      return virtualListRef.value?.getCanvasElement() ?? null;
+    }
+    return virtualGridRef.value?.getCanvasElement() ?? null;
+  },
+  onSelectChange: (keys) => {
+    if (keys.size > 0) selectedFolderPath.value = null;
+  }
+});
+
+// 严格由 selectedKeys 决定选中高亮，避免 focusedKey 残留导致取消选择后仍高亮
+function isStickerSelected(id: string): boolean {
+  return stickerSelectedKeys.value.has(id);
+}
+
+function onStickerPanePointerDown(event: PointerEvent) {
+  const target = event.target as HTMLElement | null;
+  if (!stickerMainPane.value || target?.closest(".win-details-row, .win-icon-tile, button, input")) return;
+  startStickerMarquee(event, stickerMainPane.value);
+}
+
+// 数据变化时建立 O(1) 索引映射，避免框选移动鼠标时全量过滤
+const stickerItemLookup = computed(() => {
+  const byId = new Map<string, StickerCardItem>();
+  const indexById = new Map<string, number>();
+  const list = sortedItems.value;
+  for (let i = 0; i < list.length; i++) {
+    byId.set(list[i].id, list[i]);
+    indexById.set(list[i].id, i);
+  }
+  return { byId, indexById };
+});
+
+const selectedCount = computed(() => stickerSelectedKeys.value.size);
+const selectedItem = computed<StickerCardItem | null>(() => {
+  if (stickerSelectedKeys.value.size !== 1) return null;
+  const onlyId = stickerSelectedKeys.value.values().next().value;
+  return onlyId ? stickerItemLookup.value.byId.get(onlyId) ?? null : null;
+});
+
+function getOrderedSelectedStickers(): StickerCardItem[] {
+  const keys = stickerSelectedKeys.value;
+  if (keys.size === 0) return [];
+  const { byId, indexById } = stickerItemLookup.value;
+  if (keys.size === 1) {
+    const only = keys.values().next().value;
+    const item = only ? byId.get(only) : undefined;
+    return item ? [item] : [];
+  }
+  if (keys.size <= 64) {
+    const collected: Array<{ idx: number; item: StickerCardItem }> = [];
+    for (const id of keys) {
+      const item = byId.get(id);
+      const idx = indexById.get(id);
+      if (item && idx !== undefined) collected.push({ idx, item });
+    }
+    collected.sort((a, b) => a.idx - b.idx);
+    return collected.map((e) => e.item);
+  }
+  return sortedItems.value.filter((i) => keys.has(i.id));
+}
 const selectedFolder = computed(() => (selectedFolderPath.value ? (state.subFolders || []).find((f) => f.path === selectedFolderPath.value) || null : null));
 const canRenameSelected = computed(() => {
-  if (selectedItem.value) return true;
+  if (selectedCount.value === 1) return true;
+  if (selectedCount.value === 0 && selectedFolder.value) {
+    return !(state.storageKind !== "directory" && selectedFolder.value.path === "默认");
+  }
+  return false;
+});
+const canDeleteSelected = computed(() => {
+  if (selectedCount.value > 0) return true;
   if (selectedFolder.value) {
     return !(state.storageKind !== "directory" && selectedFolder.value.path === "默认");
   }
   return false;
 });
-const canDeleteSelected = computed(() => canRenameSelected.value);
 
-function selectFileRow(item: StickerCardItem) {
-  selectedItemId.value = item.id;
+function selectFileRow(item: StickerCardItem, event?: MouseEvent) {
+  selectVirtualKey(item.id, event);
   selectedFolderPath.value = null;
   closeTopMenus();
 }
 function selectFolderRow(folder: StickerSubFolderCard) {
   selectedFolderPath.value = folder.path;
-  selectedItemId.value = null;
+  clearVirtualSelection();
   closeTopMenus();
 }
 function clearSelection() {
-  selectedItemId.value = null;
   selectedFolderPath.value = null;
+  clearVirtualSelection();
   closeTopMenus();
 }
 
@@ -938,6 +1102,11 @@ const sortedItems = computed(() => {
 });
 
 const totalVisibleItemsCount = computed(() => sortedSubFolders.value.length + sortedItems.value.length);
+
+watch(
+  () => sortedItems.value,
+  () => pruneInvalidKeys()
+);
 
 function buildStickerMoveTree(item: StickerCardItem | null): MoveTreeNode[] {
   if (!item) return [];
@@ -1093,21 +1262,55 @@ function renameSelectedFromBar() {
   if (selectedItem.value) void startInlineRename(selectedItem.value);
   else if (selectedFolder.value) void startInlineFolderRename(selectedFolder.value);
 }
+async function moveItemsBatchToFolder(items: readonly StickerCardItem[], targetPath: string) {
+  if (items.length === 0 || busy.value) return;
+  const outcome = await executeStickerBatchMove(dispatch, items, targetPath);
+  if (outcome.succeededIds.length > 0) {
+    const next = new Set(stickerSelectedKeys.value);
+    for (const id of outcome.succeededIds) next.delete(id);
+    stickerSelectedKeys.value = next;
+  }
+  if (outcome.notice) {
+    showNotice(outcome.notice, outcome.bad);
+  }
+}
+
+async function deleteItemsBatchWithReport(items: readonly StickerCardItem[]) {
+  if (items.length === 0 || busy.value) return;
+  closePreviewModal();
+  const allKeysSnapshot = sortedItems.value.map((i) => i.id);
+  const outcome = await executeStickerBatchDelete(dispatch, items);
+  if (outcome.succeededIds.length > 0) {
+    const { nextKey } = computePostDeleteAnchor(allKeysSnapshot, new Set(outcome.succeededIds));
+    if (items.length === 1 && nextKey && outcome.failedIds.length === 0) {
+      stickerSelectedKeys.value = new Set([nextKey]);
+      stickerFocusedKey.value = nextKey;
+      stickerAnchorKey.value = nextKey;
+    } else {
+      const next = new Set(stickerSelectedKeys.value);
+      for (const id of outcome.succeededIds) next.delete(id);
+      stickerSelectedKeys.value = next;
+      stickerFocusedKey.value = nextKey;
+      stickerAnchorKey.value = nextKey;
+    }
+  }
+  if (outcome.notice) {
+    showNotice(outcome.notice, outcome.bad);
+  }
+}
+
 async function moveSelectedToFolder(targetPath: string) {
-  const item = selectedItem.value;
+  const items = getOrderedSelectedStickers();
   closeTopMenus();
-  if (!item || busy.value) return;
-  await dispatch("assign-item", { item, path: targetPath });
-  selectedItemId.value = null;
+  if (items.length === 0 || busy.value) return;
+  await moveItemsBatchToFolder(items, targetPath);
 }
 async function confirmDeleteSelected() {
-  const item = selectedItem.value;
+  const items = getOrderedSelectedStickers();
   const folder = selectedFolder.value;
   closeTopMenus();
-  if (item) {
-    selectedItemId.value = null;
-    closePreviewModal();
-    await dispatch("delete-item", item);
+  if (items.length > 0) {
+    await deleteItemsBatchWithReport(items);
   } else if (folder) {
     selectedFolderPath.value = null;
     try {
@@ -1118,23 +1321,22 @@ async function confirmDeleteSelected() {
   }
 }
 
-// 快捷键：F2 重命名 / Enter 打开 / Alt+↑ 上一级 / Esc 取消
+// 快捷键：已有业务组合快捷键 > F2/Enter/Esc > 普通方向键导航
 function onExplorerKeyDown(event: KeyboardEvent) {
   if (!active()) return;
   const tag = (event.target as HTMLElement | null)?.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-  if (event.key === "F2" && canRenameSelected.value) {
-    event.preventDefault();
-    renameSelectedFromBar();
-  } else if (event.key === "Enter") {
-    if (selectedFolder.value) {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
+    const isEditable = (event.target as HTMLElement | null)?.isContentEditable;
+    if (!isEditable && sortedItems.value.length > 0) {
       event.preventDefault();
-      onNavigateToPath(selectedFolder.value.path);
-    } else if (selectedItem.value) {
-      event.preventDefault();
-      void openPreviewForItem(selectedItem.value);
+      selectedFolderPath.value = null;
+      selectAllVirtualStickers();
+      closeTopMenus();
     }
-  } else if (event.altKey && event.key === "ArrowUp") {
+    return;
+  }
+  if (event.altKey && event.key === "ArrowUp") {
     if (state.parentPath !== null) {
       event.preventDefault();
       onNavigateToPath(state.parentPath);
@@ -1142,29 +1344,68 @@ function onExplorerKeyDown(event: KeyboardEvent) {
       event.preventDefault();
       emit("navigate-root");
     }
-  } else if (event.key === "Escape") {
+    return;
+  }
+  if (event.key === "F2" && canRenameSelected.value) {
+    event.preventDefault();
+    renameSelectedFromBar();
+    return;
+  }
+  if (event.key === "Enter") {
+    if (selectedFolder.value) {
+      event.preventDefault();
+      onNavigateToPath(selectedFolder.value.path);
+    } else if (selectedItem.value) {
+      event.preventDefault();
+      void openPreviewForItem(selectedItem.value);
+    }
+    return;
+  }
+  if (event.key === "Escape") {
     closeTopMenus();
     closeContextMenu();
     closeExplorerFolderMenu();
     closePreviewModal();
+    return;
   }
+  void navigateStickerByKey(event);
 }
 
 // 拖拽文件到文件夹移动 + 外部拖入导入
 const draggingFileItem = ref<StickerCardItem | null>(null);
+const draggingFileItems = ref<StickerCardItem[]>([]);
 const dragOverFolderPath = ref<string | null>(null);
 const isExternalDragOver = ref(false);
+const {
+  pinnedDragKeys,
+  beginDrag,
+  endDrag,
+  handleContainerDragOver,
+  handleContainerDragLeave
+} = useVirtualDrag({
+  scrollContainer: stickerMainPane
+});
 
 function onFileDragStart(item: StickerCardItem, event: DragEvent) {
+  const isInMulti = selectedCount.value > 1 && stickerSelectedKeys.value.has(item.id);
+  const itemsToDrag = isInMulti ? getOrderedSelectedStickers() : [item];
   draggingFileItem.value = item;
+  draggingFileItems.value = itemsToDrag;
+  beginDrag(
+    item.id,
+    itemsToDrag.map((i) => i.id),
+    event
+  );
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("application/x-lw-sticker-id", item.id);
+    event.dataTransfer.setData("application/x-lw-sticker-id", itemsToDrag.map((i) => i.id).join(","));
   }
 }
 function onFileDragEnd() {
   draggingFileItem.value = null;
+  draggingFileItems.value = [];
   dragOverFolderPath.value = null;
+  endDrag();
 }
 function onFolderDragOver(path: string, event: DragEvent) {
   if (!draggingFileItem.value) return;
@@ -1175,23 +1416,31 @@ function onFolderDragLeave(path: string) {
   if (dragOverFolderPath.value === path) dragOverFolderPath.value = null;
 }
 async function onDropFileToFolder(targetPath: string, event: DragEvent) {
-  const dragged = draggingFileItem.value;
+  const draggedList = draggingFileItems.value.length
+    ? [...draggingFileItems.value]
+    : draggingFileItem.value
+      ? [draggingFileItem.value]
+      : [];
   draggingFileItem.value = null;
+  draggingFileItems.value = [];
   dragOverFolderPath.value = null;
   isExternalDragOver.value = false;
-  if (!dragged) {
+  endDrag();
+  if (draggedList.length === 0) {
     await onDrop(event);
     return;
   }
   if (!active() || busy.value) return;
-  await dispatch("assign-item", { item: dragged, path: targetPath });
+  await moveItemsBatchToFolder(draggedList, targetPath);
 }
 function onMainDragOver(event: DragEvent) {
+  handleContainerDragOver(event);
   if (draggingFileItem.value) return;
   if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
   isExternalDragOver.value = true;
 }
 function onMainDragLeave(event: DragEvent) {
+  handleContainerDragLeave(event);
   const current = event.currentTarget as HTMLElement | null;
   const related = event.relatedTarget as Node | null;
   if (!current || !related || !current.contains(related)) {
@@ -1270,10 +1519,11 @@ async function submitExplorerFolderMenu() {
 }
 
 async function handleCtxMoveSelect(path: string) {
-  const item = contextMenu.item;
-  if (!item || busy.value) return;
-  closeContextMenu(); closePreviewModal();
-  await dispatch("assign-item", { item, path });
+  const items = [...contextMenu.items];
+  if (items.length === 0 || busy.value) return;
+  closeContextMenu();
+  closePreviewModal();
+  await moveItemsBatchToFolder(items, path);
 }
 
 async function folderAction(action: "rename-folder" | "delete-folder" | "reorder-folders", payload: unknown) {
@@ -1289,24 +1539,78 @@ function deleteFolder(path: string) { return folderAction("delete-folder", { pat
 const standalone = !!document.getElementById("vue-sticker-standalone-root");
 const isNarrow = ref(false);
 const folderList = ref<HTMLElement | null>(null);
-watch(() => state.activePath, () => {
+watch(() => state.activePath, (newPath, oldPath) => {
   if (folderList.value) folderList.value.scrollTop = 0;
   explorerSearch.value = "";
-  selectedItemId.value = null;
+  clearVirtualSelection();
   selectedFolderPath.value = null;
   cancelInlineRename();
   cancelInlineFolderRename();
   showInlineCreate.value = false;
   closeTopMenus();
+
+  // 返回上级目录时，自动定位并高亮刚才离开的子文件夹
+  if (oldPath && (!newPath || oldPath.startsWith(`${newPath}/`))) {
+    const matched = (state.subFolders || []).find((f) => f.path === oldPath);
+    if (matched) {
+      selectedFolderPath.value = matched.path;
+      void nextTick(() => {
+        const el = stickerMainPane.value?.querySelector(`[data-folder-path="${matched.path}"]`);
+        if (el instanceof HTMLElement) {
+          el.scrollIntoView({ block: "nearest" });
+        }
+      });
+    }
+  }
 }, { flush: "post" });
+
+// 搜索结果清空后恢复原来的阅读位置
+let preSearchStickerAnchor: { id: string; index: number } | null = null;
+watch(
+  () => explorerSearch.value,
+  (nextQ, prevQ) => {
+    const prevTrim = prevQ.trim();
+    const nextTrim = nextQ.trim();
+    if (!prevTrim && nextTrim) {
+      const handle = viewMode.value === "details" ? virtualListRef.value : virtualGridRef.value;
+      const idx = Math.max(0, handle?.getFirstVisibleIndex() ?? 0);
+      const item = sortedItems.value[idx];
+      preSearchStickerAnchor = item ? { id: item.id, index: idx } : null;
+    } else if (prevTrim && !nextTrim && preSearchStickerAnchor) {
+      const anchor = preSearchStickerAnchor;
+      preSearchStickerAnchor = null;
+      void nextTick(() => {
+        const list = sortedItems.value;
+        if (list.length === 0) return;
+        let targetIdx = list.findIndex((i) => i.id === anchor.id);
+        if (targetIdx < 0) targetIdx = Math.min(anchor.index, list.length - 1);
+        const handle = viewMode.value === "details" ? virtualListRef.value : virtualGridRef.value;
+        handle?.scrollToIndex(targetIdx, "start");
+      });
+    }
+  },
+  { flush: "sync" }
+);
 
 const copiedId = ref<string | null>(null), copying = ref(false);
 const notice = ref(""), noticeBad = ref(false);
 let copyTimer: ReturnType<typeof setTimeout> | undefined, noticeTimer: ReturnType<typeof setTimeout> | undefined;
 let detachActions: (() => void) | undefined;
 
-const contextMenu = reactive({ visible: false, x: 0, y: 0, item: null as StickerCardItem | null, isConfirmingDelete: false });
-function closeContextMenu() { contextMenu.visible = false; contextMenu.item = null; contextMenu.isConfirmingDelete = false; }
+const contextMenu = reactive({
+  visible: false,
+  x: 0,
+  y: 0,
+  item: null as StickerCardItem | null,
+  items: [] as StickerCardItem[],
+  isConfirmingDelete: false
+});
+function closeContextMenu() {
+  contextMenu.visible = false;
+  contextMenu.item = null;
+  contextMenu.items = [];
+  contextMenu.isConfirmingDelete = false;
+}
 
 let activePreviewHandle: ImagePreviewHandle | null = null;
 function checkNarrow() { isNarrow.value = standalone || document.body.dataset.mode === "sidepanel" || window.innerWidth < 680; }
@@ -1351,13 +1655,22 @@ onBeforeUnmount(() => {
   service.dispose();
 });
 
-async function dispatch(action: StickerBoardAction, payload?: unknown): Promise<void> {
-  if (!active()) return;
-  if (busy.value) { showNotice("操作尚未结束，请稍候。"); return; }
-  try { await controller.dispatch(action, payload); }
-  catch (error: any) {
-    showNotice(error?.message || "操作未完成，请核对后再试。", true);
-  }
+async function dispatch(
+  action: StickerBoardAction,
+  payload?: unknown,
+  options?: { silent?: boolean }
+): Promise<OperationResult<any>> {
+  return await dispatchStickerAction(
+    controller,
+    {
+      isActive: active,
+      isBusy: () => busy.value,
+      onNotice: showNotice
+    },
+    action,
+    payload,
+    options
+  );
 }
 
 const totalStickersCount = computed(() => {
@@ -1491,7 +1804,18 @@ function openItemContextMenu(item: StickerCardItem, event: MouseEvent) {
   if (!active()) return;
   closeExplorerFolderMenu();
   closeTopMenus();
-  contextMenu.item = item;
+  let effectiveItems: StickerCardItem[];
+  if (stickerSelectedKeys.value.has(item.id)) {
+    // 右键已选项目：保留当前多选集合
+    effectiveItems = getOrderedSelectedStickers();
+  } else {
+    // 右键未选项目：切换选择为该单项
+    selectVirtualKey(item.id);
+    selectedFolderPath.value = null;
+    effectiveItems = [item];
+  }
+  contextMenu.item = effectiveItems.length === 1 ? effectiveItems[0] : item;
+  contextMenu.items = effectiveItems;
   contextMenu.isConfirmingDelete = false;
   contextMenu.x = event.clientX;
   contextMenu.y = event.clientY;
@@ -1520,11 +1844,11 @@ function handleMenuView() {
 }
 function handleMenuDelete(event: MouseEvent) {
   event.stopPropagation();
-  if (!contextMenu.item || busy.value) return;
+  const items = [...contextMenu.items];
+  if (items.length === 0 || busy.value) return;
   if (state.storageKind !== "directory" && !contextMenu.isConfirmingDelete) { contextMenu.isConfirmingDelete = true; return; }
-  const item = contextMenu.item; closeContextMenu(); closePreviewModal();
-  if (selectedItemId.value === item.id) selectedItemId.value = null;
-  void dispatch("delete-item", item);
+  closeContextMenu();
+  void deleteItemsBatchWithReport(items);
 }
 </script>
 
@@ -1598,29 +1922,6 @@ function handleMenuDelete(event: MouseEvent) {
   display: flex;
   align-items: center;
   width: 176px;
-}
-.win-search-ico {
-  position: absolute;
-  left: 9px;
-  width: 13px;
-  height: 13px;
-  color: var(--muted);
-  pointer-events: none;
-}
-.win-search-input {
-  width: 100%;
-  height: 30px;
-  padding: 0 10px 0 28px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--text);
-  font-size: 12px;
-  outline: none;
-  box-sizing: border-box;
-}
-.win-search-input:focus {
-  border-color: var(--brand-accent, #0284c7);
 }
 
 /* 下拉弹出菜单与确认浮层公共样式已抽离至 src/styles/win-explorer.css */
@@ -1773,6 +2074,20 @@ function handleMenuDelete(event: MouseEvent) {
 /* 行内输入与已复制徽标公共样式已抽离至 src/styles/win-explorer.css */
 
 /* ==================== 大图标 / 中图标 视图 ==================== */
+.win-folder-grid {
+  margin-bottom: 10px;
+}
+.sticker-main-pane {
+  position: relative;
+}
+.win-marquee-box {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+  border: 1px solid var(--brand-accent, #0284c7);
+  background: rgba(2, 132, 199, 0.14);
+  border-radius: 3px;
+}
 .win-icon-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));

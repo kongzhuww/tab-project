@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { InlineTitleInput } from "../sdk/interactions";
 import { AppIcon } from "../sdk/ui";
+import { VirtualGrid, useVirtualDrag } from "../sdk/virtual";
 import {
   hasBookmarkHoverPreview,
   hideBookmarkHoverBubble,
@@ -11,7 +13,7 @@ import { getFolderPreviewLinks, safeHref, type TileSize } from "./dawn-launcher-
 import type { DawnSectionGroup } from "./launcher-manager";
 import { useDawnLauncherSession } from "./useDawnLauncherBoard";
 
-defineProps<{
+const props = defineProps<{
   group: DawnSectionGroup;
   tileSize: TileSize;
 }>();
@@ -36,6 +38,45 @@ const {
   onDropTargetOver,
   onDropTargetDrop,
 } = useDawnLauncherSession();
+
+type DawnFolderNode = DawnSectionGroup["nestedFolders"][number];
+type DawnBoardLink = DawnSectionGroup["links"][number];
+
+type GridTileEntry =
+  | { kind: "folder"; key: string; folder: DawnFolderNode }
+  | { kind: "link"; key: string; link: DawnBoardLink };
+
+const gridEntries = computed<GridTileEntry[]>(() => [
+  ...props.group.nestedFolders.map((folder) => ({
+    kind: "folder" as const,
+    key: `folder:${folder.id}`,
+    folder,
+  })),
+  ...props.group.links.map((link) => ({
+    kind: "link" as const,
+    key: `link:${link.id}`,
+    link,
+  })),
+]);
+
+const gridMetrics = computed(() => {
+  if (props.tileSize === "sm") return { minColumnWidth: 74, itemHeight: 90 };
+  if (props.tileSize === "lg") return { minColumnWidth: 104, itemHeight: 106 };
+  return { minColumnWidth: 88, itemHeight: 98 };
+});
+
+const { pinnedDragKeys, beginDrag, endDrag } = useVirtualDrag();
+
+function handleLinkDragStart(link: DawnBoardLink, event: DragEvent) {
+  beginDrag(`link:${link.id}`);
+  hideBookmarkHoverBubble(link.id);
+  onTileDragStart(link, event);
+}
+
+function handleLinkDragEnd() {
+  endDrag();
+  onTileDragEnd();
+}
 </script>
 
 <template>
@@ -75,71 +116,83 @@ const {
     </header>
 
     <div
-      v-if="group.links.length || group.nestedFolders.length"
-      class="dl-grid"
+      v-if="gridEntries.length"
+      class="dl-grid-wrap"
       :class="`size-${tileSize}`"
     >
-      <!-- 嵌套子文件夹（若存在 3 级文件夹，保持可直接点入、支持右键菜单，并以 2x2 网格预览内部网站图标） -->
-      <button
-        v-for="nested in group.nestedFolders"
-        :key="nested.id"
-        type="button"
-        class="dl-tile dl-folder-tile"
-        :title="nested.title"
-        @click="inlineRenameScope === 'tile' && inlineRenameId === nested.id ? undefined : drillIntoFolder(nested)"
-        @contextmenu.prevent.stop="openFolderCtxMenu(nested, $event)"
-        @dragover="onDropTargetOver(nested.id, $event)"
-        @drop="onDropTargetDrop(nested.id, $event)"
+      <VirtualGrid
+        :items="gridEntries"
+        :item-key="(entry) => entry.key"
+        :min-column-width="gridMetrics.minColumnWidth"
+        :item-height="gridMetrics.itemHeight"
+        :gap="6"
+        :row-gap="8"
+        :overscan-rows="2"
+        :pinned-keys="pinnedDragKeys"
+        :scroll-key="`dawn-section:${group.id}`"
       >
-        <div class="dl-tile-icon dl-folder-preview" aria-hidden="true">
-          <template v-if="nested.preview.length">
-            <LauncherFavicon
-              v-for="item in getFolderPreviewLinks(nested)"
-              :key="item.id"
-              :link="item"
-              :mini="true"
+        <template #default="{ item: entry }">
+          <!-- 嵌套子文件夹（若存在 3 级文件夹，保持可直接点入、支持右键菜单，并以 2x2 网格预览内部网站图标） -->
+          <button
+            v-if="entry.kind === 'folder'"
+            type="button"
+            class="dl-tile dl-folder-tile"
+            :title="entry.folder.title"
+            @click="inlineRenameScope === 'tile' && inlineRenameId === entry.folder.id ? undefined : drillIntoFolder(entry.folder)"
+            @contextmenu.prevent.stop="openFolderCtxMenu(entry.folder, $event)"
+            @dragover="onDropTargetOver(entry.folder.id, $event)"
+            @drop="onDropTargetDrop(entry.folder.id, $event)"
+          >
+            <div class="dl-tile-icon dl-folder-preview" aria-hidden="true">
+              <template v-if="entry.folder.preview.length">
+                <LauncherFavicon
+                  v-for="item in getFolderPreviewLinks(entry.folder)"
+                  :key="item.id"
+                  :link="item"
+                  :mini="true"
+                />
+                <span v-if="entry.folder.count > 4" class="dl-folder-more">+{{ entry.folder.count - 3 }}</span>
+              </template>
+              <AppIcon v-else class="dl-folder-empty" name="folder" :size="20" />
+            </div>
+            <InlineTitleInput
+              v-if="inlineRenameScope === 'tile' && inlineRenameId === entry.folder.id"
+              v-model="inlineRenameDraft"
+              class="dl-inline-title-input dl-tile-inline-input"
+              maxlength="100"
+              aria-label="重命名文件夹"
+              :busy="saving"
+              @click.stop
+              @commit="void submitInlineRename()"
+              @cancel="cancelInlineRename"
             />
-            <span v-if="nested.count > 4" class="dl-folder-more">+{{ nested.count - 3 }}</span>
-          </template>
-          <AppIcon v-else class="dl-folder-empty" name="folder" :size="20" />
-        </div>
-        <InlineTitleInput
-          v-if="inlineRenameScope === 'tile' && inlineRenameId === nested.id"
-          v-model="inlineRenameDraft"
-          class="dl-inline-title-input dl-tile-inline-input"
-          maxlength="100"
-          aria-label="重命名文件夹"
-          :busy="saving"
-          @click.stop
-          @commit="void submitInlineRename()"
-          @cancel="cancelInlineRename"
-        />
-        <span v-else class="dl-tile-label">{{ nested.title }}</span>
-      </button>
+            <span v-else class="dl-tile-label">{{ entry.folder.title }}</span>
+          </button>
 
-      <!-- 网站图标项 -->
-      <a
-        v-for="link in group.links"
-        :key="link.id"
-        class="dl-tile"
-        :href="safeHref(link.url)"
-        target="_blank"
-        rel="noopener noreferrer"
-        :title="hasBookmarkHoverPreview(link) ? undefined : `${link.title}\n${link.url}`"
-        draggable="true"
-        @dragstart="hideBookmarkHoverBubble(link.id); onTileDragStart(link, $event)"
-        @dragend="onTileDragEnd"
-        @pointerenter="scheduleBookmarkHoverBubble('launcher', link, $event.currentTarget as HTMLElement)"
-        @pointerleave="hideBookmarkHoverBubble(link.id)"
-        @pointerdown="hideBookmarkHoverBubble(link.id)"
-        @click="hideBookmarkHoverBubble(link.id)"
-        @contextmenu="hideBookmarkHoverBubble(link.id); openLinkCtxMenu(link, $event)"
-      >
-        <div class="dl-tile-icon">
-          <LauncherFavicon :link="link" />
-        </div>
-        <span class="dl-tile-label">{{ link.title }}</span>
-      </a>
+          <!-- 网站图标项 -->
+          <a
+            v-else
+            class="dl-tile"
+            :href="safeHref(entry.link.url)"
+            target="_blank"
+            rel="noopener noreferrer"
+            :title="hasBookmarkHoverPreview(entry.link) ? undefined : `${entry.link.title}\n${entry.link.url}`"
+            draggable="true"
+            @dragstart="handleLinkDragStart(entry.link, $event)"
+            @dragend="handleLinkDragEnd"
+            @pointerenter="scheduleBookmarkHoverBubble('launcher', entry.link, $event.currentTarget as HTMLElement)"
+            @pointerleave="hideBookmarkHoverBubble(entry.link.id)"
+            @pointerdown="hideBookmarkHoverBubble(entry.link.id)"
+            @click="hideBookmarkHoverBubble(entry.link.id)"
+            @contextmenu="hideBookmarkHoverBubble(entry.link.id); openLinkCtxMenu(entry.link, $event)"
+          >
+            <div class="dl-tile-icon">
+              <LauncherFavicon :link="entry.link" />
+            </div>
+            <span class="dl-tile-label">{{ entry.link.title }}</span>
+          </a>
+        </template>
+      </VirtualGrid>
     </div>
 
     <p v-else class="dl-section-empty">
@@ -181,19 +234,8 @@ const {
   cursor: text;
 }
 
-/* Dawn Launcher 极简无边框图标网格 */
-.dl-grid {
-  display: grid;
-  gap: 8px 6px;
-}
-.dl-grid.size-sm {
-  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
-}
-.dl-grid.size-md {
-  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
-}
-.dl-grid.size-lg {
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+.dl-grid-wrap {
+  width: 100%;
 }
 
 .dl-tile {
@@ -226,18 +268,18 @@ const {
   place-items: center;
   flex: none;
 }
-.dl-grid.size-sm .dl-tile-icon {
+.dl-grid-wrap.size-sm .dl-tile-icon {
   width: 36px;
   height: 36px;
   border-radius: 8px;
 }
-.dl-grid.size-lg .dl-tile-icon {
+.dl-grid-wrap.size-lg .dl-tile-icon {
   width: 52px;
   height: 52px;
   border-radius: 12px;
 }
-.dl-tile-icon :deep(img),
-.dl-tile-icon :deep(.launcher-favicon-fallback) {
+
+.dl-tile-icon :deep(img){
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -254,11 +296,11 @@ const {
   border: 1px solid var(--border);
   transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
 }
-.dl-grid.size-sm .dl-folder-preview {
+.dl-grid-wrap.size-sm .dl-folder-preview {
   padding: 3px;
   gap: 2px;
 }
-.dl-grid.size-lg .dl-folder-preview {
+.dl-grid-wrap.size-lg .dl-folder-preview {
   padding: 5px;
   gap: 3px;
 }
@@ -280,7 +322,7 @@ const {
 .dl-folder-preview :deep(.launcher-folder-mini .launcher-fallback) {
   font-size: 9px;
 }
-.dl-grid.size-sm .dl-folder-preview :deep(.launcher-folder-mini .launcher-fallback) {
+.dl-grid-wrap.size-sm .dl-folder-preview :deep(.launcher-folder-mini .launcher-fallback) {
   font-size: 8px;
 }
 .dl-folder-more {
@@ -295,10 +337,10 @@ const {
   font-weight: 600;
   line-height: 1;
 }
-.dl-grid.size-sm .dl-folder-more {
+.dl-grid-wrap.size-sm .dl-folder-more {
   font-size: 7.5px;
 }
-.dl-grid.size-lg .dl-folder-more {
+.dl-grid-wrap.size-lg .dl-folder-more {
   font-size: 10px;
 }
 .dl-folder-empty {

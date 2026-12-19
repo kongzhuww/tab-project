@@ -805,6 +805,43 @@ export class StickersService {
           }
           if (!this.libraryIndex) throw new Error("该操作需要已授权的本地图库");
           await this.commitIndex(assignLibraryImage(this.libraryIndex, item.id, targetPath));
+        } else if (action === "assign-items-batch") {
+          const items: any[] = Array.isArray(payload?.items) ? payload.items : [];
+          const targetPath = String(payload?.path || "");
+          const succeededIds: string[] = [];
+          const failedIds: string[] = [];
+          if (this.isUsingIndexedDb) {
+            for (const item of items) {
+              if (this.disposed) break;
+              if (!item?.id) { continue; }
+              try {
+                await moveStickerRecord(item.id, targetPath || "默认", this.ownerId);
+                succeededIds.push(item.id);
+              } catch {
+                failedIds.push(item.id);
+              }
+            }
+            if (succeededIds.length > 0 && !this.disposed) {
+              await this.loadIndexedDbLibrary(this.activePath);
+            }
+            return { succeededIds, failedIds };
+          }
+          if (!this.libraryIndex) throw new Error("该操作需要已授权的本地图库");
+          let nextIndex = this.libraryIndex;
+          for (const item of items) {
+            if (this.disposed) break;
+            if (!item?.id) continue;
+            try {
+              nextIndex = assignLibraryImage(nextIndex, item.id, targetPath);
+              succeededIds.push(item.id);
+            } catch {
+              failedIds.push(item.id);
+            }
+          }
+          if (succeededIds.length > 0 && !this.disposed) {
+            await this.commitIndex(nextIndex);
+          }
+          return { succeededIds, failedIds };
         } else if (action === "rename-item") {
           const item = payload?.item;
           const nextName = String(payload?.name || "").trim();
@@ -831,6 +868,39 @@ export class StickersService {
           }
           if (!this.libraryIndex || !item?.id) throw new Error("图库索引尚未就绪");
           await this.deleteDirectoryImage(item.id);
+        } else if (action === "delete-items-batch") {
+          const items: any[] = Array.isArray(payload?.items) ? payload.items : [];
+          const succeededIds: string[] = [];
+          const failedIds: string[] = [];
+          if (this.isUsingIndexedDb) {
+            for (const item of items) {
+              if (this.disposed) break;
+              if (!item?.id) continue;
+              try {
+                await deleteStickerRecord(item.id, this.ownerId);
+                this.previews.delete(item.id);
+                succeededIds.push(item.id);
+              } catch {
+                failedIds.push(item.id);
+              }
+            }
+            if (succeededIds.length > 0 && !this.disposed) {
+              await this.loadIndexedDbLibrary(this.activePath);
+            }
+            return { succeededIds, failedIds };
+          }
+          if (!this.libraryIndex) throw new Error("图库索引尚未就绪");
+          for (const item of items) {
+            if (this.disposed) break;
+            if (!item?.id) continue;
+            try {
+              await this.deleteDirectoryImage(item.id);
+              succeededIds.push(item.id);
+            } catch {
+              failedIds.push(item.id);
+            }
+          }
+          return { succeededIds, failedIds };
         }
         };
         return ["refresh", "load-more", "prev-page", "next-page", "go-page", "copy-item", "pick-files", "set-search"].includes(action) ? operation() : this.mutation(operation);

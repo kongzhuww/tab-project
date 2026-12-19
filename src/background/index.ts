@@ -23,6 +23,7 @@ import {
 } from "./tab-manager";
 import { acquireImageSlot, fetchImageBytes, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, validateImagePixels } from "./media-fetch";
 import { initTodoistBackgroundSync, syncTodoistInBackground } from "./todoist-sync";
+import { initWeatherBackgroundSync } from "./weather-sync";
 import { initWebDavBackgroundSync, triggerWebDavBackgroundSync } from "./webdav-sync-worker";
 import { initWebSideDrawer, toggleWebSideDrawer } from "./web-side-drawer";
 import { initAiScheduler } from "./ai-scheduler";
@@ -46,6 +47,7 @@ declare const chrome: any;
 initBilibiliNetRules();
 initNotificationListeners();
 initTodoistBackgroundSync();
+initWeatherBackgroundSync();
 initWebDavBackgroundSync();
 initAiScheduler();
 initEmployeeWorker();

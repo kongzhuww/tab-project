@@ -241,10 +241,10 @@ function formatStars(count?: number): string {
 
 .gh-trend-refresh-btn span.spinning {
   display: inline-block;
-  animation: spin 0.8s linear infinite;
+  animation: gh-trending-spin 0.8s linear infinite;
 }
 
-@keyframes spin {
+@keyframes gh-trending-spin {
   to { transform: rotate(360deg); }
 }
 

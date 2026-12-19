@@ -261,35 +261,6 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 10px;
 }
-.usage-tabs,
-.usage-ranges {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.usage-tabs button,
-.usage-ranges button {
-  border: 0;
-  background: transparent;
-  color: var(--muted, #64748b);
-  font: inherit;
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-.usage-tabs button:hover:not(.active),
-.usage-ranges button:hover:not(.active) {
-  background: color-mix(in srgb, var(--text, #131416) 6%, transparent);
-  color: var(--text, #1f2937);
-}
-.usage-tabs button.active,
-.usage-ranges button.active {
-  background: color-mix(in srgb, var(--text, #131416) 9%, transparent);
-  color: var(--text, #131416);
-  font-weight: 550;
-}
 .usage-stats-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

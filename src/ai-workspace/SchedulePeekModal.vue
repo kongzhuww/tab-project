@@ -410,16 +410,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.speek-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 2100;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgba(15, 23, 42, 0.45);
-  backdrop-filter: blur(8px);
-}
 .speek-window {
   width: min(1060px, 100%);
   height: min(680px, 90vh);

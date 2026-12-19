@@ -2,64 +2,13 @@
 import { ref, computed, watch, onMounted } from "vue";
 import {
   type LauncherLink,
+  iconCacheManager,
   getCachedSiteIcon,
   cacheSiteIcon,
-  evictCachedSiteIcon,
   memoryResolvedSources,
   memoryLoadedSources,
   rememberIconSource
 } from "./icon-source-cache";
-const LOCAL_RESOLVED_KEY_PREFIX = "lw_resolved_icon:";
-const MAX_RESOLVED_ICON_CACHE = 400;
-
-function pruneResolvedIconCache(evictCount: number): void {
-  try {
-    const keys: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith(LOCAL_RESOLVED_KEY_PREFIX)) keys.push(k);
-    }
-    for (let i = 0; i < Math.min(evictCount, keys.length); i++) {
-      localStorage.removeItem(keys[i]);
-    }
-  } catch {}
-}
-
-function getSavedResolvedSource(url: string): string {
-  try {
-    return localStorage.getItem(LOCAL_RESOLVED_KEY_PREFIX + url) || "";
-  } catch {
-    return "";
-  }
-}
-
-function saveResolvedSource(url: string, src: string): void {
-  const key = LOCAL_RESOLVED_KEY_PREFIX + url;
-  try {
-    const existed = localStorage.getItem(key) !== null;
-    if (!existed) {
-      let count = 0;
-      for (let i = 0; i < localStorage.length; i++) {
-        if (localStorage.key(i)?.startsWith(LOCAL_RESOLVED_KEY_PREFIX)) count++;
-      }
-      if (count >= MAX_RESOLVED_ICON_CACHE) {
-        pruneResolvedIconCache(count - MAX_RESOLVED_ICON_CACHE + 1);
-      }
-    }
-    localStorage.setItem(key, src);
-  } catch {
-    pruneResolvedIconCache(Math.floor(MAX_RESOLVED_ICON_CACHE / 2));
-    try { localStorage.setItem(key, src); } catch {}
-  }
-}
-
-function getSyncCachedDataUrl(url: string): string {
-  try {
-    return localStorage.getItem("lw_sync_dataurl:" + url) || "";
-  } catch {
-    return "";
-  }
-}
 
 // Bitmap persistence is owned by launcherService (async extension storage).
 // Existing localStorage bitmaps remain readable for backward compatibility.
@@ -132,13 +81,13 @@ function buildSources() {
   const list: string[] = [];
 
   // 0. 离屏 Base64 极速同步秒显 (0ms 读取，彻底杜绝任何网络请求与白屏等待)
-  const syncDataUrl = getSyncCachedDataUrl(link.url);
+  const syncDataUrl = iconCacheManager.getSyncCachedDataUrl(link.url);
   if (syncDataUrl) {
     list.push(syncDataUrl);
   }
 
   // 0.1 优先使用已确认成功的有效源 (内存或本地持久化)
-  const memorySource = memoryResolvedSources.get(link.url) || getSavedResolvedSource(link.url);
+  const memorySource = memoryResolvedSources.get(link.url) || iconCacheManager.getSavedResolvedSource(link.url);
   if (memorySource && !list.includes(memorySource)) {
     list.push(memorySource);
   }
@@ -206,8 +155,8 @@ function onImageLoad(event: Event) {
     const alreadyLoaded = memoryLoadedSources.has(src);
     const previous = memoryResolvedSources.get(props.link.url);
     rememberIconSource(props.link.url, src);
-    if (previous !== src && getSavedResolvedSource(props.link.url) !== src) {
-      saveResolvedSource(props.link.url, src);
+    if (previous !== src && iconCacheManager.getSavedResolvedSource(props.link.url) !== src) {
+      iconCacheManager.saveResolvedSource(props.link.url, src);
     }
     const img = event.target as HTMLImageElement | null;
     if (!alreadyLoaded && !src.startsWith("data:")) {
@@ -224,17 +173,7 @@ function onImageLoad(event: Event) {
 function onImageError() {
   const failedSrc = currentSource.value;
   if (failedSrc) {
-    memoryLoadedSources.delete(failedSrc);
-    if (memoryResolvedSources.get(props.link.url) === failedSrc) {
-      memoryResolvedSources.delete(props.link.url);
-    }
-    try {
-      localStorage.removeItem(LOCAL_RESOLVED_KEY_PREFIX + props.link.url);
-      localStorage.removeItem("lw_sync_dataurl:" + props.link.url);
-    } catch {}
-  }
-  if (failedSrc && getCachedSiteIcon(props.link.url) === failedSrc) {
-    evictCachedSiteIcon(props.link.url);
+    iconCacheManager.evictFailedSource(props.link.url, failedSrc);
   }
 
   if (sourceIndex.value + 1 < sources.value.length) {

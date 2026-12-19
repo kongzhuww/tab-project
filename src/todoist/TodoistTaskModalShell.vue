@@ -233,15 +233,6 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.ttm-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 99999;
-  background: transparent !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  pointer-events: none;
-}
 
 .ttm-window {
   position: fixed;

@@ -263,56 +263,12 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
   font-size: 10px;
   color: var(--muted);
 }
-.btn-arrow {
-  color: var(--muted);
-  font-size: 16px;
-}
 
 /* 🌟 分区操作组与切换按钮 */
 .sp-action-split-group {
   display: flex;
   align-items: stretch;
   gap: 3px;
-}
-.sp-action-btn.split-main {
-  flex: 1;
-  border-top-right-radius: 4px;
-  border-bottom-right-radius: 4px;
-}
-.sp-action-btn.split-addon {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 62px;
-  min-width: 62px;
-  padding: 6px 4px;
-  border-top-left-radius: 4px;
-  border-bottom-left-radius: 4px;
-  border-radius: 4px 10px 10px 4px;
-  text-align: center;
-  background: rgba(201, 153, 63, 0.14);
-  border: 1px solid rgba(201, 153, 63, 0.45);
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-.sp-action-btn.split-addon:hover,
-.sp-action-btn.split-addon.active {
-  background: rgba(201, 153, 63, 0.26);
-}
-.sp-action-btn.split-addon .addon-label {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #b45309;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 54px;
-}
-.sp-action-btn.split-addon .addon-arrow {
-  font-size: 8px;
-  color: var(--muted);
-  margin-top: 2px;
 }
 
 .sp-page-picker-dropdown {
@@ -433,18 +389,6 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
   background: var(--surface);
   overflow: hidden;
 }
-.tool-card-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  cursor: pointer;
-  background: transparent;
-  transition: background 0.15s ease;
-}
-.tool-card-head:hover {
-  background: var(--surface-hover);
-}
 .tool-ico {
   font-size: 18px;
 }
@@ -460,17 +404,6 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
   display: block;
   font-size: 10px;
   color: var(--muted);
-}
-.tool-arrow {
-  color: var(--muted);
-}
-.tool-card-body {
-  padding: 0 12px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border-top: 1px solid var(--border);
-  padding-top: 10px;
 }
 
 /* 🌟 智能聚合标签页专属样式 (SidePanel) */
@@ -686,9 +619,6 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
   z-index: 50;
   background: var(--panel);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22), 0 2px 10px rgba(0, 0, 0, 0.1);
-}
-.todoist-card-body {
-  gap: 10px;
 }
 .todoist-quick-add-row {
   display: flex;

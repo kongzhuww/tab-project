@@ -70,54 +70,11 @@ body.has-card-fullscreen #daily-section > :not(:has(.card-fullscreen)):not(.card
   display: none !important;
 }
 
-/* Hide idle floating ball in fullscreen mode, but keep expanded wheel fully visible above card */
-body.has-card-fullscreen .floating-nav-ball:not(:has(.nav-wheel-container.expanded)) #nav-wheel-hub {
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
 .nav-wheel-overlay {
   z-index: 10000 !important;
 }
 .nav-wheel-container.expanded {
   z-index: 10001 !important;
-}
-
-.nav-wheel-route-loading {
-  position: fixed;
-  top: 18px;
-  left: 50%;
-  z-index: 11000;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 34px;
-  padding: 0 14px;
-  border: 1px solid color-mix(in srgb, var(--border) 76%, #38bdf8 24%);
-  border-radius: 999px;
-  background: var(--panel, #0e141d);
-  color: var(--text, #e5e7eb);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
-  font-size: 12px;
-  font-weight: 650;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate3d(-50%, -8px, 0);
-  transition: opacity 0.12s ease, transform 0.12s ease;
-}
-
-.nav-wheel-route-loading.visible {
-  opacity: 1;
-  transform: translate3d(-50%, 0, 0);
-}
-
-.nav-wheel-route-spinner {
-  width: 13px;
-  height: 13px;
-  border: 2px solid color-mix(in srgb, #38bdf8 28%, transparent);
-  border-top-color: #38bdf8;
-  border-radius: 50%;
-  animation: navWheelRouteSpin 0.7s linear infinite;
 }
 
 @keyframes navWheelRouteSpin {
@@ -152,12 +109,11 @@ body.has-card-fullscreen .card.card-fullscreen:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nav-wheel-route-loading,
+
   .card.card-fullscreen {
     animation: none !important;
     transition: none !important;
   }
-  .nav-wheel-route-spinner { animation: none; }
 }
 
 .card.card-fullscreen .card-head {

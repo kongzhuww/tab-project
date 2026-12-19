@@ -54,7 +54,7 @@
 .auto-banner p { margin: 0; flex: 1; }
 .auto-banner button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 
-.auto-creator,
+
 .auto-list-shell {
   width: 100%;
   max-width: 720px;
@@ -64,7 +64,7 @@
   gap: 20px;
 }
 
-.auto-creator-head,
+
 .auto-list-head {
   display: flex;
   align-items: center;
@@ -156,11 +156,6 @@
 .gh-cfg-select-wrap {
   min-width: 210px;
 }
-.context-badge {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text, #334155);
-}
 .select-pill,
 .control-pill {
   position: relative;
@@ -224,19 +219,6 @@
   border: 1px solid var(--border, #dce1ea);
   border-radius: 12px;
   background: color-mix(in srgb, var(--panel, #ffffff) 82%, transparent);
-}
-.trigger-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text, #1f2937);
-}
-.trigger-title svg {
-  width: 15px;
-  height: 15px;
-  color: var(--muted, #64748b);
 }
 .trigger-controls {
   display: flex;
@@ -355,14 +337,6 @@
   font-size: 13px;
   line-height: 1.55;
   color: var(--muted, #64748b);
-}
-.inline-link {
-  border: 0;
-  background: transparent;
-  color: var(--brand-accent, #0284c7);
-  font: inherit;
-  cursor: pointer;
-  margin-left: 4px;
 }
 
 .auto-job-list {

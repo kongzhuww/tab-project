@@ -3,7 +3,7 @@ import { nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import { isImeComposing } from "../core/ime-keyboard";
 
 // Behaviour only: caller retains its existing class, dimensions and persistence logic.
-const props = defineProps<{ modelValue: string; busy?: boolean; revision?: number }>();
+const props = defineProps<{ modelValue: string; busy?: boolean; revision?: number; selectStem?: boolean }>();
 const emit = defineEmits<{
   "update:modelValue": [value: string];
   commit: [];
@@ -47,8 +47,17 @@ function endComposition() {
   });
 }
 onMounted(() => {
-  input.value?.focus();
-  input.value?.select();
+  const el = input.value;
+  if (!el) return;
+  el.focus();
+  if (props.selectStem) {
+    const dotIdx = props.modelValue.lastIndexOf(".");
+    if (dotIdx > 0) {
+      el.setSelectionRange(0, dotIdx);
+      return;
+    }
+  }
+  el.select();
 });
 onBeforeUnmount(() => { disposed = true; });
 </script>

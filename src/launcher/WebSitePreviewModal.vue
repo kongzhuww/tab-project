@@ -1215,14 +1215,4 @@ onUnmounted(() => {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
-
-.wp-resize-handle {
-  position: absolute;
-  z-index: 5;
-}
-
-.wp-resize-handle.n { top: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
-.wp-resize-handle.s { bottom: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
-.wp-resize-handle.e { top: 10px; bottom: 10px; right: 0; width: 5px; cursor: ew-resize; }
-.wp-resize-handle.w { top: 10px; bottom: 10px; left: 0; width: 5px; cursor: ew-resize; }
 </style>

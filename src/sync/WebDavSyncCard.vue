@@ -64,7 +64,7 @@ const syncWarnings = ref<string[]>([]);
 const primaryDirection = ref<'upload' | 'download'>();
 const shardIcons = {
   core: moduleIcons.home, backpack: moduleIcons.backpack, library: stickerAvatar,
-  office: moduleIcons.office, file_lifecycle: moduleIcons.backpack,
+  office: moduleIcons.backpack, file_lifecycle: moduleIcons.backpack,
   github: moduleIcons.github, bilibili: moduleIcons.bilibili, todoist: moduleIcons.todoist,
   feeds_media: moduleIcons.multica, credentials: moduleIcons.account,
 } satisfies Record<SyncShardId, string>;
@@ -1406,31 +1406,10 @@ onMounted(() => {
   color: var(--muted);
   line-height: 1.4;
 }
-.sync-row-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-.sync-connection-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.sync-form-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 .sync-field-item {
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-.sync-grid-3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
 }
 .sync-input-label {
   font-size: 11.5px;
@@ -1453,11 +1432,6 @@ onMounted(() => {
 .sync-input:focus {
   border-color: var(--window-focus-color, #0ea5e9);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent);
-}
-.sync-form-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 .sync-primary-bar {
   display: flex;
@@ -1683,11 +1657,6 @@ onMounted(() => {
   gap: 10px;
   padding-top: 12px;
 }
-.sync-advanced-title {
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--heading);
-}
 .sync-local-row {
   display: flex;
   align-items: center;
@@ -1800,7 +1769,7 @@ onMounted(() => {
   accent-color: #0284c7;
 }
 @media (max-width: 720px) {
-  .sync-grid-3,
+
   .webdav-back-row {
     grid-template-columns: 1fr;
   }

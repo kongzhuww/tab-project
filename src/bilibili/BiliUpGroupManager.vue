@@ -508,12 +508,6 @@ function selectAllVisible(): void {
 .fo-upg-batch-toggle { height: 26px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 11.5px; cursor: pointer; transition: all .15s; }
 .fo-upg-batch-toggle.on { border-color: #00aeec; background: rgba(0,174,236,.1); color: #00aeec; }
 .fo-upg-batch-toggle:hover { border-color: #00aeec; }
-.fo-upg-batch-count { font-size: 11px; color: #00aeec; font-weight: 600; padding: 0 4px; }
-.fo-upg-batch-action { height: 24px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 11px; cursor: pointer; transition: all .12s; }
-.fo-upg-batch-action:hover { border-color: var(--border-strong); background: var(--surface-hover); }
-.fo-upg-batch-action.add:hover { border-color: #22c55e; color: #22c55e; }
-.fo-upg-batch-action.remove:hover { border-color: #ef4444; color: #ef4444; }
-.fo-upg-batch-action:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* 卡片选中状态 */
 .fo-upg-card.selected { border-color: #00aeec !important; background: rgba(0,174,236,.06) !important; cursor: pointer; }

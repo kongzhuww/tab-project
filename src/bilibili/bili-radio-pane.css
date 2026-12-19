@@ -292,9 +292,6 @@
 .bili-radio-card:hover .bili-radio-hint-add {
   opacity: 1;
 }
-.bili-radio-queue-empty {
-  grid-column: 1 / -1;
-}
 .bili-radio-like-btn {
   width: 24px;
   height: 24px;

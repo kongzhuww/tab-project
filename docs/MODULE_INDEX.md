@@ -13,7 +13,7 @@
 | **新标签页主页 (SPA)** | `newtab.html` → `generated/vue-ui.js`<br>（由 `src/intro/main.ts` / `src/App.vue` 驱动） | 单根 Vue 3 SPA。集成首屏时钟、标语、天气、搜索、原生书签看板、底栏 Dock、全屏卡片与弹窗。 |
 | **首绘主题引导** | `newtab.html` (内联) / `src/theme/theme-init.ts` | 极速同步执行，首帧确定主题变量（Light / Lonetrail / Dark），彻底杜绝白屏/黑屏闪烁。 |
 | **后台服务 (Service Worker)** | `manifest.json` → `generated/background.js`<br>（源自 `src/background/index.ts`） | MV3 规范后台。负责扩展快捷键监听、侧边栏呼出、B站媒体跨域与防盗链代理、DNR 规则注入（含网站预览 frame 规则）、受限下载流管理。 |
-| **覆盖式侧边栏 (In-Page Overlay Sidebar)** | 动态注入 / `sidepanel.html` → `generated/sidepanel-ui.js`<br>（源自 `src/sidepanel/SidePanelApp.vue` / `src/sidepanel/in-page-drawer.ts`） | 覆盖式浮层侧边栏（不挤压网页宽度，不使用原生 `sidePanel` API），支持快捷键呼出（建议绑定 Alt+W），提供独立书签、小窗及 AI 网页助手。 |
+| **覆盖式侧边栏 (In-Page Overlay Sidebar)** | 动态注入 / `sidepanel.html` → `generated/sidepanel-ui.js`<br>（源自 `src/sidepanel/SidePanelApp.vue` / `src/sidepanel/InPageSideDrawer.vue` / `src/sidepanel/index.ts`） | 覆盖式浮层侧边栏（不挤压网页宽度，不使用原生 `sidePanel` API），支持快捷键呼出（建议绑定 Alt+W），提供独立书签、小窗及 AI 网页助手。 |
 | **极速搜索独立页** | `newtab-search.html` → `generated/search-ui.js`<br>（源自 `src/search/SearchLauncher.vue`） | 轻量零干扰搜索页，通用网页检索走 Chrome Search API（浏览器默认搜索引擎），支持本地历史与书签秒查。 |
 | **全屏卡片独立标签页** | `bilibili.html`、`github.html`、`aihot.html` | 均为产品的正式既有入口，由 Vue 构建 bundle 独立装配运行，不强行与主页合并。 |
 | **独立工具页** | `options.html` → `src/settings/SettingsView.vue`<br>`todoist-embedded.html`、`legal.html`、`offscreen-audio.html` | 独立全功能选项页（复用设置与 `WebDavSyncCard.vue` 同步卡片）、Todoist 嵌入页、法律声明与音频离屏页。 |
@@ -55,8 +55,8 @@
 | :--- | :--- | :--- |
 | **AI 工作区** | `src/ai-workspace/AiWorkspaceDialog.vue`<br>`AiSettings.vue` / `ModelProvidersPanel.vue` / `McpSettingsPanel.vue`<br>`McpMountPopover.vue` / `ProviderPicker.vue` / `NativeSettings.vue`<br>`AiSchedulePanel.vue` / `src/agents/EmployeesPanel.vue`<br>`src/agents/github-organizer.ts` / `GitHubOrganizerModal.vue` | 统一多提供商模型中心与搜索选择器、双传输 MCP 工具中心（远程 HTTP/SSE + 本机 Stdio 与 `allow/ask/deny` 内联审批）、本机 CLI/ACP 代理（Pi / Claude Code / Codex / OpenCode / ACP）、定时任务看板与极简数字员工（含 GitHub 仓库分类专员，模组 ID 保持 `multica` 兼容已有存储）。 |
 | **b站插件** | `src/bilibili/BilibiliWorkspace.vue`<br>`src/bilibili/rich-text.ts` / `BiliRichText.vue`<br>`src/bilibili/bili-notify.ts` | B站双栏收藏夹整理（接入 `sdk/collections` 预取缓冲池与 0ms 乐观删除/补位、`sdk/ui` `PaginationBar` 与 `BatchActionBar`）、AI 字幕提取、评论区 `@提及` 本地 UP 预览、刹那观察室订阅视频、小窗播放与电台系列管理。电台优先抓取 DASH 纯音频流（M4A，~3MB），防盗链与 8 秒卡顿自动切备用 CDN 源。 |
-| **github插件** | `src/github/GitHubWorkspaceCard.vue`<br>`src/github/GitHubStarsBoard.vue` / `GitHubSidebarFolders.vue`<br>`src/github/GitHubMyRepos.vue` / `src/sdk/ui/useViewportGridPageSize.ts` | GitHub 工作区：Star 仓库与**「我的仓库」**免滚轮按屏自适应 4 列分页（`src/sdk/ui` `PaginationBar`）、0ms 乐观取消 Star 与预取缓冲补位（`sdk/collections`）、B 站风格金黄文件夹树与拖拽归类、资源专区、开阔式 Markdown README 阅读与一键创建关联待办，以及远端 GitHub Topics 实时同步。 |
-| **ai hot插件** | `src/aihot/AihotFeed.vue`<br>`src/viewers/AihotViewer.vue` | AIHOT 精选资讯、分页与文章阅读器。 |
+| **github插件** | `src/github/GitHubWorkspaceCard.vue`<br>`src/github/GitHubStarsBoard.vue` / `GitHubSidebarFolders.vue`<br>`src/github/GitHubMyRepos.vue` / `src/sdk/ui/useViewportGridPageSize.ts` | GitHub 工作区：Star 仓库与**「我的仓库」**免滚轮按屏自适应 4 列分页（`src/sdk/ui` `PaginationBar`）、0ms 乐观取消 Star 与预取缓冲补位（`sdk/collections`）、B 站风格金黄文件夹树与拖拽归类、开阔式 Markdown README 阅读与一键创建关联待办，以及远端 GitHub Topics 实时同步。 |
+| **ai hot插件** | `src/aihot/AihotFeed.vue`<br>`src/viewers/FloatingDocumentViewer.vue` / `document-bridges.ts` | AIHOT 精选资讯、分页与文章阅读器。 |
 
 ---
 

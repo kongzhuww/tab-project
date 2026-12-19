@@ -400,20 +400,6 @@ onBeforeUnmount(() => {
   width: 185px;
   flex-shrink: 0;
 }
-.ms-rhine-search-input {
-  width: 100%;
-  padding: 6px 10px;
-  border-radius: 6px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: 12px;
-  color: var(--text);
-  outline: none;
-  box-sizing: border-box;
-}
-.ms-rhine-search-input:focus {
-  border-color: #f59e0b;
-}
 
 .ms-rhine-grid-wrap {
   flex: 1;
@@ -673,36 +659,15 @@ onBeforeUnmount(() => {
   padding: 40px 0;
   color: var(--muted);
 }
-.ms-rhine-spinner {
-  width: 22px;
-  height: 22px;
-  border: 2.5px solid color-mix(in srgb, #f59e0b 25%, transparent);
-  border-top-color: #f59e0b;
-  border-radius: 50%;
-  animation: rhine-spin 0.8s linear infinite;
-}
 @keyframes rhine-spin {
   to { transform: rotate(360deg); }
 }
-.ms-rhine-loading-tip,
+
 .ms-rhine-empty {
   font-size: 12.5px;
   color: var(--muted);
   text-align: center;
   padding: 32px 0;
-}
-
-/* 顶栏精简分页 */
-.ms-pagination-info {
-  font-size: 11px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.ms-pagination-btns {
-  display: flex;
-  align-items: center;
-  gap: 3px;
 }
 .ms-page-btn {
   min-width: 24px;

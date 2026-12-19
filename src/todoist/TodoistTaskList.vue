@@ -409,17 +409,6 @@ onUnmounted(() => {
   background: color-mix(in srgb, var(--primary) 5%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent);
 }
-:deep(.todoist-board-task.todoist-task-motion-move),
-.todoist-task-motion-enter-active, .todoist-task-motion-leave-active {
-  transition: transform .14s ease-out, opacity .14s ease-out;
-}
-.todoist-task-motion-enter-from { opacity: .55; transform: translateY(4px); }
-.todoist-task-motion-leave-to { opacity: 0; }
-.todoist-task-motion-leave-active { position: absolute; left: 2px; right: 2px; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) {
-  :deep(.todoist-board-task.todoist-task-motion-move),
-  .todoist-task-motion-enter-active, .todoist-task-motion-leave-active { transition: none !important; }
-}
 .todoist-move-status.error { margin: 0 0 6px 0; padding: 4px 12px; color: var(--text); border-left: 3px solid var(--primary); font-size: 13px; line-height: 18px; }
 .todoist-board-add-column-btn {
   appearance: none;

@@ -70,7 +70,6 @@
 .label-option-row span { min-width: 0; overflow-wrap: anywhere; }
 .label-option-row:hover { background: var(--surface); }
 .label-option-row input { flex-shrink: 0; accent-color: var(--brand-accent, #0284c7); }
-.menu-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .draft-status { margin: 0 0 10px; padding: 7px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); font-size: 11px; }
 
 /* 🐙 关联 GitHub 仓库标识 */

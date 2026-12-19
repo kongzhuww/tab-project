@@ -1,8 +1,11 @@
-# tab-project
-
 <p align="center">
   <img src="assets/icon-128.png" alt="tab-project" width="80" height="80" />
 </p>
+
+<h1 align="center">TabProject</h1>
+
+<p align="center"><strong>A new tab you can make your own.</strong><br>
+Start with your bookmarks and search in Chrome or Edge. Add tasks, saved articles and music when you need them.</p>
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/tab-project-%E6%96%B0%E6%A0%87%E7%AD%BE%E9%A1%B5/hogpkihhicjhiakkgjkbchpdoicmbolj"><img src="https://img.shields.io/badge/Chrome_Web_Store-Install-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Install from Chrome Web Store" /></a>
@@ -10,80 +13,66 @@
 </p>
 
 <p align="center">
-  <strong>English</strong> · <a href="README.md">简体中文</a>
-</p>
-
-<p align="center">
-  <a href="https://chromewebstore.google.com/detail/tab-project-%E6%96%B0%E6%A0%87%E7%AD%BE%E9%A1%B5/hogpkihhicjhiakkgjkbchpdoicmbolj"><strong>Chrome Web Store</strong></a> ·
-  <a href="https://microsoftedge.microsoft.com/addons/detail/tabproject-%E6%96%B0%E6%A0%87%E7%AD%BE%E9%A1%B5/dbkaiojfbolnkpaegflocfbdgpmhjcco"><strong>Edge Add-ons</strong></a> ·
+  <strong>English</strong> · <a href="README.md">简体中文</a> ·
   <a href="https://github.com/kongzhuww/tab-project/releases/latest">Releases</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="#installation">Install</a> ·
   <a href="#development">Development</a>
 </p>
 
-`tab-project` is a new tab extension for Chrome and Edge with a bookmark board, search, and a configurable widget layout. It uses Vue 3, TypeScript, and Chromium Manifest V3.
-
-See [manifest.json](manifest.json) for the repository version and the [changelog](CHANGELOG.md) for release history.
-
-## Feedback & Updates
-
-[Report a Bug](https://github.com/kongzhuww/tab-project/issues/new?template=bug_report.yml) · [Request a Feature](https://github.com/kongzhuww/tab-project/issues/new?template=feature_request.yml) · [Discussions](https://github.com/kongzhuww/tab-project/discussions) · [Releases](https://github.com/kongzhuww/tab-project/releases)
-
-When filing an issue, include your extension version, browser version, and reproduction steps. Redact private information from screenshots and never share tokens, cookies, or credentials.
-
----
+**Switching from an unpacked extension to a store build?** The extension ID may change. Export a backup first and keep your old copy until you have verified the restore.
 
 ## Feature Overview
 
-| Module | Features | Requirements & Notes |
-| :--- | :--- | :--- |
-| **Live Wallpapers & Workshop** | Pure-browser Wallpaper Engine runtime (local OPFS cache, Steam Workshop `431960` scanning, 4K Video / Web / Scene playback, 128-band logarithmic audio visualizer), frame rate and device pixel ratio limits, and **per-workspace custom wallpapers** | Available by default; links directly to local Steam Workshop or custom folders |
-| **Native Bookmark Board** | Works directly on your browser's native bookmark tree (source switcher, section tabs, `2×2` large folders, drag-and-drop reordering, inline title/URL editing, organizer suggestions, centered live loading progress bar) plus offline pinyin and fuzzy search in a Web Worker | Available by default; requires `bookmarks` permission and only edits items upon user action |
-| **Quick Search & Home** | Unified search across history and bookmarks (`/bm` filter + GitHub, Bilibili, NetEase, Qichacha modes; web search uses your browser's default search engine); 3D clock, color presets, editable motto with wheel navigation through its history, and Open-Meteo weather | Available by default; weather uses read-only requests to Open-Meteo |
-| **Bilibili Workspace & Radio** | Favorites organizer with top global search bar, personalized feed, following groups; **radio cover stage** (large cover, `♥` likes, previous/next switching directly within the active Bilibili favorites folder, Offscreen playback & refresh restore prompt); floating player (danmaku, playback speed, comments/sub-replies with **image emotes & clickable `@` mentions**, subtitle modal) and local video cache | Public browsing needs no login; personal favorites/following require signing into Bilibili in the same browser; preserves active sub-view on refresh |
-| **GitHub Workspace** | Starred repository Lists, Topic kanban drag-and-drop sync, cached PRs & recent repos, Markdown README reader, and linked repository Todoist tasks | Public browsing works unauthenticated; private data & actions require a personal GitHub Token |
-| **Todoist Kanban** | Local-first caching, ordered Today queue, calendar sidebar, attachment image viewer, and GitHub-linked tasks | Requires a Todoist API Token in settings |
-| **Music Workspace** | Dual separated queues for NetEase Cloud (browser session login) and Monster Siren Records (built-in), 3D spinning player, lyrics, and tab-close audio controls | Monster Siren works immediately; NetEase requires browser login |
-| **AIHOT News & RSS** | AIHOT curated news with 24-hour and 7-day views, a paginated feed, and custom RSS / Atom subscriptions | Available by default; preserves active sub-view across page refreshes |
-| **AI Workspace & Digital Employees (Experimental)** | Multi-provider OpenAI-compatible support (DeepSeek, Kimi, SiliconFlow, GLM, Bailian, OpenAI, OpenRouter, local Ollama / LM Studio) with model picker; dual-transport MCP hub (HTTP/SSE + local Stdio); **Native Messaging** bridge for local CLI agents (Pi, Claude Code, Codex, OpenCode, ACP); digital employees (GitHub organizer, Trending assistant, Site Finder, etc.) and scheduled runs | Off by default for new users; enable explicitly, configure API keys or local host bridge, and review permissions and usage costs |
-| **AI Library** | Manage local prompts, variable templates, saved articles, and stickers; article images open in the wheel-zoomable floating image viewer | Available by default with local storage and backup export |
+**Find a page again.** Search bookmarks and browsing history together, or use `/bm` to limit results to bookmarks.
 
-In Plugin Market → Widgets, use the move action on an installed widget to open the home grid. Select a widget and an empty spot to move it. Resizable boards also have a size control in the grid. The motto occupies two columns and one row.
+**Organize favorite sites.** Grant bookmark access to drag and drop your browser bookmarks on the board. Changes apply to the browser itself, so there is no second collection to maintain.
+
+**Arrange your home page.** In Plugin Market → Widgets, choose the move action, select a widget, then pick an empty spot. Some boards can also be resized there.
+
+<details>
+<summary><strong>Keep articles, prompts and images handy</strong></summary>
+
+Save articles and prompt templates in the library, zoom in on article images or connect a local sticker folder. You can export a backup of your local data.
+
+</details>
+
+<details>
+<summary><strong>Organize GitHub repositories and Todoist tasks</strong></summary>
+
+- **GitHub:** Group stars in folders, browse trending repositories and read READMEs. Public browsing needs no login. Configure a GitHub token for personal repository actions.
+- **Todoist:** Add an API token to order tasks in Today or project boards, check the calendar and link tasks to repositories.
+
+</details>
+
+<details>
+<summary><strong>Read feeds, browse Bilibili and listen to music</strong></summary>
+
+- **AIHOT and RSS:** Browse stories from the past 24 hours or seven days. Custom feeds request site access as needed.
+- **Bilibili:** Browse public content or sign in using the same browser to manage favorites, follow creators and play collections.
+- **Music:** Monster Siren works immediately. Sign in to NetEase Cloud Music in the same browser to connect it. Each service has its own queue.
+
+</details>
+
+<details>
+<summary><strong>Choose themes and workspace wallpapers</strong></summary>
+
+Choose light, dark or warm paper and set a different wallpaper for each workspace. Use an image, video or web wallpaper, or connect a local Steam Workshop or custom folder. The weather widget makes network requests for location and weather data.
+
+</details>
+
+<details>
+<summary><strong>Optional: AI workspace and digital employees (experimental)</strong></summary>
+
+Off by default for new users. Connect cloud or local models, configure MCP tools or use a native bridge for CLI agents. Review the provider, data sent, permissions and costs before enabling. Use `Alt+W` for the sidebar and `Alt+H` to return home.
+
+</details>
 
 ### Optional Self-Hosted / Cloud Services
 
-| Service | Summary | Requirements |
-| :--- | :--- | :--- |
-| **WebDAV Cloud Sync** | Sync settings and data with diff preview and conflict protection. API credentials and browser bookmarks are opt-in. The key is stored alongside the backup, so this is not end-to-end encryption. | Use a private HTTPS WebDAV folder and your WebDAV login |
-| **Sticker Directory** | Sticker library management & local folder mounting via File System Access API | Opt-in local directory access from the AI library |
+Use a private HTTPS WebDAV folder such as Nextcloud. Upload from the original device first, then download on the new device. Preview differences and resolve conflicts before syncing. Browser bookmarks and API credentials are separate opt-ins.
 
-> **Themes & Layout**: Unified `light`, `dark`, and warm-paper (`lonetrail`) themes plus independent startup animations (`endfield` / `rhinelab`). Trigger the non-intrusive overlay sidebar anytime with `Alt+W`.
-
----
-
-## Recent Changes
-
-- **Experimental spreadsheet editor**: opt in separately in the component store. Univer loads on a separate page with multiple sheets, formulas, local autosave and WebDAV sync. Import UTF-8 CSV/TSV or editor JSON as a new document. CSV exports only the current sheet’s values; use JSON to retain formulas and formatting. XLSX transfers values from all sheets including hidden data, not formatting, charts or merges. Imported formulas use cached results that may be stale. No Word or PowerPoint conversion.
-
-- **v1.0.30**:
-  - Switched new-tab web search to Chrome Search API (`chrome.search.query()`), removed unused Google `identity` permission, and moved `nativeMessaging` plus wildcard hosts (`https://*/*`, `http://*/*`) into runtime optional permissions.
-  - Retired the legacy Quick Sites shelf in favor of the native Bookmark Board with `2×2` large folders and a centered scan progress card, and fixed a workspace card / `<Teleport>` startup mount freeze.
-- **v1.0.29**:
-  - Added the redesigned `SidePanelAiChat` assistant with multi-engine switching, page context capture, and optional `debugger` CDP automation.
-  - Added unified API/Pi model discovery and selection for Digital Employees, removed Jev and feedback memory clutter, aligned organizer peek per-step preview with cursor/subfolder targeting, and refined schedule card error layout and modular WebDAV backups.
-- **v1.0.28**:
-  - Revamped Bilibili radio into a cover stage (`♥` likes and previous/next controls within the active favorites folder), removed local custom playlist/queue UI, persisted the selected favorites folder across pauses, and added Bilibili comment emotes + clickable blue `@` mentions.
-  - Uninstalled and removed Beaver Chatroom (`src/chat/`, UI hooks, sync keys, and `lw_private_chat_v1` cleanup), fixed Backpack article reader CSS scoping, modularized storage/sync/settings components, and added Chrome Web Store Service Account CI publishing.
-- **v1.0.27**:
-  - Revamped Bilibili radio into compact 2×7 cards with `♥` favorites, custom playlist popover & delete support, dashed-arrow drag cue, favorites hero search bar, and removed legacy tape bar, subscription sidebar entry, and newspaper mode.
-  - Added sub-view refresh persistence across Bilibili, GitHub, Agent, and AIHOT; cached GitHub PRs/recent repos and Todoist views; enabled mouse-wheel zoom on Agent library images via `FloatingImageViewer`; added the Site Finder employee and AIHOT RSS channels.
-  - Added independent per-workspace wallpapers, intermittent tab-return video click fix, music resume toast, and local legal/privacy documentation views.
-- **v1.0.24 – v1.0.26**: Unified state machines and Vue 3 bridge, universal OpenAI-compatible presets + local CLI Native Messaging bridge, GitHub Trending scheduled digest with peek monitoring, bookmark/site organizer assistant, and regression hardening.
-
-> See [CHANGELOG.md](CHANGELOG.md) for the complete release history.
-
----
+**The sync key lives alongside the files. This does not provide end-to-end confidentiality.** Restrict folder access. See [Privacy](PRIVACY.md).
 
 ## Installation
 
@@ -91,8 +80,6 @@ In Plugin Market → Widgets, use the move action on an installed widget to open
 
 - **Google Chrome**: Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/tab-project-%E6%96%B0%E6%A0%87%E7%AD%BE%E9%A1%B5/hogpkihhicjhiakkgjkbchpdoicmbolj).
 - **Microsoft Edge**: Install from [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/tabproject-%E6%96%B0%E6%A0%87%E7%AD%BE%E9%A1%B5/dbkaiojfbolnkpaegflocfbdgpmhjcco).
-
-> **Migrating from an unpacked build?** Store builds may use a different extension ID and do not inherit local data automatically. Export your settings first and keep your unpacked copy until migration is verified.
 
 ### Manual Installation (Release Zip)
 
@@ -137,7 +124,25 @@ See [PRIVACY.md](PRIVACY.md), [THIRD-PARTY-SERVICES.md](THIRD-PARTY-SERVICES.md)
 
 ---
 
+## Feedback & Updates
+
+[Report a Bug](https://github.com/kongzhuww/tab-project/issues/new?template=bug_report.yml) · [Request a Feature](https://github.com/kongzhuww/tab-project/issues/new?template=feature_request.yml) · [Discussions](https://github.com/kongzhuww/tab-project/discussions) · [Releases](https://github.com/kongzhuww/tab-project/releases)
+
+When filing an issue, include your extension version, browser version, and reproduction steps. Redact private information from screenshots and never share tokens, cookies, or credentials.
+
 ## Development
+
+TabProject uses Vue 3, TypeScript and Chromium Manifest V3. See [manifest.json](manifest.json) for the source version and [product decisions](docs/agent/product.md) for interaction guidelines (Chinese).
+
+[Find a module](docs/MODULE_INDEX.md) · [Choose tests](docs/TESTING.md) · [Browser and performance checks](tools/toolbox/README.md)
+
+```bash
+node tools/toolbox/run.mjs tests --module=github  # List test files and example titles
+node tools/toolbox/run.mjs affected               # Preview tests for local changes
+node tools/toolbox/run.mjs verify --brief         # Rebuild, run all Node tests and offline checks
+```
+
+To run individual steps:
 
 ```bash
 npm test              # Run offline regression & policy suite

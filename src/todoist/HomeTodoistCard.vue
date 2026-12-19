@@ -123,12 +123,6 @@ onUnmounted(() => {
   contain: paint;
 }
 
-.todoist-home-head-actions {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-}
-
 .todoist-home-head {
   flex: none;
   height: 34px;

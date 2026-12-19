@@ -36,50 +36,6 @@
   white-space: nowrap !important;
   flex-shrink: 0 !important;
 }
-.utility-workspace-stickers #sticker-path {
-  font-size: 11px;
-  color: var(--muted);
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap !important;
-  flex-shrink: 1 !important;
-  min-width: 0 !important;
-}
-.utility-workspace-stickers .sticker-head-actions {
-  display: flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  flex-shrink: 0 !important;
-  white-space: nowrap !important;
-}
-.utility-workspace-stickers .sticker-head-actions .tool-btn {
-  height: 26px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap !important;
-  flex-shrink: 0 !important;
-}
-.utility-workspace-stickers .sticker-head-actions .tool-btn:hover {
-  border-color: rgba(56, 189, 248, 0.55);
-  color: #38bdf8;
-  background: var(--surface-hover);
-}
-.utility-workspace-stickers .sticker-folder-toggle.active {
-  background: rgba(56, 189, 248, 0.18) !important;
-  border-color: #38bdf8 !important;
-  color: #38bdf8 !important;
-}
 
 /* 主工作区分割布局：紧凑左导航，以右侧画廊与底边为基准 */
 .utility-workspace-stickers .sticker-layout {
@@ -114,11 +70,6 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .card-head h2,
 .utility-workspace-stickers .card-head.is-narrow-head h2 {
   font-size: 13.5px !important;
 }
-body[data-mode="sidepanel"] .utility-workspace-stickers #sticker-path,
-.utility-workspace-stickers .card-head.is-narrow-head #sticker-path {
-  font-size: 10px !important;
-  max-width: 110px !important;
-}
 
 body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-layout,
 .utility-workspace-stickers .sticker-layout.is-narrow-layout {
@@ -150,19 +101,6 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-main-pane,
   min-height: 0 !important;
   height: auto !important;
   overflow: visible !important;
-}
-body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-drop,
-.utility-workspace-stickers .is-narrow-layout .sticker-drop {
-  padding: 6px 10px !important;
-  gap: 8px !important;
-}
-body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-drop-text strong,
-.utility-workspace-stickers .is-narrow-layout .sticker-drop-text strong {
-  font-size: 11px !important;
-}
-body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-drop-text p,
-.utility-workspace-stickers .is-narrow-layout .sticker-drop-text p {
-  font-size: 9.5px !important;
 }
 body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-grid,
 .utility-workspace-stickers .is-narrow-layout .sticker-grid {
@@ -229,64 +167,6 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-item,
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08) !important;
   box-sizing: border-box !important;
 }
-.utility-workspace-stickers .sticker-sidebar-top {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-.utility-workspace-stickers .sticker-sidebar-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 11px;
-}
-.utility-workspace-stickers .sticker-sidebar-heading span {
-  font-weight: 700;
-  color: var(--heading);
-}
-.utility-workspace-stickers .sticker-sidebar-heading em {
-  font-style: normal;
-  color: var(--dim);
-  font-size: 9.5px;
-}
-.utility-workspace-stickers .sticker-pack-form {
-  display: flex;
-  width: 100%;
-}
-.utility-workspace-stickers .sticker-pack-form input {
-  min-width: 0;
-  height: 28px;
-  flex: 1;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-right: 0;
-  border-radius: 6px 0 0 6px;
-  outline: 0;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 10.5px;
-}
-.utility-workspace-stickers .sticker-pack-form input:focus {
-  border-color: rgba(56, 189, 248, 0.5);
-}
-.utility-workspace-stickers .sticker-pack-form button {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 0 6px 6px 0;
-  background: rgba(56, 189, 248, 0.12);
-  color: #38bdf8;
-  font-size: 10.5px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.utility-workspace-stickers .sticker-pack-form button:hover {
-  background: rgba(56, 189, 248, 0.22);
-}
 
 .utility-workspace-stickers .sticker-packs {
   flex: 1 1 0% !important;
@@ -300,116 +180,6 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-item,
   scrollbar-width: thin !important;
   overscroll-behavior: contain !important;
   scroll-behavior: smooth !important;
-}
-.utility-workspace-stickers .sticker-tree-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  width: 100%;
-  min-height: 30px;
-  padding: 3px 6px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.12s ease;
-  user-select: none;
-  text-align: left;
-}
-.utility-workspace-stickers .sticker-tree-row:hover {
-  background: var(--surface);
-  color: var(--text);
-}
-.utility-workspace-stickers .sticker-tree-row.on {
-  border-color: rgba(56, 189, 248, 0.4);
-  background: rgba(56, 189, 248, 0.12);
-  color: #38bdf8;
-  font-weight: 700;
-}
-.utility-workspace-stickers .sticker-tree-row.drag-hover {
-  background: rgba(56, 189, 248, 0.25) !important;
-  border-color: #38bdf8 !important;
-  color: #fff !important;
-  transform: scale(1.01);
-}
-.utility-workspace-stickers .tree-left {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-}
-.utility-workspace-stickers .tree-toggle {
-  width: 16px;
-  height: 16px;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--dim);
-  font-size: 9px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  flex-shrink: 0;
-}
-.utility-workspace-stickers .tree-toggle:hover {
-  color: #38bdf8;
-  background: rgba(255, 255, 255, 0.08);
-}
-.utility-workspace-stickers .tree-toggle-spacer {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-.utility-workspace-stickers .tree-folder-ico {
-  font-size: 12px;
-  flex-shrink: 0;
-}
-.utility-workspace-stickers .tree-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.utility-workspace-stickers .tree-right {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
-}
-.utility-workspace-stickers .tree-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 17px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--dim);
-  font-size: 8.5px;
-  font-style: normal;
-  font-weight: 600;
-}
-.utility-workspace-stickers .sticker-tree-row.on .tree-badge {
-  background: rgba(56, 189, 248, 0.22);
-  color: #38bdf8;
-}
-.utility-workspace-stickers .tree-row-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.utility-workspace-stickers .sticker-tree-row:hover .tree-row-actions {
-  opacity: 1;
 }
 .utility-workspace-stickers .tree-action-btn {
   width: 18px;
@@ -453,110 +223,6 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-item,
   overflow: hidden !important;
   box-sizing: border-box !important;
 }
-.utility-workspace-stickers .sticker-subnav {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  padding: 2px 0 4px;
-  flex-shrink: 0;
-  scrollbar-width: thin;
-}
-.utility-workspace-stickers .subnav-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 11px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--panel);
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: all 0.14s ease;
-}
-.utility-workspace-stickers .subnav-pill:hover {
-  border-color: rgba(56, 189, 248, 0.4);
-  color: var(--text);
-  background: var(--surface);
-}
-.utility-workspace-stickers .subnav-pill.on {
-  border-color: rgba(56, 189, 248, 0.4);
-  background: rgba(56, 189, 248, 0.12);
-  color: #38bdf8;
-  font-weight: 700;
-}
-.utility-workspace-stickers .subnav-pill i {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--dim);
-  font-size: 8px;
-  font-style: normal;
-}
-.utility-workspace-stickers .subnav-pill.on i {
-  background: rgba(56, 189, 248, 0.22);
-  color: #38bdf8;
-}
-
-/* 紧凑精致的拖拽放置区（带清晰底色，不再悬空） */
-.utility-workspace-stickers .sticker-drop {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  gap: 12px !important;
-  padding: 8px 14px !important;
-  border: 1.5px dashed rgba(56, 189, 248, 0.38) !important;
-  border-radius: 10px !important;
-  outline: 0 !important;
-  background: var(--panel) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04) !important;
-  flex-shrink: 0 !important;
-  transition: all 0.16s ease !important;
-}
-.utility-workspace-stickers .sticker-drop.dragging {
-  border-color: #38bdf8 !important;
-  background: rgba(56, 189, 248, 0.12) !important;
-  transform: scale(0.998);
-}
-.utility-workspace-stickers .sticker-drop-text strong {
-  display: block;
-  font-size: 11.5px;
-  color: var(--heading);
-  line-height: 1.3;
-}
-.utility-workspace-stickers .sticker-drop-text p {
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: 9.5px;
-  line-height: 1.35;
-}
-.utility-workspace-stickers .sticker-drop-tools button {
-  height: 28px;
-  padding: 0 11px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 10.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.14s ease;
-  white-space: nowrap;
-}
-.utility-workspace-stickers .sticker-drop-tools button:hover {
-  border-color: rgba(56, 189, 248, 0.5);
-  color: #38bdf8;
-  background: var(--surface-hover);
-}
 
 /* 图片网格库：撑满剩余空间 */
 .utility-workspace-stickers .sticker-library {
@@ -591,12 +257,6 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-item,
   font-size: 10px;
   font-weight: 600;
 }
-.utility-workspace-stickers .sticker-breadcrumb {
-  color: var(--dim) !important;
-  font-size: 9.5px !important;
-  font-weight: 500 !important;
-  margin-left: 4px;
-}
 .utility-workspace-stickers .sticker-grid {
   flex: 1 1 auto !important;
   min-height: 0 !important;
@@ -609,22 +269,9 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-item,
   padding: 6px 8px !important;
   scrollbar-width: thin !important;
 }
-.bp-stickers-wrapper .utility-workspace-stickers .sticker-grid:not(.is-list-view) {
-  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)) !important;
-}
 .utility-workspace-stickers .sticker-grid.is-list-view {
   grid-template-columns: minmax(0, 1fr) !important;
   gap: 4px !important;
-}
-.utility-workspace-stickers .sticker-empty {
-  display: grid;
-  grid-column: 1 / -1;
-  min-height: 140px;
-  place-items: center;
-  color: var(--dim);
-  font-size: 11px;
-  text-align: center;
-  line-height: 1.6;
 }
 .utility-workspace-stickers .sticker-item {
   position: relative !important;
@@ -657,17 +304,6 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-item,
   border-color: var(--brand-accent, #0284c7) !important;
   box-shadow: 0 0 0 3px var(--brand-accent-soft, rgba(2, 132, 199, 0.18)) !important;
 }
-.utility-workspace-stickers .sticker-item .sticker-thumb-box {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  background: var(--surface);
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-bottom: 1px solid var(--border);
-}
 .utility-workspace-stickers .sticker-item img {
   position: relative !important;
   inset: auto !important;
@@ -682,23 +318,6 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-item,
   user-select: none !important;
   pointer-events: none !important;
 }
-.utility-workspace-stickers .sticker-item .sticker-badge-tag {
-  position: absolute;
-  top: 5px;
-  left: 5px;
-  max-width: calc(100% - 34px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--panel) 88%, transparent);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 9.5px;
-  font-weight: 600;
-  pointer-events: none;
-}
 .utility-workspace-stickers .sticker-item.is-list-row {
   flex-direction: row !important;
   align-items: center !important;
@@ -706,14 +325,6 @@ body[data-mode="sidepanel"] .utility-workspace-stickers .sticker-item,
   padding: 5px 10px !important;
   border-radius: 8px !important;
   contain-intrinsic-size: 400px 48px !important;
-}
-.utility-workspace-stickers .sticker-item.is-list-row .sticker-thumb-box {
-  width: 38px;
-  height: 38px;
-  aspect-ratio: 1 / 1;
-  flex: none;
-  border: 1px solid var(--border);
-  border-radius: 6px;
 }
 .utility-workspace-stickers .sticker-item.is-list-row img {
   padding: 2px !important;
@@ -736,10 +347,6 @@ html[data-theme="light"] .utility-workspace-stickers .sticker-sidebar {
   background: #ffffff !important;
   border-color: rgba(15, 23, 42, 0.09) !important;
 }
-html[data-theme="light"] .utility-workspace-stickers .sticker-drop {
-  background: #ffffff !important;
-  border-color: rgba(2, 132, 199, 0.35) !important;
-}
 html[data-theme="light"] .utility-workspace-stickers .sticker-library {
   background: #ffffff !important;
   border-color: rgba(15, 23, 42, 0.09) !important;
@@ -747,27 +354,6 @@ html[data-theme="light"] .utility-workspace-stickers .sticker-library {
 html[data-theme="light"] .utility-workspace-stickers .sticker-library > header {
   background: #f1f5f9 !important;
   border-bottom-color: rgba(15, 23, 42, 0.08) !important;
-}
-
-/* 表情包底部分页器（工作区全局穿透） */
-.utility-workspace-stickers .sticker-pagination {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  gap: 12px !important;
-  padding: 8px 16px !important;
-  border-top: 1px solid var(--border) !important;
-  background: var(--surface) !important;
-  user-select: none !important;
-  flex-shrink: 0 !important;
-  box-sizing: border-box !important;
-}
-.utility-workspace-stickers .sticker-page-controls {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 6px !important;
-  flex: 1 !important;
 }
 .utility-workspace-stickers .sticker-nav-btn {
   display: inline-flex !important;
@@ -796,11 +382,6 @@ html[data-theme="light"] .utility-workspace-stickers .sticker-library > header {
   opacity: 0.35 !important;
   cursor: not-allowed !important;
   color: var(--muted) !important;
-}
-.utility-workspace-stickers .sticker-page-numbers {
-  display: flex !important;
-  align-items: center !important;
-  gap: 4px !important;
 }
 .utility-workspace-stickers .sticker-num-btn {
   display: inline-flex !important;
@@ -832,10 +413,6 @@ html[data-theme="light"] .utility-workspace-stickers .sticker-library > header {
   box-shadow: 0 2px 8px rgba(56, 189, 248, 0.4) !important;
   cursor: default !important;
 }
-html[data-theme="light"] .utility-workspace-stickers .sticker-pagination {
-  background: #f8fafc !important;
-  border-top-color: rgba(15, 23, 42, 0.08) !important;
-}
 html[data-theme="light"] .utility-workspace-stickers .sticker-nav-btn,
 html[data-theme="light"] .utility-workspace-stickers .sticker-num-btn {
   background: #ffffff !important;
@@ -865,10 +442,6 @@ html[data-theme="light"] .utility-workspace-stickers .sticker-num-btn.active {
 .gh-main-pane[hidden] { display: none; }
 /* 暖纸色主题 */
 html[data-theme="lonetrail"] .gh-rate { color: #475569; }
-html[data-theme="lonetrail"] .utility-workspace-stickers .sticker-pagination {
-  background: #f4f0e8 !important;
-  border-top-color: rgba(138, 126, 114, 0.2) !important;
-}
 html[data-theme="lonetrail"] .utility-workspace-stickers .sticker-nav-btn,
 html[data-theme="lonetrail"] .utility-workspace-stickers .sticker-num-btn {
   background: #ffffff !important;

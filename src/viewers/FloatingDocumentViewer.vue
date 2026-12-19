@@ -1175,25 +1175,6 @@ function tabTypeBadge(tab: DocumentTab): string {
   background: var(--surface-hover, rgba(15, 23, 42, 0.06));
 }
 
-.np-win-close {
-  width: 28px;
-  height: 28px;
-  margin-bottom: 4px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted, #64748b);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.np-win-close:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
-}
-
 /* ==================== 2. 命令与标题栏 ==================== */
 .np-toolbar {
   display: flex;

@@ -1,5 +1,5 @@
 import type { FileCatalogEntry } from '../file-catalog';
-import type { ImageCatalogEntry } from '../../file-center/images';
+import type { ImageCatalogEntry } from '../../resources/images';
 import { createRevisionGuard } from '../../core/revision-store';
 import type { ResourceProvider } from '../../sdk/resource-provider';
 import { isAuthoritativeRevisionUnverified } from '../resource-source-revisions';

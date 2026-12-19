@@ -77,7 +77,7 @@ async function handleQuit() {
     appName: target.title,
     title: t("dock.quitDone"),
     subtitle: t("dock.quitSubtitle"),
-    icon: target.icon || "assets/logo.png",
+    icon: target.icon || "assets/icon-48.png",
     duration: 2800
   });
   emit("close");
@@ -98,7 +98,7 @@ async function handleRemoveFromDock() {
       appName: target.title,
       title: "入口停用未确认",
       subtitle: pluginMarketController.state.errorMessage || "请打开模块管理核对当前启用状态",
-      icon: target.icon || "assets/logo.png",
+      icon: target.icon || "assets/icon-48.png",
       duration: 4000
     });
   }

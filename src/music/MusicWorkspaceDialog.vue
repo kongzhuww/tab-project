@@ -684,30 +684,6 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
-.ms-netease-top-search .ms-netease-search-input {
-  padding-right: 28px;
-}
-
-.ms-netease-search-clear {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  border: 0;
-  background: transparent;
-  color: var(--muted, #94a3b8);
-  font-size: 12px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 3px 5px;
-  border-radius: 4px;
-}
-
-.ms-netease-search-clear:hover {
-  color: #f43f5e;
-  background: rgba(244, 63, 94, 0.1);
-}
-
 .ms-netease-search-dropdown {
   position: absolute;
   top: 100%;
@@ -869,72 +845,6 @@ onBeforeUnmount(() => {
   text-align: center;
   padding: 12px 6px;
 }
-
-.ms-netease-recent-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 4px 8px;
-  background: var(--surface);
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  overflow: hidden;
-}
-.ms-netease-recent-label {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--muted);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.ms-netease-recent-chips {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  flex: 1;
-  min-width: 0;
-}
-.ms-netease-recent-chips::-webkit-scrollbar {
-  display: none;
-}
-.ms-netease-recent-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  font-size: 11.5px;
-  color: var(--text);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  max-width: 140px;
-}
-.ms-netease-recent-chip:hover {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.08));
-  border-color: #f43f5e;
-  color: #f43f5e;
-}
-.ms-netease-recent-chip.playing {
-  background: rgba(244, 63, 94, 0.15);
-  border-color: #f43f5e;
-  color: #f43f5e;
-  font-weight: 600;
-}
-.ms-chip-icon {
-  font-size: 10px;
-  color: #f43f5e;
-}
-.ms-chip-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .ms-netease-recent-clear-btn {
   font-size: 11px;
   color: var(--muted);
@@ -974,20 +884,6 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 8px;
 }
-.ms-msg-action {
-  background: #f43f5e;
-  color: #fff;
-  border: none;
-  border-radius: 4px;
-  padding: 3px 8px;
-  font-size: 10.5px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.ms-msg-action:hover {
-  background: #e11d48;
-}
 
 /* 翻页底栏 */
 .ms-netease-pagination-bar {
@@ -998,17 +894,6 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--border);
   margin-top: 8px;
   flex-shrink: 0;
-}
-.ms-pagination-info {
-  font-size: 11.5px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-}
-.ms-pagination-btns {
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 .ms-page-btn {
   background: var(--surface);
@@ -1046,16 +931,6 @@ onBeforeUnmount(() => {
 @keyframes qrFadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
-}
-.ms-netease-qr-card {
-  width: 320px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.25);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
 }
 .ms-netease-user-actions {
   display: flex;
@@ -1195,56 +1070,5 @@ onBeforeUnmount(() => {
 .ms-qr-close-btn:hover {
   background: var(--surface);
   color: var(--heading);
-}
-.ms-qr-card-body {
-  padding: 20px 16px 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-.ms-netease-qr-wrap {
-  width: 170px;
-  height: 170px;
-  background: #fff;
-  border-radius: 10px;
-  padding: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
-}
-.ms-netease-qr-img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-.ms-qr-loading-placeholder {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  color: #64748b;
-}
-.ms-qr-instruction {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  text-align: center;
-}
-.ms-qr-status-pill {
-  font-size: 12.5px;
-  color: #f43f5e;
-}
-.ms-qr-instruction small {
-  font-size: 11.5px;
-  color: var(--muted);
-}
-.ms-qr-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 4px;
 }
 </style>

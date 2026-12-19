@@ -371,7 +371,6 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
             <GitHubTrending />
           </template>
 
-          <!-- 视图 C: Awesome 专区 -->
           <!-- 视图 D: 我的仓库 (Topic 看板) -->
           <template v-else-if="activeChannel === 'repos'">
             <GitHubMyRepos ref="myReposView" sidebar-target="#gh-owned-folders" :active="active && activeChannel === 'repos'" />

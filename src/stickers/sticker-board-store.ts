@@ -94,12 +94,22 @@ const initialState = (): StickerBoardState => ({
   totalPages: 1,
   totalCount: 0
 });
+export type OperationResult<T = void> =
+  | { ok: true; data?: T }
+  | { ok: false; reason: string };
+
+export interface BatchOperationSummary {
+  succeededIds: string[];
+  failedIds: string[];
+  aborted?: boolean;
+}
+
 export type StickerBoardAction =
   | "choose-folder" | "refresh" | "create-folder" | "select-folder" | "set-search"
-  | "rename-folder" | "delete-folder" | "reorder-folders" | "assign-item" | "rename-item"
+  | "rename-folder" | "delete-folder" | "reorder-folders" | "assign-item" | "assign-items-batch" | "rename-item"
   | "load-more" | "prev-page" | "next-page" | "go-page"
-  | "toggle-expand" | "select-pill" | "pick-files" | "copy-item" | "delete-item";
-export type StickerBoardActionHandler = (action: StickerBoardAction, payload?: any) => void | Promise<void>;
+  | "toggle-expand" | "select-pill" | "pick-files" | "copy-item" | "delete-item" | "delete-items-batch";
+export type StickerBoardActionHandler = (action: StickerBoardAction, payload?: any) => unknown | Promise<unknown>;
 export function createStickerBoardController() {
   const state = shallowReactive<StickerBoardState>(initialState());
   const handlers = new Set<StickerBoardActionHandler>();
@@ -111,8 +121,15 @@ export function createStickerBoardController() {
     onAction(handler: StickerBoardActionHandler): () => void {
       handlers.add(handler); return () => { handlers.delete(handler); };
     },
-    async dispatch(action: StickerBoardAction, payload?: any): Promise<void> {
-      for (const handler of handlers) await handler(action, payload);
+    async dispatch(action: StickerBoardAction, payload?: any): Promise<any> {
+      if (handlers.size === 0) {
+        throw new Error("图库操作处理器尚未就绪");
+      }
+      let result: any;
+      for (const handler of handlers) {
+        result = await handler(action, payload);
+      }
+      return result;
     }
   };
 }

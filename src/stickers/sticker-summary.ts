@@ -82,6 +82,8 @@ export function summarizeLibraryIndex(index: LibraryIndex): StickerNavSummary {
   }
 }
 
+const summaryRepo = new StickerLibraryRepository("backpack-summary");
+
 /**
  * Lightweight read of sticker count and folder tree metadata without mounting
  * StickerBoard or decoding image blobs.
@@ -94,12 +96,11 @@ export async function loadStickerNavSummary(isEnabled: () => boolean = () => fal
     const stored = hasExtensionLocalStorage()
       ? await summaryStorage(isEnabled).read([STICKER_ROOT_NAME_KEY, IMAGE_LIBRARY_VIEW_KEY])
       : {};
-    const repo = new StickerLibraryRepository("backpack-summary");
     const internal = stored[IMAGE_LIBRARY_VIEW_KEY] === 'internal';
-    const root = internal ? null : await repo.readRoot();
+    const root = internal ? null : await summaryRepo.readRoot();
 
     if (root) {
-      const index = await repo.find(root);
+      const index = await summaryRepo.find(root);
       return index ? summarizeLibraryIndex(index) : { total: null, folders: [] };
     }
     if (!internal && stored[STICKER_ROOT_NAME_KEY]) {

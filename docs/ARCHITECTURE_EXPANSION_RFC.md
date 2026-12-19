@@ -1,6 +1,6 @@
 # 下一阶段核心架构演进设计（RFC & 原型验证）
 
-> **定位**：本文档针对 [OFFICE_HANDOFF.md](OFFICE_HANDOFF.md) 中列出的六项高风险底层架构任务，给出**零迁移增量演进**设计方案、安全边界、数据持久化/同步策略（遵循 [SYNC_DATA_POLICY.md](SYNC_DATA_POLICY.md)）及可执行原型对照。
+> **定位**：本文档记录零迁移增量演进的底层架构设计方案、安全边界、数据持久化/同步策略（遵循 [SYNC_DATA_POLICY.md](SYNC_DATA_POLICY.md)）及可执行原型对照。注：原第 1 节 Office 表格编辑器与公式保真链路已随编辑器退役，仅保留历史表格数据 Schema 与只读 OOXML 解析原型；其余数据索引、WebDAV 分片同步与预览边界仍生效。
 > **状态**：已完成首版工程落地并接入对应模块（仍严格遵守默认关闭 / 零迁移 / 只读预览 / 隔离锁等安全边界）。
 
 ---
@@ -9,46 +9,18 @@
 
 1. **零迁移增量演进**：保留现有 `officeDocumentsV1`、`logicweaver_prompt_backpack_v1`、`logicweaver_saved_articles_v1`、`bookmarkBooksV1`、`imageLibraryV1` 等权威键与既有同步分片；新增能力均采用独立注册键与可选同步分域，旧版本客户端升级后不丢数、不静默迁移旧数据。
 2. **明确功能边界**：
-   - Excel：基于函数白名单与外部引用拦截实现**受限本地公式保真**，高风险/外链/宏一律降级为缓存值或拒绝。
-   - Word / PPT：第一阶段仅作**纯前端 Worker 只读解析与结构化预览**（提取文档大纲、段落、表格、幻灯片与讲稿），不新增 DOCX/PPTX 在线编辑器，不执行文档内嵌脚本或外部资源请求。
+   - Excel：表格编辑器已退役，仅保留历史 `officeDocumentsV1` 数据兼容边界与仓库 Repository，不再提供在线编辑、公式求值或 XLSX 转换入口。
+   - Word / PPT：保留**纯前端只读解析原型**（`src/services/ooxml-preview.ts`：提取文档大纲、段落、表格、幻灯片与讲稿），不新增 DOCX/PPTX 在线编辑器，不执行文档内嵌脚本或外部资源请求。
 3. **写前校验与原子提交**：无论是公式展开、分片上传还是版本恢复，均须先完成完整校验（哈希、大小、权限、冲突令牌），再提交索引或持久化写入；严禁静默截断或发布残缺清单。
-4. **模块隔离与边界**：纯计算与文档解析（公式策略、DOCX/PPTX 预览）限制在 `src/office/` Worker 与按需模块内，经 `audit:chunks` 与 `audit:office-chunks` 确认不进入首屏 `newtab` 依赖图；`unifiedTrashV1` 与 `fileReferencesV1` 注册在独立的 `file_lifecycle` 同步分域，而 `documentVersionHistoryV1` 明确保持本机 local-only。
+4. **模块隔离与边界**：纯计算与文档解析（DOCX/PPTX 预览等）限制在按需模块内，经 `audit:chunks` 确认不进入首屏 `newtab` 依赖图；`unifiedTrashV1` 与 `fileReferencesV1` 注册在独立的 `file_lifecycle` 同步分域，而 `documentVersionHistoryV1` 明确保持本机 local-only。
 
 ---
 
-## 1. Excel 公式保真转换与安全策略
+## 1. Office 表格编辑器与公式链路（已退役）
 
-### 1.1 现行基础与痛点
-- 现行 `src/office/xlsx.ts` 为纯值交换：导入时遇到 `<f>` 强制剥离并仅保留缓存 `<v>`（无缓存即拒绝）；导出时拒绝写回未计算公式并只输出 `<v>`。
-- 若直接透传原始 `<f>` 字符串，将引入以下风险：
-  1. **外部引用与数据渗漏**：`[other.xlsx]Sheet1!A1`、`\\server\share\...`、`https://...`、`WEBSERVICE(...)`、`IMAGE(...)`、`IMPORTXML(...)`、`HYPERLINK(...)` 等公式可能诱导外网探测、UNC 凭据泄露或加载不可信外链。
-  2. **共享/数组公式语义失真**：OOXML 中 `<f t="shared" si="0" ref="A1:A10">...</f>` 仅在主单元格写一次公式，从属单元格仅写 `<f t="shared" si="0"/>`；若原样保留而不展开相对偏移，Univer 无法还原从属单元格公式。
-  3. **语法/深度炸弹与循环计算**：超长公式或深层嵌套括号、宏表函数（`CALL`、`REGISTER.ID`、`EXEC`）及 DDE（`cmd|`、`MSEXCEL|`）必须阻断。
-
-### 1.2 策略与转换流水线
-
-```
-OOXML <c> (<f>, <v>, t)
-  ├── 含 vbaProject / macroEnabled / DTD ──────────────▶ 整包拒绝（延续 xlsx-package.ts / xlsx.ts 红线）
-  ├── 无缓存 <v> 且开启严格保真模式？ ──────────────────▶ 仅当公式通过白名单且可确定无外链时才允许进入编辑态重新计算；否则按现行策略拒绝
-  └── 解析公式 AST / 词法扫描
-        ├── 命中黑名单特征（外链 `[...]`、UNC/URL、DDE、宏函数、网络函数）
-        │     └── 降级为纯缓存值（剥离 f，保留安全 v，计数 downgradedFormulas++ 并向确认区报告）
-        ├── 命中未收录函数或超限（长度 > 8192 / 嵌套 > 64 / 含动态数组溢出不支持语法）
-        │     └── 降级为纯缓存值（保守降级，绝不静默丢格）
-        └── 全部函数均在本地纯计算白名单内
-              ├── t="shared"：登记主公式 (si, baseRow, baseCol, ref)，为从属单元格按行列偏移重写相对引用（保留 $A$1 / $A1 / A$1 锚点，跳过字符串字面量）
-              └── 写入标准化 Univer f（统一补齐前导 '='），并保留缓存值 v 供离线预览
-```
-
-- **导入确认区交互升级（未来接入）**：将现有 `pending.formulas` 拆分为 `preservedFormulas`（已保真本地公式数）、`downgradedFormulas`（因外链/网络/未支持函数已降级为值的公式数）及具体原因摘要，二次确认后再建档。
-- **导出策略**：保留“导出仅值 XLSX（跨软件值交换）”为默认安全出口；若未来增加“导出带公式 XLSX”，仅允许导出白名单公式且必须同时写出已计算的缓存 `<v>`。
-
-### 1.3 对应原型
-- 实现：[src/office/xlsx-formula-policy.ts](file:///Users/kongzhu/tab-project/src/office/xlsx-formula-policy.ts)（已接入 `src/office/xlsx.ts` 与 `OfficeApp.vue` 可选「保留白名单」导入模式）
-- 核心能力：`evaluateFormulaSecurity`（词法扫描函数名、屏蔽字符串字面量、拦截外链/DDE/网络函数/嵌套过深）、`expandSharedFormula`（精确按 `base -> target` 行列差展开共享公式并保护 `$` 绝对引用锚点与字符串常量）。
-
----
+- 表格编辑器页面、Univer 运行时、公式策略、XLSX/CSV 转换与按需 Worker 已物理删除，不再提供可安装入口或恢复入口。
+- 保留的历史数据边界：`src/office/schema.ts`（最小 `IWorkbookData` 接口，不依赖 `@univerjs/core`）与 `src/office/repository.ts` 继续保证既有 `officeDocumentsV1` 数据可校验、可备份、可同步；相关兼容与写锁验证由 `tests/architecture/office-documents.test.mjs` 覆盖。
+- 本节原公式白名单、共享公式展开与导出降级策略均随编辑器退役，不再作为待实现计划维护。
 
 ## 2. Word、PPT 底层文档转换架构（只读解析与预览）
 
@@ -67,7 +39,7 @@ OOXML <c> (<f>, <v>, t)
    - 提供纯函数 `toPreviewMarkdown(model)` 导出可读摘要文本，便于未来接入只读文档阅读器（如 `FloatingDocumentViewer.vue`）或“摘要导入资料库”。
 
 ### 2.3 对应原型
-- 实现：[src/services/ooxml-preview.ts](file:///Users/kongzhu/tab-project/src/services/ooxml-preview.ts)（已接入 `src/office/ooxml-preview.worker.ts`、`document-preview-router.ts` 与 `OfficeApp.vue` 只读预览面板）
+- 实现：[src/services/ooxml-preview.ts](file:///Users/kongzhu/tab-project/src/services/ooxml-preview.ts)（保留为只读解析原型，独立验证见 `tests/architecture/architecture-prototypes.test.mjs`；早期 Office Window / Worker 接入层已随编辑器退役）
 - 核心能力：经典 ZIP 校验与安全解包、`parseDocxPreview`（标题层级、列表、表格、`https:` 超链接校验与安全文本提取）、`parsePptxPreview`（按 `sldIdLst` 顺序读取幻灯片文本/表格/讲稿）、`toPreviewMarkdown`。
 
 ---
@@ -109,7 +81,7 @@ OOXML <c> (<f>, <v>, t)
   2. **彻底清除 / TTL 过期**：仅清除回收站记录并刷新对应原模块墓碑时间戳；任何只看到旧版本云端分片的设备都会被墓碑拦截，不会把已彻底删除的条目重新放回活跃列表或回收站。
 
 ### 4.3 对应原型
-- 实现：[src/services/trash-and-history.ts](file:///Users/kongzhu/tab-project/src/services/trash-and-history.ts)（`unifiedTrashV1` 已注册 `file_lifecycle` 同步分域，`documentVersionHistoryV1` 仅留本机，已接入 `OfficeSession` 与 `OfficeApp.vue`）
+- 实现：[src/services/trash-and-history.ts](file:///Users/kongzhu/tab-project/src/services/trash-and-history.ts)（`unifiedTrashV1` 已注册 `file_lifecycle` 同步分域，`documentVersionHistoryV1` 仅留本机；原型验证见 `tests/architecture/architecture-prototypes.test.mjs`，原 OfficeSession / OfficeApp 接入已随编辑器退役）
 
 ---
 
@@ -172,7 +144,7 @@ OOXML <c> (<f>, <v>, t)
 ```
 
 - **单调代际号 (`transitionVersion`) + `AbortSignal`**：每次 `open` / `hide` / `quit` 递增代际号并中止旧过渡信号；慢速 `loadView` 返回时若已过时，立即丢弃并避免僵尸视图挂载。
-- **未保存草稿保护**：`quit` 时先检查 `canUnmount()`，再执行有超时保护的 `beforeQuit()`；任一环节失败则中止卸载并保留现场（与 `officeDockModule` 既有不变量一致）。
+- **未保存草稿保护**：`quit` 时先检查 `canUnmount()`，再执行有超时保护的 `beforeQuit()`；任一环节失败则中止卸载并保留现场（与模块卸载保护不变量一致）。
 - **外部网页插件扩展对齐**：该模型后续可直接映射至 `WebPluginFrame.vue` 的 `postMessage` 沙箱协议校验，无需推翻内置模块注册结构。
 
 ### 6.4 对应原型
@@ -185,6 +157,6 @@ OOXML <c> (<f>, <v>, t)
 在将上述任一原型合入线上代码前，必须逐项完成以下评审与门禁：
 
 1. **存储键与同步评审**：若启用新持久化键（如 `fileReferencesV1`、`unifiedTrashV1`），必须按 [SYNC_DATA_POLICY.md](SYNC_DATA_POLICY.md) 明确注册到 `BACKUP_MODULES`、`webdav-shards.ts` 与 `sync-payload.ts`，并补齐损坏载荷、双端冲突与墓碑不复活测试。
-2. **包体积与首屏隔离评审**：Word/PPT 解析器、公式策略器必须严格限制在 Worker 或按需模块内，通过 `npm run audit:chunks` 与 `npm run audit:office-chunks` 确认不进入首屏 `newtab` 依赖图。
+2. **包体积与首屏隔离评审**：OOXML 解析器等按需能力必须严格限制在独立服务或按需模块内，通过 `npm run audit:chunks` 确认不进入首屏 `newtab` 依赖图。
 3. **默认关闭与向后兼容评审**：高风险能力（公式保真、Word/PPT 预览、分片大文件同步）须保持灰度开关或严格兼容旧数据，不得破坏既有用户资料或 WebDAV 旧 manifest 恢复流程。
 4. **真实环境验收**：纯单测 fixture 通过不代表真实浏览器/WebDAV 验收；正式合入后需在独立测试配置中执行浏览器与真实服务端回归。

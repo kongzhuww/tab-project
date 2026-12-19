@@ -82,11 +82,6 @@ function handleMinimize() { windowManagerController.minimize("stickers"); }
   max-height: none !important;
   min-width: 0;
 }
-:deep(#card-stickers .sidebar-folder-card) {
-  min-height: 48px;
-  padding: 9px 10px;
-  box-sizing: border-box;
-}
 :deep(#card-stickers .sticker-main-pane),
 :deep(#card-stickers .sticker-library) {
   height: auto !important;
@@ -102,9 +97,6 @@ function handleMinimize() { windowManagerController.minimize("stickers"); }
   min-height: min(244px, calc(100dvh - 190px)) !important;
   grid-auto-rows: 1fr !important;
   align-content: stretch !important;
-}
-:deep(.sticker-pagination) {
-  flex-wrap: wrap;
 }
 /* Maximizing may add surrounding space, but never stretches the image rows. */
 .lw-stickers-window.is-maximized :deep(.lw-window-body) {

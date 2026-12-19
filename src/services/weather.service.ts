@@ -14,6 +14,49 @@ import {
 } from "../weather/store";
 import { t } from "../i18n";
 import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
+import { TabDataCoordinator } from "../core/tab-coordinator";
+
+export const WEATHER_CACHE_KEY = "tab_project_weather_cache_v1";
+export const WEATHER_CACHE_TTL_MS = 30 * 60 * 1000;
+
+export interface WeatherForecastPayload {
+  city: string;
+  loc: any;
+  d: any;
+}
+
+/**
+ * 纯无状态天气抓取函数（供前台协调器与 MV3 Service Worker 共用）。
+ */
+export async function fetchWeatherPayload(city: string): Promise<WeatherForecastPayload> {
+  const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=zh&format=json`;
+  const geoRes = await fetch(geoUrl);
+  if (!geoRes.ok) {
+    throw new Error(`天气地理编码失败 (${geoRes.status})`);
+  }
+  const geoData = await geoRes.json();
+  const loc = geoData.results?.[0];
+  if (!loc) {
+    throw new WeatherCityNotFoundError(city);
+  }
+
+  const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max&forecast_days=7&timezone=auto`;
+  const forecastRes = await fetch(forecastUrl);
+  if (!forecastRes.ok) {
+    throw new Error(`气象预报请求失败 (${forecastRes.status})`);
+  }
+  const d = await forecastRes.json();
+  return { city, loc, d };
+}
+
+export class WeatherCityNotFoundError extends Error {
+  public readonly city: string;
+  constructor(city: string) {
+    super(`未找到城市: ${city}`);
+    this.name = "WeatherCityNotFoundError";
+    this.city = city;
+  }
+}
 
 export interface WeatherCodeInfo {
   emoji: string;
@@ -94,8 +137,10 @@ export class WeatherService {
   private static instance: WeatherService;
   private currentCity: string = "武汉";
   private isRefreshing: boolean = false;
+  private activeRefreshingCity: string | null = null;
   private activeRequestId: number = 0;
-  private lastRawForecastData: { city: string; loc: any; d: any } | null = null;
+  private lastRawForecastData: WeatherForecastPayload | null = null;
+  private readonly coordinator: TabDataCoordinator<WeatherForecastPayload, string>;
 
   public static getInstance(): WeatherService {
     if (!WeatherService.instance) {
@@ -107,10 +152,28 @@ export class WeatherService {
   public cancel(): void {
     this.activeRequestId++;
     this.isRefreshing = false;
+    this.activeRefreshingCity = null;
   }
 
   private constructor() {
-    this.initStorage();
+    this.coordinator = new TabDataCoordinator<WeatherForecastPayload, string>({
+      resourceId: "weather",
+      storageKey: WEATHER_CACHE_KEY,
+      ttlMs: WEATHER_CACHE_TTL_MS,
+      fetcher: (city) => fetchWeatherPayload(city),
+      getRequestKey: (city) => city.trim().toLowerCase(),
+      maxCacheEntries: 12,
+      isCacheValid: (envelope, targetCity) =>
+        envelope.data?.city?.toLowerCase() === targetCity.trim().toLowerCase(),
+      onRemoteUpdate: (envelope) => {
+        if (!envelope.data || (weatherState.state as string) === "unconfigured") return;
+        // 仅当广播的城市与当前选中城市一致时才更新 UI，防止旧城市或他标签页城市覆盖当前选择
+        if (envelope.data.city?.toLowerCase() !== this.currentCity.trim().toLowerCase()) return;
+        this.lastRawForecastData = envelope.data;
+        this.applyForecastPayload(envelope.data.city, envelope.data.loc, envelope.data.d);
+      }
+    });
+    void this.initStorage();
   }
 
   private async initStorage(): Promise<void> {
@@ -142,7 +205,7 @@ export class WeatherService {
       localStorage.setItem("weatherCity", clean);
     }
 
-    await this.loadWeather(clean);
+    await this.loadWeather(clean, { force: true });
   }
 
   public reformatCurrentWeather(): void {
@@ -260,57 +323,67 @@ export class WeatherService {
     return matches;
   }
 
-  public async loadWeather(targetCity?: string): Promise<void> {
+  public async loadWeather(targetCity?: string, options: { force?: boolean } = {}): Promise<void> {
     const city = (targetCity || this.currentCity || "").trim();
     if (!city) {
       weatherController.unconfigured();
       return;
     }
 
-    if (this.isRefreshing) return;
+    if (
+      this.isRefreshing &&
+      !options.force &&
+      this.activeRefreshingCity?.toLowerCase() === city.toLowerCase()
+    ) {
+      return;
+    }
     this.isRefreshing = true;
+    this.activeRefreshingCity = city;
     const reqId = ++this.activeRequestId;
-    weatherController.loading(city);
 
     try {
-      // 1. 地理编码搜索
-      const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=zh&format=json`;
-      const geoRes = await fetch(geoUrl);
-      if (reqId !== this.activeRequestId || (weatherState.state as string) === "unconfigured") {
-        this.isRefreshing = false;
-        return;
-      }
-      const geoData = await geoRes.json();
-      const loc = geoData.results?.[0];
-
-      if (!loc) {
-        if (reqId === this.activeRequestId && (weatherState.state as string) !== "unconfigured") {
-          weatherController.notFound(city);
-        }
-        this.isRefreshing = false;
-        return;
+      // 优先秒显本地缓存，消除多标签页打开时的加载闪烁
+      const cached = await this.coordinator.readCached(city);
+      if (
+        cached?.data &&
+        reqId === this.activeRequestId &&
+        city.toLowerCase() === this.currentCity.trim().toLowerCase() &&
+        (weatherState.state as string) !== "unconfigured"
+      ) {
+        this.lastRawForecastData = cached.data;
+        this.applyForecastPayload(cached.data.city, cached.data.loc, cached.data.d);
+      } else {
+        weatherController.loading(city);
       }
 
-      // 2. 气象预报请求
-      const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max&forecast_days=7&timezone=auto`;
-      const forecastRes = await fetch(forecastUrl);
-      if (reqId !== this.activeRequestId || (weatherState.state as string) === "unconfigured") {
-        this.isRefreshing = false;
+      const result = await this.coordinator.getOrRefresh(city, { force: Boolean(options.force) });
+      if (
+        reqId !== this.activeRequestId ||
+        city.toLowerCase() !== this.currentCity.trim().toLowerCase() ||
+        result.data.city?.toLowerCase() !== city.toLowerCase() ||
+        (weatherState.state as string) === "unconfigured"
+      ) {
         return;
       }
-      const d = await forecastRes.json();
-      this.lastRawForecastData = { city, loc, d };
-
-      if (reqId === this.activeRequestId && (weatherState.state as string) !== "unconfigured") {
-        this.applyForecastPayload(city, loc, d);
-      }
+      this.lastRawForecastData = result.data;
+      this.applyForecastPayload(result.data.city, result.data.loc, result.data.d);
     } catch (err: any) {
-      if (reqId === this.activeRequestId && (weatherState.state as string) !== "unconfigured") {
+      if (
+        reqId !== this.activeRequestId ||
+        city.toLowerCase() !== this.currentCity.trim().toLowerCase() ||
+        (weatherState.state as string) === "unconfigured"
+      ) {
+        return;
+      }
+      if (err instanceof WeatherCityNotFoundError) {
+        weatherController.notFound(city);
+      } else {
         weatherController.error(err?.message || "天气加载失败，右键此处可重新选择地点。", city);
       }
     } finally {
       if (reqId === this.activeRequestId) {
         this.isRefreshing = false;
+        this.activeRefreshingCity = null;
       }
     }
   }

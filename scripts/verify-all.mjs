@@ -75,11 +75,9 @@ const steps = [
   { id: 'test', cmd: 'npm', args: ['test'], browser: false },
   { id: 'audit-startup', cmd: 'npm', args: ['run', 'audit:startup'], browser: false },
   { id: 'audit-chunks', cmd: 'npm', args: ['run', 'audit:chunks'], browser: false },
-  { id: 'audit-office-chunks', cmd: 'npm', args: ['run', 'audit:office-chunks'], browser: false },
   { id: 'release-build', cmd: 'npm', args: ['run', 'release:build'], browser: false },
   ...(includeBrowser && browserBin
     ? [
-        { id: 'workspace-browser', cmd: 'npm', args: ['run', 'test:workspace:browser'], browser: true },
         { id: 'runtime-browser', cmd: 'npm', args: ['run', 'test:runtime:browser'], browser: true },
         { id: 'benchmark-startup', cmd: 'npm', args: ['run', 'benchmark:startup', '--', '--runs=5'], browser: true },
         { id: 'profile-startup', cmd: 'npm', args: ['run', 'profile:startup'], browser: true },
@@ -97,7 +95,6 @@ let testFailCount = null;
 let browserVersion = null;
 let releaseDir = null;
 let devChunkCandidates = null;
-let officeChunkCandidates = null;
 let runtimeSoakReport = null;
 
 const initialFingerprint = await computeWorkspaceFingerprint();
@@ -130,9 +127,6 @@ for (const step of steps) {
   } else if (step.id === 'audit-chunks') {
     const m = stdout.match(/candidates:\s*(\d+)\s*\(([^)]+)\);\s*missing references:\s*(\d+)/);
     if (m) devChunkCandidates = { count: Number(m[1]), sizeLabel: m[2], missingReferences: Number(m[3]), status: 'warn-only-dev-history' };
-  } else if (step.id === 'audit-office-chunks') {
-    const m = stdout.match(/candidates:\s*(\d+)\s*\(([^)]+)\);\s*missing references:\s*(\d+)/);
-    if (m) officeChunkCandidates = { count: Number(m[1]), sizeLabel: m[2], missingReferences: Number(m[3]), status: 'warn-only-dev-history' };
   } else if (step.id === 'release-build') {
     const m = stdout.match(/Clean extension:\s*(.+)/);
     if (m) releaseDir = m[1].trim();
@@ -182,7 +176,6 @@ const summary = {
     cleanReleaseUnreachableChunksFail: true,
     devWorkspaceHistoricalCandidates: 'warning-only',
     devMain: devChunkCandidates,
-    devOffice: officeChunkCandidates,
   },
   thresholdsAndMeasured: runtimeSoakReport
     ? {

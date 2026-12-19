@@ -20,7 +20,6 @@ const copyItems = [
   'github.html',
   'bilibili.html',
   'aihot.html',
-  'office.html',
   'sidepanel.html',
 ];
 
@@ -60,7 +59,6 @@ try {
     { name: 'bilibili', ready: "Boolean(document.querySelector('#daily-bilibili'))" },
     { name: 'aihot', ready: "Boolean(document.querySelector('#vue-aihot-root'))" },
     { name: 'newtab-search', ready: "Boolean(document.querySelector('#vue-search-launcher-root'))" },
-    { name: 'office', ready: "document.body.innerText.includes('实验性表格模块尚未启用')" },
   ];
 
   const samplesByPage = new Map(pages.map((p) => [p.name, []]));

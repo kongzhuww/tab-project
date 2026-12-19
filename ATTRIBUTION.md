@@ -19,7 +19,7 @@
 
 ## 维护者原创素材声明
 
-2026-10-24 验收时，维护者确认 `assets/newtab-mountains.avif`（原 PNG 经无损/高保真压缩转换而来）与 `assets/icon-16.png`、`icon-32.png`、`icon-48.png`、`icon-128.png` 为本人原创，拥有相应权利并允许随本项目开源分发。根目录与 assets 中的 `favicon.ico` 与 `icon-32.png` 文件内容相同，属于同一图标副本；补齐的 `assets/logo.png` 与 `icon-48.png` 内容相同。`default-avatar.svg` 与 `default-favicon.svg` 是为缺失资源绘制的简单几何占位图，按项目 MIT 许可提供；历史占位资源 `error.svg` 已移除，不再分发。
+2026-10-24 验收时，维护者确认 `assets/newtab-mountains.avif`（原 PNG 经无损/高保真压缩转换而来）与 `assets/icon-16.png`、`icon-32.png`、`icon-48.png`、`icon-128.png` 为本人原创，拥有相应权利并允许随本项目开源分发。根目录的 `favicon.ico` 与 `assets/icon-32.png` 文件内容相同，属于同一图标副本（已清理冗余的 `assets/favicon.ico` 与 `assets/logo.png`）。`default-avatar.svg` 是为缺失资源绘制的简单几何占位图，按项目 MIT 许可提供；历史占位资源 `error.svg` 与 `default-favicon.svg` 已移除，不再分发。
 
 此处记录维护者提供的来源与权利声明，不代表独立的著作权登记或法律鉴定，也不把第三方平台标识、用户导入资源或在线媒体一并认定为原创。
 

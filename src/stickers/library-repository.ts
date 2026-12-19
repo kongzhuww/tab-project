@@ -4,40 +4,101 @@ import { loadLibraryIndex, reconcileLibraryIndex, findLibraryIndex, saveLibraryI
 import type { StickerDirectoryNode } from "./sticker-types";
 declare const chrome: any;
 
+let sharedDbPromise: Promise<IDBDatabase> | null = null;
+let sharedDbInstance: IDBDatabase | null = null;
+
+function clearRequestHandlers(request: IDBOpenDBRequest): void {
+  request.onblocked = null;
+  request.onerror = null;
+  request.onupgradeneeded = null;
+  request.onsuccess = null;
+}
+
+/**
+ * 共享受控打开 logicweaver-sticker-files-v1 数据库：
+ * 合并并发打开请求，跨 Repository 实例复用同一连接，避免重复注册监听器与泄漏连接。
+ */
+export function openStickerLibraryDb(): Promise<IDBDatabase> {
+  if (sharedDbInstance) return Promise.resolve(sharedDbInstance);
+  if (sharedDbPromise) return sharedDbPromise;
+
+  const pending = new Promise<IDBDatabase>((resolve, reject) => {
+    let finished = false;
+    const request = indexedDB.open(STICKER_DB_NAME, 1);
+
+    const fail = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      clearRequestHandlers(request);
+      if (sharedDbPromise === pending) sharedDbPromise = null;
+      sharedDbInstance = null;
+      reject(new Error("图库句柄数据库暂不可用，请关闭占用页面后重读；未重置数据"));
+    };
+
+    const timer = setTimeout(fail, 15000);
+    request.onblocked = request.onerror = fail;
+    request.onupgradeneeded = () => {
+      if (finished) {
+        request.transaction?.abort();
+        return;
+      }
+      if (!request.result.objectStoreNames.contains("handles")) {
+        request.result.createObjectStore("handles");
+      }
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      clearRequestHandlers(request);
+      if (finished) {
+        db.close();
+        return;
+      }
+      finished = true;
+      clearTimeout(timer);
+      sharedDbInstance = db;
+
+      const release = () => {
+        if (sharedDbInstance === db) sharedDbInstance = null;
+        if (sharedDbPromise === pending) sharedDbPromise = null;
+        db.onversionchange = null;
+        db.onclose = null;
+      };
+      db.onversionchange = () => {
+        release();
+        db.close();
+      };
+      db.onclose = release;
+      resolve(db);
+    };
+  });
+
+  sharedDbPromise = pending;
+  return pending;
+}
+
+/**
+ * 显式关闭并释放共享数据库连接（主要用于测试或生命周期清理）。
+ */
+export function closeStickerLibraryDb(): void {
+  const db = sharedDbInstance;
+  sharedDbInstance = null;
+  sharedDbPromise = null;
+  if (db) {
+    db.onversionchange = null;
+    db.onclose = null;
+    try {
+      db.close();
+    } catch {}
+  }
+}
+
 /** Browser metadata only. Never creates, moves or deletes a disk image.
  * Keeps the existing database/version/keys and the index revision-CAS implementation. */
 export class StickerLibraryRepository {
-  private dbPromise: Promise<IDBDatabase> | null = null;
   constructor(private readonly owner: string) {}
   open(): Promise<IDBDatabase> {
-    if (this.dbPromise) return this.dbPromise;
-    const pending = new Promise<IDBDatabase>((resolve, reject) => {
-      let finished = false;
-      const fail = () => {
-        if (finished) return;
-        finished = true; clearTimeout(timer);
-        if (this.dbPromise === pending) this.dbPromise = null;
-        reject(new Error("图库句柄数据库暂不可用，请关闭占用页面后重读；未重置数据"));
-      };
-      const request = indexedDB.open(STICKER_DB_NAME, 1);
-      const timer = setTimeout(fail, 15000);
-      request.onblocked = request.onerror = fail;
-      request.onupgradeneeded = () => {
-        if (finished) { request.transaction?.abort(); return; }
-        if (!request.result.objectStoreNames.contains("handles")) request.result.createObjectStore("handles");
-      };
-      request.onsuccess = () => {
-        const db = request.result;
-        if (finished) { db.close(); return; }
-        finished = true; clearTimeout(timer);
-        const release = () => { if (this.dbPromise === pending) this.dbPromise = null; };
-        db.onversionchange = () => { release(); db.close(); };
-        db.onclose = release;
-        resolve(db);
-      };
-    });
-    this.dbPromise = pending;
-    return pending;
+    return openStickerLibraryDb();
   }
   async readRoot(): Promise<FileSystemDirectoryHandle | null> {
     const db = await this.open();

@@ -149,7 +149,7 @@ async function defaultLoadOfficeDocuments(): Promise<readonly OfficeCatalogRecor
   return records;
 }
 
-/** Read-only metadata adapter for office documents; respects opt-in module enablement and never loads Univer or workbook bodies. */
+/** Read-only metadata adapter for office documents; respects opt-in module enablement and never loads workbook bodies or editor runtime. */
 export function createOfficeFileCatalogSource(options: OfficeCatalogSourceOptions = {}): FileCatalogSource {
   const isEnabled = options.isEnabled ?? defaultIsOfficeEnabled;
   const loadDocuments = options.loadDocuments ?? defaultLoadOfficeDocuments;

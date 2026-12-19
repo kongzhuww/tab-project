@@ -591,8 +591,6 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .mcp-status-pill.ok{background:rgba(16,185,129,.12);color:#059669}
 .mcp-status-pill.err{background:rgba(239,68,68,.12);color:#dc2626}
 .mcp-card-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.mcp-switch{display:inline-flex;align-items:center;cursor:pointer}
-.mcp-switch input{accent-color:#10b981;margin:0;width:15px;height:15px}
 .mcp-card-sub{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .mcp-endpoint{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--muted,#64748b);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:440px}
 .mcp-default-perm{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--muted,#64748b)}

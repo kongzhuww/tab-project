@@ -8,7 +8,7 @@ import ts from 'typescript';
 
 const args = process.argv.slice(2);
 const root = args.includes('--root') ? resolve(args[args.indexOf('--root') + 1]) : fileURLToPath(new URL('../', import.meta.url));
-const pages = ['newtab', 'newtab-bootstrap', 'newtab-search', 'sidepanel', 'todoist-embedded', 'office', 'options', 'github', 'bilibili', 'aihot'];
+const pages = ['newtab', 'newtab-bootstrap', 'newtab-search', 'sidepanel', 'todoist-embedded', 'options', 'github', 'bilibili', 'aihot'];
 // Raw KiB, with headroom for small product changes. A budget increase needs review.
 const budgets = {
   newtab: [1080, 300],
@@ -16,7 +16,6 @@ const budgets = {
   'newtab-search': [500, 24],
   sidepanel: [510, 240],
   'todoist-embedded': [750, 255],
-  office: [360, 190],
   options: [580, 120],
   github: [420, 140],
   bilibili: [630, 140],
@@ -51,8 +50,7 @@ for (const page of pages) {
     const id = pending.pop();
     if (graph.has(id)) continue;
     const entry = await asset(id); graph.set(id, entry); pending.push(...entry.deps);
-    if (/\/(?:univer-runtime|vendor-office|FileCenter|SidePanelAudioVisualizer)-/.test(id)) failures.push(`${page}: eager ${id}`);
-      if (page !== 'office' && id.startsWith('generated/office/')) failures.push(`${page}: unexpected office import ${id}`);
+    if (/\/(?:SidePanelAudioVisualizer)-/.test(id)) failures.push(`${page}: eager ${id}`);
     if (['options', 'github', 'bilibili', 'aihot', 'newtab-search'].includes(page) && (id === 'generated/vue-ui.js' || /\/App-[^/]+\.js$/.test(id))) {
       failures.push(`${page}: unexpected main shell import ${id}`);
     }

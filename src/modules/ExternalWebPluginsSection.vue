@@ -342,30 +342,4 @@ async function handleAddExternal() {
   align-items: center;
   gap: 8px;
 }
-.pm-ext-switch {
-  position: relative;
-  width: 34px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--muted) 45%, transparent);
-  cursor: pointer;
-}
-.pm-ext-switch.on {
-  background: #10b981;
-}
-.pm-ext-switch span {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #ffffff;
-  transition: transform 0.18s ease;
-}
-.pm-ext-switch.on span {
-  transform: translateX(16px);
-}
 </style>

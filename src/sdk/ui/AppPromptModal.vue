@@ -283,16 +283,6 @@ onBeforeUnmount(() => {
   box-shadow: 0 3px 12px rgba(239, 68, 68, 0.5);
 }
 
-.app-dialog-fade-enter-active,
-.app-dialog-fade-leave-active {
-  transition: opacity 0.15s ease;
-}
-
-.app-dialog-fade-enter-from,
-.app-dialog-fade-leave-to {
-  opacity: 0;
-}
-
 .app-dialog-backdrop.managed-create { pointer-events: auto; z-index: 2147483601; }
 .app-dialog-fields { margin-top: 12px; }
 .app-dialog-status { margin: 8px 0 0; color: var(--muted); font-size: 12px; }

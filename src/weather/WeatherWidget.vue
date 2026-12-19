@@ -155,9 +155,15 @@ function submitCity(): void {
   void selectCity(q);
 }
 
+function onVisibilityChange(): void {
+  if (typeof document !== "undefined" && !document.hidden) {
+    void weatherService.loadWeather();
+  }
+}
+
 onMounted(() => {
   controller.setRefreshAction(() => {
-    void weatherService.loadWeather();
+    void weatherService.loadWeather(undefined, { force: true });
   });
   controller.setChangeLocationAction(() => {
     controller.openForecastModal();
@@ -172,10 +178,12 @@ onMounted(() => {
     weatherService.reformatCurrentWeather();
   });
 
+  document.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener("keydown", onWindowKeydown);
 });
 
 onUnmounted(() => {
+  document.removeEventListener("visibilitychange", onVisibilityChange);
   window.removeEventListener("keydown", onWindowKeydown);
 });
 
@@ -760,22 +768,6 @@ function handleCloseModal(): void {
   padding-bottom: 10px;
   margin-bottom: 10px;
   border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
-}
-
-.weather-forecast-city-info {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.weather-forecast-icon {
-  font-size: 32px;
-}
-
-.weather-forecast-city-info h3 {
-  margin: 0;
-  font-size: 18px;
-  color: inherit;
 }
 
 .weather-forecast-actions {
