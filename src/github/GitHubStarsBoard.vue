@@ -218,7 +218,7 @@ watch(batchMode, (active) => {
   }
 });
 
-watch(() => starBoardData.searchQuery, () => {
+watch([() => starBoardData.searchQuery, () => starBoardState.sortMode], () => {
   ungroupedGridPage.value = 1;
   groupedGridPage.value = 1;
 });

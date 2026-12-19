@@ -315,7 +315,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
                 state.followed ? 'fo-up-preview-unfollow' : 'fo-up-preview-follow',
                 { 'is-armed': armUnfollow }
               ]"
-              :disabled="state.submitting"
+              :disabled="state.submitting || state.blockSubmitting"
               @click="handleFollowClick"
             >
               {{ state.submitting ? '处理中…' : armUnfollow ? '确定取消？' : state.followed ? '取消关注' : '+ 关注' }}
@@ -475,7 +475,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
                 'is-followed': state.followed,
                 'is-armed': armUnfollow
               }"
-              :disabled="state.submitting"
+              :disabled="state.submitting || state.blockSubmitting"
               @click="handleFollowClick"
             >
               <AppIcon
@@ -510,7 +510,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
                   type="button"
                   class="up-space-more-item"
                   :class="{ 'is-danger': !state.blocked && armBlock }"
-                  :disabled="state.blockSubmitting"
+                  :disabled="state.submitting || state.blockSubmitting"
                   @click.stop="handleBlockClick"
                 >
                   {{ state.blockSubmitting ? '处理中…' : state.blocked ? '移出黑名单' : armBlock ? '确定加入黑名单？' : '加入黑名单' }}

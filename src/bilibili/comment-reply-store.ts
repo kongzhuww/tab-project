@@ -191,7 +191,10 @@ export const biliCommentReplyController = {
       biliCommentReplyState.draft = "";
     }
     biliCommentReplyState.isOpen = true;
-    biliCommentReplyState.openSeq += 1;
+    if (!isSameTarget) {
+      biliCommentReplyState.sending = false;
+      biliCommentReplyState.openSeq += 1;
+    }
     successHandler = options.onSuccess || null;
     if (!unregisterModalCloser) {
       unregisterModalCloser = windowManagerController.pushModalCloser(() => {
@@ -227,25 +230,28 @@ export const biliCommentReplyController = {
         ? `回复 @${targetUser} :${rawText}`
         : rawText;
 
+    const { aid, rootRpid, parentRpid, openSeq, draft } = biliCommentReplyState;
+    const callback = successHandler;
+    const current = () => biliCommentReplyState.isOpen && biliCommentReplyState.openSeq === openSeq;
     biliCommentReplyState.sending = true;
     biliCommentReplyState.error = "";
     try {
       const res = await bilibiliService.postVideoComment({
-        aid: biliCommentReplyState.aid,
+        aid,
         message: finalMessage,
-        root: biliCommentReplyState.rootRpid || undefined,
-        parent: biliCommentReplyState.parentRpid || undefined
+        root: rootRpid || undefined,
+        parent: parentRpid || undefined
       });
+      if (!current()) return res.ok;
       if (!res.ok) {
         biliCommentReplyState.error = res.reason || "发送失败";
         return false;
       }
 
-      const callback = successHandler;
-      const rootRpid = biliCommentReplyState.rootRpid;
-      const parentRpid = biliCommentReplyState.parentRpid;
-      biliCommentReplyState.draft = "";
-      this.close();
+      if (biliCommentReplyState.draft === draft) {
+        biliCommentReplyState.draft = "";
+        this.close();
+      }
 
       callback?.({
         reply: res.reply,
@@ -256,10 +262,10 @@ export const biliCommentReplyController = {
       notifyBili("评论回复已发布");
       return true;
     } catch (err: any) {
-      biliCommentReplyState.error = err?.message || "网络异常，发送失败";
+      if (current()) biliCommentReplyState.error = err?.message || "网络异常，发送失败";
       return false;
     } finally {
-      biliCommentReplyState.sending = false;
+      if (current()) biliCommentReplyState.sending = false;
     }
   }
 };

@@ -129,7 +129,7 @@ async function fixture(t) {
     stdin: {
       contents: `
         export { GitHubService, gitHubService } from './src/services/github.service.ts';
-        export { starBoardController } from './src/github/stars-board-store.ts';
+        export { starBoardController, sortRepos } from './src/github/stars-board-store.ts';
         export { starBoardData } from './src/github/stars-board-data.ts';
       `,
       resolveDir: projectRoot,
@@ -164,8 +164,24 @@ async function fixture(t) {
   });
   // Other workspace projections are outside this fixture; keep the real board/status publishers.
   api.publishAll = () => { api.publishStatus(); api.publishFolders(); };
-  return { api, singleton: mod.gitHubService, hooks, board: mod.starBoardController, view: mod.starBoardData };
+  return { api, singleton: mod.gitHubService, hooks, sort: mod.sortRepos, board: mod.starBoardController, view: mod.starBoardData };
 }
+
+test('Star board and filtered search sort before slicing without reordering the source', async t => {
+  const { board, sort, view } = await fixture(t);
+  const repos = Array.from({ length: 24 }, (_, i) => ({
+    ...repo, full_name: 'fixture/' + (100 - i), stargazers_count: i, updated_at: '2026-01-01'
+  }));
+  view.repos = repos;
+  view.searchQuery = 'fixture';
+  for (const mode of ['stars', 'name']) {
+    board.setSortMode(mode);
+    const results = sort(repos, mode).slice(0, 20);
+    assert.equal(results[0].full_name, mode === 'stars' ? 'fixture/77' : 'fixture/100');
+    assert.deepEqual(board.filteredUncatRepos.slice(0, 20), results);
+    assert.equal(repos[0].stargazers_count, 0);
+  }
+});
 
 test('mounted board observes repository, list and in-place membership updates without navigation', async t => {
   const { api, board } = await fixture(t);

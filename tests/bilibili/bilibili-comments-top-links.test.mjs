@@ -354,6 +354,36 @@ test('comment parser preserves like/dislike action and comment-actions toggles r
   assert.equal(rootComment.replies.length, 1);
   assert.equal(rootComment.replies[0].id, '555');
 
+  const c = mod.biliCommentReplyController;
+  for (const result of [{ ok: true }, { ok: false, reason: 'old' }, new Error('offline')]) {
+    const old = Promise.withResolvers();
+    const fresh = Promise.withResolvers();
+    mod.bilibiliService.postVideoComment = ({ aid }) => aid === '1' ? old.promise : fresh.promise;
+    c.open({ aid: '1', parentRpid: '11' });
+    c.state.draft = 'first';
+    const first = c.submit();
+    c.close();
+    let callbacks = 0;
+    c.open({ aid: '2', parentRpid: '22', onSuccess: () => callbacks++ });
+    c.state.draft = 'second';
+    const second = c.submit();
+    if (result instanceof Error) old.reject(result);
+    else old.resolve(result);
+    await first;
+    assert.equal(callbacks, 0);
+    assert.equal(c.state.error, '');
+    assert.equal(c.state.sending, true);
+    assert.equal(c.state.draft, 'second');
+    c.state.draft = 'new text';
+    fresh.resolve({ ok: true });
+    await second;
+    assert.equal(callbacks, 1);
+    assert.equal(c.state.isOpen, true);
+    assert.equal(c.state.draft, 'new text');
+    assert.equal(c.state.sending, false);
+    c.close();
+  }
+
   const serialized = mod.serializeBiliReplyNodes([
     { nodeType: 3, textContent: '哈哈 ' },
     { nodeType: 1, tagName: 'IMG', alt: '[MyGO_啧]', getAttribute: (k) => (k === 'data-emote' ? '[MyGO_啧]' : '') },
@@ -361,6 +391,39 @@ test('comment parser preserves like/dislike action and comment-actions toggles r
     { nodeType: 3, textContent: '不错' }
   ]);
   assert.equal(serialized, '哈哈 [MyGO_啧]\n不错');
+});
+
+test('UP preview isolates pending writes and ignores late relationship snapshots', async () => {
+  const { build } = await import('esbuild');
+  const bundle = await build({ entryPoints: ['src/bilibili/up-preview-store.ts'], bundle: true,
+    write: false, format: 'esm', platform: 'node' });
+  const { biliUpPreviewController: c } = await import('data:text/javascript;base64,' +
+    Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+  for (const action of ['toggleBlock', 'toggleFollow']) {
+    const pending = Promise.withResolvers();
+    c.open({ mid: '1', followed: false }, () => pending.promise, { onBlock: () => pending.promise });
+    const first = c[action]();
+    const fresh = Promise.withResolvers();
+    let followCalls = 0;
+    c.open({ mid: '2', followed: true, followerCount: 10 }, () => ++followCalls, { onBlock: () => fresh.promise });
+    const second = c.toggleBlock();
+    await c.toggleFollow();
+    assert.equal(followCalls, 0);
+    pending.resolve(true);
+    await first;
+    assert.equal(c.state.blockSubmitting, true);
+    assert.equal(c.state.blocked, false);
+    assert.equal(c.state.followed, true);
+    assert.equal(c.state.followerCount, 10);
+    fresh.resolve(true);
+    await second;
+    c.update({ followed: true, blocked: false, name: 'current' });
+    assert.equal(c.state.name, 'current');
+    assert.equal(c.state.followed, false);
+    assert.equal(c.state.blocked, true);
+    assert.equal(c.state.followerCount, 9);
+    c.close();
+  }
 });
 
 test('reply window and comment action bars are wired across players without @ or image controls', async () => {

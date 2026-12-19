@@ -22,8 +22,6 @@ interface StarBoardState {
   selectedFolder: string | null;
   /** 排序模式：最近更新 / 最多 Star / 仓库名称 */
   sortMode: StarBoardSortMode;
-  /** 语言筛选（空字符串表示全部语言） */
-  languageFilter: string;
   /** 是否处于“点击左侧目标收藏夹移入”的拾取模式（对齐 B站 isTargetPickMode） */
   isTargetPickMode: boolean;
   /** 单条移动模式下的目标仓库 full_name（空字符串表示批量移动） */
@@ -37,7 +35,6 @@ export const starBoardState = reactive<StarBoardState>({
   pageSize: 10,
   selectedFolder: UNGROUPED_FOLDER_KEY,
   sortMode: "updated",
-  languageFilter: "",
   isTargetPickMode: false,
   movingRepoFullName: "",
   movingFromList: null
@@ -49,7 +46,7 @@ function parseRepoUpdatedAt(raw: unknown): number {
   return Number.isFinite(ts) ? ts : Number.NEGATIVE_INFINITY;
 }
 
-function sortRepos(repos: readonly GitHubRawRepo[], mode: StarBoardSortMode): GitHubRawRepo[] {
+export function sortRepos(repos: readonly GitHubRawRepo[], mode: StarBoardSortMode): GitHubRawRepo[] {
   if (repos.length <= 1) return [...repos];
   if (mode === "stars") {
     return [...repos].sort(
@@ -61,11 +58,6 @@ function sortRepos(repos: readonly GitHubRawRepo[], mode: StarBoardSortMode): Gi
     return [...repos].sort((a, b) => a.full_name.localeCompare(b.full_name));
   }
   return [...repos].sort((a, b) => parseRepoUpdatedAt(b.updated_at) - parseRepoUpdatedAt(a.updated_at));
-}
-
-function filterByLanguage(repos: readonly GitHubRawRepo[], language: string): GitHubRawRepo[] {
-  if (!language) return [...repos];
-  return repos.filter((r) => (r.language || "") === language);
 }
 
 export class StarBoardController {
@@ -109,29 +101,8 @@ export class StarBoardController {
     starBoardState.uncatPage = 1;
   }
 
-  public setLanguageFilter(language: string): void {
-    starBoardState.languageFilter = language;
-    starBoardState.uncatPage = 1;
-  }
-
-  public get availableLanguages(): Array<{ name: string; count: number }> {
-    const counts = new Map<string, number>();
-    for (const repo of starBoardData.repos) {
-      const lang = typeof repo.language === "string" ? repo.language.trim() : "";
-      if (!lang) continue;
-      counts.set(lang, (counts.get(lang) || 0) + 1);
-    }
-    return [...counts.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([name, count]) => ({ name, count }));
-  }
-
-  /**
-   * 未分类的所有 Star 仓库（带搜索/语言过滤；全量加载或非默认排序时按所选方式排序）
-   */
   public get filteredUncatRepos(): GitHubRawRepo[] {
     const q = starBoardData.searchQuery.trim().toLowerCase();
-    const lang = starBoardState.languageFilter;
     const list = starBoardData.repos.filter(r => getStarBoardRepoFolders(r.full_name).length === 0);
     const searched = !q
       ? list
@@ -141,11 +112,7 @@ export class StarBoardController {
           (r.language && r.language.toLowerCase().includes(q)) ||
           (r.topics && r.topics.some(t => t.toLowerCase().includes(q)))
         );
-    const filtered = filterByLanguage(searched, lang);
-    if (starBoardData.pagedByServer && !q && !lang && starBoardState.sortMode === "updated") {
-      return filtered;
-    }
-    return sortRepos(filtered, starBoardState.sortMode);
+    return sortRepos(searched, starBoardState.sortMode);
   }
 
   /**
@@ -356,7 +323,7 @@ export class StarBoardController {
     const q = starBoardData.searchQuery.trim().toLowerCase();
     const list = starBoardData.repos.filter(r => getStarBoardRepoFolders(r.full_name).includes(listName));
     const searched = !q ? list : list.filter(r => this.matchesSearchQuery(r, q));
-    return sortRepos(filterByLanguage(searched, starBoardState.languageFilter), starBoardState.sortMode);
+    return sortRepos(searched, starBoardState.sortMode);
   }
 
   /**
@@ -371,7 +338,7 @@ export class StarBoardController {
       return folders.some(f => nameSet.has(f));
     });
     const searched = !q ? list : list.filter(r => this.matchesSearchQuery(r, q));
-    return sortRepos(filterByLanguage(searched, starBoardState.languageFilter), starBoardState.sortMode);
+    return sortRepos(searched, starBoardState.sortMode);
   }
 
   /**
@@ -386,7 +353,7 @@ export class StarBoardController {
       return folders.some(f => listNames.has(f));
     });
     const searched = !q ? list : list.filter(r => this.matchesSearchQuery(r, q));
-    return sortRepos(filterByLanguage(searched, starBoardState.languageFilter), starBoardState.sortMode);
+    return sortRepos(searched, starBoardState.sortMode);
   }
 
   /** @deprecated Keep alias for callers; returns all grouped repos. */

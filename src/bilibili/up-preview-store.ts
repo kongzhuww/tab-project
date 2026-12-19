@@ -91,6 +91,15 @@ export const biliUpPreviewState = reactive<BiliUpPreviewState>({
   spaceVideos: []
 });
 
+let previewSeq = 0;
+let relationChanged = false;
+
+function beginRelationChange() {
+  const seq = previewSeq;
+  const mid = biliUpPreviewState.mid;
+  return () => seq === previewSeq && mid === biliUpPreviewState.mid;
+}
+
 let followHandler: ((follow: boolean) => Promise<boolean> | boolean) | null = null;
 let blockHandler: ((block: boolean) => Promise<boolean> | boolean) | null = null;
 let queryHandler: ((query: BiliUpSpaceQuery) => Promise<void> | void) | null = null;
@@ -110,6 +119,8 @@ export const biliUpPreviewController = {
     }
   ): void {
     closeCleanup?.();
+    previewSeq++;
+    relationChanged = false;
     followHandler = handler;
     blockHandler = options?.onBlock || null;
     openSpaceHandler = options?.onOpenSpace || null;
@@ -148,7 +159,13 @@ export const biliUpPreviewController = {
     );
   },
   update(partial: Partial<BiliUpPreviewState>): void {
-    Object.assign(biliUpPreviewState, partial);
+    // Late profile and relation reads must not undo a committed user action.
+    if (relationChanged) {
+      const { followed, blocked, ...profile } = partial;
+      Object.assign(biliUpPreviewState, profile);
+    } else {
+      Object.assign(biliUpPreviewState, partial);
+    }
   },
   openSpace(): void {
     if (!biliUpPreviewState.open) return;
@@ -193,11 +210,13 @@ export const biliUpPreviewController = {
     });
   },
   async toggleFollow(): Promise<void> {
-    if (!followHandler || biliUpPreviewState.submitting) return;
+    if (!followHandler || biliUpPreviewState.submitting || biliUpPreviewState.blockSubmitting) return;
+    const current = beginRelationChange();
     biliUpPreviewState.submitting = true;
     try {
       const next = !biliUpPreviewState.followed;
-      if (await followHandler(next)) {
+      if (await followHandler(next) && current()) {
+        relationChanged = true;
         biliUpPreviewState.followed = next;
         if (typeof biliUpPreviewState.followerCount === "number") {
           biliUpPreviewState.followerCount = Math.max(0, biliUpPreviewState.followerCount + (next ? 1 : -1));
@@ -207,15 +226,17 @@ export const biliUpPreviewController = {
         }
       }
     } finally {
-      biliUpPreviewState.submitting = false;
+      if (current()) biliUpPreviewState.submitting = false;
     }
   },
   async toggleBlock(): Promise<void> {
-    if (!blockHandler || biliUpPreviewState.blockSubmitting) return;
+    if (!blockHandler || biliUpPreviewState.submitting || biliUpPreviewState.blockSubmitting) return;
+    const current = beginRelationChange();
     biliUpPreviewState.blockSubmitting = true;
     try {
       const next = !biliUpPreviewState.blocked;
-      if (await blockHandler(next)) {
+      if (await blockHandler(next) && current()) {
+        relationChanged = true;
         biliUpPreviewState.blocked = next;
         if (next && biliUpPreviewState.followed) {
           biliUpPreviewState.followed = false;
@@ -225,7 +246,7 @@ export const biliUpPreviewController = {
         }
       }
     } finally {
-      biliUpPreviewState.blockSubmitting = false;
+      if (current()) biliUpPreviewState.blockSubmitting = false;
     }
   }
 };

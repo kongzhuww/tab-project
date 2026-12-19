@@ -160,24 +160,6 @@ watch(activeChannel, (channel) => {
   }
 });
 
-const SEARCH_RULES = computed(() => [
-  { id: "exact", icon: "🎯", name: t("search.rule.exact"), desc: t("search.rule.exactDesc") },
-  { id: "fuzzy", icon: "🔍", name: t("search.rule.fuzzy"), desc: t("search.rule.fuzzyDesc") },
-  { id: "topic", icon: "🏷️", name: t("search.rule.topic"), desc: t("search.rule.topicDesc") },
-  { id: "smart", icon: "✨", name: t("search.rule.smart"), desc: t("search.rule.smartDesc") }
-] as const);
-
-const currentRule = ref<GitHubSearchRule>(gitHubService.searchRule || "exact");
-
-const activeRuleMeta = computed(() => {
-  return SEARCH_RULES.value.find((r) => r.id === currentRule.value) || SEARCH_RULES.value[0];
-});
-
-function cycleSearchRule(): void {
-  const next = gitHubService.cycleSearchRule();
-  currentRule.value = next;
-}
-
 function updateLocalSearch(): void {
   clearTimeout(searchTimer);
   if (!active.value) return;
@@ -362,6 +344,7 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
                   @click="handleStarSortChange(item.value)"
                 >{{ item.label }}</button>
               </div>
+              <small v-if="activeChannel === 'stars' && !starBoardData.allStarsLoaded">仅排序已加载仓库</small>
               <SearchInput
                 v-if="activeChannel === 'stars'"
                 class="gh-star-search-input"
