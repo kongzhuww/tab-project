@@ -60,6 +60,7 @@ export interface BiliMessagePanelState {
   userName: string;
   userMid: string;
   activeKind: BiliMessageKind;
+  preferredTalkerId: string;
   unreadCounts: Record<BiliMessageKind, number>;
   items: BiliMessageItem[];
   emptyText: string;
@@ -73,6 +74,7 @@ export const biliMessagePanelState = reactive<BiliMessagePanelState>({
   userName: "哔哩哔哩用户",
   userMid: "",
   activeKind: "reply",
+  preferredTalkerId: "",
   unreadCounts: {
     reply: 0,
     at: 0,
@@ -742,6 +744,32 @@ export async function loadBiliMessages(kind: BiliMessageKind): Promise<void> {
   }
 }
 
+let pendingPrivateTarget: { mid: string; name: string; avatar?: string } | null = null;
+
+function ensurePendingPrivateItem(): void {
+  if (!pendingPrivateTarget) return;
+  const target = pendingPrivateTarget;
+  const exists = biliMessagePanelState.items.some((it) => String(it.talkerId || "") === target.mid);
+  if (!exists) {
+    const placeholder: BiliMessageItem = {
+      id: `private_${target.mid}`,
+      title: target.name || `UP ${target.mid}`,
+      actionText: "私信会话",
+      content: "开始发送私信消息",
+      time: "",
+      avatar: target.avatar ? normalizeHttpsUrl(target.avatar) : "",
+      url: `https://message.bilibili.com/#/whisper/mid${target.mid}`,
+      isKnown: true,
+      talkerId: target.mid,
+      sessionType: 1,
+      isSystemSession: false
+    };
+    biliMessagePanelState.items = [placeholder, ...biliMessagePanelState.items];
+    biliMessagePanelState.emptyText = "";
+  }
+  biliMessagePanelState.preferredTalkerId = target.mid;
+}
+
 export const biliMessagePanelController = {
   get state() {
     return biliMessagePanelState;
@@ -754,6 +782,24 @@ export const biliMessagePanelController = {
     if (biliMessagePanelState.items.length === 0 && !biliMessagePanelState.loading) {
       void loadBiliMessages(biliMessagePanelState.activeKind);
     }
+  },
+  async openPrivateChat(target: { mid: string | number; name?: string; avatar?: string }) {
+    const mid = String(target?.mid || "").trim();
+    if (!mid) {
+      this.openPanel();
+      return;
+    }
+    pendingPrivateTarget = {
+      mid,
+      name: String(target.name || `UP ${mid}`),
+      avatar: target.avatar ? String(target.avatar) : ""
+    };
+    biliMessagePanelState.isOpen = true;
+    biliMessagePanelState.activeKind = "private";
+    biliMessagePanelState.preferredTalkerId = mid;
+    await loadBiliMessages("private");
+    ensurePendingPrivateItem();
+    void loadPrivateThread(mid, 1);
   },
   closePanel() {
     biliMessagePanelState.isOpen = false;

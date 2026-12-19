@@ -21,6 +21,14 @@ export interface BiliVideoPage {
   duration: number;
 }
 
+export interface BiliPlayStreamReady {
+  sources: string[];
+  cid: number | string;
+  quality: number;
+  acceptQuality: number[];
+  acceptDescription: string[];
+}
+
 export interface BiliPlayStreamResult {
   title: string;
   poster: string;
@@ -71,7 +79,7 @@ function makeTransientRequest(
   const request = async (url: string) => {
     for (let round = 0; round < 2; round++) {
       signal.throwIfAborted();
-      const attempt = playbackDeadline(signal, 6000);
+      const attempt = playbackDeadline(signal, 4500);
       try {
         return await deps.api<any>(url, { signal: attempt.signal });
       } catch (error: any) {
@@ -146,49 +154,72 @@ export async function fetchBiliPlayStream(
       return filterValidHttpsUrls(urls);
     };
 
-    // 1. 常规接口尝试 (逐级清晰度重试，禁用 fourk 避免权限阻断)
-    for (const qn of qnQueue) {
+    // 1. 常规接口优先按目标清晰度直取（免去 WBI 签名往返）
+    const idParam = bvid ? `bvid=${encodeURIComponent(bvid)}` : "";
+    try {
+      const play = await request(
+        `https://api.bilibili.com/x/player/playurl?${idParam}&cid=${cid}&qn=${preferredQn}&fnval=1&fourk=0&platform=html5&high_quality=1`
+      );
+      const sources = extractSources(play);
+      if (sources.length > 0) {
+        lastData = play;
+        validSources = sources;
+        resolvedQuality = Number(play?.quality || preferredQn);
+      }
+    } catch (error) {
+      shouldStop(error);
+    }
+
+    // 2. 若常规接口在目标清晰度未返回直链，立即走 WBI 签名按目标清晰度与降级队列拉取
+    if (!validSources.length) {
+      let keys: { ik: string; sk: string } | null = null;
       try {
-        const idParam = bvid ? `bvid=${encodeURIComponent(bvid)}` : "";
-        const play = await request(
-          `https://api.bilibili.com/x/player/playurl?${idParam}&cid=${cid}&qn=${qn}&fnval=1&fourk=0&platform=html5&high_quality=1`
-        );
-        const sources = extractSources(play);
-        if (sources.length > 0) {
-          lastData = play;
-          validSources = sources;
-          resolvedQuality = Number(play?.quality || qn);
-          break;
-        }
+        const signing = playbackDeadline(signal, 4500);
+        try { keys = await deps.getWbiKeys(signing.signal); }
+        finally { signing.dispose(); }
       } catch (error) {
         shouldStop(error);
       }
-    }
 
-    // 2. 如果常规 playurl 未能提取到直链，尝试使用 WBI 签名请求
-    if (!validSources.length) {
-      for (const qn of Array.from(new Set([preferredQn, 64, 32]))) {
-        try {
-          const signing = playbackDeadline(signal, 5000);
-          let keys: { ik: string; sk: string };
-          try { keys = await deps.getWbiKeys(signing.signal); }
-          finally { signing.dispose(); }
-          const { ik, sk } = keys;
-          const params: Record<string, any> = { cid, qn, fnval: 1, fourk: 0 };
-          if (bvid) params.bvid = bvid;
-          const { signedQuery } = calculateWbiSign(params, ik, sk);
-          const wbiPlay = await request(
-            `https://api.bilibili.com/x/player/wbi/playurl?${signedQuery}`
-          );
-          const sources = extractSources(wbiPlay);
-          if (sources.length > 0) {
-            lastData = wbiPlay;
-            validSources = sources;
-            resolvedQuality = Number(wbiPlay?.quality || qn);
-            break;
+      if (keys) {
+        for (const qn of qnQueue) {
+          try {
+            const params: Record<string, any> = { cid, qn, fnval: 1, fourk: 0 };
+            if (bvid) params.bvid = bvid;
+            const { signedQuery } = calculateWbiSign(params, keys.ik, keys.sk);
+            const wbiPlay = await request(
+              `https://api.bilibili.com/x/player/wbi/playurl?${signedQuery}`
+            );
+            const sources = extractSources(wbiPlay);
+            if (sources.length > 0) {
+              lastData = wbiPlay;
+              validSources = sources;
+              resolvedQuality = Number(wbiPlay?.quality || qn);
+              break;
+            }
+          } catch (error) {
+            shouldStop(error);
           }
-        } catch (error) {
-          shouldStop(error);
+        }
+      }
+
+      // 3. 若 WBI 签名不可用或未命中，再补试常规低清晰度降级队列
+      if (!validSources.length) {
+        for (const qn of qnQueue.filter((q) => q !== preferredQn)) {
+          try {
+            const play = await request(
+              `https://api.bilibili.com/x/player/playurl?${idParam}&cid=${cid}&qn=${qn}&fnval=1&fourk=0&platform=html5&high_quality=1`
+            );
+            const sources = extractSources(play);
+            if (sources.length > 0) {
+              lastData = play;
+              validSources = sources;
+              resolvedQuality = Number(play?.quality || qn);
+              break;
+            }
+          } catch (error) {
+            shouldStop(error);
+          }
         }
       }
     }
@@ -297,9 +328,17 @@ export async function resolveBiliPlayStream(
     likes?: number;
   },
   preferredPage = 1,
-  parentSignal?: AbortSignal
+  parentSignal?: AbortSignal,
+  onStreamReady?: (stream: BiliPlayStreamReady) => void
 ): Promise<BiliPlayStreamResult> {
   if (video.cachedSourceUrl) {
+    onStreamReady?.({
+      sources: [video.cachedSourceUrl],
+      cid: video.cid || "",
+      quality: 0,
+      acceptQuality: [],
+      acceptDescription: []
+    });
     return {
       title: video.title || video.bvid || "本地缓存视频",
       poster: video.cover || "",
@@ -337,11 +376,25 @@ export async function resolveBiliPlayStream(
     signal.throwIfAborted();
     const early = video.cid && cleanBvid && preferredPage === 1
       ? fetchBiliPlayStream(deps, cleanBvid, video.cid, Number(video.preferredQuality || 64), signal)
-          .then(value => ({ value, error: null }), error => ({ value: null, error }))
+          .then(
+            (value) => {
+              if (!signal.aborted && value.sources.length) {
+                onStreamReady?.({
+                  sources: value.sources,
+                  cid: video.cid!,
+                  quality: value.quality,
+                  acceptQuality: value.acceptQuality,
+                  acceptDescription: value.acceptDescription
+                });
+              }
+              return { value, error: null };
+            },
+            (error) => ({ value: null, error })
+          )
       : null;
     let data: any = null;
     try {
-      const details = playbackDeadline(signal, 6000);
+      const details = playbackDeadline(signal, 4500);
       try { data = await deps.api<any>(`https://api.bilibili.com/x/web-interface/view?${queryParam}`, { signal: details.signal }); }
       finally { details.dispose(); }
     } catch {

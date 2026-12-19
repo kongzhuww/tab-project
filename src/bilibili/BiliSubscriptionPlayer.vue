@@ -3,8 +3,11 @@ import { computed, ref, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { onImeEnter } from "../core/ime-keyboard";
 import { biliFavoritesController, biliFavoritesState } from "./bili-favorites-store";
 import { bilibiliService } from "../services/bilibili.service";
+import { afterMediaPlaybackStarts, PlaybackSession } from "./playback-request";
 import { attachBiliPlaybackSync, detachBiliPlaybackSync } from "./playback-sync";
 import BiliRichText from "./BiliRichText.vue";
+import BiliCommentActionsBar from "./BiliCommentActionsBar.vue";
+import { openCommentReplyDialog, toggleCommentReaction } from "./comment-actions";
 import { openBiliCommentImageMenu } from "./comment-image-menu";
 import { extractBiliCommentEmotes, extractBiliCommentMentions } from "./rich-text";
 import { subscriptionSubtitleFollow } from "./subtitle-follow";
@@ -28,12 +31,18 @@ interface CommentEntry {
   mentions?: Record<string, string>;
   timeStr: string;
   likeCount: number;
+  likeAction?: number;
+  actionBusy?: boolean;
   replyCount: number;
   pictures: string[];
   replies: Array<{
     id: string | number;
     userName: string;
     message: string;
+    timeStr?: string;
+    likeCount?: number;
+    likeAction?: number;
+    actionBusy?: boolean;
     emotes?: Record<string, string>;
     mentions?: Record<string, string>;
   }>;
@@ -93,6 +102,7 @@ const emotePackages = ref<CommentEmotePackage[]>([]);
 
 let tipTimer: ReturnType<typeof setTimeout> | null = null;
 let unsubscribeAction: (() => void) | null = null;
+const playbackSession = new PlaybackSession();
 
 function showTip(text: string, isError = false) {
   commentTip.value = text;
@@ -214,11 +224,15 @@ async function fetchComments(append = false) {
             id: sub.rpid || Math.random(),
             userName: sub.member?.uname || "B站用户",
             message: String(sub.content?.message || ""),
+            timeStr: formatCommentTime(sub.ctime),
+            likeCount: Number(sub.like || 0),
+            likeAction: Number(sub.action || 0) === 1 || Number(sub.action || 0) === 2 ? Number(sub.action) : 0,
             emotes: extractBiliCommentEmotes(sub.content),
             mentions: extractBiliCommentMentions(sub.content)
           }))
         : [];
 
+      const rawAction = Number(r.action || 0);
       return {
         id: r.rpid || Math.random(),
         userName: r.member?.uname || "B站用户",
@@ -229,6 +243,7 @@ async function fetchComments(append = false) {
         mentions,
         timeStr: formatCommentTime(r.ctime),
         likeCount: Number(r.like || 0),
+        likeAction: rawAction === 1 || rawAction === 2 ? rawAction : 0,
         replyCount: Number(r.rcount || 0),
         pictures,
         replies: subReplies
@@ -268,6 +283,9 @@ async function expandSubReplies(rootRpid: string | number) {
       id: String(r.rpid),
       userName: r.uname,
       message: r.message,
+      timeStr: r.timeText,
+      likeCount: r.like || 0,
+      likeAction: r.action === 1 || r.action === 2 ? r.action : 0,
       emotes: r.emotes,
       mentions: r.mentions
     }));
@@ -288,6 +306,40 @@ function collapseSubReplies(rootRpid: string | number) {
   if (comment) {
     comment.subRepliesExpanded = false;
   }
+}
+
+async function handleCommentReact(
+  rootRpid: string | number,
+  kind: "like" | "hate",
+  subRpid?: string | number
+) {
+  const root = comments.value.find(c => String(c.id) === String(rootRpid));
+  if (!root) return;
+  const target = subRpid !== undefined
+    ? root.replies.find(r => String(r.id) === String(subRpid))
+    : root;
+  await toggleCommentReaction(target, currentAid.value, kind, (msg) => showTip(msg, true));
+}
+
+function handleCommentReply(
+  rootRpid: string | number,
+  subRpid?: string | number,
+  anchorEl?: HTMLElement | null
+) {
+  const root = comments.value.find(c => String(c.id) === String(rootRpid));
+  if (!root) return;
+  const sub = subRpid !== undefined
+    ? root.replies.find(r => String(r.id) === String(subRpid))
+    : undefined;
+  openCommentReplyDialog({
+    aid: currentAid.value,
+    bvid: current.value?.bvid,
+    rootComment: root,
+    rootUserName: root.userName,
+    rootMessage: root.message,
+    subReply: sub,
+    anchorEl
+  });
 }
 
 function changeSort(sort: number) {
@@ -423,59 +475,94 @@ async function loadCurrentVideo(videoDoc: any) {
     try { videoRef.value.pause(); } catch {}
   }
 
+  const signal = playbackSession.start();
   videoLoading.value = true;
   useIframe.value = false;
   iframeSrc.value = "";
   videoCid.value = null;
   lastActiveSrtRow = null;
-
-  // 1. 获取 aid
-  let aid = videoDoc.aid;
-  if (!aid) {
-    try {
-      const vRes = await fetch(`https://api.bilibili.com/x/web-interface/view?bvid=${videoDoc.bvid}`, { credentials: "include" });
-      const vj = await vRes.json();
-      if (vj?.data?.aid) {
-        aid = vj.data.aid;
-      }
-    } catch {}
-  }
-  if (current.value?.bvid !== videoDoc.bvid) return;
-  currentAid.value = aid || "";
-
-  // 2. 加载评论
+  currentAid.value = videoDoc.aid ? String(videoDoc.aid) : "";
   currentPage.value = 1;
-  fetchComments(false);
+  comments.value = [];
+  hasMoreComments.value = false;
+  commentsError.value = "";
 
-  // 3. 解析视频流
-  try {
-    const track = await bilibiliService.resolvePlayStream(videoDoc);
-    if (current.value?.bvid !== videoDoc.bvid) return;
-    if (track?.sources?.length) {
-      videoCid.value = track.cid;
-      if (videoRef.value) {
-        // 再次确保其它媒体处于暂停状态
-        if (typeof document !== "undefined") {
-          document.querySelectorAll(".bili-mini-player video, #bili-theater-video, #bili-radio-audio").forEach((m) => {
-            try { (m as HTMLMediaElement).pause(); } catch {}
-          });
-        }
-        videoRef.value.src = track.sources[0];
-        videoRef.value.play().catch(() => {});
-        void attachBiliPlaybackSync({ bvid: videoDoc.bvid, title: videoDoc.title, cover: videoDoc.cover }, videoRef.value);
+  const startPlaybackWithSource = (sourceUrl: string, cidValue?: string | number | null) => {
+    if (signal.aborted || current.value?.bvid !== videoDoc.bvid) return;
+    if (cidValue) videoCid.value = cidValue;
+    if (videoRef.value && sourceUrl && videoRef.value.src !== sourceUrl) {
+      if (typeof document !== "undefined") {
+        document.querySelectorAll(".bili-mini-player video, #bili-theater-video, #bili-radio-audio").forEach((m) => {
+          try { (m as HTMLMediaElement).pause(); } catch {}
+        });
       }
-      videoLoading.value = false;
+      videoRef.value.src = sourceUrl;
+      videoRef.value.play().catch(() => {});
+    }
+    videoLoading.value = false;
+  };
+
+  const scheduleDeferredComments = (aidHint?: string | number | null) => {
+    afterMediaPlaybackStarts(
+      () => videoRef.value,
+      () => {
+        if (signal.aborted || current.value?.bvid !== videoDoc.bvid) return;
+        if (videoRef.value) {
+          void attachBiliPlaybackSync({ bvid: videoDoc.bvid, title: videoDoc.title, cover: videoDoc.cover }, videoRef.value);
+        }
+        void (async () => {
+          let resolvedAid = aidHint || currentAid.value;
+          if (!resolvedAid) {
+            try {
+              const vRes = await fetch(`https://api.bilibili.com/x/web-interface/view?bvid=${videoDoc.bvid}`, {
+                credentials: "include",
+                signal
+              });
+              const vj = await vRes.json();
+              if (vj?.data?.aid) resolvedAid = vj.data.aid;
+            } catch {}
+          }
+          if (signal.aborted || current.value?.bvid !== videoDoc.bvid) return;
+          currentAid.value = resolvedAid || "";
+          if (currentAid.value) {
+            void fetchComments(false);
+          }
+        })();
+      },
+      { signal, fallbackMs: 1200 }
+    );
+  };
+
+  // 1. 优先解析视频流并立即起播，不再串行等待 view/comments 请求
+  try {
+    const track = await bilibiliService.resolvePlayStream(
+      videoDoc,
+      1,
+      signal,
+      (partial) => {
+        if (partial.sources?.length) {
+          startPlaybackWithSource(partial.sources[0], partial.cid);
+        }
+      }
+    );
+    if (signal.aborted || current.value?.bvid !== videoDoc.bvid) return;
+    if (track?.aid) currentAid.value = String(track.aid);
+    if (track?.sources?.length) {
+      startPlaybackWithSource(track.sources[0], track.cid);
+      scheduleDeferredComments(track.aid);
       return;
     }
   } catch (err) {
+    if (signal.aborted) return;
     console.warn("[BiliSubscriptionPlayer] 本地视频流解析失败，使用 iframe 备用:", err);
   }
 
-  // 4. 备用 iframe 播放
-  if (current.value?.bvid !== videoDoc.bvid) return;
+  // 2. 备用 iframe 播放
+  if (signal.aborted || current.value?.bvid !== videoDoc.bvid) return;
   useIframe.value = true;
   iframeSrc.value = `https://player.bilibili.com/player.html?bvid=${encodeURIComponent(videoDoc.bvid)}&autoplay=1&danmaku=1`;
   videoLoading.value = false;
+  scheduleDeferredComments(videoDoc.aid);
 }
 
 // 视频播放进度与字幕行高亮联动
@@ -539,6 +626,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  playbackSession.cancel();
   if (videoRef.value) {
     detachBiliPlaybackSync(videoRef.value);
     try {
@@ -569,6 +657,7 @@ onUnmounted(() => {
               ref="videoRef"
               class="bili-sub-native-video"
               controls
+              preload="auto"
               playsinline
               :poster="current.cover"
               :hidden="useIframe"
@@ -683,7 +772,7 @@ onUnmounted(() => {
 
         <!-- 评论列表独立滚动容器 -->
         <div class="bili-sub-scroll-stage bili-sub-comments-scroll" @scroll.passive="onScrollStage">
-          <div class="bili-mini-comments-body bili-sub-comments-body">
+          <div class="bili-mini-comments-body bili-sub-comments-body allow-copy">
             <p v-if="commentsLoading && !comments.length" class="muted small" style="text-align:center;padding:16px 0;">正在加载评论…</p>
             <p v-else-if="commentsError && !comments.length" class="muted small" style="text-align:center;padding:16px 0;">{{ commentsError }}</p>
             <div v-for="c in comments" :key="c.id" class="bili-comment-item">
@@ -692,7 +781,6 @@ onUnmounted(() => {
                 <div class="bili-comment-user-row">
                   <span class="bili-comment-uname">{{ c.userName }}</span>
                   <span v-if="c.level" class="bili-comment-level">LV{{ c.level }}</span>
-                  <span class="bili-comment-time">{{ c.timeStr }}</span>
                 </div>
                 <div class="bili-comment-text">
                   <BiliRichText :text="c.message" :emotes="c.emotes" :mentions="c.mentions" />
@@ -710,14 +798,29 @@ onUnmounted(() => {
                     <img class="bili-comment-pic" :src="pic" alt="评论图片" loading="lazy" referrerpolicy="no-referrer" />
                   </a>
                 </div>
-                <div class="bili-comment-actions">
-                  <span v-if="c.likeCount">👍 {{ c.likeCount }}</span>
-                  <span v-if="c.replyCount">💬 {{ c.replyCount }}</span>
-                </div>
+                <BiliCommentActionsBar
+                  :time-str="c.timeStr"
+                  :like-count="c.likeCount"
+                  :like-action="c.likeAction"
+                  :busy="c.actionBusy"
+                  @toggle-like="handleCommentReact(c.id, 'like')"
+                  @toggle-dislike="handleCommentReact(c.id, 'hate')"
+                  @reply="handleCommentReply(c.id, undefined, $event.currentTarget as HTMLElement)"
+                />
                 <div v-if="c.replies?.length" class="bili-comment-sub-list">
                   <div v-for="sub in c.replies" :key="sub.id" class="bili-comment-sub-item">
                     <span class="bili-comment-sub-uname">{{ sub.userName }}:</span>
                     <BiliRichText :text="sub.message" :emotes="sub.emotes" :mentions="sub.mentions" />
+                    <BiliCommentActionsBar
+                      compact
+                      :time-str="sub.timeStr"
+                      :like-count="sub.likeCount"
+                      :like-action="sub.likeAction"
+                      :busy="sub.actionBusy"
+                      @toggle-like="handleCommentReact(c.id, 'like', sub.id)"
+                      @toggle-dislike="handleCommentReact(c.id, 'hate', sub.id)"
+                      @reply="handleCommentReply(c.id, sub.id, $event.currentTarget as HTMLElement)"
+                    />
                   </div>
                   <div class="bili-comment-sub-more">
                     <template v-if="!c.subRepliesExpanded && (c.replyCount || 0) > c.replies.length">

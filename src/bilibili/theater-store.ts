@@ -1,6 +1,7 @@
 import { reactive } from "vue";
 import { notifyBili } from "./bili-notify";
-import { PlaybackSession } from "./playback-request";
+import { openCommentReplyDialog, toggleCommentReaction } from "./comment-actions";
+import { afterMediaPlaybackStarts, PlaybackSession } from "./playback-request";
 import {
   bilibiliService,
   getBiliQualityFullLabel,
@@ -16,6 +17,8 @@ export interface BiliCommentItem {
   message: string;
   timeStr?: string;
   likeCount?: number;
+  likeAction?: number;
+  actionBusy?: boolean;
   level?: number;
   replyCount?: number;
   pictures?: string[];
@@ -25,6 +28,10 @@ export interface BiliCommentItem {
     id: string | number;
     userName: string;
     message: string;
+    timeStr?: string;
+    likeCount?: number;
+    likeAction?: number;
+    actionBusy?: boolean;
     emotes?: Record<string, string>;
     mentions?: Record<string, string>;
   }>;
@@ -205,13 +212,32 @@ export const biliTheaterController = {
 
     this.dispatch("open", video);
 
-    // 1. 尝试解析 HTML5 直链视频流
+    // 1. 尝试解析 HTML5 直链视频流（拿到直链立即起播，不再等待评论与字幕）
     try {
-      const stream = await bilibiliService.resolvePlayStream(video, preferredPage, signal);
+      const stream = await bilibiliService.resolvePlayStream(
+        video,
+        preferredPage,
+        signal,
+        (partial) => {
+          if (signal.aborted || !partial.sources.length || state.videoSrc) return;
+          state.sourceUrls = partial.sources;
+          state.videoSrc = partial.sources[0];
+          state.cid = partial.cid || "";
+          state.currentQuality = partial.quality || 64;
+          state.acceptQualities = (partial.acceptQuality || []).map((qn, idx) => ({
+            qn,
+            label: getBiliQualityFullLabel(qn, partial.acceptDescription[idx])
+          }));
+          state.canDirectPlay = true;
+          state.useIframe = false;
+        }
+      );
       signal.throwIfAborted();
       if (stream.sources && stream.sources.length) {
-        state.sourceUrls = stream.sources;
-        state.videoSrc = stream.sources[0];
+        if (state.videoSrc !== stream.sources[0]) {
+          state.sourceUrls = stream.sources;
+          state.videoSrc = stream.sources[0];
+        }
         state.cid = stream.cid || "";
         state.aid = String(stream.aid || state.aid);
         state.pages = stream.pages || [];
@@ -233,9 +259,20 @@ export const biliTheaterController = {
       notifyToast(error?.message || "视频加载失败，请手动重试或在B站打开", true);
     }
 
-    // 2. 异步并行加载评论与字幕
-    void this.loadComments(true);
-    void this.loadSubtitles();
+    // 2. 等待首帧起播后再后台加载评论；字幕仅在展开抽屉时按需加载
+    afterMediaPlaybackStarts(
+      () => (typeof document !== "undefined"
+        ? (document.getElementById("bili-theater-video") as HTMLVideoElement | null)
+        : null),
+      () => {
+        if (signal.aborted) return;
+        void this.loadComments(true);
+        if (state.srtDrawerOpen && !state.srtLines.length && !state.srtLoading) {
+          void this.loadSubtitles();
+        }
+      },
+      { signal, fallbackMs: 1200 }
+    );
   },
 
   open(options?: Partial<BiliTheaterState> | Record<string, any>) {
@@ -338,7 +375,8 @@ export const biliTheaterController = {
         avatar: c.avatar,
         message: c.message,
         timeStr: c.timeText,
-        likeCount: c.like,
+        likeCount: c.like || 0,
+        likeAction: c.action === 1 || c.action === 2 ? c.action : 0,
         replyCount: c.rcount,
         pictures: c.pictures || [],
         emotes: c.emotes,
@@ -347,6 +385,9 @@ export const biliTheaterController = {
           id: String(r.rpid),
           userName: r.uname,
           message: r.message,
+          timeStr: r.timeText,
+          likeCount: r.like || 0,
+          likeAction: r.action === 1 || r.action === 2 ? r.action : 0,
           emotes: r.emotes,
           mentions: r.mentions
         }))
@@ -416,6 +457,9 @@ export const biliTheaterController = {
         id: String(r.rpid),
         userName: r.uname,
         message: r.message,
+        timeStr: r.timeText,
+        likeCount: r.like || 0,
+        likeAction: r.action === 1 || r.action === 2 ? r.action : 0,
         emotes: r.emotes,
         mentions: r.mentions
       }));
@@ -437,6 +481,32 @@ export const biliTheaterController = {
     if (comment) {
       comment.subRepliesExpanded = false;
     }
+  },
+
+  async reactComment(rootRpid: string | number, kind: "like" | "hate", subRpid?: string | number) {
+    const root = state.comments.find((c) => String(c.id) === String(rootRpid));
+    if (!root) return;
+    const target = subRpid !== undefined
+      ? root.replies?.find((r) => String(r.id) === String(subRpid))
+      : root;
+    await toggleCommentReaction(target, state.aid, kind, (msg) => notifyToast(msg, true));
+  },
+
+  replyToComment(rootRpid: string | number, subRpid?: string | number, anchorEl?: HTMLElement | null) {
+    const root = state.comments.find((c) => String(c.id) === String(rootRpid));
+    if (!root) return;
+    const sub = subRpid !== undefined
+      ? root.replies?.find((r) => String(r.id) === String(subRpid))
+      : undefined;
+    openCommentReplyDialog({
+      aid: state.aid,
+      bvid: state.bvid,
+      rootComment: root,
+      rootUserName: root.userName,
+      rootMessage: root.message,
+      subReply: sub,
+      anchorEl
+    });
   },
 
   /**

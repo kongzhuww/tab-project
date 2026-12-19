@@ -130,12 +130,12 @@
         />
         <article v-for="video in organizer.videos" :key="video.id" class="fo-bili-card" :class="{ 'batch-selected': video.selected, 'fo-single-moving': organizer.movingVideoId === video.id }" :data-batch-id="video.id" @contextmenu.prevent.stop="openVideoContextMenu($event, video)">
           <div class="fo-bili-thumb">
-            <label v-if="organizer.batchMode" class="fo-batch-check" title="选择此视频"><input type="checkbox" :checked="video.selected" @change="dispatch('organizer-batch-select', video.id)" /><span>✓</span></label>
-            <a class="fo-cover-link" draggable="false" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('organizer-play-video', video)"><img draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" :src="toHttpsUrl(video.cover)" alt="" /></a>
+            <label v-if="organizer.batchMode" class="fo-batch-check" :class="{ 'is-checked': video.selected }" title="选择此视频" @click.stop><input type="checkbox" :checked="video.selected" @change="dispatch('organizer-batch-select', video.id)" /><span>✓</span></label>
+            <a class="fo-cover-link" draggable="false" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="organizer.batchMode ? dispatch('organizer-batch-select', video.id) : dispatch('organizer-play-video', video)"><img draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" :src="toHttpsUrl(video.cover)" alt="" /></a>
             <span class="fo-bili-count">▣ {{ video.playCount }}</span><span class="fo-bili-duration">{{ video.duration }}</span>
           </div>
           <div class="fo-bili-title-row">
-            <a class="fo-title-link fo-bili-title" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('organizer-play-video', video)">{{ video.title }}</a>
+            <a class="fo-title-link fo-bili-title" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="organizer.batchMode ? dispatch('organizer-batch-select', video.id) : dispatch('organizer-play-video', video)">{{ video.title }}</a>
             <button class="fo-card-more" type="button" aria-label="更多操作" :aria-expanded="openMenuId === video.id" @click.stop="toggleVideoMenu(video.id)"><AppIcon name="more-vertical" :size="14" /></button>
             <div v-if="openMenuId === video.id" class="fo-card-menu">
               <button v-if="video.writable" type="button" class="danger" @click="runVideoAction(video.id, 'delete')">取消收藏</button>

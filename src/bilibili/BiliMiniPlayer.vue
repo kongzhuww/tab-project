@@ -12,6 +12,7 @@ import { attachBiliPlaybackSync, detachBiliPlaybackSync } from "./playback-sync"
 import { bilibiliChannelService } from "../services/bilibili-channel.service";
 import { formatBiliCompactNumber } from "./channel-format";
 import BiliRichText from "./BiliRichText.vue";
+import BiliCommentActionsBar from "./BiliCommentActionsBar.vue";
 import { openBiliCommentImageMenu } from "./comment-image-menu";
 import { biliFavoritesState } from "./bili-favorites-store";
 import { images } from "../sdk/images";
@@ -20,6 +21,7 @@ import { useVideoFailover } from "./use-video-failover";
 import { useVideoHoldSpeed } from "./video-hold-speed";
 import BiliVideoBoostHud from "./BiliVideoBoostHud.vue";
 import { biliTheaterController } from "./theater-store";
+import { windowManagerController } from "../core/window-manager.store";
 import { t } from "../i18n";
 
 const props = defineProps<{ session?: BiliMiniPlayerState }>();
@@ -44,6 +46,10 @@ const controller = {
   expandSubReplies: (rootRpid: string | number) => biliMiniPlayerController.expandSubReplies(rootRpid, state.id),
   collapseSubReplies: (rootRpid: string | number) => biliMiniPlayerController.collapseSubReplies(rootRpid, state.id),
   loadMoreComments: () => biliMiniPlayerController.loadMoreComments(state.id),
+  reactComment: (rootRpid: string | number, kind: "like" | "hate", subRpid?: string | number) =>
+    biliMiniPlayerController.reactComment(rootRpid, kind, subRpid, state.id),
+  replyToComment: (rootRpid: string | number, subRpid?: string | number, anchorEl?: HTMLElement | null) =>
+    biliMiniPlayerController.replyToComment(rootRpid, subRpid, anchorEl, state.id),
   retryCurrentVideo: () => biliMiniPlayerController.retryCurrentVideo(state.id),
   togglePlayerMode: () => biliMiniPlayerController.togglePlayerMode(state.id)
 };
@@ -208,6 +214,8 @@ function openUpPreview(
   event: MouseEvent,
   up: { mid?: string | number; name?: string; face?: string; sign?: string }
 ) {
+  const selectedText = typeof window !== "undefined" ? window.getSelection?.()?.toString() || "" : "";
+  if (selectedText.length > 0) return;
   if (!up.mid && !up.name) return;
   bilibiliChannelService.showUpRecentVideosPreview(
     {
@@ -401,7 +409,7 @@ const computedWidth = computed(() => {
 
 const computedHeight = computed(() => {
   if (state.collapsed) return 34;
-  return Math.max(isAnyDrawerOpen.value ? 380 : 254, state.height);
+  return Math.max(254, state.height);
 });
 
 const playerStyle = computed(() => {
@@ -790,8 +798,74 @@ function handleOutsideClick(e: MouseEvent) {
   }
 }
 
+const registeredWindowId = `bili-mini-${state.id || state.bvid || "default"}`;
+
+function resolveMiniWindowTitle(): string {
+  return state.title?.trim() || "B站小窗播放";
+}
+
+function handleMinimize() {
+  if (!state.isOpen) return;
+  windowManagerController.update(registeredWindowId, {
+    title: resolveMiniWindowTitle(),
+    icon: "assets/bilibili.svg"
+  });
+  windowManagerController.minimize(registeredWindowId);
+}
+
+watch(
+  () => state.title,
+  () => {
+    if (state.isOpen) {
+      windowManagerController.update(registeredWindowId, {
+        title: resolveMiniWindowTitle(),
+        icon: "assets/bilibili.svg"
+      });
+    }
+  }
+);
+
+watch(
+  () => state.collapsed,
+  (collapsed) => {
+    if (!collapsed && state.isOpen) {
+      const el = playerRef.value;
+      if (el) {
+        el.hidden = false;
+        el.style.display = "";
+      }
+      windowManagerController.bringToFront(registeredWindowId);
+    }
+  }
+);
+
 onMounted(() => {
   window.addEventListener("click", handleOutsideClick);
+  windowManagerController.register({
+    id: registeredWindowId,
+    title: resolveMiniWindowTitle(),
+    icon: "assets/bilibili.svg",
+    preserveZIndex: true,
+    getElement: () => playerRef.value,
+    onActivate: () => {
+      if (state.collapsed) controller.toggleCollapse(false);
+      controller.bringToFront();
+      const el = playerRef.value;
+      if (el) {
+        el.hidden = false;
+        el.style.display = "";
+      }
+    },
+    onMinimize: () => {
+      if (!state.collapsed) controller.toggleCollapse(true);
+      const el = playerRef.value;
+      if (el) el.style.display = "none";
+    },
+    onClose: () => {
+      controller.close();
+      return true;
+    }
+  });
 });
 
 onUnmounted(() => {
@@ -799,6 +873,7 @@ onUnmounted(() => {
     detachBiliPlaybackSync(videoRef.value);
   }
   window.removeEventListener("click", handleOutsideClick);
+  windowManagerController.unregister(registeredWindowId, () => playerRef.value);
   finishDrag?.();
   finishResize?.();
 });
@@ -1008,8 +1083,8 @@ onUnmounted(() => {
             <button
               class="bili-mini-collapse"
               type="button"
-              title="收起"
-              @click.stop="controller.toggleCollapse()"
+              title="最小化到侧边栏"
+              @click.stop="handleMinimize"
             >
               —
             </button>
@@ -1042,7 +1117,7 @@ onUnmounted(() => {
               controls
               autoplay
               playsinline
-              preload="metadata"
+              preload="auto"
               referrerpolicy="no-referrer"
               style="width: 100%; height: 100%; object-fit: contain; background: #000; display: block;"
               @timeupdate="onTimeUpdate"
@@ -1173,7 +1248,7 @@ onUnmounted(() => {
               </button>
             </div>
           </div>
-          <div class="bili-mini-comments-body">
+          <div class="bili-mini-comments-body allow-copy">
           <template v-if="state.comments.length">
             <div
               v-for="c in state.comments"
@@ -1206,7 +1281,6 @@ onUnmounted(() => {
                     class="bili-comment-up-badge"
                     title="视频作者"
                   >UP主</span>
-                  <span class="bili-comment-time">{{ c.timeStr }}</span>
                 </div>
                 <div class="bili-comment-text">
                   <BiliRichText :text="c.message" :emotes="c.emotes" :mentions="c.mentions" />
@@ -1225,10 +1299,15 @@ onUnmounted(() => {
                     <img :src="picture" alt="评论图片" loading="lazy" referrerpolicy="no-referrer" />
                   </button>
                 </div>
-                <div class="bili-comment-actions">
-                  <span>👍 {{ c.likeCount }}</span>
-                  <span v-if="c.replyCount">💬 {{ c.replyCount }}</span>
-                </div>
+                <BiliCommentActionsBar
+                  :time-str="c.timeStr"
+                  :like-count="c.likeCount"
+                  :like-action="c.likeAction"
+                  :busy="c.actionBusy"
+                  @toggle-like="controller.reactComment(c.id, 'like')"
+                  @toggle-dislike="controller.reactComment(c.id, 'hate')"
+                  @reply="controller.replyToComment(c.id, undefined, $event.currentTarget as HTMLElement)"
+                />
                 <div v-if="c.replies?.length" class="bili-comment-sub-list">
                   <div v-for="sub in c.replies" :key="sub.id" class="bili-comment-sub-item">
                     <strong class="bili-comment-sub-uname">{{ sub.userName }}:</strong>
@@ -1247,6 +1326,16 @@ onUnmounted(() => {
                         <img :src="picture" alt="回复图片" loading="lazy" referrerpolicy="no-referrer" />
                       </button>
                     </div>
+                    <BiliCommentActionsBar
+                      compact
+                      :time-str="sub.timeStr"
+                      :like-count="sub.likeCount"
+                      :like-action="sub.likeAction"
+                      :busy="sub.actionBusy"
+                      @toggle-like="controller.reactComment(c.id, 'like', sub.id)"
+                      @toggle-dislike="controller.reactComment(c.id, 'hate', sub.id)"
+                      @reply="controller.replyToComment(c.id, sub.id, $event.currentTarget as HTMLElement)"
+                    />
                   </div>
                   <!-- 原地展开 / 点击查看楼中楼控制条 -->
                   <div class="bili-comment-sub-more">

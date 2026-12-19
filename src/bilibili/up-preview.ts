@@ -5,7 +5,7 @@
 import { bilibiliService } from "../services/bilibili.service";
 import { formatBiliCompactNumber, formatBiliDuration } from "./channel-format";
 import type { BiliFollowedUp, BiliUpGroup } from "./channel-types";
-import { followBiliUp, unfollowBiliUp } from "./up-relation";
+import { blockBiliUp, followBiliUp, unblockBiliUp, unfollowBiliUp } from "./up-relation";
 import {
   clearUpRecentVideosCache,
   fetchUpLatestVideos,
@@ -265,6 +265,34 @@ export function showUpRecentVideosPreview(
       }
     },
     {
+      onBlock: async (nextBlock: boolean) => {
+        if (nextBlock) {
+          const res = await blockBiliUp(midStr);
+          if (res.ok) {
+            const currentFollowings = adapter.getFollowings();
+            if (currentFollowings) {
+              adapter.setFollowings(currentFollowings.filter((x) => String(x.mid) !== midStr));
+            }
+            (adapter.getGroups() || []).forEach((gr) => {
+              gr.upMids = (gr.upMids || []).filter((m) => String(m) !== midStr);
+            });
+            await adapter.saveGroups();
+            adapter.refreshManager?.();
+            adapter.notifyToast(`已将「${up.name || midStr}」加入黑名单`);
+            return true;
+          }
+          adapter.notifyToast(`加入黑名单失败：${res.reason || "网络异常"}`);
+          return false;
+        } else {
+          const res = await unblockBiliUp(midStr);
+          if (res.ok) {
+            adapter.notifyToast(`已将「${up.name || midStr}」移出黑名单`);
+            return true;
+          }
+          adapter.notifyToast(`移出黑名单失败：${res.reason || "网络异常"}`);
+          return false;
+        }
+      },
       onOpenSpace: openFullSpace,
       onQuery: loadSpaceVideos,
       onClose: () => {
@@ -273,6 +301,19 @@ export function showUpRecentVideosPreview(
       }
     }
   );
+
+  // 打开预览小窗时即向 B站关系接口核验真实关注/黑名单状态，避免本地缓存未命中误显示“+ 关注”
+  bilibiliService
+    .api<any>(`https://api.bilibili.com/x/relation?fid=${midStr}`, { signal: sessionAbort.signal })
+    .then((rel) => {
+      if (sessionAbort.signal.aborted || !rel || typeof rel.attribute !== "number") return;
+      const attr = rel.attribute;
+      g.LogicWeaverBiliUpPreview.update({
+        followed: attr === 2 || attr === 6,
+        blocked: attr === 128
+      });
+    })
+    .catch(() => {});
 
   if (!up.face || !up.sign) {
     bilibiliService

@@ -20,6 +20,7 @@ import {
   fetchBiliVideoSubtitleDetails,
   resolveBiliPlayStream,
   type BiliPlaybackDeps,
+  type BiliPlayStreamReady,
   type BiliPlayStreamResult,
   type BiliSubtitleCue,
   type BiliSubtitleDetailResult,
@@ -43,9 +44,11 @@ import {
   parseBiliCommentsPayload,
   parseBiliSubRepliesPayload,
   parseBiliDanmakuXml,
+  parseSingleBiliReply,
   type BiliCommentItem,
   type BiliDanmakuItem
 } from "../bilibili/comment-and-danmaku-parser";
+import { parseCommentEmotePackages, type CommentEmotePackage } from "../bilibili/comment-emotes";
 
 export {
   biliMd5,
@@ -101,6 +104,7 @@ export interface BiliFolderData {
 export interface BiliVideoData {
   id: number | string;
   aid?: number | string;
+  cid?: number | string;
   epId?: number | string;
   seasonId?: number | string;
   type: number;
@@ -774,9 +778,10 @@ export class BilibiliService {
       likes?: number;
     },
     preferredPage = 1,
-    parentSignal?: AbortSignal
+    parentSignal?: AbortSignal,
+    onStreamReady?: (stream: BiliPlayStreamReady) => void
   ): Promise<BiliPlayStreamResult> {
-    return resolveBiliPlayStream(this.playbackDeps(), video, preferredPage, parentSignal);
+    return resolveBiliPlayStream(this.playbackDeps(), video, preferredPage, parentSignal, onStreamReady);
   }
 
   /**
@@ -825,6 +830,148 @@ export class BilibiliService {
       `https://api.bilibili.com/x/v2/reply/reply?type=1&oid=${aid}&root=${rootRpid}&pn=${pn}&ps=${ps}`
     );
     return parseBiliSubRepliesPayload(data, pn, ps);
+  }
+
+  private emotePackagesCache: CommentEmotePackage[] | null = null;
+  private emotePackagesInflight: Promise<CommentEmotePackage[]> | null = null;
+
+  /**
+   * 获取 B站评论区可用表情包分栏列表（带内存缓存）
+   */
+  public async getCommentEmotePackages(): Promise<CommentEmotePackage[]> {
+    if (this.emotePackagesCache?.length) {
+      return this.emotePackagesCache;
+    }
+    if (this.emotePackagesInflight) {
+      return this.emotePackagesInflight;
+    }
+    this.emotePackagesInflight = (async () => {
+      try {
+        const res = await fetch("https://api.bilibili.com/x/emote/user/panel/web?business=reply", {
+          credentials: "include"
+        });
+        const json = await res.json();
+        if (json?.code === 0 && Array.isArray(json?.data?.packages)) {
+          const parsed = parseCommentEmotePackages(json.data.packages);
+          if (parsed.length) {
+            this.emotePackagesCache = parsed;
+          }
+          return parsed;
+        }
+        return [];
+      } catch {
+        return [];
+      } finally {
+        this.emotePackagesInflight = null;
+      }
+    })();
+    return this.emotePackagesInflight;
+  }
+
+  /**
+   * 点赞或点踩视频评论
+   */
+  public async reactToVideoComment(
+    aid: number | string,
+    rpid: number | string,
+    kind: "like" | "hate",
+    active: boolean
+  ): Promise<{ ok: boolean; reason?: string }> {
+    if (!aid || !rpid) {
+      return { ok: false, reason: "缺少评论标识" };
+    }
+    const csrf = await this.getBiliJct();
+    if (!csrf) {
+      return { ok: false, reason: "未检测到 B站 登录态，请先登录 bilibili.com" };
+    }
+
+    const endpoint =
+      kind === "like"
+        ? "https://api.bilibili.com/x/v2/reply/action"
+        : "https://api.bilibili.com/x/v2/reply/hate";
+    const body = new URLSearchParams({
+      oid: String(aid),
+      type: "1",
+      rpid: String(rpid),
+      action: active ? "1" : "0",
+      csrf,
+      csrf_token: csrf
+    });
+
+    try {
+      const resp = await fetch(endpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json"
+        },
+        body: body.toString()
+      });
+      const json = await resp.json();
+      if (json?.code === 0) {
+        return { ok: true };
+      }
+      return { ok: false, reason: this.formatBiliApiError(Number(json?.code), json?.message) };
+    } catch (err: any) {
+      return { ok: false, reason: err?.message || "网络异常，操作失败" };
+    }
+  }
+
+  /**
+   * 发表视频评论或楼中楼回复
+   */
+  public async postVideoComment(params: {
+    aid: number | string;
+    message: string;
+    root?: number | string;
+    parent?: number | string;
+  }): Promise<{ ok: boolean; reply?: BiliCommentItem; reason?: string }> {
+    const trimmed = String(params.message || "").trim();
+    if (!trimmed) {
+      return { ok: false, reason: "请输入回复内容" };
+    }
+    if (!params.aid) {
+      return { ok: false, reason: "未能识别视频 ID，无法发表评论" };
+    }
+    const csrf = await this.getBiliJct();
+    if (!csrf) {
+      return { ok: false, reason: "未检测到 B站 登录态，请先登录 bilibili.com" };
+    }
+
+    const body = new URLSearchParams({
+      oid: String(params.aid),
+      type: "1",
+      message: trimmed,
+      plat: "1",
+      csrf,
+      csrf_token: csrf
+    });
+    if (params.root) body.set("root", String(params.root));
+    if (params.parent) body.set("parent", String(params.parent));
+
+    try {
+      const resp = await fetch("https://api.bilibili.com/x/v2/reply/add", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json"
+        },
+        body: body.toString()
+      });
+      const json = await resp.json();
+      if (json?.code === 0) {
+        const rawReply = json?.data?.reply;
+        return {
+          ok: true,
+          reply: rawReply ? parseSingleBiliReply(rawReply, false, "我") : undefined
+        };
+      }
+      return { ok: false, reason: this.formatBiliApiError(Number(json?.code), json?.message) };
+    } catch (err: any) {
+      return { ok: false, reason: err?.message || "网络异常，发送失败" };
+    }
   }
 
   /**

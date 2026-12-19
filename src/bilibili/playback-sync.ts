@@ -1,5 +1,6 @@
 import { bilibiliService, type BiliSubtitleCue } from "../services/bilibili.service";
 import { biliFavoritesController } from "./bili-favorites-store";
+import { afterMediaPlaybackStarts } from "./playback-request";
 import { t } from "../i18n";
 import { sendRuntimeMessage } from "../core/runtime-protocol";
 
@@ -296,7 +297,10 @@ export async function attachBiliPlaybackSync(video: PlaybackVideo, media: HTMLMe
   media.addEventListener("play", onPlay);
   media.addEventListener("pause", onPause);
   media.addEventListener("volumechange", onVolumeChange);
+  let cancelDeferredSubtitles: (() => void) | null = null;
   cleanups.set(media, () => {
+    cancelDeferredSubtitles?.();
+    cancelDeferredSubtitles = null;
     media.removeEventListener("timeupdate", sync);
     media.removeEventListener("play", onPlay);
     media.removeEventListener("pause", onPause);
@@ -304,12 +308,21 @@ export async function attachBiliPlaybackSync(video: PlaybackVideo, media: HTMLMe
   });
   updateLyrics();
   emitNewTabVideoState(true);
-  try {
-    const result = await bilibiliService.fetchVideoSubtitleDetails(video.bvid);
-    if (states.get(media) !== state) return;
-    state.cues = result.ok ? result.cues : [];
-    sync();
-  } catch {
-    if (active === media) updateLyrics();
-  }
+  cancelDeferredSubtitles = afterMediaPlaybackStarts(
+    () => media,
+    () => {
+      if (states.get(media) !== state) return;
+      void bilibiliService.fetchVideoSubtitleDetails(video.bvid).then(
+        (result) => {
+          if (states.get(media) !== state) return;
+          state.cues = result.ok ? result.cues : [];
+          sync();
+        },
+        () => {
+          if (active === media) updateLyrics();
+        }
+      );
+    },
+    { fallbackMs: 1200 }
+  );
 }

@@ -11,8 +11,8 @@
       :default-height="580"
       :min-width="600"
       :min-height="420"
-      :show-minimize="false"
-      :show-maximize="true"
+      :show-minimize="true"
+      :show-maximize="false"
       :show-close="true"
       custom-class="gh-msg-center-window lw-window-allow-select"
       @close="close"
@@ -74,7 +74,7 @@
             </div>
           </div>
 
-          <div v-else class="gh-mc-card-list">
+          <div v-else class="gh-mc-card-list allow-copy">
             <article
               v-for="item in filteredItems"
               :key="item.id"

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { gitHubService } from "../services/github.service";
+import { sortRepos, starBoardState } from "./stars-board-store";
 import { starBoardData } from "./stars-board-data";
 import { githubRepoDetailController } from "./repo-detail-store";
 import GitHubStarButton from "./GitHubStarButton.vue";
@@ -11,11 +12,11 @@ const page = ref(1);
 const results = computed(() => {
   // The service publishes fresh board snapshots after any category, data or search change.
   void starBoardData.repos; void starBoardData.lists; void starBoardData.repoListNames; void starBoardData.searchQuery; void starBoardData.loading;
-  return gitHubService.getDashboardSearchResults();
+  return sortRepos(gitHubService.getDashboardSearchResults(), starBoardState.sortMode);
 });
 const items = computed(() => results.value.slice((page.value - 1) * 20, page.value * 20));
 const totalPages = computed(() => Math.max(1, Math.ceil(results.value.length / 20)));
-watch(() => starBoardData.searchQuery, () => { page.value = 1; });
+watch([() => starBoardData.searchQuery, () => starBoardState.sortMode], () => { page.value = 1; });
 watch(totalPages, total => { if (page.value > total) page.value = total; });
 </script>
 <template>

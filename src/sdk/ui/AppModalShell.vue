@@ -188,6 +188,8 @@ defineExpose({
   isResizing,
   stopInteractions,
   bringToFront,
+  onHeaderPointerDown,
+  onHeaderClickCapture,
   restoreSavedPosition,
   focus,
 });

@@ -49,6 +49,7 @@ export { type BiliOrganizerFolderView };
 export interface BiliOrganizerVideoView {
   id: string;
   aid: string;
+  cid?: string | number;
   epId?: string;
   resourceType?: number;
   isBangumi?: boolean;
@@ -417,6 +418,7 @@ function mapBiliVideoToView(item: BiliVideoData): BiliOrganizerVideoView {
   return {
     id: String(item.id || item.bvid),
     aid: String(item.aid || item.id || ""),
+    cid: item.cid || undefined,
     epId: item.epId ? String(item.epId) : undefined,
     resourceType: item.resourceType ?? (item.type === 24 || item.type === 42 ? 42 : 2),
     isBangumi: Boolean(item.isBangumi || item.type === 24),
@@ -1157,6 +1159,7 @@ export const biliFavoritesController = {
         biliMiniPlayerController.openVideo({
           bvid,
           aid: String(aid || ""),
+          cid: video.cid,
           title: video.title || bvid,
           author: video.author ? `${video.author}` : "",
           url: targetUrl,
@@ -1490,6 +1493,17 @@ export const biliFavoritesController = {
         break;
       }
       case "organizer-play-video":
+        if (org.batchMode) {
+          const vid = String(payload?.id || payload?.bvid || payload || "");
+          const v = org.videos.find((item) => item.id === vid || item.bvid === vid);
+          if (v) {
+            v.selected = !v.selected;
+            org.selectedCount = org.videos.filter((item) => item.selected).length;
+          }
+          break;
+        }
+        void this.handleVideoAction(payload, "play");
+        break;
       case "special-play-video": {
         void this.handleVideoAction(payload, "play");
         break;

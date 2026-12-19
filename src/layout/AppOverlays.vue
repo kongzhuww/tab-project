@@ -30,6 +30,7 @@ import { webSiteTaskState } from "../launcher/web-task-store";
 import { imageViewerState } from "../viewers/image-viewer-store";
 import { biliUpPreviewState } from "../bilibili/up-preview-store";
 import { biliCommentImageMenuState } from "../bilibili/comment-image-menu";
+import { biliCommentReplyState } from "../bilibili/comment-reply-store";
 import { appDialogState } from "../core/app-dialog.store";
 
 ensureDocumentViewerBridges();
@@ -45,6 +46,7 @@ const mountWebSiteTask = useRetainedMount(() => webSiteTaskState.isOpen);
 const mountImageViewer = useRetainedMount(() => imageViewerState.isOpen);
 const mountBiliUpPreview = useRetainedMount(() => biliUpPreviewState.open);
 const mountBiliCommentImageMenu = useRetainedMount(() => biliCommentImageMenuState.visible);
+const mountBiliCommentReply = useRetainedMount(() => biliCommentReplyState.isOpen);
 const mountAppDialog = useRetainedMount(() => appDialogState.isOpen);
 
 const mountBiliTheater = useRetainedMount(() => biliTheaterController.state.isOpen);
@@ -85,6 +87,7 @@ const FloatingImageViewer = defineAsyncComponent(() => import("../viewers/Floati
 const CommandPalette = defineResilientAsyncComponent(() => import("../commands/CommandPalette.vue"));
 const BiliUpPreview = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliUpPreview.vue")));
 const BiliCommentImageContextMenu = defineAsyncComponent(() => import("../bilibili/BiliCommentImageContextMenu.vue"));
+const BiliCommentReplyWindow = defineAsyncComponent(() => import("../bilibili/BiliCommentReplyWindow.vue"));
 const AppPromptModal = defineAsyncComponent(() => import("../core/AppPromptModal.vue"));
 // Library mode does not automatically load split CSS. Load shop-only CSS text
 // on first open before rendering, and retain it for subsequent openings.
@@ -194,6 +197,9 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
 
     <!-- 🖼️ B站评论图片/表情右键保存菜单 -->
     <BiliCommentImageContextMenu v-if="mountBiliCommentImageMenu" />
+
+    <!-- 💬 B站评论右侧无模态回复小窗 -->
+    <BiliCommentReplyWindow v-if="mountBiliCommentReply" />
 
     <!-- 💬 全局自研交互弹窗 (完全替代原生 window.prompt / confirm / alert) -->
     <AppPromptModal v-if="mountAppDialog" />

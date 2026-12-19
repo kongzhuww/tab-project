@@ -29,6 +29,7 @@ export interface WindowRegistration {
   onClose?: () => boolean | Promise<boolean>;
   onFreeze?: () => void;
   onThaw?: () => void;
+  preserveZIndex?: boolean;
 }
 
 export interface WindowEntry {
@@ -41,6 +42,7 @@ export interface WindowEntry {
   onClose?: (() => boolean | Promise<boolean>) | null;
   onFreeze?: (() => void) | null;
   onThaw?: (() => void) | null;
+  preserveZIndex?: boolean;
 }
 
 export interface WorkspaceToolDef {
@@ -606,7 +608,8 @@ export const windowManagerController = {
       onMinimize: config.onMinimize,
       onClose: config.onClose,
       onFreeze: config.onFreeze,
-      onThaw: config.onThaw
+      onThaw: config.onThaw,
+      preserveZIndex: Boolean(config.preserveZIndex)
     });
     if (getDockModule(config.id)?.lifecycle.isVisible()) this.bringToFront(config.id);
     this.render();
@@ -678,7 +681,9 @@ export const windowManagerController = {
       win.hidden = false;
       win.removeAttribute("hidden");
       if (win.style.display === "none") win.style.display = "";
-      win.style.zIndex = String(++state.highestZ);
+      if (!entry?.preserveZIndex) {
+        win.style.zIndex = String(++state.highestZ);
+      }
     }
     if (state.activeId !== id) {
       if (state.activeId) {
@@ -716,7 +721,9 @@ export const windowManagerController = {
       win.hidden = false;
       win.removeAttribute("hidden");
       if (win.style.display === "none") win.style.display = "";
-      win.style.zIndex = String(++state.highestZ);
+      if (!entry?.preserveZIndex) {
+        win.style.zIndex = String(++state.highestZ);
+      }
       win.classList.add("workspace-focused");
     }
     this.render();
@@ -887,9 +894,12 @@ export const windowManagerController = {
       const remaining = state.openOrder.filter((item) => item !== id && isWindowVisible(item));
       state.activeId = remaining.length ? remaining[remaining.length - 1] : "";
       if (state.activeId) {
-        const nextWin = getEntryElement(registry.get(state.activeId), state.activeId);
+        const nextEntry = registry.get(state.activeId);
+        const nextWin = getEntryElement(nextEntry, state.activeId);
         if (nextWin) {
-          nextWin.style.zIndex = String(++state.highestZ);
+          if (!nextEntry?.preserveZIndex) {
+            nextWin.style.zIndex = String(++state.highestZ);
+          }
           nextWin.classList.add("workspace-focused");
           LogicWeaverDomFreezer.thaw(state.activeId);
         }

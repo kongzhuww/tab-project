@@ -1,4 +1,4 @@
-/* Display text is not selectable; editable user content stays usable. */
+/* Display text is not selectable; editable user content and explicit copy regions stay usable. */
 .lw-display-copy-disabled body {
   user-select: none;
   -webkit-user-select: none;
@@ -6,7 +6,14 @@
 .lw-display-copy-disabled input,
 .lw-display-copy-disabled textarea,
 .lw-display-copy-disabled [contenteditable="true"],
-.lw-display-copy-disabled [contenteditable="plaintext-only"] {
+.lw-display-copy-disabled [contenteditable="plaintext-only"],
+.lw-display-copy-disabled .allow-copy,
+.lw-display-copy-disabled .allow-copy * {
   user-select: text;
   -webkit-user-select: text;
+}
+.lw-display-copy-disabled .allow-copy button,
+.lw-display-copy-disabled .allow-copy img {
+  user-select: none;
+  -webkit-user-select: none;
 }

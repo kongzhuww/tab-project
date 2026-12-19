@@ -12,6 +12,8 @@ import {
 import { getGlassSurfaceProps } from "../toolkit";
 import { formatBiliCompactNumber } from "./channel-format";
 import { biliMiniPlayerController } from "./mini-player-store";
+import { biliMessagePanelController } from "./message-panel-store";
+import { windowManagerController, windowManagerState } from "../core/window-manager.store";
 import {
   biliUpPreviewController as controller,
   biliUpPreviewState as state,
@@ -23,7 +25,13 @@ const previewGlass = getGlassSurfaceProps({ role: "menu", active: true, radius: 
 const fallbackAvatar =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2394a3b8'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E";
 
+const SPACE_WINDOW_ID = "bili-up-space-modal";
+const spaceModalRef = ref<InstanceType<typeof AppModalShell> | null>(null);
+const spaceZIndex = ref(9980);
+const spaceMinimized = ref(false);
 const armUnfollow = ref(false);
+const armBlock = ref(false);
+const moreMenuOpen = ref(false);
 const searchDraft = ref("");
 const bannerBroken = ref(false);
 
@@ -46,12 +54,50 @@ const statItems = computed(() => [
   { label: "播放数", value: state.viewsCount !== null ? formatBiliCompactNumber(state.viewsCount) : "—" }
 ]);
 
+function getSpaceElement(): HTMLElement | null {
+  return (spaceModalRef.value?.panelRef as HTMLElement | null | undefined) || null;
+}
+
+function resolveSpaceTitle(): string {
+  return state.name ? `${state.name} 的空间` : "UP 主空间";
+}
+
+function syncSpaceWindowMeta() {
+  windowManagerController.update(SPACE_WINDOW_ID, {
+    title: resolveSpaceTitle(),
+    icon: "assets/bilibili.svg"
+  });
+}
+
 watch(
   () => [state.open, state.mid, state.mode],
-  () => {
+  ([open, , mode]) => {
     armUnfollow.value = false;
+    armBlock.value = false;
+    moreMenuOpen.value = false;
     searchDraft.value = state.keyword || "";
     bannerBroken.value = false;
+    if (open && mode === "space") {
+      spaceMinimized.value = false;
+      const el = getSpaceElement();
+      if (el) {
+        el.hidden = false;
+        el.style.display = "";
+      }
+      spaceZIndex.value = Math.max(windowManagerState.highestZ + 1, 9980);
+      syncSpaceWindowMeta();
+    } else if (!open) {
+      spaceMinimized.value = false;
+    }
+  }
+);
+
+watch(
+  () => state.name,
+  () => {
+    if (state.open && state.mode === "space") {
+      syncSpaceWindowMeta();
+    }
   }
 );
 
@@ -71,13 +117,102 @@ function handleWindowKeydown(event: KeyboardEvent) {
   }
 }
 
+function handleDocumentPointerDown(event: PointerEvent) {
+  if (!moreMenuOpen.value) return;
+  const target = event.target as HTMLElement | null;
+  if (!target?.closest(".up-space-more-wrap")) {
+    moreMenuOpen.value = false;
+    armBlock.value = false;
+  }
+}
+
 onMounted(() => {
   window.addEventListener("keydown", handleWindowKeydown);
+  document.addEventListener("pointerdown", handleDocumentPointerDown, true);
+  windowManagerController.register({
+    id: SPACE_WINDOW_ID,
+    title: resolveSpaceTitle(),
+    icon: "assets/bilibili.svg",
+    preserveZIndex: true,
+    getElement: getSpaceElement,
+    onActivate: () => {
+      spaceMinimized.value = false;
+      const el = getSpaceElement();
+      if (el) {
+        el.hidden = false;
+        el.style.display = "";
+      }
+      spaceZIndex.value = Math.max(windowManagerState.highestZ + 1, 9980);
+    },
+    onMinimize: () => {
+      spaceMinimized.value = true;
+      const el = getSpaceElement();
+      if (el) el.style.display = "none";
+    },
+    onClose: () => {
+      spaceMinimized.value = false;
+      armUnfollow.value = false;
+      controller.close();
+      return true;
+    }
+  });
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", handleWindowKeydown);
+  document.removeEventListener("pointerdown", handleDocumentPointerDown, true);
+  windowManagerController.unregister(SPACE_WINDOW_ID, getSpaceElement);
 });
+
+function handleHeroPointerDown(event: PointerEvent) {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest("a, button, input, textarea, .up-space-more-menu")) return;
+  spaceModalRef.value?.onHeaderPointerDown(event);
+}
+
+function handleHeroClickCapture(event: MouseEvent) {
+  spaceModalRef.value?.onHeaderClickCapture(event);
+}
+
+function handleMessageClick() {
+  void biliMessagePanelController.openPrivateChat({
+    mid: state.mid,
+    name: state.name,
+    avatar: state.face
+  });
+  windowManagerController.bringToFront("bili-messages");
+  if (spaceZIndex.value >= windowManagerState.highestZ) {
+    spaceZIndex.value = Math.max(20, windowManagerState.highestZ - 1);
+  }
+}
+
+function handleMinimizeClick() {
+  if (!state.open || state.mode !== "space") return;
+  syncSpaceWindowMeta();
+  windowManagerController.minimize(SPACE_WINDOW_ID);
+}
+
+function toggleMoreMenu() {
+  moreMenuOpen.value = !moreMenuOpen.value;
+  if (!moreMenuOpen.value) armBlock.value = false;
+}
+
+function handleBlockClick() {
+  if (state.blockSubmitting) return;
+  if (!state.blocked && !armBlock.value) {
+    armBlock.value = true;
+    return;
+  }
+  armBlock.value = false;
+  moreMenuOpen.value = false;
+  void controller.toggleBlock();
+}
+
+function handleReportClick() {
+  moreMenuOpen.value = false;
+  armBlock.value = false;
+  window.open(spaceUrl.value, "_blank", "noopener,noreferrer");
+}
 
 function handleFollowClick() {
   if (state.submitting) return;
@@ -139,7 +274,9 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
       mid: state.mid,
       url: video.url
     });
-    handleClose();
+    if (state.mode === "popover") {
+      handleClose();
+    }
   } else if (video.url && video.url !== "#") {
     window.open(video.url, "_blank");
   }
@@ -178,7 +315,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
                 state.followed ? 'fo-up-preview-unfollow' : 'fo-up-preview-follow',
                 { 'is-armed': armUnfollow }
               ]"
-              :disabled="state.submitting"
+              :disabled="state.submitting || state.blockSubmitting"
               @click="handleFollowClick"
             >
               {{ state.submitting ? '处理中…' : armUnfollow ? '确定取消？' : state.followed ? '取消关注' : '+ 关注' }}
@@ -243,50 +380,64 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
 
   <!-- 2. 完整 UP 主空间弹窗（由小窗内按钮一键展开） -->
   <AppModalShell
+    ref="spaceModalRef"
     :open="state.open && state.mode === 'space'"
     window-id="bili-up-space-modal"
     storage-key="bili_up_space_window_v1"
-    :title="state.name ? `${state.name} 的 B 站空间` : 'UP 主空间'"
-    :subtitle="state.mid ? `UID ${state.mid}` : ''"
     :aria-label="state.name ? `${state.name} 的投稿空间` : 'UP 主空间'"
     :default-width="980"
-    :default-height="690"
+    :default-height="660"
     :min-width="640"
     :min-height="460"
     resizable
     draggable
-    close-on-esc
-    close-on-outside
+    :show-header="false"
+    :close-on-esc="!spaceMinimized"
+    :close-on-outside="false"
     no-body-padding
-    :z-index="100020"
+    :z-index="spaceZIndex"
     shell-class="bili-up-space-shell"
     @close="handleClose"
   >
-    <template #header-actions>
-      <a
-        class="up-space-ext-link no-drag"
-        :href="spaceUrl"
-        target="_blank"
-        rel="noreferrer"
-        title="在 B 站官网打开空间主页"
-      >
-        <AppIcon name="external-link" :size="13" />
-        <span>官网主页</span>
-      </a>
-    </template>
-
     <div class="up-space-layout">
-      <!-- 顶部空间横幅与 UP 主名片 -->
-      <section class="up-space-hero" :class="{ 'has-banner': showBannerPhoto }">
-        <img
-          v-if="showBannerPhoto"
-          class="up-space-banner-img"
-          :src="state.topPhoto"
-          alt=""
-          referrerpolicy="no-referrer"
-          @error="bannerBroken = true"
-        />
-        <div class="up-space-banner-scrim" aria-hidden="true" />
+      <!-- 顶部空间横幅与 UP 主名片（兼作拖拽区与关闭按钮所在区） -->
+      <section
+        class="up-space-hero"
+        :class="{ 'has-banner': showBannerPhoto }"
+        @pointerdown="handleHeroPointerDown"
+        @click.capture="handleHeroClickCapture"
+      >
+        <div class="up-space-banner-bg" aria-hidden="true">
+          <img
+            v-if="showBannerPhoto"
+            class="up-space-banner-img"
+            :src="state.topPhoto"
+            alt=""
+            referrerpolicy="no-referrer"
+            @error="bannerBroken = true"
+          />
+          <div class="up-space-banner-scrim" />
+        </div>
+        <div class="up-space-top-actions">
+          <button
+            type="button"
+            class="up-space-corner-btn"
+            title="最小化"
+            aria-label="最小化空间"
+            @click.stop="handleMinimizeClick"
+          >
+            <AppIcon name="minus" :size="14" />
+          </button>
+          <button
+            type="button"
+            class="up-space-corner-btn"
+            title="关闭空间 (Esc)"
+            aria-label="关闭空间"
+            @click.stop="handleClose"
+          >
+            <AppIcon name="close" :size="14" />
+          </button>
+        </div>
         <div class="up-space-hero-inner">
           <img
             class="up-space-avatar"
@@ -324,7 +475,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
                 'is-followed': state.followed,
                 'is-armed': armUnfollow
               }"
-              :disabled="state.submitting"
+              :disabled="state.submitting || state.blockSubmitting"
               @click="handleFollowClick"
             >
               <AppIcon
@@ -336,6 +487,43 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
                 {{ state.submitting ? '处理中…' : armUnfollow ? '再次点击确认取关' : state.followed ? '已关注' : '关注' }}
               </span>
             </button>
+            <button
+              type="button"
+              class="up-space-msg-btn"
+              title="发送 B 站私信"
+              @click="handleMessageClick"
+            >
+              发消息
+            </button>
+            <div class="up-space-more-wrap">
+              <button
+                type="button"
+                class="up-space-more-btn"
+                title="更多操作"
+                aria-label="更多操作"
+                @click.stop="toggleMoreMenu"
+              >
+                <AppIcon name="more-vertical" :size="15" />
+              </button>
+              <div v-if="moreMenuOpen" class="up-space-more-menu" role="menu">
+                <button
+                  type="button"
+                  class="up-space-more-item"
+                  :class="{ 'is-danger': !state.blocked && armBlock }"
+                  :disabled="state.submitting || state.blockSubmitting"
+                  @click.stop="handleBlockClick"
+                >
+                  {{ state.blockSubmitting ? '处理中…' : state.blocked ? '移出黑名单' : armBlock ? '确定加入黑名单？' : '加入黑名单' }}
+                </button>
+                <button
+                  type="button"
+                  class="up-space-more-item"
+                  @click.stop="handleReportClick"
+                >
+                  举报
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -400,7 +588,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
           variant="empty"
           icon-name="play"
           :title="state.keyword ? `未找到包含「${state.keyword}」的投稿` : '该 UP 主暂无公开视频投稿'"
-          :description="state.keyword ? '试试更换关键词或清空搜索条件' : '可点击右上角前往 B 站官网主页查看动态'"
+          :description="state.keyword ? '试试更换关键词或清空搜索条件' : '可稍后重试或切换排序查看'"
           :action-label="state.keyword ? '清空搜索' : ''"
           @action="handleSearchClear"
         />
@@ -448,23 +636,18 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
             </div>
           </article>
         </div>
+        <div v-if="totalPages > 1" class="up-space-inline-pagination">
+          <PaginationBar
+            :current-page="state.page"
+            :total-pages="totalPages"
+            :loading="state.spaceLoading"
+            :show-jumper="totalPages > 3"
+            compact
+            @page="handlePageChange"
+          />
+        </div>
       </section>
     </div>
-
-    <template #footer>
-      <div class="up-space-footer">
-        <span class="up-space-footer-tip">点击视频封面或标题可直接小窗播放 · Ctrl+点击在网页打开</span>
-        <PaginationBar
-          v-if="totalPages > 1"
-          :current-page="state.page"
-          :total-pages="totalPages"
-          :loading="state.spaceLoading"
-          :show-jumper="totalPages > 3"
-          compact
-          @page="handlePageChange"
-        />
-      </div>
-    </template>
   </AppModalShell>
 </template>
 
@@ -795,17 +978,30 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
 .up-space-layout {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   background: var(--panel);
   color: var(--text);
+}
+
+.up-space-layout::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .up-space-hero {
   position: relative;
   min-height: 118px;
+  flex: none;
   display: flex;
   align-items: flex-end;
-  overflow: hidden;
+  overflow: visible;
+  cursor: grab;
   background: linear-gradient(
     125deg,
     color-mix(in srgb, #00aeec 28%, var(--surface)) 0%,
@@ -813,6 +1009,57 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
     color-mix(in srgb, #ec4899 16%, var(--surface)) 100%
   );
   border-bottom: 1px solid var(--border);
+}
+
+.up-space-hero:active {
+  cursor: grabbing;
+}
+
+.up-space-banner-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.up-space-top-actions {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.up-space-corner-btn {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.42);
+  color: #ffffff;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.up-space-corner-btn:hover {
+  background: rgba(15, 23, 42, 0.68);
+}
+
+.up-space-hero:not(.has-banner) .up-space-corner-btn {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+  color: var(--muted);
+}
+
+.up-space-hero:not(.has-banner) .up-space-corner-btn:hover {
+  background: var(--surface-hover, rgba(0, 0, 0, 0.08));
+  color: var(--heading);
 }
 
 .up-space-banner-img {
@@ -960,6 +1207,119 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  padding-right: 0;
+  margin-top: 18px;
+}
+
+.up-space-msg-btn {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--heading);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.up-space-msg-btn:hover {
+  background: var(--surface-hover, rgba(0, 0, 0, 0.08));
+  border-color: rgba(0, 174, 236, 0.45);
+  color: #00aeec;
+}
+
+.up-space-hero.has-banner .up-space-msg-btn {
+  border-color: rgba(255, 255, 255, 0.42);
+  background: rgba(15, 23, 42, 0.36);
+  color: #ffffff;
+}
+
+.up-space-hero.has-banner .up-space-msg-btn:hover {
+  background: rgba(15, 23, 42, 0.56);
+  border-color: rgba(255, 255, 255, 0.72);
+}
+
+.up-space-more-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.up-space-more-btn {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.up-space-more-btn:hover {
+  background: var(--surface-hover, rgba(0, 0, 0, 0.08));
+  color: var(--heading);
+}
+
+.up-space-hero.has-banner .up-space-more-btn {
+  border-color: rgba(255, 255, 255, 0.42);
+  background: rgba(15, 23, 42, 0.36);
+  color: #ffffff;
+}
+
+.up-space-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  min-width: 132px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel, #ffffff);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.up-space-more-item {
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.up-space-more-item:hover:not(:disabled) {
+  background: var(--surface-hover, rgba(0, 0, 0, 0.06));
+  color: var(--heading);
+}
+
+.up-space-more-item.is-danger {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.up-space-more-item:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.up-space-footer.is-end {
+  justify-content: flex-end;
 }
 
 .up-space-follow-btn {
@@ -1090,8 +1450,16 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
 }
 
 .up-space-content {
-  padding: 16px 20px 20px;
-  flex: 1 1 auto;
+  padding: 16px 20px 22px;
+  flex: 1 0 auto;
+}
+
+.up-space-inline-pagination {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-end;
 }
 
 .up-space-grid {

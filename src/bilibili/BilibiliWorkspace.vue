@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { biliFavoritesController, biliFavoritesState, type BiliOrganizerVideoView } from "./bili-favorites-store";
 import { fullscreenCardState } from "../core/fullscreen-cards.store";
 import { useCardActivity } from "../core/useCardActivity";
+import { useRetainedMount } from "../core/useRetainedMount";
+import { biliCommentReplyState } from "./comment-reply-store";
+import { biliMessagePanelState } from "./message-panel-store";
 import BiliSubscriptionPlayer from "./BiliSubscriptionPlayer.vue";
 import BiliCommentImageContextMenu from "./BiliCommentImageContextMenu.vue";
 import BiliOrganizerDialogs from "./BiliOrganizerDialogs.vue";
@@ -93,6 +96,11 @@ function closeVideoMenu(event: PointerEvent | KeyboardEvent): void {
 }
 
 const isStandalone = typeof document !== "undefined" && document.body.classList.contains("bili-standalone-body");
+const mountBiliCommentReply = useRetainedMount(() => isStandalone && biliCommentReplyState.isOpen);
+const BiliCommentReplyWindow = defineAsyncComponent(() => import("./BiliCommentReplyWindow.vue"));
+const mountBiliMessagePanel = useRetainedMount(() => isStandalone && biliMessagePanelState.isOpen);
+const BiliMessagePanel = defineAsyncComponent(() => import("./BiliMessagePanel.vue"));
+const StageManagerRail = defineAsyncComponent(() => import("../core/StageManagerRail.vue"));
 
 const favoriteGridLayout = useViewportGridPageSize(organizerMain, {
   gapX: 14,
@@ -309,6 +317,9 @@ function onLayoutWheel(event: WheelEvent): void {
       </button>
     </ContextMenuSurface>
     <BiliCommentImageContextMenu v-if="isStandalone" />
+    <BiliCommentReplyWindow v-if="isStandalone && mountBiliCommentReply" />
+    <BiliMessagePanel v-if="isStandalone && mountBiliMessagePanel" />
+    <StageManagerRail v-if="isStandalone" />
   </section>
 </template>
 

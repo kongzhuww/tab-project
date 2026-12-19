@@ -83,10 +83,13 @@ export function normalizeFavResourceItem(item: any): BiliVideoData {
     ? (rawLink.startsWith("http") ? normalizeHttpsUrl(rawLink) : (epId ? `https://www.bilibili.com/bangumi/play/ep${epId}` : rawLink || undefined))
     : (rawLink ? normalizeHttpsUrl(rawLink) : undefined);
 
+  const rawCid = item?.cid ?? item?.ugc?.first_cid ?? item?.first_cid;
+
   return {
     ...item,
     id: item?.id ?? realAid,
     aid: realAid,
+    ...(rawCid ? { cid: rawCid } : {}),
     type: rawType,
     resourceType: writeType,
     epId,

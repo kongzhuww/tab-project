@@ -651,7 +651,10 @@
 @keyframes foTargetPulse { from { border-color:rgba(0,174,236,.4); } to { border-color:#00aeec;box-shadow:0 0 12px rgba(0,174,236,.35); } }
 .fo-bili-card.fo-single-moving .fo-bili-thumb { box-shadow:0 0 0 3px #00aeec, 0 4px 14px rgba(0,174,236,.45); animation:foCardPulse 1.2s ease-in-out infinite alternate; }
 @keyframes foCardPulse { from { box-shadow:0 0 0 2px #00aeec, 0 2px 8px rgba(0,174,236,.3); } to { box-shadow:0 0 0 4px #00aeec, 0 6px 18px rgba(0,174,236,.6); } }
-.fo-batch-check { position:absolute;z-index:5;top:7px;left:7px;display:none;width:23px;height:23px;place-items:center;border:1px solid rgba(255,255,255,.8);border-radius:6px;background:rgba(15,23,42,.68);color:transparent;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25); }
+.fo-batch-check { position:absolute;z-index:5;top:7px;left:7px;display:grid;width:23px;height:23px;place-items:center;border:1.5px solid rgba(255,255,255,.88);border-radius:6px;background:rgba(15,23,42,.62);color:transparent;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);transition:background .15s,border-color .15s,color .15s; }
+.fo-batch-check.is-checked,
+.fo-bili-card.batch-selected .fo-batch-check { background:#00aeec;border-color:#00aeec;color:#fff; }
+.fo-bili-card.batch-selected .fo-bili-thumb { box-shadow:0 0 0 2.5px #00aeec, 0 4px 12px rgba(0,174,236,.32); }
 .fo-batch-check input { position:absolute;opacity:0;pointer-events:none; }
 .fo-batch-check span { font-size:14px;font-weight:900;line-height:1; }
 .fo-bili-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));align-items:start;gap:21px 14px; }
