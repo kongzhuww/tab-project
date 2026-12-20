@@ -244,19 +244,36 @@ test("SDK EmptyState standardizes empty, loading, and retry states across module
   }
 });
 
+async function assertControlAccentTokensGuaranteed() {
+  const [controlsCss, coreCss] = await Promise.all([
+    read("src/design/tokens/controls.css"),
+    read("src/design/tokens/core.css"),
+  ]);
+  assert.match(controlsCss, /:root\s*\{[^}]*--tp-control-accent:\s*#0284c7\b/s);
+  assert.match(
+    controlsCss,
+    /html\[data-theme="light"\],\s*html\[data-theme="lonetrail"\]\s*\{[^}]*--tp-control-accent:\s*var\(--brand-accent\)/s
+  );
+  assert.match(coreCss, /html\[data-theme="light"\]\s*\{[^}]*--brand-accent:\s*#0284c7\b/s);
+  assert.match(coreCss, /html\[data-theme="lonetrail"\]\s*\{[^}]*--brand-accent:\s*#0284c7\b/s);
+}
+
 test("SDK SegmentedTabs and AppButton unify pill switchers and action buttons with crisp brand colors", async () => {
+  await assertControlAccentTokensGuaranteed();
   const tabsSrc = await read("src/sdk/ui/SegmentedTabs.vue");
   const btnSrc = await read("src/sdk/ui/AppButton.vue");
 
   assert.match(tabsSrc, /role="tablist"/);
   assert.match(tabsSrc, /role="tab"/);
-  assert.match(tabsSrc, /#0284c7/);
+  assert.match(tabsSrc, /background:\s*var\(--tp-control-accent\)/);
+  assert.doesNotMatch(tabsSrc, /#0284c7/);
   assert.match(tabsSrc, /#10b981/);
   assert.doesNotMatch(tabsSrc, /var\(--window-focus-color/);
   assert.doesNotMatch(tabsSrc, /background:\s*(?:#0f172a|#121212)/i);
 
   assert.match(btnSrc, /"primary" \| "secondary" \| "ghost" \| "danger"/);
-  assert.match(btnSrc, /#0284c7/);
+  assert.match(btnSrc, /background:\s*var\(--tp-control-accent\)/);
+  assert.doesNotMatch(btnSrc, /#0284c7/);
   assert.match(btnSrc, /#ef4444/);
   assert.doesNotMatch(btnSrc, /var\(--window-focus-color/);
   assert.doesNotMatch(btnSrc, /background:\s*(?:#0f172a|#121212)/i);
@@ -291,9 +308,11 @@ test("SDK SegmentedTabs and AppButton unify pill switchers and action buttons wi
 });
 
 test("SDK AppSwitch unifies toggle switches across settings, plugins, AI, sync, and Bilibili with crisp brand colors", async () => {
+  await assertControlAccentTokensGuaranteed();
   const switchSrc = await read("src/sdk/ui/AppSwitch.vue");
   assert.match(switchSrc, /role="switch"/);
-  assert.match(switchSrc, /#0284c7/);
+  assert.match(switchSrc, /background:\s*var\(--tp-control-accent\)/);
+  assert.doesNotMatch(switchSrc, /#0284c7/);
   assert.match(switchSrc, /#10b981/);
   assert.doesNotMatch(switchSrc, /var\(--window-focus-color/);
   assert.doesNotMatch(switchSrc, /background:\s*(?:#0f172a|#121212)/i);
@@ -447,5 +466,69 @@ test("AppIcon sprite includes more-vertical and migrated menus, cards, modals, a
       /(?:✏️|🗑️|🗑|✕|✖|📋|📌|📍|⋮|🔄|↻)/,
       `${relPath} should not contain legacy raw action emoji/glyphs`
     );
+  }
+});
+
+test("five unified SDK controls share token entrypoints and all referenced --tp-* tokens are defined", async () => {
+  const [tokensIndex, baseCss, assetsStyles, moduleShell, optionsShell, controlsCss, typographyCss] =
+    await Promise.all([
+      read("src/design/tokens/index.css"),
+      read("src/styles/base.css"),
+      read("src/assets/styles.css"),
+      read("src/styles/module-shell.css"),
+      read("src/styles/options-shell.css"),
+      read("src/design/tokens/controls.css"),
+      read("src/sdk/ui/typography.css"),
+    ]);
+
+  assert.match(tokensIndex, /@import\s+["']\.\/core\.css["']/);
+  assert.match(tokensIndex, /@import\s+["']\.\/controls\.css["']/);
+  assert.match(baseCss, /@import\s+["']\.\.\/sdk\/ui\/typography\.css["']/);
+  assert.match(baseCss, /@import\s+["']\.\.\/design\/tokens\/index\.css["']/);
+  assert.match(assetsStyles, /@import\s+["']\.\.\/styles\/base\.css["']/);
+  assert.match(moduleShell, /@import\s+["']\.\/base\.css["']/);
+  assert.match(optionsShell, /@import\s+["']\.\/base\.css["']/);
+
+  for (const entryPath of [
+    "src/intro/main.ts",
+    "src/sidepanel/index.ts",
+    "src/todoist/embedded-main.ts",
+    "src/settings/options-main.ts",
+    "src/aihot/standalone-main.ts",
+    "src/github/standalone-main.ts",
+    "src/bilibili/standalone-main.ts",
+  ]) {
+    const entrySrc = await read(entryPath);
+    assert.match(
+      entrySrc,
+      /import\s+["']\.\.\/(?:assets\/styles|styles\/(?:module|options)-shell)\.css["']/,
+      `${entryPath} should load shared token-bearing base stylesheet`
+    );
+  }
+
+  const definedTokens = new Set([
+    ...(controlsCss.match(/--tp-[a-z0-9-]+(?=\s*:)/g) || []),
+    ...(typographyCss.match(/--tp-[a-z0-9-]+(?=\s*:)/g) || []),
+  ]);
+
+  const fiveControls = [
+    "src/sdk/ui/AppButton.vue",
+    "src/sdk/ui/AppSwitch.vue",
+    "src/sdk/ui/SegmentedTabs.vue",
+    "src/sdk/ui/PaginationBar.vue",
+    "src/sdk/ui/SearchInput.vue",
+  ];
+
+  const usedTokens = new Set();
+  for (const relPath of fiveControls) {
+    const src = await read(relPath);
+    for (const match of src.matchAll(/var\(\s*(--tp-[a-z0-9-]+)/g)) {
+      usedTokens.add(match[1]);
+    }
+  }
+
+  assert.ok(usedTokens.size > 0, "Five SDK controls should reference --tp-* tokens");
+  for (const token of usedTokens) {
+    assert.ok(definedTokens.has(token), `Token ${token} referenced by SDK controls must be defined in controls.css or typography.css`);
   }
 });

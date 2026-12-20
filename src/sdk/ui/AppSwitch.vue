@@ -67,13 +67,13 @@ function toggle() {
 .lw-switch {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--tp-control-gap-md);
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--text, #334155);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: var(--tp-control-sm);
   font-weight: 500;
   cursor: pointer;
   user-select: none;
@@ -86,11 +86,11 @@ function toggle() {
 }
 
 .lw-switch:focus-visible .lw-switch-track {
-  box-shadow: 0 0 0 2px var(--panel, #ffffff), 0 0 0 4px rgba(2, 132, 199, 0.45);
+  box-shadow: 0 0 0 2px var(--panel, #ffffff), 0 0 0 4px var(--tp-control-focus-ring);
 }
 
 .lw-switch.is-disabled {
-  opacity: 0.52;
+  opacity: var(--tp-control-disabled-opacity);
   cursor: not-allowed;
 }
 
@@ -98,9 +98,9 @@ function toggle() {
   position: relative;
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
+  border-radius: var(--tp-control-radius-pill);
   background: color-mix(in srgb, var(--border, #cbd5e1) 82%, var(--muted, #94a3b8) 18%);
-  transition: background-color 0.18s ease, box-shadow 0.16s ease;
+  transition: background-color 0.18s var(--tp-ease-standard), box-shadow var(--tp-transition-base);
   box-sizing: border-box;
   flex-shrink: 0;
 }
@@ -148,15 +148,15 @@ function toggle() {
 
 /* Crisp brand tones (never muted by window focus color) */
 .lw-switch--blue.is-checked .lw-switch-track {
-  background: #0284c7;
+  background: var(--tp-control-accent);
 }
 
 .lw-switch--blue.is-checked:hover:not(.is-disabled) .lw-switch-track {
-  background: #0369a1;
+  background: var(--tp-control-accent-hover);
 }
 
 .lw-switch--emerald.is-checked .lw-switch-track {
-  background: #10b981;
+  background: var(--brand-success, #10b981);
 }
 
 .lw-switch--emerald.is-checked:hover:not(.is-disabled) .lw-switch-track {

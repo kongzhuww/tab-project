@@ -73,7 +73,7 @@ function selectOption(option: SegmentedTabOption) {
   align-items: center;
   gap: 3px;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: var(--tp-control-radius-md);
   background: var(--surface, #f8fafc);
   border: 1px solid var(--border, rgba(148, 163, 184, 0.28));
   max-width: 100%;
@@ -100,7 +100,7 @@ function selectOption(option: SegmentedTabOption) {
   justify-content: center;
   gap: 5px;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--tp-control-radius-xs);
   background: transparent;
   color: var(--text, #475569);
   font-family: inherit;
@@ -110,9 +110,9 @@ function selectOption(option: SegmentedTabOption) {
   cursor: pointer;
   user-select: none;
   transition:
-    background-color 0.16s ease,
-    color 0.16s ease,
-    box-shadow 0.16s ease;
+    background-color var(--tp-transition-base),
+    color var(--tp-transition-base),
+    box-shadow var(--tp-transition-base);
 }
 
 .lw-segmented-item:hover:not(:disabled):not(.is-active) {
@@ -121,39 +121,39 @@ function selectOption(option: SegmentedTabOption) {
 }
 
 .lw-segmented-item:focus-visible {
-  outline: 2px solid rgba(2, 132, 199, 0.45);
+  outline: 2px solid var(--tp-control-focus-ring);
   outline-offset: 1px;
 }
 
 .lw-segmented-item:disabled {
-  opacity: 0.45;
+  opacity: var(--tp-control-disabled-opacity);
   cursor: not-allowed;
 }
 
 /* Crisp brand blue active pill — never dulled by window focus color */
 .lw-segmented-item.is-active {
-  background: #0284c7;
-  color: #ffffff;
-  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.24);
+  background: var(--tp-control-accent);
+  color: var(--tp-control-accent-text);
+  box-shadow: var(--tp-control-shadow-accent);
 }
 
 .lw-segmented--xs {
-  border-radius: 9px;
+  border-radius: var(--tp-control-radius-base);
   padding: 2px;
 }
 
 .lw-segmented--xs .lw-segmented-item {
   height: 24px;
   padding: 0 8px;
-  font-size: 11.5px;
-  border-radius: 7px;
+  font-size: var(--tp-control-xs);
+  border-radius: var(--tp-control-radius-xs);
 }
 
 .lw-segmented--sm .lw-segmented-item {
   height: 28px;
   padding: 0 11px;
-  font-size: 12.5px;
-  border-radius: 7px;
+  font-size: var(--tp-control-sm);
+  border-radius: var(--tp-control-radius-xs);
 }
 
 .lw-segmented--md {
@@ -162,10 +162,10 @@ function selectOption(option: SegmentedTabOption) {
 }
 
 .lw-segmented--md .lw-segmented-item {
-  height: 32px;
+  height: var(--tp-control-height-sm);
   padding: 0 14px;
-  font-size: 13px;
-  border-radius: 8px;
+  font-size: var(--tp-control-md);
+  border-radius: var(--tp-control-radius-sm);
 }
 
 .lw-segmented-icon {
@@ -181,7 +181,7 @@ function selectOption(option: SegmentedTabOption) {
   min-width: 17px;
   height: 17px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--tp-control-radius-pill);
   font-size: 10.5px;
   font-weight: 700;
   background: color-mix(in srgb, var(--text, #334155) 10%, transparent);
@@ -190,14 +190,14 @@ function selectOption(option: SegmentedTabOption) {
 
 .lw-segmented-item.is-active .lw-segmented-count {
   background: rgba(255, 255, 255, 0.24);
-  color: #ffffff;
+  color: var(--tp-control-accent-text);
 }
 
 .lw-segmented-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #10b981;
+  background: var(--brand-success, #10b981);
   box-shadow: 0 0 0 1.5px rgba(16, 185, 129, 0.25);
   flex-shrink: 0;
 }
