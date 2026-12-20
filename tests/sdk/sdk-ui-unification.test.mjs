@@ -110,8 +110,10 @@ test("SDK ContextMenuSurface wraps glass menu role and unifies high-frequency ri
   const surfaceSrc = await read("src/sdk/ui/ContextMenuSurface.vue");
   assert.match(surfaceSrc, /getGlassSurfaceProps\(/);
   assert.match(surfaceSrc, /useContextMenu\(/);
-  assert.match(surfaceSrc, /var\(--panel/);
-  assert.match(surfaceSrc, /var\(--border/);
+  assert.match(surfaceSrc, /var\(--tp-surface-overlay-bg\)/);
+  assert.match(surfaceSrc, /var\(--tp-surface-overlay-border\)/);
+  assert.doesNotMatch(surfaceSrc, /\bradius:\s*undefined\b/);
+  assert.match(surfaceSrc, /--lw-glass-radius/);
   assert.doesNotMatch(surfaceSrc, /background:\s*(?:#0f172a|#121212)/i);
 
   for (const relPath of [
@@ -179,8 +181,10 @@ test("SDK AppModalShell provides modeless draggable glass modal shell and replac
   assert.match(shellSrc, /getGlassSurfaceProps\(/);
   assert.match(shellSrc, /<WindowControls\b/);
   assert.match(shellSrc, /var\(--window-focus-color/);
-  assert.match(shellSrc, /var\(--panel/);
-  assert.match(shellSrc, /var\(--border/);
+  assert.match(shellSrc, /var\(--tp-surface-overlay-bg\)/);
+  assert.match(shellSrc, /var\(--tp-surface-overlay-border\)/);
+  assert.doesNotMatch(shellSrc, /\bradius:\s*undefined\b/);
+  assert.match(shellSrc, /--lw-glass-radius/);
   assert.doesNotMatch(shellSrc, /background:\s*(?:#0f172a|#121212)/i);
 
   for (const relPath of [
@@ -470,7 +474,7 @@ test("AppIcon sprite includes more-vertical and migrated menus, cards, modals, a
 });
 
 test("five unified SDK controls share token entrypoints and all referenced --tp-* tokens are defined", async () => {
-  const [tokensIndex, baseCss, assetsStyles, moduleShell, optionsShell, controlsCss, typographyCss] =
+  const [tokensIndex, baseCss, assetsStyles, moduleShell, optionsShell, controlsCss, surfacesCss, typographyCss] =
     await Promise.all([
       read("src/design/tokens/index.css"),
       read("src/styles/base.css"),
@@ -478,11 +482,18 @@ test("five unified SDK controls share token entrypoints and all referenced --tp-
       read("src/styles/module-shell.css"),
       read("src/styles/options-shell.css"),
       read("src/design/tokens/controls.css"),
+      read("src/design/tokens/surfaces.css"),
       read("src/sdk/ui/typography.css"),
     ]);
 
   assert.match(tokensIndex, /@import\s+["']\.\/core\.css["']/);
   assert.match(tokensIndex, /@import\s+["']\.\/controls\.css["']/);
+  assert.match(tokensIndex, /@import\s+["']\.\/surfaces\.css["']/);
+  assert.match(surfacesCss, /--tp-surface-overlay-bg:\s*var\(--panel\)/);
+  assert.match(surfacesCss, /--tp-surface-overlay-border:\s*var\(--border\)/);
+  assert.match(surfacesCss, /--tp-surface-window-header-pad-x:/);
+  assert.match(surfacesCss, /html\[data-theme="light"\]/);
+  assert.match(surfacesCss, /html\[data-theme="lonetrail"\]/);
   assert.match(baseCss, /@import\s+["']\.\.\/sdk\/ui\/typography\.css["']/);
   assert.match(baseCss, /@import\s+["']\.\.\/design\/tokens\/index\.css["']/);
   assert.match(assetsStyles, /@import\s+["']\.\.\/styles\/base\.css["']/);
@@ -508,27 +519,34 @@ test("five unified SDK controls share token entrypoints and all referenced --tp-
 
   const definedTokens = new Set([
     ...(controlsCss.match(/--tp-[a-z0-9-]+(?=\s*:)/g) || []),
+    ...(surfacesCss.match(/--tp-[a-z0-9-]+(?=\s*:)/g) || []),
     ...(typographyCss.match(/--tp-[a-z0-9-]+(?=\s*:)/g) || []),
   ]);
 
-  const fiveControls = [
+  const tokenConsumers = [
     "src/sdk/ui/AppButton.vue",
     "src/sdk/ui/AppSwitch.vue",
     "src/sdk/ui/SegmentedTabs.vue",
     "src/sdk/ui/PaginationBar.vue",
     "src/sdk/ui/SearchInput.vue",
+    "src/core/AppWindowFrame.vue",
+    "src/sdk/ui/AppModalShell.vue",
+    "src/sdk/ui/AppPromptModal.vue",
+    "src/sdk/ui/ContextMenuSurface.vue",
+    "src/sdk/ui/WindowControls.vue",
+    "src/toolkit/glass-surface.css",
   ];
 
   const usedTokens = new Set();
-  for (const relPath of fiveControls) {
+  for (const relPath of tokenConsumers) {
     const src = await read(relPath);
     for (const match of src.matchAll(/var\(\s*(--tp-[a-z0-9-]+)/g)) {
       usedTokens.add(match[1]);
     }
   }
 
-  assert.ok(usedTokens.size > 0, "Five SDK controls should reference --tp-* tokens");
+  assert.ok(usedTokens.size > 0, "SDK controls and window/overlay surfaces should reference --tp-* tokens");
   for (const token of usedTokens) {
-    assert.ok(definedTokens.has(token), `Token ${token} referenced by SDK controls must be defined in controls.css or typography.css`);
+    assert.ok(definedTokens.has(token), `Token ${token} referenced by SDK controls/surfaces must be defined in controls.css, surfaces.css, or typography.css`);
   }
 });

@@ -84,7 +84,7 @@ import { appDialog, appDialogState, type AppDialogState } from "../../core/app-d
 import type { CreationPromptState } from "./creation-prompt";
 import { getGlassSurfaceProps } from "../../toolkit";
 
-const modalGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 14 });
+const modalGlass = getGlassSurfaceProps({ role: "modal", active: true });
 
 const props = defineProps<{ model?: CreationPromptState; onSubmit?: () => unknown; onCancel?: () => unknown }>();
 const state: AppDialogState & Partial<CreationPromptState> = props.model ?? appDialogState;
@@ -154,7 +154,11 @@ onBeforeUnmount(() => {
   pointer-events: auto;
   width: 100%;
   max-width: 400px;
-  color: var(--text, #1e293b);
+  border-radius: var(--lw-glass-radius, var(--tp-surface-modal-radius));
+  border: 1px solid var(--tp-surface-overlay-border);
+  background: var(--tp-surface-overlay-bg);
+  color: var(--text);
+  box-shadow: var(--tp-surface-modal-shadow);
   overflow: hidden;
   animation: appDialogPopIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -174,41 +178,41 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 18px 8px;
+  padding: 14px var(--tp-surface-prompt-pad-x) 8px;
 }
 
 .app-dialog-title {
   margin: 0;
   font-size: 15px;
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
 }
 
 .app-dialog-close {
   background: transparent;
   border: 0;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   font-size: 14px;
   cursor: pointer;
   padding: 4px;
   border-radius: 6px;
-  transition: all 0.15s;
+  transition: all var(--tp-transition-fast);
 }
 
 .app-dialog-close:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.06));
-  color: var(--text, #0f172a);
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 .app-dialog-body {
-  padding: 6px 18px 14px;
+  padding: 6px var(--tp-surface-prompt-pad-x) 14px;
 }
 
 .app-dialog-msg {
   margin: 0 0 12px;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--muted, #64748b);
+  font-size: var(--tp-text-body);
+  line-height: var(--tp-leading-body);
+  color: var(--muted);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -216,19 +220,21 @@ onBeforeUnmount(() => {
 .app-dialog-input {
   width: 100%;
   box-sizing: border-box;
-  padding: 9px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border, #cbd5e1);
-  background: var(--surface, #ffffff);
-  color: var(--text, #0f172a);
+  padding: var(--tp-surface-input-pad);
+  border-radius: var(--tp-control-radius-sm);
+  border: 1px solid var(--tp-surface-overlay-border);
+  background: var(--surface);
+  color: var(--text);
   font-size: 13.5px;
   outline: none;
-  transition: all 0.15s;
+  transition:
+    border-color var(--tp-transition-fast),
+    box-shadow var(--tp-transition-fast);
 }
 
 .app-dialog-input:focus {
-  border-color: var(--window-focus-color, #0ea5e9);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 20%, transparent);
+  border-color: var(--tp-control-accent);
+  box-shadow: 0 0 0 2px var(--tp-control-focus-ring);
 }
 
 .app-dialog-foot {
@@ -236,56 +242,56 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  padding: 10px 18px 14px;
-  background: color-mix(in srgb, var(--surface, #f8fafc) 60%, transparent);
-  border-top: 1px solid var(--border, rgba(0, 0, 0, 0.06));
+  padding: 10px var(--tp-surface-prompt-pad-x) 14px;
+  background: var(--tp-surface-header-bg);
+  border-top: 1px solid var(--tp-surface-overlay-border);
 }
 
 .app-dialog-btn {
   padding: 7px 16px;
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: var(--tp-control-radius-sm);
+  font-size: var(--tp-control-md);
   font-weight: 600;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all 0.14s ease;
+  transition: all var(--tp-transition-fast);
 }
 
 .app-dialog-btn.cancel {
   background: transparent;
-  border-color: var(--border, #cbd5e1);
-  color: var(--muted, #64748b);
+  border-color: var(--tp-surface-overlay-border);
+  color: var(--muted);
 }
 
 .app-dialog-btn.cancel:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
-  color: var(--text, #0f172a);
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 .app-dialog-btn.confirm {
-  background: #0284c7;
-  color: #ffffff;
-  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.3);
+  background: var(--tp-control-accent);
+  color: var(--tp-control-accent-text);
+  box-shadow: var(--tp-control-shadow-accent);
 }
 
 .app-dialog-btn.confirm:hover {
-  background: #0369a1;
-  box-shadow: 0 3px 12px rgba(2, 132, 199, 0.42);
+  background: var(--tp-control-accent-hover);
+  box-shadow: var(--tp-control-shadow-accent-hover);
 }
 
 .app-dialog-btn.confirm.danger {
-  background: #ef4444;
-  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.35);
+  background: var(--tp-surface-danger);
+  box-shadow: var(--tp-surface-danger-shadow);
 }
 
 .app-dialog-btn.confirm.danger:hover {
-  background: #dc2626;
-  box-shadow: 0 3px 12px rgba(239, 68, 68, 0.5);
+  background: var(--tp-surface-danger-hover);
+  box-shadow: var(--tp-surface-danger-shadow-hover);
 }
 
 .app-dialog-backdrop.managed-create { pointer-events: auto; z-index: 2147483601; }
 .app-dialog-fields { margin-top: 12px; }
 .app-dialog-status { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
 .app-dialog-status.is-error { color: var(--danger, #b91c1c); }
-.app-dialog-card button:disabled { opacity: .65; cursor: default; }
+.app-dialog-card button:disabled { opacity: var(--tp-control-disabled-opacity); cursor: default; }
 </style>

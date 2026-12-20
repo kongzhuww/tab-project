@@ -301,20 +301,23 @@ defineExpose({
   z-index: 60;
   display: flex;
   flex-direction: column;
-  border-radius: 12px;
-  background: var(--panel, rgba(28, 28, 35, 0.95));
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  color: var(--text, #f1f5f9);
-  box-shadow: 0 16px 45px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  border-radius: var(--tp-surface-window-radius);
+  background: var(--tp-surface-overlay-bg);
+  border: 1px solid var(--tp-surface-overlay-border);
+  color: var(--text);
+  box-shadow: var(--tp-surface-window-shadow);
   overflow: hidden;
   box-sizing: border-box;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: box-shadow var(--tp-transition-base), border-color var(--tp-transition-base);
 }
 
 .lw-window-frame.is-active,
 .lw-window-frame.workspace-focused {
-  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 55%, var(--border, rgba(255, 255, 255, 0.12)));
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, transparent), 0 0 18px -4px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 24%, transparent);
+  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 55%, var(--tp-surface-overlay-border));
+  box-shadow:
+    var(--tp-surface-window-shadow),
+    0 0 0 1px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 35%, transparent),
+    0 0 18px -4px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 24%, transparent);
 }
 
 .lw-window-frame.is-dragging,
@@ -344,10 +347,10 @@ defineExpose({
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  height: 44px;
-  padding: 0 12px;
-  background: rgba(255, 255, 255, 0.03);
-  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  height: var(--tp-surface-header-height);
+  padding: 0 var(--tp-surface-window-header-pad-x);
+  background: var(--tp-surface-header-bg);
+  border-bottom: 1px solid var(--tp-surface-overlay-border);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -380,13 +383,13 @@ defineExpose({
 
 .lw-window-title {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--tp-text-section);
   font-weight: 600;
   letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--text, #f1f5f9);
+  color: var(--heading, var(--text));
 }
 
 .lw-window-header-center {
@@ -420,8 +423,8 @@ defineExpose({
 
 .lw-window-footer {
   flex-shrink: 0;
-  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-  background: rgba(0, 0, 0, 0.15);
+  border-top: 1px solid var(--tp-surface-overlay-border);
+  background: var(--tp-surface-header-bg);
 }
 
 /* 边缘缩放手柄 */
@@ -543,7 +546,7 @@ defineExpose({
 .lw-error-details code {
   font-size: 11px;
   color: #fca5a5;
-  font-family: ui-monospace, monospace;
+  font-family: var(--tp-font-mono);
 }
 
 .lw-error-actions {

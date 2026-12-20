@@ -16,6 +16,13 @@ test("unified AppIcon and glass surface roles cover core frames, menus, drawers,
     assert.ok(glassCss.includes(`html[data-theme="light"] .lw-glass-surface${selector}`), `Missing light theme override for ${selector}`);
     assert.ok(glassCss.includes(`html[data-theme="lonetrail"] .lw-glass-surface${selector}`), `Missing lonetrail theme override for ${selector}`);
   }
+  for (const role of ["menu", "modal"]) {
+    assert.match(
+      glassCss,
+      new RegExp(`\\.lw-glass-surface\\.lw-glass-${role}\\.is-glass-active,[\\s\\S]*?html\\[data-theme="light"\\] \\.lw-glass-surface\\.lw-glass-${role}\\.is-glass-active,[\\s\\S]*?html\\[data-theme="lonetrail"\\] \\.lw-glass-surface\\.lw-glass-${role}\\.is-glass-active\\s*\\{[\\s\\S]*?background:\\s*var\\(--tp-surface-overlay-bg\\)[\\s\\S]*?backdrop-filter:\\s*none`),
+      `glass-surface.css ${role} preset should share solid --tp-surface-overlay-bg with backdrop-filter: none across all themes`
+    );
+  }
 
   const appWindowFrame = await read("src/core/AppWindowFrame.vue");
   const windowControls = await read("src/sdk/ui/WindowControls.vue");
@@ -214,11 +221,15 @@ test("AI workspace, agents, and core modals adopt unified glass, CustomSelect, a
     ["AiSchedulePanel", `${aiSchedule}\n${aiScheduleCss}`],
     ["EmployeesPanel", `${employees}\n${employeesCss}`],
     ["OrganizerPeekModal", `${organizerPeek}\n${organizerPeekCss}`],
-    ["AppPromptModal.vue", appPrompt],
   ]) {
     assert.match(src, /getGlassSurfaceProps\(/, `${name} should use getGlassSurfaceProps`);
     assert.ok(src.includes("var(--window-focus-color"), `${name} should use --window-focus-color`);
   }
+  assert.match(appPrompt, /getGlassSurfaceProps\(/, "AppPromptModal.vue should use getGlassSurfaceProps");
+  assert.doesNotMatch(appPrompt, /var\(--window-focus-color/, "AppPromptModal.vue input focus should use shared control focus tokens instead of --window-focus-color");
+  assert.match(appPrompt, /var\(--tp-control-accent\)/, "AppPromptModal.vue should use --tp-control-accent");
+  assert.match(appPrompt, /var\(--tp-control-focus-ring\)/, "AppPromptModal.vue should use --tp-control-focus-ring");
+  assert.match(appPrompt, /\.app-dialog-status\.is-error\s*\{\s*color:\s*var\(--danger/, "AppPromptModal.vue error status should preserve --danger");
   for (const [name, src] of [
     ["SchedulePeekModal.vue", schedulePeek],
     ["LivePeekModal.vue", livePeek],

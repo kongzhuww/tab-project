@@ -54,7 +54,6 @@ const props = withDefaults(
     resizable: false,
     draggable: true,
     teleport: true,
-    radius: 14,
     zIndex: 100000,
     closeOnEsc: true,
     closeOnOutside: false,
@@ -270,11 +269,11 @@ defineExpose({
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 14px;
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.12));
-  background: var(--panel, #ffffff);
-  color: var(--text, #1e293b);
-  box-shadow: 0 20px 56px rgba(15, 23, 42, 0.22), 0 4px 14px rgba(15, 23, 42, 0.08);
+  border-radius: var(--lw-glass-radius, var(--tp-surface-modal-radius));
+  border: 1px solid var(--tp-surface-overlay-border);
+  background: var(--tp-surface-overlay-bg);
+  color: var(--text);
+  box-shadow: var(--tp-surface-modal-shadow);
   outline: none;
   box-sizing: border-box;
   max-width: calc(100vw - 16px);
@@ -283,9 +282,9 @@ defineExpose({
 
 .lw-modal-shell:focus-visible,
 .lw-modal-shell.is-dragging {
-  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 55%, var(--border, rgba(15, 23, 42, 0.14)));
+  border-color: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 55%, var(--tp-surface-overlay-border));
   box-shadow:
-    0 22px 60px rgba(15, 23, 42, 0.24),
+    var(--tp-surface-modal-shadow),
     0 0 0 1px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 40%, transparent);
 }
 
@@ -294,9 +293,9 @@ defineExpose({
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border, rgba(15, 23, 42, 0.09));
-  background: color-mix(in srgb, var(--panel, #ffffff) 92%, var(--surface, #f8fafc));
+  padding: var(--tp-surface-header-pad-y) var(--tp-surface-header-pad-x);
+  border-bottom: 1px solid var(--tp-surface-overlay-border);
+  background: var(--tp-surface-header-bg);
   flex: none;
   user-select: none;
 }
@@ -328,7 +327,7 @@ defineExpose({
 .lw-modal-header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--tp-control-gap-md);
   flex: none;
 }
 
@@ -340,9 +339,9 @@ defineExpose({
 }
 
 .lw-modal-title {
-  font-size: 14px;
+  font-size: var(--tp-text-section);
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
   line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -350,8 +349,8 @@ defineExpose({
 }
 
 .lw-modal-subtitle {
-  font-size: 11px;
-  color: var(--muted, #64748b);
+  font-size: var(--tp-text-muted);
+  color: var(--muted);
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -362,7 +361,7 @@ defineExpose({
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 16px;
+  padding: var(--tp-surface-modal-pad);
   display: flex;
   flex-direction: column;
 }
@@ -376,10 +375,10 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 10px 16px;
-  border-top: 1px solid var(--border, rgba(15, 23, 42, 0.09));
-  background: color-mix(in srgb, var(--panel, #ffffff) 94%, var(--surface, #f8fafc));
+  gap: var(--tp-control-gap-md);
+  padding: 10px var(--tp-surface-header-pad-x);
+  border-top: 1px solid var(--tp-surface-overlay-border);
+  background: var(--tp-surface-header-bg);
   flex: none;
 }
 
