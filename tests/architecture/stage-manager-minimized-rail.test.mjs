@@ -305,12 +305,17 @@ test("NetEase, Rhine, Backpack, Stickers dialogs and AppWindowFrame default disa
 test("SDK exports unified WindowControls and core modules/windows adopt it consistently", async () => {
   const sdkUi = await readFile(new URL("../../src/sdk/ui.ts", import.meta.url), "utf8");
   const windowControls = await readFile(new URL("../../src/sdk/ui/WindowControls.vue", import.meta.url), "utf8");
+  const surfacesCss = await readFile(new URL("../../src/design/tokens/surfaces.css", import.meta.url), "utf8");
   assert.match(sdkUi, /export \{ default as WindowControls \} from "\.\/ui\/WindowControls\.vue"/);
   assert.match(windowControls, /<AppIcon name="minus"/);
   assert.match(windowControls, /<AppIcon :name="isMaximized \? 'restore' : 'maximize'"/);
   assert.match(windowControls, /<AppIcon name="close"/);
   assert.match(windowControls, /@pointerdown\.stop/);
-  assert.match(windowControls, /\.lw-win-close:hover:not\(:disabled\)\s*\{[\s\S]*background:\s*#ef4444;/);
+  assert.match(
+    windowControls,
+    /\.lw-win-close:hover:not\(:disabled\)\s*\{[\s\S]*?background:\s*var\(--tp-surface-close-hover\);[\s\S]*?border-color:\s*var\(--tp-surface-close-hover\);/
+  );
+  assert.match(surfacesCss, /--tp-surface-close-hover:\s*#ef4444;/);
 
   const appModalShell = await readFile(new URL("../../src/sdk/ui/AppModalShell.vue", import.meta.url), "utf8");
   assert.match(appModalShell, /<WindowControls\b/, "AppModalShell.vue should use SDK WindowControls");

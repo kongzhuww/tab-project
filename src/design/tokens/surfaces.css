@@ -1,0 +1,51 @@
+/**
+ * 共享表面与浮层语义变量（公共窗口、模态壳、标题栏、菜单、确认及输入框）
+ * 复用 core.css 实心表面/边框语义与 controls.css/typography.css 变量；由 index.css 统一引入。
+ */
+:root {
+  /* 浮层实心材质与边框 */
+  --tp-surface-overlay-bg: var(--panel);
+  --tp-surface-overlay-border: var(--border);
+  --tp-surface-header-bg: color-mix(in srgb, var(--panel) 92%, var(--surface));
+
+  /* 圆角 */
+  --tp-surface-window-radius: 12px;
+  --tp-surface-modal-radius: 14px;
+  --tp-surface-menu-radius: 11px;
+
+  /* 标题栏、浮层与输入框内距 */
+  --tp-surface-header-height: 44px;
+  --tp-surface-window-header-pad-x: 12px;
+  --tp-surface-header-pad-y: 12px;
+  --tp-surface-header-pad-x: 16px;
+  --tp-surface-modal-pad: 14px 16px;
+  --tp-surface-prompt-pad-x: 18px;
+  --tp-surface-menu-pad: 5px;
+  --tp-surface-input-pad: 9px 12px;
+
+  /* 阴影（深色主题基准） */
+  --tp-surface-window-shadow: 0 16px 45px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --tp-surface-modal-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
+  --tp-surface-menu-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+
+  /* 危险操作语义（#dc2626 / #b91c1c 确保白字对比度 >= 4.5:1） */
+  --tp-surface-danger: #dc2626;
+  --tp-surface-danger-hover: #b91c1c;
+  --tp-surface-danger-shadow: 0 2px 8px rgba(220, 38, 38, 0.35);
+  --tp-surface-danger-shadow-hover: 0 3px 12px rgba(185, 28, 28, 0.45);
+
+  /* 窗口关闭按钮悬停语义色（与确认框危险按钮 --tp-surface-danger 区分） */
+  --tp-surface-close-hover: #ef4444;
+}
+
+html[data-theme="light"] {
+  --tp-surface-window-shadow: 0 16px 40px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  --tp-surface-modal-shadow: 0 20px 56px rgba(15, 23, 42, 0.22), 0 4px 14px rgba(15, 23, 42, 0.08);
+  --tp-surface-menu-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme="lonetrail"] {
+  --tp-surface-window-shadow: 0 16px 40px rgba(68, 48, 24, 0.18), 0 0 0 1px rgba(44, 36, 27, 0.08);
+  --tp-surface-modal-shadow: 0 24px 56px rgba(68, 48, 24, 0.2);
+  --tp-surface-menu-shadow: 0 16px 38px rgba(68, 48, 24, 0.18);
+}

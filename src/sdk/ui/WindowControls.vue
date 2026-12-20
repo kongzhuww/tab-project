@@ -109,19 +109,19 @@ const maxIconSize = computed(() => (props.size === "sm" ? 12 : 13));
   height: 28px;
   padding: 0;
   margin: 0;
-  border-radius: 7px;
+  border-radius: var(--tp-control-radius-xs);
   border: 1px solid transparent;
   background: transparent;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   cursor: pointer;
   line-height: 1;
   touch-action: auto;
   flex-shrink: 0;
   transition:
-    background-color 0.15s ease,
-    color 0.15s ease,
-    border-color 0.15s ease,
-    transform 0.12s ease;
+    background-color var(--tp-transition-base),
+    color var(--tp-transition-base),
+    border-color var(--tp-transition-base),
+    transform var(--tp-transition-fast);
 }
 
 .lw-window-controls.is-sm .lw-win-btn {
@@ -131,14 +131,14 @@ const maxIconSize = computed(() => (props.size === "sm" ? 12 : 13));
 }
 
 .lw-window-controls .lw-win-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--heading, #0f172a) 8%, transparent);
-  color: var(--heading, #0f172a);
+  background: color-mix(in srgb, var(--heading) 8%, transparent);
+  color: var(--heading);
 }
 
 .lw-window-controls .lw-win-btn.lw-win-close:hover:not(:disabled) {
-  background: #ef4444;
-  border-color: #ef4444;
-  color: #ffffff;
+  background: var(--tp-surface-close-hover);
+  border-color: var(--tp-surface-close-hover);
+  color: var(--tp-control-accent-text);
 }
 
 .lw-window-controls .lw-win-btn:active:not(:disabled) {
@@ -146,12 +146,12 @@ const maxIconSize = computed(() => (props.size === "sm" ? 12 : 13));
 }
 
 .lw-window-controls .lw-win-btn:disabled {
-  opacity: 0.45;
+  opacity: var(--tp-control-disabled-opacity);
   cursor: not-allowed;
 }
 
 .lw-window-controls .lw-win-btn:focus-visible {
-  outline: 2px solid color-mix(in srgb, #0284c7 65%, transparent);
+  outline: 2px solid var(--tp-control-focus-ring);
   outline-offset: 1px;
 }
 </style>

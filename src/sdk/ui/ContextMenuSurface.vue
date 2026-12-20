@@ -27,7 +27,6 @@ const props = withDefaults(
     align: "start",
     gap: 0,
     teleport: false,
-    radius: 11,
     minWidth: 168,
     zIndex: 100020,
     role: "menu",
@@ -116,16 +115,16 @@ defineExpose({
 <style scoped>
 .lw-context-menu {
   position: fixed;
-  padding: 5px;
-  border-radius: 11px;
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.12));
-  background: var(--panel, #ffffff);
-  color: var(--text, #1e293b);
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08);
+  padding: var(--tp-surface-menu-pad);
+  border-radius: var(--lw-glass-radius, var(--tp-surface-menu-radius));
+  border: 1px solid var(--tp-surface-overlay-border);
+  background: var(--tp-surface-overlay-bg);
+  color: var(--text);
+  box-shadow: var(--tp-surface-menu-shadow);
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 12.5px;
+  font-size: var(--tp-control-sm);
   user-select: none;
   box-sizing: border-box;
   animation: lwContextMenuPop 0.14s cubic-bezier(0.16, 1, 0.3, 1);

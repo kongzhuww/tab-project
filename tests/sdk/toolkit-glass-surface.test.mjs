@@ -36,6 +36,10 @@ test("getGlassSurfaceProps generates expected classes and CSS variables", () => 
 
   const modalProps = getGlassSurfaceProps({ role: "modal", active: true });
   assert.deepEqual(modalProps.class, ["lw-glass-surface", "lw-glass-modal", "is-glass-active"]);
+  assert.equal("--lw-glass-radius" in modalProps.style, false);
+
+  const zeroRadiusProps = getGlassSurfaceProps({ role: "menu", active: true, radius: 0 });
+  assert.equal(zeroRadiusProps.style["--lw-glass-radius"], "0px");
 });
 
 test("applyGlassSurface mounts classes/variables and restores on cleanup", () => {
