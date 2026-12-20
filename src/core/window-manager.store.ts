@@ -149,9 +149,9 @@ export function isWindowVisible(id: string): boolean {
 }
 
 // 现代窗口休眠冻结器与响应式唤醒引擎
-export const LogicWeaverDomFreezer = {
+export const domFreezer = {
   freeze(id: string): void {
-    LogicWeaverDomFreezer.cancelFreeze(id);
+    domFreezer.cancelFreeze(id);
     if (!id || frozenSet.has(id)) return;
     if (isWindowVisible(id)) return;
 
@@ -182,7 +182,7 @@ export const LogicWeaverDomFreezer = {
   },
 
   thaw(id: string): void {
-    LogicWeaverDomFreezer.cancelFreeze(id);
+    domFreezer.cancelFreeze(id);
     if (!id) return;
     const wasFrozen = frozenSet.has(id);
     frozenSet.delete(id);
@@ -214,10 +214,10 @@ export const LogicWeaverDomFreezer = {
 
   scheduleFreeze(id: string, delay = IDLE_FREEZE_DELAY): void {
     if (!id || frozenSet.has(id)) return;
-    LogicWeaverDomFreezer.cancelFreeze(id);
+    domFreezer.cancelFreeze(id);
     const timer = setTimeout(() => {
       freezeTimers.delete(id);
-      LogicWeaverDomFreezer.freeze(id);
+      domFreezer.freeze(id);
     }, delay);
     freezeTimers.set(id, timer);
   },
@@ -615,7 +615,7 @@ export const windowManagerController = {
   unregister(id: string, owner?: () => HTMLElement | null): void {
     const entry = registry.get(id);
     if (!entry || (owner && entry.getElement !== owner)) return;
-    LogicWeaverDomFreezer.cancelFreeze(id);
+    domFreezer.cancelFreeze(id);
     frozenSet.delete(id);
     state.frozenList = Array.from(frozenSet);
     removeMinimizedWindow(id);
@@ -661,14 +661,14 @@ export const windowManagerController = {
     if (state.activeId !== id) return;
     getEntryElement(registry.get(id), id)?.classList.remove("workspace-focused");
     state.activeId = "";
-    LogicWeaverDomFreezer.scheduleFreeze(id);
+    domFreezer.scheduleFreeze(id);
     this.render();
   },
 
   bringToFront(id: string): void {
     // Fullscreen cards do not own floating-window focus or z-order.
     if (getDockModule(id)?.presentation === "card") {
-      if (isWindowVisible(id)) LogicWeaverDomFreezer.thaw(id);
+      if (isWindowVisible(id)) domFreezer.thaw(id);
       return;
     }
     if (isWindowVisible(id)) removeMinimizedWindow(id);
@@ -685,13 +685,13 @@ export const windowManagerController = {
         const prevId = state.activeId;
         const prevWin = getEntryElement(registry.get(prevId), prevId);
         prevWin?.classList.remove("workspace-focused");
-        LogicWeaverDomFreezer.scheduleFreeze(prevId);
+        domFreezer.scheduleFreeze(prevId);
       }
       state.activeId = id;
       win?.classList.add("workspace-focused");
       this.render();
     }
-    LogicWeaverDomFreezer.thaw(id);
+    domFreezer.thaw(id);
   },
 
   activate(id: string): void {
@@ -706,10 +706,10 @@ export const windowManagerController = {
       const prevId = state.activeId;
       const prevWin = getEntryElement(registry.get(prevId), prevId);
       prevWin?.classList.remove("workspace-focused");
-      LogicWeaverDomFreezer.scheduleFreeze(prevId);
+      domFreezer.scheduleFreeze(prevId);
     }
     state.activeId = id;
-    LogicWeaverDomFreezer.thaw(id);
+    domFreezer.thaw(id);
     entry?.onActivate?.();
     const win = getEntryElement(entry, id);
     if (win) {
@@ -771,7 +771,7 @@ export const windowManagerController = {
           if (el.tagName === "DIALOG") (el as HTMLDialogElement).close();
           else el.hidden = true;
         }
-        LogicWeaverDomFreezer.freeze(id);
+        domFreezer.freeze(id);
         state.activeId = "";
         this.render();
       }
@@ -882,7 +882,7 @@ export const windowManagerController = {
         win.hidden = true;
       }
     }
-    LogicWeaverDomFreezer.freeze(id);
+    domFreezer.freeze(id);
     if (state.activeId === id) {
       const remaining = state.openOrder.filter((item) => item !== id && isWindowVisible(item));
       state.activeId = remaining.length ? remaining[remaining.length - 1] : "";
@@ -891,7 +891,7 @@ export const windowManagerController = {
         if (nextWin) {
           nextWin.style.zIndex = String(++state.highestZ);
           nextWin.classList.add("workspace-focused");
-          LogicWeaverDomFreezer.thaw(state.activeId);
+          domFreezer.thaw(state.activeId);
         }
       }
     }
@@ -927,8 +927,8 @@ export const windowManagerController = {
       if (allowed === false) return;
 
     removeMinimizedWindow(id);
-    LogicWeaverDomFreezer.cancelFreeze(id);
-    LogicWeaverDomFreezer.thaw(id);
+    domFreezer.cancelFreeze(id);
+    domFreezer.thaw(id);
     const wasActive = state.activeId === id;
     const win = getEntryElement(entry, id);
     win?.classList.remove("workspace-focused");
@@ -988,7 +988,7 @@ export const windowManagerController = {
     };
   },
 
-  freezer: LogicWeaverDomFreezer
+  freezer: domFreezer
 };
 
 // 全局事件监听：点击置顶与快捷键关闭

@@ -123,10 +123,10 @@ test('home stars tree nests slash subfolders under matching parent folder', asyn
   const sidebarSrc = transform(await read('src/github/sidebar-tiles.ts'));
   const treeSrc = transform(await read('src/github/home-stars-tree.ts'));
   vm.runInContext(
-    helpersSrc + '\n' + groupsSrc + '\n' + sidebarSrc + '\n' + treeSrc + '\nglobalThis.treeMod = { buildHomeGitHubFolderTree, buildGitHubDawnProjection };',
+    helpersSrc + '\n' + groupsSrc + '\n' + sidebarSrc + '\n' + treeSrc + '\nglobalThis.treeMod = { buildHomeGitHubFolderTree, buildGitHubBoardProjection };',
     treeCtx
   );
-  const { buildHomeGitHubFolderTree, buildGitHubDawnProjection } = treeCtx.treeMod;
+  const { buildHomeGitHubFolderTree, buildGitHubBoardProjection } = treeCtx.treeMod;
   const third = { id: 3, full_name: 'fixture/three', name: 'three' };
   const nestedLists = [
     { id: 'l-parent', name: '工具', totalCount: 1 },
@@ -159,13 +159,13 @@ test('home stars tree nests slash subfolders under matching parent folder', asyn
   assert.deepEqual(Array.from(parent.preview, p => p.id), ['fixture/one', 'fixture/two']);
   assert.equal(tree.parentById.get('l-child'), 'l-parent');
 
-  const dawn = buildGitHubDawnProjection([first, second, third], nestedLists, membership, '默认');
-  const partitions = dawn.projection.sources[0].sections;
+  const boardProjection = buildGitHubBoardProjection([first, second, third], nestedLists, membership, '默认');
+  const partitions = boardProjection.projection.sources[0].sections;
   assert.deepEqual(Array.from(partitions, p => p.title), ['默认', '工具', '孤立/子项', '工作区']);
   assert.equal(partitions[0].items.length, 1);
   assert.equal(partitions[0].items[0].title, 'three');
   // 文件夹内部子文件夹置前、直接归属仓库置后，且子文件夹里的仓库不拉平到父文件夹
-  const projectedParent = dawn.projection.folders.get('l-parent');
+  const projectedParent = boardProjection.projection.folders.get('l-parent');
   assert.deepEqual(
     Array.from(projectedParent.items, i => [i.kind, i.title]),
     [['folder', '声音'], ['link', 'one']]

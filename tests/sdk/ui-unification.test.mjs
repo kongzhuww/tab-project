@@ -90,7 +90,7 @@ test("legacy-home skin is retired and shared MusicPlayerFooter / PaginationBar p
 test("dark theme covers Bilibili comments drawer and Todoist workspace calendar/board", async () => {
   const [biliCss, calCss, todoistCss] = await Promise.all([
     readModuleBundle("src/bilibili", [".css"]),
-    read("src/styles/newtab-calendar.css"),
+    read("src/styles/todoist-calendar.css"),
     readModuleBundle("src/styles", [".css"]),
   ]);
 
@@ -108,7 +108,7 @@ test("dark theme covers Bilibili comments drawer and Todoist workspace calendar/
     'html[data-theme="dark"] .cal-nav-label',
     'html[data-theme="dark"] .cal-nav-btn',
   ]) {
-    assert.ok(calCss.includes(selector), `Missing ${selector} in newtab-calendar.css`);
+    assert.ok(calCss.includes(selector), `Missing ${selector} in todoist-calendar.css`);
   }
 
   for (const selector of [
@@ -129,7 +129,7 @@ test("dark theme adapts main search suggestions, Bilibili search dropdown, GitHu
     readModuleBundle("src/styles", [".css"]),
     readModuleBundle("src/github", [".vue", ".css"]),
     read("src/github/GitHubWorkspaceCard.vue"),
-    read("src/dock/MacDock.vue"),
+    read("src/dock/AppDock.vue"),
   ]);
 
   assert.ok(stylesBundle.includes('html[data-theme="dark"] .search-suggestions'));

@@ -1,7 +1,7 @@
 <template>
-  <!-- 根 DOM 挂载点：保留 logicweaver-spa-root 内部 ID/类名以严格兼容全站 CSS 样式选择器；用户可见标题均已统一为 tab-project-next -->
+  <!-- 根挂载点：内部 ID/类名保留 logicweaver 前缀以兼容现有 CSS 选择器 -->
   <div id="logicweaver-spa-root" class="logicweaver-spa-root" :data-active-workspace="activeWorkspaceId || ''">
-    <!-- 纯血 SPA 统一单根声明式布局树 (Declarative Layout Architecture) -->
+    <!-- 单根声明式布局树 -->
     <!-- 1. 顶部状态与工作区工具条 -->
 
     <!-- 2. 首屏启动器、时钟、搜索与常用分组架 -->
@@ -14,18 +14,18 @@
     <nav
       id="mac-dock"
       class="mac-dock"
-      :class="['dock-' + macDockState.position, { 'is-auto-hidden': isDockAutoHidden }]"
+      :class="['dock-' + dockState.position, { 'is-auto-hidden': isDockAutoHidden }]"
       aria-label="快捷应用栏"
       @pointerenter="onDockPointerEnter"
       @pointerleave="onDockPointerLeave"
     >
-      <MacDock />
+      <AppDock />
     </nav>
     <button
-      v-if="macDockState.autoHide && isDockAutoHidden"
+      v-if="dockState.autoHide && isDockAutoHidden"
       type="button"
       class="mac-dock-peek-handle"
-      :class="'dock-' + macDockState.position"
+      :class="'dock-' + dockState.position"
       aria-label="点击显示 Dock 栏"
       title="点击显示 Dock 栏"
       @click.stop="revealDock(4000)"
@@ -44,8 +44,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { sendRuntimeMessage } from "./core/runtime-protocol";
 import AppLauncher from "./layout/AppLauncher.vue";
 import AppWorkspaces from "./layout/AppWorkspaces.vue";
-import MacDock from "./dock/MacDock.vue";
-import { macDockController, macDockState } from "./dock/store";
+import AppDock from "./dock/AppDock.vue";
+import { dockController, dockState } from "./dock/store";
 import AppOverlays from "./layout/AppOverlays.vue";
 import { windowManagerController } from "./core/window-manager.store";
 import { activeViewId } from "./core/navigation-state";
@@ -123,7 +123,7 @@ const dockHovered = ref(false);
 let dockHideTimer: ReturnType<typeof setTimeout> | undefined;
 
 const isDockAutoHidden = computed(() => {
-  return macDockState.autoHide && !dockRevealed.value && !dockHovered.value && !macDockState.holdOpen;
+  return dockState.autoHide && !dockRevealed.value && !dockHovered.value && !dockState.holdOpen;
 });
 
 function clearDockHideTimer(): void {
@@ -135,10 +135,10 @@ function clearDockHideTimer(): void {
 
 function scheduleDockHide(delayMs = 3000): void {
   clearDockHideTimer();
-  if (!macDockState.autoHide) return;
+  if (!dockState.autoHide) return;
   dockHideTimer = setTimeout(() => {
     dockHideTimer = undefined;
-    if (macDockState.autoHide && !dockHovered.value && !macDockState.holdOpen) {
+    if (dockState.autoHide && !dockHovered.value && !dockState.holdOpen) {
       dockRevealed.value = false;
     }
   }, delayMs);
@@ -147,7 +147,7 @@ function scheduleDockHide(delayMs = 3000): void {
 function revealDock(autoHideDelay = 3500): void {
   clearDockHideTimer();
   dockRevealed.value = true;
-  if (macDockState.autoHide && !dockHovered.value && !macDockState.holdOpen) {
+  if (dockState.autoHide && !dockHovered.value && !dockState.holdOpen) {
     scheduleDockHide(autoHideDelay);
   }
 }
@@ -159,13 +159,13 @@ function onDockPointerEnter(): void {
 
 function onDockPointerLeave(): void {
   dockHovered.value = false;
-  if (macDockState.autoHide && !macDockState.holdOpen) {
+  if (dockState.autoHide && !dockState.holdOpen) {
     scheduleDockHide(1600);
   }
 }
 
 function onGlobalPointerDownForDock(event: PointerEvent): void {
-  if (!macDockState.autoHide) return;
+  if (!dockState.autoHide) return;
   const target = event.target as HTMLElement | null;
   if (!target) return;
   if (target.closest(".mac-dock-peek-handle")) return;
@@ -174,18 +174,18 @@ function onGlobalPointerDownForDock(event: PointerEvent): void {
     return;
   }
 
-  // Only clicking the Dock edge wake handle reveals a hidden Dock; clicking elsewhere tucks it away.
+  // 仅点击 Dock 边缘唤出手柄可展开隐藏的 Dock；点击其他区域会自动收起。
   if (!isDockAutoHidden.value) {
     scheduleDockHide(350);
   }
 }
 
 watch(
-  () => macDockState.holdOpen,
+  () => dockState.holdOpen,
   (holding) => {
     if (holding) {
       clearDockHideTimer();
-    } else if (macDockState.autoHide && !dockHovered.value && dockRevealed.value) {
+    } else if (dockState.autoHide && !dockHovered.value && dockRevealed.value) {
       scheduleDockHide(2200);
     }
   }
@@ -194,7 +194,7 @@ watch(
 let dockAutoHideListenerBound = false;
 let initializedDockAutoHideWatch = false;
 watch(
-  () => macDockState.autoHide,
+  () => dockState.autoHide,
   (enabled) => {
     if (typeof document !== "undefined") {
       document.body.classList.toggle("dock-auto-hide", enabled);
@@ -310,14 +310,14 @@ onMounted(() => {
   if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) removeQuickSearchReceiver = installQuickSearchReceiver(acceptQuickWorkspaceSearch);
   if (typeof document !== "undefined") {
     document.body.dataset.spa = "1";
-    // Intro host owns loader teardown, including disabled startup and previews.
+    // 启动引导宿主负责清理加载界面，包括禁用启动动画和预览场景。
   }
 
   try {
     if (typeof chrome !== "undefined" && chrome.storage?.local) {
       chrome.storage.local.get(["dockAutoHide"], (res: Record<string, unknown>) => {
         if (!chrome.runtime?.lastError && typeof res?.dockAutoHide === "boolean") {
-          macDockController.setAutoHide(res.dockAutoHide);
+          dockController.setAutoHide(res.dockAutoHide);
         }
       });
     }
@@ -326,7 +326,7 @@ onMounted(() => {
     shortcutService.bindGlobalListener();
     void navWheelRuntime.start();
     homePrefsRuntime.start();
-    // Let the launcher paint first; the encrypted sync service runs only when enabled.
+    // 先让启动器完成绘制，仅在启用加密同步时运行同步服务。
     autoSyncTimer = setTimeout(() => {
       void import('./services/webdav-auto-sync').then(async module => {
         const result = await module.runWebDavAutoSync({ managed: true });
@@ -338,7 +338,7 @@ onMounted(() => {
       }).catch(() => {});
     }, 8000);
     setTimeout(() => {
-      // 历史兼容命名 cleanupNativeTabs 指浏览器自带默认空白标签页（edge://newtab / chrome://newtab），与本机 AI Native Host 无关
+      // 协议字段 cleanupNativeTabs 仅指浏览器默认空白标签页，与本机 AI Native Host 无关
       void sendRuntimeMessage({ type: "cleanupNativeTabs" });
     }, 400);
   } catch (err) {

@@ -1,16 +1,7 @@
 /* ==========================================================================
-   tab-project-next · 工作区与核心弹窗样式表
-   包含：通用 Markdown/MathML 渲染引擎
-   已迁移：B站本地影院/SRT/评论区样式已归属至 src/bilibili/bili-theater.css
-   已彻底移除：旧 Obsidian 独立工作区、阅读器、系统监控与 Alist 历史残留
+   工作区 Markdown 与文档内容样式
+   包含：MathML/LaTeX 公式、代码块、待办项、双向链接与扩展 Markdown 元素
    ========================================================================== */
-
-/* ==========================================================================
-   📐 MathML 与 LaTeX 数学公式渲染
-   ========================================================================== */
-/* ==========================================
-   LaTeX & MathML 数学公式渲染
-   ========================================== */
 :is(.markdown-rendered, .obsidian-markdown-rendered) math,
 math {
   font-family: "Latin Modern Math", "Cambria Math", "STIX Two Math", "Noto Sans Math", "Segoe UI Symbol", serif;
@@ -68,7 +59,7 @@ html[data-theme="light"] math[display="inline"] {
 
 
 /* ==========================================================================
-   📝 通用 Markdown 渲染内容样式
+   通用 Markdown 渲染内容样式
    ========================================================================== */
 :is(.markdown-rendered, .obsidian-markdown-rendered) {
   flex: 1;

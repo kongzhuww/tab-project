@@ -2,7 +2,7 @@
 
 @import "./base.css" layer(base);
 
-@import "./newtab-themes.css" layer(themes);
+@import "./themes.css" layer(themes);
 
 @import "./settings-and-drawer.css" layer(components);
 @import "./toast-notifications.css" layer(components);

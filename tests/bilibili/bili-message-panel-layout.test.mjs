@@ -201,6 +201,6 @@ test('BiliMessagePanel implements Bilibili cards, dual avatars, right quotes, pa
   assert.match(panelSource, /handleToggleLike/);
   assert.doesNotMatch(panelSource, /#0f172a|#121212/i, 'must follow theme CSS variable rules without dark literals');
 
-  const integrationsCss = await readFile(new URL('../../src/styles/newtab-integrations.css', import.meta.url), 'utf8');
+  const integrationsCss = await readFile(new URL('../../src/styles/workspace-integrations.css', import.meta.url), 'utf8');
   assert.doesNotMatch(integrationsCss, /\.bili-message-panel\s*\{[\s\S]*?340px/, 'legacy 340px width lock must be removed');
 });

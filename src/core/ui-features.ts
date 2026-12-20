@@ -9,8 +9,8 @@ import SearchBox from "../search/SearchBox.vue";
 import HomeMusicCard from "../music/HomeMusicCard.vue";
 import { homeMusicController } from "../music/store";
 import HomeBookmarksSection from "../bookmarks/HomeBookmarksSection.vue";
-import MacDock from "../dock/MacDock.vue";
-import { macDockController } from "../dock/store";
+import AppDock from "../dock/AppDock.vue";
+import { dockController } from "../dock/store";
 const asyncGitHubView = (loader: () => Promise<{ default: Component }>) =>
   defineAsyncComponent(async () => {
     const [{ ensureGitHubWorkspaceStyles }, view] = await Promise.all([
@@ -50,9 +50,9 @@ const BiliTheaterDialog = asyncBiliView(() => import("../bilibili/BiliTheaterDia
 const BiliMiniPlayer = asyncBiliView(() => import("../bilibili/BiliMiniPlayerHost.vue"));
 const BiliMessagePanel = asyncBiliView(() => import("../bilibili/BiliMessagePanel.vue"));
 const BilibiliWorkspace = asyncBiliView(() => import("../bilibili/BilibiliWorkspace.vue"));
-const AihotFeed = asyncWithStyles(
+const AiHotFeed = asyncWithStyles(
   () => import("../styles/lazy-loaders").then((m) => m.ensureAihotFeedStyles()),
-  () => import("../aihot/AihotFeed.vue")
+  () => import("../aihot/AiHotFeed.vue")
 );
 const GitHubTrending = asyncGitHubView(() => import("../github/GitHubTrending.vue"));
 const FloatingDocumentViewer = defineAsyncComponent(async () => {
@@ -124,7 +124,7 @@ function registerIsland(
       const fallback = root.innerHTML;
       const app = createApp(component);
       app.config.errorHandler = (error, _instance, info) => {
-        console.error(`LogicWeaver Vue feature failed: ${definition.id} (${info})`, error);
+        console.error(`TabProject Vue feature failed: ${definition.id} (${info})`, error);
         root.dataset.vueError = "1";
       };
       try {
@@ -187,7 +187,7 @@ export function registerUiFeatures(features: FeatureRegistry): void {
     registerIsland(features, { id: "bili-companions", title: "b站伴随窗口", order: 19, root: "vue-bili-companions-root", capabilities: ["ui:dock-companion"] }, StandaloneHost);
   }
   registerIsland(features, { id: "notifications", title: "通知中心", order: 20, root: "vue-notification-root", capabilities: ["ui:toast", "notification:dedupe"] }, NotificationHost);
-  registerIsland(features, { id: "mac-dock", title: "底部快捷应用 Dock 栏", order: 23, root: "mac-dock", capabilities: ["ui:mac-dock", "dock:navigate"] }, MacDock, macDockController);
+  registerIsland(features, { id: "mac-dock", title: "底部快捷应用 Dock 栏", order: 23, root: "mac-dock", capabilities: ["ui:mac-dock", "dock:navigate"] }, AppDock, dockController);
   registerIsland(features, { id: "hero-clock", title: "首屏中央时钟", order: 26, root: "hero-clock", capabilities: ["ui:hero-clock", "clock:read"] }, HeroClock);
   registerIsland(features, { id: "search-box", title: "首屏搜索框", order: 27, root: "search", capabilities: ["ui:search-box", "search:actions"] }, SearchBox);
   registerIsland(features, { id: "home-music", title: "首屏音乐播放器", order: 28, root: "task-thread-home", capabilities: ["ui:home-music", "music:playback"] }, HomeMusicCard, homeMusicController);
@@ -203,6 +203,6 @@ export function registerUiFeatures(features: FeatureRegistry): void {
   registerIsland(features, { id: "nav-wheel", title: "辐射状快捷动作轮盘与悬浮球", order: 95, root: "vue-nav-wheel-root", capabilities: ["ui:nav-wheel", "nav:radial-menu"] }, NavWheelOverlay, navWheelController as any);
   registerIsland(features, { id: "bili-message-panel", spaOwned: true, title: "Bilibili 消息与互动通知中心", order: 102, root: "vue-bili-message-panel-root", capabilities: ["ui:bili-message-panel", "bili:messages"] }, BiliMessagePanel);
   registerIsland(features, { id: "bili-favorites", spaOwned: true, title: "b站插件 Vue 外壳", order: 110, root: "vue-bili-favorites-root", capabilities: ["ui:bili-favorites-shell", "bilibili:favorites"] }, BilibiliWorkspace, () => import("../bilibili/bili-favorites-store").then((m) => m.biliFavoritesController));
-  registerIsland(features, { id: "aihot-feed", spaOwned: true, title: "AI HOT 资讯流全功能聚合看板", order: 112, root: "vue-aihot-root", capabilities: ["ui:aihot-feed", "aihot:aggregate"] }, AihotFeed);
+  registerIsland(features, { id: "aihot-feed", spaOwned: true, title: "AI HOT 资讯流全功能聚合看板", order: 112, root: "vue-aihot-root", capabilities: ["ui:aihot-feed", "aihot:aggregate"] }, AiHotFeed);
   registerIsland(features, { id: "github-trending", spaOwned: true, title: "GitHub 趋势榜与热门流", order: 114, root: "vue-github-trending-root", capabilities: ["ui:github-trending", "github:trending"] }, GitHubTrending);
 }

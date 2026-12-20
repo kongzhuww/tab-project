@@ -9,12 +9,12 @@ import {
   scheduleBookmarkHoverBubble,
 } from "./bookmark-hover-bubble";
 import LauncherFavicon from "../launcher/LauncherFavicon.vue";
-import { getFolderPreviewLinks, safeHref, type TileSize } from "./dawn-launcher-utils";
-import type { DawnSectionGroup } from "./launcher-manager";
-import { useDawnLauncherSession } from "./useDawnLauncherBoard";
+import { getFolderPreviewLinks, safeHref, type TileSize } from "./bookmark-board-utils";
+import type { BookmarkSectionGroup } from "./launcher-manager";
+import { useLauncherSession } from "./useBookmarkBoard";
 
 const props = defineProps<{
-  group: DawnSectionGroup;
+  group: BookmarkSectionGroup;
   tileSize: TileSize;
 }>();
 
@@ -37,14 +37,14 @@ const {
   onTileDragEnd,
   onDropTargetOver,
   onDropTargetDrop,
-} = useDawnLauncherSession();
+} = useLauncherSession();
 
-type DawnFolderNode = DawnSectionGroup["nestedFolders"][number];
-type DawnBoardLink = DawnSectionGroup["links"][number];
+type BookmarkSectionFolder = BookmarkSectionGroup["nestedFolders"][number];
+type BookmarkSectionLink = BookmarkSectionGroup["links"][number];
 
 type GridTileEntry =
-  | { kind: "folder"; key: string; folder: DawnFolderNode }
-  | { kind: "link"; key: string; link: DawnBoardLink };
+  | { kind: "folder"; key: string; folder: BookmarkSectionFolder }
+  | { kind: "link"; key: string; link: BookmarkSectionLink };
 
 const gridEntries = computed<GridTileEntry[]>(() => [
   ...props.group.nestedFolders.map((folder) => ({
@@ -67,7 +67,7 @@ const gridMetrics = computed(() => {
 
 const { pinnedDragKeys, beginDrag, endDrag } = useVirtualDrag();
 
-function handleLinkDragStart(link: DawnBoardLink, event: DragEvent) {
+function handleLinkDragStart(link: BookmarkSectionLink, event: DragEvent) {
   beginDrag(`link:${link.id}`);
   hideBookmarkHoverBubble(link.id);
   onTileDragStart(link, event);
@@ -129,7 +129,7 @@ function handleLinkDragEnd() {
         :row-gap="8"
         :overscan-rows="2"
         :pinned-keys="pinnedDragKeys"
-        :scroll-key="`dawn-section:${group.id}`"
+        :scroll-key="`bookmark-section:${group.id}`"
       >
         <template #default="{ item: entry }">
           <!-- 嵌套子文件夹（若存在 3 级文件夹，保持可直接点入、支持右键菜单，并以 2x2 网格预览内部网站图标） -->

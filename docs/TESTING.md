@@ -37,7 +37,7 @@ node tools/toolbox/run.mjs generated
 
 ## 跨端同步与历史数据兼容验收
 
-书签跨端恢复：`npm run check` 后运行 `OFFICE_CHROMIUM_BIN=/path/to/chromium node scripts/test-bookmark-sync-browser.mjs`。临时 MV3 配置、模拟云端快照与合成书签，检查覆盖前后的分组顺序、选中分组、书本封面、备注、槽位、本机保留和刷新恢复。`tests/sync/webdav-library-sync.test.mjs` 另行覆盖内存 WebDAV 往返、无序快照拦截与重复同步。
+书签跨端恢复：先运行 `npm run check`，将环境变量 `OFFICE_CHROMIUM_BIN` 指向 Chromium 或 Edge 可执行文件，再运行 `node scripts/test-bookmark-sync-browser.mjs`。脚本使用两个临时 MV3 配置、模拟 WebDAV 和合成书签，不需要在真实设备上上传。先验证直接下载 V1 会被拒绝且本机内容不变，再由另一配置上传升级，使用实际加密的 V2 数据验证分组顺序、选中分组、书本封面、备注、槽位、本机归档和刷新恢复。`tests/sync/webdav-library-sync.test.mjs` 另行覆盖资料库的内存 WebDAV 往返、无序快照拦截与重复同步。
 
 权限、超时与分片隔离回归：`node --test tests/runtime/module-runtime-guards.test.mjs tests/architecture/architecture-prototypes.test.mjs`。
 

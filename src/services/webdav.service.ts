@@ -7,7 +7,7 @@ import { mergeThreeWay, mergeTombstoneMaps, type SyncConflictItem, type Tombston
 import { encryptBackup, decryptBackup, isEncryptedBackup } from './webdav-crypto';
 import { apiSyncEnabled, webdavVault } from './webdav-vault';
 import { bookmarksEnabled, prepareBookBindings, readBookmarkSnapshot, syncBrowserBookmarks, type BookmarkDirection, type BookmarkRemote } from './webdav-bookmarks';
-import { credentialForEncryptedBackup, restoreEncryptedCredential, validMulticaCredential, type LegacyCredential } from './webdav-legacy-credential';
+import { credentialForEncryptedBackup, restoreEncryptedCredential, validateLegacyAiCredential, type LegacyAiCredential } from './webdav-legacy-credential';
 import { currentSnapshot, hasPotentialDataLoss, readSyncBase, snapshotFingerprint, updateSyncBaseWallpaperDescriptors, writeBaseline, writeSyncBase } from './webdav-baseline';
 import { DEVICE_ONLY_SYNC_KEYS, SENSITIVE_SYNC_KEYS, SYNC_CONNECTION_GROUPS, stripCredentialSettings } from './sync-schema';
 import { syncWallpaperBlobs, isWallpaperBlobSyncEnabled, collectWallpaperStorageKeys, type WallpaperBlobSyncResult } from './webdav-blobs';
@@ -691,7 +691,7 @@ export class WebDavService {
 
     const assembledSettings: Record<string, unknown> = {};
     let assembledTombstones: TombstoneMap = {};
-    let multicaCredential: LegacyCredential | undefined;
+    let legacyAiCredential: LegacyAiCredential | undefined;
 
     const baseState = await readSyncBase(config).catch(() => null);
     const canUseBase = Boolean(baseState && baseState.fileUrl === probed.fileUrl);
@@ -700,7 +700,7 @@ export class WebDavService {
       shardId: SyncShardId;
       settings: Record<string, unknown>;
       tombstones?: TombstoneMap;
-      multicaCredential?: LegacyCredential;
+      legacyAiCredential?: LegacyAiCredential;
     };
     const resolvedByShard = new Map<SyncShardId, DecodedShardResult>();
     const toFetch: Array<{ shardId: SyncShardId; label: string; meta: WebDavShardMeta }> = [];
@@ -759,7 +759,7 @@ export class WebDavService {
         settings: shardSettings,
         tombstones: payload.tombstones,
         ...(isEncryptedManifest && item.shardId === "credentials" && payload.multicaCredential !== undefined
-          ? { multicaCredential: payload.multicaCredential }
+          ? { legacyAiCredential: payload.multicaCredential }
           : {})
       };
     };
@@ -784,8 +784,8 @@ export class WebDavService {
       if (resolved.tombstones) {
         assembledTombstones = mergeTombstoneMaps(assembledTombstones, resolved.tombstones);
       }
-      if (isEncryptedManifest && shardDef.id === "credentials" && resolved.multicaCredential !== undefined) {
-        multicaCredential = resolved.multicaCredential;
+      if (isEncryptedManifest && shardDef.id === "credentials" && resolved.legacyAiCredential !== undefined) {
+        legacyAiCredential = resolved.legacyAiCredential;
       }
     }
 
@@ -799,7 +799,7 @@ export class WebDavService {
       credentialsIncluded: Boolean(isEncryptedManifest && manifest.credentialsIncluded),
       shardedManifest: manifest,
       settings: assembledSettings,
-      ...(isEncryptedManifest && multicaCredential ? { multicaCredential } : {})
+      ...(isEncryptedManifest && legacyAiCredential ? { multicaCredential: legacyAiCredential } : {})
     };
 
     return {
@@ -883,15 +883,15 @@ export class WebDavService {
       const localCredential = sec.syncCredentials ? await credentialForEncryptedBackup() : null;
       if (options.expectedLocalHash && await snapshotFingerprint(await readSyncSettings(), await credentialForEncryptedBackup(), { includeCredentials: sec.syncCredentials }) !== options.expectedLocalHash) return { ok:false, error:'本地配置已变化，请确认后再同步；未上传' };
       const remoteCredential = (sec.syncCredentials && remote.encrypted) ? remote.data?.multicaCredential : undefined;
-      if (remoteCredential !== undefined && !validMulticaCredential(remoteCredential)) return { ok:false, error:'云端 Multica 凭证格式无效，未上传' };
-      if (localCredential && validMulticaCredential(remoteCredential) && (localCredential.token !== remoteCredential.token || localCredential.workspaceId !== remoteCredential.workspaceId)) return { ok:false, error:'本机与云端 Multica 连接不同；为避免覆盖其他账号，已取消上传。可使用独立的备份文件名' };
+      if (remoteCredential !== undefined && !validateLegacyAiCredential(remoteCredential)) return { ok:false, error:'云端历史 AI 凭据格式无效，未上传' };
+      if (localCredential && validateLegacyAiCredential(remoteCredential) && (localCredential.token !== remoteCredential.token || localCredential.workspaceId !== remoteCredential.workspaceId)) return { ok:false, error:'本机与云端保存的 AI 账号不一致。为避免覆盖其他账号的数据，已取消上传。请为不同账号使用不同的备份文件名。' };
       const payload = await createSyncBackup(localSettings);
-      const hasMultica = Boolean(sec.encryptedMode && sec.syncCredentials && (localCredential || remoteCredential));
+      const hasLegacyAiCredential = Boolean(sec.encryptedMode && sec.syncCredentials && (localCredential || remoteCredential));
       const hasCredKeys = Boolean(sec.encryptedMode && sec.syncCredentials && Object.keys(extractShardSettings(payload.settings, "credentials")).length > 0);
       const backup = {
         ...payload,
-        credentialsIncluded: hasMultica || hasCredKeys,
-        ...(hasMultica ? { multicaCredential: localCredential || remoteCredential } : {})
+        credentialsIncluded: hasLegacyAiCredential || hasCredKeys,
+        ...(hasLegacyAiCredential ? { multicaCredential: localCredential || remoteCredential } : {})
       };
       const beforePut = options.expectedLocalHash || options.beforeAutoWrite ? async () => { if (options.beforeAutoWrite) await options.beforeAutoWrite(); if (options.expectedLocalHash && (await currentSnapshot({ includeCredentials: sec.syncCredentials })).hash !== options.expectedLocalHash) throw new Error('本地配置已变化，请确认后再同步；未上传'); } : undefined;
       const res = await this.upload(config, backup, { preflight:remote, migrateLegacy:options.migrateLegacy, encryptedMode: sec.encryptedMode, passphrase: sec.passphrase, syncCredentials: sec.syncCredentials, beforePut });
@@ -925,7 +925,7 @@ export class WebDavService {
       const parsed = parseSyncBackup(dataToRestore, SYNC_WHITELIST_KEYS, { allowCredentials: res.encrypted === true });
       const incomingSettings = syncCredentials ? parsed.sanitized : stripCredentialSettings(parsed.sanitized);
       const credential = (res.encrypted && syncCredentials) ? dataToRestore.multicaCredential : undefined;
-      if (credential !== undefined && !validMulticaCredential(credential)) return { ok:false, error:'备份中的 Multica 连接格式无效，未恢复任何数据' };
+      if (credential !== undefined && !validateLegacyAiCredential(credential)) return { ok:false, error:'备份中的历史 AI 凭据格式无效，未恢复任何数据' };
       const localSettings = await readSyncSettings();
       const baseState = options.merge ? await readSyncBase(config) : null;
       let settings: Record<string, any>;

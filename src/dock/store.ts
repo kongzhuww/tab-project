@@ -29,7 +29,7 @@ export interface DockToolItem {
 
 export type DockPosition = "bottom" | "left" | "right" | "top";
 
-export interface MacDockSnapshot {
+export interface DockSnapshot {
   mounted: boolean;
   readonly activeTargetId: string;
   activeTools: string[];
@@ -40,15 +40,15 @@ export interface MacDockSnapshot {
   holdOpen: boolean;
 }
 
-export interface MacDockActions {
+export interface DockActions {
   onTargetClick?: (targetId: string) => void;
   onToolClick?: (toolId: string) => void;
   onHomeClick?: () => void;
 }
 
-export interface MacDockController {
-  getSnapshot(): DeepReadonly<MacDockSnapshot>;
-  update(partial: Partial<MacDockSnapshot>): void;
+export interface DockController {
+  getSnapshot(): DeepReadonly<DockSnapshot>;
+  update(partial: Partial<DockSnapshot>): void;
   setMounted(mounted: boolean): void;
   setActiveTools(tools: string[]): void;
   addActiveTool(toolId: string): void;
@@ -59,7 +59,7 @@ export interface MacDockController {
   setPosition(position: DockPosition): void;
   setAutoHide(enabled: boolean): void;
   setHoldOpen(holdOpen: boolean): void;
-  setActions(actions: Partial<MacDockActions>): void;
+  setActions(actions: Partial<DockActions>): void;
 }
 
 export const DOCK_CARDS: DockCardItem[] = defaultDockCards(mergeBuiltinDockCards([]));
@@ -180,7 +180,7 @@ export function getVisibleDockCards(): DockCardItem[] {
   return cards;
 }
 
-const initialState = (): MacDockSnapshot => ({
+const initialState = (): DockSnapshot => ({
   mounted: false,
   get activeTargetId() { return getStandaloneCardId() || fullscreenCardState.activeId || ""; },
   activeTools: [],
@@ -191,41 +191,41 @@ const initialState = (): MacDockSnapshot => ({
   holdOpen: false
 });
 
-export const macDockState = reactive<MacDockSnapshot>(initialState());
+export const dockState = reactive<DockSnapshot>(initialState());
 
 if (typeof window !== "undefined") {
   window.addEventListener("logicweaver:dock-modules-changed", () => {
-    for (const item of [...macDockState.tools, ...macDockState.cards]) {
+    for (const item of [...dockState.tools, ...dockState.cards]) {
       if (!pluginMarketController.isInstalled(item.id)) getDockModule(item.id)?.lifecycle.hide();
     }
-    macDockState.tools = getVisibleDockTools();
-    macDockState.cards = getVisibleDockCards();
+    dockState.tools = getVisibleDockTools();
+    dockState.cards = getVisibleDockCards();
   });
   window.addEventListener("storage", (e) => {
     if (e.key === DOCK_POSITION_KEY && isValidDockPosition(e.newValue)) {
-      macDockState.position = e.newValue;
+      dockState.position = e.newValue;
     }
     if (e.key === DOCK_AUTO_HIDE_KEY && e.newValue !== null) {
-      macDockState.autoHide = e.newValue === "1" || e.newValue === "true";
+      dockState.autoHide = e.newValue === "1" || e.newValue === "true";
     }
     if (e.key === DOCK_ORDER_KEY) {
-      macDockState.tools = getVisibleDockTools();
-      macDockState.cards = getVisibleDockCards();
+      dockState.tools = getVisibleDockTools();
+      dockState.cards = getVisibleDockCards();
     }
   });
   const applyDockSyncedValues = (data: Record<string, unknown>) => {
     if (isValidDockPosition(data.dockPosition)) {
-      macDockState.position = data.dockPosition;
+      dockState.position = data.dockPosition;
       try { localStorage.setItem(DOCK_POSITION_KEY, data.dockPosition); } catch {}
     }
     if (typeof data.dockAutoHide === "boolean") {
-      macDockState.autoHide = data.dockAutoHide;
+      dockState.autoHide = data.dockAutoHide;
       try { localStorage.setItem(DOCK_AUTO_HIDE_KEY, data.dockAutoHide ? "1" : "0"); } catch {}
     }
     if (data[DOCK_ORDER_KEY] && typeof data[DOCK_ORDER_KEY] === "object") {
       try { localStorage.setItem(DOCK_ORDER_KEY, JSON.stringify(data[DOCK_ORDER_KEY])); } catch {}
-      macDockState.tools = getVisibleDockTools();
-      macDockState.cards = getVisibleDockCards();
+      dockState.tools = getVisibleDockTools();
+      dockState.cards = getVisibleDockCards();
     }
   };
   window.addEventListener("logicweaver:sync-restored", (ev: any) => {
@@ -250,10 +250,10 @@ if (typeof window !== "undefined") {
 
 // 响应式监听全局 Window Manager 的激活工具列表，单一真相源驱动 Dock 栏指示灯
 windowManagerController.onStateChange((tools) => {
-  macDockState.activeTools = [...tools];
+  dockState.activeTools = [...tools];
 });
 
-let boundActions: MacDockActions = {};
+let boundActions: DockActions = {};
 
 function activateOrCreateTab(urlKeyword: string, targetFile: string): void {
   const chromeApi = (window as unknown as {
@@ -325,29 +325,29 @@ function activateOrCreateTab(urlKeyword: string, targetFile: string): void {
 }
 
 
-export const macDockController: MacDockController = {
+export const dockController: DockController = {
   getSnapshot() {
-    return readonly(macDockState);
+    return readonly(dockState);
   },
   update(partial) {
     const { activeTargetId: _derivedTarget, ...mutable } = partial;
-    Object.assign(macDockState, mutable);
+    Object.assign(dockState, mutable);
   },
   setMounted(mounted) {
-    macDockState.mounted = mounted;
+    dockState.mounted = mounted;
   },
   setActiveTools(tools) {
-    macDockState.activeTools = [...tools];
+    dockState.activeTools = [...tools];
   },
   addActiveTool(toolId) {
-    if (!macDockState.activeTools.includes(toolId)) {
-      macDockState.activeTools.push(toolId);
+    if (!dockState.activeTools.includes(toolId)) {
+      dockState.activeTools.push(toolId);
     }
   },
   removeActiveTool(toolId) {
-    const idx = macDockState.activeTools.indexOf(toolId);
+    const idx = dockState.activeTools.indexOf(toolId);
     if (idx >= 0) {
-      macDockState.activeTools.splice(idx, 1);
+      dockState.activeTools.splice(idx, 1);
     }
   },
   triggerItem(type, id) {
@@ -408,7 +408,7 @@ export const macDockController: MacDockController = {
         enterFullscreenCard?: (id: string) => void;
         exitFullscreenCard?: () => void;
       };
-      if (macDockState.activeTargetId === id) {
+      if (dockState.activeTargetId === id) {
         if (typeof win.exitFullscreenCard === "function") win.exitFullscreenCard();
       } else {
         if (typeof win.enterFullscreenCard === "function") win.enterFullscreenCard(id);
@@ -443,7 +443,7 @@ export const macDockController: MacDockController = {
     }
   },
   reorderCards(newOrderIds: string[]) {
-    const map = new Map(macDockState.cards.map(c => [c.id, c]));
+    const map = new Map(dockState.cards.map(c => [c.id, c]));
     const next: DockCardItem[] = [];
     for (const id of newOrderIds) {
       const it = map.get(id);
@@ -453,12 +453,12 @@ export const macDockController: MacDockController = {
       }
     }
     for (const it of map.values()) next.push(it);
-    macDockState.cards = next;
+    dockState.cards = next;
     const current = loadCustomOrder();
     saveCustomOrder({ ...current, cards: next.map(c => c.id) });
   },
   reorderTools(newOrderIds: string[]) {
-    const map = new Map(macDockState.tools.map(t => [t.id, t]));
+    const map = new Map(dockState.tools.map(t => [t.id, t]));
     const next: DockToolItem[] = [];
     for (const id of newOrderIds) {
       const it = map.get(id);
@@ -468,14 +468,14 @@ export const macDockController: MacDockController = {
       }
     }
     for (const it of map.values()) next.push(it);
-    macDockState.tools = next;
+    dockState.tools = next;
     const current = loadCustomOrder();
     saveCustomOrder({ ...current, tools: next.map(t => t.id) });
   },
   setPosition(position) {
     if (!isValidDockPosition(position)) return;
-    if (macDockState.position !== position) {
-      macDockState.position = position;
+    if (dockState.position !== position) {
+      dockState.position = position;
       saveDockPosition(position);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("logicweaver:dock-position-changed", { detail: position }));
@@ -484,13 +484,13 @@ export const macDockController: MacDockController = {
   },
   setAutoHide(enabled) {
     const next = Boolean(enabled);
-    if (macDockState.autoHide !== next) {
-      macDockState.autoHide = next;
+    if (dockState.autoHide !== next) {
+      dockState.autoHide = next;
     }
     saveDockAutoHide(next);
   },
   setHoldOpen(holdOpen) {
-    macDockState.holdOpen = Boolean(holdOpen);
+    dockState.holdOpen = Boolean(holdOpen);
   },
   setActions(actions) {
     boundActions = { ...boundActions, ...actions };

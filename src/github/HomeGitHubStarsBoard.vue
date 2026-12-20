@@ -8,10 +8,10 @@ import type { BoardFolderItem, BoardLinkItem, BoardNodeItem } from "../launcher/
 import type { SectionMoveCommit } from "../bookmarks/section-tab-drag";
 import HomeGitHubMenu from "./HomeGitHubMenu.vue";
 import {
-  buildGitHubDawnProjection,
+  buildGitHubBoardProjection,
   buildHomeGitHubFolderTree,
-  GH_DAWN_SOURCE_ID,
-  GH_DAWN_UNGROUPED_ID,
+  GH_BOARD_SOURCE_ID,
+  GH_BOARD_UNGROUPED_ID,
   GH_GROUPED_SECTION,
   type HomeGitHubFolderNode,
 } from "./home-stars-tree";
@@ -35,7 +35,7 @@ import { gitHubService, type GitHubRawRepo } from "../services/github.service";
 defineProps<{ headerTarget?: string }>();
 
 const boardRef = ref<InstanceType<typeof HomeCollectionBoard> | null>(null);
-const activeSectionId = ref<string>(GH_DAWN_UNGROUPED_ID);
+const activeSectionId = ref<string>(GH_BOARD_UNGROUPED_ID);
 const folderOrders = ref<Record<string, string[]>>({});
 const folderSizes = shallowRef<Record<string, GitHubFolderSize>>({});
 const menuRef = ref<{ canDismiss: boolean } | null>(null);
@@ -58,7 +58,7 @@ let localReadScope: AbortController | null = null;
 const defaultFolderName = computed(() => starBoardData.defaultFolderName || "默认");
 
 const projected = computed(() =>
-  buildGitHubDawnProjection(
+  buildGitHubBoardProjection(
     starBoardData.repos,
     starBoardData.lists,
     starBoardData.repoListNames,
@@ -71,7 +71,7 @@ const sectionTabs = computed<BoardSectionTab[]>(() =>
     id: sec.id,
     title: sec.title,
     parentId: sec.parentId,
-    movable: sec.id !== GH_DAWN_UNGROUPED_ID,
+    movable: sec.id !== GH_BOARD_UNGROUPED_ID,
   }))
 );
 
@@ -80,7 +80,7 @@ watch(
   (tabs) => {
     if (!tabs.length) return;
     if (!tabs.some((tab) => tab.id === activeSectionId.value)) {
-      activeSectionId.value = tabs[0]?.id || GH_DAWN_UNGROUPED_ID;
+      activeSectionId.value = tabs[0]?.id || GH_BOARD_UNGROUPED_ID;
     }
   },
   { immediate: true }
@@ -138,14 +138,14 @@ function acceptsDrop(item: BoardNodeItem, targetId: string): boolean {
   if (!targetId) return false;
   if (item.parentId === targetId) return true;
   if (item.kind === "link") {
-    if (targetId === GH_DAWN_UNGROUPED_ID) {
-      return item.parentId !== GH_DAWN_UNGROUPED_ID;
+    if (targetId === GH_BOARD_UNGROUPED_ID) {
+      return item.parentId !== GH_BOARD_UNGROUPED_ID;
     }
     const targetList = starBoardData.lists.find((l) => l.id === targetId);
     return Boolean(targetList && targetList.kind !== "container" && item.parentId !== targetId);
   }
-  if (targetId === GH_DAWN_UNGROUPED_ID) return false;
-  if (targetId === GH_DAWN_SOURCE_ID) return item.parentId !== GH_DAWN_SOURCE_ID;
+  if (targetId === GH_BOARD_UNGROUPED_ID) return false;
+  if (targetId === GH_BOARD_SOURCE_ID) return item.parentId !== GH_BOARD_SOURCE_ID;
   const seen = new Set<string>();
   for (
     let curr = projected.value.projection.folders.get(targetId);
@@ -164,13 +164,13 @@ async function commitTileMove(
   beforeId?: string,
   atEnd?: boolean
 ): Promise<void> {
-  if (item.id === GH_DAWN_UNGROUPED_ID) return;
+  if (item.id === GH_BOARD_UNGROUPED_ID) return;
   if (parentId !== item.parentId) {
     if (item.kind === "link") {
       const meta = projected.value.linkMetaById.get(item.id);
       if (!meta) return;
-      const fromListId = meta.listId === GH_DAWN_UNGROUPED_ID ? null : meta.listId;
-      if (parentId === GH_DAWN_UNGROUPED_ID) {
+      const fromListId = meta.listId === GH_BOARD_UNGROUPED_ID ? null : meta.listId;
+      if (parentId === GH_BOARD_UNGROUPED_ID) {
         await gitHubService.clearRepoLists(meta.fullName);
         return;
       }
@@ -178,8 +178,8 @@ async function commitTileMove(
       return;
     }
 
-    if (parentId === GH_DAWN_UNGROUPED_ID) return;
-    const targetNodeId = parentId === GH_DAWN_SOURCE_ID ? "root" : parentId;
+    if (parentId === GH_BOARD_UNGROUPED_ID) return;
+    const targetNodeId = parentId === GH_BOARD_SOURCE_ID ? "root" : parentId;
     await gitHubService.moveFolderNode(item.id, targetNodeId, "into");
     return;
   }
@@ -227,9 +227,9 @@ async function createSection(rawName: string): Promise<void> {
 }
 
 async function commitTabMove(move: SectionMoveCommit<BoardSectionTab>): Promise<void> {
-  if (!move.item.movable || move.item.id === GH_DAWN_UNGROUPED_ID) return;
+  if (!move.item.movable || move.item.id === GH_BOARD_UNGROUPED_ID) return;
   const siblings = sectionTabs.value.filter(
-    (tab) => tab.id !== GH_DAWN_UNGROUPED_ID && tab.id !== move.item.id
+    (tab) => tab.id !== GH_BOARD_UNGROUPED_ID && tab.id !== move.item.id
   );
   if (!siblings.length) return;
   if (move.atEnd || !move.beforeId) {
@@ -239,7 +239,7 @@ async function commitTabMove(move: SectionMoveCommit<BoardSectionTab>): Promise<
     }
     return;
   }
-  if (move.beforeId === GH_DAWN_UNGROUPED_ID) {
+  if (move.beforeId === GH_BOARD_UNGROUPED_ID) {
     const firstTab = siblings[0];
     if (firstTab) {
       await gitHubService.moveFolderNode(move.item.id, firstTab.id, "before");
@@ -283,13 +283,13 @@ function onTileMenu(item: BoardNodeItem, event: MouseEvent): void {
     if (!repo) return;
     menuState.value = {
       repo,
-      fromListId: meta?.listId === GH_DAWN_UNGROUPED_ID ? undefined : meta?.listId,
+      fromListId: meta?.listId === GH_BOARD_UNGROUPED_ID ? undefined : meta?.listId,
       x: event.clientX,
       y: event.clientY,
     };
     return;
   }
-  if (item.id === GH_DAWN_UNGROUPED_ID) {
+  if (item.id === GH_BOARD_UNGROUPED_ID) {
     menuState.value = {
       isDefaultFolder: true,
       defaultFolderTitle: defaultFolderName.value,
@@ -312,7 +312,7 @@ function onTabMenu(tab: BoardSectionTab, event: MouseEvent): void {
   event.stopPropagation();
   if (!closeContextMenu()) return;
   boardRef.value?.cancelDrag();
-  if (tab.id === GH_DAWN_UNGROUPED_ID) {
+  if (tab.id === GH_BOARD_UNGROUPED_ID) {
     menuState.value = {
       isDefaultFolder: true,
       defaultFolderTitle: defaultFolderName.value,
@@ -336,7 +336,7 @@ function onTabMenu(tab: BoardSectionTab, event: MouseEvent): void {
 }
 
 function onBlankMenu(parentId: string, event: MouseEvent): void {
-  if (!parentId || parentId === GH_DAWN_UNGROUPED_ID) return;
+  if (!parentId || parentId === GH_BOARD_UNGROUPED_ID) return;
   event.preventDefault();
   event.stopPropagation();
   if (!closeContextMenu()) return;
@@ -400,7 +400,7 @@ function resolveLinkTooltip(link: BoardLinkItem): string {
 }
 
 function resolveFolderTooltip(folder: BoardFolderItem): string {
-  if (folder.id === GH_DAWN_UNGROUPED_ID) {
+  if (folder.id === GH_BOARD_UNGROUPED_ID) {
     return `${folder.title}\n${folder.count} 个未分类仓库；点击查看，右键可改名`;
   }
   const fullTitle = projected.value.fullTitleById.get(folder.id) || folder.title;
@@ -552,12 +552,12 @@ onBeforeUnmount(() => {
     <template #overlays>
       <HomeGitHubMenu
         v-if="menuState"
-        :key="`${menuState.isDefaultFolder ? GH_DAWN_UNGROUPED_ID : menuState.folder?.list.id || menuState.blankParentId || (menuState.blankRoot ? 'root' : '') || menuState.repo?.full_name}:${menuState.x}:${menuState.y}`"
+        :key="`${menuState.isDefaultFolder ? GH_BOARD_UNGROUPED_ID : menuState.folder?.list.id || menuState.blankParentId || (menuState.blankRoot ? 'root' : '') || menuState.repo?.full_name}:${menuState.x}:${menuState.y}`"
         ref="menuRef"
         :target="menuState"
         :move-tree="menuMoveTree"
         :has-groups="menuHasGroups"
-        :folder-size="menuState.isDefaultFolder ? (folderSizes[GH_DAWN_UNGROUPED_ID] || 'small') : (menuState.folder ? (folderSizes[menuState.folder.list.id] || 'small') : 'small')"
+        :folder-size="menuState.isDefaultFolder ? (folderSizes[GH_BOARD_UNGROUPED_ID] || 'small') : (menuState.folder ? (folderSizes[menuState.folder.list.id] || 'small') : 'small')"
         @close="menuState = null"
         @toggle-size="toggleFolderSize"
         @folder-created="onFolderCreated"

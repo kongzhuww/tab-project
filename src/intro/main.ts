@@ -37,7 +37,7 @@ void (async () => {
       pageLifecycle.mark("bookmarksReady");
     });
   }, 60);
-})().catch((error) => console.error("[LogicWeaver] 页面启动失败", error));
+})().catch((error) => console.error("[TabProject] 页面启动失败", error));
 window.addEventListener("pagehide", () => {
   void featureRegistry.stopAll();
   pageLifecycle.disposeAll();

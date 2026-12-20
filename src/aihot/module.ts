@@ -11,7 +11,7 @@ export const aihotDockModule = {
   loadView: async () => {
     const [{ ensureAihotFeedStyles }, module] = await Promise.all([
       import("../styles/lazy-loaders"),
-      import("./AihotFeed.vue")
+      import("./AiHotFeed.vue")
     ]);
     await ensureAihotFeedStyles();
     return module.default;

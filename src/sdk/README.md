@@ -1,4 +1,4 @@
-# LogicWeaver SDK 0.1（内置应用试点）
+# TabProject 共享 SDK
 
 > 当前入口与模块启用状态先看 [模块索引](../../docs/MODULE_INDEX.md) / [AGENTS](../../AGENTS.md)。本文件含 SDK 各轮实施与验收记录；其中 QQ、监控、频道及“待迁移”描述属于原时点，不构成恢复旧模块或执行旧测试的指令。
 

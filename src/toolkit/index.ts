@@ -1,5 +1,5 @@
 /**
- * LogicWeaver 通用前端工具库（UI 动效、视觉表面、交互辅助等可复用方法）
+ * 通用前端工具库（UI 动效、视觉表面、交互辅助等可复用方法）
  */
 export {
   getGlassSurfaceProps,

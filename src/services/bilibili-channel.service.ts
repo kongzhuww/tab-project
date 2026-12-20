@@ -1,7 +1,6 @@
 /**
- * BilibiliChannelService — B站频道入口与业务协调层（仍含 UI 桥接）
- * 物理归仓自原根目录 newtab-bilibili-channels.js
- * 负责正在关注流、关注分组管理、个性推荐流、AI 字幕订阅频道、以及高级搜索与收藏夹桥接
+ * B站频道入口与业务协调层（含 UI 桥接）。
+ * 负责正在关注流、关注分组管理、个性推荐流、AI 字幕订阅频道，以及高级搜索与收藏夹桥接。
  */
 
 import { bilibiliService, calculateWbiSign } from "./bilibili.service";
@@ -45,7 +44,7 @@ function storageGet(keys: string[]): Promise<Record<string, any>> {
   return readStorageWithFallback(keys).catch(() => ({}));
 }
 
-/** Strict, cancellable read for following/subscription view sessions. */
+/** 可取消的关注/订阅视图读取。 */
 async function readChannelStorage(keys: string[], signal: AbortSignal): Promise<Record<string, any>> {
   try {
     return await readStorageWithFallback(keys, { signal });
@@ -87,7 +86,7 @@ export class BilibiliChannelService {
     scrollToStart: () => document.querySelector("#fo-body")?.closest("section")?.scrollIntoView({ block: "start" })
   });
 
-  // Preserve the original object identity for existing page/refresh action handlers.
+  // 保留原对象引用，供现有页面与刷新动作处理器使用。
   public readonly rcmdState: BiliRcmdState = this.recommendations.state;
 
   private readonly subscription = new BiliSubscriptionCoordinator({

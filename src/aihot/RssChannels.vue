@@ -5,7 +5,7 @@ import { CustomSelect } from '../sdk/ui';
 import { parseRss, rssUrl, type RssArticle } from './rss';
 import { ensureOriginPermission } from '../core/origin-permissions';
 import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
-import AihotArticleContextMenu from './AihotArticleContextMenu.vue';
+import AiHotArticleContextMenu from './AiHotArticleContextMenu.vue';
 
 const props = defineProps<{ active: boolean }>();
 const emit = defineEmits<{ (event: 'custom-selected', selected: boolean): void }>();
@@ -159,7 +159,7 @@ defineExpose({ clearSelection });
         <p v-if="!articles.length && !error" class="muted small">{{ t('rss.empty') }}</p>
       </div>
     </template>
-    <AihotArticleContextMenu
+    <AiHotArticleContextMenu
       v-if="articleMenu"
       :key="`${articleMenu.url}:${articleMenu.x}:${articleMenu.y}`"
       :target="{ title: articleMenu.title, url: articleMenu.url, x: articleMenu.x, y: articleMenu.y }"

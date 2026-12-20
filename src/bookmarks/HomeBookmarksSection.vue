@@ -125,7 +125,7 @@ function closeLauncher() {
           <AppIcon name="github" :size="13" />
         </button>
 
-        <!-- 问号左侧：Dawn 风格分类与网站添加启动台入口 -->
+        <!-- 问号左侧：书签分类与网站添加启动台入口 -->
         <button
           class="launcher-page-launch"
           :class="{ active: isLauncherOpen }"
@@ -187,7 +187,7 @@ function closeLauncher() {
   <!-- 书签看板使用手册（双页立体翻页书本） -->
   <LauncherBookGuideDialog :open="isGuideOpen" @close="closeGuide" />
 
-  <!-- Dawn 风格分类启动台窗口（懒加载、无遮罩） -->
+  <!-- 书签分类启动台窗口（懒加载、非模态） -->
   <GitHubStarsLauncherDialog
     v-if="isLauncherOpen && effectiveBoardMode === 'github'"
     :open="isLauncherOpen"

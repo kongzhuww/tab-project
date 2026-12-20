@@ -145,7 +145,7 @@ test('session-only password does not survive session reset and does not remove l
   assert.equal(local.multicaCredentialV1.token,'multica-secret');
 });
 
-test('malformed encrypted Multica credential is rejected before restoring settings', async () => {
+test('malformed encrypted legacy AI credential is rejected before restoring settings', async () => {
   reset(); await webdavVault.remember('independent-password',true);
   const encrypted = await encryptBackup({formatVersion:2,credentialsIncluded:false,settings:{showWeather:true},multicaCredential:{token:42,workspaceId:'workspace-a'}},'independent-password');
   files.set('https://dav.example.test/folder/backup.json',{body:JSON.stringify(encrypted),etag:'"invalid"'});
@@ -155,7 +155,7 @@ test('malformed encrypted Multica credential is rejected before restoring settin
   assert.equal(local.showWeather,false); assert.equal(local.multicaCredentialV1,undefined);
 });
 
-test('a different Multica account cannot silently replace the cloud connection', async () => {
+test('a different legacy AI account cannot silently replace the cloud connection', async () => {
   reset(); await webdavVault.remember('independent-password',true);
   await webdavVault.setCredentialsSyncEnabled(true);
   assert.equal((await webDavService.pushCurrentConfig(config)).ok,true);
@@ -164,7 +164,8 @@ test('a different Multica account cannot silently replace the cloud connection',
   const puts = requests.filter(r=>r.method==='PUT').length;
   local.multicaCredentialV1 = {token:'different-account-token',workspaceId:'workspace-a'};
   const result = await webDavService.pushCurrentConfig(config,{mergeRemote:true});
-  assert.equal(result.ok,false); assert.match(result.error,/连接不同/);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /AI 账号不一致.*已取消上传/);
   assert.equal(requests.filter(r=>r.method==='PUT').length,puts);
   assert.equal(files.get(url).body,original);
 });
@@ -340,7 +341,7 @@ test('automatic upload stops if local settings change during preflight', async (
   assert.equal(requests.filter(r=>r.method==='PUT').length,before);
 }));
 
-test('restore keeps existing local accounts and Multica connection', async () => {
+test('restore keeps existing local accounts and legacy AI connection', async () => {
   reset(); await webdavVault.remember('independent-password',true);
   await webdavVault.setCredentialsSyncEnabled(true);
   assert.equal((await webDavService.pushCurrentConfig(config)).ok,true);

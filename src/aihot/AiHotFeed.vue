@@ -12,7 +12,7 @@ import { aiHotService } from "../services/aihot.service";
 import { fullscreenCardState } from "../core/fullscreen-card-state";
 import { t, currentLanguage } from "../i18n";
 import RssChannels from "./RssChannels.vue";
-import AihotArticleContextMenu from "./AihotArticleContextMenu.vue";
+import AiHotArticleContextMenu from "./AiHotArticleContextMenu.vue";
 import { EmptyState, PaginationBar, SegmentedTabs, WorkspaceChannels, type WorkspaceChannelItem } from "../sdk/ui";
 import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, writeExtensionStorage } from "../core/storage-repo";
 
@@ -298,7 +298,7 @@ function handleSelectWindow(win: "24h" | "7d") {
       </div>
       </main>
       </div>
-      <AihotArticleContextMenu
+      <AiHotArticleContextMenu
         v-if="articleMenu"
         :key="`${articleMenu.url}:${articleMenu.x}:${articleMenu.y}`"
         :target="{

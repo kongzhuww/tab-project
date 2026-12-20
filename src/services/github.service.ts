@@ -1,10 +1,9 @@
 import { notifications } from "../sdk/notifications";
 import { snapshotMemberships, restoreUnchangedMemberships, type Memberships } from "../github/batch-group-undo";
 /**
- * GitHubService - GitHub Star repository, category and AI-analysis business service.
- * 物理抽离并彻底归仓 newtab-github.js
- * Owns REST/cache/category state and explicit AI/Archify operations; publishes view snapshots.
- * Legacy profile/native n8n consumers are separate, not an active n8n workspace or automatic sync loop.
+ * GitHub Star 仓库、分类与 AI 分析业务服务。
+ * 负责 REST 请求、缓存与分类状态管理，以及显式的 AI / Archify 操作，并发布视图快照。
+ * 历史 profile / native n8n 消费者独立存在，不属于当前 n8n 工作区，也不执行自动同步循环。
  */
 
 import { githubStatusController } from "../github/store";
@@ -480,7 +479,7 @@ export class GitHubService {
         ? stored[GH_REPO_REMARKS_KEY] : {};
     }
 
-    // Accept the string format written by the earlier module settings panel.
+    // 兼容早期模块设置面板写入的字符串格式。
     let savedAiCfg = stored[GH_AI_CONFIG_KEY];
     if (typeof savedAiCfg === "string") {
       try { savedAiCfg = JSON.parse(savedAiCfg); } catch { savedAiCfg = null; }
@@ -510,7 +509,7 @@ export class GitHubService {
     this.rebuildLoadedRepos();
     this.publishAll();
 
-    // 🌟 极速首屏：直接拉取第一页（20项）同时从其 Header 中解析总数，避免串行等待！
+    // 首屏直接拉取第一页（20 项），并从响应头解析总数，避免串行等待。
     const hasCache = preserveView || this.pages.has(1);
     if (!hasCache) {
       this.actionMessage = "正在读取 GitHub Star…";
@@ -980,7 +979,7 @@ export class GitHubService {
     return run;
   }
 
-  // Keep the legacy Lists cache untouched as a one-time import/backup source.
+  // 保留历史 Lists 缓存，仅作为一次性导入与备份来源。
   private async saveListsCache(): Promise<void> {
     await persistGitHubListsPool(this.cacheKey, this.repos);
   }
@@ -1795,7 +1794,7 @@ export class GitHubService {
     this.searchQuery = query;
     this.page = 1;
     this.publishAll();
-    // 🌟 按需静默补全：仅当用户主动输入搜索词时，在后台静默补全全量 Star（绝不锁分页与点击）
+    // 仅在用户输入搜索词时后台静默补全全量 Star，不锁定分页与点击。
     if (query.trim() && !this.allStarsLoaded && !this.loadingAllStars) {
       void this.ensureAllStarsLoaded({ silent: true });
     }

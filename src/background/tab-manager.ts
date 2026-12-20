@@ -8,7 +8,7 @@ import { saveUrlToBookmarks } from "../bookmarks/save-bookmark";
 
 declare const chrome: any;
 
-export function isLogicWeaverHomeUrl(value?: string): boolean {
+export function isHomeTabUrl(value?: string): boolean {
   if (typeof value !== "string") return false;
   if (["chrome://newtab/", "chrome://new-tab-page/", "edge://newtab/"].includes(value)) return true;
   const prefixes = [
@@ -26,7 +26,7 @@ export function chooseExistingHomeTab(tabs: any[], excludedId = -1): any {
         (tab) =>
           tab.id != null &&
           tab.id !== excludedId &&
-          (isLogicWeaverHomeUrl(tab.url) || isLogicWeaverHomeUrl(tab.pendingUrl))
+          (isHomeTabUrl(tab.url) || isHomeTabUrl(tab.pendingUrl))
       )
       .sort((left, right) => {
         if (!!left.active !== !!right.active) return right.active ? 1 : -1;

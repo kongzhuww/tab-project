@@ -3,16 +3,16 @@ import AppIcon from "../components/AppIcon.vue";
 import { AppWindowFrame } from "../sdk/ui";
 import { computed } from "vue";
 import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
-import DawnDeleteFolderModal from "./DawnDeleteFolderModal.vue";
-import DawnLauncherContextMenu from "./DawnLauncherContextMenu.vue";
-import DawnLauncherSection from "./DawnLauncherSection.vue";
-import DawnLauncherSidebar from "./DawnLauncherSidebar.vue";
+import BookmarkDeleteFolderDialog from "./BookmarkDeleteFolderDialog.vue";
+import BookmarkContextMenu from "./BookmarkContextMenu.vue";
+import BookmarkBoardSection from "./BookmarkBoardSection.vue";
+import BookmarkBoardSidebar from "./BookmarkBoardSidebar.vue";
 import BookmarkHoverBubble from "./BookmarkHoverBubble.vue";
-import { provideDawnLauncherSession, type DawnLauncherSession } from "./useDawnLauncherBoard";
+import { provideLauncherSession, type LauncherSession } from "./useBookmarkBoard";
 
 const props = defineProps<{
   open: boolean;
-  session: DawnLauncherSession;
+  session: LauncherSession;
   windowId: string;
   workspaceId: string;
   title: string;
@@ -24,7 +24,7 @@ const emit = defineEmits<{
   close: [];
 }>();
 
-provideDawnLauncherSession(props.session);
+provideLauncherSession(props.session);
 const launcherFont = computed(() => getHomeWidgetFontFamily(props.windowId === "github-stars-launcher" ? "home-github" : "home-sites"));
 
 const {
@@ -60,7 +60,7 @@ const {
       :show-minimize="false"
       :show-maximize="false"
       :style="{ fontFamily: launcherFont }"
-      custom-class="lw-dawn-launcher-window"
+      custom-class="lw-bookmark-board-window"
       @close="emit('close')"
     >
       <template #title>
@@ -101,9 +101,9 @@ const {
       </template>
 
       <div class="dl-body" @click="showTopMenu = false">
-        <DawnLauncherSidebar />
+        <BookmarkBoardSidebar />
 
-        <!-- 右侧：Dawn Launcher 风格分组网格工作区 -->
+        <!-- 右侧：书签分组网格工作区 -->
         <main class="dl-main" @contextmenu="openMainBlankCtxMenu">
           <!-- 深层子文件夹面包屑（仅钻取 3 级以下目录时显示） -->
           <div v-if="drilledFolderId && currentViewFolder" class="dl-drill-bar">
@@ -124,7 +124,7 @@ const {
             </div>
 
             <template v-else-if="sectionGroups.length">
-              <DawnLauncherSection
+              <BookmarkBoardSection
                 v-for="group in sectionGroups"
                 :key="group.id"
                 :group="group"
@@ -140,10 +140,10 @@ const {
       </div>
     </AppWindowFrame>
 
-    <DawnLauncherContextMenu />
+    <BookmarkContextMenu />
     <BookmarkHoverBubble owner="launcher" />
 
-    <DawnDeleteFolderModal
+    <BookmarkDeleteFolderDialog
       :folder="deleteConfirmFolder"
       :saving="saving"
       :font-family="launcherFont"
@@ -154,10 +154,10 @@ const {
 </template>
 
 <style scoped>
-:global(.lw-dawn-launcher-window.lw-window-frame) {
+:global(.lw-bookmark-board-window.lw-window-frame) {
   border-color: var(--border);
 }
-:global(.lw-dawn-launcher-window :is(button, input)) {
+:global(.lw-bookmark-board-window :is(button, input)) {
   font-family: inherit;
 }
 

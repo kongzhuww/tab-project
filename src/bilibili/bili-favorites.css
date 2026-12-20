@@ -409,8 +409,7 @@
 }
 
 
-/* === 从 newtab-components.css 切片迁移的 B站专属样式 === */
-/* B站原生收藏夹式浏览器：左侧保留 LogicWeaver 分组，右侧使用视频网格与卡片菜单。 */
+/* B站原生收藏夹式浏览器：左侧分组导航，右侧使用视频网格与卡片菜单。 */
 .fo-bili-loading { display:flex;min-height:360px;align-items:center;justify-content:center;gap:10px;color:var(--muted);font-size:12px; }
 .fo-bili-loading i { width:18px;height:18px;border:2px solid var(--border);border-top-color:#00aeec;border-radius:50%;animation:fo-bili-spin .8s linear infinite; }
 @keyframes fo-bili-spin { to { transform:rotate(360deg); } }

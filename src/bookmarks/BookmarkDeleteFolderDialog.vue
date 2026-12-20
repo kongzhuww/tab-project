@@ -4,8 +4,8 @@ import { AppIcon } from "../sdk/ui";
 import { getGlassSurfaceProps } from "../toolkit";
 import LauncherFavicon from "../launcher/LauncherFavicon.vue";
 import type { BookmarkBoardFolder, BookmarkBoardLink } from "./board-data";
-import { countFolderDescendants, getFolderPreviewLinks, safeHref } from "./dawn-launcher-utils";
-import { useDawnLauncherSession } from "./useDawnLauncherBoard";
+import { countFolderDescendants, getFolderPreviewLinks, safeHref } from "./bookmark-board-utils";
+import { useLauncherSession } from "./useBookmarkBoard";
 
 const props = defineProps<{
   folder: BookmarkBoardFolder | null;
@@ -13,7 +13,7 @@ const props = defineProps<{
   fontFamily: string;
 }>();
 
-const { labels } = useDawnLauncherSession();
+const { labels } = useLauncherSession();
 
 const emit = defineEmits<{
   close: [];

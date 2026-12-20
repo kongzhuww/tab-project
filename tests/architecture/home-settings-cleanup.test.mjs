@@ -23,7 +23,7 @@ test('standalone backpack module is registered in Dock/Market and detached from 
 
 test('market panel lives in SettingsView instead of Dock and bulk footer is removed', async () => {
   const [dock, dialog, panel, settingsBundle] = await Promise.all([
-    read('src/dock/MacDock.vue'),
+    read('src/dock/AppDock.vue'),
     read('src/modules/PluginMarketDialog.vue'),
     read('src/modules/PluginMarketPanel.vue'),
     readModuleBundle('src/settings', ['.vue', '.ts']),

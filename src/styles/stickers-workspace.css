@@ -1,4 +1,4 @@
-/* ==================== LogicWeaver Native Stickers Workspace ==================== */
+/* ==================== 表情包工作区样式 ==================== */
 .utility-workspace-stickers {
   display: flex !important;
   flex-direction: column !important;
@@ -51,7 +51,7 @@
   box-sizing: border-box !important;
 }
 
-/* 🌟 窄屏 / Popup / Sidepanel 单栏流式自适应重构 */
+/* 窄屏 / Popup / Sidepanel 单栏流式自适应布局 */
 body[data-mode="sidepanel"] .utility-workspace-stickers,
 .utility-workspace-stickers:has(.is-narrow-layout) {
   border-radius: 0 !important;
@@ -434,7 +434,7 @@ html[data-theme="light"] .utility-workspace-stickers .sticker-num-btn.active {
 
 @media(max-width:720px){.utility-workspace{right:8px!important;left:8px!important;width:auto!important;min-width:0}.utility-workspace-head{flex-wrap:wrap}}
 
-/* github main dashboard tabs */
+/* GitHub 主看板标签页 */
 .gh-main-tabs { display: flex; align-items: center; gap: 4px; }
 .gh-main-tab { border: 1px solid var(--border); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 4px 12px; font-size: 12px; cursor: pointer; transition: all 0.15s ease; }
 .gh-main-tab:hover { border-color: var(--border-strong); color: var(--heading); }

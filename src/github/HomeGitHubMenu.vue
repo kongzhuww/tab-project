@@ -16,7 +16,7 @@ import { gitHubService, type GitHubRawRepo } from "../services/github.service";
 import { githubRepoDetailController } from "./repo-detail-store";
 import { parseFolderHierarchy } from "./github-stars-helpers";
 import type { HomeGitHubFolderNode } from "./home-stars-tree";
-import { GH_DAWN_UNGROUPED_ID } from "./home-stars-tree";
+import { GH_BOARD_UNGROUPED_ID } from "./home-stars-tree";
 import { UNGROUPED_SECTION_NAME } from "./local-star-groups";
 import type { GitHubFolderSize } from "./star-order-store";
 
@@ -321,7 +321,7 @@ async function handleBookMenuSelect(selectionId: string) {
           v-if="!target.isTabMenu"
           type="button"
           :disabled="actionsBlocked"
-          @click="handleToggleSize(GH_DAWN_UNGROUPED_ID)"
+          @click="handleToggleSize(GH_BOARD_UNGROUPED_ID)"
         >
           {{ folderSize === "small" ? "扩大为大收藏夹" : "收缩为中收藏夹" }}
         </button>

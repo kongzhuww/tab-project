@@ -18,10 +18,10 @@ import type {
   BoardProjection,
   BoardSource,
 } from "./board-types";
-import type { ContextMenuTarget, TileSize } from "../bookmarks/dawn-launcher-utils";
-import { buildDawnSectionGroups, type DawnSectionGroup } from "../bookmarks/launcher-manager";
+import type { ContextMenuTarget, TileSize } from "../bookmarks/bookmark-board-utils";
+import { buildBookmarkSectionGroups, type BookmarkSectionGroup } from "../bookmarks/launcher-manager";
 
-export interface DawnLauncherLabels {
+export interface LauncherLabels {
   rootAddButton: string;
   rootCreateTitle: string;
   childCreatePrefix: string;
@@ -46,7 +46,7 @@ export interface DawnLauncherLabels {
   ) => string;
 }
 
-export interface DawnLauncherCapabilities {
+export interface LauncherCapabilities {
   supportsLinkMoveMenu: boolean;
   supportsExternalUrlDrop: boolean;
   isImmutableRoot: (folderId: string) => boolean;
@@ -57,15 +57,15 @@ export interface DawnLauncherCapabilities {
   ) => boolean;
 }
 
-export interface DawnMutationResult {
+export interface LauncherMutationResult {
   ok: boolean;
   id?: string;
   error?: string;
 }
 
-export interface DawnLauncherAdapter {
-  labels: DawnLauncherLabels;
-  capabilities: DawnLauncherCapabilities;
+export interface LauncherAdapter {
+  labels: LauncherLabels;
+  capabilities: LauncherCapabilities;
   board: Ref<BoardProjection> | ComputedRef<BoardProjection>;
   activeSource: ComputedRef<BoardSource | undefined>;
   loading: Ref<boolean> | ComputedRef<boolean>;
@@ -85,28 +85,28 @@ export interface DawnLauncherAdapter {
     mode: "create-root" | "create-child" | "rename",
     target?: BoardFolderItem | null
   ) => string;
-  createRootCategory: (name: string) => Promise<DawnMutationResult>;
-  createSubCategory: (parent: BoardFolderItem, name: string) => Promise<DawnMutationResult>;
-  renameFolder: (folder: BoardFolderItem, name: string) => Promise<DawnMutationResult>;
-  deleteFolder: (folder: BoardFolderItem) => Promise<DawnMutationResult>;
-  deleteLink: (link: BoardLinkItem) => Promise<DawnMutationResult>;
-  moveLink: (link: BoardLinkItem, targetId: string) => Promise<DawnMutationResult>;
+  createRootCategory: (name: string) => Promise<LauncherMutationResult>;
+  createSubCategory: (parent: BoardFolderItem, name: string) => Promise<LauncherMutationResult>;
+  renameFolder: (folder: BoardFolderItem, name: string) => Promise<LauncherMutationResult>;
+  deleteFolder: (folder: BoardFolderItem) => Promise<LauncherMutationResult>;
+  deleteLink: (link: BoardLinkItem) => Promise<LauncherMutationResult>;
+  moveLink: (link: BoardLinkItem, targetId: string) => Promise<LauncherMutationResult>;
   canDropLink?: (targetId: string, link: BoardLinkItem | null) => boolean;
   createLinkFromExternalDrop?: (
     targetId: string,
     event: DragEvent
-  ) => Promise<DawnMutationResult | null>;
+  ) => Promise<LauncherMutationResult | null>;
   getLinkMoveDestinations?: (
     link: BoardLinkItem
   ) => { id: string; name: string; disabled?: boolean }[];
 }
 
-export function useDawnLauncherSessionController(
+export function useLauncherSessionController(
   options: {
     open: () => boolean;
     onClose: () => void;
   },
-  adapter: DawnLauncherAdapter
+  adapter: LauncherAdapter
 ) {
   const sourceId = ref(adapter.initialSourceId?.() || "");
   const activeTopCategoryId = ref("");
@@ -171,8 +171,8 @@ export function useDawnLauncherSessionController(
     }
     return activeTopCategory.value;
   });
-  const sectionGroups = computed<DawnSectionGroup[]>(() =>
-    buildDawnSectionGroups(currentViewFolder.value)
+  const sectionGroups = computed<BookmarkSectionGroup[]>(() =>
+    buildBookmarkSectionGroups(currentViewFolder.value)
   );
 
   function syncSelectionState() {
@@ -477,7 +477,7 @@ export function useDawnLauncherSessionController(
     ctxTarget.value = { kind: "sidebar-blank", x: event.clientX, y: event.clientY };
   }
 
-  function openSectionCtxMenu(group: DawnSectionGroup, event: MouseEvent) {
+  function openSectionCtxMenu(group: BookmarkSectionGroup, event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
     showTopMenu.value = false;
@@ -702,18 +702,18 @@ export function useDawnLauncherSessionController(
   };
 }
 
-export type DawnLauncherSession = ReturnType<typeof useDawnLauncherSessionController>;
+export type LauncherSession = ReturnType<typeof useLauncherSessionController>;
 
-const DAWN_LAUNCHER_KEY: InjectionKey<DawnLauncherSession> = Symbol("dawn-launcher-session");
+const LAUNCHER_SESSION_KEY: InjectionKey<LauncherSession> = Symbol("launcher-session");
 
-export function provideDawnLauncherSession(session: DawnLauncherSession) {
-  provide(DAWN_LAUNCHER_KEY, session);
+export function provideLauncherSession(session: LauncherSession) {
+  provide(LAUNCHER_SESSION_KEY, session);
 }
 
-export function useDawnLauncherSession(): DawnLauncherSession {
-  const session = inject(DAWN_LAUNCHER_KEY);
+export function useLauncherSession(): LauncherSession {
+  const session = inject(LAUNCHER_SESSION_KEY);
   if (!session) {
-    throw new Error("useDawnLauncherSession must be used inside DawnLauncherShell");
+    throw new Error("useLauncherSession must be used inside BookmarkBoardShell");
   }
   return session;
 }

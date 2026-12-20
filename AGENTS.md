@@ -16,8 +16,9 @@
 ## 按任务选读（只查相关条目，不顺序通读）
 - 功能取舍、交互或默认行为变化 → [产品判断](docs/agent/product.md)。复用已有习惯；新增常驻入口或跨模块自动写入前先确认范围。
 - 入口、权限、原生桥、模块增删 → [运行边界](docs/agent/runtime.md)。现行 `manifest.json` 在 `optional_permissions` 中包含 `nativeMessaging`（HOST_VERSION 1.3.1）。
-- 业务定位 → 在 [模块映射](docs/agent/modules.md) 和 [专题索引](docs/MODULE_INDEX.md) 中只查目标模块。B站订阅不预置 UP 主；AI 工作区 / Multica 入口 `AiWorkspaceDialog.vue`。实验模块默认关闭，逐项启用。
+- 业务定位 → 在 [模块映射](docs/agent/modules.md) 和 [专题索引](docs/MODULE_INDEX.md) 中只查目标模块。B站订阅不预置 UP 主；AI 工作区入口 `AiWorkspaceDialog.vue`。实验模块默认关闭，逐项启用。
 - 新功能或重构 → [共享 SDK](docs/agent/sdk.md)，优先复用；视图 → 控制器 → 无 DOM 服务 → 存储。异步提交前复核活动状态与权限。
 - 界面、图标 → [交互规范](docs/agent/ui.md)。`--window-focus-color` 仅用于窗口聚焦边框和拖放落点。
+- [命名与注释](docs/agent/naming.md)：内部名称写职责，不加产品前缀；注释解释原因，不记开发过程。
 - 持久化、迁移、同步 → [数据政策](docs/SYNC_DATA_POLICY.md)。必须分类；同步白名单只由 `BACKUP_MODULES` 生成。验证恢复、关联、附件、删除、冲突和离线往返。
 - 测试、权限审计、发布 → 分别查 `docs/TESTING.md`、`docs/MANIFEST_PERMISSION_AUDIT.md`、`docs/EDGE_STORE_PUBLISH.md` 对应小节。

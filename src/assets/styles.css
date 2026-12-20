@@ -12,7 +12,7 @@
 @import "../styles/dock.css" layer(base);
 @import "../styles/sidebar-features.css" layer(base);
 
-@import "../styles/newtab-themes.css" layer(themes);
+@import "../styles/themes.css" layer(themes);
 
 @import "../styles/workspace-menus.css" layer(components);
 @import "../styles/fullscreen-cards.css" layer(components);
@@ -20,6 +20,6 @@
 @import "../styles/toast-notifications.css" layer(components);
 @import "../styles/launcher-drag.css" layer(components);
 
-@import "../styles/newtab-layout.css" layer(layout);
+@import "../styles/home-layout.css" layer(layout);
 
 @import "../toolkit/glass-surface.css" layer(utilities);

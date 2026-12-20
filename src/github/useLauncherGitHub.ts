@@ -1,17 +1,17 @@
 import { computed, ref } from "vue";
 import type { BookmarkBoardLink } from "../bookmarks/board-data";
 import {
-  useDawnLauncherSessionController,
-  type DawnLauncherAdapter,
-  type DawnLauncherSession,
-} from "../launcher/useDawnLauncherSession";
+  useLauncherSessionController,
+  type LauncherAdapter,
+  type LauncherSession,
+} from "../launcher/useLauncherSession";
 import { fullscreenCardState } from "../core/fullscreen-card-state";
 import { gitHubService } from "../services/github.service";
 import { parseFolderHierarchy } from "./github-stars-helpers";
 import {
-  buildGitHubDawnProjection,
-  GH_DAWN_SOURCE_ID,
-  GH_DAWN_UNGROUPED_ID,
+  buildGitHubBoardProjection,
+  GH_BOARD_SOURCE_ID,
+  GH_BOARD_UNGROUPED_ID,
 } from "./home-stars-tree";
 import { UNGROUPED_SECTION_NAME } from "./local-star-groups";
 import { loadGitHubAccountSettings } from "./settings";
@@ -28,16 +28,16 @@ function cleanGitHubSegment(raw: string, maxLen: number, kindLabel: string): str
   return title;
 }
 
-/** Provides Dawn Launch folder/star management aligned with top-level folder tabs. */
-export function useDawnLauncherGitHub(options: {
+/** 提供与顶部分区一致的书签看板文件夹与星标管理。 */
+export function useLauncherGitHub(options: {
   open: () => boolean;
   onClose: () => void;
-}): DawnLauncherSession {
+}): LauncherSession {
   let localReadScope: AbortController | null = null;
-  const activeTabId = ref<string>(GH_DAWN_UNGROUPED_ID);
+  const activeTabId = ref<string>(GH_BOARD_UNGROUPED_ID);
 
   const projected = computed(() =>
-    buildGitHubDawnProjection(
+    buildGitHubBoardProjection(
       starBoardData.repos,
       starBoardData.lists,
       starBoardData.repoListNames,
@@ -48,7 +48,7 @@ export function useDawnLauncherGitHub(options: {
   const activeSource = computed(() => board.value.sources[0]);
   const loading = computed(() => starBoardData.loading);
 
-  const adapter: DawnLauncherAdapter = {
+  const adapter: LauncherAdapter = {
     labels: {
       rootAddButton: "+ 创建收藏夹",
       rootCreateTitle: "创建收藏夹",
@@ -71,9 +71,9 @@ export function useDawnLauncherGitHub(options: {
     capabilities: {
       supportsLinkMoveMenu: true,
       supportsExternalUrlDrop: false,
-      isImmutableRoot: (id) => id === GH_DAWN_SOURCE_ID,
-      isLooseRoot: (id) => id === GH_DAWN_UNGROUPED_ID,
-      canDeleteCategory: (folder) => folder.id !== GH_DAWN_UNGROUPED_ID,
+      isImmutableRoot: (id) => id === GH_BOARD_SOURCE_ID,
+      isLooseRoot: (id) => id === GH_BOARD_UNGROUPED_ID,
+      canDeleteCategory: (folder) => folder.id !== GH_BOARD_UNGROUPED_ID,
     },
     board,
     activeSource,
@@ -132,7 +132,7 @@ export function useDawnLauncherGitHub(options: {
       };
     },
     createSubCategory: async (parent, name) => {
-      if (parent.id === GH_DAWN_UNGROUPED_ID) {
+      if (parent.id === GH_BOARD_UNGROUPED_ID) {
         return { ok: false, error: "默认未分组不能创建子文件夹。" };
       }
       const parentList = starBoardData.lists.find((l) => l.id === parent.id);
@@ -144,7 +144,7 @@ export function useDawnLauncherGitHub(options: {
       return { ok: Boolean(res?.ok), error: res?.error };
     },
     renameFolder: async (folder, name) => {
-      if (folder.id === GH_DAWN_UNGROUPED_ID) {
+      if (folder.id === GH_BOARD_UNGROUPED_ID) {
         const res = await gitHubService.renameDefaultFolderDirect(name);
         return { ok: Boolean(res?.ok), error: res?.error };
       }
@@ -153,7 +153,7 @@ export function useDawnLauncherGitHub(options: {
       const hasParentFolder = Boolean(
         parsed &&
         folder.parentId &&
-        folder.parentId !== GH_DAWN_SOURCE_ID
+        folder.parentId !== GH_BOARD_SOURCE_ID
       );
       const nextFullName =
         hasParentFolder && parsed ? `${parsed.parentPrefix}/${name}` : name;
@@ -161,7 +161,7 @@ export function useDawnLauncherGitHub(options: {
       return { ok: Boolean(res?.ok), error: res?.error };
     },
     deleteFolder: async (folder) => {
-      if (folder.id === GH_DAWN_UNGROUPED_ID) {
+      if (folder.id === GH_BOARD_UNGROUPED_ID) {
         return { ok: false, error: "系统固定栏目不可删除。" };
       }
       const res = await gitHubService.deleteLocalFolderDirect(folder.id);
@@ -169,17 +169,17 @@ export function useDawnLauncherGitHub(options: {
     },
     deleteLink: async (link) => {
       const meta = projected.value.linkMetaById.get(link.id);
-      if (!meta || meta.listId === GH_DAWN_UNGROUPED_ID) return { ok: true };
+      if (!meta || meta.listId === GH_BOARD_UNGROUPED_ID) return { ok: true };
       const res = await gitHubService.removeRepoFromListDirect(meta.fullName, meta.listId);
       return { ok: Boolean(res?.ok), error: res?.error };
     },
     canDropLink: (targetId, link) => {
       if (!link || link.parentId === targetId) return false;
-      if (targetId === GH_DAWN_SOURCE_ID) {
+      if (targetId === GH_BOARD_SOURCE_ID) {
         return false;
       }
-      if (targetId === GH_DAWN_UNGROUPED_ID) {
-        return link.parentId !== GH_DAWN_UNGROUPED_ID;
+      if (targetId === GH_BOARD_UNGROUPED_ID) {
+        return link.parentId !== GH_BOARD_UNGROUPED_ID;
       }
       const targetList = starBoardData.lists.find((l) => l.id === targetId);
       return Boolean(targetList && targetList.kind !== "container" && board.value.folders.has(targetId));
@@ -187,9 +187,9 @@ export function useDawnLauncherGitHub(options: {
     moveLink: async (link, destId) => {
       const meta = projected.value.linkMetaById.get(link.id);
       if (!meta) return { ok: false, error: "未找到仓库记录。" };
-      const fromListId = meta.listId === GH_DAWN_UNGROUPED_ID ? null : meta.listId;
+      const fromListId = meta.listId === GH_BOARD_UNGROUPED_ID ? null : meta.listId;
       const toListId =
-        destId === UNGROUPED_SECTION_NAME || destId === GH_DAWN_UNGROUPED_ID ? null : destId;
+        destId === UNGROUPED_SECTION_NAME || destId === GH_BOARD_UNGROUPED_ID ? null : destId;
       const res = await gitHubService.moveRepoBetweenListsDirect(
         meta.fullName,
         fromListId,
@@ -204,7 +204,7 @@ export function useDawnLauncherGitHub(options: {
         {
           id: UNGROUPED_SECTION_NAME,
           name: "未分组",
-          disabled: meta.listId === GH_DAWN_UNGROUPED_ID,
+          disabled: meta.listId === GH_BOARD_UNGROUPED_ID,
         },
         ...starBoardData.lists
           .filter((list) => list.kind !== "container")
@@ -217,5 +217,5 @@ export function useDawnLauncherGitHub(options: {
     },
   };
 
-  return useDawnLauncherSessionController(options, adapter);
+  return useLauncherSessionController(options, adapter);
 }

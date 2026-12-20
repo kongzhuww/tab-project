@@ -34,7 +34,7 @@ export function ensureAihotFeedStyles(): Promise<void> {
 export function ensureMarkdownContentStyles(): Promise<void> {
   return loadStyleOnce(
     "logicweaver-markdown-content-styles",
-    () => import("./newtab-workspaces.css?inline")
+    () => import("./workspaces.css?inline")
   );
 }
 
@@ -45,6 +45,6 @@ export function ensureNavWheelStyles(): Promise<void> {
 export function ensureIntegrationPanelsStyles(): Promise<void> {
   return loadStyleOnce(
     "logicweaver-integration-panels-styles",
-    () => import("./newtab-integrations.css?inline")
+    () => import("./workspace-integrations.css?inline")
   );
 }

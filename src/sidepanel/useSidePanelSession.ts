@@ -18,7 +18,7 @@ export interface SidePanelChatMsg extends ChatMessage {
 
 export const CHAT_SESSION_STORAGE_KEY = "lw_sidepanel_ai_chat_v1";
 
-export function useSidepanelSession(streaming: Ref<boolean>) {
+export function useSidePanelSession(streaming: Ref<boolean>) {
   const messages = ref<SidePanelChatMsg[]>([]);
   let nativeSessionId: string | undefined;
   let lastSentPageKey = "";

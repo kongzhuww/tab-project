@@ -2,8 +2,8 @@
 import { computed, ref, watch } from "vue";
 import LauncherMoveMenu from "../launcher/LauncherMoveMenu.vue";
 import { ContextMenuSurface } from "../sdk/ui";
-import { safeHref } from "./dawn-launcher-utils";
-import { useDawnLauncherSession } from "./useDawnLauncherBoard";
+import { safeHref } from "./bookmark-board-utils";
+import { useLauncherSession } from "./useBookmarkBoard";
 
 const {
   labels,
@@ -24,7 +24,7 @@ const {
   requestDeleteFolder,
   startCreateSubCategory,
   startCreateRootCategory,
-} = useDawnLauncherSession();
+} = useLauncherSession();
 
 const flyout = ref(false);
 const moveItems = computed(() =>

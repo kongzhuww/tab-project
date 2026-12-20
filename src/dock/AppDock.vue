@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { moduleIcons } from '../sdk/ui/module-icons';
 import { computed, ref, reactive, watch, onBeforeUnmount, TransitionGroup } from "vue";
-import { macDockController, macDockState } from "./store";
+import { dockController, dockState } from "./store";
 import { dockLifecycleController } from "./dock-lifecycle.store";
 import DockContextMenu, { type ContextTarget } from "./DockContextMenu.vue";
 import { getDockModule } from "../modules/registry";
@@ -10,9 +10,9 @@ const prefetch = createDockPrefetch();
 import { t } from "../i18n";
 import { settingsController } from "../settings/store";
 
-const snapshot = computed(() => macDockState);
+const snapshot = computed(() => dockState);
 const contextTarget = ref<ContextTarget | null>(null);
-const badges = computed(() => Object.fromEntries(macDockState.tools.map(tool => {
+const badges = computed(() => Object.fromEntries(dockState.tools.map(tool => {
   const count = getDockModule(tool.id)?.badgeCount?.() || 0;
   return [tool.id, Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0];
 })));
@@ -21,13 +21,13 @@ function onCardClick(id: string, event: MouseEvent) {
   event.stopPropagation();
   contextTarget.value = null;
   bounceElement(event.currentTarget as HTMLElement);
-  macDockController.triggerItem("target", id);
+  dockController.triggerItem("target", id);
 }
 
 function onCardContextMenu(card: any, event: MouseEvent) {
   const el = event.currentTarget as HTMLElement;
   const rect = el.getBoundingClientRect();
-  const pos = macDockState.position;
+  const pos = dockState.position;
   const isVertical = pos === "left" || pos === "right";
   contextTarget.value = {
     type: "card",
@@ -43,7 +43,7 @@ function onHomeClick(event: MouseEvent) {
   event.stopPropagation();
   contextTarget.value = null;
   bounceElement(event.currentTarget as HTMLElement);
-  macDockController.triggerItem("home", "home-launcher");
+  dockController.triggerItem("home", "home-launcher");
 }
 
 function onToolClick(id: string, event: MouseEvent) {
@@ -52,13 +52,13 @@ function onToolClick(id: string, event: MouseEvent) {
   bounceElement(event.currentTarget as HTMLElement);
   // Registered modules mark themselves only when their local view is requested.
   if (!getDockModule(id)) dockLifecycleController.markRunning(id);
-  macDockController.triggerItem("tool", id);
+  dockController.triggerItem("tool", id);
 }
 
 function onToolContextMenu(tool: any, event: MouseEvent) {
   const el = event.currentTarget as HTMLElement;
   const rect = el.getBoundingClientRect();
-  const pos = macDockState.position;
+  const pos = dockState.position;
   const isVertical = pos === "left" || pos === "right";
   contextTarget.value = {
     type: "tool",
@@ -196,7 +196,7 @@ function onDockPointerMove(event: PointerEvent) {
     const currentId = activeDragItem.value.id;
     const now = Date.now();
 
-    const isVerticalDock = macDockState.position === "left" || macDockState.position === "right";
+    const isVerticalDock = dockState.position === "left" || dockState.position === "right";
     const isPastTargetCenter = (rect: DOMRect) =>
       isVerticalDock
         ? Math.abs(latestDockPointerY - (rect.top + rect.height / 2)) > rect.height * 0.55
@@ -254,9 +254,9 @@ function onDockPointerUp() {
   if (hasDragged && activeDragItem.value) {
     suppressClickUntil = Date.now() + 250;
     if (activeDragItem.value.type === "card" && previewCards.value) {
-      macDockController.reorderCards(previewCards.value.map(c => c.id));
+      dockController.reorderCards(previewCards.value.map(c => c.id));
     } else if (activeDragItem.value.type === "tool" && previewTools.value) {
-      macDockController.reorderTools(previewTools.value.map(t => t.id));
+      dockController.reorderTools(previewTools.value.map(t => t.id));
     }
   }
 
@@ -281,7 +281,7 @@ function handleToolItemClick(id: string, event: MouseEvent) {
 
 onBeforeUnmount(() => {
   prefetch.cancel();
-  macDockController.setHoldOpen(false);
+  dockController.setHoldOpen(false);
   for (const animation of bounceAnimations.values()) animation.cancel();
   bounceAnimations.clear();
   window.removeEventListener("pointermove", onDockPointerMove);
@@ -292,7 +292,7 @@ onBeforeUnmount(() => {
 watch(
   () => Boolean(contextTarget.value || activeDragItem.value),
   (holding) => {
-    macDockController.setHoldOpen(holding);
+    dockController.setHoldOpen(holding);
   },
   { flush: "sync" }
 );

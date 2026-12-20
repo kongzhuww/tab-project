@@ -11,7 +11,7 @@ body::-webkit-scrollbar {
   height: 0 !important;
 }
 
-/* Design tokens ported from the LogicWeaver site (dark theme). */
+/* 全局基础设计变量（深色主题基准）。 */
 :root {
 
   --background: #060911;
@@ -38,7 +38,7 @@ body::-webkit-scrollbar {
   --brand-success: #10b981;
   --brand-success-soft: rgba(16, 185, 129, 0.16);
   --topbar-height: 0px;
-  /* 经典尺寸是旧电脑上的既有基准；大屏模式只覆盖这些布局变量。 */
+  /* 默认尺寸为常规屏幕基准；大屏模式仅覆盖这些布局变量。 */
   --launcher-content-max: 1360px;
   --daily-content-max: 1200px;
   --launcher-pad-x: 32px;
