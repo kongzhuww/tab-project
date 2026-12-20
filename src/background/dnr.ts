@@ -24,7 +24,7 @@ async function runInitBilibiliNetRules(): Promise<void> {
   if (!chrome.declarativeNetRequest || !chrome.runtime?.id) return;
   // Migration must run before the existing-rule fast path, including worker cold starts.
   try { await removeLegacyGlobalNetRule(); }
-  catch { console.error("[LogicWeaver] 旧全站请求头规则清理失败；请检查扩展状态。"); return; }
+  catch { console.error("[TabProject] 旧全站请求头规则清理失败；请检查扩展状态。"); return; }
   const extId = chrome.runtime.id;
   const RULE_ID_BILI_API = 2001;
   const RULE_ID_BILI_VIDEO = 2002;

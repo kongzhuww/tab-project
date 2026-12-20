@@ -17,7 +17,7 @@ import {
 } from "../launcher/home-prefs-state";
 import { normalizeHeroGridPlacements } from "../launcher/hero-grid";
 import { sameSettingValue, cloneSettingValue, SettingsSaveUnconfirmedError } from "./draft-values";
-import { macDockController, macDockState, isValidDockPosition } from "../dock/store";
+import { dockController, dockState, isValidDockPosition } from "../dock/store";
 import { DEFAULT_WINDOW_FOCUS_COLOR, normalizeFocusColor, applyFocusColor } from "../theme/focus-color";
 import { appDialog } from "../core/app-dialog.store";
 import { resolveLegacyQuickSearchFlag } from "./settings-helpers";
@@ -212,14 +212,14 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
         customShortcuts.value = cfg[SHORTCUT_STORAGE_KEY];
       }
       if (form.dockPosition && isValidDockPosition(form.dockPosition)) {
-        macDockController.setPosition(form.dockPosition);
-      } else if (macDockState.position) {
-        form.dockPosition = macDockState.position;
+        dockController.setPosition(form.dockPosition);
+      } else if (dockState.position) {
+        form.dockPosition = dockState.position;
       }
       if (typeof cfg.dockAutoHide === "boolean") {
-        macDockController.setAutoHide(cfg.dockAutoHide);
+        dockController.setAutoHide(cfg.dockAutoHide);
       } else {
-        form.dockAutoHide = macDockState.autoHide;
+        form.dockAutoHide = dockState.autoHide;
       }
 
       storedBaseline = cloneSettingValue(cfg);

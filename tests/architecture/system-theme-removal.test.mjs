@@ -39,7 +39,7 @@ test('removed Endfield UI selectors remain absent while Warm Paper styles are re
     const text = await readFile(path, 'utf8');
     assert.doesNotMatch(text, /data-theme\s*=\s*["']endfield["']/, path);
   }
-  assert.match(await readFile('src/styles/newtab-themes.css', 'utf8'), /data-theme="lonetrail"/);
+  assert.match(await readFile('src/styles/themes.css', 'utf8'), /data-theme="lonetrail"/);
 });
 
 test('settings and side panel only expose or render supported system themes', async () => {

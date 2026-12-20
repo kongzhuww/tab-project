@@ -135,12 +135,12 @@ test('useVirtualWindow: saves and restores scroll positions by key', () => {
 });
 
 test('Business components wire shared virtual SDK and remove full-list v-for paths', async () => {
-  const [backpackVue, explorerListVue, explorerGridVue, stickerVue, dawnVue] = await Promise.all([
+  const [backpackVue, explorerListVue, explorerGridVue, stickerVue, bookmarkSectionVue] = await Promise.all([
     readFile(new URL('../../src/backpack/BackpackDialog.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/backpack/components/ExplorerList.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/backpack/components/ExplorerGrid.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/stickers/StickerBoard.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../../src/bookmarks/DawnLauncherSection.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/bookmarks/BookmarkBoardSection.vue', import.meta.url), 'utf8'),
   ]);
 
   assert.doesNotMatch(backpackVue, /v-for="item in visibleItems"/);
@@ -157,9 +157,9 @@ test('Business components wire shared virtual SDK and remove full-list v-for pat
   assert.match(stickerVue, /useVirtualSelection/);
   assert.match(stickerVue, /useVirtualDrag/);
 
-  assert.doesNotMatch(dawnVue, /v-for="link in group\.links"/);
-  assert.match(dawnVue, /<VirtualGrid[\s\S]*:items="gridEntries"/);
-  assert.match(dawnVue, /useVirtualDrag/);
+  assert.doesNotMatch(bookmarkSectionVue, /v-for="link in group\.links"/);
+  assert.match(bookmarkSectionVue, /<VirtualGrid[\s\S]*:items="gridEntries"/);
+  assert.match(bookmarkSectionVue, /useVirtualDrag/);
 });
 
 test('Marquee coordinate conversion: header 32px offset selects item A (0..32) instead of B when dragging Y=36..50', () => {

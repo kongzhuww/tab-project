@@ -2,7 +2,7 @@
 import { computed, type Directive } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { isIconName } from "../icons";
-import { macDockState } from "../dock/store";
+import { dockState } from "../dock/store";
 import {
   getMinimizedWindowSnapshot,
   windowManagerController,
@@ -11,7 +11,7 @@ import {
 } from "./window-manager.store";
 
 const minimizedWindows = computed(() => windowManagerState.minimizedWindows);
-const isRightEdge = computed(() => macDockState.position === "left");
+const isRightEdge = computed(() => dockState.position === "left");
 
 const cardWidth = computed(() => {
   const count = minimizedWindows.value.length;

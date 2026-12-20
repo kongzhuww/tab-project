@@ -11,7 +11,7 @@ export default defineConfig({
     emptyOutDir: false,
     lib: {
       entry: resolve(projectRoot, "src/wallpaper/sandbox.ts"),
-      name: "LogicWeaverWallpaperSandbox",
+      name: "WallpaperSandbox",
       formats: ["iife"],
       fileName: () => "wallpaper-sandbox-ui.js"
     },

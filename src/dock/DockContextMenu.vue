@@ -4,7 +4,7 @@ import AppIcon from "../components/AppIcon.vue";
 import { getGlassSurfaceProps } from "../toolkit";
 import { useContextMenu } from "../sdk/interactions";
 import { dockLifecycleController } from "./dock-lifecycle.store";
-import { macDockState } from "./store";
+import { dockState } from "./store";
 import { notificationController } from "../notifications/store";
 import { pluginMarketController } from "../modules/market-store";
 import { webPluginController } from "../modules/web-plugin-store";
@@ -45,7 +45,7 @@ const isVisible = computed(() => {
 const { menuRef, style: menuStyle } = useContextMenu({
   visible: () => Boolean(props.target),
   anchor: () => props.target || { x: 0, y: 0 },
-  placement: macDockState.position === "top" ? "below" : "above",
+  placement: dockState.position === "top" ? "below" : "above",
   align: "center", gap: 12,
   dismiss: () => emit("close")
 });

@@ -191,7 +191,7 @@
 [data-theme="dark"] .mac-dock-item:active{
   background: rgba(255, 255, 255, 0.2);
 }
-@keyframes macDockBounce {
+@keyframes dockBounce {
   0% { transform: translateY(0); }
   35% { transform: translateY(-8px); }
   65% { transform: translateY(0); }

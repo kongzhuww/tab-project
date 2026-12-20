@@ -11,7 +11,7 @@
   `@layer base, themes, components, layout, utilities;`
 - **`src/styles/base.css`**：位于 `layer(base)`，按顺序引入 `../sdk/ui/typography.css`、`./viewport-base.css` 与 `../design/tokens/index.css`，并保留其余基础非变量规则（防误选规则、启动画面、`.workspace-tab`、`.workspace-frozen` 等）。
 - **`src/styles/viewport-base.css`**：由 `src/styles/base.css` 在 `../design/tokens/index.css` 之前引入，承载 `html` 与 `html::-webkit-scrollbar, body::-webkit-scrollbar` 基础视口与滚动条隐藏规则。
-- **`src/styles/newtab-themes.css`**：位于 `layer(themes)`，全局仅保留 `lonetrail` 等主题的通用装饰、主题参数（如 `--fo-vtab-*`）、全局材质与公共卡片材质；`src/styles/hero-theme.css`、`src/styles/search-theme.css`、`src/styles/bookmarks-theme.css` 分别承载对应业务模块的 `lonetrail` 主题规则，在 `src/assets/styles.css`、`src/styles/module-shell.css`、`src/styles/options-shell.css` 中按同序以 `layer(themes)` 引入（`src/styles/search-shell.css` 不引入 `search-theme.css`）。
+- **`src/styles/themes.css`**：位于 `layer(themes)`，全局仅保留 `lonetrail` 等主题的通用装饰、主题参数（如 `--fo-vtab-*`）、全局材质与公共卡片材质；`src/styles/hero-theme.css`、`src/styles/search-theme.css`、`src/styles/bookmarks-theme.css` 分别承载对应业务模块的 `lonetrail` 主题规则，在 `src/assets/styles.css`、`src/styles/module-shell.css`、`src/styles/options-shell.css` 中按同序以 `layer(themes)` 引入（`src/styles/search-shell.css` 不引入 `search-theme.css`）。
 - **`src/todoist/todoist-theme.css`**：Todoist 工作区 `lonetrail` 主题样式，由 `src/todoist/styles.ts` 按需懒加载并通过 `ensureViewStyles` 注入 `layer(themes)`，避免进入首屏。
 
 ## 2. 复用 `src/sdk/ui.ts`
@@ -27,5 +27,5 @@
 
 ## 4. 业务样式边界
 
-- 业务模块样式（含各自模块在特定主题下的具体 DOM 样式，如 `src/styles/hero-theme.css`、`src/styles/search-theme.css`、`src/styles/bookmarks-theme.css`、`src/bilibili/BiliFavorites.css`、`src/todoist/todoist-theme.css`）留在各自模块或业务主题 CSS / 组件 scoped 样式中，不得回写 `src/design/tokens/`、`src/styles/base.css` 或 `src/styles/newtab-themes.css`。
+- 业务模块样式（含各自模块在特定主题下的具体 DOM 样式，如 `src/styles/hero-theme.css`、`src/styles/search-theme.css`、`src/styles/bookmarks-theme.css`、`src/bilibili/bili-favorites.css`、`src/todoist/todoist-theme.css`）留在各自模块或业务主题 CSS / 组件 scoped 样式中，不得回写 `src/design/tokens/`、`src/styles/base.css` 或 `src/styles/themes.css`。
 - 不得通过全局 CSS 修复局部问题，不得擅自新增、改动设计变量值或改变 `styles.css` / `tokens.css` 的入口覆盖关系；修改共享视觉规范前须先评估影响面并经设计确认。

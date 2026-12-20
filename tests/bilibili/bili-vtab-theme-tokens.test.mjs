@@ -21,8 +21,8 @@ function extractRuleBlock(css, selector) {
 
 test('06-C video tab theme overrides use local tokens without global selectors, !important, or hardcoded color fallbacks', async () => {
   const [themesCss, biliFavCss, paneVue] = await Promise.all([
-    readFile('src/styles/newtab-themes.css', 'utf8'),
-    readFile('src/bilibili/BiliFavorites.css', 'utf8'),
+    readFile('src/styles/themes.css', 'utf8'),
+    readFile('src/bilibili/bili-favorites.css', 'utf8'),
     readFile('src/bilibili/BiliFavoritesPane.vue', 'utf8'),
   ]);
 
@@ -37,11 +37,11 @@ test('06-C video tab theme overrides use local tokens without global selectors, 
     assert.ok(paneVue.includes(cls), `Expected ${cls} to remain active in BiliFavoritesPane.vue`);
   }
 
-  // 2. newtab-themes.css has no global selector overrides for video tab classes
+  // 2. themes.css has no global selector overrides for video tab classes
   assert.doesNotMatch(
     themesCss,
     /\.fo-video-tab-|\.fo-vtab-/,
-    'newtab-themes.css must not contain global .fo-video-tab-* or .fo-vtab-* selector overrides'
+    'themes.css must not contain global .fo-video-tab-* or .fo-vtab-* selector overrides'
   );
 
   // 3. Theme token blocks define --fo-vtab-* without !important
@@ -58,7 +58,7 @@ test('06-C video tab theme overrides use local tokens without global selectors, 
   // 4. Every migrated rule avoids !important and hardcoded color fallbacks
   for (const selector of MIGRATED_SELECTORS) {
     const body = extractRuleBlock(biliFavCss, selector);
-    assert.ok(body, `Expected rule block for ${selector} in BiliFavorites.css`);
+    assert.ok(body, `Expected rule block for ${selector} in bili-favorites.css`);
     assert.doesNotMatch(body, /!important/, `${selector} must not use !important`);
     assert.doesNotMatch(
       body,
@@ -73,14 +73,14 @@ test('06-C video tab theme overrides use local tokens without global selectors, 
       if (!hasFallback) {
         assert.ok(
           definedTokens.has(token),
-          `${selector} consumes ${token} without fallback, but it is not defined in newtab-themes.css`
+          `${selector} consumes ${token} without fallback, but it is not defined in themes.css`
         );
       }
     }
   }
 
-  // 5. Title weight stays at 500 across themes (matching HEAD unlayered BiliFavorites.css behavior)
+  // 5. Title weight stays at 500 across themes (matching HEAD unlayered bili-favorites.css behavior)
   const titleBody = extractRuleBlock(biliFavCss, '.fo-video-tab-title');
   assert.match(titleBody, /font-weight\s*:\s*500\b/, '.fo-video-tab-title must keep font-weight: 500');
-  assert.doesNotMatch(themesCss, /--fo-vtab-title-weight\b/, 'newtab-themes.css must not define --fo-vtab-title-weight');
+  assert.doesNotMatch(themesCss, /--fo-vtab-title-weight\b/, 'themes.css must not define --fo-vtab-title-weight');
 });

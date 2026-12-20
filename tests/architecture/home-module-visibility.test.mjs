@@ -183,7 +183,7 @@ test('showHomeGitHub defaults to false, Settings uses pointer drag, and external
   assert.match(settingsViewSource, /settings-window-drag-strip/);
   assert.match(settingsViewSource, /@pointerdown="onDragPointerDown"/);
   assert.doesNotMatch(settingsDragSource, /setPointerCapture/);
-  assert.match(settingsDialogSource, /LogicWeaverDomFreezer\.thaw\("settings"\)/);
+  assert.match(settingsDialogSource, /domFreezer\.thaw\("settings"\)/);
   assert.match(settingsDialogSource, /ensureDialogThawed/);
   assert.match(settingsDialogSource, /delay:\s*0/);
 

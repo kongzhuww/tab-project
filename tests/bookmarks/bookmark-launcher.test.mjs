@@ -12,7 +12,7 @@ const {
   buildCategoryTree,
   flattenCategoryOptions,
   searchLauncherLinks,
-  buildDawnSectionGroups,
+  buildBookmarkSectionGroups,
   groupSearchResultsAsSections,
 } = await loadTsModule('src/bookmarks/launcher-manager.ts');
 
@@ -142,7 +142,7 @@ test('createBookmarkLink validates parent folder and verifies created bookmark n
   await assert.rejects(() => createBookmarkLink('link1', 'Bad', 'https://vite.dev/'), /无法在该分类下添加网站/);
 });
 
-test('buildDawnSectionGroups and groupSearchResultsAsSections build stacked Dawn sections', () => {
+test('buildBookmarkSectionGroups and groupSearchResultsAsSections build stacked bookmark sections', () => {
   const oldStorage = globalThis.localStorage;
   globalThis.localStorage = { getItem: () => null };
   try {
@@ -184,7 +184,7 @@ test('buildDawnSectionGroups and groupSearchResultsAsSections build stacked Dawn
       },
     ]);
 
-    const groups = buildDawnSectionGroups(projection.folders.get('10'));
+    const groups = buildBookmarkSectionGroups(projection.folders.get('10'));
     assert.deepEqual(
       groups.map((g) => g.title),
       ['代码', '视觉']
@@ -202,10 +202,10 @@ test('buildDawnSectionGroups and groupSearchResultsAsSections build stacked Dawn
 });
 
 const { getFolderPreviewLinks, safeHref, countFolderDescendants } = await loadTsModule(
-  'src/bookmarks/dawn-launcher-utils.ts'
+  'src/bookmarks/bookmark-board-utils.ts'
 );
 
-test('Dawn Launcher utility helpers enforce URL safety, preview cap, and descendant counts', () => {
+test('Bookmark board utility helpers enforce URL safety, preview cap, and descendant counts', () => {
   const links = ['1', '2', '3', '4', '5'].map((id) => ({
     kind: 'link',
     id,
@@ -239,7 +239,7 @@ test('Dawn Launcher utility helpers enforce URL safety, preview cap, and descend
   assert.deepEqual(countFolderDescendants(null), { folderCount: 0, linkCount: 0 });
 });
 
-test('HomeBookmarksSection and HomeGitHubSection mount independent matrix cards and keep Dawn Launcher invariants', async () => {
+test('HomeBookmarksSection and HomeGitHubSection mount independent matrix cards and keep bookmark board invariants', async () => {
   const [sectionSrc, ghSectionSrc, ghBoardSrc, ghMenuSrc, ghLauncherSrc, collectionBoardSrc, sessionSrc, menuShellSrc, bookmarkFiles] = await Promise.all([
     readFile(new URL('../../src/bookmarks/HomeBookmarksSection.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/github/HomeGitHubSection.vue', import.meta.url), 'utf8'),
@@ -247,12 +247,12 @@ test('HomeBookmarksSection and HomeGitHubSection mount independent matrix cards 
     readFile(new URL('../../src/github/HomeGitHubMenu.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/github/GitHubStarsLauncherDialog.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/launcher/HomeCollectionBoard.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../../src/launcher/useDawnLauncherSession.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/launcher/useLauncherSession.ts', import.meta.url), 'utf8'),
     readFile(new URL('../../src/launcher/BoardContextMenuShell.vue', import.meta.url), 'utf8'),
     readModuleFiles('src/bookmarks', ['.vue', '.ts']),
   ]);
-  const dawnBundle = bookmarkFiles
-    .filter((f) => /BookmarkLauncherDialog|Dawn|dawn-launcher|useDawnLauncher/i.test(f.path))
+  const bookmarkBundle = bookmarkFiles
+    .filter((f) => /(?:BookmarkLauncherDialog|BookmarkBoardShell|BookmarkBoardSection|BookmarkBoardSidebar|BookmarkContextMenu|BookmarkDeleteFolderDialog|bookmark-board-utils|useBookmarkBoard)/i.test(f.path))
     .map((f) => f.content)
     .join('\n');
 
@@ -267,12 +267,12 @@ test('HomeBookmarksSection and HomeGitHubSection mount independent matrix cards 
   assert.match(ghSectionSrc, /defineAsyncComponent\(\(\) => import\("\.\/GitHubStarsLauncherDialog\.vue"\)\)/);
   assert.match(ghSectionSrc, /HomeGitHubStarsBoard/);
   assert.doesNotMatch(ghSectionSrc, /HeroWidgetSizeButton/);
-  assert.match(ghLauncherSrc, /Dawn Launch 星标管理/);
-  assert.match(ghLauncherSrc, /DawnLauncherShell/);
+  assert.match(ghLauncherSrc, /GitHub 星标管理/);
+  assert.match(ghLauncherSrc, /BookmarkBoardShell/);
   assert.match(ghBoardSrc, /HomeCollectionBoard/);
-  assert.match(ghBoardSrc, /buildGitHubDawnProjection/);
-  assert.match(ghBoardSrc, /GH_DAWN_SOURCE_ID/);
-  assert.match(ghBoardSrc, /GH_DAWN_UNGROUPED_ID/);
+  assert.match(ghBoardSrc, /buildGitHubBoardProjection/);
+  assert.match(ghBoardSrc, /GH_BOARD_SOURCE_ID/);
+  assert.match(ghBoardSrc, /GH_BOARD_UNGROUPED_ID/);
   assert.match(ghBoardSrc, /:sections="sectionTabs"/);
   assert.match(ghBoardSrc, /:create-section=/);
   assert.match(ghBoardSrc, /@select-section="selectSection"/);
@@ -306,19 +306,19 @@ test('HomeBookmarksSection and HomeGitHubSection mount independent matrix cards 
   assert.doesNotMatch(ghBoardSrc, /home-gh-open-btn|工作台 ↗|>↗<\/button>/);
 
   assert.equal(existsSync(new URL('../../src/bookmarks/DawnItemDialog.vue', import.meta.url)), false);
-  assert.doesNotMatch(dawnBundle, /\bisGitHub\b/);
+  assert.doesNotMatch(bookmarkBundle, /\bisGitHub\b/);
   assert.doesNotMatch(sessionSrc, /\bisGitHub\b/);
-  assert.match(dawnBundle, /<AppWindowFrame/);
-  assert.match(dawnBundle, /Dawn Launch 书签管理/);
-  assert.match(dawnBundle, /:show-maximize="false"/);
-  assert.doesNotMatch(dawnBundle, /dl-section-hover-actions|dl-sec-act/);
-  assert.doesNotMatch(dawnBundle, /新建子分类|添加网站到|删除此子分类|DawnItemDialog|dl-search-bar|刷新浏览器书签/);
-  assert.match(dawnBundle, /创建文件夹/);
-  assert.match(dawnBundle, /图标大小/);
-  assert.match(dawnBundle, /getHomeWidgetFontFamily\([^)]*\"home-github\"\s*:\s*\"home-sites\"/);
-  assert.doesNotMatch(dawnBundle, /clockState\.bottom\.fontFamily/);
-  assert.doesNotMatch(dawnBundle, /statusText/);
-  assert.doesNotMatch(dawnBundle, /#0f172a|#121212/i);
+  assert.match(bookmarkBundle, /<AppWindowFrame/);
+  assert.match(bookmarkBundle, /书签管理/);
+  assert.match(bookmarkBundle, /:show-maximize="false"/);
+  assert.doesNotMatch(bookmarkBundle, /dl-section-hover-actions|dl-sec-act/);
+  assert.doesNotMatch(bookmarkBundle, /新建子分类|添加网站到|删除此子分类|DawnItemDialog|dl-search-bar|刷新浏览器书签/);
+  assert.match(bookmarkBundle, /创建文件夹/);
+  assert.match(bookmarkBundle, /图标大小/);
+  assert.match(bookmarkBundle, /getHomeWidgetFontFamily\([^)]*\"home-github\"\s*:\s*\"home-sites\"/);
+  assert.doesNotMatch(bookmarkBundle, /clockState\.bottom\.fontFamily/);
+  assert.doesNotMatch(bookmarkBundle, /statusText/);
+  assert.doesNotMatch(bookmarkBundle, /#0f172a|#121212/i);
 });
 
 test('HomeCollectionBoard section tab drag helpers reorder movable folders cleanly without moving synthetic root', async () => {

@@ -19,7 +19,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { getGlassSurfaceProps } from "../toolkit";
 import { settingsController } from "./store";
-import { LogicWeaverDomFreezer, windowManagerController } from "../core/window-manager.store";
+import { domFreezer, windowManagerController } from "../core/window-manager.store";
 import { defineResilientAsyncComponent } from "../core/resilient-async-component";
 import { t } from "../i18n";
 
@@ -46,7 +46,7 @@ function ensureDialogThawed(): void {
     dialogEl.inert = false;
     if (dialogEl.style.display === "none") dialogEl.style.display = "";
   }
-  LogicWeaverDomFreezer.thaw("settings");
+  domFreezer.thaw("settings");
 }
 
 watch(

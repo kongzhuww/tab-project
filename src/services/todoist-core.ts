@@ -1,7 +1,6 @@
 /**
- * TodoistService — 现代化待办与日程纯数据服务 (Pure TypeScript, Zero DOM)
- * 物理抽离并彻底除名 newtab-todoist.js
- * 封装 Todoist API v1、离线缓存、多视图数据聚合、日历联动与番茄钟限时管理
+ * Todoist 待办与日程数据服务（无 DOM 依赖）。
+ * 封装 Todoist API v1、离线缓存、多视图数据聚合、日历联动与番茄钟限时管理。
  */
 
 import type {
@@ -307,8 +306,7 @@ export class TodoistService {
   }
 
   // ==========================================================================
-  // 工作区加载与数据驱动 (取代 3600 行老 JS 的 loadTodoistWorkspace)
-  // SWR 内存+持久化离线双层极速缓存架构，0ms 瞬开开箱即用
+  // 工作区加载与数据驱动：内存 + 持久化离线双层缓存，实现秒开。
   // ==========================================================================
 
   private workspaceMemoryCache = new Map<string, { data: TodoistWorkspaceData; timestamp: number }>();

@@ -3,7 +3,7 @@ import "../modules/builtins";
 import { getDockModule, getDockModuleTransition } from "../modules/registry";
 import { notificationController } from "../notifications/store";
 import { windowManagerController, windowManagerState, isWindowVisible } from "../core/window-manager.store";
-import { macDockController } from "./store";
+import { dockController } from "./store";
 
 export interface DockToolMeta {
   id: string;
@@ -111,7 +111,7 @@ export const dockLifecycleController = {
       const version = getDockModuleTransition(id);
       runningAppsState.delete(id);
       appMountedState[id] = false;
-      macDockController.removeActiveTool(id);
+      dockController.removeActiveTool(id);
       await closing;
       await nextTick();
       return getDockModuleTransition(id) === version ? { ok: true } : { ok: false, error: "模块已有后续操作，退出状态已变化。" };
@@ -122,7 +122,7 @@ export const dockLifecycleController = {
 
     // 2. 彻底从运行集合中剔除（小圆点熄灭）
     runningAppsState.delete(id);
-    macDockController.removeActiveTool(id);
+    dockController.removeActiveTool(id);
 
     // 3. 如果是保留挂载的组件，置为 false 触发 Vue 彻底 Unmount
     if (id in appMountedState) {

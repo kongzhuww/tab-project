@@ -108,7 +108,7 @@ import { computed } from "vue";
 import { AppSwitch } from "../sdk/ui";
 import AppIcon from "../components/AppIcon.vue";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
-import { macDockController, isValidDockPosition } from "../dock/store";
+import { dockController, isValidDockPosition } from "../dock/store";
 import { requestBroadHttpOriginPermissions } from "../core/origin-permissions";
 import { t } from "../i18n";
 import { useSettingsSession } from "./settings-session";
@@ -160,13 +160,13 @@ function handleStartupStyleChange() {
 function onDockPositionChange() {
   const pos = form.dockPosition || "bottom";
   if (isValidDockPosition(pos)) {
-    macDockController.setPosition(pos);
+    dockController.setPosition(pos);
   }
   void saveImmediate("dockPosition");
 }
 
 function onDockAutoHideChange() {
-  macDockController.setAutoHide(Boolean(form.dockAutoHide));
+  dockController.setAutoHide(Boolean(form.dockAutoHide));
   void saveImmediate("dockAutoHide");
 }
 

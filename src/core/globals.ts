@@ -6,7 +6,7 @@ import { weatherController } from "../weather/store";
 import { clockController } from "../clock/store";
 import { searchController } from "../search/store";
 import { homeMusicController } from "../music/store";
-import { macDockController } from "../dock/store";
+import { dockController } from "../dock/store";
 import { notificationHistoryController } from "../notifications/history-store";
 import { bookmarkMenuController } from "../bookmarks/menu-store";
 import { settingsController } from "../settings/store";
@@ -14,7 +14,7 @@ import { clockSettingsController } from "../clock/settings-store";
 import { radioTapeController } from "../bilibili/radio-tape-store";
 import { getDiagnosticsMachines, registerMachineForDiagnostics } from "./state-machine";
 import { shortcutService } from "../services/shortcut.service";
-import { windowManagerController, LogicWeaverDomFreezer } from "./window-manager.store";
+import { windowManagerController, domFreezer } from "./window-manager.store";
 import { fullscreenCardsController } from "./fullscreen-cards.store";
 import type { todoistTaskListController } from "../todoist/task-list-store";
 import type { wallpaperLibraryController } from "../wallpaper/store";
@@ -35,12 +35,12 @@ declare global {
     LogicWeaverAiHotService?: any;
     LogicWeaverNotifications?: typeof notificationController;
     LogicWeaverWindowTabs?: typeof windowManagerController;
-    LogicWeaverDomFreezer?: typeof LogicWeaverDomFreezer;
+    LogicWeaverDomFreezer?: typeof domFreezer;
     LogicWeaverWeather?: typeof weatherController;
     LogicWeaverClock?: typeof clockController;
     LogicWeaverSearch?: typeof searchController;
     LogicWeaverHomeMusic?: typeof homeMusicController;
-    LogicWeaverMacDock?: typeof macDockController;
+    LogicWeaverMacDock?: typeof dockController;
     LogicWeaverBackgroundLibrary?: typeof wallpaperLibraryController;
     LogicWeaverNotificationCenter?: typeof notificationHistoryController;
     LogicWeaverBookmarkMenu?: typeof bookmarkMenuController;
@@ -63,7 +63,7 @@ export function installGlobalControllers(_commands: CommandRegistry, _features: 
   (window as any).LogicWeaverStartupIntro = introController;
   window.LogicWeaverNotifications = notificationController;
   window.LogicWeaverWindowTabs = windowManagerController as unknown as typeof window.LogicWeaverWindowTabs;
-  window.LogicWeaverDomFreezer = LogicWeaverDomFreezer as unknown as typeof window.LogicWeaverDomFreezer;
+  window.LogicWeaverDomFreezer = domFreezer as unknown as typeof window.LogicWeaverDomFreezer;
   setTimeout(() => {
     void import("../services/profile.service")
       .then(({ profileService }) => { profileService.init(); })
@@ -99,7 +99,7 @@ export function installGlobalControllers(_commands: CommandRegistry, _features: 
     }
   });
   window.LogicWeaverHomeMusic = homeMusicController;
-  window.LogicWeaverMacDock = macDockController;
+  window.LogicWeaverMacDock = dockController;
   (window as any).enterFullscreenCard = (id: string) => fullscreenCardsController.enter(id);
   (window as any).exitFullscreenCard = () => fullscreenCardsController.exit();
   window.LogicWeaverBackgroundLibrary ??= {

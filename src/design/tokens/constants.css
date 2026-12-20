@@ -1,6 +1,6 @@
 /**
- * LogicWeaver 通用设计常量 (CSS Custom Properties)
- * 仅保留仍被样式引用的共享值；配色主题变量定义于 src/design/tokens/core.css 与 src/styles/newtab-themes.css。
+ * 通用设计常量（CSS 自定义属性）
+ * 仅保留仍被样式引用的共享值；配色主题变量定义于 src/design/tokens/core.css 与 src/styles/themes.css。
  */
 
 :root {

@@ -20,7 +20,7 @@ export function ensureBilibiliTheaterStyles(): Promise<void> {
 export function ensureBilibiliWorkspaceStyles(): Promise<void> {
   if (!stylesPromise) {
     stylesPromise = Promise.all([
-      import("./BiliFavorites.css?inline"),
+      import("./bili-favorites.css?inline"),
       import("./bili-subscription.css?inline"),
       import("./bili-modals.css?inline"),
       ensureBilibiliTheaterStyles(),

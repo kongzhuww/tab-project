@@ -78,7 +78,7 @@ function fixture({ hash = '', saved = null, path = '/newtab.html', companionHost
     state = load('src/core/fullscreen-card-state.ts').fullscreenCardState;
     sync = load('src/core/fullscreen-presentation.ts').syncFullscreenPresentation;
     controller = load('src/core/fullscreen-cards.store.ts').fullscreenCardsController;
-    dock = load('src/dock/store.ts').macDockController;
+    dock = load('src/dock/store.ts').dockController;
     // App.vue owns this synchronous runtime presentation watch.
     vue.watch(() => state.activeId, sync, { immediate: true, flush: 'sync' });
   });

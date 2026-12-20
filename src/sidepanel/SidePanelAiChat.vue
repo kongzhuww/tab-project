@@ -63,9 +63,9 @@ import {
   type InteractiveElementInfo
 } from "./browser-agent";
 import {
-  useSidepanelSession,
+  useSidePanelSession,
   type SidePanelChatMsg
-} from "./useSidepanelSession";
+} from "./useSidePanelSession";
 
 const TARGET_STORAGE_KEY = "lw_sidepanel_ai_target_v1";
 
@@ -108,7 +108,7 @@ const {
   restoreChatSession,
   persistChatSession,
   onChromeSessionChanged
-} = useSidepanelSession(streaming);
+} = useSidePanelSession(streaming);
 
 const nativeTargetOptions = computed<AiTargetOption[]>(() =>
   buildNativeTargetOptions({

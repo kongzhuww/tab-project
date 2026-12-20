@@ -1,11 +1,11 @@
 import type { BookmarkBoardFolder, BookmarkBoardLink } from "./board-data";
-import type { DawnSectionGroup } from "./launcher-manager";
+import type { BookmarkSectionGroup } from "./launcher-manager";
 
 export type TileSize = "sm" | "md" | "lg";
 
 export type ContextMenuTarget =
   | { kind: "category"; folder: BookmarkBoardFolder; isLooseRoot: boolean; x: number; y: number }
-  | { kind: "section"; group: DawnSectionGroup; x: number; y: number }
+  | { kind: "section"; group: BookmarkSectionGroup; x: number; y: number }
   | { kind: "folder"; folder: BookmarkBoardFolder; x: number; y: number }
   | { kind: "main-blank"; x: number; y: number }
   | { kind: "link"; link: BookmarkBoardLink; x: number; y: number }

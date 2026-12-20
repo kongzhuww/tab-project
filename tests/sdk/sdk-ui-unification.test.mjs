@@ -74,8 +74,8 @@ test("zero native <select> elements remain across src/ Vue components", async ()
   }
 
   for (const relPath of [
-    "src/bookmarks/DawnLauncherSection.vue",
-    "src/bookmarks/DawnLauncherSidebar.vue",
+    "src/bookmarks/BookmarkBoardSection.vue",
+    "src/bookmarks/BookmarkBoardSidebar.vue",
     "src/backpack/components/ExplorerList.vue",
     "src/backpack/components/ExplorerGrid.vue",
     "src/stickers/StickerBoard.vue",
@@ -117,7 +117,7 @@ test("SDK ContextMenuSurface wraps glass menu role and unifies high-frequency ri
   for (const relPath of [
     "src/backpack/BackpackDialog.vue",
     "src/stickers/StickerBoard.vue",
-    "src/bookmarks/DawnLauncherContextMenu.vue",
+    "src/bookmarks/BookmarkContextMenu.vue",
     "src/github/GitHubStarsContextMenus.vue",
     "src/github/GitHubSidebarFolders.vue",
     "src/github/GitHubMyRepos.vue",
@@ -142,7 +142,7 @@ test("SDK SearchInput provides IME-safe search with clear button and replaces sc
   assert.match(searchSrc, /:where\(\.lw-search-input\)\s*\{\s*width:\s*100%;/);
   assert.doesNotMatch(searchSrc, /var\(--window-focus-color/);
 
-  const biliFavCss = await read("src/bilibili/BiliFavorites.css");
+  const biliFavCss = await read("src/bilibili/bili-favorites.css");
   assert.match(biliFavCss, /\.fo-bili-sort\s*\{[^}]*flex-shrink:\s*0/);
   assert.match(biliFavCss, /\.fo-bili-sort button\s*\{[^}]*white-space:\s*nowrap/);
   assert.match(biliFavCss, /\.fo-bili-toolbar \.fo-bili-search-bar\s*\{[^}]*width:\s*212px/);
@@ -223,7 +223,7 @@ test("SDK EmptyState standardizes empty, loading, and retry states across module
     "src/stickers/StickerBoard.vue",
     "src/backpack/components/ExplorerList.vue",
     "src/backpack/components/ExplorerGrid.vue",
-    "src/aihot/AihotFeed.vue",
+    "src/aihot/AiHotFeed.vue",
     "src/github/GitHubStarsBoard.vue",
     "src/github/GitHubMyRepos.vue",
     "src/github/GitHubLocalSearch.vue",
@@ -266,7 +266,7 @@ test("SDK SegmentedTabs and AppButton unify pill switchers and action buttons wi
     "src/modules/PluginMarketDialog.vue",
     "src/modules/PluginMarketPanel.vue",
     "src/launcher/WebSitePreviewModal.vue",
-    "src/aihot/AihotFeed.vue",
+    "src/aihot/AiHotFeed.vue",
     "src/ai-workspace/TokenHudPopover.vue",
     "src/ai-workspace/HomeUsageCard.vue",
     "src/bilibili/BiliUpGroupManager.vue",
@@ -410,7 +410,7 @@ test("AppIcon sprite includes more-vertical and migrated menus, cards, modals, a
     "src/sdk/ui/AppPromptModal.vue",
     "src/bilibili/BiliHeroSearchBar.vue",
     "src/github/GitHubWorkspaceCard.vue",
-    "src/bookmarks/DawnLauncherSection.vue",
+    "src/bookmarks/BookmarkBoardSection.vue",
     "src/clock/WidgetTypographySettings.vue",
     "src/clock/MottoWidgetSettings.vue",
     "src/ai-workspace/TodoistPanel.vue",
@@ -429,8 +429,8 @@ test("AppIcon sprite includes more-vertical and migrated menus, cards, modals, a
     "src/notifications/NotificationHost.vue",
     "src/sidepanel/SidePanelApp.vue",
     "src/weather/WeatherWidget.vue",
-    "src/bookmarks/DawnDeleteFolderModal.vue",
-    "src/bookmarks/DawnLauncherShell.vue",
+    "src/bookmarks/BookmarkDeleteFolderDialog.vue",
+    "src/bookmarks/BookmarkBoardShell.vue",
     "src/bookmarks/BookmarkBookDialog.vue",
     "src/viewers/FloatingDocumentViewer.vue",
     "src/viewers/FloatingImageViewer.vue",

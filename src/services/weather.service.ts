@@ -1,6 +1,5 @@
 /**
- * WeatherService — 纯 TypeScript 现代化天气与城市逆地理编码服务 (Zero DOM)
- * 提纯自历史脚本 newtab-discovery.js，直连 Open-Meteo 全球开放气象 API
+ * 天气与城市逆地理编码服务，直连 Open-Meteo 全球开放气象 API（无 DOM 依赖）。
  */
 
 import {
