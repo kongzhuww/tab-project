@@ -6,7 +6,10 @@ import { bindSideDrawerMessages, sideDrawerController, sideDrawerState } from ".
 import { useRetainedMount } from "../core/useRetainedMount";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
 
-const InPageSideDrawer = defineAsyncComponent(() => import("../sidepanel/InPageSideDrawer.vue"));
+const InPageSideDrawer = defineAsyncComponent(async () => {
+  await import("../design/tokens/index.css");
+  return import("../sidepanel/InPageSideDrawer.vue");
+});
 const mountSideDrawer = useRetainedMount(() => sideDrawerState.isOpen);
 let unbindSideDrawer: (() => void) | undefined;
 let unwatchLauncherStorage: (() => void) | undefined;

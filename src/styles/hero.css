@@ -190,7 +190,6 @@
   margin: 0;
   font-size: 14px;
   color: #ffffff;
-  transition: color 0.2s ease;
 }
 .clock {
   margin: 8px 0 4px;
@@ -200,7 +199,14 @@
   letter-spacing: 0;
   color: #ffffff;
   font-variant-numeric: tabular-nums;
-  transition: color 0.2s ease, font-family 0.15s ease;
 }
-.clock #secs { font-size: 28px; color: #ffffff; transition: color 0.2s ease; }
-.date { margin: 0; font-size: 13px; color: #ffffff; transition: color 0.2s ease; }
+.clock #secs { font-size: 28px; color: #ffffff; }
+.date { margin: 0; font-size: 13px; color: #ffffff; }
+.hero-background-media video,
+.hero-background-media img.scene-frame-image {
+  object-fit: var(--scene-fit, cover);
+  object-position: var(--scene-position, center);
+  transform-origin: var(--scene-position, center);
+  transform: scale(var(--scene-scale, 1));
+  image-rendering: auto;
+}

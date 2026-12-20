@@ -15,7 +15,7 @@ export async function loadWorkspaceWallpaperOptions(rescan = false): Promise<Wor
     const root = await getSavedWorkshopDirectoryHandle();
     if (root && await verifyDirectoryPermission(root, rescan)) workshop = await scanWorkshopDirectory(root);
   }
-  const linked = workshop.map(item => ({ id: `workshop:${item.id}`, title: item.title, kind: item.type === 'video' ? '工坊视频' : item.type === 'web' ? '工坊网页' : '暂不支持', unavailable: item.type !== 'video' && item.type !== 'web', workshop: item }));
+  const linked = workshop.map(item => ({ id: `workshop:${item.id}`, title: item.title, kind: item.type === 'video' ? '工坊视频' : item.type === 'web' ? '工坊网页' : item.type === 'scene' ? '场景预览' : '暂不支持', unavailable: item.type !== 'video' && item.type !== 'web' && item.type !== 'scene', workshop: item }));
   const linkedIds = new Set(workshop.map(item => item.id));
   const saved = history.filter(item => !item.value?.workshopId).map(item => ({ id: `history:${item.id}`, title: item.title || '未命名壁纸', kind: item.kind || '壁纸库', history: item }));
   for (const item of history) {
@@ -34,6 +34,7 @@ export async function resolveWorkspaceWallpaper(option: WorkspaceWallpaperOption
   if (option.builtin === 'mountain') return { sourceId, kind: 'image', src: DEFAULT_MOUNTAIN_VALUE };
   if (option.workshop) {
     const pack = await loadWorkshopWallpaperPack(option.workshop);
+    if (pack.type === 'image') return { sourceId, kind: 'image', blob: pack.files[0].file };
     if (pack.type === 'video') {
       const video = pack.files.find(file => file.path === pack.entry) || pack.files.find(file => /^video\//.test(file.file.type) || /\.(mp4|webm|mkv|mov)$/i.test(file.path));
       if (!video) throw new Error('未找到壁纸视频文件');

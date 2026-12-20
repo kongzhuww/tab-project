@@ -9,9 +9,9 @@ export interface GlassSurfaceOptions {
   hover?: boolean;
   /** 是否使用低透明度（高不透明度）毛玻璃背景 */
   dense?: boolean;
-  /** 模糊半径（px），默认 22 */
+  /** 模糊半径（px），兼容旧调用，液态玻璃由全局设置控制 */
   blur?: number;
-  /** 饱和度百分比，默认 165 */
+  /** 饱和度百分比，兼容旧调用，液态玻璃由全局设置控制 */
   saturate?: number;
   /** 圆角（px 或 CSS 长度），默认 18 */
   radius?: number | string;

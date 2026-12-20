@@ -1,4 +1,5 @@
 <template>
+  <SceneFrame v-if="currentWallpaperValue?.type === 'db' || currentWallpaperValue?.type === 'video'" :value="currentWallpaperValue" />
   <!-- 快捷导入与工具栏 -->
   <div class="field full-width">
     <label>{{ t('settings.wallpaper.actions') }}</label>
@@ -110,7 +111,7 @@
           </div>
 
           <span class="wallpaper-card-badge" :style="{ background: item.type === 'video' ? '#8b5cf6' : 'var(--brand-accent)' }">
-            {{ item.type === 'video' ? '4K 视频' : (item.type === 'web' ? 'Web 交互' : 'Scene 场景') }}
+            {{ item.type === 'video' ? '4K 视频' : (item.type === 'web' ? 'Web 交互' : t('settings.wallpaper.scenePreview')) }}
           </span>
           <span v-if="currentWallpaperValue?.workshopId === item.id" class="wallpaper-card-active-pill">
             ✓ {{ t('common.inUse') }}
@@ -225,6 +226,7 @@
 </template>
 
 <script setup lang="ts">
+import SceneFrame from "./SceneFrame.vue";
 import { computed, onUnmounted, reactive, ref, watch } from "vue";
 import { onImeEnter } from "../core/ime-keyboard";
 import { WallpaperService, DEFAULT_MOUNTAIN_VALUE, type WallpaperHistoryItem } from "../services/wallpaper.service";
@@ -354,9 +356,9 @@ async function handleApplyWorkshopFromSettings(item: WorkshopItemInfo) {
   try {
     await applyWorkshopWallpaper(item);
     await loadWallpaperData();
-    notify(`已应用壁纸「${item.title}」！已存入 OPFS。`);
+    notify(item.type === "scene" ? t("settings.wallpaper.scenePreview") + " · " + item.title : `已应用壁纸「${item.title}」`);
   } catch (e: any) {
-    notify(`应用工坊壁纸失败: ${e.message}`, true);
+    notify(e.message === "UNSUPPORTED_WE_SCENE" ? t("settings.wallpaper.sceneError") : `应用工坊壁纸失败: ${e.message}`, true);
   } finally {
     applyingWorkshopSettingsId.value = null;
   }
@@ -457,7 +459,7 @@ async function handleSelectWallpaper(item: any) {
     } else if (item.value?.isWorkshop || item.value?.workshopId) {
       const workshopId = item.value.workshopId || item.id;
       const cachedItem = settingsWorkshopItems.value.find(w => w.id === workshopId);
-      if (cachedItem) {
+      if (cachedItem && item.value?.type !== "db") {
         await handleApplyWorkshopFromSettings(cachedItem);
         return;
       }
@@ -470,7 +472,7 @@ async function handleSelectWallpaper(item: any) {
     notify(`已应用壁纸: ${item.title || "自定义壁纸"}`);
     wallpaperStatusMsg.value = `✓ 已成功应用壁纸「${item.title || "壁纸"}」`;
   } catch (e: any) {
-    notify(`应用失败: ${e.message}`, true);
+    notify(e.message === "UNSUPPORTED_WE_SCENE" ? t("settings.wallpaper.sceneError") : `应用失败: ${e.message}`, true);
   }
 }
 

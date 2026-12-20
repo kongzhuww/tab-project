@@ -884,8 +884,10 @@ onBeforeUnmount(() => {
   text-decoration: none;
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  will-change: transform;
-  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  transition: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .aihot-home-rich-card:hover { transition: transform .16s ease; }
 }
 
 .aihot-home-rich-card:hover {

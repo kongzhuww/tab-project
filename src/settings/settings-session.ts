@@ -1,3 +1,5 @@
+import { watchLocalStorageKeys } from "../core/storage-repo";
+import { defaultGlass, normalizeGlass } from "../theme/liquid-glass";
 import { inject, provide, reactive, ref, type InjectionKey } from "vue";
 import {
   optionsService,
@@ -61,6 +63,7 @@ export const defaultForm: SettingsConfig = {
   bottomOrder: [...DEFAULT_HOME_BOTTOM_ORDER],
   bottomMatrixSizes: { ...DEFAULT_HERO_MATRIX_SIZES },
   heroGridPlacements: cloneDefaultHeroGridPlacements(),
+  liquidGlass: defaultGlass,
   windowFocusColor: DEFAULT_WINDOW_FOCUS_COLOR,
 };
 
@@ -81,6 +84,15 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
   let storedBaseline: Record<string, any> = {};
   let draftBaseline: Record<string, any> = {};
   let saveTimer: any = null;
+  let pendingGlass = false;
+  const stopGlass = watchLocalStorageKeys(["liquidGlass"], changes => {
+    if (!changes.liquidGlass || !settingsReady.value || settingsSaving.value ||
+        !sameSettingValue(form.liquidGlass, draftBaseline.liquidGlass)) return;
+    const value = changes.liquidGlass.newValue;
+    storedBaseline.liquidGlass = value;
+    form.liquidGlass = normalizeGlass(value);
+    draftBaseline.liquidGlass = cloneSettingValue(form.liquidGlass);
+  });
 
   function isAlive() {
     return alive;
@@ -113,6 +125,10 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
   }
 
   async function saveImmediate(key: keyof SettingsConfig) {
+    if (key === "liquidGlass" && settingsSaving.value) {
+      pendingGlass = true;
+      return;
+    }
     await handleSave(false, true, [key]);
   }
 
@@ -156,6 +172,10 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
       return false;
     } finally {
       settingsSaving.value = false;
+      if (pendingGlass && alive && settingsReady.value) {
+        pendingGlass = false;
+        void saveImmediate("liquidGlass");
+      }
     }
   }
 
@@ -192,6 +212,7 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
       form.bottomOrder = normalizeHomeBottomOrder(form.bottomOrder);
       form.bottomMatrixSizes = normalizeHeroMatrixSizes(form.bottomMatrixSizes);
       form.heroGridPlacements = normalizeHeroGridPlacements(form.heroGridPlacements, form.bottomMatrixSizes);
+      form.liquidGlass = normalizeGlass(form.liquidGlass);
       form.windowFocusColor = normalizeFocusColor(form.windowFocusColor);
       applyFocusColor(form.windowFocusColor, { persistLocal: true });
       if (cfg.showStartupAnimation !== undefined) {
@@ -267,6 +288,7 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
 
   function dispose() {
     alive = false;
+    stopGlass();
     if (saveTimer) clearTimeout(saveTimer);
   }
 

@@ -36,5 +36,10 @@ test('quick search receives the same targeted side drawer messages as the home p
   assert.match(search, /<InPageSideDrawer v-if="mountSideDrawer"/);
   assert.match(drawer, /message\.targetTabId !== currentTabId/);
   assert.match(following, /class="fo-up-groups-list" @wheel="onFollowingGroupsWheel"/);
-  assert.match(html, /--panel:/);
+  assert.match(html, /generated\/search-ui\.css/);
+  assert.doesNotMatch(html, /--panel:/);
+  const shell = await readFile(new URL('../../src/styles/search-shell.css', import.meta.url), 'utf8');
+  assert.match(shell, /design\/tokens\/core\.css/);
+  assert.match(shell, /design\/tokens\/surfaces\.css/);
+  assert.match(shell, /glass-surface\.css/);
 });

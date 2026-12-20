@@ -149,7 +149,7 @@
   border-radius: 18px;
   transform: translateZ(0);
   contain: paint;
-  transition: box-shadow 0.25s ease, background 0.18s ease, border-color 0.18s ease;
+  transition: transform .16s ease, opacity .16s ease;
 }
 .launcher-sites .launcher-group-head { flex: none; }
 .launcher-sites-head {
@@ -182,7 +182,7 @@
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform .16s ease, opacity .16s ease;
 }
 .launcher-page-tab:hover {
   border-color: var(--brand-accent);
@@ -246,7 +246,7 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform .16s ease, opacity .16s ease;
   flex: none;
 }
 .launcher-page-help:hover {
@@ -334,7 +334,7 @@
   border-radius: 18px;
   transform: translateZ(0);
   contain: paint;
-  transition: box-shadow 0.25s ease, background 0.18s ease, border-color 0.18s ease;
+  transition: transform .16s ease, opacity .16s ease;
 }
 
 .launcher-aihot .card-head {
@@ -381,7 +381,7 @@
   font-size: 11px;
   cursor: pointer;
   flex: none;
-  transition: all 0.15s ease;
+  transition: transform .16s ease, opacity .16s ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -435,7 +435,7 @@
   text-decoration: none;
   font-size: 12.5px;
   line-height: 1.4;
-  transition: all 0.18s ease;
+  transition: transform .16s ease, opacity .16s ease;
   cursor: pointer;
 }
 .aihot-home-link:hover {
@@ -492,8 +492,7 @@
   text-decoration: none;
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  will-change: transform;
-  transition: transform 0.15s ease, border-color 0.15s ease;
+  transition: none;
 }
 .aihot-home-rich-card:hover {
   border-color: rgba(52, 211, 153, 0.45);

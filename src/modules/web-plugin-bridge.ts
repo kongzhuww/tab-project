@@ -6,7 +6,7 @@ import {
   writeLocalMirrorJson,
 } from "../core/storage-repo";
 
-export type WebPluginThemeName = "light" | "lonetrail" | "dark";
+export type WebPluginThemeName = import("../theme/system-theme").SystemTheme;
 
 export interface WebPluginManifest {
   readonly schemaVersion: 1;

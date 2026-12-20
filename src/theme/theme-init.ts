@@ -2,7 +2,10 @@
  * tab-project · Theme Instant Init
  * 在 <head> 中最先同步执行，确保主题变量首帧即刻生效，消灭白屏/闪黑
  */
-import { normalizeSystemTheme } from './system-theme';
+import { watchLocalStorageKeys, readExtensionStorage, hasExtensionLocalStorage } from "../core/storage-repo";
+import { applyFrame, cachedFrame } from "./frame";
+import { applyGlass, cachedGlass, installLens } from "./liquid-glass";
+import { switchTheme, normalizeSystemTheme } from './system-theme';
 import { normalizeFocusColor, WINDOW_FOCUS_STORAGE_KEY } from './focus-color';
 
 import { initMenuFont } from "./menu-font";
@@ -42,3 +45,35 @@ import { initMenuFont } from "./menu-font";
     }
   } catch {}
 })();
+
+applyFrame(cachedFrame());
+// The local mirror is available before CSS and Vue, including in embedded pages.
+applyGlass(cachedGlass(), false);
+document.addEventListener("DOMContentLoaded", installLens, { once: true });
+window.addEventListener("storage", ({ key }) => {
+  if (!key || key === "sceneFrame") applyFrame(cachedFrame());
+  if (!key || key === "theme") switchTheme(localStorage.getItem("theme"));
+  if (!key || key === "liquidGlass") applyGlass(cachedGlass(), false);
+});
+window.addEventListener("message", e => {
+  if (e.origin === location.origin && e.source === parent && e.data?.type === "theme-change")
+    switchTheme(e.data.theme);
+});
+if (hasExtensionLocalStorage()) {
+  function update(values: Record<string, unknown>) {
+    if ("sceneFrame" in values) applyFrame(values.sceneFrame, true);
+    if ("theme" in values) {
+      const theme = normalizeSystemTheme(values.theme);
+      localStorage.setItem("theme", theme);
+      switchTheme(theme);
+    }
+    if ("liquidGlass" in values) applyGlass(values.liquidGlass);
+  }
+  const keys = ["theme", "liquidGlass", "sceneFrame"];
+  void readExtensionStorage(keys).then(update).catch(() => {});
+  watchLocalStorageKeys(keys, changes => {
+    if (changes.sceneFrame) update({ sceneFrame: changes.sceneFrame.newValue });
+    if (changes.theme) update({ theme: changes.theme.newValue });
+    if (changes.liquidGlass) update({ liquidGlass: changes.liquidGlass.newValue });
+  });
+}

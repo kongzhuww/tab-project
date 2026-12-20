@@ -75,7 +75,7 @@ function update(percent: number, status?: string): void {
   from = state.renderedProgress;
   state.targetProgress = value;
   animationStartedAt = performance.now();
-  animationDuration = Math.max(280, Math.min(920, 220 + Math.abs(value - from) * 7.5));
+  animationDuration = 100;
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(paint);
 }
@@ -103,14 +103,6 @@ function notifyBootReady(): void {
   }
 }
 
-/**
- * 完整演播序列 (展示完全再进入)：
- * 阶段 1 (0ms ~ 380ms): 4% -> 38% 核心初始化
- * 阶段 2 (380ms ~ 880ms): 38% -> 76% 运行时装配
- * 阶段 3 (880ms ~ 1350ms): 76% -> 100% 满格就绪
- * 阶段 4 (1350ms ~ 1650ms): 100% 满格状态饱满定格 300ms 完整展示 Logo 与动效
- * 阶段 5 (1650ms): 触发平滑擦除退出并通知进入首页
- */
 export function startIntroSequence(): void {
   if (!state.enabled || state.finished || sequenceStarted) return;
   sequenceStarted = true;
@@ -122,15 +114,15 @@ export function startIntroSequence(): void {
     setTimeout(() => {
       if (state.finished) return;
       update(76, "SYNTHESIZING RUNTIME...");
-    }, 400),
+    }, 100),
     setTimeout(() => {
       if (state.finished) return;
       update(100, state.style === "rhinelab" ? "ID CONFIRMED : JOYCE MOORE" : "TERRA LINK READY / 终端就绪");
-    }, 900),
+    }, 205),
     setTimeout(() => {
       if (state.finished) return;
       finish("BOOT COMPLETE / 首页就绪", false);
-    }, 1650)
+    }, 340)
   );
 }
 
@@ -152,6 +144,8 @@ export async function prepareStartupIntro(): Promise<void> {
   } catch (error) {
     console.warn("[Intro] Startup preferences unavailable; using first-paint preference.");
   }
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
+      document.documentElement.dataset.introDismissed) state.enabled = false;
   state.finished = !state.enabled;
   document.documentElement.dataset.startupStyle = state.style;
   document.documentElement.classList.toggle("skip-endfield-loader", !state.enabled);
@@ -165,6 +159,7 @@ export const introController: IntroController = Object.freeze({
   skip,
   notifyBootReady,
   async playIntro(options?: { style?: "endfield" | "rhinelab"; force?: boolean }) {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const gen = ++playGeneration;
     clearSequenceTimers();
     if (options?.style) (state as any).style = options.style;
