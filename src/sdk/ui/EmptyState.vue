@@ -112,22 +112,22 @@ const resolvedActionVariant = computed<AppButtonVariant>(() =>
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 8px;
+  gap: var(--tp-control-gap-md);
   padding: 28px 20px;
-  color: var(--text, #475569);
+  color: var(--text);
   width: 100%;
   box-sizing: border-box;
 }
 
 .lw-empty-state.is-compact {
   padding: 16px 14px;
-  gap: 6px;
+  gap: var(--tp-control-gap-sm);
 }
 
 .lw-empty-state.is-bordered {
-  border-radius: 14px;
-  border: 1px dashed var(--border, rgba(148, 163, 184, 0.36));
-  background: color-mix(in srgb, var(--surface, #f8fafc) 72%, transparent);
+  border-radius: var(--tp-control-radius-lg);
+  border: 1px dashed var(--border);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
 }
 
 .lw-empty-visual {
@@ -140,25 +140,25 @@ const resolvedActionVariant = computed<AppButtonVariant>(() =>
 .lw-empty-icon-badge {
   width: 44px;
   height: 44px;
-  border-radius: 14px;
+  border-radius: var(--tp-control-radius-lg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, #0284c7 10%, var(--surface, #f8fafc));
-  border: 1px solid color-mix(in srgb, #0284c7 18%, var(--border, rgba(148, 163, 184, 0.24)));
-  color: #0284c7;
+  background: color-mix(in srgb, var(--tp-control-accent) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--tp-control-accent) 18%, var(--border));
+  color: var(--tp-control-accent);
 }
 
 .lw-empty-state.is-compact .lw-empty-icon-badge {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--tp-control-radius-md);
 }
 
 .lw-empty-icon-badge.is-error {
-  background: rgba(239, 68, 68, 0.1);
-  border-color: rgba(239, 68, 68, 0.24);
-  color: #ef4444;
+  background: color-mix(in srgb, var(--tp-control-danger) 10%, transparent);
+  border-color: color-mix(in srgb, var(--tp-control-danger) 24%, transparent);
+  color: var(--tp-control-danger);
 }
 
 .lw-empty-emoji {
@@ -175,8 +175,8 @@ const resolvedActionVariant = computed<AppButtonVariant>(() =>
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  border: 2.5px solid color-mix(in srgb, var(--border, rgba(148, 163, 184, 0.35)) 90%, transparent);
-  border-top-color: #0284c7;
+  border: 2.5px solid color-mix(in srgb, var(--border) 90%, transparent);
+  border-top-color: var(--tp-control-accent);
   animation: lw-empty-spin 0.78s linear infinite;
 }
 
@@ -187,21 +187,21 @@ const resolvedActionVariant = computed<AppButtonVariant>(() =>
 }
 
 .lw-empty-title {
-  font-size: 14px;
+  font-size: var(--tp-text-section);
   font-weight: 700;
-  color: var(--heading, #1e293b);
-  line-height: 1.4;
+  color: var(--heading);
+  line-height: var(--tp-leading-heading);
 }
 
 .lw-empty-state.is-compact .lw-empty-title {
-  font-size: 13px;
+  font-size: var(--tp-text-body);
 }
 
 .lw-empty-desc {
   max-width: 400px;
-  font-size: 12.5px;
+  font-size: var(--tp-control-sm);
   line-height: 1.6;
-  color: var(--muted, var(--text, #64748b));
+  color: var(--muted);
   opacity: 0.88;
 }
 
@@ -210,7 +210,7 @@ const resolvedActionVariant = computed<AppButtonVariant>(() =>
 }
 
 .lw-empty-state--error .lw-empty-title {
-  color: #dc2626;
+  color: var(--tp-surface-danger);
 }
 
 .lw-empty-actions {
@@ -219,7 +219,7 @@ const resolvedActionVariant = computed<AppButtonVariant>(() =>
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--tp-control-gap-md);
 }
 
 @keyframes lw-empty-spin {

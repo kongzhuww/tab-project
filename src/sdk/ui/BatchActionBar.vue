@@ -42,16 +42,16 @@ defineEmits<{
 .lw-batch-bar {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--tp-control-gap-md);
   flex-wrap: wrap;
 }
 .lw-batch-bar.is-compact {
-  gap: 6px;
+  gap: var(--tp-control-gap-sm);
 }
 .lw-batch-count {
-  font-size: 11.5px;
+  font-size: var(--tp-control-xs);
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
 }
 .lw-batch-bar :deep(button),
 .lw-batch-btn {
@@ -60,42 +60,42 @@ defineEmits<{
   gap: 4px;
   height: 27px;
   padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  background: var(--surface, #f8fafc);
-  color: var(--text, #334155);
-  font-size: 11.5px;
+  border-radius: var(--tp-control-radius-xs);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--tp-control-xs);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+  transition: border-color var(--tp-transition-fast), background-color var(--tp-transition-fast), color var(--tp-transition-fast);
 }
 .lw-batch-bar :deep(button:hover:not(:disabled)),
 .lw-batch-btn:hover:not(:disabled) {
-  border-color: #0284c7;
-  color: #0284c7;
-  background: rgba(2, 132, 199, 0.08);
+  border-color: var(--tp-control-accent);
+  color: var(--tp-control-accent);
+  background: color-mix(in srgb, var(--tp-control-accent) 8%, transparent);
 }
 .lw-batch-bar :deep(button.is-active),
 .lw-batch-bar :deep(button.picking-target) {
-  border-color: #0284c7;
-  background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
+  border-color: var(--tp-control-accent);
+  background: color-mix(in srgb, var(--tp-control-accent) 12%, transparent);
+  color: var(--tp-control-accent);
   font-weight: 600;
 }
 .lw-batch-bar :deep(button.danger),
 .lw-batch-bar :deep(button.is-danger) {
-  color: var(--danger, #ef4444);
+  color: var(--danger, var(--tp-control-danger));
 }
 .lw-batch-bar :deep(button.danger:hover:not(:disabled)),
 .lw-batch-bar :deep(button.is-danger:hover:not(:disabled)) {
-  border-color: #ef4444;
-  color: #dc2626;
-  background: rgba(239, 68, 68, 0.08);
+  border-color: var(--tp-control-danger);
+  color: var(--tp-surface-danger);
+  background: color-mix(in srgb, var(--tp-control-danger) 8%, transparent);
 }
 .lw-batch-bar :deep(button:disabled),
 .lw-batch-btn:disabled {
-  opacity: 0.45;
+  opacity: var(--tp-control-disabled-opacity);
   cursor: not-allowed;
 }
 </style>

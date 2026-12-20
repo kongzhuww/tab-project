@@ -8,6 +8,7 @@
   --tp-control-radius-sm: 8px;
   --tp-control-radius-base: 9px;
   --tp-control-radius-md: 10px;
+  --tp-control-radius-lg: 14px;
   --tp-control-radius-pill: 999px;
 
   /* 间距与共享尺寸 */
@@ -29,6 +30,7 @@
   --tp-control-accent: #0284c7;
   --tp-control-accent-hover: #0369a1;
   --tp-control-accent-text: #ffffff;
+  --tp-control-danger: #ef4444;
   --tp-control-shadow-accent: 0 2px 8px rgba(2, 132, 199, 0.22);
   --tp-control-shadow-accent-hover: 0 4px 12px rgba(2, 132, 199, 0.28);
 }
