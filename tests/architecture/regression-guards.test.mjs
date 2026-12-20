@@ -140,9 +140,17 @@ test('background hardening, modeless dialogs, SDK PaginationBar, CSS ownership, 
     ghStars,
     ghMyReposView,
     baseCss,
+    tokensCoreCss,
     dockCss,
     workspacesCss,
     bookmarksCss,
+    heroCss,
+    searchCss,
+    newtabThemesCss,
+    assetsStylesCss,
+    moduleShellCss,
+    optionsShellCss,
+    searchShellCss,
     wallpaperVue,
   ] = await Promise.all([
     readFile(new URL('../../src/background/index.ts', import.meta.url), 'utf8'),
@@ -153,13 +161,21 @@ test('background hardening, modeless dialogs, SDK PaginationBar, CSS ownership, 
     readFile(new URL('../../src/github/github-notifications-store.ts', import.meta.url), 'utf8'),
     readFile(new URL('../../src/backpack/BackpackDialog.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/settings/SettingsSearchSlots.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../../src/aihot/AihotFeed.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/aihot/AiHotFeed.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/github/GitHubStarsBoard.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/github/GitHubMyRepos.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/styles/base.css', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/design/tokens/core.css', import.meta.url), 'utf8'),
     readFile(new URL('../../src/styles/dock.css', import.meta.url), 'utf8'),
-    readFile(new URL('../../src/styles/newtab-workspaces.css', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/styles/workspaces.css', import.meta.url), 'utf8'),
     readFile(new URL('../../src/styles/bookmarks.css', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/styles/hero.css', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/styles/search.css', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/styles/themes.css', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/assets/styles.css', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/styles/module-shell.css', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/styles/options-shell.css', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/styles/search-shell.css', import.meta.url), 'utf8'),
   ]);
 
   // 1. Background SW hardening
@@ -186,7 +202,7 @@ test('background hardening, modeless dialogs, SDK PaginationBar, CSS ownership, 
 
   // 3. SDK PaginationBar decoupling & CSS ownership
   for (const [name, src] of [
-    ['AihotFeed.vue', aihotFeed],
+    ['AiHotFeed.vue', aihotFeed],
     ['GitHubStarsBoard.vue', ghStars],
     ['GitHubMyRepos.vue', ghMyReposView],
   ]) {
@@ -194,8 +210,24 @@ test('background hardening, modeless dialogs, SDK PaginationBar, CSS ownership, 
     assert.match(src, /\bPaginationBar\b/, `${name} should reference SDK PaginationBar`);
     assert.doesNotMatch(src, /\.\.\/bilibili\/BiliPaginationBar\.vue/, `${name} must not import from bilibili`);
   }
-  assert.match(baseCss, /html\[data-theme="lonetrail"\]/);
+  assert.match(baseCss, /@import\s+["']\.\.\/design\/tokens\/index\.css["'];/);
+  assert.match(tokensCoreCss, /html\[data-theme="lonetrail"\]/);
   assert.doesNotMatch(dockCss, /html\[data-theme="lonetrail"\]/);
+  assert.doesNotMatch(heroCss, /html\[data-theme="lonetrail"\]/);
+  assert.doesNotMatch(searchCss, /html\[data-theme="lonetrail"\]/);
+  assert.doesNotMatch(bookmarksCss, /html\[data-theme="lonetrail"\]/);
+  assert.doesNotMatch(newtabThemesCss, /\.clock\b|#secs\b|\.search\b|#search-input\b|\.launcher-dialog\b/);
+  assert.doesNotMatch(searchShellCss, /search-theme\.css/);
+  for (const [name, entryCss] of [
+    ['assets/styles.css', assetsStylesCss],
+    ['module-shell.css', moduleShellCss],
+    ['options-shell.css', optionsShellCss],
+  ]) {
+    assert.match(entryCss, /themes\.css"\s+layer\(themes\)/, `${name} should import themes.css in layer(themes)`);
+    assert.match(entryCss, /hero-theme\.css"\s+layer\(themes\)/, `${name} should import hero-theme.css in layer(themes)`);
+    assert.match(entryCss, /search-theme\.css"\s+layer\(themes\)/, `${name} should import search-theme.css in layer(themes)`);
+    assert.match(entryCss, /bookmarks-theme\.css"\s+layer\(themes\)/, `${name} should import bookmarks-theme.css in layer(themes)`);
+  }
   assert.doesNotMatch(workspacesCss, /\.bili-theater-/);
   assert.doesNotMatch(bookmarksCss, /\.clock-menu-/);
 });

@@ -8,7 +8,7 @@ import { parseSyncBackup } from "./sync-payload";
 import { extractDeletionTombstones, mergeThreeWay, mergeTombstoneMaps, type SyncConflictItem, type TombstoneMap } from "./sync-three-way";
 import { encryptBackup } from "./webdav-crypto";
 import { apiSyncEnabled, webdavVault } from "./webdav-vault";
-import { validMulticaCredential, type LegacyCredential } from "./webdav-legacy-credential";
+import { validateLegacyAiCredential, type LegacyAiCredential } from "./webdav-legacy-credential";
 import { currentSnapshot, snapshotFingerprint, readSyncBase, writeBaseline, writeSyncBase } from "./webdav-baseline";
 import { getLocalDeviceInfo } from "./device-identity";
 import { DEVICE_ONLY_SYNC_KEYS, SYNC_CONNECTION_GROUPS, stripCredentialSettings } from "./sync-schema";
@@ -73,8 +73,8 @@ export interface WebDavShardedSyncDeps {
   fetchRawText?: (url: string, auth: string) => Promise<string | null>;
   resolveSyncSecurity: (overridePassphrase?: string) => Promise<{ encryptedMode: boolean; passphrase: string | null; syncCredentials: boolean }>;
   preserveLocalConnections: (local: Record<string, any>, merged: Record<string, any>) => Record<string, any>;
-  credentialForEncryptedBackup: () => Promise<LegacyCredential | null>;
-  restoreEncryptedCredential: (credential: LegacyCredential) => Promise<"restored" | "kept">;
+  credentialForEncryptedBackup: () => Promise<LegacyAiCredential | null>;
+  restoreEncryptedCredential: (credential: LegacyAiCredential) => Promise<"restored" | "kept">;
   readSyncSettings: () => Promise<Record<string, any>>;
   isSyncBackupError: (err: unknown) => boolean;
   getCachedShard?: (
@@ -157,7 +157,7 @@ export async function executeWebDavShardedSync(
 
     // 兼容处理：如果云端当前还是 v2 单文件备份
     let legacyV2Settings: Record<string, unknown> | null = null;
-    let legacyV2Credential: LegacyCredential | undefined;
+    let legacyV2Credential: LegacyAiCredential | undefined;
     if (probe.ok && !probe.isManifest) {
       if (!options.upgradeLegacyV2) {
         return {
@@ -171,8 +171,8 @@ export async function executeWebDavShardedSync(
       legacyV2Settings = sec.syncCredentials ? parsedLegacy.sanitized : stripCredentialSettings(parsedLegacy.sanitized);
       if (probe.encrypted && sec.syncCredentials) {
         legacyV2Credential = probe.data?.multicaCredential;
-        if (legacyV2Credential !== undefined && !validMulticaCredential(legacyV2Credential)) {
-          return { ok: false, error: "云端 Multica 凭证格式无效，未升级分域格式" };
+        if (legacyV2Credential !== undefined && !validateLegacyAiCredential(legacyV2Credential)) {
+          return { ok: false, error: "云端历史 AI 凭据格式无效，未升级分域格式" };
         }
       }
     }
@@ -202,7 +202,7 @@ export async function executeWebDavShardedSync(
     const downloadedShards: SyncShardId[] = [];
     const allConflicts: SyncConflictItem[] = [];
     const shardCache = new Map<SyncShardId, { payload: WebDavShardPayload; etag: string | null }>();
-    let finalCredential: LegacyCredential | null = localCredential;
+    let finalCredential: LegacyAiCredential | null = localCredential;
     let shouldRestoreLocal = false;
 
     const fetchShard = async (shardId: SyncShardId, meta?: WebDavShardMeta) => {
@@ -356,8 +356,8 @@ export async function executeWebDavShardedSync(
         const remoteEntry = remoteMeta ? await fetchShard(id, remoteMeta) : null;
         const remSettings = remoteEntry ? extractShardSettings(remoteEntry.payload.settings, id) : {};
         const remCred = id === "credentials" ? remoteEntry?.payload.multicaCredential : undefined;
-        if (remCred !== undefined && !validMulticaCredential(remCred)) {
-          throw new Error("云端 Multica 凭证格式无效，未恢复数据");
+        if (remCred !== undefined && !validateLegacyAiCredential(remCred)) {
+          throw new Error("云端历史 AI 凭据格式无效，未恢复数据");
         }
         const shouldProtectConnections = !(id === "credentials" && targetShardSet?.has("credentials"));
         const applied = id === "credentials" && shouldProtectConnections
@@ -399,8 +399,8 @@ export async function executeWebDavShardedSync(
         const remSettings = extractShardSettings(remoteEntry.payload.settings, id);
         if (id === "credentials") {
           const remCred = remoteEntry.payload.multicaCredential;
-          if (remCred !== undefined && !validMulticaCredential(remCred)) {
-            throw new Error("云端 Multica 凭证格式无效，未恢复数据");
+          if (remCred !== undefined && !validateLegacyAiCredential(remCred)) {
+            throw new Error("云端历史 AI 凭据格式无效，未恢复数据");
           }
           if (localCredential && remCred && (localCredential.token !== remCred.token || localCredential.workspaceId !== remCred.workspaceId)) {
             allConflicts.push({ key: "multicaCredentialV1", reason: "connection-mismatch" });
@@ -445,8 +445,8 @@ export async function executeWebDavShardedSync(
       const remoteEntry = remoteMeta ? await fetchShard(id, remoteMeta) : null;
       const remSettings = remoteEntry ? extractShardSettings(remoteEntry.payload.settings, id) : {};
       const remCred = id === "credentials" ? remoteEntry?.payload.multicaCredential : undefined;
-      if (remCred !== undefined && !validMulticaCredential(remCred)) {
-        throw new Error("云端 Multica 凭证格式无效，未恢复数据");
+      if (remCred !== undefined && !validateLegacyAiCredential(remCred)) {
+        throw new Error("云端历史 AI 凭据格式无效，未恢复数据");
       }
       const shouldProtectConnections = !(id === "credentials" && targetShardSet?.has("credentials") && effectivePrefer === "remote");
       const mergedRes = !baseShard && effectivePrefer !== "fail-on-conflict"

@@ -359,7 +359,7 @@ test("StageManagerRail renders scaled real window previews with true 3D tilt, un
   assert.match(stageRail, /\.stage-card:hover[\s\S]*brightness\(1\.09\)/);
   assert.match(stageRail, /\.stage-card:hover[\s\S]*scale\(1\.09\)/);
   assert.match(stageRail, /\.stage-rail-stack:has\(\.stage-card:hover\)/);
-  assert.match(stageRail, /macDockState\.position === "left"/);
+  assert.match(stageRail, /dockState\.position === "left"/);
   assert.match(stageRail, /windowManagerController\.restore\(/);
   assert.match(stageRail, /windowManagerController\.close\(/);
   assert.match(stageRail, /stage-app-badge/);

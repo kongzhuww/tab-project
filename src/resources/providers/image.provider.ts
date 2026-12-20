@@ -4,7 +4,6 @@ import {
   getAuthoritativeRevisionKey,
   readAuthoritativeRevisionValue,
 } from '../../services/resource-source-revisions';
-import { getStickerDb } from '../../stickers/sticker-db';
 import { sha256OrFallback } from './article.provider';
 
 const HASH_BATCH_SIZE = 200;
@@ -12,6 +11,7 @@ const HASH_BATCH_SIZE = 200;
 async function readStickerCountQuick(): Promise<number> {
   if (typeof indexedDB === 'undefined') return -1;
   try {
+    const { getStickerDb } = await import('../../stickers/sticker-db');
     const db = await getStickerDb();
     return await new Promise<number>((resolve) => {
       const tx = db.transaction('stickers', 'readonly');

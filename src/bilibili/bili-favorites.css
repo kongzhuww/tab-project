@@ -409,8 +409,7 @@
 }
 
 
-/* === 从 newtab-components.css 切片迁移的 B站专属样式 === */
-/* B站原生收藏夹式浏览器：左侧保留 LogicWeaver 分组，右侧使用视频网格与卡片菜单。 */
+/* B站原生收藏夹式浏览器：左侧分组导航，右侧使用视频网格与卡片菜单。 */
 .fo-bili-loading { display:flex;min-height:360px;align-items:center;justify-content:center;gap:10px;color:var(--muted);font-size:12px; }
 .fo-bili-loading i { width:18px;height:18px;border:2px solid var(--border);border-top-color:#00aeec;border-radius:50%;animation:fo-bili-spin .8s linear infinite; }
 @keyframes fo-bili-spin { to { transform:rotate(360deg); } }
@@ -508,17 +507,98 @@
 .fo-bili-toolbar .fo-bili-search-bar { width:212px;max-width:212px;margin-left:auto;flex:0 0 212px; }
 .fo-mini-dock-anchor { display:flex;align-items:center;gap:6px;min-width:0;height:36px;flex:1 1 auto;overflow-x:auto;overflow-y:hidden;scrollbar-width:none; }
 .fo-mini-dock-anchor::-webkit-scrollbar { display:none; }
-.fo-video-tab-item { display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;max-width:260px;height:30px;padding:0 6px 0 10px;border-radius:6px;background:var(--surface,rgba(15,23,42,.75));border:1px solid var(--border,rgba(255,255,255,.12));box-shadow:0 2px 8px rgba(0,0,0,.12);box-sizing:border-box;user-select:none;transition:all .2s cubic-bezier(0.16,1,0.3,1); }
-.fo-video-tab-item.is-active { border-color:rgba(0,174,236,.55);box-shadow:0 2px 8px rgba(0,174,236,.16); }
-.fo-video-tab-meta { display:flex;align-items:center;gap:6px;min-width:0;flex:1;cursor:pointer; }
-.fo-video-tab-pulse { width:7px;height:7px;border-radius:50%;background:#94a3b8;flex-shrink:0;transition:background-color .2s; }
-.fo-video-tab-pulse.playing { background:#00aeec;box-shadow:0 0 0 2px rgba(0,174,236,.25);animation:tabPulse 2s infinite ease-in-out; }
-.fo-video-tab-title { font-size:11.5px;font-weight:500;color:var(--text,#e2e8f0);overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-.fo-video-tab-actions { display:flex;align-items:center;gap:4px;flex-shrink:0; }
-.fo-vtab-btn { height:22px;padding:0 7px;border-radius:4px;font-size:11px;font-weight:500;border:1px solid var(--border,rgba(255,255,255,.15));background:var(--surface-hover,rgba(255,255,255,.08));color:var(--text,#cbd5e1);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:all .15s ease;line-height:1;font-family:inherit;white-space:nowrap; }
-.fo-vtab-btn:hover { background:rgba(0,174,236,.15);border-color:#00aeec;color:#00aeec; }
-.fo-vtab-close { width:20px;padding:0;font-size:12px;color:var(--dim,#94a3b8); }
-.fo-vtab-close:hover { background:rgba(239,68,68,.15)!important;border-color:#ef4444!important;color:#ef4444!important; }
+.fo-video-tab-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  max-width: 260px;
+  height: 30px;
+  padding: 0 6px 0 10px;
+  border-radius: var(--fo-vtab-radius, 6px);
+  background: var(--fo-vtab-bg, var(--surface));
+  border: 1px solid var(--fo-vtab-border, var(--border));
+  border-left: var(--fo-vtab-border-left, 1px solid var(--fo-vtab-border, var(--border)));
+  box-shadow: var(--fo-vtab-shadow);
+  font-family: var(--fo-vtab-font-family, inherit);
+  box-sizing: border-box;
+  user-select: none;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.fo-video-tab-item.is-active {
+  border-color: var(--fo-vtab-active-border);
+  border-left: var(--fo-vtab-border-left, 1px solid var(--fo-vtab-active-border));
+  box-shadow: var(--fo-vtab-active-shadow);
+}
+.fo-video-tab-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+.fo-video-tab-pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+  flex-shrink: 0;
+  transition: background-color 0.2s;
+}
+.fo-video-tab-pulse.playing {
+  background: var(--fo-vtab-accent);
+  box-shadow: var(--fo-vtab-pulse-shadow);
+  animation: tabPulse 2s infinite ease-in-out;
+}
+.fo-video-tab-title {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fo-vtab-title-color, var(--text));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fo-video-tab-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.fo-vtab-btn {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--fo-vtab-btn-radius, 4px);
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid var(--fo-vtab-btn-border, var(--border));
+  background: var(--fo-vtab-btn-bg, var(--surface-hover));
+  color: var(--fo-vtab-btn-color, var(--text));
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  line-height: 1;
+  font-family: inherit;
+  white-space: nowrap;
+}
+.fo-vtab-btn:hover {
+  background: var(--fo-vtab-btn-hover-bg);
+  border-color: var(--fo-vtab-btn-hover-border, var(--fo-vtab-accent));
+  color: var(--fo-vtab-btn-hover-color, var(--fo-vtab-accent));
+}
+.fo-vtab-close {
+  width: 20px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--fo-vtab-btn-color, var(--dim));
+}
+.fo-vtab-close:hover {
+  background: var(--fo-vtab-close-hover-bg);
+  border-color: var(--fo-vtab-close-hover-color);
+  color: var(--fo-vtab-close-hover-color);
+}
 .fo-bili-toolbar:has(.fo-mini-dock-anchor) .fo-bili-search-bar { margin-left:0; }
 .fo-bili-batch-actions { display:flex;margin-left:auto;align-items:center;gap:7px; }
 .fo-bili-batch-actions[hidden] { display:none!important; }
@@ -685,7 +765,7 @@
 .fo-bili-title-row { position:relative;display:grid;grid-template-columns:minmax(0,1fr) 22px;align-items:start;gap:3px;margin-top:7px; }
 .fo-card-more { display:grid;width:22px;height:22px;place-items:center;padding:0;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:pointer;font-size:17px;line-height:1; }
 .fo-card-more:hover,.fo-card-more[aria-expanded="true"] { background:var(--surface-hover);color:#00aeec; }
-.fo-bili-title { display:-webkit-box;overflow:hidden;color:var(--heading);font-size:11.5px;line-height:1.45;text-decoration:none;-webkit-box-orient:vertical;-webkit-line-clamp:2; }
+.fo-bili-title { display:-webkit-box;overflow:hidden;color:var(--fo-vtab-title-color, var(--heading));font-size:11.5px;font-weight:var(--fo-title-weight, inherit);line-height:1.45;text-decoration:none;-webkit-box-orient:vertical;-webkit-line-clamp:2; }
 .fo-bili-title:hover { color:#00aeec;text-decoration:none; }
 .fo-bili-meta { display:flex;min-width:0;align-items:center;gap:5px;margin-top:5px;color:var(--dim);font-size:9px; }
 .fo-bili-meta span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
@@ -1007,4 +1087,13 @@
 }
 .card.card-fullscreen .fo-bili-main::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.25);
+}
+
+html[data-theme="lonetrail"] #daily-bilibili.card {
+  transform: none;
+}
+
+html[data-theme="lonetrail"] #daily-bilibili.card:hover {
+  transform: none;
+  border-color: rgba(163, 78, 60, 0.5);
 }

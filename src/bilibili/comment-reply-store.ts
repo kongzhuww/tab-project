@@ -1,6 +1,6 @@
 import { reactive } from "vue";
 import { windowManagerController } from "../core/window-manager.store";
-import { bilibiliService, type BiliCommentItem } from "../services/bilibili.service";
+import type { BiliCommentItem } from "../services/bilibili.service";
 import { notifyBili } from "./bili-notify";
 
 export const COMMENT_REPLY_WINDOW_ID = "bili-comment-reply-window";
@@ -99,15 +99,16 @@ let userNavLoading = false;
 let unregisterModalCloser: (() => void) | null = null;
 
 async function ensureCurrentUserAvatar(): Promise<void> {
-  const cached = bilibiliService.getCachedUser();
-  if (cached?.face || cached?.uname) {
-    biliCommentReplyState.userAvatar = cached.face ? cached.face.replace(/^http:/i, "https:") : "";
-    biliCommentReplyState.userName = cached.uname || "";
-    return;
-  }
   if (userNavLoading) return;
   userNavLoading = true;
   try {
+    const { bilibiliService } = await import("../services/bilibili.service");
+    const cached = bilibiliService.getCachedUser();
+    if (cached?.face || cached?.uname) {
+      biliCommentReplyState.userAvatar = cached.face ? cached.face.replace(/^http:/i, "https:") : "";
+      biliCommentReplyState.userName = cached.uname || "";
+      return;
+    }
     const nav = await bilibiliService.getUserNav();
     biliCommentReplyState.userAvatar = nav.face ? nav.face.replace(/^http:/i, "https:") : "";
     biliCommentReplyState.userName = nav.uname || "";
@@ -236,6 +237,7 @@ export const biliCommentReplyController = {
     biliCommentReplyState.sending = true;
     biliCommentReplyState.error = "";
     try {
+      const { bilibiliService } = await import("../services/bilibili.service");
       const res = await bilibiliService.postVideoComment({
         aid,
         message: finalMessage,

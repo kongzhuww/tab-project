@@ -1,8 +1,7 @@
 import { watch } from "vue";
 import { pluginMarketController } from "../modules/market-store";
 ﻿/**
- * SearchService — 纯 TypeScript 现代化综合搜索与联想推荐服务 (Zero DOM)
- * 提纯自历史脚本 newtab-discovery.js，承接 Web/B站/GitHub/网易云 跨源检索
+ * 综合搜索与联想推荐服务，承接 Web/B站/GitHub/网易云跨源检索（无 DOM 依赖）。
  */
 
 import {
@@ -107,7 +106,7 @@ export class SearchService {
               typeof item.title === "string" && searchUrlKey(item.url) && Number.isFinite(item.visitedAt) &&
               !this.isSearchQueryUrl(item.url, item.title))
               .sort((a, b) => b.visitedAt - a.visitedAt).slice(0, 30);
-            // 自动回写清洗后的历史记录，将之前遗留在本地的引擎搜索项永久清除
+            // 自动回写清洗后的历史记录，清除本地遗留的引擎搜索项
             if (this.clickHistory.length !== parsed.length) {
               localStorage.setItem(SEARCH_HISTORY_STORAGE_KEY, JSON.stringify(this.clickHistory));
             }
@@ -200,7 +199,7 @@ export class SearchService {
       if (this.currentMode === "web") void this.loadWebRecentRecommendations();
       return;
     }
-    // Do not leave an old history row clickable during the search debounce.
+    // 搜索防抖期间不要保留可点击的旧历史记录。
     searchController.setSuggestions([]);
 
     this.suggestTimer = window.setTimeout(() => {
@@ -837,7 +836,7 @@ export class SearchService {
         return;
       }
     }
-    // 🌟 核心记录：只要用户从推荐或搜索结果中点击了某个网站，立即记录并持久化到历史中！
+    // 用户点击推荐或搜索结果中的网站时，立即记录并持久化到历史。
     if (item.url) {
       this.recordSearchClick(item);
       this.openUrl(item.url);

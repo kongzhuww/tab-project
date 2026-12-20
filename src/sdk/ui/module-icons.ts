@@ -1,7 +1,7 @@
 /** Shared extension assets. No registration or feature imports on the startup path. */
 export const moduleIcons = {
   home: 'assets/nav-home.svg',
-  multica: 'assets/nav-ai.svg',
+  aiWorkspace: 'assets/nav-ai.svg',
   backpack: 'assets/nav-folder.svg',
   todoist: 'assets/nav-todoist.svg',
   music: 'assets/netease.svg',

@@ -23,7 +23,7 @@ export interface LauncherSearchResult {
   categoryPath: string;
 }
 
-export interface DawnSectionGroup {
+export interface BookmarkSectionGroup {
   id: string;
   title: string;
   path: string;
@@ -206,12 +206,12 @@ export function searchLauncherLinks(
 }
 
 /**
- * Project a top-level category folder into Dawn Launcher's stacked section groups
+ * 将顶级分类文件夹投影为书签看板的堆叠分区。
  * (e.g. "电子" -> sections "代码", "视觉", "PCB").
  */
-export function buildDawnSectionGroups(
+export function buildBookmarkSectionGroups(
   category: BookmarkBoardFolder | undefined
-): DawnSectionGroup[] {
+): BookmarkSectionGroup[] {
   if (!category) return [];
   const directLinks = category.items.filter(
     (item): item is BookmarkBoardLink => item.kind === "link"
@@ -220,7 +220,7 @@ export function buildDawnSectionGroups(
     (item): item is BookmarkBoardFolder => item.kind === "folder"
   );
 
-  const groups: DawnSectionGroup[] = [];
+  const groups: BookmarkSectionGroup[] = [];
   if (directLinks.length > 0 || subFolders.length === 0) {
     groups.push({
       id: category.id,
@@ -248,12 +248,12 @@ export function buildDawnSectionGroups(
 }
 
 /**
- * Group search results back into Dawn section blocks by category.
+ * 将搜索结果按分类重新聚合为书签看板分区。
  */
 export function groupSearchResultsAsSections(
   results: LauncherSearchResult[]
-): DawnSectionGroup[] {
-  const byCategory = new Map<string, DawnSectionGroup>();
+): BookmarkSectionGroup[] {
+  const byCategory = new Map<string, BookmarkSectionGroup>();
   for (const entry of results) {
     let group = byCategory.get(entry.categoryId);
     if (!group) {

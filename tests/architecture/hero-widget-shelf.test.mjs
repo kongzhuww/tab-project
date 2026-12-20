@@ -4,28 +4,32 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
+import { computed, reactive } from 'vue';
 
 const text = p => readFile(new URL('../../'+p,import.meta.url),'utf8');
 
-async function fixture(installWorks = true) {
+async function fixture(installWorks = true, overrides = {}) {
   const original = { todo:{col:7,row:7,cols:6,rows:2}, sites:{col:1,row:4,cols:6,rows:3} };
-  const prefs = { showSites: true, heroGridPlacements: original, bottomMatrixSizes: {} };
+  const prefs = reactive({ showSites: true, heroGridPlacements: original, bottomMatrixSizes: {} });
   const writes=[];
   const installed=new Set();
+  let normalizeCalls = 0;
   const ctx=vm.createContext({
-    reactive: x=>x, homePrefsState:prefs, HERO_GRID_COLUMNS:12,HERO_GRID_MIN_ROWS:8,
+    reactive, computed,
+    homePrefsState:prefs, HERO_GRID_COLUMNS:12,HERO_GRID_MIN_ROWS:8,
     HERO_ID_TO_WIDGET_MARKET:{todo:"home-todo"},WIDGET_MARKET_TO_HERO_ID:{"home-todo":"todo"},
-    resolveComponentSpan:()=>({cols:6,rows:2}), normalizeHeroGridPlacements:x=>x, computeHeroGridTotalRows:()=>8,
+    resolveComponentSpan:()=>({cols:6,rows:2}), normalizeHeroGridPlacements:x=>{normalizeCalls+=1;return x;}, computeHeroGridTotalRows:()=>8,
     checkHeroPlacement:({col})=>({valid:col!==1,outOfBounds:false,conflicts:col===1?["sites"]:[]}),
     getHeroComponentLabel:x=>x, setAllowSitesGithubOverlap:async()=>{},
     saveHeroGridPlacements:async x=>{writes.push(x);prefs.heroGridPlacements=x;},
     settingsController:{state:{isOpen:false}},
-    pluginMarketController:{state:{isOpen:false},isInstalled:id=>installed.has(id),install:async id=>{if(installWorks)installed.add(id);return installWorks;},uninstall:async id=>installed.delete(id)}
+    pluginMarketController:{state:{isOpen:false},isInstalled:id=>installed.has(id),install:async id=>{if(installWorks)installed.add(id);return installWorks;},uninstall:async id=>installed.delete(id)},
+    ...overrides,
   });
   const code=stripTypeScriptTypes(await text('src/launcher/hero-placement-store.ts'))
     .replace(/^import\s[^;]+?;\s*$/gm,'').replace(/^export /gm,'');
-  vm.runInContext(code+'\nglobalThis.api={startAddHeroWidget,commitHeroPlacementAt,cancelCurrentHeldWidgetOrExit,returnHeroWidgetToShelf,heroPlacementState};',ctx);
-  return { ...ctx.api, prefs, installed, writes };
+  vm.runInContext(code+'\nglobalThis.api={startAddHeroWidget,commitHeroPlacementAt,cancelCurrentHeldWidgetOrExit,returnHeroWidgetToShelf,getHeroComponentGridStyle,heroPlacementState};',ctx);
+  return { ...ctx.api, prefs, installed, writes, getNormalizeCalls: () => normalizeCalls };
 }
 
 test('shelf drop keeps edit mode and leaves the original widgets in place', async()=>{
@@ -108,4 +112,31 @@ test('pointer drag reaches a drop even when released outside the shelf element',
   assert.deepEqual(events.at(-1),['cancel']);
   input.begin('home-github',at(10)); input.move(at(390)); input.end(at(440),150);
   assert.equal(input.consumesClick(151,'home-search',at(10)),false);
+});
+
+test('getHeroComponentGridStyle reuses reactive normalization and invalidates on layout or size changes', async()=>{
+  const a = await fixture(true, {
+    resolveComponentSpan: (id, sizes) =>
+      id === 'sites' && sizes?.sites === '8x3' ? { cols: 8, rows: 3 } : { cols: 6, rows: id === 'sites' ? 3 : 2 },
+  });
+  a.prefs.bottomMatrixSizes = { sites: '6x3' };
+
+  assert.deepEqual({ ...a.getHeroComponentGridStyle('todo') }, { '--grid-col': '7', '--grid-row': '7', '--matrix-cols': '6', '--matrix-rows': '2' });
+  assert.deepEqual({ ...a.getHeroComponentGridStyle('sites') }, { '--grid-col': '1', '--grid-row': '4', '--matrix-cols': '6', '--matrix-rows': '3' });
+  assert.equal(a.getNormalizeCalls(), 1);
+
+  a.prefs.heroGridPlacements = { ...a.prefs.heroGridPlacements, todo: { col: 3, row: 9, cols: 6, rows: 2 } };
+  assert.equal(a.getHeroComponentGridStyle('todo')['--grid-row'], '9');
+  assert.equal(a.getHeroComponentGridStyle('sites')['--grid-col'], '1');
+  assert.equal(a.getNormalizeCalls(), 2);
+
+  a.prefs.bottomMatrixSizes = { sites: '8x3' };
+  assert.equal(a.getHeroComponentGridStyle('sites')['--matrix-cols'], '8');
+  assert.equal(a.getNormalizeCalls(), 3);
+
+  a.prefs.heroGridPlacements = { todo:{col:7,row:7,cols:6,rows:2}, sites:{col:1,row:4,cols:6,rows:3} };
+  a.prefs.bottomMatrixSizes = { sites: '6x3' };
+  assert.equal(a.getHeroComponentGridStyle('todo')['--grid-row'], '7');
+  assert.equal(a.getHeroComponentGridStyle('sites')['--matrix-cols'], '6');
+  assert.equal(a.getNormalizeCalls(), 4);
 });

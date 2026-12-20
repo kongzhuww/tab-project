@@ -1,0 +1,5 @@
+/**
+ * tab-project 设计系统核心变量入口
+ * 由 src/styles/base.css 在 @layer base 中引入，保持原有层顺序与覆盖关系。
+ */
+@import "./core.css";

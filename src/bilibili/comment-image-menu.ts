@@ -1,7 +1,6 @@
 import { reactive } from "vue";
 import { fetchWithTimeout } from "../core/http-timeout";
 import { sendRuntimeMessage } from "../core/runtime-protocol";
-import { listContextStickerFolders, saveContextSticker } from "../background/context-sticker";
 import { detectStickerImageType } from "../stickers/image-transfer";
 import { images } from "../sdk/images";
 import { notifications } from "../sdk/notifications";
@@ -112,7 +111,8 @@ export function openBiliCommentImageMenu(
   biliCommentImageMenuState.visible = true;
 
   const seq = ++loadSequence;
-  void listContextStickerFolders()
+  void import("../background/context-sticker")
+    .then(({ listContextStickerFolders }) => listContextStickerFolders())
     .then((list) => {
       if (seq !== loadSequence) return;
       biliCommentImageMenuState.folders = list.length > 0
@@ -159,6 +159,7 @@ export async function saveBiliCommentImageToFolder(folderId: string): Promise<vo
           blob = new Blob([blob], { type: mime });
         }
       }
+      const { saveContextSticker } = await import("../background/context-sticker");
       const saved = await saveContextSticker(blob, ext, { folder: folderId, name: targetName });
       folderName = saved.folderName;
     } catch (localErr) {

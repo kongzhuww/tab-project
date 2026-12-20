@@ -143,7 +143,7 @@ test('Mac books bind on Edge only after all links arrive, retaining notes and sl
 
 const books = await loadBookmarkBooks();
 const bookmarkBoardSrc = await readFile(new URL('../../src/bookmarks/BookmarkBoard.vue', import.meta.url), 'utf8');
-const dawnSectionSrc = await readFile(new URL('../../src/bookmarks/DawnLauncherSection.vue', import.meta.url), 'utf8');
+const bookmarkSectionSrc = await readFile(new URL('../../src/bookmarks/BookmarkBoardSection.vue', import.meta.url), 'utf8');
 const hoverBubbleSrc = await readFile(new URL('../../src/bookmarks/BookmarkHoverBubble.vue', import.meta.url), 'utf8');
 const bookDialog = await readFile(new URL('../../src/bookmarks/BookmarkBookDialog.vue', import.meta.url), 'utf8');
 const tileContent = await readFile(new URL('../../src/launcher/LauncherTileContent.vue', import.meta.url), 'utf8');
@@ -158,8 +158,8 @@ const folderDialog = await readFile(new URL('../../src/launcher/BoardFolderDialo
 const ghMenu = await readFile(new URL('../../src/github/HomeGitHubMenu.vue', import.meta.url), 'utf8');
 const ghStarsMenu = await readFile(new URL('../../src/github/GitHubStarsContextMenus.vue', import.meta.url), 'utf8');
 const moveTree = await readFile(new URL('../../src/launcher/MoveMenuTree.vue', import.meta.url), 'utf8');
-const aihotMenu = await readFile(new URL('../../src/aihot/AihotArticleContextMenu.vue', import.meta.url), 'utf8');
-const aihotFeed = await readFile(new URL('../../src/aihot/AihotFeed.vue', import.meta.url), 'utf8');
+const aihotMenu = await readFile(new URL('../../src/aihot/AiHotArticleContextMenu.vue', import.meta.url), 'utf8');
+const aihotFeed = await readFile(new URL('../../src/aihot/AiHotFeed.vue', import.meta.url), 'utf8');
 const rssChannels = await readFile(new URL('../../src/aihot/RssChannels.vue', import.meta.url), 'utf8');
 
 test('bookmark-books store marks, unmarks, and persists Markdown slot notes', async () => {
@@ -255,7 +255,7 @@ test('BookmarkBookDialog renders 3+3 spread slots, Markdown editor, drag-out, an
   assert.match(bookmarkBoardSrc, /migrateBookSlotAssets\(/);
   assert.match(boardMenu, /await props\.move\(liveItem\.value, selectionId\)/);
   assert.match(boardTiles, /scheduleBookmarkHoverBubble\(/);
-  assert.match(dawnSectionSrc, /scheduleBookmarkHoverBubble\(/);
+  assert.match(bookmarkSectionSrc, /scheduleBookmarkHoverBubble\(/);
   assert.match(hoverBubbleSrc, /bk-hover-bubble/);
   assert.match(hoverBubbleSrc, /bk-hover-image/);
   assert.match(hoverBubbleSrc, /bk-hover-note/);
@@ -271,8 +271,8 @@ test('BookmarkBookDialog renders 3+3 spread slots, Markdown editor, drag-out, an
   assert.match(ghMenu, /label="书籍"/);
   assert.match(ghStarsMenu, /<span>书籍<\/span>/);
   assert.match(aihotMenu, /label="书籍"/);
-  assert.match(aihotFeed, /<AihotArticleContextMenu/);
-  assert.match(rssChannels, /<AihotArticleContextMenu/);
+  assert.match(aihotFeed, /<AiHotArticleContextMenu/);
+  assert.match(rssChannels, /<AiHotArticleContextMenu/);
   assert.match(moveTree, /<Teleport to="body">/);
   assert.match(moveTree, /data-move-tree-panel="1"/);
   assert.match(moveTree, /#facc15/);

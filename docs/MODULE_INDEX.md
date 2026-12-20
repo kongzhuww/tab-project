@@ -43,7 +43,7 @@
 | **天气** | `src/weather/WeatherWidget.vue` | 首屏气温与城市天气预报卡片，支持网格拖动与缩放。 |
 | **播放器** | `src/music/HomeMusicCard.vue` | 首屏 3D 旋转唱片与歌词卡片，随音乐/电台播放联动，支持网格拖动与缩放。 |
 | **搜索栏** | `src/search/SearchBox.vue`<br>`src/search/browser-search.ts`<br>`src/services/search.service.ts` | 聚合搜索（历史 + 书签去重排序、`/bm` 限定、`chrome.search.query()` 网页检索及 GitHub/B站/网易云/企查查直达），支持网格拖动与缩放。 |
-| **原生书签看板** | `src/bookmarks/HomeBookmarksSection.vue`<br>`src/bookmarks/BookmarkBoard.vue` / `DawnLauncherSection.vue`<br>`src/bookmarks/BookmarkBookDialog.vue` / `bookmark-books.ts`<br>`src/bookmarks/BookmarkHoverBubble.vue` / `bookmark-hover-bubble.ts`<br>`src/bookmarks/BookmarkBoardMenu.vue` / `BookmarkFolderDialog.vue`<br>`src/launcher/WebSitePreviewModal.vue` | 基于浏览器书签树的桌面看板：顶部分区、大文件夹（`2×2`、`folder-size.ts`）、拖拽排序、内联标题/URL 编辑、网站预览小窗，以及书签书籍（创建即剪切、右下角删除、侧边备注、跨书图片转移与外放悬浮图片+备注气泡）。（原「常用网站 / `FavoriteSites`」已于 v1.0.30 移除） |
+| **原生书签看板** | `src/bookmarks/HomeBookmarksSection.vue`<br>`src/bookmarks/BookmarkBoard.vue` / `BookmarkBoardSection.vue`<br>`src/bookmarks/BookmarkBookDialog.vue` / `bookmark-books.ts`<br>`src/bookmarks/BookmarkHoverBubble.vue` / `bookmark-hover-bubble.ts`<br>`src/bookmarks/BookmarkBoardMenu.vue` / `BookmarkFolderDialog.vue`<br>`src/launcher/WebSitePreviewModal.vue` | 基于浏览器书签树的桌面看板：顶部分区、大文件夹（`2×2`、`folder-size.ts`）、拖拽排序、内联标题/URL 编辑、网站预览小窗，以及书签书籍（创建即剪切、右下角删除、侧边备注、跨书图片转移与外放悬浮图片+备注气泡）。（原「常用网站 / `FavoriteSites`」已于 v1.0.30 移除） |
 
 ---
 
@@ -53,10 +53,10 @@
 
 | 插件口令 | 对应源码文件 | 核心功能与当前状态 |
 | :--- | :--- | :--- |
-| **AI 工作区** | `src/ai-workspace/AiWorkspaceDialog.vue`<br>`AiSettings.vue` / `ModelProvidersPanel.vue` / `McpSettingsPanel.vue`<br>`McpMountPopover.vue` / `ProviderPicker.vue` / `NativeSettings.vue`<br>`AiSchedulePanel.vue` / `src/agents/EmployeesPanel.vue`<br>`src/agents/github-organizer.ts` / `GitHubOrganizerModal.vue` | 统一多提供商模型中心与搜索选择器、双传输 MCP 工具中心（远程 HTTP/SSE + 本机 Stdio 与 `allow/ask/deny` 内联审批）、本机 CLI/ACP 代理（Pi / Claude Code / Codex / OpenCode / ACP）、定时任务看板与极简数字员工（含 GitHub 仓库分类专员，模组 ID 保持 `multica` 兼容已有存储）。 |
+| **AI 工作区** | `src/ai-workspace/AiWorkspaceDialog.vue`<br>`AiSettings.vue` / `ModelProvidersPanel.vue` / `McpSettingsPanel.vue`<br>`McpMountPopover.vue` / `ProviderPicker.vue` / `NativeSettings.vue`<br>`AiSchedulePanel.vue` / `src/agents/EmployeesPanel.vue`<br>`src/agents/github-organizer.ts` / `GitHubOrganizerModal.vue` | 统一多提供商模型中心与搜索选择器、双传输 MCP 工具中心（远程 HTTP/SSE + 本机 Stdio 与 `allow/ask/deny` 内联审批）、本机 CLI/ACP 代理（Pi / Claude Code / Codex / OpenCode / ACP）、定时任务看板与极简数字员工（含 GitHub 仓库分类专员；模块 ID 保持 `multica` 以兼容已有存储）。 |
 | **b站插件** | `src/bilibili/BilibiliWorkspace.vue`<br>`src/bilibili/rich-text.ts` / `BiliRichText.vue`<br>`src/bilibili/bili-notify.ts` | B站双栏收藏夹整理（接入 `sdk/collections` 预取缓冲池与 0ms 乐观删除/补位、`sdk/ui` `PaginationBar` 与 `BatchActionBar`）、AI 字幕提取、评论区 `@提及` 本地 UP 预览、刹那观察室订阅视频、小窗播放与电台系列管理。电台优先抓取 DASH 纯音频流（M4A，~3MB），防盗链与 8 秒卡顿自动切备用 CDN 源。 |
 | **github插件** | `src/github/GitHubWorkspaceCard.vue`<br>`src/github/GitHubStarsBoard.vue` / `GitHubSidebarFolders.vue`<br>`src/github/GitHubMyRepos.vue` / `src/sdk/ui/useViewportGridPageSize.ts` | GitHub 工作区：Star 仓库与**「我的仓库」**免滚轮按屏自适应 4 列分页（`src/sdk/ui` `PaginationBar`）、0ms 乐观取消 Star 与预取缓冲补位（`sdk/collections`）、B 站风格金黄文件夹树与拖拽归类、开阔式 Markdown README 阅读与一键创建关联待办，以及远端 GitHub Topics 实时同步。 |
-| **ai hot插件** | `src/aihot/AihotFeed.vue`<br>`src/viewers/FloatingDocumentViewer.vue` / `document-bridges.ts` | AIHOT 精选资讯、分页与文章阅读器。 |
+| **ai hot插件** | `src/aihot/AiHotFeed.vue`<br>`src/viewers/FloatingDocumentViewer.vue` / `document-bridges.ts` | AIHOT 精选资讯、分页与文章阅读器。 |
 
 ---
 

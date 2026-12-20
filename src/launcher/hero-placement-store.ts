@@ -1,4 +1,4 @@
-import { reactive } from 'vue';
+import { computed, reactive } from 'vue';
 import {
   HERO_GRID_COLUMNS,
   HERO_GRID_MIN_ROWS,
@@ -80,12 +80,15 @@ export function getHeroComponentSpan(heroId: HeroComponentId) {
   return resolveComponentSpan(heroId, homePrefsState.bottomMatrixSizes);
 }
 
-export function getHeroComponentGridStyle(heroId: HeroComponentId): Record<string, string> {
-  const normalized = normalizeHeroGridPlacements(
+const normalizedHeroPlacements = computed(() =>
+  normalizeHeroGridPlacements(
     homePrefsState.heroGridPlacements,
     homePrefsState.bottomMatrixSizes,
-  );
-  const pos = normalized[heroId];
+  ),
+);
+
+export function getHeroComponentGridStyle(heroId: HeroComponentId): Record<string, string> {
+  const pos = normalizedHeroPlacements.value[heroId];
   const span = resolveComponentSpan(heroId, homePrefsState.bottomMatrixSizes);
   return {
     '--grid-col': String(pos.col),

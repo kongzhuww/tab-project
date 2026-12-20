@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { AppPromptModal, type CreationPromptState } from "../sdk/ui";
 import { InlineTitleInput } from "../sdk/interactions";
-import { useDawnLauncherSession } from "./useDawnLauncherBoard";
+import { useLauncherSession } from "./useBookmarkBoard";
 
 const {
   labels,
@@ -26,7 +26,7 @@ const {
   startCreateRootCategory,
   onDropTargetOver,
   onDropTargetDrop,
-} = useDawnLauncherSession();
+} = useLauncherSession();
 const creation: CreationPromptState = {
   get isOpen() { return Boolean(catFormMode.value); },
   type: "prompt", inputType: "text", danger: false, maxLength: 100, cancelText: "取消", placeholder: "输入名称",

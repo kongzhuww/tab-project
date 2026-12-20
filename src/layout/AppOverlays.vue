@@ -14,9 +14,7 @@ import WebPluginHost from "../modules/WebPluginHost.vue";
 import { useRetainedMount } from "../core/useRetainedMount";
 import { documentViewerState } from "../viewers/document-viewer-store";
 import { ensureDocumentViewerBridges } from "../viewers/document-bridges";
-import { biliTheaterController } from "../bilibili/theater-store";
-import { biliMiniPlayerState, biliMiniPlayerSessions } from "../bilibili/mini-player-store";
-import { biliMessagePanelState } from "../bilibili/message-panel-store";
+import { biliOverlayState } from "../bilibili/overlay-state";
 import { commandPaletteState } from "../commands/command-palette-store";
 import { bookmarkMenuController } from "../bookmarks/menu-store";
 import { webSitePreviewState } from "../launcher/web-preview-store";
@@ -49,9 +47,9 @@ const mountBiliCommentImageMenu = useRetainedMount(() => biliCommentImageMenuSta
 const mountBiliCommentReply = useRetainedMount(() => biliCommentReplyState.isOpen);
 const mountAppDialog = useRetainedMount(() => appDialogState.isOpen);
 
-const mountBiliTheater = useRetainedMount(() => biliTheaterController.state.isOpen);
-const mountBiliMiniPlayer = useRetainedMount(() => biliMiniPlayerSessions.length > 0 || biliMiniPlayerState.isOpen);
-const mountBiliMessagePanel = useRetainedMount(() => biliMessagePanelState.isOpen);
+const mountBiliTheater = useRetainedMount(() => biliOverlayState.theaterOpen);
+const mountBiliMiniPlayer = useRetainedMount(() => biliOverlayState.miniPlayerOpen);
+const mountBiliMessagePanel = useRetainedMount(() => biliOverlayState.messagePanelOpen);
 const mountCommandPalette = useRetainedMount(() => commandPaletteState.isOpen);
 const mountSideDrawer = useRetainedMount(() => sideDrawerState.isOpen);
 let unbindSideDrawer: (() => void) | undefined;

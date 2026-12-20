@@ -74,7 +74,7 @@ export const PLUGIN_CATALOG: readonly PluginMarketItem[] = [
     kind: "plugin",
     category: "productivity",
     categoryLabel: "全屏插件 · AI 助手",
-    icon: moduleIcons.multica,
+    icon: moduleIcons.aiWorkspace,
     emoji: "✦",
     desc: "本机终端 Agent（Pi / Claude Code / Codex / ACP）与多模型对话、定时自动化及数字员工工作台。",
     author: "tab-project Lab",

@@ -3,7 +3,10 @@
 @import "./base.css" layer(base);
 @import "./dock.css" layer(base);
 
-@import "./newtab-themes.css" layer(themes);
+@import "./themes.css" layer(themes);
+@import "./hero-theme.css" layer(themes);
+@import "./search-theme.css" layer(themes);
+@import "./bookmarks-theme.css" layer(themes);
 
 @import "./workspace-menus.css" layer(components);
 @import "./fullscreen-cards.css" layer(components);

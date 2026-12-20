@@ -135,7 +135,7 @@
             <span class="fo-bili-count">▣ {{ video.playCount }}</span><span class="fo-bili-duration">{{ video.duration }}</span>
           </div>
           <div class="fo-bili-title-row">
-            <a class="fo-title-link fo-bili-title" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="organizer.batchMode ? dispatch('organizer-batch-select', video.id) : dispatch('organizer-play-video', video)">{{ video.title }}</a>
+            <a class="fo-bili-title" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="organizer.batchMode ? dispatch('organizer-batch-select', video.id) : dispatch('organizer-play-video', video)">{{ video.title }}</a>
             <button class="fo-card-more" type="button" aria-label="更多操作" :aria-expanded="openMenuId === video.id" @click.stop="toggleVideoMenu(video.id)"><AppIcon name="more-vertical" :size="14" /></button>
             <div v-if="openMenuId === video.id" class="fo-card-menu">
               <button v-if="video.writable" type="button" class="danger" @click="runVideoAction(video.id, 'delete')">取消收藏</button>

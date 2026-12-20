@@ -6,7 +6,7 @@ import {
 } from "./sync-schema";
 import { selectSyncSettings } from "./sync-payload";
 import { pruneTombstones, type TombstoneMap } from "./sync-three-way";
-import type { LegacyCredential } from "./webdav-legacy-credential";
+import type { LegacyAiCredential } from "./webdav-legacy-credential";
 import type { WebDavBlobMeta } from "./webdav-blobs";
 
 export const WEBDAV_MANIFEST_KIND = "tab-project-webdav-manifest";
@@ -124,7 +124,7 @@ export interface WebDavShardPayload {
   deviceId?: string;
   settings: Record<string, unknown>;
   tombstones?: TombstoneMap;
-  multicaCredential?: LegacyCredential;
+  multicaCredential?: LegacyAiCredential;
 }
 
 export function isWebDavManifest(value: unknown): value is WebDavShardManifest {
@@ -199,7 +199,7 @@ export async function computeShardHash(
   shardId: SyncShardId,
   settings: Record<string, unknown>,
   tombstones?: TombstoneMap,
-  credential?: LegacyCredential | null
+  credential?: LegacyAiCredential | null
 ): Promise<string> {
   const scopedSettings = extractShardSettings(settings, shardId);
   const scopedTombstones = filterTombstonesForShard(tombstones, shardId);

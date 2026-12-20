@@ -32,7 +32,7 @@ test('archived tools stay out of the market and Dock while the AI workspace rema
   assert.doesNotMatch(marketSource, /id:\s*['"](?:file-center|diagnostics|office)['"]/);
   assert.doesNotMatch(builtins, /fileCenterModule|diagnosticsDockModule|officeDockModule/);
   assert.match(marketSource, /id:\s*['"]multica['"]/);
-  assert.match(builtins, /registerDockModule\(multicaDockModule\)/);
+  assert.match(builtins, /registerDockModule\(aiWorkspaceDockModule\)/);
   assert.equal(existsSync(new URL('../../src/archived', import.meta.url)), false);
   assert.match(marketSource, /!p\.isDev|!m\.isDev/, 'installAll must keep excluding dev modules');
 });

@@ -323,4 +323,4 @@ function onLayoutWheel(event: WheelEvent): void {
   </section>
 </template>
 
-<style scoped src="./BiliFavorites.css"></style>
+<style scoped src="./bili-favorites.css"></style>

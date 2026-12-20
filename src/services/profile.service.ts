@@ -1,6 +1,6 @@
 declare const chrome: any;
 
-import { biliMessagePanelController } from "../bilibili/message-panel-store";
+import { onBiliMessageAction, updateBiliMessageMeta } from "../bilibili/overlay-state";
 import { notificationController } from "../notifications/store";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
 import { toHttpsUrl } from "../core/url-utils";
@@ -186,7 +186,7 @@ export class ProfileService {
     const visibleUnread = this.getVisibleUnread();
 
 
-    biliMessagePanelController.updateState({
+    updateBiliMessageMeta({
       userName: profile?.uname || "哔哩哔哩用户",
       userMid: profile?.mid ? String(profile.mid) : "",
       userAvatar: avatar,
@@ -325,7 +325,9 @@ export class ProfileService {
         actionLabel: "查看私信",
         showActions: true,
         onClick: () => {
-          biliMessagePanelController.openPanel();
+          void import("../bilibili/message-panel-store")
+            .then(({ biliMessagePanelController }) => biliMessagePanelController.openPanel())
+            .catch((err) => console.error("[ProfileService] open BiliMessagePanel failed:", err));
         }
       });
     }
@@ -342,7 +344,9 @@ export class ProfileService {
         actionLabel: "查看回复",
         showActions: true,
         onClick: () => {
-          biliMessagePanelController.openPanel();
+          void import("../bilibili/message-panel-store")
+            .then(({ biliMessagePanelController }) => biliMessagePanelController.openPanel())
+            .catch((err) => console.error("[ProfileService] open BiliMessagePanel failed:", err));
         }
       });
     }
@@ -359,7 +363,9 @@ export class ProfileService {
         actionLabel: "查看提及",
         showActions: true,
         onClick: () => {
-          biliMessagePanelController.openPanel();
+          void import("../bilibili/message-panel-store")
+            .then(({ biliMessagePanelController }) => biliMessagePanelController.openPanel())
+            .catch((err) => console.error("[ProfileService] open BiliMessagePanel failed:", err));
         }
       });
     }
@@ -425,7 +431,7 @@ export class ProfileService {
       });
     }
 
-    biliMessagePanelController.onAction((action, payload) => {
+    onBiliMessageAction((action, payload) => {
       if (action === "mark-known") {
         this.markKnown(payload.kind, payload.id, payload.talkerId);
       } else if (action === "mark-all-known") {

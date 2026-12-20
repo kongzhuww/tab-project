@@ -315,7 +315,7 @@ test('theme contrast fixes, retired i18n cleanup, and launcher consolidation hol
 
   const [weatherVue, calendarCss, stylesBundle, zhMessages, zhLocale, enLocale] = await Promise.all([
     readFile(new URL('../../src/weather/WeatherWidget.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../../src/styles/newtab-calendar.css', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/styles/todoist-calendar.css', import.meta.url), 'utf8'),
     readModuleBundle('src/styles', ['.css']),
     readFile(new URL('../../_locales/zh_CN/messages.json', import.meta.url), 'utf8'),
     loadTsModule('src/i18n/locales/zh.ts'),

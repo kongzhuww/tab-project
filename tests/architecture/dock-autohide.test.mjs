@@ -28,7 +28,7 @@ async function loadDockStore() {
   return import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 }
 
-test('macDockController persists autoHide preference and tracks holdOpen cleanly', async () => {
+test('dockController persists autoHide preference and tracks holdOpen cleanly', async () => {
   const prevStorage = globalThis.localStorage;
   const storeMap = new Map();
   globalThis.localStorage = {
@@ -38,22 +38,22 @@ test('macDockController persists autoHide preference and tracks holdOpen cleanly
   };
 
   try {
-    const { macDockController, macDockState, loadDockAutoHide } = await loadDockStore();
-    assert.equal(macDockState.autoHide, false);
+    const { dockController, dockState, loadDockAutoHide } = await loadDockStore();
+    assert.equal(dockState.autoHide, false);
     assert.equal(loadDockAutoHide(), false);
 
-    macDockController.setAutoHide(true);
-    assert.equal(macDockState.autoHide, true);
+    dockController.setAutoHide(true);
+    assert.equal(dockState.autoHide, true);
     assert.equal(loadDockAutoHide(), true);
     assert.equal(storeMap.get('logicweaver_dock_auto_hide'), '1');
 
-    macDockController.setHoldOpen(true);
-    assert.equal(macDockState.holdOpen, true);
-    macDockController.setHoldOpen(false);
-    assert.equal(macDockState.holdOpen, false);
+    dockController.setHoldOpen(true);
+    assert.equal(dockState.holdOpen, true);
+    dockController.setHoldOpen(false);
+    assert.equal(dockState.holdOpen, false);
 
-    macDockController.setAutoHide(false);
-    assert.equal(macDockState.autoHide, false);
+    dockController.setAutoHide(false);
+    assert.equal(dockState.autoHide, false);
     assert.equal(loadDockAutoHide(), false);
   } finally {
     globalThis.localStorage = prevStorage;

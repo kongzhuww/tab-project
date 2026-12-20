@@ -16,19 +16,19 @@ import {
 } from "./board-actions";
 import { removeBookmarkIcon } from "./icon-storage";
 import { migrateBookSlotAssets } from "./bookmark-books";
-import { countFolderDescendants } from "./dawn-launcher-utils";
+import { countFolderDescendants } from "./bookmark-board-utils";
 import { deriveTitleFromUrl } from "./launcher-manager";
 import {
-  provideDawnLauncherSession,
-  useDawnLauncherSession,
-  useDawnLauncherSessionController,
-  type DawnLauncherAdapter,
-  type DawnLauncherSession,
-} from "../launcher/useDawnLauncherSession";
+  provideLauncherSession,
+  useLauncherSession,
+  useLauncherSessionController,
+  type LauncherAdapter,
+  type LauncherSession,
+} from "../launcher/useLauncherSession";
 
-export { provideDawnLauncherSession, useDawnLauncherSession, type DawnLauncherSession };
+export { provideLauncherSession, useLauncherSession, type LauncherSession };
 
-export function useDawnLauncherBoard(options: {
+export function useBookmarkBoard(options: {
   open: () => boolean;
   onClose: () => void;
 }) {
@@ -47,7 +47,7 @@ export function useDawnLauncherBoard(options: {
     }
   }
 
-  const adapter: DawnLauncherAdapter = {
+  const adapter: LauncherAdapter = {
     labels: {
       rootAddButton: "+ 创建文件夹",
       rootCreateTitle: "创建顶级文件夹",
@@ -142,5 +142,5 @@ export function useDawnLauncherBoard(options: {
   };
 
   void countFolderDescendants;
-  return useDawnLauncherSessionController(options, adapter);
+  return useLauncherSessionController(options, adapter);
 }

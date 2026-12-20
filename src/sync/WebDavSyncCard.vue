@@ -66,7 +66,7 @@ const shardIcons = {
   core: moduleIcons.home, backpack: moduleIcons.backpack, library: stickerAvatar,
   office: moduleIcons.backpack, file_lifecycle: moduleIcons.backpack,
   github: moduleIcons.github, bilibili: moduleIcons.bilibili, todoist: moduleIcons.todoist,
-  feeds_media: moduleIcons.multica, credentials: moduleIcons.account,
+  feeds_media: moduleIcons.aiWorkspace, credentials: moduleIcons.account,
 } satisfies Record<SyncShardId, string>;
 const bookmarkStatus = ref('');
 const attachmentStatus = ref('');

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted } from "vue";
+import { pageLifecycle } from "../core/page-lifecycle";
 import { AppButton, AppIcon, AppModalShell } from "../sdk/ui";
 import BiliSubtitleCuesView from "./BiliSubtitleCuesView.vue";
 import { subtitleModalState as state, subtitleModalController as controller } from "./subtitle-modal-store";
@@ -9,7 +10,6 @@ const cuesViewRef = ref<InstanceType<typeof BiliSubtitleCuesView> | null>(null);
 
 // 🌟 实时跟踪当前视频播放进度
 const currentPlayTime = ref(0);
-let timeTrackerTimer: ReturnType<typeof setInterval> | null = null;
 
 function updateCurrentPlayTime() {
   const matchedMiniVideo = state.bvid
@@ -40,22 +40,25 @@ function seekVideo(seconds: number) {
   currentPlayTime.value = seconds;
 }
 
-watch(() => state.isOpen, (open) => {
-  if (open) {
-    updateCurrentPlayTime();
-    timeTrackerTimer = setInterval(updateCurrentPlayTime, 300);
-  } else {
+watch(() => state.isOpen, (open, _prev, onCleanup) => {
+  if (!open) {
     cuesViewRef.value?.resetFollow();
-    if (timeTrackerTimer) {
-      clearInterval(timeTrackerTimer);
-      timeTrackerTimer = null;
-    }
+    return;
   }
+  updateCurrentPlayTime();
+  onCleanup(
+    pageLifecycle.registerInterval(
+      "subtitle-time-tracker",
+      "bili-subtitle-modal",
+      300,
+      updateCurrentPlayTime,
+      { runOnResumeIfMissed: true }
+    )
+  );
 }, { immediate: true });
 
 onUnmounted(() => {
   cuesViewRef.value?.resetFollow();
-  if (timeTrackerTimer) clearInterval(timeTrackerTimer);
 });
 </script>
 

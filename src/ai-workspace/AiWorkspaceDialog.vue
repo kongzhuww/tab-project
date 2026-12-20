@@ -56,10 +56,10 @@ const MessageMarkdown = defineAsyncComponent({
 
 const service = ref<'deepseek' | 'native'>('native');
 type WorkspaceSection = 'chat' | 'schedule' | 'agents';
-const MULTICA_SECTION_SESSION_KEY = 'lw-multica-section';
+const AI_WORKSPACE_SECTION_SESSION_KEY = 'lw-multica-section';
 function readSavedWorkspaceSection(): WorkspaceSection {
   try {
-    const saved = sessionStorage.getItem(MULTICA_SECTION_SESSION_KEY);
+    const saved = sessionStorage.getItem(AI_WORKSPACE_SECTION_SESSION_KEY);
     if (saved === 'chat' || saved === 'schedule' || saved === 'agents') return saved;
   } catch {}
   return 'chat';
@@ -67,7 +67,7 @@ function readSavedWorkspaceSection(): WorkspaceSection {
 const workspaceSection = ref<WorkspaceSection>(readSavedWorkspaceSection());
 const scheduleOpened = ref(workspaceSection.value === 'schedule'), agentsOpened = ref(workspaceSection.value === 'agents');
 watch(workspaceSection, section => {
-  try { sessionStorage.setItem(MULTICA_SECTION_SESSION_KEY, section); } catch {}
+  try { sessionStorage.setItem(AI_WORKSPACE_SECTION_SESSION_KEY, section); } catch {}
 });
 const workspaceVisible = computed(() => fullscreenCardState.activeId === 'multica');
 const byok = useByokChat();

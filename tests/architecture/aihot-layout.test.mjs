@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { readModuleBundle } from '../helpers/scan-source.mjs';
 
 test('AI Hot navigation stays to the left of its main content', async () => {
-  const component = await readFile('src/aihot/AihotFeed.vue', 'utf8');
+  const component = await readFile('src/aihot/AiHotFeed.vue', 'utf8');
   const css = await readModuleBundle('src/styles', ['.css']);
   const workspace = component.split('<div class="aihot-workspace">')[1].split('</section>')[0];
   assert.ok(workspace.indexOf('<nav id="aihot-tabs"') < workspace.indexOf('<main class="aihot-main">'));
@@ -28,7 +28,7 @@ test('Bilibili, GitHub and AI Hot render the same SDK shortcut navigation', asyn
     assert.ok(bili.includes(`var(${token},`), `Bilibili misses ${token}`);
     assert.ok(ai.includes(`var(${token},`), `AI Hot misses ${token}`);
   }
-  for (const path of ['src/bilibili/BiliSidebar.vue', 'src/github/GitHubWorkspaceCard.vue', 'src/aihot/AihotFeed.vue']) {
+  for (const path of ['src/bilibili/BiliSidebar.vue', 'src/github/GitHubWorkspaceCard.vue', 'src/aihot/AiHotFeed.vue']) {
     assert.match(await readFile(path, 'utf8'), /<WorkspaceChannels\b/);
   }
   const sdk = await readFile('src/sdk/ui/WorkspaceChannels.vue', 'utf8');

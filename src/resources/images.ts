@@ -1,7 +1,6 @@
 import { StickerLibraryRepository } from '../stickers/library-repository';
 import { STICKER_ROOT_NAME_KEY } from '../stickers/settings-keys';
 import { IMAGE_LIBRARY_VIEW_KEY } from '../services/image-library-sync';
-import { getStickerDb } from '../stickers/sticker-db';
 import type { FileCatalogEntry } from '../services/file-catalog';
 
 export interface ImageCatalogEntry extends FileCatalogEntry {
@@ -31,6 +30,7 @@ export async function imageMetadata(read: (key: string) => Promise<unknown>, sig
     if (await read(STICKER_ROOT_NAME_KEY)) throw new Error('图库目录不可用');
   }
   signal.throwIfAborted();
+  const { getStickerDb } = await import('../stickers/sticker-db');
   const db = await getStickerDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction('stickers', 'readonly');

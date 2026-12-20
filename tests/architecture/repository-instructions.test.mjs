@@ -6,9 +6,10 @@ import { existsSync } from 'node:fs';
 const read = path => readFile(new URL(`../../${path}`, import.meta.url), 'utf8');
 
 test('repository instructions stay consolidated, accurate, and aligned with runtime capabilities', async () => {
-  const [agents, moduleIndex, readme, readmeEn, manifest] = await Promise.all([
+  const [agents, moduleIndex, modulesDoc, readme, readmeEn, manifest] = await Promise.all([
     read('AGENTS.md'),
     read('docs/MODULE_INDEX.md'),
+    read('docs/agent/modules.md'),
     read('README.md'),
     read('README.en.md'),
     read('manifest.json'),
@@ -23,7 +24,12 @@ test('repository instructions stay consolidated, accurate, and aligned with runt
   assert.match(agents, /现行 `manifest\.json` 在 `optional_permissions` 中包含 `nativeMessaging`/);
   assert.doesNotMatch(agents, /仓库现行版本为 \*\*v1\.0\.21/);
   assert.match(agents, /B站订阅不预置 UP 主/);
-  assert.match(agents, /AI 工作区 \/ Multica.*AiWorkspaceDialog/);
+  assert.match(agents, /AI 工作区入口 `AiWorkspaceDialog\.vue`/);
+  assert.doesNotMatch(agents, /AI 工作区 \/ Multica/);
+  assert.match(modulesDoc, /\*\*AI 工作区\*\*.*AiWorkspaceDialog\.vue/);
+  assert.doesNotMatch(modulesDoc, /AI 工作区 \/ Multica/);
+  assert.match(moduleIndex, /AI 工作区[\s\S]*AiWorkspaceDialog\.vue/);
+  assert.equal(existsSync(new URL('../../src/ai-workspace/AiWorkspaceDialog.vue', import.meta.url)), true);
   assert.match(agents, /--window-focus-color.*仅用于.*聚焦边框/);
   assert.match(agents, /HOST_VERSION 1\.3\.1/);
   assert.doesNotMatch(agents, /禁止模块内放置「刷新」按钮/);

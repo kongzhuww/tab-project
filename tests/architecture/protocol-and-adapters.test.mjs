@@ -106,7 +106,7 @@ test('CSS cascade layers, Backpack decomposition, and Settings lazy components r
   assert.match(stylesCss, /@layer base, themes, components, layout, utilities;/);
   assert.match(stylesCss, /base\.css"\s+layer\(base\)/);
   assert.match(stylesCss, /dock\.css"\s+layer\(base\)/);
-  assert.match(stylesCss, /newtab-themes\.css"\s+layer\(themes\)/);
+  assert.match(stylesCss, /themes\.css"\s+layer\(themes\)/);
   assert.match(backpackVue, /from\s+"\.\.\/sdk\/documents"/);
   assert.match(backpackVue, /<style\b[^>]*src="\.\/backpack-dialog\.css"><\/style>/);
   assert.doesNotMatch(documentViewerVue, /:global\(\.bp-container/);

@@ -125,7 +125,7 @@ export function createFeatureRegistry(commands: CommandRegistry): FeatureRegistr
       .sort((a, b) => (a.order || 100) - (b.order || 100));
     const results = await Promise.allSettled(eager.map((definition) => start(definition.id)));
     const failures = results.flatMap((result, index) => result.status === "rejected" ? [{ id: eager[index].id, reason: result.reason }] : []);
-    if (failures.length) console.warn("LogicWeaver Vue features failed to mount", failures);
+    if (failures.length) console.warn("TabProject Vue features failed to mount", failures);
   }
 
   async function stopAll(): Promise<void> {

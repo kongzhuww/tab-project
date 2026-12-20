@@ -14,6 +14,6 @@
 
 ## 设计灵感与致谢
 
-- **Dawn Launcher（`fanchenio/DawnLauncher`）**：MIT。本扩展的「Dawn Launch 书签管理」模块在分类网格与抽屉式启动台交互风格上参考并致谢该项目；相关源码基于 `chrome.bookmarks` 与 Vue 独立实现，未直接捆绑上游代码。[项目](https://github.com/fanchenio/DawnLauncher) · 详情见 [ATTRIBUTION.md](ATTRIBUTION.md)。
+- **Dawn Launcher（`fanchenio/DawnLauncher`）**：MIT。本扩展的「书签管理」模块在分类网格与抽屉式启动台交互风格上参考并致谢该项目；相关源码基于 `chrome.bookmarks` 与 Vue 独立实现，未直接捆绑上游代码。[项目](https://github.com/fanchenio/DawnLauncher) · 详情见 [ATTRIBUTION.md](ATTRIBUTION.md)。
 
 构建工具和 npm 依赖见 `package.json` 和 `package-lock.json`；`node_modules` 不随扩展分发。

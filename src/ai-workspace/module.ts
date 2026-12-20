@@ -5,11 +5,11 @@ import { fullscreenCardState, openRegisteredCard, hideRegisteredCard } from "../
 import { notificationHistoryState } from "../notifications/history-store";
 import { unreadAiCount } from "./notification-filter";
 
-export const multicaDockModule = {
+export const aiWorkspaceDockModule = {
   schemaVersion: 1,
   id: "multica",
   title: "AI 工作区",
-  icon: moduleIcons.multica,
+  icon: moduleIcons.aiWorkspace,
   emoji: "✦",
   presentation: "card",
   rootId: "multica",

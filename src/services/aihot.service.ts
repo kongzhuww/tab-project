@@ -1,6 +1,5 @@
 /**
- * AiHotService — 纯 TypeScript 现代化 AI 资讯与前沿大模型榜单数据服务 (Zero DOM)
- * 提纯自历史脚本 newtab-discovery.js
+ * AI 资讯与前沿大模型榜单数据服务，提供抓取、解析与缓存（无 DOM 依赖）。
  */
 
 import {
@@ -351,7 +350,7 @@ export class AiHotService {
 
   public async fetchArticleContent(item: { id?: string | number; url?: string; summary?: string; title?: string }): Promise<string> {
     const itemId = item.id ? String(item.id) : "";
-    // Old entries may contain a whole source-page article, including duplicate responsive controls.
+    // 旧条目可能包含整页原文与重复的响应式控件。
     const cacheKey = `aihot_art_v3_${itemId}`;
     if (itemId && this.aihotArticleCache.has(itemId)) {
       return this.aihotArticleCache.get(itemId)!;

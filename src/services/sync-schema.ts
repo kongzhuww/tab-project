@@ -361,7 +361,7 @@ export const SYNC_ALL_FIELD_LABELS: Record<string, string> = {
   ghAiServiceConfigV1: "GitHub AI 密钥设置",
   todoistToken: "Todoist 登录凭据",
   googleCalendarSessionTokenV1: "Google 日历凭据",
-  multicaCredentialV1: "Multica 账号连接",
+  multicaCredentialV1: "历史 AI 凭据",
   credentials: "账号与凭据"
 };
 

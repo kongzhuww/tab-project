@@ -57,7 +57,7 @@
             </div>
             <div class="bili-radio-card-body">
               <div class="fo-bili-title-row">
-                <span class="fo-title-link fo-bili-title">{{ video.title }}</span>
+                <span class="fo-bili-title">{{ video.title }}</span>
                 <button
                   type="button"
                   class="fo-card-more bili-radio-like-btn"
