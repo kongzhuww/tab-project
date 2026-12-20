@@ -130,36 +130,17 @@ onUnmounted(() => {
         <p
           id="clock"
           class="clock"
-          :style="{
-            fontFamily: clockState.fontFamily,
-            ...(clockState.isCustomColor
-              ? {
-                  color: clockState.colorHex,
-                  textShadow: clockState.colorHex === '#0f172a' ? 'none' : '0 2px 14px rgba(0, 0, 0, 0.45)'
-                }
-              : {})
-          }"
+          :style="{ fontFamily: clockState.fontFamily }"
         >
           <span class="clock-time-slot">
             <span class="clock-sizer" aria-hidden="true">88:88</span>
             <span class="clock-value">{{ clockState.timeText }}</span>
-          </span><span id="secs" :style="clockState.isCustomColor ? { color: clockState.colorHex } : undefined">
+          </span><span id="secs">
             <span class="clock-sizer" aria-hidden="true">:88</span>
             <span class="clock-secs-value">{{ clockState.secsText }}</span>
           </span>
         </p>
-        <p
-          id="date"
-          class="date"
-          :style="
-            clockState.isCustomColor
-              ? {
-                  color: clockState.dateColor,
-                  textShadow: clockState.dateColor === '#0f172a' ? 'none' : '0 1px 8px rgba(0, 0, 0, 0.35)'
-                }
-              : undefined
-          "
-        >
+        <p id="date" class="date">
           {{ clockState.dateText }}
         </p>
       </div>

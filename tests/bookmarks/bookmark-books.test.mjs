@@ -159,8 +159,7 @@ const ghMenu = await readFile(new URL('../../src/github/HomeGitHubMenu.vue', imp
 const ghStarsMenu = await readFile(new URL('../../src/github/GitHubStarsContextMenus.vue', import.meta.url), 'utf8');
 const moveTree = await readFile(new URL('../../src/launcher/MoveMenuTree.vue', import.meta.url), 'utf8');
 const aihotMenu = await readFile(new URL('../../src/aihot/AiHotArticleContextMenu.vue', import.meta.url), 'utf8');
-const aihotFeed = await readFile(new URL('../../src/aihot/AiHotFeed.vue', import.meta.url), 'utf8');
-const rssChannels = await readFile(new URL('../../src/aihot/RssChannels.vue', import.meta.url), 'utf8');
+const aihotCard = await readFile(new URL('../../src/launcher/LauncherAiHotCard.vue', import.meta.url), 'utf8');
 
 test('bookmark-books store marks, unmarks, and persists Markdown slot notes', async () => {
   books.markBookFolder('book-1', '书签栏 / 书籍 / 发布流程');
@@ -271,8 +270,7 @@ test('BookmarkBookDialog renders 3+3 spread slots, Markdown editor, drag-out, an
   assert.match(ghMenu, /label="书籍"/);
   assert.match(ghStarsMenu, /<span>书籍<\/span>/);
   assert.match(aihotMenu, /label="书籍"/);
-  assert.match(aihotFeed, /<AiHotArticleContextMenu/);
-  assert.match(rssChannels, /<AiHotArticleContextMenu/);
+  assert.match(aihotCard, /<AiHotArticleContextMenu/);
   assert.match(moveTree, /<Teleport to="body">/);
   assert.match(moveTree, /data-move-tree-panel="1"/);
   assert.match(moveTree, /#facc15/);

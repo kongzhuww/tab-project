@@ -50,10 +50,6 @@ const BiliTheaterDialog = asyncBiliView(() => import("../bilibili/BiliTheaterDia
 const BiliMiniPlayer = asyncBiliView(() => import("../bilibili/BiliMiniPlayerHost.vue"));
 const BiliMessagePanel = asyncBiliView(() => import("../bilibili/BiliMessagePanel.vue"));
 const BilibiliWorkspace = asyncBiliView(() => import("../bilibili/BilibiliWorkspace.vue"));
-const AiHotFeed = asyncWithStyles(
-  () => import("../styles/lazy-loaders").then((m) => m.ensureAihotFeedStyles()),
-  () => import("../aihot/AiHotFeed.vue")
-);
 const GitHubTrending = asyncGitHubView(() => import("../github/GitHubTrending.vue"));
 const FloatingDocumentViewer = defineAsyncComponent(async () => {
   const [{ ensureDocumentViewerBridges }, view] = await Promise.all([
@@ -203,6 +199,5 @@ export function registerUiFeatures(features: FeatureRegistry): void {
   registerIsland(features, { id: "nav-wheel", title: "辐射状快捷动作轮盘与悬浮球", order: 95, root: "vue-nav-wheel-root", capabilities: ["ui:nav-wheel", "nav:radial-menu"] }, NavWheelOverlay, navWheelController as any);
   registerIsland(features, { id: "bili-message-panel", spaOwned: true, title: "Bilibili 消息与互动通知中心", order: 102, root: "vue-bili-message-panel-root", capabilities: ["ui:bili-message-panel", "bili:messages"] }, BiliMessagePanel);
   registerIsland(features, { id: "bili-favorites", spaOwned: true, title: "b站插件 Vue 外壳", order: 110, root: "vue-bili-favorites-root", capabilities: ["ui:bili-favorites-shell", "bilibili:favorites"] }, BilibiliWorkspace, () => import("../bilibili/bili-favorites-store").then((m) => m.biliFavoritesController));
-  registerIsland(features, { id: "aihot-feed", spaOwned: true, title: "AI HOT 资讯流全功能聚合看板", order: 112, root: "vue-aihot-root", capabilities: ["ui:aihot-feed", "aihot:aggregate"] }, AiHotFeed);
   registerIsland(features, { id: "github-trending", spaOwned: true, title: "GitHub 趋势榜与热门流", order: 114, root: "vue-github-trending-root", capabilities: ["ui:github-trending", "github:trending"] }, GitHubTrending);
 }

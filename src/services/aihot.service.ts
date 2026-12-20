@@ -241,6 +241,28 @@ export class AiHotService {
     return fetchAiHotQuickSelectedItems(limit, signal, DEFAULT_AIHOT_API);
   }
 
+  public async fetchFeedPage(
+    options: { window?: "24h" | "7d"; limit?: number; cursor?: string; category?: string } = {},
+    signal?: AbortSignal
+  ): Promise<{ items: any[]; hasMore: boolean; nextCursor: string }> {
+    const win = options.window === "7d" ? "7d" : "24h";
+    const limit = Math.max(1, Math.min(100, options.limit ?? (win === "7d" ? 60 : 30)));
+    const params = new URLSearchParams({ mode: "selected", window: win, limit: String(limit) });
+    if (options.category) params.set("category", options.category);
+    if (options.cursor) params.set("cursor", options.cursor);
+    const res = await fetch(`${DEFAULT_AIHOT_API}/items?${params}`, {
+      headers: { Accept: "application/json" },
+      signal
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const list = Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : null;
+    if (!list) throw new Error("资讯响应格式不匹配");
+    const nextCursor = typeof data?.page?.nextCursor === "string" ? data.page.nextCursor : "";
+    const hasMore = Boolean(data?.page?.hasMore && nextCursor);
+    return { items: list, hasMore, nextCursor };
+  }
+
   private parseLeaderboardHtml(html: string): AiHotLeaderboardItem[] {
     const modern = parseModernLeaderboard(html);
     if (modern.length) return modern;

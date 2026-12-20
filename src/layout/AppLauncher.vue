@@ -7,6 +7,7 @@ import SearchBox from "../search/SearchBox.vue";
 import HomeMusicCard from "../music/HomeMusicCard.vue";
 import HomeBookmarksSection from "../bookmarks/HomeBookmarksSection.vue";
 import HeroGridOverlay from "../launcher/HeroGridOverlay.vue";
+import HeroLongPressRing from "../launcher/HeroLongPressRing.vue";
 import { useHeroLayoutLongPress } from "../launcher/useHeroLayoutLongPress";
 import { homePrefsReady, homePrefsState } from "../launcher/home-prefs.store";
 import { getHeroComponentGridStyle, getHeroComponentSpan, heroPlacementState } from "../launcher/hero-placement-store";
@@ -21,13 +22,12 @@ import { getWidgetSkin, widgetSkinsReady } from "../modules/widget-skin-store";
 
 const layoutLongPress = useHeroLayoutLongPress();
 const { longPressPointer, longPressIndicator } = layoutLongPress;
-const LONG_PRESS_RING_CIRCUMFERENCE = 2 * Math.PI * 18;
 const searchGlass = getGlassSurfaceProps({ active: true, blur: 10, saturate: 120, radius: 16 });
 const isOverlapMerged = computed(() =>
   Boolean(homePrefsState.allowSitesGithubOverlap && homePrefsState.showSites && homePrefsState.showHomeGitHub)
 );
 const showBottomGithub = computed(() => homePrefsState.showHomeGitHub && !isOverlapMerged.value);
-const showBottomMedia = computed(() => pluginMarketController.isInstalled("daily-aihot") && homePrefsState.showHomeNews);
+const showBottomMedia = computed(() => homePrefsState.showHomeNews);
 const showBottomTodo = computed(() => pluginMarketController.isInstalled("todoist") && homePrefsState.showTodo);
 
 const transparency = reactive({
@@ -174,29 +174,7 @@ onUnmounted(() => {
 
     <input id="background-input" type="file" accept="image/*,video/mp4,video/webm,.gif,.mp4,.webm" multiple hidden />
 
-    <Teleport to="body">
-      <div
-        v-if="longPressIndicator.visible"
-        class="hero-longpress-ring"
-        :style="{ left: `${longPressIndicator.x}px`, top: `${longPressIndicator.y}px` }"
-        aria-hidden="true"
-      >
-        <svg viewBox="0 0 44 44">
-          <circle class="hero-longpress-track" cx="22" cy="22" r="18" />
-          <circle
-            class="hero-longpress-fill"
-            cx="22"
-            cy="22"
-            r="18"
-            :style="{
-              strokeDasharray: `${LONG_PRESS_RING_CIRCUMFERENCE}`,
-              strokeDashoffset: `${LONG_PRESS_RING_CIRCUMFERENCE * (1 - longPressIndicator.progress)}`,
-            }"
-          />
-        </svg>
-        <span class="hero-longpress-dot"></span>
-      </div>
-    </Teleport>
+    <HeroLongPressRing :indicator="longPressIndicator" />
   </section>
 </template>
 
@@ -402,58 +380,18 @@ onUnmounted(() => {
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
 }
 
-.hero-longpress-ring {
-  position: fixed;
-  z-index: 2147483640;
-  width: 44px;
-  height: 44px;
-  transform: translate(-50%, -50%);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--panel, #ffffff) 88%, transparent);
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
-  pointer-events: none;
-  display: grid;
-  place-items: center;
-  animation: heroLongPressIn 0.12s ease-out;
-}
-@keyframes heroLongPressIn {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.84);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-  }
-}
-.hero-longpress-ring svg {
-  width: 40px;
-  height: 40px;
-  transform: rotate(-90deg);
-}
-.hero-longpress-track {
-  fill: none;
-  stroke: color-mix(in srgb, var(--border, #cbd5e1) 85%, transparent);
-  stroke-width: 3.5;
-}
-.hero-longpress-fill {
-  fill: none;
-  stroke: #0284c7;
-  stroke-width: 3.5;
-  stroke-linecap: round;
-}
-.hero-longpress-dot {
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: #0284c7;
-}
-
 /* Keep native text controls on the same preset as the search widget. */
 .hero-matrix-canvas #search :deep(:is(input, button)) {
   font-family: inherit;
 }
 
+</style>
+
+<style>
+#launcher .hero-matrix-canvas #search[data-widget-skin="solid"] {
+  --panel: var(--hero-search-bg);
+  border-color: var(--hero-search-border);
+  color: var(--hero-card-fg);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
 </style>

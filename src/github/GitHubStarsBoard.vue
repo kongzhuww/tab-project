@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { repositoryGridOptions } from "../sdk/ui/repository-grid";
-import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick } from "vue";
+import { ref, computed, onUnmounted, reactive, watch, nextTick } from "vue";
+import { useActiveListeners } from "./useActiveListeners";
 import { gitHubService, type GitHubRawRepo } from "../services/github.service";
 import { starBoardController as controller, starBoardState, UNGROUPED_FOLDER_KEY } from "./stars-board-store";
 import { starBoardData, getStarBoardRepoFolders } from "./stars-board-data";
@@ -17,9 +18,11 @@ import { notifications } from "../sdk/notifications";
 import { BOOK_CREATE_NODE_ID, addExternalLinkToBook, createBookFromExternalLink } from "../bookmarks/bookmark-books";
 import { parseFolderHierarchy } from "./github-stars-helpers";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   active?: boolean;
-}>();
+}>(), {
+  active: true,
+});
 
 const ungroupedGridRef = ref<HTMLElement | null>(null);
 const groupedGridRef = ref<HTMLElement | null>(null);
@@ -556,11 +559,24 @@ function onGlobalDragFinish(): void {
   isGridDropActive.value = false;
 }
 
-onMounted(() => {
-  window.addEventListener("keydown", onGlobalKeyDown);
-  window.addEventListener("dragend", onGlobalDragFinish);
-  window.addEventListener("drop", onGlobalDragFinish);
-});
+const windowTarget = typeof window !== "undefined" ? window : null;
+
+useActiveListeners(
+  () => props.active,
+  [
+    { target: windowTarget, type: "keydown", listener: onGlobalKeyDown as EventListener },
+    { target: windowTarget, type: "dragend", listener: onGlobalDragFinish },
+    { target: windowTarget, type: "drop", listener: onGlobalDragFinish },
+  ],
+  () => {
+    if (boardMachine.isDraggingRepo || isGridDropActive.value) {
+      onDragEnd();
+    }
+    if (boardMachine.isDraggingColumn) {
+      boardMachine.send({ type: "END_DRAG_COLUMN" });
+    }
+  }
+);
 
 onUnmounted(() => {
   unsubBoardMachine();
@@ -569,9 +585,6 @@ onUnmounted(() => {
     clearTimeout(justMovedTimer);
     justMovedTimer = null;
   }
-  window.removeEventListener("keydown", onGlobalKeyDown);
-  window.removeEventListener("dragend", onGlobalDragFinish);
-  window.removeEventListener("drop", onGlobalDragFinish);
 });
 </script>
 

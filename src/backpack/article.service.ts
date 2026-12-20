@@ -192,7 +192,7 @@ export const articleService = {
       url: data.url?.trim() || "",
       sourceName: data.sourceName?.trim() || "",
       description: data.description?.trim() || "",
-      category: data.category || "default",
+      category: data.category !== undefined ? data.category : "",
       tags: Array.isArray(data.tags) ? data.tags.filter(Boolean) : [],
       pinned: Boolean(data.pinned),
       createdAt: now,

@@ -24,13 +24,6 @@ export function ensureFullscreenWorkspaceStyles(): Promise<void> {
   );
 }
 
-export function ensureAihotFeedStyles(): Promise<void> {
-  return Promise.all([
-    loadStyleOnce("logicweaver-aihot-styles", () => import("./aihot-feed.css?inline")),
-    ensureFullscreenWorkspaceStyles()
-  ]).then(() => undefined);
-}
-
 export function ensureMarkdownContentStyles(): Promise<void> {
   return loadStyleOnce(
     "logicweaver-markdown-content-styles",

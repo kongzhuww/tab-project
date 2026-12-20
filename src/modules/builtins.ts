@@ -2,7 +2,6 @@ import { registerDockModule } from "../sdk/modules";
 import { listDockModules } from "./registry";
 import { githubDockModule } from "../github/module";
 import { bilibiliDockModule } from "../bilibili/module";
-import { aihotDockModule } from "../aihot/module";
 import { stickersDockModule } from "../stickers/module";
 import { musicDockModule } from "../music/module";
 import { sirenDockModule } from "../music/siren-module";
@@ -18,7 +17,6 @@ registerDockModule(stickersDockModule);
 registerDockModule(backpackDockModule);
 registerDockModule(musicDockModule);
 registerDockModule(sirenDockModule);
-registerDockModule(aihotDockModule);
 registerDockModule(githubDockModule);
 registerDockModule(bilibiliDockModule);
 

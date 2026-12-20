@@ -400,9 +400,9 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
       </div>
     </div>
     <!-- GitHub 消息与通知中心弹窗 -->
-    <GitHubNotificationPanel />
+    <GitHubNotificationPanel :active="active" />
     <!-- GitHub 消息通知详情抽屉 -->
-    <GitHubNotificationDetailDrawer />
+    <GitHubNotificationDetailDrawer :active="active" />
     <!-- 独立 GitHub 页面模式下挂载统一多标签记事本、看图浮窗与最小化侧边栏 -->
     <FloatingDocumentViewer v-if="mountStandaloneDocumentViewer" />
     <FloatingImageViewer v-if="mountStandaloneImageViewer" />

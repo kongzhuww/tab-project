@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
+import { useActiveListeners } from "./useActiveListeners";
 import { AppIcon, ContextMenuSurface } from "../sdk/ui";
 import { starBoardData, getStarBoardRepoFolders } from "./stars-board-data";
 import { starBoardController as controller, starBoardState, UNGROUPED_FOLDER_KEY } from "./stars-board-store";
@@ -351,15 +352,16 @@ watch(
   }
 );
 
-onMounted(() => {
-  window.addEventListener("dragend", onGlobalDragEnd);
-  window.addEventListener("drop", onGlobalDragEnd);
-});
+const windowTarget = typeof window !== "undefined" ? window : null;
 
-onUnmounted(() => {
-  window.removeEventListener("dragend", onGlobalDragEnd);
-  window.removeEventListener("drop", onGlobalDragEnd);
-});
+useActiveListeners(
+  () => props.active,
+  [
+    { target: windowTarget, type: "dragend", listener: onGlobalDragEnd },
+    { target: windowTarget, type: "drop", listener: onGlobalDragEnd },
+  ],
+  onGlobalDragEnd
+);
 </script>
 
 <template>

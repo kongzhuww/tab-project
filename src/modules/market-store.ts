@@ -40,7 +40,6 @@ export const HOME_WIDGET_PREF_MAP: Readonly<Record<string, HomeWidgetPrefKey>> =
 };
 
 const HOME_WIDGET_PARENT_PLUGIN: Readonly<Record<string, string>> = {
-  "home-aihot": "daily-aihot",
   "home-todo": "todoist",
 };
 
@@ -169,20 +168,6 @@ export const PLUGIN_CATALOG: readonly PluginMarketItem[] = [
     tags: ["核心常驻", "代码仓库", "Star管理"],
     builtIn: true
   },
-  {
-    id: "daily-aihot",
-    title: "ai hot插件",
-    version: "v1.8.0",
-    kind: "plugin",
-    category: "productivity",
-    categoryLabel: "全屏插件 · 资讯",
-    icon: moduleIcons.aihot,
-    emoji: "🔥",
-    desc: "查看 AI 资讯和开源项目动态，支持分页浏览和文章阅读。",
-    author: "tab-project Lab",
-    tags: ["核心常驻", "AI资讯", "前沿技术"],
-    builtIn: true
-  },
 
   // ==================== 3. 首页小组件区 (Home Widgets) ====================
   {
@@ -309,7 +294,7 @@ export const PLUGIN_CATALOG: readonly PluginMarketItem[] = [
 ];
 
 export const CORE_PLUGIN_IDS: readonly string[] = [
-  "todoist", "backpack", "daily-bilibili", "card-github", "daily-aihot"
+  "todoist", "backpack", "daily-bilibili", "card-github"
 ];
 
 const STORAGE_KEY = "logicweaver_installed_dock_modules";

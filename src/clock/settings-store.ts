@@ -88,15 +88,101 @@ function applyFontToTarget(target: HomeStyleTarget, fontId: string): void {
   clockController.applyModuleConfig(target, { fontFamily: item.font });
 }
 
+type ThemeBucket = "dark" | "light" | "lonetrail";
+
+function getActiveTheme(): ThemeBucket {
+  if (typeof document === "undefined") return "dark";
+  const theme = document.documentElement.dataset.theme;
+  if (theme === "light" || theme === "lonetrail") return theme;
+  return "dark";
+}
+
+function themedColorKey(target: HomeStyleTarget, theme = getActiveTheme()): string {
+  return `${STORAGE_KEYS[target].color}:${theme}`;
+}
+
+function syncHeroCssVars(target: HomeStyleTarget, colorId: string): void {
+  if (typeof document === "undefined") return;
+  const rootStyle = document.documentElement.style;
+  const item = colorId === "auto" ? null : CLOCK_COLORS.find((c) => c.id === colorId);
+  if (target === "clock") {
+    if (!item) {
+      rootStyle.removeProperty("--hero-clock-color");
+      rootStyle.removeProperty("--hero-greet-color");
+      rootStyle.removeProperty("--hero-date-color");
+      rootStyle.removeProperty("--hero-clock-shadow");
+      rootStyle.removeProperty("--hero-date-shadow");
+    } else {
+      const isDarkText = item.hex === "#0f172a";
+      rootStyle.setProperty("--hero-clock-color", item.hex);
+      rootStyle.setProperty("--hero-greet-color", item.hex);
+      rootStyle.setProperty("--hero-date-color", item.hex);
+      rootStyle.setProperty("--hero-clock-shadow", isDarkText ? "none" : "0 2px 14px rgba(0, 0, 0, 0.45)");
+      rootStyle.setProperty("--hero-date-shadow", isDarkText ? "none" : "0 1px 8px rgba(0, 0, 0, 0.35)");
+    }
+  } else if (target === "side") {
+    if (!item) rootStyle.removeProperty("--hero-side-color");
+    else rootStyle.setProperty("--hero-side-color", item.hex);
+  } else {
+    if (!item) rootStyle.removeProperty("--hero-bottom-color");
+    else rootStyle.setProperty("--hero-bottom-color", item.hex);
+  }
+}
+
 function applyColorToTarget(target: HomeStyleTarget, colorId: string): void {
-  if (colorId === "auto") {
+  const effectiveId =
+    colorId === "black" && getActiveTheme() === "dark" && !readScopedColor(target, "dark")
+      ? "auto"
+      : colorId;
+  if (effectiveId === "auto") {
     clockController.applyModuleConfig(target, { isCustomColor: false });
+    syncHeroCssVars(target, "auto");
     return;
   }
-  const item = CLOCK_COLORS.find((c) => c.id === colorId);
+  const item = CLOCK_COLORS.find((c) => c.id === effectiveId);
   if (item) {
     clockController.applyModuleConfig(target, { colorHex: item.hex, isCustomColor: true });
+    syncHeroCssVars(target, item.id);
   }
+}
+
+function readScopedColor(target: HomeStyleTarget, theme = getActiveTheme()): string | null {
+  try {
+    return localStorage.getItem(themedColorKey(target, theme));
+  } catch {
+    return null;
+  }
+}
+
+function loadThemeColors(theme = getActiveTheme()): void {
+  const resolveTargetColor = (target: HomeStyleTarget): string => {
+    const scoped = readScopedColor(target, theme);
+    if (scoped) return scoped;
+    try {
+      const legacy = localStorage.getItem(STORAGE_KEYS[target].color);
+      if (legacy) {
+        if (theme === "dark" && legacy === "black") return "auto";
+        return legacy;
+      }
+    } catch {}
+    return "auto";
+  };
+  state.color = resolveTargetColor("clock");
+  state.sideColor = resolveTargetColor("side");
+  state.bottomColor = resolveTargetColor("bottom");
+  applyColorToTarget("clock", state.color);
+  applyColorToTarget("side", state.sideColor);
+  applyColorToTarget("bottom", state.bottomColor);
+}
+
+let themeObserverAttached = false;
+function ensureThemeObserver(): void {
+  if (themeObserverAttached || typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+  themeObserverAttached = true;
+  const observer = new MutationObserver(() => {
+    loadThemeColors(getActiveTheme());
+  });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 }
 
 type ClockSettingsActionCallback = (action: string, payload?: any) => void | Promise<void>;
@@ -153,11 +239,13 @@ export const clockSettingsController = {
   },
 
   setModuleColor(target: HomeStyleTarget, colorId: string) {
+    const theme = getActiveTheme();
     if (target === "clock") state.color = colorId;
     else if (target === "side") state.sideColor = colorId;
     else state.bottomColor = colorId;
+    try { localStorage.setItem(themedColorKey(target, theme), colorId); } catch {}
     applyColorToTarget(target, colorId);
-    void syncMirroredValue(STORAGE_KEYS[target].color, colorId, { rawString: true }).catch(() => {});
+    void syncMirroredValue(themedColorKey(target, theme), colorId, { rawString: true }).catch(() => {});
     this.dispatch("change", { font: state.font, color: state.color, timezone: state.timezone });
   },
 
@@ -193,23 +281,18 @@ export const clockSettingsController = {
   },
 
   initPreferences() {
+    ensureThemeObserver();
     try {
       const savedClockFont = localStorage.getItem(STORAGE_KEYS.clock.font);
       if (savedClockFont) {
         state.font = savedClockFont;
         applyFontToTarget("clock", savedClockFont);
       }
-      let savedClockColor = localStorage.getItem(STORAGE_KEYS.clock.color);
       if (!localStorage.getItem("lw_clock_color_v2_migrated")) {
         localStorage.setItem("lw_clock_color_v2_migrated", "1");
-        if (savedClockColor === "white") {
-          savedClockColor = "auto";
+        if (localStorage.getItem(STORAGE_KEYS.clock.color) === "white") {
           void syncMirroredValue(STORAGE_KEYS.clock.color, "auto", { rawString: true }).catch(() => {});
         }
-      }
-      if (savedClockColor) {
-        state.color = savedClockColor;
-        applyColorToTarget("clock", savedClockColor);
       }
 
       const savedSideFont = localStorage.getItem(STORAGE_KEYS.side.font) ?? savedClockFont;
@@ -217,22 +300,13 @@ export const clockSettingsController = {
         state.sideFont = savedSideFont;
         applyFontToTarget("side", savedSideFont);
       }
-      const savedSideColor = localStorage.getItem(STORAGE_KEYS.side.color);
-      if (savedSideColor) {
-        state.sideColor = savedSideColor;
-        applyColorToTarget("side", savedSideColor);
-      }
 
       const savedBottomFont = localStorage.getItem(STORAGE_KEYS.bottom.font) ?? savedClockFont;
       if (savedBottomFont) {
         state.bottomFont = savedBottomFont;
         applyFontToTarget("bottom", savedBottomFont);
       }
-      const savedBottomColor = localStorage.getItem(STORAGE_KEYS.bottom.color);
-      if (savedBottomColor) {
-        state.bottomColor = savedBottomColor;
-        applyColorToTarget("bottom", savedBottomColor);
-      }
+      loadThemeColors(getActiveTheme());
 
       const savedTz = localStorage.getItem("lw_clock_tz");
       if (savedTz) {

@@ -79,11 +79,14 @@ export function filterItemsForExplorerFolder<T extends { category?: string }>(
   const userCats = getUserCategories(categories);
   const validCatIds = new Set(userCats.map((c) => c.id));
   if (!folderId) {
-    return includeDescendants ? [...items] : [];
+    return includeDescendants
+      ? [...items]
+      : items.filter((item) => !item.category || item.category === "all");
   }
   const matchSet = includeDescendants ? collectDescendantCategoryIds(userCats, folderId) : null;
   return items.filter((item) => {
-    const effectiveCat = item.category && validCatIds.has(item.category) ? item.category : "default";
+    if (!item.category || item.category === "all") return false;
+    const effectiveCat = validCatIds.has(item.category) ? item.category : "default";
     return effectiveCat === folderId || Boolean(matchSet?.has(effectiveCat));
   });
 }
@@ -96,7 +99,8 @@ export function buildLibraryFolderTree(
   const idSet = new Set(userCats.map((c) => c.id));
   const directCountMap = new Map<string, number>();
   for (const item of items) {
-    const catId = item.category && idSet.has(item.category) ? item.category : "default";
+    if (!item.category || item.category === "all") continue;
+    const catId = idSet.has(item.category) ? item.category : "default";
     directCountMap.set(catId, (directCountMap.get(catId) || 0) + 1);
   }
 

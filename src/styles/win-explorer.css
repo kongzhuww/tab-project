@@ -9,8 +9,8 @@
   gap: 8px;
   height: 48px;
   padding: 0 14px;
-  background: color-mix(in srgb, var(--surface, #f8fafc) 72%, var(--panel, #ffffff));
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  background: color-mix(in srgb, var(--surface, var(--surface)) 72%, var(--panel, var(--panel)));
+  border-bottom: 1px solid var(--border, var(--border));
   flex-shrink: 0;
 }
 
@@ -32,7 +32,7 @@
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
   font-size: 12.5px;
   font-weight: 500;
   display: inline-flex;
@@ -44,7 +44,7 @@
 }
 .win-cmd-btn:hover:not(:disabled) {
   background: var(--surface-hover, rgba(15, 23, 42, 0.055));
-  border-color: color-mix(in srgb, var(--border, #e2e8f0) 75%, transparent);
+  border-color: color-mix(in srgb, var(--border, var(--border)) 75%, transparent);
 }
 .win-cmd-btn:disabled {
   opacity: 0.4;
@@ -82,7 +82,7 @@
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -91,8 +91,8 @@
 }
 .win-cmd-icon-btn:hover:not(:disabled) {
   background: var(--surface-hover, rgba(15, 23, 42, 0.06));
-  border-color: color-mix(in srgb, var(--border, #e2e8f0) 75%, transparent);
-  color: var(--heading, #0f172a);
+  border-color: color-mix(in srgb, var(--border, var(--border)) 75%, transparent);
+  color: var(--heading, var(--heading));
 }
 .win-cmd-icon-btn.win-cmd-danger:hover:not(:disabled) {
   color: #ef4444;
@@ -118,7 +118,7 @@
   width: 1px;
   height: 18px;
   margin: 0 4px;
-  background: color-mix(in srgb, var(--border, #e2e8f0) 90%, transparent);
+  background: color-mix(in srgb, var(--border, var(--surface-hover)) 90%, transparent);
   flex-shrink: 0;
 }
 
@@ -142,10 +142,10 @@
   grid-template-columns: minmax(260px, 1fr) 152px 158px 92px;
   align-items: center;
   height: 36px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 90%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--border, var(--border)) 90%, transparent);
   position: sticky;
   top: 0;
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
   z-index: 3;
   margin-bottom: 4px;
 }
@@ -154,9 +154,9 @@
   height: 100%;
   padding: 0 12px;
   border: none;
-  border-right: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 55%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--border, var(--border)) 55%, transparent);
   background: transparent;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   font-size: 12px;
   font-weight: 500;
   display: inline-flex;
@@ -172,7 +172,7 @@
 }
 .win-col-head:hover {
   background: var(--surface-hover, rgba(15, 23, 42, 0.035));
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 .win-sort-arrow {
   width: 11px;
@@ -196,20 +196,20 @@
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 .win-details-row:hover {
-  background: color-mix(in srgb, var(--surface, #f8fafc) 82%, var(--surface-hover, rgba(15, 23, 42, 0.04)));
+  background: color-mix(in srgb, var(--surface, var(--surface)) 82%, var(--surface-hover, rgba(15, 23, 42, 0.04)));
 }
 .win-details-row.selected,
 .win-details-row.is-active-drawer {
-  background: color-mix(in srgb, #0284c7 10%, var(--panel, #ffffff));
+  background: color-mix(in srgb, #0284c7 10%, var(--panel, var(--panel)));
   border-color: color-mix(in srgb, #0284c7 26%, transparent);
 }
 .win-details-row.is-drop-target {
-  background: color-mix(in srgb, #0284c7 15%, var(--panel, #ffffff));
+  background: color-mix(in srgb, #0284c7 15%, var(--panel, var(--panel)));
   outline: 1.5px dashed #0284c7;
 }
 .win-new-folder-row {
-  background: color-mix(in srgb, #facc15 10%, var(--panel, #ffffff));
-  border-color: color-mix(in srgb, #ca8a04 30%, var(--border, #e2e8f0));
+  background: color-mix(in srgb, #facc15 10%, var(--panel, var(--panel)));
+  border-color: color-mix(in srgb, #ca8a04 30%, var(--border, var(--border)));
   margin-bottom: 4px;
 }
 
@@ -231,7 +231,7 @@
 .win-name-text {
   font-size: 13.5px;
   font-weight: 500;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -244,8 +244,8 @@
   height: 22px;
   padding: 0 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--surface, #f8fafc) 82%, var(--border, #e2e8f0));
-  color: var(--muted, #64748b);
+  background: color-mix(in srgb, var(--surface, var(--surface)) 82%, var(--border, var(--surface-hover)));
+  color: var(--muted, var(--muted));
   font-size: 11.5px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -256,7 +256,7 @@
 .win-cell-size {
   padding: 0 12px;
   font-size: 12px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -277,10 +277,10 @@
   gap: 10px;
   height: 32px;
   padding: 0 14px;
-  border-top: 1px solid var(--border, #e2e8f0);
-  background: color-mix(in srgb, var(--surface, #f8fafc) 72%, var(--panel, #ffffff));
+  border-top: 1px solid var(--border, var(--border));
+  background: color-mix(in srgb, var(--surface, var(--surface)) 72%, var(--panel, var(--panel)));
   font-size: 11.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   flex-shrink: 0;
 }
 .win-status-left,
@@ -309,7 +309,7 @@
   gap: 2px;
   padding: 2px;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--border, #e2e8f0) 42%, transparent);
+  background: color-mix(in srgb, var(--border, var(--surface-hover)) 42%, transparent);
 }
 .win-qv-btn {
   width: 24px;
@@ -318,7 +318,7 @@
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -331,14 +331,14 @@
 }
 .win-qv-btn.active,
 .win-qv-btn:hover {
-  background: var(--panel, #ffffff);
-  border-color: color-mix(in srgb, var(--border, #e2e8f0) 80%, transparent);
-  color: var(--heading, #0f172a);
+  background: var(--panel, var(--panel));
+  border-color: color-mix(in srgb, var(--border, var(--border)) 80%, transparent);
+  color: var(--heading, var(--heading));
 }
 .win-popover-empty {
   padding: 8px 10px;
   font-size: 12px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   text-align: center;
 }
 
@@ -351,8 +351,8 @@
   min-width: 192px;
   padding: 6px;
   border-radius: 12px;
-  background: var(--panel, #ffffff);
-  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 92%, transparent);
+  background: var(--panel, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--border, var(--border)) 92%, transparent);
   box-shadow:
     0 14px 36px rgba(15, 23, 42, 0.15),
     0 2px 8px rgba(15, 23, 42, 0.06);
@@ -370,13 +370,13 @@
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 .win-popover-item {
   width: 100%;
   border: none;
   background: transparent;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   font-size: 13px;
   font-weight: 500;
   padding: 7px 10px;
@@ -415,7 +415,7 @@
 .win-popover-sep {
   height: 1px;
   margin: 4px 6px;
-  background: color-mix(in srgb, var(--border, #e2e8f0) 80%, transparent);
+  background: color-mix(in srgb, var(--border, var(--surface-hover)) 80%, transparent);
 }
 .win-confirm-popover {
   min-width: 240px;
@@ -426,13 +426,13 @@
   margin: 0;
   font-size: 13px;
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   word-break: break-word;
 }
 .win-confirm-sub {
   margin: 0;
   font-size: 11.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   line-height: 1.5;
 }
 .win-confirm-actions {
@@ -445,9 +445,9 @@
   height: 28px;
   padding: 0 11px;
   border-radius: 7px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f8fafc);
-  color: var(--text, #1e293b);
+  border: 1px solid var(--border, var(--border));
+  background: var(--surface, var(--surface));
+  color: var(--text, var(--text));
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -490,8 +490,8 @@
   padding: 0 9px;
   border-radius: 7px;
   border: 1.5px solid #0284c7;
-  background: var(--panel, #ffffff);
-  color: var(--heading, #0f172a);
+  background: var(--panel, var(--panel));
+  color: var(--heading, var(--heading));
   font-size: 12.5px;
   outline: none;
   box-sizing: border-box;
@@ -501,9 +501,9 @@
   height: 28px;
   padding: 0 10px;
   border-radius: 7px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f8fafc);
-  color: var(--text, #1e293b);
+  border: 1px solid var(--border, var(--border));
+  background: var(--surface, var(--surface));
+  color: var(--text, var(--text));
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -525,8 +525,8 @@
   padding: 10px 12px;
   margin-bottom: 12px;
   border-radius: 10px;
-  border: 1px solid color-mix(in srgb, #ca8a04 32%, var(--border, #e2e8f0));
-  background: color-mix(in srgb, #facc15 10%, var(--panel, #ffffff));
+  border: 1px solid color-mix(in srgb, #ca8a04 32%, var(--border, var(--border)));
+  background: color-mix(in srgb, #facc15 10%, var(--panel, var(--panel)));
 }
 .win-tile-input {
   width: 100%;
@@ -540,9 +540,9 @@
   min-width: 198px;
   padding: 6px;
   border-radius: 12px;
-  background: var(--panel, #ffffff);
-  color: var(--text, #1e293b);
-  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 92%, transparent);
+  background: var(--panel, var(--panel));
+  color: var(--text, var(--text));
+  border: 1px solid color-mix(in srgb, var(--border, var(--border)) 92%, transparent);
   box-shadow:
     0 16px 40px rgba(15, 23, 42, 0.18),
     0 2px 8px rgba(15, 23, 42, 0.06);
@@ -555,7 +555,7 @@
   width: 100%;
   border: none;
   background: transparent;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   font-size: 13px;
   font-weight: 500;
   padding: 7px 10px;
@@ -598,7 +598,7 @@
 .win-ctx-form-title {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 .win-ctx-err {
   margin: 0;

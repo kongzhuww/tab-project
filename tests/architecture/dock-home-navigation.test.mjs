@@ -160,7 +160,7 @@ test('fullscreen-card-state never strips non-card hashes like sidepanel #embed=<
 });
 
 test('opening backpack or any new floating tool inside fullscreen cards does not jump back home', () => {
-  for (const card of ['daily-bilibili', 'card-github', 'daily-aihot']) {
+  for (const card of ['daily-bilibili', 'card-github']) {
     for (const toolId of ['backpack', 'brand-new-module']) {
       const f = fixture({
         hash: '#' + card,
@@ -194,7 +194,7 @@ test('dock tool only exits fullscreen card when module metadata explicitly sets 
 });
 
 test('standalone workspace pages mount companion host and open tools without jumping to newtab.html', async () => {
-  for (const page of ['bilibili.html', 'github.html', 'aihot.html']) {
+  for (const page of ['bilibili.html', 'github.html']) {
     const html = await read(page);
     assert.match(html, /id="vue-bili-companions-root"/, `${page} must mount vue-bili-companions-root`);
     const f = fixture({ path: '/' + page, companionHost: true });

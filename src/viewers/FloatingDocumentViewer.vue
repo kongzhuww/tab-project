@@ -4,6 +4,7 @@ import AppIcon from "../components/AppIcon.vue";
 import { attachNestedWheelScroll, getGlassSurfaceProps } from "../toolkit";
 import { CustomSelect, useWindowDraggable, WindowControls } from "../sdk/ui";
 import { images } from "../sdk/images";
+import { windowManagerController } from "../core/window-manager.store";
 import {
   documentViewerState as state,
   documentViewerController as controller,
@@ -218,12 +219,12 @@ async function saveExternalToLibrary() {
     url: tab.url || "",
     sourceName: tab.kind === "github" ? "GitHub" : (tab.aihot?.sourceName || "AI HOT"),
     description: tab.kind === "aihot" ? (tab.aihot?.summary || tab.aihot?.reason || "") : (tab.description || ""),
-    category: "default",
-    tags: tab.kind === "github" ? ["GitHub", ...(tab.github?.language ? [tab.github.language] : [])] : ["AIHOT"],
+    category: "",
+    tags: [],
     pinned: false
   });
   tab.savedToLibrary = true;
-  showToast("已收藏到资料库「文章」");
+  showToast("已保存到「文章」");
 }
 
 // ==================== 复制操作 ====================
@@ -501,11 +502,75 @@ watch(
   { immediate: true }
 );
 
+const isMinimized = ref(false);
+const DOC_VIEWER_WINDOW_ID = "document-viewer";
+
+function resolveDocViewerMeta() {
+  const tab = activeTab.value;
+  if (!tab) return { title: "记事本", icon: "📄" };
+  if (tab.kind === "prompt") return { title: tab.title || "提示词", icon: "💬" };
+  if (tab.kind === "github") return { title: tab.title || "GitHub", icon: "assets/nav-github.svg" };
+  if (tab.kind === "aihot") return { title: tab.title || "AI HOT", icon: "assets/nav-aihot.svg" };
+  return { title: tab.title || "文章", icon: "📄" };
+}
+
+function handleMinimize() {
+  windowManagerController.register({
+    id: DOC_VIEWER_WINDOW_ID,
+    ...resolveDocViewerMeta(),
+    getElement: () => panelRef.value,
+    onActivate: () => {
+      isMinimized.value = false;
+      bringToFront();
+    },
+    onMinimize: () => {
+      isMinimized.value = true;
+    },
+    onClose: () => {
+      isMinimized.value = false;
+      controller.closeAll();
+      return true;
+    },
+  });
+  windowManagerController.minimize(DOC_VIEWER_WINDOW_ID);
+}
+
+watch(
+  () => [state.isOpen, state.activeTabId] as const,
+  ([open]) => {
+    if (open && isMinimized.value) {
+      isMinimized.value = false;
+      void windowManagerController.activate(DOC_VIEWER_WINDOW_ID);
+    }
+    if (!open) {
+      isMinimized.value = false;
+    }
+  }
+);
+
 onMounted(() => {
+  windowManagerController.register({
+    id: DOC_VIEWER_WINDOW_ID,
+    ...resolveDocViewerMeta(),
+    getElement: () => panelRef.value,
+    onActivate: () => {
+      isMinimized.value = false;
+      bringToFront();
+    },
+    onMinimize: () => {
+      isMinimized.value = true;
+    },
+    onClose: () => {
+      isMinimized.value = false;
+      controller.closeAll();
+      return true;
+    },
+  });
   if (state.isOpen) window.addEventListener("keydown", onGlobalKeyDown);
 });
 
 onBeforeUnmount(() => {
+  windowManagerController.unregister(DOC_VIEWER_WINDOW_ID, () => panelRef.value);
   window.removeEventListener("keydown", onGlobalKeyDown);
   detachWheel?.();
   detachWheel = null;
@@ -524,6 +589,7 @@ function tabTypeBadge(tab: DocumentTab): string {
 <template>
   <section
     v-if="state.isOpen && activeTab"
+    v-show="!isMinimized"
     ref="panelRef"
     class="np-window"
     :class="modalGlass.class"
@@ -598,9 +664,12 @@ function tabTypeBadge(tab: DocumentTab): string {
 
       <WindowControls
         class="np-win-controls"
+        :show-minimize="true"
         :show-close="true"
         :disabled="githubTaskCreation.saving"
+        minimize-title="最小化到左侧"
         close-title="关闭记事本 (Esc)"
+        @minimize="handleMinimize"
         @close="controller.closeAll()"
       />
     </header>
@@ -681,10 +750,10 @@ function tabTypeBadge(tab: DocumentTab): string {
           class="np-action-btn"
           :class="{ success: activeTab.savedToLibrary }"
           :disabled="activeTab.loading"
-          title="保存到资料库「文章」"
+          title="保存到「文章」"
           @click="void saveExternalToLibrary()"
         >
-          <span>{{ activeTab.savedToLibrary ? '✓ 已存资料库' : '📁 存到资料库' }}</span>
+          <span>{{ activeTab.savedToLibrary ? '✓ 已存文章' : '存到文章' }}</span>
         </button>
 
         <!-- 目录大纲按钮 -->
@@ -993,9 +1062,9 @@ function tabTypeBadge(tab: DocumentTab): string {
   z-index: 10020;
   display: flex;
   flex-direction: column;
-  background: var(--panel, #ffffff);
-  color: var(--text, #1e293b);
-  border: 1px solid var(--border, #e2e8f0);
+  background: var(--panel, var(--panel));
+  color: var(--text, var(--text));
+  border: 1px solid var(--border, var(--border));
   box-shadow: 0 20px 56px rgba(15, 23, 42, 0.22);
   overflow: hidden;
   max-width: calc(100vw - 16px);
@@ -1010,8 +1079,8 @@ function tabTypeBadge(tab: DocumentTab): string {
   gap: 8px;
   height: 40px;
   padding: 6px 8px 0 10px;
-  background: var(--surface, #f1f5f9);
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, var(--surface));
+  border-bottom: 1px solid var(--border, var(--border));
   cursor: grab;
   user-select: none;
   flex-shrink: 0;
@@ -1046,7 +1115,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   border-bottom: none;
   border-radius: 7px 7px 0 0;
   background: transparent;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   font-size: 12.5px;
   cursor: pointer;
   transition: background-color 0.12s ease, color 0.12s ease;
@@ -1054,12 +1123,12 @@ function tabTypeBadge(tab: DocumentTab): string {
 }
 .np-tab:hover:not(.active) {
   background: var(--surface-hover, rgba(15, 23, 42, 0.05));
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
 }
 .np-tab.active {
-  background: var(--panel, #ffffff);
-  border-color: var(--border, #e2e8f0);
-  color: var(--heading, #0f172a);
+  background: var(--panel, var(--panel));
+  border-color: var(--border, var(--border));
+  color: var(--heading, var(--heading));
   font-weight: 500;
   margin-bottom: -1px;
   padding-bottom: 1px;
@@ -1079,7 +1148,7 @@ function tabTypeBadge(tab: DocumentTab): string {
 }
 .np-tab-ico.is-prompt { color: #0284c7; }
 .np-tab-ico.is-article { color: #059669; }
-.np-tab-ico.is-github { color: var(--heading, #0f172a); }
+.np-tab-ico.is-github { color: var(--heading, var(--heading)); }
 .np-tab-ico.is-aihot { color: #d97706; }
 
 .np-tab-title {
@@ -1106,13 +1175,13 @@ function tabTypeBadge(tab: DocumentTab): string {
   justify-content: center;
   font-size: 14px;
   line-height: 1;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   opacity: 0.65;
   flex-shrink: 0;
 }
 .np-tab-close:hover {
   background: var(--surface-hover, rgba(15, 23, 42, 0.09));
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   opacity: 1;
 }
 
@@ -1129,7 +1198,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   border: none;
   border-radius: 5px;
   background: transparent;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
@@ -1139,7 +1208,7 @@ function tabTypeBadge(tab: DocumentTab): string {
 }
 .np-new-tab-btn:hover {
   background: var(--surface-hover, rgba(15, 23, 42, 0.08));
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 
 .np-popover {
@@ -1150,8 +1219,8 @@ function tabTypeBadge(tab: DocumentTab): string {
   min-width: 140px;
   padding: 4px;
   border-radius: 8px;
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, #e2e8f0);
+  background: var(--panel, var(--panel));
+  border: 1px solid var(--border, var(--border));
   box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
   display: flex;
   flex-direction: column;
@@ -1161,7 +1230,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   width: 100%;
   border: none;
   background: transparent;
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
   font-size: 12.5px;
   padding: 6px 9px;
   border-radius: 5px;
@@ -1182,8 +1251,8 @@ function tabTypeBadge(tab: DocumentTab): string {
   justify-content: space-between;
   gap: 10px;
   padding: 8px 14px;
-  background: var(--panel, #ffffff);
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  background: var(--panel, var(--panel));
+  border-bottom: 1px solid var(--border, var(--border));
   flex-shrink: 0;
   flex-wrap: wrap;
 }
@@ -1201,7 +1270,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   font-size: 15px;
   font-weight: 600;
   padding: 3px 8px;
@@ -1209,10 +1278,10 @@ function tabTypeBadge(tab: DocumentTab): string {
   transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 .np-inline-title:hover {
-  background: var(--surface, #f8fafc);
+  background: var(--surface, var(--surface));
 }
 .np-inline-title:focus {
-  background: var(--surface, #f8fafc);
+  background: var(--surface, var(--surface));
   border-color: var(--brand-accent, #0284c7);
 }
 
@@ -1221,7 +1290,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   align-items: center;
   gap: 5px;
   font-size: 14px;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   text-decoration: none;
 }
 .np-repo-link strong {
@@ -1230,9 +1299,9 @@ function tabTypeBadge(tab: DocumentTab): string {
 .np-repo-link:hover strong {
   text-decoration: underline;
 }
-.np-repo-owner { color: var(--muted, #64748b); }
-.np-repo-sep { color: var(--muted, #94a3b8); }
-.np-ext-arrow { font-size: 12px; color: var(--muted, #64748b); }
+.np-repo-owner { color: var(--muted, var(--muted)); }
+.np-repo-sep { color: var(--muted, var(--dim)); }
+.np-ext-arrow { font-size: 12px; color: var(--muted, var(--muted)); }
 
 .np-readonly-title-wrap {
   display: flex;
@@ -1252,7 +1321,7 @@ function tabTypeBadge(tab: DocumentTab): string {
 .np-readonly-title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1270,8 +1339,8 @@ function tabTypeBadge(tab: DocumentTab): string {
   align-items: center;
   padding: 2px;
   border-radius: 7px;
-  background: var(--surface, #f1f5f9);
-  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, var(--surface));
+  border: 1px solid var(--border, var(--border));
 }
 .np-seg-btn {
   height: 24px;
@@ -1279,14 +1348,14 @@ function tabTypeBadge(tab: DocumentTab): string {
   border: none;
   border-radius: 5px;
   background: transparent;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
 }
 .np-seg-btn.active {
-  background: var(--panel, #ffffff);
-  color: var(--heading, #0f172a);
+  background: var(--panel, var(--panel));
+  color: var(--heading, var(--heading));
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 .np-seg-btn.is-var {
@@ -1297,9 +1366,9 @@ function tabTypeBadge(tab: DocumentTab): string {
   height: 28px;
   padding: 0 10px;
   border-radius: 6px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f8fafc);
-  color: var(--text, #1e293b);
+  border: 1px solid var(--border, var(--border));
+  background: var(--surface, var(--surface));
+  color: var(--text, var(--text));
   font-size: 12px;
   font-weight: 500;
   display: inline-flex;
@@ -1312,7 +1381,7 @@ function tabTypeBadge(tab: DocumentTab): string {
 }
 .np-action-btn:hover:not(:disabled) {
   background: var(--surface-hover, rgba(15, 23, 42, 0.06));
-  border-color: color-mix(in srgb, var(--brand-accent, #0284c7) 40%, var(--border, #e2e8f0));
+  border-color: color-mix(in srgb, var(--brand-accent, #0284c7) 40%, var(--border, var(--border)));
 }
 .np-action-btn.primary {
   background: var(--brand-accent, #0284c7);
@@ -1343,8 +1412,8 @@ function tabTypeBadge(tab: DocumentTab): string {
   align-items: center;
   gap: 8px;
   padding: 5px 14px;
-  background: var(--surface, #f8fafc);
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, var(--surface));
+  border-bottom: 1px solid var(--border, var(--border));
   flex-shrink: 0;
   flex-wrap: wrap;
 }
@@ -1356,8 +1425,8 @@ function tabTypeBadge(tab: DocumentTab): string {
   height: 24px;
   padding: 0 7px;
   border-radius: 5px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--panel, #ffffff);
+  border: 1px solid var(--border, var(--border));
+  background: var(--panel, var(--panel));
 }
 .np-meta-ico {
   display: inline-flex;
@@ -1367,7 +1436,7 @@ function tabTypeBadge(tab: DocumentTab): string {
 .np-meta-select {
   border: none;
   background: transparent;
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
   font-size: 12px;
   outline: none;
   max-width: 150px;
@@ -1377,9 +1446,9 @@ function tabTypeBadge(tab: DocumentTab): string {
   height: 24px;
   padding: 0 8px;
   border-radius: 5px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--panel, #ffffff);
-  color: var(--muted, #64748b);
+  border: 1px solid var(--border, var(--border));
+  background: var(--panel, var(--panel));
+  color: var(--muted, var(--muted));
   font-size: 11.5px;
   cursor: pointer;
 }
@@ -1390,8 +1459,8 @@ function tabTypeBadge(tab: DocumentTab): string {
 }
 .np-meta-more-btn.active {
   color: var(--brand-accent, #0284c7);
-  border-color: color-mix(in srgb, var(--brand-accent, #0284c7) 40%, var(--border, #e2e8f0));
-  background: color-mix(in srgb, var(--brand-accent, #0284c7) 8%, var(--panel, #ffffff));
+  border-color: color-mix(in srgb, var(--brand-accent, #0284c7) 40%, var(--border, var(--border)));
+  background: color-mix(in srgb, var(--brand-accent, #0284c7) 8%, var(--panel, var(--panel)));
 }
 .np-meta-more-btn {
   margin-left: auto;
@@ -1404,21 +1473,21 @@ function tabTypeBadge(tab: DocumentTab): string {
   height: 24px;
   padding: 0 7px;
   border-radius: 5px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--panel, #ffffff);
+  border: 1px solid var(--border, var(--border));
+  background: var(--panel, var(--panel));
   min-width: 140px;
   max-width: 260px;
   flex: 1;
 }
 .np-meta-hash {
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   font-size: 11.5px;
 }
 .np-meta-tags-input {
   width: 100%;
   border: none;
   background: transparent;
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
   font-size: 11.5px;
   outline: none;
 }
@@ -1428,8 +1497,8 @@ function tabTypeBadge(tab: DocumentTab): string {
   align-items: center;
   gap: 8px;
   padding: 6px 14px;
-  background: var(--surface, #f8fafc);
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, var(--surface));
+  border-bottom: 1px solid var(--border, var(--border));
   flex-wrap: wrap;
 }
 .np-detail-input {
@@ -1438,9 +1507,9 @@ function tabTypeBadge(tab: DocumentTab): string {
   height: 26px;
   padding: 0 8px;
   border-radius: 5px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--panel, #ffffff);
-  color: var(--text, #1e293b);
+  border: 1px solid var(--border, var(--border));
+  background: var(--panel, var(--panel));
+  color: var(--text, var(--text));
   font-size: 12px;
   outline: none;
 }
@@ -1455,8 +1524,8 @@ function tabTypeBadge(tab: DocumentTab): string {
 /* GitHub 紧凑胶囊条 */
 .np-gh-ribbon {
   padding: 8px 14px;
-  background: var(--surface, #f8fafc);
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, var(--surface));
+  border-bottom: 1px solid var(--border, var(--border));
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1475,16 +1544,16 @@ function tabTypeBadge(tab: DocumentTab): string {
   height: 24px;
   padding: 0 9px;
   border-radius: 6px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--panel, #ffffff);
-  color: var(--text, #334155);
+  border: 1px solid var(--border, var(--border));
+  background: var(--panel, var(--panel));
+  color: var(--text, var(--text));
   font-size: 12px;
 }
 .np-gh-pill.is-lang-toggle {
   cursor: pointer;
   color: var(--brand-accent, #0284c7);
-  border-color: color-mix(in srgb, var(--brand-accent, #0284c7) 32%, var(--border, #e2e8f0));
-  background: color-mix(in srgb, var(--brand-accent, #0284c7) 8%, var(--panel, #ffffff));
+  border-color: color-mix(in srgb, var(--brand-accent, #0284c7) 32%, var(--border, var(--border)));
+  background: color-mix(in srgb, var(--brand-accent, #0284c7) 8%, var(--panel, var(--panel)));
   font-weight: 500;
 }
 .np-gh-pill.is-stars {
@@ -1500,7 +1569,7 @@ function tabTypeBadge(tab: DocumentTab): string {
 .np-gh-desc {
   margin: 0;
   font-size: 12.5px;
-  color: var(--muted, #475569);
+  color: var(--muted, var(--text));
   line-height: 1.5;
 }
 
@@ -1512,7 +1581,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
   user-select: text;
 }
 
@@ -1528,9 +1597,9 @@ function tabTypeBadge(tab: DocumentTab): string {
   flex-wrap: wrap;
   gap: 6px;
   padding: 6px 16px;
-  border-bottom: 1px dashed var(--border, #e2e8f0);
+  border-bottom: 1px dashed var(--border, var(--border));
   font-size: 11.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 .np-var-chip {
   border: 1px solid rgba(2, 132, 199, 0.28);
@@ -1557,7 +1626,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   resize: none;
   padding: 18px 22px;
   background: transparent;
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
   font-size: var(--np-font-size, 14px);
   line-height: 1.75;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -1584,7 +1653,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   margin: 0 0 10px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 .np-var-field {
   display: flex;
@@ -1602,16 +1671,16 @@ function tabTypeBadge(tab: DocumentTab): string {
   box-sizing: border-box;
   padding: 7px 10px;
   border-radius: 6px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f8fafc);
-  color: var(--text, #1e293b);
+  border: 1px solid var(--border, var(--border));
+  background: var(--surface, var(--surface));
+  color: var(--text, var(--text));
   font-size: 12.5px;
   resize: vertical;
   outline: none;
 }
 .np-var-textarea:focus {
   border-color: var(--brand-accent, #0284c7);
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
 }
 .np-vars-preview {
   display: flex;
@@ -1630,13 +1699,13 @@ function tabTypeBadge(tab: DocumentTab): string {
   margin: 0;
   padding: 12px 14px;
   border-radius: 8px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f8fafc);
+  border: 1px solid var(--border, var(--border));
+  background: var(--surface, var(--surface));
   font-size: var(--np-font-size, 14px);
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
   flex: 1;
 }
 
@@ -1649,17 +1718,17 @@ function tabTypeBadge(tab: DocumentTab): string {
   margin: 0 auto;
   font-size: var(--np-font-size, 14px);
   line-height: 1.78;
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
   word-break: break-word;
 }
 .np-reader-quote {
   margin: 0 0 16px;
   padding: 10px 14px;
   border-left: 3px solid var(--brand-accent, #0284c7);
-  background: color-mix(in srgb, var(--brand-accent, #0284c7) 6%, var(--surface, #f8fafc));
+  background: color-mix(in srgb, var(--brand-accent, #0284c7) 6%, var(--surface, var(--surface)));
   border-radius: 6px;
   font-size: 13px;
-  color: var(--text, #334155);
+  color: var(--text, var(--text));
 }
 
 .np-aihot-h1 {
@@ -1667,14 +1736,14 @@ function tabTypeBadge(tab: DocumentTab): string {
   font-size: 20px;
   font-weight: 700;
   line-height: 1.4;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 .np-aihot-card {
   margin-bottom: 12px;
   padding: 10px 14px;
   border-radius: 8px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f8fafc);
+  border: 1px solid var(--border, var(--border));
+  background: var(--surface, var(--surface));
   font-size: 13px;
   line-height: 1.6;
 }
@@ -1688,7 +1757,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   font-size: 11.5px;
   font-weight: 700;
   margin-bottom: 4px;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 .np-aihot-card p {
   margin: 0;
@@ -1705,8 +1774,8 @@ function tabTypeBadge(tab: DocumentTab): string {
 .np-aihot-html :deep(pre) {
   padding: 12px 14px;
   border-radius: 8px;
-  background: var(--surface, #f8fafc);
-  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, var(--surface));
+  border: 1px solid var(--border, var(--border));
   overflow-x: auto;
   font-size: 12.5px;
 }
@@ -1720,9 +1789,9 @@ function tabTypeBadge(tab: DocumentTab): string {
   right: 6px;
   padding: 2px 8px;
   border-radius: 5px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--panel, #ffffff);
-  color: var(--muted, #64748b);
+  border: 1px solid var(--border, var(--border));
+  background: var(--panel, var(--panel));
+  color: var(--muted, var(--muted));
   font-size: 11px;
   cursor: pointer;
 }
@@ -1737,7 +1806,7 @@ function tabTypeBadge(tab: DocumentTab): string {
 }
 .np-markdown-html :deep(th),
 .np-markdown-html :deep(td) {
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border, var(--border));
   padding: 6px 10px;
 }
 .np-markdown-html :deep(.gh-inline-header-logo) {
@@ -1764,12 +1833,12 @@ function tabTypeBadge(tab: DocumentTab): string {
   gap: 12px;
   padding: 56px 20px;
   text-align: center;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 .np-spinner {
   width: 26px;
   height: 26px;
-  border: 2.5px solid var(--border, #e2e8f0);
+  border: 2.5px solid var(--border, var(--border));
   border-top-color: var(--brand-accent, #0284c7);
   border-radius: 50%;
   animation: np-spin 0.8s linear infinite;
@@ -1789,8 +1858,8 @@ function tabTypeBadge(tab: DocumentTab): string {
   overflow-y: auto;
   z-index: 15;
   border-radius: 8px;
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, #e2e8f0);
+  background: var(--panel, var(--panel));
+  border: 1px solid var(--border, var(--border));
   box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
   padding: 8px;
 }
@@ -1800,14 +1869,14 @@ function tabTypeBadge(tab: DocumentTab): string {
   justify-content: space-between;
   font-size: 12px;
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   padding: 2px 4px 6px;
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  border-bottom: 1px solid var(--border, var(--border));
 }
 .np-toc-close {
   border: none;
   background: transparent;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   cursor: pointer;
 }
 .np-toc-list {
@@ -1822,7 +1891,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   font-size: 12px;
   padding: 4px 6px;
   border-radius: 4px;
-  color: var(--text, #334155);
+  color: var(--text, var(--text));
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1843,10 +1912,10 @@ function tabTypeBadge(tab: DocumentTab): string {
   gap: 10px;
   height: 28px;
   padding: 0 12px;
-  background: var(--surface, #f8fafc);
-  border-top: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, var(--surface));
+  border-top: 1px solid var(--border, var(--border));
   font-size: 11.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   user-select: none;
   flex-shrink: 0;
 }
@@ -1890,15 +1959,15 @@ function tabTypeBadge(tab: DocumentTab): string {
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   font-size: 11px;
   cursor: pointer;
 }
 .np-status-btn:hover,
 .np-status-btn.active {
-  background: var(--panel, #ffffff);
-  border-color: var(--border, #e2e8f0);
-  color: var(--heading, #0f172a);
+  background: var(--panel, var(--panel));
+  border-color: var(--border, var(--border));
+  color: var(--heading, var(--heading));
 }
 
 .np-resize-handle {

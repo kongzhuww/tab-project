@@ -9,7 +9,7 @@ import { getDockModule, touchDockModuleTransition } from "../modules/registry";
 import { windowManagerController } from "./window-manager.store";
 import { syncFullscreenPresentation } from "./fullscreen-presentation";
 
-const cards: CardId[] = ["todoist", "card-github", "daily-aihot", "daily-bilibili", "multica"];
+const cards: CardId[] = ["todoist", "card-github", "daily-bilibili", "multica"];
 
 let pausedBackgroundVideo: HTMLVideoElement | null = null;
 

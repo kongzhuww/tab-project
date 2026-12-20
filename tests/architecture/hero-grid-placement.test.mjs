@@ -197,13 +197,21 @@ test('PluginMarketPanel and HeroGridOverlay wire widget add and red conflict pla
   assert.match(cardsCss, /--grid-col/);
   assert.match(cardsCss, /--grid-row/);
 
-  const longPressSrc = await readFile(new URL('../../src/launcher/useHeroLayoutLongPress.ts', import.meta.url), 'utf8');
+  const [longPressSrc, longPressRingVue] = await Promise.all([
+    readFile(new URL('../../src/launcher/useHeroLayoutLongPress.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/launcher/HeroLongPressRing.vue', import.meta.url), 'utf8'),
+  ]);
   const holdMatch = longPressSrc.match(/HERO_LONG_PRESS_HOLD_MS\s*=\s*(\d+)/);
   assert.ok(holdMatch && Number(holdMatch[1]) <= 1200, 'Hero long-press hold threshold should be crisp (<= 1200ms)');
   assert.match(longPressSrc, /longPressIndicator/);
   assert.match(longPressSrc, /requestAnimationFrame/);
-  assert.match(launcherVue, /hero-longpress-ring/);
-  assert.match(launcherVue, /strokeDashoffset/);
+  assert.match(launcherVue, /<HeroLongPressRing\s+:indicator="longPressIndicator"\s*\/>/);
+  assert.doesNotMatch(launcherVue, /longPressIndicator\.(progress|visible|x|y)/);
+  assert.match(longPressRingVue, /<Teleport\s+to="body">/);
+  assert.match(longPressRingVue, /hero-longpress-ring/);
+  assert.match(longPressRingVue, /strokeDashoffset/);
+  assert.match(longPressRingVue, /indicator\.progress/);
+  assert.match(longPressRingVue, /<style\s+scoped>/);
 
   // 1) 点击设置后不退出编辑模式
   const openSettingsBlock = overlayVue.match(/function openSelectedSettings\(\)\s*\{[\s\S]*?\}/);

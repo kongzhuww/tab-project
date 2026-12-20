@@ -136,7 +136,6 @@ test('background hardening, modeless dialogs, SDK PaginationBar, CSS ownership, 
     ghNotifs,
     backpack,
     searchSlots,
-    aihotFeed,
     ghStars,
     ghMyReposView,
     baseCss,
@@ -161,7 +160,6 @@ test('background hardening, modeless dialogs, SDK PaginationBar, CSS ownership, 
     readFile(new URL('../../src/github/github-notifications-store.ts', import.meta.url), 'utf8'),
     readFile(new URL('../../src/backpack/BackpackDialog.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/settings/SettingsSearchSlots.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../../src/aihot/AiHotFeed.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/github/GitHubStarsBoard.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/github/GitHubMyRepos.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/styles/base.css', import.meta.url), 'utf8'),
@@ -202,7 +200,6 @@ test('background hardening, modeless dialogs, SDK PaginationBar, CSS ownership, 
 
   // 3. SDK PaginationBar decoupling & CSS ownership
   for (const [name, src] of [
-    ['AiHotFeed.vue', aihotFeed],
     ['GitHubStarsBoard.vue', ghStars],
     ['GitHubMyRepos.vue', ghMyReposView],
   ]) {

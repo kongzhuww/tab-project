@@ -20,7 +20,6 @@ const musicTypographyStyle = computed(() => ({
   ...musicGlass.style,
   "--lw-glass-opacity-scale": "calc(var(--player-opacity, 0.94) / 0.94)",
   fontFamily: getHomeWidgetFontFamily("home-player"),
-  ...(clockState.side.isCustomColor ? { color: clockState.side.colorHex } : {}),
 }));
 
 onMounted(() => {

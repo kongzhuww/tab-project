@@ -108,8 +108,7 @@ function handleExternalOpen() {
   if (!props.target) return;
   const urls: Record<string, string> = {
     "daily-bilibili": "https://www.bilibili.com",
-    "card-github": "https://github.com",
-    "daily-aihot": "https://aihot.news"
+    "card-github": "https://github.com"
   };
   const url = urls[props.target.id] || "https://www.bilibili.com";
   window.open(url, "_blank");

@@ -31,6 +31,27 @@ const stage = freshStage(Date.now());
 let wasRunning = Boolean(props.isRunning);
 let unmounted = false;
 
+function isSuspended(): boolean {
+  return Boolean(props.hidden) || (typeof document !== 'undefined' && document.hidden);
+}
+
+function pauseMascot() {
+  if (stage.timer) {
+    clearTimeout(stage.timer);
+    stage.timer = null;
+  }
+  if (stage.animation) {
+    stage.animation.cancel();
+    stage.animation = null;
+  }
+  if (stage.press) {
+    // 隐藏或失焦期间 pointerup 可能不会再触发，清掉拖拽态避免恢复后卡在 drag。
+    if (stage.press.lifted) stage.reaction = null;
+    stage.press = null;
+  }
+  stage.current = null;
+}
+
 function motionReduced(): boolean {
   return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
@@ -71,7 +92,14 @@ function playSheetAnimation(key: string, mode: 'once' | 'loop') {
   if (mode === 'once') {
     anim.finished.then(
       () => {
-        if (unmounted || stage.animation !== anim || !stage.current || stage.current.key !== key || stage.current.done) return;
+        if (
+          unmounted ||
+          isSuspended() ||
+          stage.animation !== anim ||
+          !stage.current ||
+          stage.current.key !== key ||
+          stage.current.done
+        ) return;
         stage.current.done = true;
         finishStage(stage, key, Date.now(), Math.random);
         stepMascot();
@@ -108,6 +136,10 @@ function showSheet(next: { key: string; mode: 'once' | 'loop'; priority: number 
 
 function stepMascot() {
   if (unmounted || !rootEl.value || !stripEl.value) return;
+  if (isSuspended()) {
+    pauseMascot();
+    return;
+  }
   const now = Date.now();
   if (
     stage.current &&
@@ -218,8 +250,14 @@ watch(
   { flush: 'post' }
 );
 
+watch(
+  () => props.hidden,
+  () => stepMascot(),
+  { flush: 'post' }
+);
+
 function onVisibilityChange() {
-  if (!document.hidden) stepMascot();
+  stepMascot();
 }
 
 onMounted(() => {
@@ -235,8 +273,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   unmounted = true;
   document.removeEventListener('visibilitychange', onVisibilityChange);
-  if (stage.timer) clearTimeout(stage.timer);
-  if (stage.animation) stage.animation.cancel();
+  pauseMascot();
 });
 </script>
 

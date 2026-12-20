@@ -26,11 +26,6 @@ onMounted(() => {
         <DockCardModuleHost id="daily-bilibili" />
       </div>
 
-      <!-- AI HOT -->
-      <div id="vue-aihot-root" :hidden="fullscreenCardState.activeId !== 'daily-aihot'" :inert="fullscreenCardState.activeId !== 'daily-aihot'">
-        <DockCardModuleHost id="daily-aihot" />
-      </div>
-
       <!-- Agent 全屏工作台 -->
       <div id="vue-multica-root" :hidden="fullscreenCardState.activeId !== 'multica'"><DockCardModuleHost id="multica" /></div>
 
@@ -45,5 +40,5 @@ onMounted(() => {
 
 <style scoped>
 /* Keep the component mounted, but hard-hide its entire host when another card is active. */
-#vue-bili-favorites-root[hidden], #vue-aihot-root[hidden], #vue-github-root[hidden], #vue-multica-root[hidden] { display: none !important; }
+#vue-bili-favorites-root[hidden], #vue-github-root[hidden], #vue-multica-root[hidden] { display: none !important; }
 </style>

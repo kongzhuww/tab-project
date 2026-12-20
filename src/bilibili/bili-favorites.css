@@ -5,10 +5,10 @@
   padding: 6px;
   border-radius: 10px;
   border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
   box-shadow: 0 14px 38px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.08);
   user-select: none;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   animation: foContextMenuFadeIn 0.12s cubic-bezier(0.16, 1, 0.3, 1);
 }
 :root[data-theme="dark"] .fo-context-menu {
@@ -31,7 +31,7 @@
   padding: 4px 8px 6px;
   font-size: 10.5px;
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
   margin-bottom: 4px;
   white-space: nowrap;
@@ -51,7 +51,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
   cursor: pointer;
   font-size: 11.5px;
   font-weight: 500;
@@ -169,7 +169,7 @@
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--surface, #ffffff);
+  background: var(--surface, var(--panel));
   color: var(--muted);
   cursor: pointer;
   font-size: 16px;
@@ -275,7 +275,7 @@
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--surface, #ffffff);
+  background: var(--surface, var(--panel));
   color: var(--muted);
   cursor: pointer;
   font-size: 14px;
@@ -490,7 +490,7 @@
 .fo-bili-folder small { color:var(--dim);font-size:9px; }
 .fo-bili-main { min-width:0;padding:16px 18px 115px; }
 .fo-bili-hero { display:flex;align-items:center;justify-content:flex-start;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--border); }
-.fo-bili-cover { display:grid;width:72px;height:55px;place-items:center;border-radius:10px;background:var(--surface, #ffffff);border:1px solid var(--border);box-shadow:0 3px 10px rgba(0,0,0,.05); }
+.fo-bili-cover { display:grid;width:72px;height:55px;place-items:center;border-radius:10px;background:var(--surface, var(--panel));border:1px solid var(--border);box-shadow:0 3px 10px rgba(0,0,0,.05); }
 .fo-bili-cover .fo-folder-icon { width:36px;height:28px;border:none !important; }
 .fo-bili-cover .fo-folder-icon::before,.fo-bili-cover .fo-folder-icon::after { content:none !important;display:none !important; }
 .fo-bili-heading { min-width:0; }
@@ -789,8 +789,8 @@
   padding: 6px;
   border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
   border-radius: 8px;
-  background: var(--panel, #ffffff);
-  color: var(--heading, #0f172a);
+  background: var(--panel, var(--panel));
+  color: var(--heading, var(--heading));
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
 }
 :root[data-theme="dark"] .fo-card-menu {
@@ -808,7 +808,7 @@
   border:0;
   border-radius:6px;
   background:transparent;
-  color:var(--text, #1e293b);
+  color:var(--text, var(--text));
   cursor:pointer;
   font-size:11px;
   text-align:left;
@@ -975,7 +975,7 @@
 .fo-hero-folder-info { display:flex;flex-direction:column;min-width:0;gap:2px; }
 .fo-hero-folder-info h3 { margin:0;color:var(--heading);font-size:16px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
 .fo-hero-folder-info p { margin:0;color:var(--dim);font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
-.fo-bottom-seek-btn { display:grid;place-items:center;width:24px;height:24px;flex:none;padding:0;border:1px solid var(--border);border-radius:6px;background:var(--surface, #ffffff);color:var(--muted);cursor:pointer;font-size:16px;line-height:1;transition:all .15s ease; }
+.fo-bottom-seek-btn { display:grid;place-items:center;width:24px;height:24px;flex:none;padding:0;border:1px solid var(--border);border-radius:6px;background:var(--surface, var(--panel));color:var(--muted);cursor:pointer;font-size:16px;line-height:1;transition:all .15s ease; }
 .fo-bottom-seek-btn:hover { border-color:#00aeec;background:var(--surface-hover);color:#00aeec; }
 
 /* B站全屏沉浸模式：取消整体卡片滚动，固定头部与布局，仅左侧收藏夹与右侧内容区内部滚动 */

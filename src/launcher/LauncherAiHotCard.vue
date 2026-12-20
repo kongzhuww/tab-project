@@ -7,13 +7,17 @@ import { getWidgetSkin } from "../modules/widget-skin-store";
 import { getGlassSurfaceProps } from "../toolkit";
 import { withDeadlineSignal } from "../core/http-timeout";
 import { t, currentLanguage } from "../i18n";
+import { AppIcon, CustomSelect, SegmentedTabs } from "../sdk/ui";
+import { parseRss, rssUrl, type RssArticle } from "../aihot/rss";
+import AiHotArticleContextMenu from "../aihot/AiHotArticleContextMenu.vue";
+import { ensureOriginPermission } from "../core/origin-permissions";
+import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, writeExtensionStorage } from "../core/storage-repo";
 
 const aihotGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 18 });
 const aihotTypographyStyle = computed(() => ({
   ...aihotGlass.style,
   "--lw-glass-opacity-scale": "calc(var(--news-opacity, 0.94) / 0.94)",
   fontFamily: getHomeWidgetFontFamily("home-aihot"),
-  ...(clockState.bottom.isCustomColor ? { color: clockState.bottom.colorHex } : {}),
 }));
 
 interface AiHotNewsItem {
@@ -30,6 +34,15 @@ interface AiHotNewsItem {
   url?: string;
 }
 
+interface RssChannel {
+  name: string;
+  url: string;
+}
+
+const FEED_WINDOW_KEY = "lw-aihot-feed-window";
+const RSS_CHANNELS_KEY = "lw-rss-channels-v1";
+const RSS_SELECTED_KEY = "lw-rss-selected-v1";
+
 const CATEGORY_KEYS: Record<string, string> = {
   "ai-models": "aihot.card.cat.models",
   "ai-products": "aihot.card.cat.products",
@@ -41,11 +54,70 @@ const CATEGORY_KEYS: Record<string, string> = {
   "robot": "aihot.card.cat.robot"
 };
 
+function readFeedWindow(): "24h" | "7d" {
+  try {
+    return localStorage.getItem(FEED_WINDOW_KEY) === "7d" ? "7d" : "24h";
+  } catch {
+    return "24h";
+  }
+}
+
+function readRssChannels(): RssChannel[] {
+  try {
+    const data = JSON.parse(localStorage.getItem(RSS_CHANNELS_KEY) || "[]");
+    return Array.isArray(data)
+      ? data.filter((entry: any) => typeof entry?.name === "string" && rssUrl(entry.url) === entry.url)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function readSelectedRss(channels: RssChannel[]): string {
+  try {
+    const saved = localStorage.getItem(RSS_SELECTED_KEY) || "";
+    return channels.some((ch) => ch.url === saved) ? saved : "";
+  } catch {
+    return "";
+  }
+}
+
 const newsPool = ref<AiHotNewsItem[]>([]);
+const feedWindow = ref<"24h" | "7d">(readFeedWindow());
+const feedHasMore = ref(false);
+const feedNextCursor = ref("");
+const isLoadingMore = ref(false);
 const pageOffset = ref(0);
 const pageSize = 6;
 const isLoading = ref(true);
 const errorMessage = ref("");
+
+const rssChannels = ref<RssChannel[]>(readRssChannels());
+const selectedRssUrl = ref(readSelectedRss(rssChannels.value));
+const rssArticles = ref<RssArticle[]>([]);
+const rssLoading = ref(false);
+const rssError = ref("");
+const currentRssChannel = computed(() => rssChannels.value.find((ch) => ch.url === selectedRssUrl.value) || null);
+const isRssMode = computed(() => Boolean(currentRssChannel.value));
+
+const channelSelectOptions = computed(() => [
+  { value: "", label: "AI HOT" },
+  ...rssChannels.value.map((ch) => ({ value: ch.url, label: ch.name })),
+]);
+
+const feedWindowOptions = computed(() => [
+  { value: "24h", label: t("aihot.window.24h") },
+  { value: "7d", label: t("aihot.window.7d") },
+]);
+
+const articleMenu = ref<{
+  item?: AiHotNewsItem;
+  title: string;
+  url: string;
+  x: number;
+  y: number;
+  hasViewer: boolean;
+} | null>(null);
 
 function getItemTitle(it: AiHotNewsItem): string {
   if (currentLanguage.value === "en" && it.originalTitle) {
@@ -63,6 +135,10 @@ function getItemSourceName(it: AiHotNewsItem): string {
     }
   }
   return name;
+}
+
+function getItemUrl(it: AiHotNewsItem): string {
+  return it.links?.original || it.links?.aihot || it.url || "#";
 }
 
 function getCategoryName(it: AiHotNewsItem): string {
@@ -86,6 +162,31 @@ const displayedPool = computed(() => {
     if (!aEn && bEn) return 1;
     return 0;
   });
+});
+
+const activeTotalCount = computed(() => (isRssMode.value ? rssArticles.value.length : displayedPool.value.length));
+const totalPages = computed(() => Math.max(1, Math.ceil(activeTotalCount.value / pageSize)));
+const currentPage = computed(() => Math.min(Math.floor(pageOffset.value / pageSize) + 1, totalPages.value));
+const canGoPrev = computed(() => currentPage.value > 1);
+const canGoNext = computed(() =>
+  isRssMode.value
+    ? currentPage.value < totalPages.value
+    : currentPage.value < totalPages.value || (feedHasMore.value && Boolean(feedNextCursor.value))
+);
+const showPagination = computed(() =>
+  isRssMode.value
+    ? rssArticles.value.length > pageSize
+    : displayedPool.value.length > pageSize || feedHasMore.value
+);
+
+const pagedNewsItems = computed(() => {
+  const start = (currentPage.value - 1) * pageSize;
+  return displayedPool.value.slice(start, start + pageSize);
+});
+
+const pagedRssItems = computed(() => {
+  const start = (currentPage.value - 1) * pageSize;
+  return rssArticles.value.slice(start, start + pageSize);
 });
 
 function formatTime(it: AiHotNewsItem): string {
@@ -205,7 +306,9 @@ let alive = true;
 let hasFreshNews = false;
 let requestId = 0;
 let activeController: AbortController | null = null;
+let rssController: AbortController | null = null;
 let listeningVisibility = false;
+let listeningEvents = false;
 
 function isDocumentHidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
@@ -225,6 +328,12 @@ function cancelActiveRequest(): void {
   requestId += 1;
   const controller = activeController;
   activeController = null;
+  controller?.abort();
+}
+
+function cancelRssRequest(): void {
+  const controller = rssController;
+  rssController = null;
   controller?.abort();
 }
 
@@ -257,27 +366,39 @@ async function fetchNews(force = false) {
   const currentRequest = ++requestId;
   const controller = new AbortController();
   activeController = controller;
+  const targetWindow = feedWindow.value;
 
-  // 2. 按需动态加载服务并异步拉取最新当天精选
+  // 2. 按需动态加载服务并异步拉取最新资讯
   try {
-    const fresh = await withDeadlineSignal(
+    const result = await withDeadlineSignal(
       5000,
       async (signal) => {
         const { aiHotService } = await loadAiHotService();
-        if (!alive || currentRequest !== requestId || signal.aborted) return [];
-        return aiHotService.fetchQuickSelectedItems(24, signal);
+        if (!alive || currentRequest !== requestId || signal.aborted) return null;
+        if (targetWindow === "7d" && typeof aiHotService.fetchFeedPage === "function") {
+          return aiHotService.fetchFeedPage({ window: "7d", limit: 60 }, signal);
+        }
+        if (force && typeof aiHotService.fetchFeedPage === "function") {
+          return aiHotService.fetchFeedPage({ window: targetWindow, limit: 30 }, signal);
+        }
+        const items = await aiHotService.fetchQuickSelectedItems(24, signal);
+        return { items, hasMore: items.length >= 24, nextCursor: "" };
       },
       { parent: controller.signal, abortOnDispose: true }
     );
-    if (!alive || currentRequest !== requestId || controller.signal.aborted) return;
-    if (fresh.length) {
-      newsPool.value = fresh;
+    if (!alive || currentRequest !== requestId || controller.signal.aborted || !result) return;
+    if (result.items.length) {
+      newsPool.value = result.items;
+      feedHasMore.value = result.hasMore;
+      feedNextCursor.value = result.nextCursor;
       hasFreshNews = true;
       pageOffset.value = 0;
       errorMessage.value = "";
-      try {
-        localStorage.setItem("newtab_aihot_items_v2", JSON.stringify(fresh.slice(0, 30)));
-      } catch {}
+      if (targetWindow === "24h") {
+        try {
+          localStorage.setItem("newtab_aihot_items_v2", JSON.stringify(result.items.slice(0, 30)));
+        } catch {}
+      }
     }
   } catch {
     if (!alive || currentRequest !== requestId || controller.signal.aborted) return;
@@ -292,8 +413,129 @@ async function fetchNews(force = false) {
   }
 }
 
+async function loadMoreNews(): Promise<boolean> {
+  if (!alive || isLoadingMore.value || !feedHasMore.value || !feedNextCursor.value) return false;
+  isLoadingMore.value = true;
+  try {
+    const { aiHotService } = await loadAiHotService();
+    if (!alive || typeof aiHotService.fetchFeedPage !== "function") return false;
+    const page = await aiHotService.fetchFeedPage({
+      window: feedWindow.value,
+      limit: 60,
+      cursor: feedNextCursor.value,
+    });
+    if (!alive) return false;
+    const seen = new Set(newsPool.value.map((item) => `${item.id || ""}|${getItemUrl(item)}`));
+    const appended = page.items.filter((item: AiHotNewsItem) => !seen.has(`${item.id || ""}|${getItemUrl(item)}`));
+    if (appended.length) {
+      newsPool.value = [...newsPool.value, ...appended];
+    }
+    feedHasMore.value = page.hasMore && Boolean(page.nextCursor) && appended.length > 0;
+    feedNextCursor.value = page.nextCursor;
+    return appended.length > 0;
+  } catch {
+    return false;
+  } finally {
+    isLoadingMore.value = false;
+  }
+}
+
+async function refreshRss(requestPermission = false): Promise<void> {
+  cancelRssRequest();
+  const channel = currentRssChannel.value;
+  if (!alive || !channel || isDocumentHidden()) return;
+  const targetUrl = channel.url;
+  const granted = await ensureOriginPermission(targetUrl, { request: requestPermission, label: "RSS 订阅地址" });
+  if (!alive) return;
+  if (!granted) {
+    rssError.value = "缺少该 RSS 站点访问权限，请点击刷新并允许访问该站点";
+    return;
+  }
+  const controller = new AbortController();
+  rssController = controller;
+  rssLoading.value = true;
+  rssError.value = "";
+  rssArticles.value = [];
+  pageOffset.value = 0;
+  try {
+    const response = await fetch(targetUrl, { signal: controller.signal, credentials: "omit" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const parsed = parseRss(await response.text(), response.url || targetUrl);
+    if (!controller.signal.aborted && alive) rssArticles.value = parsed;
+  } catch (err) {
+    if (!controller.signal.aborted && alive) {
+      rssError.value = `${t("rss.loadError")}: ${err instanceof Error ? err.message : ""}`;
+    }
+  } finally {
+    if (rssController === controller) {
+      rssController = null;
+      rssLoading.value = false;
+    }
+  }
+}
+
+function handleSelectWindow(win: string | number) {
+  const next: "24h" | "7d" = win === "7d" ? "7d" : "24h";
+  if (next === feedWindow.value) return;
+  feedWindow.value = next;
+  feedHasMore.value = false;
+  feedNextCursor.value = "";
+  hasFreshNews = false;
+  pageOffset.value = 0;
+  void syncMirroredValue(FEED_WINDOW_KEY, next, { rawString: true });
+  void fetchNews(true);
+}
+
+function handleSelectChannel(url: string | number) {
+  const next = String(url || "");
+  selectedRssUrl.value = next;
+  pageOffset.value = 0;
+  articleMenu.value = null;
+  try { localStorage.setItem(RSS_SELECTED_KEY, next); } catch {}
+  if (hasExtensionLocalStorage()) {
+    void writeExtensionStorage({ [RSS_SELECTED_KEY]: next }).catch(() => {});
+  }
+  if (next) {
+    cancelActiveRequest();
+    void refreshRss(false);
+  } else {
+    cancelRssRequest();
+    void fetchNews(false);
+  }
+}
+
+function handleRefresh() {
+  if (isRssMode.value) {
+    void refreshRss(true);
+  } else {
+    void fetchNews(true);
+  }
+}
+
+function goPrevPage() {
+  if (currentPage.value <= 1) return;
+  pageOffset.value = (currentPage.value - 2) * pageSize;
+}
+
+async function goNextPage() {
+  if (currentPage.value < totalPages.value) {
+    pageOffset.value = currentPage.value * pageSize;
+    return;
+  }
+  if (!isRssMode.value && feedHasMore.value && feedNextCursor.value) {
+    const loaded = await loadMoreNews();
+    if (loaded && currentPage.value < totalPages.value) {
+      pageOffset.value = currentPage.value * pageSize;
+    }
+  }
+}
+
 function handleVisibilityChange(): void {
   if (!alive || isDocumentHidden()) return;
+  if (isRssMode.value) {
+    if (!rssArticles.value.length && !rssController) void refreshRss(false);
+    return;
+  }
   if (!hasFreshNews && !activeController) {
     void fetchNews();
   }
@@ -305,10 +547,88 @@ function detachVisibilityListener(): void {
   listeningVisibility = false;
 }
 
-function handleOpenArticle(item: AiHotNewsItem, event: MouseEvent) {
-  if (event.ctrlKey || event.metaKey || event.shiftKey || event.button === 1) return;
-  event.preventDefault();
-  const url = item.links?.original || item.links?.aihot || item.url || "#";
+function refreshSavedRssChannels() {
+  const channels = readRssChannels();
+  rssChannels.value = channels;
+  const saved = readSelectedRss(channels);
+  if (saved !== selectedRssUrl.value) {
+    selectedRssUrl.value = saved;
+    pageOffset.value = 0;
+    if (saved) void refreshRss(false);
+    else void fetchNews(false);
+  }
+}
+
+function onStorage(event: StorageEvent) {
+  if (event.storageArea !== localStorage) return;
+  if (event.key === RSS_CHANNELS_KEY || event.key === RSS_SELECTED_KEY) {
+    refreshSavedRssChannels();
+  }
+}
+
+function onSyncRestored(event: Event) {
+  const settings = (event as CustomEvent).detail;
+  if (settings && (Object.hasOwn(settings, RSS_CHANNELS_KEY) || Object.hasOwn(settings, RSS_SELECTED_KEY))) {
+    refreshSavedRssChannels();
+  }
+}
+
+async function hydratePrefsFromExtensionStorage() {
+  if (!hasExtensionLocalStorage()) return;
+  try {
+    const stored = await readExtensionStorage([FEED_WINDOW_KEY, RSS_CHANNELS_KEY, RSS_SELECTED_KEY]);
+    const extWin = stored[FEED_WINDOW_KEY];
+    if (extWin === "24h" || extWin === "7d") {
+      if (extWin !== feedWindow.value) {
+        feedWindow.value = extWin;
+        if (!isRssMode.value) {
+          hasFreshNews = false;
+          void fetchNews(true);
+        }
+      }
+    }
+    const extChannels = Array.isArray(stored[RSS_CHANNELS_KEY])
+      ? (stored[RSS_CHANNELS_KEY] as any[]).filter((entry) => typeof entry?.name === "string" && rssUrl(entry.url) === entry.url)
+      : null;
+    if (extChannels && extChannels.length > 0 && rssChannels.value.length === 0) {
+      rssChannels.value = extChannels;
+      try { localStorage.setItem(RSS_CHANNELS_KEY, JSON.stringify(extChannels)); } catch {}
+    }
+    const extSelected = typeof stored[RSS_SELECTED_KEY] === "string" ? stored[RSS_SELECTED_KEY] : null;
+    if (extSelected && !selectedRssUrl.value && rssChannels.value.some((ch) => ch.url === extSelected)) {
+      selectedRssUrl.value = extSelected;
+      try { localStorage.setItem(RSS_SELECTED_KEY, extSelected); } catch {}
+      void refreshRss(false);
+    }
+  } catch {}
+}
+
+function openNewsContextMenu(item: AiHotNewsItem, event: MouseEvent) {
+  const url = getItemUrl(item);
+  if (!url || url === "#") return;
+  articleMenu.value = {
+    item,
+    title: getItemTitle(item),
+    url,
+    x: event.clientX,
+    y: event.clientY,
+    hasViewer: true,
+  };
+}
+
+function openRssContextMenu(article: RssArticle, event: MouseEvent) {
+  if (!article.url) return;
+  articleMenu.value = {
+    title: article.title || article.url,
+    url: article.url,
+    x: event.clientX,
+    y: event.clientY,
+    hasViewer: false,
+  };
+}
+
+function openArticleInViewer(item: AiHotNewsItem) {
+  const url = getItemUrl(item);
   aihotViewerController.openArticle(
     {
       id: item.id,
@@ -322,19 +642,45 @@ function handleOpenArticle(item: AiHotNewsItem, event: MouseEvent) {
   );
 }
 
+function handleOpenArticle(item: AiHotNewsItem, event: MouseEvent) {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.button === 1) return;
+  event.preventDefault();
+  openArticleInViewer(item);
+}
+
 onMounted(() => {
   alive = true;
   if (typeof document !== "undefined" && !listeningVisibility) {
     document.addEventListener("visibilitychange", handleVisibilityChange);
     listeningVisibility = true;
   }
-  void fetchNews();
+  if (typeof window !== "undefined" && !listeningEvents) {
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("logicweaver:sync-restored", onSyncRestored);
+    window.addEventListener("logicweaver:rss-channels-updated", refreshSavedRssChannels);
+    listeningEvents = true;
+  }
+  void hydratePrefsFromExtensionStorage();
+  if (isRssMode.value) {
+    ensureLocalNews();
+    void refreshRss(false);
+  } else {
+    void fetchNews();
+  }
 });
 
 onBeforeUnmount(() => {
   alive = false;
+  articleMenu.value = null;
   detachVisibilityListener();
+  if (listeningEvents && typeof window !== "undefined") {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener("logicweaver:sync-restored", onSyncRestored);
+    window.removeEventListener("logicweaver:rss-channels-updated", refreshSavedRssChannels);
+    listeningEvents = false;
+  }
   cancelActiveRequest();
+  cancelRssRequest();
 });
 </script>
 
@@ -346,58 +692,178 @@ onBeforeUnmount(() => {
     :style="aihotTypographyStyle"
     id="launcher-todoist"
   >
-    <header class="card-head aihot-home-head">
+    <header class="card-head aihot-home-head" @pointerdown.stop>
       <span class="bar cyan"></span>
       <strong class="title">{{ t('aihot.card.title') }}</strong>
+      <div class="aihot-home-head-actions">
+        <CustomSelect
+          v-if="rssChannels.length > 0"
+          class="aihot-home-channel-select"
+          size="xs"
+          :model-value="selectedRssUrl"
+          :options="channelSelectOptions"
+          :aria-label="t('rss.channels')"
+          @update:model-value="handleSelectChannel"
+        />
+        <SegmentedTabs
+          v-if="!isRssMode"
+          class="aihot-home-window-tabs"
+          size="xs"
+          :model-value="feedWindow"
+          :options="feedWindowOptions"
+          aria-label="资讯时间窗口"
+          @change="handleSelectWindow"
+        />
+        <button
+          type="button"
+          class="aihot-home-icon-btn"
+          :disabled="isRssMode ? rssLoading : isLoading"
+          :title="t('rss.refresh')"
+          :aria-label="t('rss.refresh')"
+          @click="handleRefresh"
+        >
+          <AppIcon name="refresh" :size="12" :spin="isRssMode ? rssLoading : isLoading" />
+        </button>
+      </div>
     </header>
 
-    <!-- 原版纯粹的 AI HOT 资讯视图 -->
     <div class="aihot-home-body" id="aihot-home-body">
-      <p v-if="isLoading && !displayedPool.length" class="muted small">{{ t('aihot.card.loading') }}</p>
-      <p v-else-if="errorMessage && !displayedPool.length" class="notice small">{{ errorMessage }}</p>
-      <p v-else-if="!displayedPool.length" class="muted small aihot-home-empty">{{ t('aihot.card.empty') }}</p>
-      <div v-else class="aihot-home-rich-list">
-        <a
-          v-for="(item, idx) in displayedPool.slice(pageOffset, pageOffset + pageSize)"
-          :key="item.id || item.title"
-          class="aihot-home-rich-card"
-          :href="item.links?.original || item.links?.aihot || item.url || '#'"
-          target="_blank"
-          rel="noreferrer"
-          :title="getItemTitle(item)"
-          @click="handleOpenArticle(item, $event)"
-        >
-          <span class="aihot-home-rich-rank" :class="{ top: (pageOffset + idx) < 3 }">
-            {{ pageOffset + idx + 1 }}
-          </span>
-          <div class="aihot-home-rich-main">
-            <h3 class="aihot-home-rich-title">{{ getItemTitle(item) }}</h3>
-            <p v-if="item.summary" class="aihot-home-rich-summary">
-              {{ item.summary }}
-            </p>
-            <div class="aihot-home-rich-meta">
-              <div class="aihot-home-rich-meta-left">
-                <span v-if="getCategoryName(item)" class="aihot-home-rich-tag">
-                  {{ getCategoryName(item) }}
-                </span>
-                <span class="aihot-home-rich-source">
-                  {{ getItemSourceName(item) }}
-                </span>
+      <template v-if="isRssMode && currentRssChannel">
+        <p v-if="rssError" class="notice small" role="alert">{{ rssError }}</p>
+        <p v-if="rssLoading && !rssArticles.length" class="muted small">{{ t('rss.loading') }}</p>
+        <p v-else-if="!rssArticles.length && !rssError" class="muted small aihot-home-empty">{{ t('rss.empty') }}</p>
+        <div v-else class="aihot-home-rich-list">
+          <a
+            v-for="(article, idx) in pagedRssItems"
+            :key="`${article.url}-${idx}`"
+            class="aihot-home-rich-card"
+            :href="article.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            :title="article.title"
+            @contextmenu.prevent.stop="openRssContextMenu(article, $event)"
+          >
+            <div class="aihot-home-rich-main">
+              <h3 class="aihot-home-rich-title">{{ article.title }}</h3>
+              <p v-if="article.summary" class="aihot-home-rich-summary">{{ article.summary }}</p>
+              <div class="aihot-home-rich-meta">
+                <div class="aihot-home-rich-meta-left">
+                  <span class="aihot-home-rich-source">{{ currentRssChannel.name }}</span>
+                </div>
+                <time class="aihot-home-rich-time">{{ article.published }}</time>
               </div>
-              <time class="aihot-home-rich-time">{{ formatTime(item) }}</time>
             </div>
-          </div>
-        </a>
-      </div>
+          </a>
+        </div>
+      </template>
+
+      <template v-else>
+        <p v-if="isLoading && !displayedPool.length" class="muted small">{{ t('aihot.card.loading') }}</p>
+        <p v-else-if="errorMessage && !displayedPool.length" class="notice small">{{ errorMessage }}</p>
+        <p v-else-if="!displayedPool.length" class="muted small aihot-home-empty">{{ t('aihot.card.empty') }}</p>
+        <div v-else class="aihot-home-rich-list">
+          <a
+            v-for="(item, idx) in pagedNewsItems"
+            :key="item.id || item.title"
+            class="aihot-home-rich-card"
+            :href="getItemUrl(item)"
+            target="_blank"
+            rel="noreferrer"
+            :title="getItemTitle(item)"
+            @click="handleOpenArticle(item, $event)"
+            @contextmenu.prevent.stop="openNewsContextMenu(item, $event)"
+          >
+            <span class="aihot-home-rich-rank" :class="{ top: ((currentPage - 1) * pageSize + idx) < 3 }">
+              {{ (currentPage - 1) * pageSize + idx + 1 }}
+            </span>
+            <div class="aihot-home-rich-main">
+              <h3 class="aihot-home-rich-title">{{ getItemTitle(item) }}</h3>
+              <p v-if="item.summary" class="aihot-home-rich-summary">
+                {{ item.summary }}
+              </p>
+              <div class="aihot-home-rich-meta">
+                <div class="aihot-home-rich-meta-left">
+                  <span v-if="getCategoryName(item)" class="aihot-home-rich-tag">
+                    {{ getCategoryName(item) }}
+                  </span>
+                  <span class="aihot-home-rich-source">
+                    {{ getItemSourceName(item) }}
+                  </span>
+                </div>
+                <time class="aihot-home-rich-time">{{ formatTime(item) }}</time>
+              </div>
+            </div>
+          </a>
+        </div>
+      </template>
     </div>
+
+    <footer v-if="showPagination" class="aihot-home-pager" @pointerdown.stop>
+      <button type="button" class="aihot-home-pager-btn" :disabled="!canGoPrev" @click="goPrevPage">
+        上一页
+      </button>
+      <span class="aihot-home-pager-info">
+        {{ currentPage }} / {{ totalPages }}{{ !isRssMode && feedHasMore ? '+' : '' }}
+      </span>
+      <button type="button" class="aihot-home-pager-btn" :disabled="!canGoNext || isLoadingMore" @click="goNextPage">
+        {{ isLoadingMore ? '加载中…' : '下一页' }}
+      </button>
+    </footer>
+
+    <AiHotArticleContextMenu
+      v-if="articleMenu"
+      :key="`${articleMenu.url}:${articleMenu.x}:${articleMenu.y}`"
+      :target="{
+        title: articleMenu.title,
+        url: articleMenu.url,
+        x: articleMenu.x,
+        y: articleMenu.y,
+        hasViewer: articleMenu.hasViewer,
+      }"
+      @open-viewer="articleMenu?.item && openArticleInViewer(articleMenu.item)"
+      @close="articleMenu = null"
+    />
   </section>
 </template>
 
 <style scoped>
+.aihot-home-head {
+  gap: 8px;
+}
+.aihot-home-head .title {
+  color: var(--hero-card-fg);
+}
 .aihot-home-head-actions {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.aihot-home-channel-select {
+  max-width: 112px;
+}
+.aihot-home-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--hero-card-chip-border);
+  background: var(--hero-card-chip-bg);
+  color: var(--hero-card-fg);
+  cursor: pointer;
+  flex: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.aihot-home-icon-btn:hover:not(:disabled) {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: var(--hero-card-hover-bg);
+}
+.aihot-home-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .aihot-home-rich-list {
   display: flex;
@@ -412,9 +878,9 @@ onBeforeUnmount(() => {
   gap: 10px;
   padding: 10px 12px;
   border-radius: 12px;
-  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
-  background: color-mix(in srgb, currentColor 6%, transparent);
-  color: inherit;
+  border: 1px solid var(--hero-card-border);
+  background: var(--hero-card-bg);
+  color: var(--hero-card-text);
   text-decoration: none;
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
@@ -423,8 +889,8 @@ onBeforeUnmount(() => {
 }
 
 .aihot-home-rich-card:hover {
-  border-color: rgba(16, 185, 129, 0.45);
-  background: color-mix(in srgb, currentColor 10%, transparent);
+  border-color: rgba(52, 211, 153, 0.55);
+  background: var(--hero-card-hover-bg);
   transform: translateY(-1px);
 }
 
@@ -437,8 +903,8 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   font-size: 12px;
   font-weight: 700;
-  background: color-mix(in srgb, currentColor 10%, transparent);
-  color: inherit;
+  background: var(--hero-card-chip-bg);
+  color: var(--hero-card-fg);
   margin-top: 1px;
 }
 
@@ -458,7 +924,7 @@ onBeforeUnmount(() => {
   font-size: 13.5px;
   font-weight: 700;
   line-height: 1.4;
-  color: inherit;
+  color: var(--hero-card-fg);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -470,8 +936,7 @@ onBeforeUnmount(() => {
   margin: 5px 0 6px;
   font-size: 12px;
   line-height: 1.48;
-  color: inherit;
-  opacity: 0.82;
+  color: var(--hero-card-muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -486,8 +951,7 @@ onBeforeUnmount(() => {
   gap: 4px 10px;
   margin-top: 5px;
   font-size: 11px;
-  color: inherit;
-  opacity: 0.78;
+  color: var(--hero-card-dim);
 }
 
 .aihot-home-rich-meta-left {
@@ -505,8 +969,8 @@ onBeforeUnmount(() => {
   border-radius: 5px;
   font-size: 10.5px;
   font-weight: 600;
-  background: rgba(14, 165, 233, 0.1);
-  color: #0284c7;
+  background: var(--hero-card-tag-bg);
+  color: var(--hero-card-tag-fg);
   white-space: nowrap;
   flex: none;
 }
@@ -516,15 +980,51 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 220px;
-  color: inherit;
+  color: var(--hero-card-dim);
 }
 
 .aihot-home-rich-time {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
-  color: inherit;
-  opacity: 0.85;
+  color: var(--hero-card-dim);
   font-size: 10.5px;
   white-space: nowrap;
+}
+
+.aihot-home-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hero-card-border);
+  font-size: 11px;
+}
+
+.aihot-home-pager-btn {
+  padding: 3px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--hero-card-chip-border);
+  background: var(--hero-card-chip-bg);
+  color: var(--hero-card-fg);
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.aihot-home-pager-btn:hover:not(:disabled) {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: var(--hero-card-hover-bg);
+}
+
+.aihot-home-pager-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.aihot-home-pager-info {
+  font-variant-numeric: tabular-nums;
+  color: var(--hero-card-dim);
 }
 </style>

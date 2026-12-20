@@ -682,7 +682,7 @@ async function executeOneForEmployee(
     await emitPeek({
       phase: 'analyzing',
       cursorTarget: 'library-save',
-      cursorLabel: `写入资料库 → ${outcome.category}`,
+      cursorLabel: '写入「资料库 → 文章」',
       toolHistory: outcome.toolTrace,
       verdict: { worth: outcome.worth, score: outcome.score, category: outcome.category, reason: outcome.reason },
     }, true);
@@ -694,8 +694,7 @@ async function executeOneForEmployee(
       sourceName: `${author} · ${emp.name}`,
       url: videoUrl,
       description: `${outcome.category}（价值分 ${(outcome.score * 100).toFixed(0)}）· ${summarizeReportLine(outcome.reportMarkdown, outcome.reason)}`,
-      categoryName: outcome.category || 'B站视频笔记',
-      tags: ['B站精读', outcome.category, emp.name].filter(Boolean),
+      tags: [],
       content: `${outcome.reportMarkdown}\n\n---\n- 视频原链接：${videoUrl}\n- 整理员工：${emp.name}（执行引擎：${outcome.engine}）${toolSummaryLine}`,
     });
     articleId = saved.id;

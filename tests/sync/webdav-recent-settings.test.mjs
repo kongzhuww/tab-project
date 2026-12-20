@@ -58,7 +58,7 @@ test('snapshot and restore use live RSS data and keep new employees paused', asy
 });
 
 test('RSS restoration keeps selection local and watches channel changes', async () => {
-  const [sync, rss] = await Promise.all([readFile('src/services/sync.service.ts', 'utf8'), readFile('src/aihot/RssChannels.vue', 'utf8')]);
+  const [sync, rss] = await Promise.all([readFile('src/services/sync.service.ts', 'utf8'), readFile('src/launcher/LauncherAiHotCard.vue', 'utf8')]);
   assert.doesNotMatch(sync, /lw-rss-selected-v1/);
   assert.match(sync, /localStorage\.getItem\(key\)/);
   assert.match(rss, /logicweaver:sync-restored/);

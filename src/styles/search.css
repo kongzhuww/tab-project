@@ -32,7 +32,19 @@
   color: inherit;
   font-size: 15px;
 }
-.search input::placeholder { color: #94a3b8 !important; }
+.search input::placeholder { color: var(--hero-search-placeholder); }
+html[data-theme="dark"] .search .s-icon,
+html:not([data-theme]) .search .s-icon {
+  color: rgba(226, 232, 240, 0.8);
+}
+html[data-theme="dark"] .search .s-icon:hover,
+html[data-theme="dark"] .search .s-icon:focus-visible,
+html:not([data-theme]) .search .s-icon:hover,
+html:not([data-theme]) .search .s-icon:focus-visible {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+}
 .search-clear-btn {
   display: inline-flex;
   align-items: center;
@@ -68,6 +80,16 @@
 html[data-theme="light"] .search-web-scope-btn {
   font-weight: 600;
   gap: 4px;
+}
+.search-web-scope-btn {
+  color: var(--hero-card-text);
+  border-color: var(--hero-card-chip-border);
+  background: var(--hero-card-chip-bg);
+}
+.search-web-scope-btn:hover {
+  color: var(--hero-card-fg);
+  border-color: var(--brand-accent);
+  background: var(--brand-accent-soft);
 }
 html[data-theme="light"] .search-clear-btn {
   background: rgba(0, 0, 0, 0.09);

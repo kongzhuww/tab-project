@@ -110,8 +110,7 @@ defineExpose({
             'is-drop-target': dragOverTargetKey === folder.key
           }
         ]"
-        @click.stop="emit('select-folder', folder)"
-        @dblclick.stop="renamingFolderKey !== folder.key && emit('open-folder', folder)"
+        @click.stop="renamingFolderKey !== folder.key && emit('open-folder', folder)"
         @contextmenu.prevent.stop="folder.kind !== 'section' && (emit('select-folder', folder), emit('open-folder-menu', folder.kind === 'prompt-folder' ? 'prompt' : 'article', { id: folder.id, name: folder.name, isProtected: folder.isProtected }, $event))"
         @dragover.prevent="folder.kind !== 'section' && emit('folder-drag-over', folder.key, folder.kind === 'prompt-folder' ? 'prompt' : 'article', $event)"
         @dragleave="emit('folder-drag-leave', folder.key)"
@@ -163,8 +162,7 @@ defineExpose({
             { selected: isItemSelected(item.key) }
           ]"
           draggable="true"
-          @click.stop="emit('select-item', item, $event)"
-          @dblclick.stop="renamingItemKey !== item.key && emit('open-item', item)"
+          @click.stop="emit('select-item', item, $event); if (renamingItemKey !== item.key && !$event.ctrlKey && !$event.metaKey && !$event.shiftKey) emit('open-item', item)"
           @contextmenu.prevent.stop="emit('open-item-menu', item, $event)"
           @dragstart="emit('item-drag-start', item, $event)"
           @dragend="emit('item-drag-end')"

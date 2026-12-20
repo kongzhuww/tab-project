@@ -55,6 +55,11 @@ export const __test = { newsPool, isLoading, errorMessage, pageOffset, fetchNews
           b.onResolve({ filter: /\.\.\/toolkit$/ }, () => ({ path: 'toolkit', namespace: 'mock' }));
           b.onResolve({ filter: /\.\.\/i18n$/ }, () => ({ path: 'i18n', namespace: 'mock' }));
           b.onResolve({ filter: /\.\.\/core\/http-timeout$/ }, () => ({ path: HTTP_TIMEOUT_PATH }));
+          b.onResolve({ filter: /\.\.\/sdk\/ui$/ }, () => ({ path: 'sdk-ui', namespace: 'mock' }));
+          b.onResolve({ filter: /\.\.\/aihot\/rss$/ }, () => ({ path: 'aihot-rss', namespace: 'mock' }));
+          b.onResolve({ filter: /\.\.\/aihot\/AiHotArticleContextMenu\.vue$/ }, () => ({ path: 'aihot-menu', namespace: 'mock' }));
+          b.onResolve({ filter: /\.\.\/core\/origin-permissions$/ }, () => ({ path: 'origin-perms', namespace: 'mock' }));
+          b.onResolve({ filter: /\.\.\/core\/storage-repo$/ }, () => ({ path: 'storage-repo', namespace: 'mock' }));
 
           b.onLoad({ filter: /^vue$/, namespace: 'mock' }, () => ({
             contents: `
@@ -97,6 +102,26 @@ export const __test = { newsPool, isLoading, errorMessage, pageOffset, fetchNews
           }));
           b.onLoad({ filter: /^i18n$/, namespace: 'mock' }, () => ({
             contents: `export const t = (k) => k; export const currentLanguage = { value: 'zh' };`,
+            loader: 'js',
+          }));
+          b.onLoad({ filter: /^sdk-ui$/, namespace: 'mock' }, () => ({
+            contents: `export const AppIcon = {}; export const CustomSelect = {}; export const SegmentedTabs = {};`,
+            loader: 'js',
+          }));
+          b.onLoad({ filter: /^aihot-rss$/, namespace: 'mock' }, () => ({
+            contents: `export const parseRss = () => []; export const rssUrl = (u) => u;`,
+            loader: 'js',
+          }));
+          b.onLoad({ filter: /^aihot-menu$/, namespace: 'mock' }, () => ({
+            contents: `export default {};`,
+            loader: 'js',
+          }));
+          b.onLoad({ filter: /^origin-perms$/, namespace: 'mock' }, () => ({
+            contents: `export const ensureOriginPermission = async () => false;`,
+            loader: 'js',
+          }));
+          b.onLoad({ filter: /^storage-repo$/, namespace: 'mock' }, () => ({
+            contents: `export const hasExtensionLocalStorage = () => false; export const readExtensionStorage = async () => ({}); export const writeExtensionStorage = async () => {}; export const syncMirroredValue = async () => {};`,
             loader: 'js',
           }));
         },
@@ -143,7 +168,10 @@ export const __test = { newsPool, isLoading, errorMessage, pageOffset, fetchNews
 
   globalThis.document = doc;
   globalThis.localStorage = localStorageMock;
-  globalThis.window = {};
+  globalThis.window = {
+    addEventListener() {},
+    removeEventListener() {},
+  };
   globalThis.__cardHooks = { mounted: [], beforeUnmount: [] };
   globalThis.__cardMocks = {
     importAiHotService: async () => {

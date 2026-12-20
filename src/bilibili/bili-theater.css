@@ -9,8 +9,8 @@
   resize: both;
   border: 1px solid var(--border, rgba(15, 23, 42, 0.12));
   border-radius: 12px;
-  background: var(--panel, #ffffff);
-  color: var(--text, #1e293b);
+  background: var(--panel, var(--panel));
+  color: var(--text, var(--text));
   padding: 0;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
   flex-direction: column;
@@ -35,8 +35,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--border, #e2e8f0);
-  background: color-mix(in srgb, var(--surface, #f8fafc) 70%, var(--panel, #ffffff));
+  border-bottom: 1px solid var(--border, var(--border));
+  background: color-mix(in srgb, var(--surface, var(--surface)) 70%, var(--panel, var(--panel)));
   flex-shrink: 0;
   cursor: grab;
   user-select: none;
@@ -70,7 +70,7 @@
   margin: 0;
   font-size: 14px;
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -92,9 +92,9 @@
   height: 28px;
   padding: 0 10px;
   border-radius: 6px;
-  border: 1px solid var(--border, #cbd5e1);
-  background: var(--panel, #ffffff);
-  color: var(--text, #334155);
+  border: 1px solid var(--border, var(--border-strong));
+  background: var(--panel, var(--panel));
+  color: var(--text, var(--text));
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
@@ -105,8 +105,8 @@
   transition: all 0.15s ease;
 }
 .bili-theater-btn:hover {
-  background: var(--surface-hover, #f1f5f9);
-  color: var(--heading, #0f172a);
+  background: var(--surface-hover, var(--surface));
+  color: var(--heading, var(--heading));
   border-color: var(--border-strong, #94a3b8);
 }
 .bili-theater-btn.close {
@@ -136,7 +136,7 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
   contain: layout;
 }
 
@@ -169,8 +169,8 @@
   width: 360px;
   min-width: 280px;
   max-width: 48%;
-  border-left: 1px solid var(--border, #e2e8f0);
-  background: color-mix(in srgb, var(--surface, #f8fafc) 70%, var(--panel, #ffffff));
+  border-left: 1px solid var(--border, var(--border));
+  background: color-mix(in srgb, var(--surface, var(--surface)) 70%, var(--panel, var(--panel)));
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -186,8 +186,8 @@
   justify-content: space-between;
   gap: 8px;
   padding: 10px 14px;
-  border-bottom: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f1f5f9);
+  border-bottom: 1px solid var(--border, var(--border));
+  background: var(--surface, var(--surface));
   flex-shrink: 0;
 }
 .bili-srt-meta {
@@ -200,12 +200,12 @@
 .bili-srt-title {
   font-size: 13px;
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   white-space: nowrap;
 }
 .bili-srt-meta .muted {
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 .bili-srt-actions {
   display: flex;
@@ -222,7 +222,7 @@
   font-size: 12.5px;
   line-height: 1.75;
   background: transparent;
-  color: var(--text, #334155);
+  color: var(--text, var(--text));
   user-select: text;
   display: flex;
   flex-direction: column;
@@ -270,7 +270,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
   user-select: text;
   -webkit-user-select: text;
 }
@@ -278,7 +278,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  border-bottom: 1px solid var(--border, var(--border));
   padding-bottom: 10px;
 }
 .bili-theater-comments-title {
@@ -288,31 +288,31 @@
 }
 .bili-theater-comments-title strong {
   font-size: 14px;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   font-weight: 700;
 }
 .bili-theater-comments-title .muted {
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 .bili-theater-comments-sort {
   display: flex;
   gap: 6px;
 }
 .bili-comments-sort-btn {
-  background: var(--surface, #f1f5f9);
+  background: var(--surface, var(--surface));
   border: 1px solid transparent;
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   cursor: pointer;
   padding: 3px 9px;
   border-radius: 4px;
   transition: all 0.15s ease;
 }
 .bili-comments-sort-btn:hover {
-  color: var(--heading, #0f172a);
-  background: var(--surface-hover, #e2e8f0);
+  color: var(--heading, var(--heading));
+  background: var(--surface-hover, var(--surface-hover));
 }
 .bili-comments-sort-btn.active {
   color: #fb7299;
@@ -341,7 +341,7 @@
   border-radius: 50%;
   object-fit: cover;
   flex-shrink: 0;
-  background: var(--surface-hover, #e2e8f0);
+  background: var(--surface-hover, var(--surface-hover));
 }
 .bili-comment-main {
   flex: 1;
@@ -358,7 +358,7 @@
 .bili-comment-uname {
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 .bili-comment-level {
   font-size: 9px;
@@ -371,13 +371,13 @@
 }
 .bili-comment-time {
   font-size: 10.5px;
-  color: var(--dim, #94a3b8);
+  color: var(--dim, var(--dim));
   margin-left: auto;
 }
 .bili-comment-text {
   font-size: 13px;
   line-height: 1.6;
-  color: var(--text, #334155);
+  color: var(--text, var(--text));
   word-break: break-word;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -390,7 +390,7 @@
   align-items: center;
   gap: 14px;
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   margin-top: 2px;
 }
 .bili-comment-like {
@@ -403,7 +403,7 @@
   margin-top: 6px;
   padding: 8px 12px;
   border-radius: 6px;
-  background: var(--surface, #f8fafc);
+  background: var(--surface, var(--surface));
   border: 1px solid var(--border, #f1f5f9);
   display: flex;
   flex-direction: column;
@@ -412,7 +412,7 @@
 .bili-comment-sub-item {
   font-size: 11.5px;
   line-height: 1.5;
-  color: var(--text, #475569);
+  color: var(--text, var(--text));
   user-select: text;
   -webkit-user-select: text;
   cursor: text;
@@ -424,7 +424,7 @@
 }
 .bili-comment-sub-more {
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   margin-top: 4px;
   display: inline-flex;
   align-items: center;
@@ -450,11 +450,11 @@
   text-decoration: underline;
 }
 .bili-comment-sub-collapse-btn {
-  color: var(--dim, #94a3b8);
+  color: var(--dim, var(--dim));
   margin-left: 6px;
 }
 .bili-comment-sub-collapse-btn:hover {
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 
 .bili-theater-comments-more {
@@ -466,9 +466,9 @@
   height: 32px;
   padding: 0 16px;
   border-radius: 6px;
-  border: 1px solid var(--border, #cbd5e1);
-  background: var(--surface, #f8fafc);
-  color: var(--text, #475569);
+  border: 1px solid var(--border, var(--border-strong));
+  background: var(--surface, var(--surface));
+  color: var(--text, var(--text));
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;

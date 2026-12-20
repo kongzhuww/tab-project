@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useActiveListeners } from "./useActiveListeners";
 import AppIcon from "../components/AppIcon.vue";
 import { loadGitHubAccountSettings } from "./account-settings";
 import { createGitHubReadHeaders, readGitHubJson } from "./api-client";
@@ -105,8 +106,12 @@ function onDocPointerDown(event: PointerEvent): void {
   if (!target?.closest(".repo-picker-anchor")) repoPickerOpen.value = false;
   if (!target?.closest(".model-picker-anchor")) modelPickerOpen.value = false;
 }
+const documentTarget = typeof document !== "undefined" ? document : null;
+useActiveListeners(
+  () => props.active && !props.showResults,
+  [{ target: documentTarget, type: "pointerdown", listener: onDocPointerDown as EventListener }]
+);
 onMounted(() => {
-  document.addEventListener("pointerdown", onDocPointerDown);
   void loadAiModels();
 });
 const greeting = computed(() => { const h = new Date().getHours(); return h < 6 ? "夜深了" : h < 11 ? "早上好" : h < 14 ? "中午好" : h < 18 ? "下午好" : "晚上好"; });
@@ -265,7 +270,6 @@ watch(() => [props.active, props.accountRevision] as const, ([active, rev]) => {
   }
 }, { immediate: true });
 onBeforeUnmount(() => {
-  document.removeEventListener("pointerdown", onDocPointerDown);
   ++version;
   controller?.abort();
   pickerRequest?.abort();
@@ -590,8 +594,8 @@ function languageColor(language?: string): string {
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  background: var(--panel, #ffffff);
-  color: var(--text, #1e293b);
+  background: var(--panel, var(--panel));
+  color: var(--text, var(--text));
 }
 .dashboard-layout {
   display: grid;
@@ -630,7 +634,7 @@ function languageColor(language?: string): string {
   gap: 8px;
 }
 .eyebrow {
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   font-size: 10.5px;
   letter-spacing: 0.14em;
   font-weight: 700;
@@ -641,7 +645,7 @@ function languageColor(language?: string): string {
   gap: 5px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, #0284c7 10%, var(--surface, #f1f5f9));
+  background: color-mix(in srgb, #0284c7 10%, var(--surface, var(--surface)));
   color: #0369a1;
   font-size: 11px;
   font-weight: 600;
@@ -656,16 +660,16 @@ function languageColor(language?: string): string {
   font-size: 26px;
   line-height: 1.25;
   letter-spacing: -0.025em;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   margin: 6px 0 0;
   font-weight: 750;
 }
 .refresh-btn {
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border, var(--border));
   border-radius: 999px;
   padding: 5px 11px;
-  background: var(--panel, #ffffff);
-  color: var(--muted, #64748b);
+  background: var(--panel, var(--panel));
+  color: var(--muted, var(--muted));
   font: inherit;
   font-size: 11.5px;
   cursor: pointer;
@@ -674,7 +678,7 @@ function languageColor(language?: string): string {
 .refresh-btn:hover:not(:disabled) {
   border-color: #93c5fd;
   color: #0284c7;
-  background: var(--surface, #f8fafc);
+  background: var(--surface, var(--surface));
 }
 .refresh-btn:disabled {
   opacity: 0.6;
@@ -686,7 +690,7 @@ function languageColor(language?: string): string {
   position: relative;
   border: 1px solid var(--border, #dbe3ee);
   border-radius: 16px;
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
   box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045), 0 1px 2px rgba(15, 23, 42, 0.03);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
@@ -705,13 +709,13 @@ function languageColor(language?: string): string {
   outline: none;
   padding: 16px 18px 10px;
   background: transparent;
-  color: var(--text, #0f172a);
+  color: var(--text, var(--heading));
   font: inherit;
   font-size: 13.5px;
   line-height: 1.6;
 }
 .dashboard-composer textarea::placeholder {
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
 }
 .composer-prompts {
   display: flex;
@@ -720,11 +724,11 @@ function languageColor(language?: string): string {
   padding: 0 16px 12px;
 }
 .prompt-chip {
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border, var(--border));
   border-radius: 999px;
   padding: 4px 10px;
-  background: var(--surface, #f8fafc);
-  color: var(--muted, #64748b);
+  background: var(--surface, var(--surface));
+  color: var(--muted, var(--muted));
   font: inherit;
   font-size: 11px;
   cursor: pointer;
@@ -732,7 +736,7 @@ function languageColor(language?: string): string {
 }
 .prompt-chip:hover {
   border-color: #7dd3fc;
-  background: color-mix(in srgb, #0284c7 8%, var(--panel, #ffffff));
+  background: color-mix(in srgb, #0284c7 8%, var(--panel, var(--panel)));
   color: #0284c7;
 }
 .composer-bottom {
@@ -742,9 +746,9 @@ function languageColor(language?: string): string {
   gap: 10px;
   padding: 10px 14px;
   border-top: 1px solid var(--border, #eef2f6);
-  background: color-mix(in srgb, var(--surface, #f8fafc) 65%, var(--panel, #ffffff));
+  background: color-mix(in srgb, var(--surface, var(--surface)) 65%, var(--panel, var(--panel)));
   border-radius: 0 0 15px 15px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   font-size: 12px;
 }
 .composer-left {
@@ -763,7 +767,7 @@ function languageColor(language?: string): string {
   color: #6366f1;
 }
 .repo-picker-list button.chosen {
-  background: color-mix(in srgb, #0284c7 10%, var(--surface, #f1f5f9));
+  background: color-mix(in srgb, #0284c7 10%, var(--surface, var(--surface)));
   color: #0369a1;
   font-weight: 600;
 }
@@ -775,8 +779,8 @@ function languageColor(language?: string): string {
   border: 1px solid var(--border, #dbe3ee);
   border-radius: 9px;
   padding: 6px 10px;
-  background: var(--panel, #ffffff);
-  color: var(--text, #334155);
+  background: var(--panel, var(--panel));
+  color: var(--text, var(--text));
   font: inherit;
   font-size: 11.5px;
   font-weight: 500;
@@ -788,7 +792,7 @@ function languageColor(language?: string): string {
 }
 .repo-picker-toggle.selected {
   border-color: #7dd3fc;
-  background: color-mix(in srgb, #0284c7 8%, var(--panel, #ffffff));
+  background: color-mix(in srgb, #0284c7 8%, var(--panel, var(--panel)));
   color: #0369a1;
 }
 .repo-picker-toggle svg,
@@ -811,7 +815,7 @@ function languageColor(language?: string): string {
   align-items: center;
   gap: 5px;
   font-size: 11.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 .ai-safe-tag svg {
   color: #6366f1;
@@ -841,8 +845,8 @@ function languageColor(language?: string): string {
   box-shadow: 0 5px 14px rgba(37, 99, 235, 0.3);
 }
 .composer-submit:disabled {
-  background: var(--border, #e2e8f0);
-  color: var(--muted, #94a3b8);
+  background: var(--border, var(--surface-hover));
+  color: var(--muted, var(--dim));
   box-shadow: none;
   cursor: not-allowed;
 }
@@ -858,9 +862,9 @@ function languageColor(language?: string): string {
   padding: 12px;
   border: 1px solid var(--border, #dbe3ee);
   border-radius: 14px;
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
   box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
-  color: var(--text, #334155);
+  color: var(--text, var(--text));
 }
 .repo-picker-head {
   display: flex;
@@ -872,21 +876,21 @@ function languageColor(language?: string): string {
   font-size: 12px;
 }
 .repo-picker-head button {
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border, var(--border));
   border-radius: 6px;
   padding: 2px 7px;
-  background: var(--surface, #f8fafc);
-  color: var(--text, #334155);
+  background: var(--surface, var(--surface));
+  color: var(--text, var(--text));
   cursor: pointer;
 }
 .repo-picker input {
   box-sizing: border-box;
   width: 100%;
   padding: 7px 10px;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border, var(--border));
   border-radius: 8px;
-  background: var(--surface, #f8fafc);
-  color: var(--text, #334155);
+  background: var(--surface, var(--surface));
+  color: var(--text, var(--text));
   font: inherit;
   font-size: 12px;
   outline: none;
@@ -916,7 +920,7 @@ function languageColor(language?: string): string {
   cursor: pointer;
 }
 .repo-picker-list button:hover {
-  background: var(--surface, #f1f5f9);
+  background: var(--surface, var(--surface));
 }
 .repo-picker-list button span {
   overflow: hidden;
@@ -928,22 +932,22 @@ function languageColor(language?: string): string {
   font-size: 10.5px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--surface, #f1f5f9);
-  color: var(--muted, #64748b);
+  background: var(--surface, var(--surface));
+  color: var(--muted, var(--muted));
 }
 .repo-picker-hint {
   font-size: 11px;
   line-height: 1.5;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   margin: 8px 0 0;
 }
 .repo-picker-clear {
   margin-top: 8px;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border, var(--border));
   border-radius: 7px;
   padding: 5px 9px;
-  background: var(--surface, #f8fafc);
-  color: var(--muted, #64748b);
+  background: var(--surface, var(--surface));
+  color: var(--muted, var(--muted));
   font-size: 11px;
   cursor: pointer;
 }
@@ -964,13 +968,13 @@ function languageColor(language?: string): string {
 .side-heading h3 {
   font-size: 14px;
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   margin: 0;
 }
 .section-heading small,
 .side-heading small {
   display: block;
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
   font-size: 11px;
   margin-top: 2px;
 }
@@ -996,10 +1000,10 @@ function languageColor(language?: string): string {
   background: color-mix(in srgb, #0284c7 10%, transparent);
 }
 .dashboard-list {
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border, var(--border));
   border-radius: 14px;
   overflow: hidden;
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.025);
 }
 .list-row {
@@ -1024,7 +1028,7 @@ function languageColor(language?: string): string {
   border-bottom: 0;
 }
 .list-row:hover {
-  background: var(--surface, #f8fafc);
+  background: var(--surface, var(--surface));
 }
 .list-row:hover .row-arrow {
   transform: translate(2px, -2px);
@@ -1061,7 +1065,7 @@ function languageColor(language?: string): string {
   white-space: nowrap;
   font-size: 13px;
   font-weight: 650;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 .row-copy small {
   display: flex;
@@ -1070,20 +1074,20 @@ function languageColor(language?: string): string {
   flex-wrap: wrap;
   margin-top: 4px;
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 .meta-pill {
   display: inline-block;
   padding: 1px 6px;
   border-radius: 6px;
-  background: var(--surface, #f1f5f9);
-  color: var(--text, #334155);
+  background: var(--surface, var(--surface));
+  color: var(--text, var(--text));
   font-size: 10.5px;
   font-weight: 600;
 }
 .row-arrow,
 .row-meta {
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
   font-size: 11.5px;
   white-space: nowrap;
   transition: transform 0.15s ease, color 0.15s ease;
@@ -1147,7 +1151,7 @@ function languageColor(language?: string): string {
 .inline-error {
   margin: 0;
   padding: 18px 16px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   font-size: 12px;
   line-height: 1.55;
 }
@@ -1169,10 +1173,10 @@ function languageColor(language?: string): string {
   gap: 16px;
 }
 .side-card {
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border, var(--border));
   border-radius: 16px;
   padding: 16px;
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.025);
 }
 .repo-rows,
@@ -1196,7 +1200,7 @@ function languageColor(language?: string): string {
   transition: background-color 0.15s ease;
 }
 .repo-row:hover {
-  background: var(--surface, #f8fafc);
+  background: var(--surface, var(--surface));
 }
 .repo-lang-dot {
   width: 9px;
@@ -1216,17 +1220,17 @@ function languageColor(language?: string): string {
   white-space: nowrap;
   font-size: 12.5px;
   font-weight: 650;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 .repo-owner {
   font-weight: 450;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 .repo-row small {
   display: block;
   margin-top: 3px;
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 .quick-card button {
   display: flex;
@@ -1237,7 +1241,7 @@ function languageColor(language?: string): string {
   border-radius: 10px;
   padding: 8px 8px;
   background: transparent;
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;
@@ -1245,7 +1249,7 @@ function languageColor(language?: string): string {
   transition: background-color 0.15s ease;
 }
 .quick-card button:hover {
-  background: var(--surface, #f8fafc);
+  background: var(--surface, var(--surface));
 }
 .quick-card button:hover .quick-arrow {
   transform: translateX(2px);
@@ -1282,10 +1286,10 @@ function languageColor(language?: string): string {
 }
 .quick-icon.settings {
   background: rgba(100, 116, 139, 0.12);
-  color: #475569;
+  color: var(--text);
 }
 .quick-arrow {
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
   transition: transform 0.15s ease, color 0.15s ease;
 }
 

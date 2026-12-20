@@ -39,6 +39,7 @@ defineProps<{
   availableTags: string[];
   activeTagFilter: string | null;
   previewPaneOpen: boolean;
+  dragOverTargetKey?: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -68,6 +69,9 @@ const emit = defineEmits<{
   (e: "import-article"): void;
   (e: "export-article"): void;
   (e: "toggle-preview"): void;
+  (e: "folder-drag-over", targetKey: string, kind: "prompt" | "article", event: DragEvent): void;
+  (e: "folder-drag-leave", targetKey: string): void;
+  (e: "drop-to-folder", kind: "prompt" | "article", folderId: string): void;
 }>();
 
 const stickerCmdTargetRef = ref<HTMLElement | null>(null);
@@ -143,9 +147,15 @@ defineExpose({
         <button
           type="button"
           class="win-addr-crumb"
-          :class="{ current: idx === breadcrumbs.length - 1 }"
-          :title="crumb.label"
+          :class="{
+            current: idx === breadcrumbs.length - 1,
+            'is-drop-target': Boolean(crumb.dropTarget && dragOverTargetKey === `crumb:${idx}`)
+          }"
+          :title="crumb.dropTarget ? `点击进入，或拖入移动到「${crumb.label}」` : crumb.label"
           @click="crumb.action()"
+          @dragover.prevent="crumb.dropTarget && emit('folder-drag-over', `crumb:${idx}`, crumb.dropTarget.kind, $event)"
+          @dragleave="crumb.dropTarget && emit('folder-drag-leave', `crumb:${idx}`)"
+          @drop.prevent="crumb.dropTarget && emit('drop-to-folder', crumb.dropTarget.kind, crumb.dropTarget.folderId)"
         >{{ crumb.label }}</button>
       </template>
     </nav>

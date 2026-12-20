@@ -474,7 +474,7 @@ async function execute(item:AiSchedule):Promise<{
       phase: 'saving',
       cursorTarget: 'library-save',
       providerLabel: engineLabel,
-      cursorLabel: '写入「资料库 → 文章（GitHub 每日榜单）」…',
+      cursorLabel: '写入「资料库 → 文章」…',
       reportPreview: reportText.slice(0, 900),
     }, true, 260);
     try {
@@ -484,8 +484,7 @@ async function execute(item:AiSchedule):Promise<{
         sourceName:`GitHub 榜单助手 · ${engineLabel}`,
         url:`https://github.com/trending?since=${item.githubConfig?.since||'daily'}`,
         description:`已通读 ${sourceLabel||'GitHub Trending'} 前 ${inspectedCount||10} 个仓库并整理介绍。`,
-        categoryName:'GitHub 每日榜单',
-        tags:['GitHub榜单','自动化',item.githubConfig?.since||'daily'],
+        tags:[],
         content:reportText,
       });
       articleId=saved.id;
