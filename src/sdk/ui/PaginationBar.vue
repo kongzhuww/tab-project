@@ -122,7 +122,7 @@ function submitJumpPage(): void {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--tp-control-gap-sm);
 }
 .sdk-page-btn,
 .sdk-page-ellipsis {
@@ -132,15 +132,19 @@ function submitJumpPage(): void {
   min-width: 34px;
   height: 34px;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: var(--tp-control-radius-xs);
   border: 1px solid var(--border, rgba(15, 23, 42, 0.12));
   background: var(--panel, #ffffff);
   color: var(--heading, #1e293b);
-  font-size: 13px;
+  font-family: inherit;
+  font-size: var(--tp-control-md);
   font-weight: 500;
   line-height: 1;
   box-sizing: border-box;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  transition:
+    background-color var(--tp-transition-base),
+    border-color var(--tp-transition-base),
+    color var(--tp-transition-base);
 }
 .sdk-page-btn {
   cursor: pointer;
@@ -156,11 +160,11 @@ function submitJumpPage(): void {
 .sdk-page-btn.active {
   background: #00aeec;
   border-color: #00aeec;
-  color: #ffffff;
+  color: var(--tp-control-accent-text);
   font-weight: 600;
 }
 .sdk-page-btn:disabled {
-  opacity: 0.5;
+  opacity: var(--tp-control-disabled-opacity);
   cursor: not-allowed;
 }
 .sdk-page-ellipsis {
@@ -171,23 +175,25 @@ function submitJumpPage(): void {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 13px;
+  font-size: var(--tp-control-md);
   color: var(--muted, #64748b);
 }
 .sdk-page-input {
   width: 48px;
-  height: 32px;
+  height: var(--tp-control-height-sm);
   padding: 0 6px;
-  border-radius: 7px;
+  border-radius: var(--tp-control-radius-xs);
   border: 1px solid var(--border, rgba(15, 23, 42, 0.15));
   background: var(--panel, #ffffff);
   color: var(--heading, #0f172a);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--tp-control-md);
   text-align: center;
   outline: none;
   box-sizing: border-box;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color var(--tp-transition-base),
+    box-shadow var(--tp-transition-base);
 }
 .sdk-page-input:focus {
   border-color: #00aeec;
@@ -196,7 +202,7 @@ function submitJumpPage(): void {
 .sdk-pagination.is-compact {
   margin-top: 0;
   padding: 0;
-  gap: 8px;
+  gap: var(--tp-control-gap-md);
 }
 .sdk-pagination.is-compact .sdk-page-list {
   gap: 4px;
@@ -230,7 +236,7 @@ function submitJumpPage(): void {
 :global(html[data-theme="dark"]) .sdk-page-btn.active {
   background: #00aeec;
   border-color: #00aeec;
-  color: #ffffff;
+  color: var(--tp-control-accent-text);
 }
 :global(html[data-theme="dark"]) .sdk-page-input {
   background: var(--surface, rgba(255, 255, 255, 0.05));

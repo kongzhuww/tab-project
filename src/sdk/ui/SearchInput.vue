@@ -141,37 +141,40 @@ defineExpose({
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--tp-control-gap-sm);
   box-sizing: border-box;
   border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
-  border-radius: 8px;
+  border-radius: var(--tp-control-radius-sm);
   background: var(--surface, #f8fafc);
   color: var(--text, #1e293b);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  transition:
+    border-color var(--tp-transition-base),
+    box-shadow var(--tp-transition-base),
+    background-color var(--tp-transition-base);
 }
 
 .lw-search-input.is-xs {
   height: 28px;
   padding: 0 7px 0 8px;
-  font-size: 11.5px;
-  border-radius: 7px;
+  font-size: var(--tp-control-xs);
+  border-radius: var(--tp-control-radius-xs);
 }
 
 .lw-search-input.is-sm {
-  height: 32px;
+  height: var(--tp-control-height-sm);
   padding: 0 8px 0 10px;
-  font-size: 12.5px;
+  font-size: var(--tp-control-sm);
 }
 
 .lw-search-input.is-md {
-  height: 36px;
+  height: var(--tp-control-height-md);
   padding: 0 10px 0 12px;
-  font-size: 13px;
-  border-radius: 10px;
+  font-size: var(--tp-control-md);
+  border-radius: var(--tp-control-radius-md);
 }
 
 .lw-search-input.is-pill {
-  border-radius: 999px;
+  border-radius: var(--tp-control-radius-pill);
 }
 
 .lw-search-input:hover:not(.is-disabled) {
@@ -179,13 +182,13 @@ defineExpose({
 }
 
 .lw-search-input:focus-within:not(.is-disabled) {
-  border-color: #0284c7;
+  border-color: var(--tp-control-accent);
   background: var(--panel, #ffffff);
-  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.16);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tp-control-accent) 16%, transparent);
 }
 
 .lw-search-input.is-disabled {
-  opacity: 0.55;
+  opacity: var(--tp-control-disabled-opacity);
   cursor: not-allowed;
 }
 
@@ -234,7 +237,9 @@ defineExpose({
   color: var(--muted, #64748b);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 0.12s ease, color 0.12s ease;
+  transition:
+    background-color var(--tp-transition-fast),
+    color var(--tp-transition-fast);
 }
 
 .lw-search-clear:hover {
@@ -242,7 +247,7 @@ defineExpose({
   color: var(--heading, #0f172a);
 }
 .lw-search-input.is-workspace {
-  height: 44px; padding: 0; gap: 4px; border-radius: 10px; color: var(--heading);
+  height: 44px; padding: 0; gap: 4px; border-radius: var(--tp-control-radius-md); color: var(--heading);
   background: var(--panel); box-shadow: 0 2px 8px rgb(15 23 42 / 9%); font-size: 13.5px;
 }
 .is-workspace .lw-search-field { padding-inline: 14px 0; }

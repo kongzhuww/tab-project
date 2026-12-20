@@ -1,0 +1,40 @@
+/**
+ * 共享控件语义变量（圆角、间距、尺寸、动效、焦点、禁用与控件强调色）
+ * 复用 core.css 表面/边框/文字语义与 typography.css 字号语义；由 index.css 统一引入。
+ */
+:root {
+  /* 圆角 */
+  --tp-control-radius-xs: 7px;
+  --tp-control-radius-sm: 8px;
+  --tp-control-radius-base: 9px;
+  --tp-control-radius-md: 10px;
+  --tp-control-radius-pill: 999px;
+
+  /* 间距与共享尺寸 */
+  --tp-control-gap-sm: 6px;
+  --tp-control-gap-md: 8px;
+  --tp-control-height-sm: 32px;
+  --tp-control-height-md: 36px;
+
+  /* 动效 */
+  --tp-duration-fast: 0.12s;
+  --tp-duration-base: 0.16s;
+  --tp-ease-standard: ease;
+  --tp-transition-fast: var(--tp-duration-fast) var(--tp-ease-standard);
+  --tp-transition-base: var(--tp-duration-base) var(--tp-ease-standard);
+
+  /* 状态、焦点与阴影（深色实心控件保留较深主色以保证白字对比） */
+  --tp-control-disabled-opacity: 0.5;
+  --tp-control-focus-ring: rgba(2, 132, 199, 0.45);
+  --tp-control-accent: #0284c7;
+  --tp-control-accent-hover: #0369a1;
+  --tp-control-accent-text: #ffffff;
+  --tp-control-shadow-accent: 0 2px 8px rgba(2, 132, 199, 0.22);
+  --tp-control-shadow-accent-hover: 0 4px 12px rgba(2, 132, 199, 0.28);
+}
+
+html[data-theme="light"],
+html[data-theme="lonetrail"] {
+  --tp-control-accent: var(--brand-accent);
+  --tp-control-accent-hover: var(--brand-accent-hover);
+}
