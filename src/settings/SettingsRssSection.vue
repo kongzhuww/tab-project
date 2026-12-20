@@ -225,7 +225,7 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   border: 1px solid rgba(2, 132, 199, 0.45);
   background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
@@ -237,7 +237,7 @@ onBeforeUnmount(() => {
 .rss-settings-error {
   margin: 8px 0 0;
   font-size: 12px;
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 .rss-settings-list {
   display: flex;
@@ -287,8 +287,8 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .rss-settings-del-btn:hover {
-  color: #ef4444;
-  border-color: color-mix(in srgb, #ef4444 45%, var(--border));
+  color: var(--tp-control-danger);
+  border-color: color-mix(in srgb, var(--tp-control-danger) 45%, var(--border));
 }
 .rss-settings-empty {
   margin: 10px 0 0;

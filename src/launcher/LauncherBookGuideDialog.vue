@@ -473,14 +473,14 @@ onUnmounted(() => {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .page-badge {
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 4px;
   background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-weight: 700;
 }
 .page-number {
@@ -548,7 +548,7 @@ onUnmounted(() => {
   border-top: 1px dashed var(--border, rgba(148, 163, 184, 0.3));
   font-size: 11px;
   font-weight: 600;
-  color: #0284c7;
+  color: var(--brand-accent);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -557,7 +557,7 @@ onUnmounted(() => {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: #0284c7;
+  background: var(--brand-accent);
   flex-shrink: 0;
 }
 
@@ -590,12 +590,12 @@ onUnmounted(() => {
 }
 .book-flip-btn .arrow {
   font-size: 11px;
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .book-flip-btn:not(:disabled):hover {
-  background: #0284c7;
+  background: var(--brand-accent);
   color: #ffffff;
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
   box-shadow: 0 3px 10px rgba(2, 132, 199, 0.3);
 }
 .book-flip-btn:not(:disabled):hover .arrow {
@@ -639,12 +639,12 @@ onUnmounted(() => {
   opacity: 0.85;
 }
 .chapter-tab:hover {
-  border-color: #0284c7;
-  color: #0284c7;
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
 }
 .chapter-tab.active {
-  background: #0284c7;
-  border-color: #0284c7;
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
   color: #ffffff;
   font-weight: 700;
   box-shadow: 0 2px 8px rgba(2, 132, 199, 0.3);

@@ -403,12 +403,12 @@ async function saveTodoist() {
 }
 
 .token-toggle-btn:hover:not(:disabled) {
-  color: #0284c7;
+  color: var(--brand-accent);
   background: rgba(2, 132, 199, 0.1);
 }
 
 .account-ext-link {
-  color: #0284c7;
+  color: var(--brand-accent);
   text-decoration: none;
   font-weight: 600;
 }
@@ -444,7 +444,7 @@ async function saveTodoist() {
 }
 
 .account-feedback.is-error {
-  color: #dc2626;
+  color: var(--tp-surface-danger);
   background: rgba(220, 38, 38, 0.08);
   border-color: rgba(220, 38, 38, 0.25);
 }

@@ -154,7 +154,7 @@
 }
 
 .settings-view-root .nav-tab-btn.active .nav-tab-icon {
-  color: #0284c7;
+  color: var(--brand-accent);
   background: rgba(2, 132, 199, 0.14);
 }
 
@@ -290,7 +290,7 @@
   width: 36px;
   height: 20px;
   border-radius: 999px;
-  background: #cbd5e1;
+  background: var(--border-strong);
   border: 1px solid rgba(0, 0, 0, 0.12);
   transition: 0.2s ease;
   flex-shrink: 0;
@@ -323,7 +323,7 @@ html[data-theme="dark"] .settings-view-root .switch {
   padding: 0 18px;
   border-radius: 9px;
   border: 1px solid #059669;
-  background: #10b981;
+  background: var(--brand-success);
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 650;
@@ -444,7 +444,7 @@ html[data-theme="dark"] .settings-view-root .switch {
   padding: 7px 15px !important;
   border: 1px solid transparent;
   border-radius: 9px;
-  background: #0284c7;
+  background: var(--brand-accent);
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 650;
@@ -454,7 +454,7 @@ html[data-theme="dark"] .settings-view-root .switch {
 }
 
 .settings-view-root .btn-primary:hover:not(:disabled) {
-  background: #0369a1;
+  background: var(--brand-accent-hover);
   box-shadow: 0 3px 10px rgba(2, 132, 199, 0.28);
   transform: translateY(-1px);
 }
@@ -548,7 +548,7 @@ html[data-theme="dark"] .settings-view-root .switch {
 
 .settings-view-root .shortcut-row.is-expanded,
 .settings-view-root .fixed-row.is-expanded {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
   box-shadow: 0 4px 14px rgba(2, 132, 199, 0.12);
 }
 
@@ -585,7 +585,7 @@ html[data-theme="dark"] .settings-view-root .switch {
 .settings-view-root .shortcut-row.is-expanded .shortcut-expand-arrow,
 .settings-view-root .fixed-row.is-expanded .shortcut-expand-arrow {
   transform: rotate(180deg);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 
 .settings-view-root .shortcut-actions {
@@ -609,9 +609,9 @@ html[data-theme="dark"] .settings-view-root .switch {
 }
 
 .settings-view-root .shortcut-key-btn.recording {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
   background: rgba(2, 132, 199, 0.14);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 
 .settings-view-root .shortcut-clear-btn {
@@ -626,8 +626,8 @@ html[data-theme="dark"] .settings-view-root .switch {
 }
 
 .settings-view-root .shortcut-clear-btn:hover {
-  border-color: #ef4444;
-  color: #ef4444;
+  border-color: var(--tp-control-danger);
+  color: var(--tp-control-danger);
 }
 
 .settings-view-root .fixed-shortcuts-card {
@@ -747,7 +747,7 @@ html[data-theme="dark"] .settings-view-root .switch {
   border-radius: 999px;
   background: rgba(56, 189, 248, 0.14);
   border: 1px solid rgba(56, 189, 248, 0.28);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-family: ui-monospace, SFMono-Regular, monospace;
 }
 .settings-view-root .about-identity-copy p {
@@ -837,7 +837,7 @@ html[data-theme="dark"] .settings-view-root .switch {
 .settings-view-root .save-status-msg {
   font-size: 12px;
   font-weight: 600;
-  color: #10b981;
+  color: var(--brand-success);
 }
 
 .settings-view-root .save-status-msg.error {
@@ -906,12 +906,12 @@ html[data-theme="dark"] .settings-view-root .switch {
 }
 
 .settings-view-root .lang-pill-btn:hover {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
   background: var(--panel);
 }
 
 .settings-view-root .lang-pill-btn.is-active {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
   background: var(--panel);
   color: var(--heading);
   font-weight: 700;
@@ -926,7 +926,7 @@ html[data-theme="dark"] .settings-view-root .switch {
 .settings-view-root .lang-pill-badge {
   font-size: 10.5px;
   font-weight: 600;
-  color: #0284c7;
+  color: var(--brand-accent);
   margin-left: 4px;
 }
 
@@ -952,13 +952,13 @@ html[data-theme="dark"] .settings-view-root .switch {
 }
 
 .settings-view-root .theme-preset-card:hover {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
   transform: translateY(-2px);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
 }
 
 .settings-view-root .theme-preset-card.is-active {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
   background: var(--panel);
   box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.28);
 }
@@ -986,7 +986,7 @@ html[data-theme="dark"] .settings-view-root .switch {
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 999px;
-  background: #0284c7;
+  background: var(--brand-accent);
   color: #ffffff;
 }
 
@@ -1016,7 +1016,7 @@ html[data-theme="dark"] .settings-view-root .switch {
 .settings-view-root .preview-light .preview-mini-card {
   height: 14px;
   background: #ffffff;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--border-strong);
   border-radius: 4px;
 }
 
@@ -1135,7 +1135,7 @@ html[data-theme="dark"] .settings-view-root .switch {
   right: 6px;
   padding: 2px 7px;
   border-radius: 4px;
-  background: #0284c7;
+  background: var(--brand-accent);
   color: #fff;
   font-size: 10px;
   font-weight: 600;

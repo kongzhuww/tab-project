@@ -572,7 +572,7 @@ onUnmounted(() => {
 <style scoped>
 .hero-grid-editor-layer {
   --editor-accent: var(--brand-accent, #0284c7);
-  --editor-conflict: #ef4444;
+  --editor-conflict: var(--tp-control-danger);
   grid-column: 1 / -1;
   position: relative;
   z-index: 40;
@@ -755,7 +755,7 @@ onUnmounted(() => {
   display: flex;
   align-items: flex-start;
   padding: 7px;
-  border: 2px solid #10b981;
+  border: 2px solid var(--brand-success);
   border-radius: 11px;
   background: rgba(16, 185, 129, 0.12);
   pointer-events: none;
@@ -867,13 +867,13 @@ onUnmounted(() => {
 
 .hero-grid-hud-btn.primary {
   padding-inline: 12px;
-  background: #0284c7;
-  border-color: #0284c7;
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
   color: #fff;
 }
 
 .hero-grid-hud-btn.primary:hover {
-  background: #0369a1;
+  background: var(--brand-accent-hover);
 }
 
 .hero-grid-widget:focus-visible,
@@ -892,6 +892,6 @@ onUnmounted(() => {
   }
 }
 .hero-grid-remove { flex:0 0 22px; width:22px; height:22px; display:grid; place-items:center; padding:0; border:1px solid transparent; border-radius:5px; background:transparent; color:var(--muted); pointer-events:auto; cursor:pointer; }
-.hero-grid-remove:hover:not(:disabled) { color:#dc2626; background:var(--surface-hover); }
+.hero-grid-remove:hover:not(:disabled) { color:var(--tp-surface-danger); background:var(--surface-hover); }
 .hero-grid-remove:focus-visible { outline:2px solid var(--editor-accent); outline-offset:-2px; }
 </style>

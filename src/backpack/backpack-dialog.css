@@ -131,12 +131,12 @@
 
 .bp-alert-tip-bar {
   padding: 6px 14px;
-  background: color-mix(in srgb, #0284c7 10%, var(--panel, var(--panel)));
-  color: #0284c7;
+  background: color-mix(in srgb, var(--brand-accent) 10%, var(--panel, var(--panel)));
+  color: var(--brand-accent);
   font-size: 12px;
   font-weight: 500;
   text-align: center;
-  border-bottom: 1px solid color-mix(in srgb, #0284c7 18%, var(--border, var(--border)));
+  border-bottom: 1px solid color-mix(in srgb, var(--brand-accent) 18%, var(--border, var(--border)));
   flex-shrink: 0;
 }
 
@@ -202,7 +202,7 @@
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 .win-address-bar:hover {
-  border-color: color-mix(in srgb, #0284c7 30%, var(--border, var(--border)));
+  border-color: color-mix(in srgb, var(--brand-accent) 30%, var(--border, var(--border)));
   background: var(--panel, var(--panel));
 }
 
@@ -275,9 +275,9 @@
 
 /* 命令栏公共样式已抽离至 src/styles/win-explorer.css */
 .win-preview-toggle.active {
-  background: color-mix(in srgb, #0284c7 12%, var(--panel, var(--panel)));
-  border-color: color-mix(in srgb, #0284c7 34%, var(--border, var(--border)));
-  color: #0284c7;
+  background: color-mix(in srgb, var(--brand-accent) 12%, var(--panel, var(--panel)));
+  border-color: color-mix(in srgb, var(--brand-accent) 34%, var(--border, var(--border)));
+  color: var(--brand-accent);
   font-weight: 600;
 }
 
@@ -289,9 +289,9 @@
   height: 27px;
   padding: 0 6px 0 10px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, #0284c7 30%, var(--border, var(--border)));
-  background: color-mix(in srgb, #0284c7 10%, var(--panel, var(--panel)));
-  color: #0284c7;
+  border: 1px solid color-mix(in srgb, var(--brand-accent) 30%, var(--border, var(--border)));
+  background: color-mix(in srgb, var(--brand-accent) 10%, var(--panel, var(--panel)));
+  color: var(--brand-accent);
   font-size: 12px;
   font-weight: 500;
 }
@@ -341,7 +341,7 @@
 }
 .win-menu-ico.is-prompt {
   background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .win-menu-ico.is-article {
   background: rgba(16, 185, 129, 0.13);
@@ -357,7 +357,7 @@
 }
 .win-menu-ico.is-danger {
   background: rgba(239, 68, 68, 0.11);
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 
 /* 顶部 Popover 菜单 */
@@ -387,8 +387,8 @@
 }
 .win-popover-tag.active,
 .win-popover-tag:hover {
-  border-color: #0284c7;
-  color: #0284c7;
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
   background: rgba(2, 132, 199, 0.1);
 }
 
@@ -465,8 +465,8 @@
 }
 
 .win-nav-item.active {
-  background: color-mix(in srgb, #0284c7 11%, var(--panel, var(--panel)));
-  border-color: color-mix(in srgb, #0284c7 22%, transparent);
+  background: color-mix(in srgb, var(--brand-accent) 11%, var(--panel, var(--panel)));
+  border-color: color-mix(in srgb, var(--brand-accent) 22%, transparent);
   color: var(--heading, var(--heading));
   font-weight: 600;
 }
@@ -479,7 +479,7 @@
   bottom: 8px;
   width: 3px;
   border-radius: 99px;
-  background: #0284c7;
+  background: var(--brand-accent);
 }
 
 .win-nav-item.is-section-articles.active {
@@ -499,8 +499,8 @@
 }
 
 .win-nav-item.is-drop-target {
-  background: color-mix(in srgb, #0284c7 15%, var(--panel, var(--panel)));
-  outline: 1.5px dashed #0284c7;
+  background: color-mix(in srgb, var(--brand-accent) 15%, var(--panel, var(--panel)));
+  outline: 1.5px dashed var(--brand-accent);
 }
 
 .win-nav-ico-wrap {
@@ -691,7 +691,7 @@
   background: var(--panel, var(--panel));
 }
 .win-preview-head.is-prompt {
-  background: linear-gradient(180deg, color-mix(in srgb, #0284c7 8%, var(--panel, var(--panel))) 0%, var(--panel, var(--panel)) 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand-accent) 8%, var(--panel, var(--panel))) 0%, var(--panel, var(--panel)) 100%);
 }
 .win-preview-head.is-article {
   background: linear-gradient(180deg, color-mix(in srgb, #059669 8%, var(--panel, var(--panel))) 0%, var(--panel, var(--panel)) 100%);
@@ -790,8 +790,8 @@
   background: var(--surface-hover, rgba(15, 23, 42, 0.06));
 }
 .win-preview-btn.primary {
-  background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
-  border-color: #0284c7;
+  background: linear-gradient(180deg, #0ea5e9 0%, var(--brand-accent) 100%);
+  border-color: var(--brand-accent);
   color: #ffffff;
   font-weight: 600;
 }
@@ -853,7 +853,7 @@
 }
 .win-file-badge.is-prompt {
   background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .win-file-badge.is-article {
   background: rgba(16, 185, 129, 0.13);
@@ -868,7 +868,7 @@
   flex-shrink: 0;
   border: 1px solid rgba(2, 132, 199, 0.28);
   background: rgba(2, 132, 199, 0.09);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-size: 10.5px;
   font-weight: 600;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -878,7 +878,7 @@
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 .win-row-var-pill:hover {
-  background: #0284c7;
+  background: var(--brand-accent);
   color: #ffffff;
 }
 
@@ -895,8 +895,8 @@
   transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
 }
 .win-row-tag-pill:hover {
-  border-color: #0284c7;
-  color: #0284c7;
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
   background: rgba(2, 132, 199, 0.08);
 }
 
@@ -952,7 +952,7 @@
 }
 .win-icon-tile.is-prompt-tile::before,
 .win-icon-tile.is-accent-prompts::before {
-  background: linear-gradient(90deg, #38bdf8, #0284c7);
+  background: linear-gradient(90deg, #38bdf8, var(--brand-accent));
 }
 .win-icon-tile.is-article-tile::before,
 .win-icon-tile.is-accent-articles::before {
@@ -966,17 +966,17 @@
 }
 .win-icon-tile:hover {
   background: var(--panel, var(--panel));
-  border-color: color-mix(in srgb, #0284c7 36%, var(--border, var(--border)));
+  border-color: color-mix(in srgb, var(--brand-accent) 36%, var(--border, var(--border)));
   box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
   transform: translateY(-1px);
 }
 .win-icon-tile.selected {
-  background: color-mix(in srgb, #0284c7 9%, var(--panel, var(--panel)));
-  border-color: #0284c7;
+  background: color-mix(in srgb, var(--brand-accent) 9%, var(--panel, var(--panel)));
+  border-color: var(--brand-accent);
   box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.16);
 }
 .win-icon-tile.is-drop-target {
-  outline: 1.5px dashed #0284c7;
+  outline: 1.5px dashed var(--brand-accent);
 }
 
 .win-tile-head {
@@ -1054,7 +1054,7 @@
 .win-empty-cta.is-prompt {
   background: rgba(2, 132, 199, 0.12);
   border-color: rgba(2, 132, 199, 0.3);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .win-empty-cta.is-article {
   background: rgba(16, 185, 129, 0.13);

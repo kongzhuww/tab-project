@@ -610,7 +610,7 @@ onUnmounted(() => {
 }
 
 .gh-modal-repo-name:hover {
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 
 .gh-owner {
@@ -624,7 +624,7 @@ onUnmounted(() => {
 
 .gh-name {
   font-weight: 700;
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 
 .gh-external-arrow {
@@ -649,12 +649,12 @@ onUnmounted(() => {
 }
 
 .gh-detail-state-pill.open {
-  background: #10b981;
+  background: var(--brand-success);
   color: #ffffff;
 }
 
 .gh-detail-state-pill.closed {
-  background: #64748b;
+  background: var(--muted);
   color: #ffffff;
 }
 
@@ -665,7 +665,7 @@ onUnmounted(() => {
 
 .gh-detail-state-pill.discussion {
   background: rgba(14, 165, 233, 0.14);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 
 .gh-btn {
@@ -693,14 +693,14 @@ onUnmounted(() => {
 }
 
 .gh-btn-action {
-  color: #0284c7;
+  color: var(--brand-accent);
   border-color: rgba(2, 132, 199, 0.3);
 }
 
 .gh-btn-action:hover {
   background: rgba(2, 132, 199, 0.08);
-  border-color: #0284c7;
-  color: #0284c7;
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
 }
 
 .gh-btn-close {
@@ -806,7 +806,7 @@ onUnmounted(() => {
   width: 28px;
   height: 28px;
   border: 3px solid var(--border, rgba(0, 0, 0, 0.1));
-  border-top-color: #0284c7;
+  border-top-color: var(--brand-accent);
   border-radius: 50%;
   animation: gh-notification-spin 0.8s linear infinite;
 }
@@ -966,7 +966,7 @@ onUnmounted(() => {
   width: 14.5px !important;
   height: 14.5px !important;
   margin: 0 !important;
-  accent-color: #0284c7 !important;
+  accent-color: var(--brand-accent) !important;
   flex-shrink: 0 !important;
   vertical-align: middle !important;
   cursor: default !important;
@@ -974,13 +974,13 @@ onUnmounted(() => {
 
 /* 链接与提及 (@kongzhuww 等) 专属样式 */
 .gh-post-markdown :deep(a) {
-  color: #0284c7 !important;
+  color: var(--brand-accent) !important;
   text-decoration: underline !important;
   text-underline-offset: 2.5px !important;
 }
 
 .gh-post-markdown :deep(a.user-mention) {
-  color: #0284c7 !important;
+  color: var(--brand-accent) !important;
   font-weight: 600 !important;
   text-decoration: none !important;
   background: rgba(2, 132, 199, 0.08) !important;
@@ -995,7 +995,7 @@ onUnmounted(() => {
 }
 
 .gh-post-markdown :deep(a.issue-link) {
-  color: #0284c7 !important;
+  color: var(--brand-accent) !important;
   font-weight: 600 !important;
   text-decoration: none !important;
 }
@@ -1007,7 +1007,7 @@ onUnmounted(() => {
 .gh-post-markdown :deep(blockquote) {
   margin: 8px 0;
   padding: 6px 12px;
-  border-left: 3px solid #0284c7;
+  border-left: 3px solid var(--brand-accent);
   background: var(--panel, rgba(0, 0, 0, 0.02));
   color: var(--muted, var(--muted));
 }
@@ -1078,7 +1078,7 @@ onUnmounted(() => {
 }
 
 .gh-post-markdown :deep(summary:hover) {
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 
 .gh-post-markdown :deep(table) {
@@ -1220,7 +1220,7 @@ onUnmounted(() => {
   margin: 6px 12px 12px 14px;
   padding: 10px 12px 12px;
   background: var(--panel, var(--surface));
-  border-left: 3px solid #0284c7;
+  border-left: 3px solid var(--brand-accent);
   border-radius: 0 8px 8px 0;
   display: flex;
   flex-direction: column;

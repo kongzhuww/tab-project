@@ -254,7 +254,7 @@ useActiveListeners(
   font-size: 10px;
   font-weight: 700;
   color: #ffffff;
-  background: #0284c7;
+  background: var(--brand-accent);
   padding: 1px 6px;
   border-radius: 999px;
   white-space: nowrap;
@@ -409,7 +409,7 @@ useActiveListeners(
   height: 24px;
   border-radius: 50%;
   border: 2.5px solid rgba(2, 132, 199, 0.2);
-  border-top-color: #0284c7;
+  border-top-color: var(--brand-accent);
   animation: ghSpin 0.8s linear infinite;
 }
 
@@ -431,8 +431,8 @@ useActiveListeners(
 }
 
 .gh-retry-btn:hover {
-  border-color: #0284c7;
-  color: #0284c7;
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
 }
 
 /* 独立分离卡片流（对齐 B 站系统通知） */
@@ -461,7 +461,7 @@ useActiveListeners(
 
 .gh-mc-card:hover {
   border-color: rgba(2, 132, 199, 0.45);
-  background: color-mix(in srgb, var(--panel) 96%, #0284c7 4%);
+  background: color-mix(in srgb, var(--panel) 96%, var(--brand-accent) 4%);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
 }
 
@@ -471,7 +471,7 @@ useActiveListeners(
 }
 
 .gh-mc-card.is-unread {
-  border-left: 3px solid #0284c7;
+  border-left: 3px solid var(--brand-accent);
 }
 
 .gh-mc-card-head {
@@ -528,7 +528,7 @@ useActiveListeners(
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #0284c7;
+  background: var(--brand-accent);
   box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.22);
   flex: none;
 }

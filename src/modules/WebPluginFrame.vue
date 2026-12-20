@@ -166,7 +166,7 @@ onUnmounted(() => {
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 .wpf-ext-btn:hover {
-  color: #0284c7;
-  border-color: #0284c7;
+  color: var(--brand-accent);
+  border-color: var(--brand-accent);
 }
 </style>

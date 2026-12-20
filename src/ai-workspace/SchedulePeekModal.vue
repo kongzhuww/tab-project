@@ -425,7 +425,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 11px 16px;
   border-bottom: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, #0284c7 5%, var(--panel, #ffffff));
+  background: color-mix(in srgb, var(--brand-accent) 5%, var(--panel, #ffffff));
 }
 .speek-win-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
 .speek-status-badge {
@@ -447,7 +447,7 @@ onBeforeUnmount(() => {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.45; transform: scale(0.8); }
 }
-.speek-action-text { font-size: 12px; color: #0284c7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.speek-action-text { font-size: 12px; color: var(--brand-accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .speek-win-controls { display: flex; align-items: center; gap: 8px; }
 .speek-ctl-btn {
   height: 26px;
@@ -455,7 +455,7 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   border: 1px solid rgba(2, 132, 199, 0.3);
   background: rgba(2, 132, 199, 0.11);
-  color: #0284c7;
+  color: var(--brand-accent);
   font: inherit;
   font-size: 11.5px;
   font-weight: 550;
@@ -482,7 +482,7 @@ onBeforeUnmount(() => {
   padding: 8px 16px;
   background: rgba(245, 158, 11, 0.14);
   border-bottom: 1px solid rgba(245, 158, 11, 0.35);
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
   font-size: 12px;
 }
 .speek-empty { margin: auto; max-width: 440px; padding: 36px 24px; text-align: center; color: var(--muted, #64748b); }
@@ -550,8 +550,8 @@ onBeforeUnmount(() => {
   transition: all 0.18s ease;
 }
 .sim-repo-row.done { background: rgba(16, 185, 129, 0.06); border-color: rgba(16, 185, 129, 0.25); }
-.sim-repo-row.active { border-color: #0284c7; background: rgba(2, 132, 199, 0.1); box-shadow: 0 2px 8px rgba(2, 132, 199, 0.14); }
-.sim-rank { font-size: 10.5px; font-weight: 700; color: #0284c7; min-width: 20px; }
+.sim-repo-row.active { border-color: var(--brand-accent); background: rgba(2, 132, 199, 0.1); box-shadow: 0 2px 8px rgba(2, 132, 199, 0.14); }
+.sim-rank { font-size: 10.5px; font-weight: 700; color: var(--brand-accent); min-width: 20px; }
 .sim-repo-mini { flex: 1; min-width: 0; }
 .sim-repo-name { font-weight: 600; color: var(--heading, #0f172a); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sim-repo-sub { display: flex; gap: 6px; font-size: 10px; color: var(--muted, #64748b); }
@@ -605,7 +605,7 @@ onBeforeUnmount(() => {
 .sim-box-head small { font-weight: 400; color: var(--muted, #64748b); }
 .sim-ai-badges { display: flex; gap: 6px; }
 .sim-chip { padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; }
-.sim-chip.save { background: rgba(2, 132, 199, 0.14); color: #0284c7; }
+.sim-chip.save { background: rgba(2, 132, 199, 0.14); color: var(--brand-accent); }
 .sim-chip.done { background: rgba(16, 185, 129, 0.15); color: #059669; }
 
 .sim-readme-pre,
@@ -643,7 +643,7 @@ onBeforeUnmount(() => {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 2px solid #0284c7;
+  border: 2px solid var(--brand-accent);
   animation: speek-ripple 0.65s ease-out forwards;
 }
 @keyframes speek-ripple {
@@ -706,9 +706,9 @@ onBeforeUnmount(() => {
 }
 .speek-tl-item.done { opacity: 0.85; }
 .speek-tl-item.active {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
   background: rgba(2, 132, 199, 0.1);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-weight: 600;
 }
 .speek-tl-idx {
@@ -716,7 +716,7 @@ onBeforeUnmount(() => {
   height: 18px;
   border-radius: 50%;
   background: rgba(2, 132, 199, 0.14);
-  color: #0284c7;
+  color: var(--brand-accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;

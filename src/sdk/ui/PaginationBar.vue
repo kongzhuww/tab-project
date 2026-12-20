@@ -227,20 +227,4 @@ function submitJumpPage(): void {
   height: 26px;
   font-size: 12px;
 }
-:global(html[data-theme="dark"]) .sdk-page-btn,
-:global(html[data-theme="dark"]) .sdk-page-ellipsis {
-  background: var(--surface, rgba(255, 255, 255, 0.04));
-  border-color: var(--border, rgba(255, 255, 255, 0.1));
-  color: var(--text, #dbe4ee);
-}
-:global(html[data-theme="dark"]) .sdk-page-btn.active {
-  background: #00aeec;
-  border-color: #00aeec;
-  color: var(--tp-control-accent-text);
-}
-:global(html[data-theme="dark"]) .sdk-page-input {
-  background: var(--surface, rgba(255, 255, 255, 0.05));
-  border-color: var(--border, rgba(255, 255, 255, 0.14));
-  color: var(--heading, #ffffff);
-}
 </style>

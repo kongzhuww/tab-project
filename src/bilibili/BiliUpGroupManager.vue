@@ -495,7 +495,7 @@ function selectAllVisible(): void {
   background: rgba(0, 0, 0, 0.15);
 }
 .fo-upg-vue-group-actions .danger:hover {
-  color: #ef4444;
+  color: var(--tp-control-danger);
   background: rgba(239, 68, 68, 0.15);
 }
 

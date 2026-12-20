@@ -5,7 +5,7 @@
 :is(.markdown-rendered, .obsidian-markdown-rendered) math,
 math {
   font-family: "Latin Modern Math", "Cambria Math", "STIX Two Math", "Noto Sans Math", "Segoe UI Symbol", serif;
-  color: var(--heading, #ffffff);
+  color: var(--heading);
   font-size: 1.08em;
   letter-spacing: 0.2px;
 }
@@ -17,7 +17,7 @@ math[display="block"] {
 math[display="inline"] {
   margin: 0 2px;
   padding: 1px 4px;
-  background: rgba(0, 0, 0, 0.08);
+  background: var(--surface);
   border-radius: 4px;
 }
 .obs-math-block {
@@ -26,7 +26,7 @@ math[display="inline"] {
   justify-content: center;
   overflow-x: auto;
   padding: 10px 14px;
-  background: rgba(0, 0, 0, 0.05);
+  background: var(--surface);
   border-radius: 8px;
   border: 1px solid var(--border);
 }
@@ -37,24 +37,11 @@ math[display="inline"] {
 .obs-math-error {
   font-family: monospace;
   font-size: 12px;
-  color: #fb7185;
-  background: rgba(244, 63, 94, 0.1);
+  color: var(--tp-control-danger-fg);
+  background: var(--tp-control-danger-soft);
   padding: 2px 6px;
   border-radius: 4px;
-  border: 1px solid rgba(244, 63, 94, 0.3);
-}
-
-html[data-theme="light"] :is(.markdown-rendered, .obsidian-markdown-rendered) math,
-html[data-theme="light"] math {
-  color: #0f172a;
-}
-html[data-theme="light"] .obs-math-block {
-  background: rgba(0, 0, 0, 0.03);
-  border-color: rgba(0, 0, 0, 0.08);
-}
-html[data-theme="light"] :is(.markdown-rendered, .obsidian-markdown-rendered) math[display="inline"],
-html[data-theme="light"] math[display="inline"] {
-  background: rgba(0, 0, 0, 0.04);
+  border: 1px solid var(--tp-control-danger-border);
 }
 
 
@@ -172,7 +159,7 @@ html[data-theme="light"] math[display="inline"] {
 .obs-media-figure { margin:16px auto;text-align:center;display:flex;flex-direction:column;align-items:center;max-width:100%; }
 .obs-rendered-img { max-width:100%;height:auto;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.18);border:1px solid var(--border);background:var(--surface-hover);transition:transform .2s ease,box-shadow .2s ease;cursor:zoom-in; }
 .obs-rendered-img:hover { transform:scale(1.01);box-shadow:0 6px 24px rgba(0,0,0,.26); }
-.obs-rendered-img.is-broken { min-height:44px;padding:10px 14px;background:rgba(239,68,68,.08);border:1px dashed rgba(239,68,68,.4);color:#ef4444;font-size:12px;cursor:default; }
+.obs-rendered-img.is-broken { min-height:44px;padding:10px 14px;background:rgba(239,68,68,.08);border:1px dashed rgba(239,68,68,.4);color:var(--tp-control-danger);font-size:12px;cursor:default; }
 .obs-media-caption { margin-top:6px;font-size:12px;color:var(--dim);font-style:italic; }
 .obs-relative-link { color:var(--muted);text-decoration:underline dotted;text-underline-offset:2px; }
 .obs-callout { margin:14px auto;padding:11px 14px;border:1px solid rgba(56,189,248,.22);border-left:4px solid #38bdf8;border-radius:8px;background:rgba(56,189,248,.07); }

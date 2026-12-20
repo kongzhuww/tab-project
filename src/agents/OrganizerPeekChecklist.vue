@@ -177,8 +177,8 @@ const emit = defineEmits<{
   cursor: pointer;
 }
 .org-btn.primary {
-  background: #0284c7;
-  border-color: #0284c7;
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
   color: #fff;
   font-weight: 600;
 }
@@ -216,7 +216,7 @@ const emit = defineEmits<{
   padding: 6px 11px;
   font-size: 11.5px;
   font-weight: 600;
-  background: #10b981;
+  background: var(--brand-success);
   color: #fff;
   cursor: pointer;
 }
@@ -236,7 +236,7 @@ const emit = defineEmits<{
 }
 .step-toast.err {
   background: rgba(239, 68, 68, 0.12);
-  color: #b91c1c;
+  color: var(--tp-control-danger-fg);
 }
 .step-toast.confirm-box {
   background: rgba(245, 158, 11, 0.12);
@@ -311,12 +311,12 @@ const emit = defineEmits<{
   cursor: pointer;
 }
 .todo-check:hover:not(:disabled) {
-  border-color: #10b981;
+  border-color: var(--brand-success);
   background: rgba(16, 185, 129, 0.1);
 }
 .todo-item.applied .todo-check {
-  background: #10b981;
-  border-color: #10b981;
+  background: var(--brand-success);
+  border-color: var(--brand-success);
 }
 .todo-main {
   flex: 1;
@@ -338,7 +338,7 @@ const emit = defineEmits<{
   padding: 1px 6px;
   border-radius: 6px;
   background: rgba(14, 165, 233, 0.13);
-  color: #0369a1;
+  color: var(--brand-accent-hover);
 }
 .status-tag {
   margin-left: auto;
@@ -352,7 +352,7 @@ const emit = defineEmits<{
 }
 .status-tag.skipped {
   background: rgba(100, 116, 139, 0.14);
-  color: #64748b;
+  color: var(--muted);
 }
 .todo-title {
   font-size: 12.5px;
@@ -366,7 +366,7 @@ const emit = defineEmits<{
 .todo-dep {
   margin: 3px 0 0;
   font-size: 10.5px;
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
 }
 .todo-reason {
   margin: 3px 0 0;
@@ -377,7 +377,7 @@ const emit = defineEmits<{
 .todo-err {
   margin: 4px 0 0;
   font-size: 11px;
-  color: #b91c1c;
+  color: var(--tp-control-danger-fg);
 }
 .todo-edit-row {
   display: flex;
@@ -409,7 +409,7 @@ const emit = defineEmits<{
   cursor: pointer;
 }
 .op-btn.apply {
-  border-color: #10b981;
+  border-color: var(--brand-success);
   background: rgba(16, 185, 129, 0.12);
   color: #047857;
   font-weight: 600;

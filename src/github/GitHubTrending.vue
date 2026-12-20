@@ -214,7 +214,7 @@ function formatStars(count?: number): string {
 
 .gh-trend-pill.active {
   background: linear-gradient(135deg, rgba(239, 68, 68, 0.25), rgba(249, 115, 22, 0.25));
-  border-color: #ef4444;
+  border-color: var(--tp-control-danger);
   color: #f87171;
   font-weight: 650;
   box-shadow: 0 2px 8px rgba(239, 68, 68, 0.18);
@@ -303,38 +303,8 @@ function formatStars(count?: number): string {
   font-size: 13px;
 }
 
-/* 亮色主题适配 Star 列表风格 */
 .vue-github-trending-wrapper {
   background: transparent !important;
-}
-
-html[data-theme="light"] .gh-trend-title-block h3,
-:root:not([data-theme="dark"]) .gh-trend-title-block h3 {
-  color: #0f172a;
-}
-
-/* 暖纸色主题 */
-html[data-theme="lonetrail"] .gh-trend-title-block h3 {
-  color: #26221a !important;
-}
-
-html[data-theme="lonetrail"] .gh-trend-card {
-  background: rgba(242, 238, 228, 0.93) !important;
-  border-color: rgba(38, 34, 26, 0.18) !important;
-  box-shadow: 0 1px 2px rgba(38, 34, 26, 0.05) !important;
-}
-
-html[data-theme="lonetrail"] .gh-trend-card .gh-trend-name strong,
-html[data-theme="lonetrail"] .gh-trend-card .gh-trend-name span {
-  color: #26221a !important;
-}
-
-html[data-theme="lonetrail"] .gh-trend-card .gh-trend-desc {
-  color: rgba(38, 34, 26, 0.72) !important;
-}
-
-html[data-theme="lonetrail"] .gh-trend-rank-tag {
-  color: rgba(38, 34, 26, 0.45) !important;
 }
 
 /* Trends own their layout; do not depend on Star's generic repo classes. */

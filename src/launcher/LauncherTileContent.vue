@@ -49,7 +49,7 @@ const preview = computed(() => props.folder?.preview.slice(0, (props.folder.coun
   overflow: hidden;
   position: relative;
   border-radius: 10px 12px 12px 10px !important;
-  background: linear-gradient(145deg, #0284c7 0%, #0369a1 100%) !important;
+  background: linear-gradient(145deg, var(--brand-accent) 0%, var(--brand-accent-hover) 100%) !important;
   border: 1px solid rgba(255, 255, 255, 0.24) !important;
   box-shadow: 0 4px 12px rgba(2, 132, 199, 0.24);
 }

@@ -387,7 +387,7 @@ function openGitHubDetail(fullName: string, e: MouseEvent) {
 }
 
 .association-error {
-  color: #ef4444;
+  color: var(--tp-control-danger);
   font-size: 11px;
   margin: 6px 0 0;
 }
@@ -417,7 +417,7 @@ function openGitHubDetail(fullName: string, e: MouseEvent) {
 
 .repo-candidates button:hover {
   background: var(--surface-hover);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 
 /* 📺 B站 视频卡片样式 */
@@ -441,7 +441,7 @@ function openGitHubDetail(fullName: string, e: MouseEvent) {
 }
 
 .bili-assoc-card:hover {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
   background: var(--surface-hover, rgba(0, 0, 0, 0.03));
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
 }
@@ -527,7 +527,7 @@ function openGitHubDetail(fullName: string, e: MouseEvent) {
 
 .bili-assoc-unlink-btn:hover {
   background: rgba(239, 68, 68, 0.1);
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 
 .bili-assoc-sub {
@@ -586,7 +586,7 @@ function openGitHubDetail(fullName: string, e: MouseEvent) {
 }
 
 .repo-card header a:hover {
-  color: #0284c7;
+  color: var(--brand-accent);
   text-decoration: underline;
 }
 
@@ -601,7 +601,7 @@ function openGitHubDetail(fullName: string, e: MouseEvent) {
 }
 
 .repo-card header button:hover {
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 
 .repo-card p {
@@ -661,7 +661,7 @@ function openGitHubDetail(fullName: string, e: MouseEvent) {
 }
 
 .web-assoc-card:hover .web-assoc-tile {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
   box-shadow: 0 4px 12px rgba(2, 132, 199, 0.18);
 }
 
@@ -713,6 +713,6 @@ function openGitHubDetail(fullName: string, e: MouseEvent) {
 }
 
 .web-assoc-unlink-btn:hover {
-  background: #ef4444;
+  background: var(--tp-control-danger);
 }
 </style>

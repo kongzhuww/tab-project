@@ -363,7 +363,7 @@ onUnmounted(() => {
   border-radius: 8px;
   background: rgba(239, 68, 68, 0.1);
   border: 1px solid rgba(239, 68, 68, 0.26);
-  color: #dc2626;
+  color: var(--tp-surface-danger);
   font-size: 12px;
   line-height: 1.45;
 }

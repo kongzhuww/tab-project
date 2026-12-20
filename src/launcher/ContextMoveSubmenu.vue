@@ -158,7 +158,7 @@ onUnmounted(clearTimer);
 }
 .ctx-move-has-sub:hover:not(:disabled),
 .ctx-move-has-sub.is-open:not(:disabled) {
-  background: var(--brand-accent-soft, color-mix(in srgb, #0284c7 10%, var(--surface-hover, rgba(15, 23, 42, 0.05))));
+  background: var(--brand-accent-soft, color-mix(in srgb, var(--brand-accent) 10%, var(--surface-hover, rgba(15, 23, 42, 0.05))));
   color: var(--brand-accent, #0284c7);
 }
 .ctx-move-has-sub:disabled {

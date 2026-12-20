@@ -8,7 +8,7 @@ import ts from 'typescript';
 
 const args = process.argv.slice(2);
 const root = args.includes('--root') ? resolve(args[args.indexOf('--root') + 1]) : fileURLToPath(new URL('../', import.meta.url));
-const pages = ['newtab', 'newtab-bootstrap', 'newtab-search', 'sidepanel', 'todoist-embedded', 'options', 'github', 'bilibili', 'aihot'];
+const pages = ['newtab', 'newtab-bootstrap', 'newtab-search', 'sidepanel', 'todoist-embedded', 'options', 'github', 'bilibili'];
 // Raw KiB, with headroom for small product changes. A budget increase needs review.
 const budgets = {
   newtab: [1080, 300],
@@ -18,8 +18,7 @@ const budgets = {
   'todoist-embedded': [750, 255],
   options: [580, 120],
   github: [420, 140],
-  bilibili: [630, 140],
-  aihot: [420, 140]
+  bilibili: [630, 140]
 };
 const cache = new Map(), results = [], failures = [];
 function local(from, spec) {
@@ -51,7 +50,7 @@ for (const page of pages) {
     if (graph.has(id)) continue;
     const entry = await asset(id); graph.set(id, entry); pending.push(...entry.deps);
     if (/\/(?:SidePanelAudioVisualizer)-/.test(id)) failures.push(`${page}: eager ${id}`);
-    if (['options', 'github', 'bilibili', 'aihot', 'newtab-search'].includes(page) && (id === 'generated/vue-ui.js' || /\/App-[^/]+\.js$/.test(id))) {
+    if (['options', 'github', 'bilibili', 'newtab-search'].includes(page) && (id === 'generated/vue-ui.js' || /\/App-[^/]+\.js$/.test(id))) {
       failures.push(`${page}: unexpected main shell import ${id}`);
     }
   }

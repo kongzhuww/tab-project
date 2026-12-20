@@ -16,8 +16,8 @@
   border-color: rgba(59, 130, 246, 0.72);
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22), 0 16px 38px rgba(0, 0, 0, 0.22);
 }
-.search .s-icon { display:grid;width:31px;height:31px;flex:none;place-items:center;padding:0;border:1px solid transparent;border-radius:9px;background:transparent;color:#64748b;font-size:21px;cursor:pointer;transition:.15s; }
-.search .s-icon:hover,.search .s-icon:focus-visible { border-color:rgba(0,0,0,.08);background:rgba(0,0,0,.05);color:#0f172a;outline:0; }
+.search .s-icon { display:grid;width:31px;height:31px;flex:none;place-items:center;padding:0;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--hero-card-muted);font-size:21px;cursor:pointer;transition:.15s; }
+.search .s-icon:hover,.search .s-icon:focus-visible { border-color:var(--hero-card-chip-border);background:var(--hero-card-hover-bg);color:var(--hero-card-fg);outline:0; }
 .search .s-icon img { width:19px;height:19px;display:block; }
 .search-mode-badge { color:#34d399;font-size:8px;font-weight:850;letter-spacing:.08em;white-space:nowrap; }
 .search input,
@@ -33,18 +33,6 @@
   font-size: 15px;
 }
 .search input::placeholder { color: var(--hero-search-placeholder); }
-html[data-theme="dark"] .search .s-icon,
-html:not([data-theme]) .search .s-icon {
-  color: rgba(226, 232, 240, 0.8);
-}
-html[data-theme="dark"] .search .s-icon:hover,
-html[data-theme="dark"] .search .s-icon:focus-visible,
-html:not([data-theme]) .search .s-icon:hover,
-html:not([data-theme]) .search .s-icon:focus-visible {
-  border-color: rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.1);
-  color: #f8fafc;
-}
 .search-clear-btn {
   display: inline-flex;
   align-items: center;
@@ -53,8 +41,8 @@ html:not([data-theme]) .search .s-icon:focus-visible {
   height: 20px;
   border-radius: 50%;
   border: 0;
-  background: rgba(0, 0, 0, 0.08);
-  color: #64748b;
+  background: var(--hero-card-chip-bg);
+  color: var(--hero-card-muted);
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
@@ -68,20 +56,17 @@ html:not([data-theme]) .search .s-icon:focus-visible {
   display: none !important;
 }
 .search-clear-btn:hover {
-  background: rgba(0, 0, 0, 0.16);
-  color: #0f172a;
+  background: var(--hero-card-hover-bg);
+  color: var(--hero-card-fg);
   transform: scale(1.1);
 }
 .search-clear-btn:active {
   transform: scale(0.95);
 }
 /* 首页中央搜索框 网页检索范围（全部 / 书签 / 常用网站）切换胶囊按钮 */
-.search-web-scope-btn,
-html[data-theme="light"] .search-web-scope-btn {
+.search-web-scope-btn {
   font-weight: 600;
   gap: 4px;
-}
-.search-web-scope-btn {
   color: var(--hero-card-text);
   border-color: var(--hero-card-chip-border);
   background: var(--hero-card-chip-bg);
@@ -90,14 +75,6 @@ html[data-theme="light"] .search-web-scope-btn {
   color: var(--hero-card-fg);
   border-color: var(--brand-accent);
   background: var(--brand-accent-soft);
-}
-html[data-theme="light"] .search-clear-btn {
-  background: rgba(0, 0, 0, 0.09);
-  color: rgba(0, 0, 0, 0.6);
-}
-html[data-theme="light"] .search-clear-btn:hover {
-  background: rgba(0, 0, 0, 0.18);
-  color: #000;
 }
 .search-suggestions {
   position: absolute;
@@ -166,14 +143,14 @@ html[data-theme="dark"] .search-suggestion mark { color: #fb7185; }
   border-color: var(--border-strong);
 }
 .search-suggestion-badge.badge-bookmark {
-  background: rgba(2, 132, 199, 0.1);
-  color: #0284c7;
-  border: 1px solid rgba(2, 132, 199, 0.25);
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent);
+  border: 1px solid color-mix(in srgb, var(--brand-accent) 32%, transparent);
 }
 .search-suggestion:hover .search-suggestion-badge.badge-bookmark,
 .search-suggestion:focus-visible .search-suggestion-badge.badge-bookmark {
-  background: rgba(2, 132, 199, 0.18);
-  border-color: rgba(2, 132, 199, 0.45);
+  background: color-mix(in srgb, var(--brand-accent) 20%, transparent);
+  border-color: var(--brand-accent);
 }
 .search-suggestion-badge.badge-bing {
   background: rgba(0, 120, 212, 0.12);
@@ -182,7 +159,7 @@ html[data-theme="dark"] .search-suggestion mark { color: #fb7185; }
 }
 .search-suggestion-badge.badge-qcc {
   background: rgba(14, 165, 233, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
   border: 1px solid rgba(14, 165, 233, 0.32);
 }
 .search-suggestion-badge.badge-tyc {
@@ -196,29 +173,20 @@ html[data-theme="dark"] .search-suggestion mark { color: #fb7185; }
   border: 1px solid rgba(234, 88, 12, 0.32);
 }
 .search-suggestion-badge.badge-custom {
-  background: rgba(56, 189, 248, 0.14);
-  color: #0284c7;
-  border: 1px solid rgba(56, 189, 248, 0.32);
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent);
+  border: 1px solid color-mix(in srgb, var(--brand-accent) 34%, transparent);
   font-weight: 600;
-}
-html[data-theme="dark"] .search-suggestion-badge.badge-custom {
-  color: #38bdf8;
-  border-color: rgba(56, 189, 248, 0.4);
 }
 .search-suggestion:hover .search-suggestion-badge.badge-qcc,
 .search-suggestion:focus-visible .search-suggestion-badge.badge-qcc {
   background: rgba(14, 165, 233, 0.22);
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
 }
 .search-suggestion:hover .search-suggestion-badge.badge-bing,
 .search-suggestion:focus-visible .search-suggestion-badge.badge-bing {
   background: rgba(0, 120, 212, 0.2);
   border-color: rgba(0, 120, 212, 0.45);
-}
-html[data-theme="dark"] .search-suggestion-badge.badge-bookmark {
-  background: rgba(56, 189, 248, 0.16);
-  color: #7dd3fc;
-  border-color: rgba(56, 189, 248, 0.35);
 }
 @keyframes neteaseSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes neteaseShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }

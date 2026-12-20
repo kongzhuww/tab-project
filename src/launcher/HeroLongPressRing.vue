@@ -75,7 +75,7 @@ defineProps<{
 }
 .hero-longpress-fill {
   fill: none;
-  stroke: #0284c7;
+  stroke: var(--brand-accent);
   stroke-width: 3.5;
   stroke-linecap: round;
 }
@@ -84,6 +84,6 @@ defineProps<{
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: #0284c7;
+  background: var(--brand-accent);
 }
 </style>

@@ -190,8 +190,8 @@
   color: var(--hero-card-fg);
 }
 .launcher-page-tab.active {
-  border-color: #0284c7;
-  background: #0284c7;
+  border-color: var(--brand-accent);
+  background: var(--brand-accent);
   color: #ffffff;
   box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35);
   font-weight: 700;
@@ -199,20 +199,20 @@
 /* 专属薄荷绿“工作区”标签 */
 .launcher-page-tab[data-page="工作区"] {
   border-color: rgba(16, 185, 129, 0.55) !important;
-  background: color-mix(in srgb, var(--surface) 92%, #10b981 8%) !important;
+  background: color-mix(in srgb, var(--surface) 92%, var(--brand-success) 8%) !important;
   color: #059669 !important;
   font-weight: 700 !important;
   box-shadow: 0 0 6px rgba(16, 185, 129, 0.16) !important;
 }
 .launcher-page-tab[data-page="工作区"]:hover {
-  border-color: #10b981 !important;
-  background: color-mix(in srgb, var(--surface) 84%, #10b981 16%) !important;
+  border-color: var(--brand-success) !important;
+  background: color-mix(in srgb, var(--surface) 84%, var(--brand-success) 16%) !important;
   color: #047857 !important;
   box-shadow: 0 0 10px rgba(16, 185, 129, 0.3) !important;
 }
 .launcher-page-tab[data-page="工作区"].active {
-  border-color: #10b981 !important;
-  background: linear-gradient(135deg, #10b981, #059669) !important;
+  border-color: var(--brand-success) !important;
+  background: linear-gradient(135deg, var(--brand-success), #059669) !important;
   color: #ffffff !important;
   box-shadow: 0 2px 8px rgba(16, 185, 129, 0.42) !important;
 }
@@ -234,7 +234,7 @@ html[data-theme="dark"] .launcher-page-tab[data-page="工作区"].active {
   place-items: center;
 }
 .launcher-page-add:hover {
-  background: #0284c7 !important;
+  background: var(--brand-accent) !important;
   color: #fff !important;
 }
 .launcher-page-help {
@@ -263,7 +263,7 @@ html[data-theme="dark"] .launcher-page-tab[data-page="工作区"].active {
   transform: translateY(-1px);
 }
 .launcher-link.is-wheel-picked {
-  outline: 2px solid #10b981 !important;
+  outline: 2px solid var(--brand-success) !important;
   outline-offset: 1px;
   position: relative;
 }
@@ -275,7 +275,7 @@ html[data-theme="dark"] .launcher-page-tab[data-page="工作区"].active {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #10b981 !important;
+  background: var(--brand-success) !important;
   color: #ffffff !important;
   font-size: 11px;
   font-weight: 900;
@@ -369,7 +369,7 @@ html[data-theme="dark"] .launcher-page-tab[data-page="工作区"].active {
 .aihot-home-badge {
   font-size: 10px;
   font-weight: 600;
-  color: #0284c7;
+  color: var(--brand-accent);
   background: rgba(14, 165, 233, 0.12);
   border: 1px solid rgba(14, 165, 233, 0.25);
   padding: 1px 6px;
@@ -395,14 +395,14 @@ html[data-theme="dark"] .launcher-page-tab[data-page="工作区"].active {
 
 .aihot-home-btn:hover {
   border-color: #0ea5e9;
-  color: #0284c7;
+  color: var(--brand-accent);
   background: #ffffff;
   transform: translateY(-1px);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
 }
 
 .aihot-home-more-btn {
-  color: #64748b;
+  color: var(--muted);
 }
 
 .aihot-home-more-btn:hover {
@@ -520,7 +520,7 @@ html[data-theme="dark"] .launcher-page-tab[data-page="工作区"].active {
   margin-top: 1px;
 }
 .aihot-home-rich-rank.top {
-  background: linear-gradient(135deg, #10b981, #06b6d4);
+  background: linear-gradient(135deg, var(--brand-success), #06b6d4);
   color: #04121a;
   box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);
 }

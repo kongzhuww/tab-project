@@ -721,7 +721,7 @@ onUnmounted(() => {
 }
 .floating-close-btn:hover {
   background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 
 /* 保存到文件夹下拉 */

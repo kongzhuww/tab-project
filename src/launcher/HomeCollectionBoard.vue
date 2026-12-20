@@ -730,7 +730,7 @@ defineExpose({
   border-radius: 6px;
   padding: 2px 8px;
   background: var(--surface);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-size: 11px;
   cursor: pointer;
 }

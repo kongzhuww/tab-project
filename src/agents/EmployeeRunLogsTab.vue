@@ -77,7 +77,7 @@ function statusBadge(status: EmployeeRunRecord['status'], kind?: EmployeeRunReco
 .emp-link-btn {
   border: 0;
   background: transparent;
-  color: #0284c7;
+  color: var(--brand-accent);
   font: inherit;
   font-size: 11.5px;
   font-weight: 550;
@@ -116,10 +116,10 @@ function statusBadge(status: EmployeeRunRecord['status'], kind?: EmployeeRunReco
 .emp-run-top { display: flex; align-items: center; gap: 7px; font-size: 11px; }
 .emp-run-badge { padding: 1px 7px; border-radius: 999px; font-weight: 600; }
 .emp-run-badge.analyzed { background: rgba(16, 185, 129, 0.14); color: #059669; }
-.emp-run-badge.skipped-gate { background: rgba(245, 158, 11, 0.14); color: #b45309; }
+.emp-run-badge.skipped-gate { background: rgba(245, 158, 11, 0.14); color: var(--tp-control-warning-fg); }
 .emp-run-badge.skipped-no-sub { background: var(--surface, #f1f5f9); color: var(--muted, #64748b); }
-.emp-run-badge.error { background: rgba(239, 68, 68, 0.12); color: #dc2626; }
-.emp-run-cat { color: #0284c7; font-weight: 550; }
+.emp-run-badge.error { background: rgba(239, 68, 68, 0.12); color: var(--tp-surface-danger); }
+.emp-run-cat { color: var(--brand-accent); font-weight: 550; }
 .emp-run-time { margin-left: auto; color: var(--muted, #94a3b8); }
 .emp-run-title { font-size: 12.5px; font-weight: 600; color: var(--heading, #0f172a); }
 .emp-run-reason { margin: 0; font-size: 11.5px; color: var(--muted, #52627a); line-height: 1.45; }
@@ -128,10 +128,10 @@ function statusBadge(status: EmployeeRunRecord['status'], kind?: EmployeeRunReco
   padding: 2px 7px;
   border-radius: 6px;
   background: rgba(2, 132, 199, 0.1);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-size: 10.5px;
 }
-.emp-trace-pill.fail { background: rgba(239, 68, 68, 0.08); color: #dc2626; }
+.emp-trace-pill.fail { background: rgba(239, 68, 68, 0.08); color: var(--tp-surface-danger); }
 .emp-run-foot {
   display: flex;
   align-items: center;
@@ -141,5 +141,5 @@ function statusBadge(status: EmployeeRunRecord['status'], kind?: EmployeeRunReco
   font-size: 11px;
 }
 .emp-run-links { display: flex; align-items: center; gap: 10px; }
-.emp-run-links a { color: #0284c7; text-decoration: none; }
+.emp-run-links a { color: var(--brand-accent); text-decoration: none; }
 </style>

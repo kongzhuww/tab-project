@@ -87,7 +87,7 @@
 .todoist-cal-logo {
   font-size: 14px;
   font-weight: 700;
-  color: #0d9488;
+  color: var(--tp-accent-secondary);
   letter-spacing: -0.01em;
   display: inline-flex;
   align-items: center;
@@ -98,8 +98,8 @@
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 6px;
-  background: rgba(13, 148, 136, 0.12);
-  color: #0d9488;
+  background: var(--tp-accent-secondary-soft);
+  color: var(--tp-accent-secondary);
   font-weight: 600;
 }
 
@@ -227,17 +227,18 @@
 
 /* 当天 */
 .todoist-cal-cell.today {
-  border-color: #3b82f6;
+  border-color: var(--tp-control-selected-bg);
   font-weight: 700;
 }
 
-/* 选中日期 —— 匹配用户截图的深蓝块白色文字！ */
+/* 选中日期 */
 .todoist-cal-cell.selected {
-  background: #2563eb !important;
-  color: #ffffff !important;
+  background: var(--tp-control-selected-bg);
+  border-color: var(--tp-control-selected-bg);
+  color: var(--tp-control-selected-fg);
   font-weight: 700;
   border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+  box-shadow: var(--tp-control-selected-shadow);
   transform: scale(1.04);
 }
 
@@ -246,7 +247,7 @@
   width: 3.5px;
   height: 3.5px;
   border-radius: 50%;
-  background: #2563eb;
+  background: var(--tp-control-selected-bg);
   position: absolute;
   bottom: 3px;
 }
@@ -276,7 +277,7 @@
 
 .agenda-count {
   font-size: 10.5px;
-  color: #0d9488;
+  color: var(--tp-accent-secondary);
   font-weight: 600;
 }
 
@@ -296,76 +297,6 @@
   font-size: 11px;
   color: var(--muted, var(--dim));
 }
-
-/* 深色 / 夜晚模式专属适配 (dark) */
-html[data-theme="dark"] .todoist-calendar-sidebar,
-html:not([data-theme]) .todoist-calendar-sidebar {
-  background: rgba(10, 18, 28, 0.95);
-  border-color: rgba(255, 255, 255, 0.1);
-  color: #dbe4ee;
-}
-
-html[data-theme="dark"] .todoist-cal-today-btn,
-html:not([data-theme]) .todoist-cal-today-btn {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.12);
-  color: #e2e8f0;
-}
-
-html[data-theme="dark"] .todoist-cal-today-btn:hover,
-html:not([data-theme]) .todoist-cal-today-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: #3b82f6;
-  color: #60a5fa;
-}
-
-html[data-theme="dark"] .todoist-cal-nav,
-html:not([data-theme]) .todoist-cal-nav {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
-html[data-theme="dark"] .cal-nav-label,
-html:not([data-theme]) .cal-nav-label,
-html[data-theme="dark"] .todoist-cal-nav span,
-html:not([data-theme]) .todoist-cal-nav span {
-  color: #f1f5f9;
-}
-
-html[data-theme="dark"] .cal-nav-btn,
-html:not([data-theme]) .cal-nav-btn,
-html[data-theme="dark"] .todoist-cal-nav button,
-html:not([data-theme]) .todoist-cal-nav button {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.12);
-  color: #cbd5e1;
-}
-
-html[data-theme="dark"] .cal-nav-btn:hover,
-html:not([data-theme]) .cal-nav-btn:hover,
-html[data-theme="dark"] .todoist-cal-nav button:hover,
-html:not([data-theme]) .todoist-cal-nav button:hover {
-  background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
-}
-
-html[data-theme="dark"] .todoist-cal-cell,
-html:not([data-theme]) .todoist-cal-cell {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.08);
-  color: #f1f5f9;
-}
-
-html[data-theme="dark"] .todoist-cal-cell:hover,
-html:not([data-theme]) .todoist-cal-cell:hover {
-  background: rgba(37, 99, 235, 0.25);
-  border-color: #3b82f6;
-  color: #ffffff;
-}
-
-
-
-
 
 /* 日历侧边栏待办任务卡片与照片缩略图 */
 .todoist-cal-todo-card {
@@ -412,8 +343,8 @@ html:not([data-theme]) .todoist-cal-cell:hover {
 }
 
 .todoist-cal-check.checked {
-  background: #10b981;
-  border-color: #10b981;
+  background: var(--brand-success);
+  border-color: var(--brand-success);
   color: #fff;
 }
 
@@ -475,61 +406,4 @@ html:not([data-theme]) .todoist-cal-cell:hover {
   font-size: 9px;
   padding: 0 4px;
   border-radius: 3px;
-}
-
-
-/* 暖纸色主题 */
-html[data-theme="lonetrail"] .todoist-calendar-sidebar {
-  background: rgba(234, 229, 216, 0.96);
-  border-color: rgba(38, 34, 26, 0.16);
-  color: #26221a;
-}
-html[data-theme="lonetrail"] .todoist-cal-logo {
-  color: #a34e3c;
-}
-html[data-theme="lonetrail"] .todoist-cal-badge {
-  background: rgba(163, 78, 60, 0.12);
-  color: #a34e3c;
-}
-html[data-theme="lonetrail"] .todoist-cal-today-btn {
-  background: rgba(255, 255, 255, 0.65);
-  border-color: rgba(38, 34, 26, 0.18);
-  color: #26221a;
-}
-html[data-theme="lonetrail"] .todoist-cal-today-btn:hover {
-  background: var(--panel);
-  border-color: #c9993f;
-  color: #c9993f;
-}
-html[data-theme="lonetrail"] .todoist-cal-nav {
-  background: rgba(38, 34, 26, 0.05);
-  border-color: rgba(38, 34, 26, 0.12);
-}
-html[data-theme="lonetrail"] .cal-nav-label {
-  color: #26221a;
-}
-html[data-theme="lonetrail"] .cal-nav-btn {
-  color: #7a7263;
-}
-html[data-theme="lonetrail"] .cal-nav-btn:hover {
-  background: rgba(38, 34, 26, 0.09);
-  color: #26221a;
-}
-html[data-theme="lonetrail"] .todoist-cal-weekdays {
-  color: #7a7263;
-}
-html[data-theme="lonetrail"] .todoist-cal-cell {
-  background: rgba(255, 255, 255, 0.55);
-  border-color: rgba(38, 34, 26, 0.1);
-  color: #26221a;
-}
-html[data-theme="lonetrail"] .todoist-cal-cell:hover {
-  background: var(--panel);
-  border-color: #c9993f;
-  color: #c9993f;
-}
-html[data-theme="lonetrail"] .todoist-cal-cell.selected {
-  background: #c9993f !important;
-  color: #ffffff !important;
-  box-shadow: 0 4px 12px rgba(201, 153, 63, 0.4);
 }

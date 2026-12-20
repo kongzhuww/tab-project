@@ -202,7 +202,7 @@ async function handleAddExternal() {
   padding: 0 14px;
   border: 0;
   border-radius: 8px;
-  background: #0284c7;
+  background: var(--brand-accent);
   color: #ffffff;
   font-family: inherit;
   font-size: 12px;
@@ -216,7 +216,7 @@ async function handleAddExternal() {
 .pm-ext-error {
   margin: 0;
   font-size: 11.5px;
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 .pm-ext-grid {
   display: grid;
@@ -283,11 +283,11 @@ async function handleAddExternal() {
 }
 .pm-ext-ver {
   background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .pm-ext-badge {
-  background: color-mix(in srgb, #10b981 12%, transparent);
-  color: #10b981;
+  background: color-mix(in srgb, var(--brand-success) 12%, transparent);
+  color: var(--brand-success);
 }
 .pm-ext-origin {
   font-size: 11px;
@@ -326,16 +326,16 @@ async function handleAddExternal() {
   cursor: pointer;
 }
 .pm-ext-open-btn:hover:not(:disabled) {
-  border-color: #0284c7;
-  color: #0284c7;
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
 }
 .pm-ext-open-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 .pm-ext-del-btn:hover {
-  border-color: #ef4444;
-  color: #ef4444;
+  border-color: var(--tp-control-danger);
+  color: var(--tp-control-danger);
 }
 .pm-ext-ops {
   display: inline-flex;

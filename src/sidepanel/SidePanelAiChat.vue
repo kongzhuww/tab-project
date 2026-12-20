@@ -836,7 +836,7 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 .sp-ai-provider-badge.warn {
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 .sp-ai-model-select {
   max-width: 145px;
@@ -859,7 +859,7 @@ onUnmounted(() => {
   text-overflow: ellipsis;
 }
 .sp-ai-ctx-status.ok {
-  color: #10b981;
+  color: var(--brand-success);
 }
 .sp-ai-messages {
   flex: 1;
@@ -959,8 +959,8 @@ onUnmounted(() => {
   margin-top: 4px;
   padding: 6px 8px;
   border-radius: 6px;
-  border: 1px solid #0284c7;
-  background: color-mix(in srgb, var(--panel) 85%, #0284c7 15%);
+  border: 1px solid var(--brand-accent);
+  background: color-mix(in srgb, var(--panel) 85%, var(--brand-accent) 15%);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -975,7 +975,7 @@ onUnmounted(() => {
   padding: 3px 10px;
   border-radius: 5px;
   border: none;
-  background: #0284c7;
+  background: var(--brand-accent);
   color: #fff;
   font-size: 11px;
   font-weight: 600;
@@ -1004,10 +1004,10 @@ onUnmounted(() => {
   font-size: 11px;
 }
 .sp-ai-action-status.done .sp-ai-step-icon {
-  color: #10b981;
+  color: var(--brand-success);
 }
 .sp-ai-action-status.error .sp-ai-step-icon {
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 .sp-ai-composer-wrap {
   display: flex;
@@ -1077,7 +1077,7 @@ onUnmounted(() => {
   padding: 8px 12px;
   border-radius: 8px;
   border: none;
-  background: #0284c7;
+  background: var(--brand-accent);
   color: #fff;
   font-size: 12px;
   font-weight: 600;
@@ -1089,6 +1089,6 @@ onUnmounted(() => {
   cursor: not-allowed;
 }
 .sp-ai-send-btn.stop {
-  background: #ef4444;
+  background: var(--tp-control-danger);
 }
 </style>

@@ -353,13 +353,13 @@ function selectHistory(run: EmployeeRunRecord) {
 }
 .sf-examples button:hover {
   border-color: rgba(2, 132, 199, 0.6);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .sf-submit {
   border: 0;
   border-radius: 9px;
   padding: 7px 14px;
-  background: #0284c7;
+  background: var(--brand-accent);
   color: #ffffff;
   font-size: 12px;
   font-weight: 600;
@@ -374,7 +374,7 @@ function selectHistory(run: EmployeeRunRecord) {
   padding: 10px 12px;
   border-radius: 10px;
   background: rgba(239, 68, 68, 0.12);
-  color: #dc2626;
+  color: var(--tp-surface-danger);
   font-size: 12px;
 }
 .sf-history-strip {
@@ -395,9 +395,9 @@ function selectHistory(run: EmployeeRunRecord) {
   cursor: pointer;
 }
 .sf-history-strip button.active {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
   background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-weight: 600;
 }
 .sf-summary-bar {
@@ -482,7 +482,7 @@ function selectHistory(run: EmployeeRunRecord) {
 }
 .sf-conf.medium {
   background: rgba(245, 158, 11, 0.14);
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
 }
 .sf-reason {
   margin: 0;
@@ -510,7 +510,7 @@ function selectHistory(run: EmployeeRunRecord) {
   padding: 4px 9px;
   border-radius: 7px;
   background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-size: 11px;
   font-weight: 600;
   text-decoration: none;

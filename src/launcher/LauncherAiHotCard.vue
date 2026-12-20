@@ -909,7 +909,7 @@ onBeforeUnmount(() => {
 }
 
 .aihot-home-rich-rank.top {
-  background: linear-gradient(135deg, #10b981, #06b6d4);
+  background: linear-gradient(135deg, var(--brand-success), #06b6d4);
   color: #ffffff;
   box-shadow: 0 2px 6px rgba(16, 185, 129, 0.3);
 }

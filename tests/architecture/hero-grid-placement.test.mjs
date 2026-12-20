@@ -188,7 +188,7 @@ test('PluginMarketPanel and HeroGridOverlay wire widget add and red conflict pla
   assert.match(overlayVue, /hero-grid-placed-badge">[\s\S]*?<HeroWidgetSizeButton\s+v-if="item.isResizable"/);
   assert.match(overlayVue, /hero-grid-hud-actions">\s*<HeroWidgetSizeButton\s+v-if="toolbarResizeWidget"/);
   assert.match(overlayVue, /is-invalid/);
-  assert.match(overlayVue, /#ef4444|#dc2626/);
+  assert.match(overlayVue, /#ef4444|#dc2626|var\(--tp-control-danger\)|var\(--tp-surface-danger\)/);
   assert.match(launcherVue, /hero-matrix-canvas/);
   assert.match(launcherVue, /HeroGridOverlay/);
   assert.match(launcherVue, /display:\s*contents\s*!important/);

@@ -409,7 +409,7 @@ function getItemTags(id: string, fallback: string[]): string[] {
 }
 .pm-card.is-installed {
   border-color: rgba(16, 185, 129, 0.32);
-  background: color-mix(in srgb, #10b981 4%, var(--surface, rgba(0, 0, 0, 0.02)));
+  background: color-mix(in srgb, var(--brand-success) 4%, var(--surface, rgba(0, 0, 0, 0.02)));
 }
 .pm-card-top { display: flex; align-items: flex-start; gap: 10px; }
 .pm-card-icon-box {
@@ -443,8 +443,8 @@ function getItemTags(id: string, fallback: string[]): string[] {
   transition: all 0.15s ease;
 }
 .pm-widget-gear-btn:hover {
-  border-color: #0284c7;
-  color: #0284c7;
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
   background: rgba(2, 132, 199, 0.08);
 }
 .pm-card-title {
@@ -461,7 +461,7 @@ function getItemTags(id: string, fallback: string[]): string[] {
   padding: 1px 5px;
   border-radius: 4px;
   background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-weight: 700;
   font-family: ui-monospace, SFMono-Regular, monospace;
 }
@@ -473,9 +473,9 @@ function getItemTags(id: string, fallback: string[]): string[] {
   border-radius: 4px;
 }
 .pm-card-kind-badge.plugin { background: rgba(59, 130, 246, 0.12); color: #3b82f6; }
-.pm-card-kind-badge.module { background: rgba(16, 185, 129, 0.12); color: #10b981; }
-.pm-card-kind-badge.widget { background: rgba(2, 132, 199, 0.12); color: #0284c7; }
-.pm-card-dev-badge { font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: rgba(239, 68, 68, 0.12); color: #ef4444; }
+.pm-card-kind-badge.module { background: rgba(16, 185, 129, 0.12); color: var(--brand-success); }
+.pm-card-kind-badge.widget { background: rgba(2, 132, 199, 0.12); color: var(--brand-accent); }
+.pm-card-dev-badge { font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: rgba(239, 68, 68, 0.12); color: var(--tp-control-danger); }
 .pm-card-cat-badge { font-size: 10.5px; color: var(--muted, #64748b); }
 .pm-card-author { font-size: 10px; color: var(--dim, #94a3b8); }
 .pm-card-desc {
@@ -507,7 +507,7 @@ function getItemTags(id: string, fallback: string[]): string[] {
   padding-top: 8px;
   border-top: 1px solid color-mix(in srgb, var(--border, rgba(148, 163, 184, 0.2)) 60%, transparent);
 }
-.pm-installed-pill { font-size: 11px; font-weight: 700; color: #10b981; }
+.pm-installed-pill { font-size: 11px; font-weight: 700; color: var(--brand-success); }
 .pm-installed-pill.off { color: var(--muted, #94a3b8); font-weight: 500; }
 .pm-footer-right { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .pm-widget-add-btn,
@@ -525,29 +525,29 @@ function getItemTags(id: string, fallback: string[]): string[] {
   transition: all 0.15s ease;
 }
 .pm-widget-add-btn {
-  background: #0284c7;
-  border-color: #0284c7;
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
   color: #ffffff;
 }
 .pm-widget-add-btn:hover:not(:disabled) {
-  background: #0369a1;
-  border-color: #0369a1;
+  background: var(--brand-accent-hover);
+  border-color: var(--brand-accent-hover);
 }
 .pm-widget-move-btn {
   background: var(--panel, #ffffff);
-  color: #0284c7;
+  color: var(--brand-accent);
   border-color: rgba(2, 132, 199, 0.35);
 }
 .pm-widget-move-btn:hover:not(:disabled) {
   background: rgba(2, 132, 199, 0.08);
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
 }
 .pm-widget-remove-btn {
   background: transparent;
   color: var(--muted, #64748b);
 }
 .pm-widget-remove-btn:hover:not(:disabled) {
-  color: #ef4444;
+  color: var(--tp-control-danger);
   border-color: rgba(239, 68, 68, 0.45);
   background: rgba(239, 68, 68, 0.08);
 }
@@ -559,7 +559,7 @@ function getItemTags(id: string, fallback: string[]): string[] {
 }
 .pm-card-download-link {
   font-size: 11px;
-  color: #0284c7;
+  color: var(--brand-accent);
   text-decoration: none;
   font-weight: 500;
   display: inline-flex;

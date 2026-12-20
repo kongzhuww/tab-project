@@ -1146,7 +1146,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   width: 14px;
   height: 14px;
 }
-.np-tab-ico.is-prompt { color: #0284c7; }
+.np-tab-ico.is-prompt { color: var(--brand-accent); }
 .np-tab-ico.is-article { color: #059669; }
 .np-tab-ico.is-github { color: var(--heading, var(--heading)); }
 .np-tab-ico.is-aihot { color: #d97706; }
@@ -1557,12 +1557,12 @@ function tabTypeBadge(tab: DocumentTab): string {
   font-weight: 500;
 }
 .np-gh-pill.is-stars {
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
   background: rgba(245, 158, 11, 0.12);
   border-color: rgba(245, 158, 11, 0.3);
 }
 .np-gh-pill.is-forks {
-  color: #0369a1;
+  color: var(--brand-accent-hover);
   background: rgba(14, 165, 233, 0.1);
   border-color: rgba(14, 165, 233, 0.28);
 }
@@ -1604,7 +1604,7 @@ function tabTypeBadge(tab: DocumentTab): string {
 .np-var-chip {
   border: 1px solid rgba(2, 132, 199, 0.28);
   background: rgba(2, 132, 199, 0.1);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-size: 11px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   padding: 1px 7px;
@@ -1612,7 +1612,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   cursor: pointer;
 }
 .np-var-chip:hover {
-  background: #0284c7;
+  background: var(--brand-accent);
   color: #ffffff;
 }
 
@@ -1748,10 +1748,10 @@ function tabTypeBadge(tab: DocumentTab): string {
   line-height: 1.6;
 }
 .np-aihot-card.is-summary {
-  border-left: 3px solid #0284c7;
+  border-left: 3px solid var(--brand-accent);
 }
 .np-aihot-card.is-reason {
-  border-left: 3px solid #10b981;
+  border-left: 3px solid var(--brand-success);
 }
 .np-aihot-card-label {
   font-size: 11.5px;
@@ -1821,7 +1821,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   padding: 6px 10px;
   border-radius: 6px;
   background: rgba(245, 158, 11, 0.12);
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
   font-size: 12px;
 }
 .np-loading-state,

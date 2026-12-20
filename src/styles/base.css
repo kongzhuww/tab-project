@@ -173,10 +173,10 @@ html[data-startup-style="rhinelab"] .rhinelab-stage { display:block!important; }
 }
 .workspace-tab.is-focused,
 .workspace-tab.active {
-  border-color: #0284c7 !important;
+  border-color: var(--brand-accent) !important;
   border-bottom-color: var(--panel) !important;
-  background: color-mix(in srgb, var(--panel) 88%, #0284c7 12%) !important;
-  color: #0284c7 !important;
+  background: color-mix(in srgb, var(--panel) 88%, var(--brand-accent) 12%) !important;
+  color: var(--brand-accent) !important;
   font-weight: 650;
   box-shadow: 0 -2px 10px rgba(2, 132, 199, 0.2) !important;
 }

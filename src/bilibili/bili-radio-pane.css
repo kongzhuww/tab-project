@@ -349,7 +349,7 @@
   flex-wrap: wrap;
 }
 .bili-radio-in-queue-tag {
-  color: #10b981;
+  color: var(--brand-success);
   font-weight: 600;
 }
 .bili-radio-name-row button {

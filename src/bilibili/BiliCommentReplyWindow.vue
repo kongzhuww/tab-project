@@ -602,7 +602,7 @@ function handleEditorKeydown(event: KeyboardEvent) {
 .bili-reply-win-error {
   margin: 0;
   font-size: 11.5px;
-  color: #ef4444;
+  color: var(--tp-control-danger);
   flex-shrink: 0;
 }
 

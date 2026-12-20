@@ -49,7 +49,7 @@
   border-radius: 10px;
   font-size: 12px;
 }
-.auto-banner.warning { background: rgba(245, 158, 11, 0.12); color: #b45309; }
+.auto-banner.warning { background: rgba(245, 158, 11, 0.12); color: var(--tp-control-warning-fg); }
 .auto-banner.success { background: rgba(22, 163, 74, 0.1); color: #15803d; }
 .auto-banner p { margin: 0; flex: 1; }
 .auto-banner button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
@@ -395,7 +395,7 @@
   white-space: nowrap;
 }
 .state-badge.completed { color: #16a34a; background: rgba(22, 163, 74, 0.1); }
-.state-badge.failed, .state-badge.unknown, .state-badge.skipped { color: #b45309; background: rgba(245, 158, 11, 0.12); }
+.state-badge.failed, .state-badge.unknown, .state-badge.skipped { color: var(--tp-control-warning-fg); background: rgba(245, 158, 11, 0.12); }
 
 .job-body {
   margin: 0;
@@ -446,7 +446,7 @@
   padding: 5px 8px;
   border-radius: 7px;
   background: rgba(245, 158, 11, 0.1);
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
 }
 .job-controls {
   display: flex;
@@ -486,7 +486,7 @@
   color: var(--text, #1f2937);
 }
 .job-controls button.danger:hover:not(:disabled) {
-  color: #dc2626;
+  color: var(--tp-surface-danger);
 }
 .job-controls button:disabled {
   opacity: 0.45;

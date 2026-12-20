@@ -47,7 +47,7 @@
   flex: none;
 }
 .org-dot.live {
-  background: #10b981;
+  background: var(--brand-success);
   box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
   animation: pulseDot 1.5s infinite ease-in-out;
 }
@@ -71,14 +71,14 @@
   cursor: pointer;
 }
 .org-btn.primary {
-  background: linear-gradient(135deg, #0ea5e9, #0284c7);
-  border-color: #0284c7;
+  background: linear-gradient(135deg, #0ea5e9, var(--brand-accent));
+  border-color: var(--brand-accent);
   color: #fff;
   font-weight: 600;
 }
 .org-btn.primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #0284c7, #0369a1);
-  border-color: #0369a1;
+  background: linear-gradient(135deg, var(--brand-accent), var(--brand-accent-hover));
+  border-color: var(--brand-accent-hover);
 }
 .org-btn.warn {
   background: #fef3c7;
@@ -235,7 +235,7 @@
   padding: 1px 5px;
   border-radius: 999px;
   background: rgba(245, 158, 11, 0.16);
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
 }
 .part-tab.active em {
   background: rgba(255, 255, 255, 0.22);
@@ -281,7 +281,7 @@
   background: rgba(2, 132, 199, 0.06);
 }
 .org-preview-grid .launcher-folder.is-open {
-  box-shadow: inset 0 0 0 2px #0284c7;
+  box-shadow: inset 0 0 0 2px var(--brand-accent);
   background: rgba(2, 132, 199, 0.07);
 }
 .org-preview-grid .peek-new {
@@ -329,11 +329,11 @@
 }
 .peek-corner-badge.moved,
 .peek-corner-badge.promoted {
-  background: #0284c7;
+  background: var(--brand-accent);
   color: #ffffff;
 }
 .peek-corner-badge.applied {
-  background: #10b981;
+  background: var(--brand-success);
   color: #ffffff;
 }
 .peek-corner-badge.rename,
@@ -342,7 +342,7 @@
   color: #ffffff;
 }
 .peek-corner-badge.remove {
-  background: #ef4444;
+  background: var(--tp-control-danger);
   color: #ffffff;
 }
 /* 虚线归入流向 SVG 动画层 */
@@ -363,7 +363,7 @@
 }
 .org-flow-path {
   fill: none;
-  stroke: #0284c7;
+  stroke: var(--brand-accent);
   stroke-width: 1.85px;
   stroke-dasharray: 6 5;
   stroke-linecap: round;
@@ -371,7 +371,7 @@
   animation: orgDashFlow 0.95s linear infinite;
 }
 .org-flow-dot {
-  fill: #0284c7;
+  fill: var(--brand-accent);
   stroke: #ffffff;
   stroke-width: 1.2px;
 }
@@ -430,7 +430,7 @@
 }
 .drawer-state-pill.new {
   background: rgba(245, 158, 11, 0.16);
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
 }
 .drawer-state-pill.applied {
   background: rgba(16, 185, 129, 0.16);

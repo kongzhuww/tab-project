@@ -232,7 +232,7 @@ function handleCardClick(): void {
 }
 .btn-inline-remove:hover {
   opacity: 1;
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 .gh-batch-check {
   position: absolute;
@@ -256,12 +256,12 @@ function handleCardClick(): void {
   pointer-events: none;
 }
 .repo.gh-card.batch-selected {
-  border-color: #0284c7 !important;
+  border-color: var(--brand-accent) !important;
   box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.24) !important;
 }
 .repo.gh-card.batch-selected .gh-batch-check {
-  border-color: #0284c7;
-  background: #0284c7;
+  border-color: var(--brand-accent);
+  background: var(--brand-accent);
   color: #ffffff;
 }
 </style>

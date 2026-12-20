@@ -135,11 +135,11 @@ const emit = defineEmits<{
   background: color-mix(in srgb, var(--text, #1e293b) 10%, transparent);
 }
 .pill-btn.primary {
-  background: #0284c7;
+  background: var(--brand-accent);
   color: #ffffff;
 }
 .pill-btn.primary:hover:not(:disabled) {
-  background: #0369a1;
+  background: var(--brand-accent-hover);
 }
 .pill-btn:disabled {
   opacity: 0.55;
@@ -163,7 +163,7 @@ const emit = defineEmits<{
   gap: 12px;
   padding: 14px 18px;
   border-bottom: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, #0284c7 5%, var(--panel, #ffffff));
+  background: color-mix(in srgb, var(--brand-accent) 5%, var(--panel, #ffffff));
 }
 .auto-report-head strong {
   display: block;

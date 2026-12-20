@@ -1223,7 +1223,7 @@ onUnmounted(() => {
   border: 1px solid var(--border);
 }
 .sp-media-status-tag.is-live {
-  color: #10b981;
+  color: var(--brand-success);
   border-color: rgba(16, 185, 129, 0.35);
   background: rgba(16, 185, 129, 0.1);
 }

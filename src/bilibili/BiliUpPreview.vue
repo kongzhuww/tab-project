@@ -735,7 +735,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
   border-radius: 6px;
   border: 1px solid rgba(0, 174, 236, 0.45);
   background: rgba(0, 174, 236, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
   cursor: pointer;
   font-weight: 600;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
@@ -768,8 +768,8 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
 }
 
 .fo-up-preview-unfollow.is-armed {
-  background: #dc2626;
-  border-color: #dc2626;
+  background: var(--tp-surface-danger);
+  border-color: var(--tp-surface-danger);
   color: #ffffff;
   font-weight: 700;
 }
@@ -939,7 +939,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, #00aeec 45%, var(--border));
   background: color-mix(in srgb, #00aeec 12%, var(--surface));
-  color: #0284c7;
+  color: var(--brand-accent);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
@@ -1005,7 +1005,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
   background: linear-gradient(
     125deg,
     color-mix(in srgb, #00aeec 28%, var(--surface)) 0%,
-    color-mix(in srgb, #0284c7 22%, var(--panel)) 52%,
+    color-mix(in srgb, var(--brand-accent) 22%, var(--panel)) 52%,
     color-mix(in srgb, #ec4899 16%, var(--surface)) 100%
   );
   border-bottom: 1px solid var(--border);
@@ -1174,7 +1174,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
   padding: 2px 7px;
   border-radius: 999px;
   background: color-mix(in srgb, #f59e0b 18%, var(--surface));
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
   max-width: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1309,7 +1309,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
 }
 
 .up-space-more-item.is-danger {
-  color: #ef4444;
+  color: var(--tp-control-danger);
   background: rgba(239, 68, 68, 0.08);
 }
 
@@ -1341,8 +1341,8 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
 }
 
 .up-space-follow-btn:hover:not(:disabled) {
-  background: #0284c7;
-  border-color: #0284c7;
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
 }
 
 .up-space-follow-btn.is-followed {
@@ -1357,8 +1357,8 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
 }
 
 .up-space-follow-btn.is-armed {
-  background: #dc2626;
-  border-color: #dc2626;
+  background: var(--tp-surface-danger);
+  border-color: var(--tp-surface-danger);
   color: #ffffff;
 }
 

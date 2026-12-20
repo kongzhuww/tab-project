@@ -21,7 +21,7 @@ test('one shared composer, welcome view, and sidebar handle both services', () =
 test('AI workspace sidebar adopts unified brand header and crisp brand accent colors', async () => {
   const sidebar = await readFile(new URL('../../src/ai-workspace/ConversationSidebar.vue', import.meta.url), 'utf8');
   assert.match(sidebar, /class="sidebar-brand"/);
-  assert.ok(sidebar.includes('#0284c7'));
+  assert.match(sidebar, /var\(--brand-accent\)|#0284c7/);
   assert.ok(!sidebar.includes('--window-focus-color'));
 });
 
@@ -40,11 +40,11 @@ test('AiSettings adopts unified 3-tab Model & MCP Center and bootstrap avoids co
   assert.match(aiSettings, /模型中心/);
   assert.match(aiSettings, /MCP 工具/);
   assert.match(aiSettings, /本机终端/);
-  assert.ok(aiSettings.includes('#0284c7'));
+  assert.match(aiSettings, /var\(--brand-accent\)|#0284c7/);
   assert.ok(!aiSettings.includes('--window-focus-color'));
-  assert.ok(modelPanel.includes('#0284c7'));
+  assert.match(modelPanel, /var\(--brand-accent\)|#0284c7/);
   assert.ok(mcpPanel.includes('粘贴 JSON 导入'));
-  assert.ok(nativeSettings.includes('#0284c7'));
+  assert.match(nativeSettings, /var\(--brand-accent\)|#0284c7/);
   assert.match(bootstrapMain, /enableQuickSearch/);
   assert.match(bootstrapMain, /1500/);
   assert.match(bootstrapHtml, /generated\/theme-init\.js/);

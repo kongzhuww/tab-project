@@ -224,7 +224,7 @@ function setBusy(v: boolean) {
 .ai-settings-dialog{display:flex;flex-direction:column;width:min(880px,100%);height:min(700px,92vh);min-height:0;overflow:hidden;border:1px solid var(--border,#e4e9f1);border-radius:20px;background:var(--panel,#ffffff);box-shadow:0 24px 72px rgba(15,23,42,.24);color:var(--text,#26334b)}
 .ais-topbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 20px;border-bottom:1px solid var(--border,#e5e8ef);background:color-mix(in srgb,var(--panel,#ffffff) 94%,var(--surface,#f8fafc));flex:none}
 .ais-brand{display:flex;align-items:center;gap:10px;min-width:0}
-.ais-brand-dot{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:rgba(2,132,199,.12);color:#0284c7;font-size:14px;font-weight:700;flex:none}
+.ais-brand-dot{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:rgba(2,132,199,.12);color:var(--brand-accent);font-size:14px;font-weight:700;flex:none}
 .ais-brand strong{display:block;font-size:14.5px;font-weight:750;color:var(--heading,#0f172a);line-height:1.25}
 .ais-brand small{display:block;font-size:11px;color:var(--muted,#64748b);margin-top:1px}
 .ais-main{flex:1;min-height:0;overflow-y:auto;padding:18px 20px}
@@ -236,8 +236,8 @@ function setBusy(v: boolean) {
 .ais-consent-scopes label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
 .ais-grant-scope{display:inline-flex;align-items:center;gap:4px;margin-left:auto;color:var(--muted,#64748b)}
 .ais-grant-scope button{border:1px solid var(--border,#dce3ed);background:var(--panel,#fff);color:var(--text,#26334b);border-radius:6px;padding:2px 7px;font-size:11px;cursor:pointer}
-.ais-grant-scope button.active{border-color:#0284c7;background:rgba(2,132,199,.12);color:#0284c7;font-weight:600}
-.ais-consent-error{margin:8px 0 0;font-size:12px;color:#dc2626}
+.ais-grant-scope button.active{border-color:var(--brand-accent);background:rgba(2,132,199,.12);color:var(--brand-accent);font-weight:600}
+.ais-consent-error{margin:8px 0 0;font-size:12px;color:var(--tp-surface-danger)}
 @media(max-width:720px){
   .ais-topbar{flex-wrap:wrap;padding:12px 14px}
   .ais-brand small{display:none}

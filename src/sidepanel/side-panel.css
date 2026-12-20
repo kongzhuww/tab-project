@@ -57,7 +57,7 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
 }
 .sp-nav-title-icon {
   font-size: 14px;
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
   flex-shrink: 0;
 }
 .sp-nav-icon-btn {
@@ -110,7 +110,7 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
 }
 .sp-nav-view-dot.active {
   width: 10px;
-  background: #0284c7;
+  background: var(--brand-accent);
 }
 
 /* 左右边缘悬浮切换按钮（磨砂圆角方块，滚动时固定贴边便于点击） */
@@ -152,8 +152,8 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
 .sp-edge-switch-btn:focus-visible {
   opacity: 1;
   background: color-mix(in srgb, var(--surface) 94%, transparent);
-  border-color: color-mix(in srgb, #0284c7 52%, var(--border));
-  color: #0284c7;
+  border-color: color-mix(in srgb, var(--brand-accent) 52%, var(--border));
+  color: var(--brand-accent);
   box-shadow: 0 4px 14px rgba(2, 132, 199, 0.18);
   transform: translateY(-50%) scale(1.06);
   outline: none;
@@ -227,7 +227,7 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
 }
 .sp-page-meta span {
   font-size: 10px;
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
 }
 
 .sp-action-btn {
@@ -248,7 +248,7 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
 }
 .btn-icon {
   font-size: 18px;
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
 }
 .btn-text {
   flex: 1;
@@ -288,7 +288,7 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
   justify-content: space-between;
   font-size: 10.5px;
   font-weight: 700;
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
   padding: 0 4px;
 }
 .sp-page-picker-dropdown .dropdown-header button {
@@ -323,8 +323,8 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
 }
 .sp-page-picker-dropdown .dropdown-item.selected {
   background: rgba(201, 153, 63, 0.18);
-  border-color: #b45309;
-  color: #b45309;
+  border-color: var(--tp-control-warning-fg);
+  color: var(--tp-control-warning-fg);
 }
 .sp-page-picker-dropdown .item-icon {
   font-size: 12px;
@@ -338,7 +338,7 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
 .sp-page-picker-dropdown .item-check {
   font-size: 11px;
   font-weight: 900;
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
 }
 
 .sp-manual-panel {
@@ -356,7 +356,7 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
   align-items: center;
   justify-content: space-between;
   font-size: 11px;
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
 }
 .manual-head button {
   background: none;
@@ -588,7 +588,7 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
   opacity: 1;
 }
 .tab-close-btn:hover {
-  color: #ef4444;
+  color: var(--tp-control-danger);
   background: rgba(239, 68, 68, 0.12);
 }
 
@@ -602,14 +602,14 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
   border-radius: 5px;
   font-size: 10.5px;
   font-weight: 600;
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
   padding: 2px 6px;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 .todoist-switch-btn:hover {
   background: var(--surface-hover);
-  border-color: #b45309;
+  border-color: var(--tp-control-warning-fg);
 }
 .todoist-section-dropdown {
   position: absolute;
@@ -635,7 +635,7 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
   outline: none;
 }
 .todoist-quick-input:focus {
-  border-color: #b45309;
+  border-color: var(--tp-control-warning-fg);
 }
 .todoist-quick-submit {
   padding: 0 10px;
@@ -699,11 +699,11 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .todoist-checkbox:hover {
-  border-color: #b45309;
+  border-color: var(--tp-control-warning-fg);
 }
 .todoist-checkbox.checked {
-  background: #10b981;
-  border-color: #10b981;
+  background: var(--brand-success);
+  border-color: var(--brand-success);
 }
 
 .todoist-task-content {
@@ -722,7 +722,7 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
 }
 .todoist-task-due {
   font-size: 9.5px;
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
 }
 
 /* 拟物 Toast */
@@ -759,7 +759,7 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
   border-radius: 6px;
   border: 1px solid rgba(201, 153, 63, 0.5);
   background: linear-gradient(135deg, rgba(201, 153, 63, 0.22), rgba(125, 146, 168, 0.1));
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
   font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
@@ -787,8 +787,8 @@ body[data-mode="sidepanel"] #vue-sidepanel-root {
 }
 .sp-target-picker-btn:hover,
 .sp-target-picker-btn.active {
-  border-color: #b45309;
-  color: #b45309;
+  border-color: var(--tp-control-warning-fg);
+  color: var(--tp-control-warning-fg);
   background: var(--surface-hover);
 }
 .sp-target-picker-btn .picker-label {

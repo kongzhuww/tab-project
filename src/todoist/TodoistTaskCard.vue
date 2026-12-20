@@ -323,8 +323,8 @@ function openGitHubRepo(fullName: string) {
 }
 .todoist-card-repo-btn.bili-btn:hover {
   background: rgba(2, 132, 199, 0.08);
-  color: #0284c7;
-  border-color: #0284c7;
+  color: var(--brand-accent);
+  border-color: var(--brand-accent);
 }
 .todoist-card-repo-btn .repo-badge-icon {
   font-size: 11.5px;
@@ -340,11 +340,11 @@ function openGitHubRepo(fullName: string) {
 .todoist-card-repo-btn.web-btn {
   background: rgba(14, 165, 233, 0.08);
   border-color: rgba(14, 165, 233, 0.2);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .todoist-card-repo-btn.web-btn:hover {
   background: rgba(14, 165, 233, 0.16);
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
 }
 .todoist-board-task.dragging-task { opacity: 1; border-style: dashed; transform: none; transition: none; }
 .todoist-board-task.drop-before::before, .todoist-board-task.drop-after::after {

@@ -25,7 +25,7 @@
   transform: scale(1.1);
 }
 .gh-inline-remark-btn.save {
-  background: #10b981;
+  background: var(--brand-success);
   color: #ffffff;
 }
 .gh-inline-remark-btn.cancel {
@@ -34,7 +34,7 @@
 }
 html[data-theme="dark"] .gh-inline-remark-btn.cancel {
   background: rgba(255, 255, 255, 0.15);
-  color: #cbd5e1;
+  color: var(--border-strong);
 }
 .weather-location-form {
   display: flex;

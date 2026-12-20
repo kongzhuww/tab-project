@@ -35,7 +35,7 @@
   padding: 3px 10px;
   border-radius: 999px;
   background: rgba(14, 165, 233, 0.1);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-size: 11.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -55,12 +55,12 @@
 .emp-head-toast.notice {
   background: rgba(14, 165, 233, 0.1);
   border: 1px solid rgba(2, 132, 199, 0.25);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .emp-head-toast.error {
   background: rgba(239, 68, 68, 0.1);
   border: 1px solid rgba(239, 68, 68, 0.25);
-  color: #b91c1c;
+  color: var(--tp-control-danger-fg);
 }
 .emp-head-toast-text {
   overflow: hidden;
@@ -106,22 +106,22 @@
 }
 .emp-pill-btn.subtle:hover {
   border-color: rgba(2, 132, 199, 0.42);
-  color: #0284c7;
+  color: var(--brand-accent);
   background: rgba(14, 165, 233, 0.06);
 }
 .emp-pill-btn.primary {
-  background: linear-gradient(135deg, #0ea5e9, #0284c7);
+  background: linear-gradient(135deg, #0ea5e9, var(--brand-accent));
   color: #ffffff;
   font-weight: 600;
   box-shadow: 0 2px 8px rgba(2, 132, 199, 0.26);
 }
 .emp-pill-btn.primary:hover {
-  background: linear-gradient(135deg, #0284c7, #0369a1);
+  background: linear-gradient(135deg, var(--brand-accent), var(--brand-accent-hover));
   box-shadow: 0 4px 12px rgba(2, 132, 199, 0.32);
 }
 .emp-pill-btn.danger-text {
   background: transparent;
-  color: #dc2626;
+  color: var(--tp-surface-danger);
   padding: 0 8px;
 }
 .emp-pill-btn.danger-text:hover { background: rgba(239, 68, 68, 0.08); }
@@ -152,7 +152,7 @@
   gap: 10px;
   background: rgba(245, 158, 11, 0.12);
   border: 1px solid rgba(245, 158, 11, 0.34);
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
 }
 .emp-banner.stale .emp-mini-btn { flex: 0 0 auto; }
 .emp-empty {
@@ -188,7 +188,7 @@
   box-shadow: 0 10px 24px rgba(2, 132, 199, 0.09);
 }
 .emp-card.active {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
   box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.18);
 }
 .emp-card-top {
@@ -211,7 +211,7 @@
   display: block;
   font-size: 11px;
   font-weight: 550;
-  color: #0284c7;
+  color: var(--brand-accent);
   margin-top: 2px;
 }
 .emp-card-top-right {
@@ -235,7 +235,7 @@
 }
 .emp-icon-btn:hover {
   background: rgba(14, 165, 233, 0.08);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .emp-switch-knob {
   display: block;
@@ -269,12 +269,12 @@
   font-size: 11px;
   font-weight: 500;
 }
-.emp-chip.sky { background: rgba(14, 165, 233, 0.12); color: #0284c7; }
+.emp-chip.sky { background: rgba(14, 165, 233, 0.12); color: var(--brand-accent); }
 .emp-chip.emerald { background: rgba(16, 185, 129, 0.12); color: #059669; }
 .emp-chip.neutral { background: var(--surface, #f3f5f8); color: var(--muted, #52627a); }
 .emp-card-err {
   font-size: 11px;
-  color: #b91c1c;
+  color: var(--tp-control-danger-fg);
   background: rgba(239, 68, 68, 0.08);
   padding: 4px 8px;
   border-radius: 6px;
@@ -302,10 +302,10 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #cbd5e1;
+  background: var(--border-strong);
 }
-.emp-dot.on { background: #10b981; }
-.emp-dot.err { background: #ef4444; }
+.emp-dot.on { background: var(--brand-success); }
+.emp-dot.err { background: var(--tp-control-danger); }
 .emp-card-btns {
   display: flex;
   align-items: center;
@@ -318,7 +318,7 @@
   border-radius: 999px;
   border: 1px solid rgba(2, 132, 199, 0.28);
   background: rgba(14, 165, 233, 0.1);
-  color: #0284c7;
+  color: var(--brand-accent);
   font: inherit;
   font-size: 11px;
   font-weight: 600;
@@ -326,18 +326,18 @@
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 .emp-mini-btn:hover:not(:disabled) {
-  background: #0284c7;
-  border-color: #0284c7;
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
   color: #ffffff;
 }
 .emp-mini-btn.solid {
-  background: linear-gradient(135deg, #0ea5e9, #0284c7);
-  border-color: #0284c7;
+  background: linear-gradient(135deg, #0ea5e9, var(--brand-accent));
+  border-color: var(--brand-accent);
   color: #ffffff;
 }
 .emp-mini-btn.solid:hover:not(:disabled) {
-  background: linear-gradient(135deg, #0284c7, #0369a1);
-  border-color: #0369a1;
+  background: linear-gradient(135deg, var(--brand-accent), var(--brand-accent-hover));
+  border-color: var(--brand-accent-hover);
 }
 .emp-mini-btn.ghost {
   flex: 0 0 auto;
@@ -348,7 +348,7 @@
 .emp-mini-btn.ghost:hover:not(:disabled) {
   border-color: rgba(2, 132, 199, 0.42);
   background: rgba(14, 165, 233, 0.08);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 
 /* 右侧抽屉（浮层叠加，不挤压左侧卡片列表） */
@@ -412,7 +412,7 @@
 }
 .emp-drawer-tabs button.active {
   background: var(--panel, #ffffff);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-weight: 650;
   box-shadow: 0 1px 3px rgba(2, 132, 199, 0.12);
 }
@@ -462,7 +462,7 @@
   transition: transform 0.14s ease;
 }
 .emp-collapse[open] > summary::after { transform: rotate(90deg); }
-.emp-collapse > summary:hover { color: #0284c7; }
+.emp-collapse > summary:hover { color: var(--brand-accent); }
 .emp-collapse-body {
   padding: 10px 12px 12px;
   border-top: 1px solid var(--border, #eef2f6);
@@ -504,7 +504,7 @@
 .emp-link-btn {
   border: 0;
   background: transparent;
-  color: #0284c7;
+  color: var(--brand-accent);
   font: inherit;
   font-size: 11.5px;
   font-weight: 600;
@@ -513,7 +513,7 @@
   flex: none;
   cursor: pointer;
 }
-.emp-link-btn:hover { color: #0369a1; text-decoration: underline; }
+.emp-link-btn:hover { color: var(--brand-accent-hover); text-decoration: underline; }
 .emp-check-row {
   display: flex;
   align-items: flex-start;
@@ -522,7 +522,7 @@
   color: var(--text, #334155);
   cursor: pointer;
 }
-.emp-check-row input { margin-top: 2px; accent-color: #0284c7; }
+.emp-check-row input { margin-top: 2px; accent-color: var(--brand-accent); }
 .emp-skill-list { display: flex; flex-direction: column; gap: 6px; }
 .emp-skill-item {
   display: flex;
@@ -534,7 +534,7 @@
   background: var(--panel, #ffffff);
   cursor: pointer;
 }
-.emp-skill-item input { margin-top: 2px; accent-color: #0284c7; }
+.emp-skill-item input { margin-top: 2px; accent-color: var(--brand-accent); }
 .emp-skill-item strong { display: block; font-size: 12px; color: var(--heading, #0f172a); }
 .emp-skill-item small { display: block; font-size: 11px; color: var(--muted, #64748b); margin-top: 1px; }
 

@@ -318,7 +318,7 @@ async function saveCity(): Promise<void> {
   height: 36px;
   flex: none;
   border-radius: 10px;
-  background: color-mix(in srgb, #0284c7 12%, var(--surface));
+  background: color-mix(in srgb, var(--brand-accent) 12%, var(--surface));
   color: var(--brand-accent, #0284c7);
 }
 .ws-header strong,
@@ -382,14 +382,14 @@ async function saveCity(): Promise<void> {
   font-size: 10.5px;
   cursor: pointer;
 }
-.ws-pct-reset:hover { border-color: #0284c7; color: #0284c7; }
+.ws-pct-reset:hover { border-color: var(--brand-accent); color: var(--brand-accent); }
 .ws-pct-badge {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   font-size: 11.5px;
   font-weight: 700;
-  color: #0284c7;
+  color: var(--brand-accent);
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(2, 132, 199, 0.1);
@@ -404,7 +404,7 @@ async function saveCity(): Promise<void> {
   outline: none;
 }
 .ws-range-row { display: flex; align-items: center; }
-.ws-range { width: 100%; accent-color: #0284c7; cursor: pointer; }
+.ws-range { width: 100%; accent-color: var(--brand-accent); cursor: pointer; }
 .ws-city-form {
   display: flex;
   gap: 8px;
@@ -425,8 +425,8 @@ async function saveCity(): Promise<void> {
   height: 32px;
   padding: 0 12px;
   border-radius: 8px;
-  border: 1px solid #0284c7;
-  background: #0284c7;
+  border: 1px solid var(--brand-accent);
+  background: var(--brand-accent);
   color: #ffffff;
   font-size: 12px;
   font-weight: 600;
@@ -436,7 +436,7 @@ async function saveCity(): Promise<void> {
 .ws-city-notice {
   margin: 6px 0 0;
   font-size: 11px;
-  color: #10b981;
+  color: var(--brand-success);
 }
 </style>
 

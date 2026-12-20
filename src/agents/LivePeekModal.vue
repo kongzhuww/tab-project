@@ -495,7 +495,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 11px 16px;
   border-bottom: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, #0284c7 5%, var(--panel, var(--panel)));
+  background: color-mix(in srgb, var(--brand-accent) 5%, var(--panel, var(--panel)));
 }
 .peek-win-left {
   display: flex;
@@ -534,7 +534,7 @@ onBeforeUnmount(() => {
   padding: 8px 16px;
   background: rgba(245, 158, 11, 0.14);
   border-bottom: 1px solid rgba(245, 158, 11, 0.35);
-  color: #b45309;
+  color: var(--tp-control-warning-fg);
   font-size: 12px;
 }
 .peek-status-badge.live .peek-status-dot {
@@ -546,7 +546,7 @@ onBeforeUnmount(() => {
 }
 .peek-action-text {
   font-size: 12px;
-  color: #0284c7;
+  color: var(--brand-accent);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -558,7 +558,7 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   border: 1px solid rgba(2, 132, 199, 0.3);
   background: rgba(2, 132, 199, 0.11);
-  color: #0284c7;
+  color: var(--brand-accent);
   font: inherit;
   font-size: 11.5px;
   font-weight: 550;
@@ -615,7 +615,7 @@ onBeforeUnmount(() => {
   padding: 2px 7px;
   border-radius: 6px;
   background: rgba(0, 174, 236, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-weight: 600;
 }
 .sim-url {
@@ -657,7 +657,7 @@ onBeforeUnmount(() => {
 }
 .sim-folder-item.active {
   background: rgba(14, 165, 233, 0.14);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-weight: 600;
 }
 .sim-folder-dot {
@@ -721,7 +721,7 @@ onBeforeUnmount(() => {
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 .sim-video-card.picked {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
   box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.24);
 }
 .sim-cover-wrap {
@@ -796,7 +796,7 @@ onBeforeUnmount(() => {
 }
 .sim-tab.active {
   background: rgba(2, 132, 199, 0.13);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .sim-tab-panel {
   flex: 1;
@@ -812,7 +812,7 @@ onBeforeUnmount(() => {
   padding: 2px 7px;
   border-radius: 5px;
   background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-size: 11px;
 }
 .sim-desc { margin: 0; font-size: 12px; line-height: 1.65; white-space: pre-wrap; color: var(--text, var(--text)); }
@@ -841,7 +841,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   align-items: center;
 }
-.sim-verdict-bar strong { color: #0284c7; white-space: nowrap; }
+.sim-verdict-bar strong { color: var(--brand-accent); white-space: nowrap; }
 
 /* 仿真 AI 光标 */
 .peek-cursor {
@@ -867,7 +867,7 @@ onBeforeUnmount(() => {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 2px solid #0284c7;
+  border: 2px solid var(--brand-accent);
   animation: cursor-click 0.7s ease-out forwards;
 }
 @keyframes cursor-click {
@@ -878,7 +878,7 @@ onBeforeUnmount(() => {
   margin-top: 14px;
   padding: 3px 9px;
   border-radius: 999px;
-  background: #0284c7;
+  background: var(--brand-accent);
   color: #ffffff;
   font-size: 11px;
   font-weight: 600;
@@ -918,9 +918,9 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .peek-tl-item.active {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
   background: rgba(2, 132, 199, 0.11);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-weight: 600;
 }
 .peek-tl-item.done { opacity: 0.78; }
@@ -929,7 +929,7 @@ onBeforeUnmount(() => {
   height: 18px;
   border-radius: 50%;
   background: rgba(2, 132, 199, 0.14);
-  color: #0284c7;
+  color: var(--brand-accent);
   display: grid;
   place-items: center;
   font-size: 10px;

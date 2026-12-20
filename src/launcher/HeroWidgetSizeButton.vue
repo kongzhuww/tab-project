@@ -274,12 +274,12 @@ function openGridMove(): void {
   font-weight: 700;
 }
 .hero-matrix-size-opt:hover {
-  border-color: #0284c7;
-  color: #0284c7;
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
 }
 .hero-matrix-size-opt.active {
-  background: #0284c7;
-  border-color: #0284c7;
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
   color: #ffffff;
 }
 .hero-matrix-custom-row {
@@ -316,7 +316,7 @@ function openGridMove(): void {
   outline: none;
 }
 .hero-matrix-custom-inputs input:focus {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
 }
 .hero-matrix-custom-inputs span {
   font-size: 11px;
@@ -327,21 +327,21 @@ function openGridMove(): void {
   padding: 0 8px;
   border-radius: 6px;
   border: 0;
-  background: #0284c7;
+  background: var(--brand-accent);
   color: #ffffff;
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
 }
 .hero-matrix-custom-apply:hover {
-  background: #0369a1;
+  background: var(--brand-accent-hover);
 }
 .hero-matrix-conflict-tip {
   margin: 7px 0 0;
   padding: 5px 7px;
   border-radius: 6px;
   background: rgba(239, 68, 68, 0.1);
-  color: #dc2626;
+  color: var(--tp-surface-danger);
   font-size: 10.5px;
   line-height: 1.35;
 }
@@ -367,8 +367,8 @@ function openGridMove(): void {
   cursor: pointer;
 }
 .hero-matrix-order-btn:hover:not(:disabled) {
-  border-color: #0284c7;
-  color: #0284c7;
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
 }
 .hero-matrix-order-btn:disabled {
   opacity: 0.4;

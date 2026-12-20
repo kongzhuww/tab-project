@@ -347,7 +347,7 @@ onBeforeUnmount(() => {
 .hud-bar { width: 100%; height: 7px; margin-top: 2px; border-radius: 999px; background: color-mix(in srgb, var(--text, #1e293b) 10%, transparent); overflow: hidden; display: flex; }
 .seg-fresh { background: #3b82f6; }
 .seg-cwrite { background: #8b5cf6; }
-.seg-cache { background: #10b981; }
+.seg-cache { background: var(--brand-success); }
 .seg-out { background: #f59e0b; }
 .seg-draft { background: #ec4899; }
 .hud-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 3px; border-radius: 9px; background: var(--surface, #f2f4f8); border: 1px solid var(--border, #e4e9f1); flex-shrink: 0; }
@@ -381,7 +381,7 @@ onBeforeUnmount(() => {
 .turn-idx { font-weight: 700; color: var(--brand-accent, #0284c7); }
 .turn-model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted, #64748b); }
 .turn-delta { font-family: ui-monospace, monospace; color: #16835a; }
-.turn-delta.high { color: #b45309; }
+.turn-delta.high { color: var(--tp-control-warning-fg); }
 .turn-prompt { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .turn-meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 10.5px; color: var(--muted, #8492a8); }
 .tool-bar { width: 100%; height: 5px; border-radius: 999px; background: var(--border, #e2e8f0); overflow: hidden; }

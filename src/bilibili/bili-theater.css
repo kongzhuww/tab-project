@@ -116,7 +116,7 @@
 }
 .bili-theater-btn.close:hover {
   background: rgba(239, 68, 68, 0.14);
-  color: #ef4444;
+  color: var(--tp-control-danger);
   border-color: rgba(239, 68, 68, 0.4);
 }
 

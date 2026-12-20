@@ -55,8 +55,8 @@
 .win-cmd-btn.win-cmd-primary {
   height: 32px;
   padding: 0 12px 0 10px;
-  background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
-  border-color: #0284c7;
+  background: linear-gradient(180deg, #0ea5e9 0%, var(--brand-accent) 100%);
+  border-color: var(--brand-accent);
   color: #ffffff;
   font-weight: 600;
   box-shadow: 0 2px 6px rgba(2, 132, 199, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.22);
@@ -67,8 +67,8 @@
   opacity: 0.96;
 }
 .win-cmd-btn.win-cmd-primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
-  border-color: #0369a1;
+  background: linear-gradient(180deg, #38bdf8 0%, var(--brand-accent) 100%);
+  border-color: var(--brand-accent-hover);
   box-shadow: 0 4px 12px rgba(2, 132, 199, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.25);
   transform: translateY(-0.5px);
 }
@@ -95,7 +95,7 @@
   color: var(--heading, var(--heading));
 }
 .win-cmd-icon-btn.win-cmd-danger:hover:not(:disabled) {
-  color: #ef4444;
+  color: var(--tp-control-danger);
   border-color: rgba(239, 68, 68, 0.25);
   background: rgba(239, 68, 68, 0.08);
 }
@@ -177,7 +177,7 @@
 .win-sort-arrow {
   width: 11px;
   height: 11px;
-  color: #0284c7;
+  color: var(--brand-accent);
   transition: transform 0.14s ease;
 }
 .win-sort-arrow.desc {
@@ -200,12 +200,12 @@
 }
 .win-details-row.selected,
 .win-details-row.is-active-drawer {
-  background: color-mix(in srgb, #0284c7 10%, var(--panel, var(--panel)));
-  border-color: color-mix(in srgb, #0284c7 26%, transparent);
+  background: color-mix(in srgb, var(--brand-accent) 10%, var(--panel, var(--panel)));
+  border-color: color-mix(in srgb, var(--brand-accent) 26%, transparent);
 }
 .win-details-row.is-drop-target {
-  background: color-mix(in srgb, #0284c7 15%, var(--panel, var(--panel)));
-  outline: 1.5px dashed #0284c7;
+  background: color-mix(in srgb, var(--brand-accent) 15%, var(--panel, var(--panel)));
+  outline: 1.5px dashed var(--brand-accent);
 }
 .win-new-folder-row {
   background: color-mix(in srgb, #facc15 10%, var(--panel, var(--panel)));
@@ -294,14 +294,14 @@
   opacity: 0.45;
 }
 .win-status-notice {
-  color: #0284c7;
+  color: var(--brand-accent);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .win-status-notice.bad {
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 .win-quick-views {
   display: inline-flex;
@@ -389,15 +389,15 @@
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 .win-popover-item:hover:not(:disabled) {
-  background: color-mix(in srgb, #0284c7 8%, var(--surface-hover, rgba(15, 23, 42, 0.05)));
+  background: color-mix(in srgb, var(--brand-accent) 8%, var(--surface-hover, rgba(15, 23, 42, 0.05)));
 }
 .win-popover-item:disabled {
   opacity: 0.42;
   cursor: not-allowed;
 }
 .win-popover-item.active {
-  color: #0284c7;
-  background: color-mix(in srgb, #0284c7 8%, transparent);
+  color: var(--brand-accent);
+  background: color-mix(in srgb, var(--brand-accent) 8%, transparent);
   font-weight: 600;
 }
 .win-popover-label {
@@ -409,7 +409,7 @@
   width: 12px;
   font-size: 8px;
   text-align: center;
-  color: #0284c7;
+  color: var(--brand-accent);
   flex-shrink: 0;
 }
 .win-popover-sep {
@@ -457,16 +457,16 @@
   background: var(--surface-hover, rgba(15, 23, 42, 0.06));
 }
 .win-confirm-btn.primary {
-  background: #0284c7;
-  border-color: #0284c7;
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
   color: #ffffff;
 }
 .win-confirm-btn.primary:hover {
   filter: brightness(1.06);
 }
 .win-confirm-btn.danger {
-  background: #ef4444;
-  border-color: #ef4444;
+  background: var(--tp-control-danger);
+  border-color: var(--tp-control-danger);
   color: #ffffff;
 }
 .win-confirm-btn.danger:hover {
@@ -489,7 +489,7 @@
   height: 28px;
   padding: 0 9px;
   border-radius: 7px;
-  border: 1.5px solid #0284c7;
+  border: 1.5px solid var(--brand-accent);
   background: var(--panel, var(--panel));
   color: var(--heading, var(--heading));
   font-size: 12.5px;
@@ -510,8 +510,8 @@
   flex-shrink: 0;
 }
 .win-inline-btn.primary {
-  background: #0284c7;
-  border-color: #0284c7;
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
   color: #ffffff;
 }
 .win-inline-btn:disabled {
@@ -573,7 +573,7 @@
 .win-context-menu .win-ctx-item.is-open:not(:disabled),
 .win-ctx-item:hover:not(:disabled),
 .win-ctx-item.is-open:not(:disabled) {
-  background: color-mix(in srgb, #0284c7 8%, var(--surface-hover, rgba(15, 23, 42, 0.05)));
+  background: color-mix(in srgb, var(--brand-accent) 8%, var(--surface-hover, rgba(15, 23, 42, 0.05)));
   color: var(--brand-accent, #0284c7);
 }
 .win-context-menu .win-ctx-item:disabled,
@@ -582,11 +582,11 @@
   cursor: not-allowed;
 }
 .win-ctx-item.danger {
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 .win-ctx-item.danger:hover {
   background: rgba(239, 68, 68, 0.09);
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 .win-ctx-form {
   padding: 6px 8px;
@@ -603,5 +603,5 @@
 .win-ctx-err {
   margin: 0;
   font-size: 11.5px;
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }

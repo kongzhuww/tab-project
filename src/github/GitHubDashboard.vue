@@ -645,8 +645,8 @@ function languageColor(language?: string): string {
   gap: 5px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, #0284c7 10%, var(--surface, var(--surface)));
-  color: #0369a1;
+  background: color-mix(in srgb, var(--brand-accent) 10%, var(--surface, var(--surface)));
+  color: var(--brand-accent-hover);
   font-size: 11px;
   font-weight: 600;
 }
@@ -654,7 +654,7 @@ function languageColor(language?: string): string {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #10b981;
+  background: var(--brand-success);
 }
 .dashboard-heading h2 {
   font-size: 26px;
@@ -677,7 +677,7 @@ function languageColor(language?: string): string {
 }
 .refresh-btn:hover:not(:disabled) {
   border-color: #93c5fd;
-  color: #0284c7;
+  color: var(--brand-accent);
   background: var(--surface, var(--surface));
 }
 .refresh-btn:disabled {
@@ -736,8 +736,8 @@ function languageColor(language?: string): string {
 }
 .prompt-chip:hover {
   border-color: #7dd3fc;
-  background: color-mix(in srgb, #0284c7 8%, var(--panel, var(--panel)));
-  color: #0284c7;
+  background: color-mix(in srgb, var(--brand-accent) 8%, var(--panel, var(--panel)));
+  color: var(--brand-accent);
 }
 .composer-bottom {
   display: flex;
@@ -767,8 +767,8 @@ function languageColor(language?: string): string {
   color: #6366f1;
 }
 .repo-picker-list button.chosen {
-  background: color-mix(in srgb, #0284c7 10%, var(--surface, var(--surface)));
-  color: #0369a1;
+  background: color-mix(in srgb, var(--brand-accent) 10%, var(--surface, var(--surface)));
+  color: var(--brand-accent-hover);
   font-weight: 600;
 }
 .repo-picker-toggle {
@@ -792,8 +792,8 @@ function languageColor(language?: string): string {
 }
 .repo-picker-toggle.selected {
   border-color: #7dd3fc;
-  background: color-mix(in srgb, #0284c7 8%, var(--panel, var(--panel)));
-  color: #0369a1;
+  background: color-mix(in srgb, var(--brand-accent) 8%, var(--panel, var(--panel)));
+  color: var(--brand-accent-hover);
 }
 .repo-picker-toggle svg,
 .ai-safe-tag svg {
@@ -831,7 +831,7 @@ function languageColor(language?: string): string {
   border: 0;
   border-radius: 9px;
   padding: 7px 14px;
-  background: linear-gradient(135deg, #0284c7, #2563eb);
+  background: linear-gradient(135deg, var(--brand-accent), #2563eb);
   color: #ffffff;
   font: inherit;
   font-size: 12px;
@@ -983,7 +983,7 @@ function languageColor(language?: string): string {
 .side-heading button {
   border: 0;
   background: none;
-  color: #0284c7;
+  color: var(--brand-accent);
   font: inherit;
   font-size: 11.5px;
   font-weight: 600;
@@ -997,7 +997,7 @@ function languageColor(language?: string): string {
 .section-heading a:hover,
 .section-heading button:hover,
 .side-heading button:hover {
-  background: color-mix(in srgb, #0284c7 10%, transparent);
+  background: color-mix(in srgb, var(--brand-accent) 10%, transparent);
 }
 .dashboard-list {
   border: 1px solid var(--border, var(--border));
@@ -1032,7 +1032,7 @@ function languageColor(language?: string): string {
 }
 .list-row:hover .row-arrow {
   transform: translate(2px, -2px);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .row-badge {
   width: 30px;
@@ -1253,7 +1253,7 @@ function languageColor(language?: string): string {
 }
 .quick-card button:hover .quick-arrow {
   transform: translateX(2px);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .quick-left {
   display: inline-flex;
@@ -1282,7 +1282,7 @@ function languageColor(language?: string): string {
 }
 .quick-icon.notify {
   background: rgba(14, 165, 233, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .quick-icon.settings {
   background: rgba(100, 116, 139, 0.12);

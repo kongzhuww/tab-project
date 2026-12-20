@@ -74,6 +74,6 @@ watch(recommendationHostActive, active => {
 .fo-cached-play { display:block;width:100%;height:100%;padding:0;overflow:hidden;border:0;border-radius:8px;background:transparent;cursor:pointer; }
 .fo-cached-title { width:100%;padding:0;border:0;background:transparent;text-align:left;cursor:pointer; }
 .fo-cached-local-badge { position:absolute;left:6px;bottom:6px;padding:2px 6px;border-radius:4px;background:rgba(5,150,105,.88);color:#fff;font-size:8px;font-weight:800;letter-spacing:.6px;pointer-events:none; }
-.fo-cached-hero .fo-bili-cover { color:#fff;font-size:25px;background:linear-gradient(145deg,#10b981,#059669); }
+.fo-cached-hero .fo-bili-cover { color:#fff;font-size:25px;background:linear-gradient(145deg,var(--brand-success),#059669); }
 .fo-cache-pager { margin-top: 14px; }
 </style>

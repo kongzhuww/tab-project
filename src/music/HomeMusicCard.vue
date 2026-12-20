@@ -293,12 +293,8 @@ function onCoverError() {
   display: flex;
   align-items: center;
   justify-content: center;
+  background: var(--hero-card-chip-bg);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
-}
-
-:global(html[data-theme="light"]) .hero-music-cover-wrap,
-:global(html[data-theme="lonetrail"]) .hero-music-cover-wrap {
-  background: rgba(15, 23, 42, 0.08);
 }
 
 .hero-music-cover {
@@ -357,7 +353,7 @@ function onCoverError() {
   font-size: 10px;
   font-weight: 600;
   line-height: 1.2;
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--hero-card-chip-bg);
   color: inherit;
   user-select: none;
 }
@@ -372,21 +368,15 @@ function onCoverError() {
   color: #fecaca;
 }
 
-:global(html[data-theme="light"]) .hero-music-source,
-:global(html[data-theme="lonetrail"]) .hero-music-source,
 .hero-music-card.is-dark-ink .hero-music-source {
   background: rgba(15, 23, 42, 0.08);
 }
 
-:global(html[data-theme="light"]) .hero-music-source.is-bili,
-:global(html[data-theme="lonetrail"]) .hero-music-source.is-bili,
 .hero-music-card.is-dark-ink .hero-music-source.is-bili {
   background: rgba(251, 114, 153, 0.18);
   color: #be185d;
 }
 
-:global(html[data-theme="light"]) .hero-music-source.is-netease,
-:global(html[data-theme="lonetrail"]) .hero-music-source.is-netease,
 .hero-music-card.is-dark-ink .hero-music-source.is-netease {
   background: rgba(239, 68, 68, 0.16);
   color: #b91c1c;
@@ -409,15 +399,13 @@ function onCoverError() {
   border-radius: 999px;
   background: linear-gradient(
     to right,
-    rgba(255, 255, 255, 0.85) var(--seek-progress, 0%),
-    rgba(255, 255, 255, 0.2) var(--seek-progress, 0%)
+    color-mix(in srgb, var(--hero-card-fg) 82%, transparent) var(--seek-progress, 0%),
+    color-mix(in srgb, var(--hero-card-fg) 20%, transparent) var(--seek-progress, 0%)
   );
   outline: none;
   cursor: pointer;
 }
 
-:global(html[data-theme="light"]) .hero-music-seek-bar,
-:global(html[data-theme="lonetrail"]) .hero-music-seek-bar,
 .hero-music-card.is-dark-ink .hero-music-seek-bar {
   background: linear-gradient(
     to right,
@@ -431,14 +419,12 @@ function onCoverError() {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--hero-card-fg);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
   cursor: pointer;
   transition: transform 0.15s ease;
 }
 
-:global(html[data-theme="light"]) .hero-music-seek-bar::-webkit-slider-thumb,
-:global(html[data-theme="lonetrail"]) .hero-music-seek-bar::-webkit-slider-thumb,
 .hero-music-card.is-dark-ink .hero-music-seek-bar::-webkit-slider-thumb {
   background: #0f172a;
 }
@@ -489,12 +475,7 @@ function onCoverError() {
 
 .hero-music-icon-btn:hover {
   opacity: 1;
-  background: rgba(255, 255, 255, 0.14);
-}
-
-:global(html[data-theme="light"]) .hero-music-icon-btn:hover,
-:global(html[data-theme="lonetrail"]) .hero-music-icon-btn:hover {
-  background: rgba(15, 23, 42, 0.08);
+  background: var(--hero-card-hover-bg);
 }
 
 .hero-music-icon-btn.is-liked {

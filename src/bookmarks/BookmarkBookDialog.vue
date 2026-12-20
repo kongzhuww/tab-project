@@ -580,7 +580,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 .page-tag {
   font-size: 12px;
   font-weight: 600;
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 
 .page-badge {
@@ -589,7 +589,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   padding: 2px 7px;
   border-radius: 5px;
   background: rgba(2, 132, 199, 0.1);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 
 .page-number {
@@ -621,7 +621,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 }
 
 .bk-slot-card:hover {
-  border-color: color-mix(in srgb, #0284c7 36%, var(--border, var(--border)));
+  border-color: color-mix(in srgb, var(--brand-accent) 36%, var(--border, var(--border)));
   box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
 }
 
@@ -646,7 +646,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 .bk-slot-num {
   font-size: 10.5px;
   font-weight: 700;
-  color: #0284c7;
+  color: var(--brand-accent);
   background: rgba(2, 132, 199, 0.1);
   padding: 1px 5px;
   border-radius: 4px;
@@ -673,7 +673,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 }
 
 .bk-slot-link:hover .bk-slot-title {
-  color: #0284c7;
+  color: var(--brand-accent);
   text-decoration: underline;
 }
 
@@ -709,7 +709,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 .bk-slot-left-note:hover,
 .bk-slot-left-note.is-editing {
-  border-color: color-mix(in srgb, #0284c7 45%, var(--border, var(--border)));
+  border-color: color-mix(in srgb, var(--brand-accent) 45%, var(--border, var(--border)));
 }
 
 .bk-slot-remove {
@@ -751,11 +751,11 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 .bk-mini-btn:hover {
   color: var(--heading, var(--heading));
-  border-color: color-mix(in srgb, #0284c7 45%, var(--border, var(--border)));
+  border-color: color-mix(in srgb, var(--brand-accent) 45%, var(--border, var(--border)));
 }
 
 .bk-mini-btn.danger:hover {
-  color: #dc2626;
+  color: var(--tp-surface-danger);
   border-color: rgba(220, 38, 38, 0.35);
 }
 
@@ -828,7 +828,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 }
 
 .bk-slot-image-remove:hover {
-  background: #dc2626;
+  background: var(--tp-surface-danger);
 }
 
 .bk-note-placeholder {
@@ -871,7 +871,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   height: 100%;
   min-height: 64px;
   resize: none;
-  border: 1px solid #0284c7;
+  border: 1px solid var(--brand-accent);
   border-radius: 6px;
   padding: 6px 8px;
   font-family: inherit;
@@ -885,7 +885,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 .bk-slot-empty {
   border-radius: 11px;
-  border: 1.5px dashed color-mix(in srgb, var(--border, var(--border-strong)) 88%, #0284c7 12%);
+  border: 1.5px dashed color-mix(in srgb, var(--border, var(--border-strong)) 88%, var(--brand-accent) 12%);
   background: color-mix(in srgb, var(--surface, var(--surface)) 60%, transparent);
   display: flex;
   align-items: center;
@@ -899,8 +899,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 .bk-slot-empty.is-drag-over,
 .bk-slot-card.is-drag-over {
-  border-color: #0284c7;
-  background: color-mix(in srgb, #0284c7 9%, var(--panel, var(--panel)));
+  border-color: var(--brand-accent);
+  background: color-mix(in srgb, var(--brand-accent) 9%, var(--panel, var(--panel)));
   box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.18);
 }
 
@@ -947,7 +947,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #cbd5e1;
+  background: var(--border-strong);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
@@ -976,13 +976,13 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 }
 
 .bk-nav-btn:hover:not(:disabled) {
-  border-color: #0284c7;
-  color: #0284c7;
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
 }
 
 .bk-nav-btn.primary {
-  background: #0284c7;
-  border-color: #0284c7;
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
   color: #ffffff;
 }
 
@@ -1023,8 +1023,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 }
 
 .bk-chapter-pill.active {
-  background: #0284c7;
-  border-color: #0284c7;
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
   color: #ffffff;
   font-weight: 600;
 }

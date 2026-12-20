@@ -215,7 +215,7 @@ onUnmounted(() => window.removeEventListener("keydown", keydown));
   border-radius: 6px;
   padding: 2px 8px;
   background: var(--surface);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-size: 11px;
   cursor: pointer;
 }
@@ -225,7 +225,7 @@ onUnmounted(() => window.removeEventListener("keydown", keydown));
   transition: background-color 0.14s ease;
 }
 .launcher-folder-title-box h2.is-renamable:hover {
-  background: color-mix(in srgb, var(--surface, #f1f5f9) 85%, #0284c7 15%);
+  background: color-mix(in srgb, var(--surface, #f1f5f9) 85%, var(--brand-accent) 15%);
 }
 .board-folder-title-edit {
   display: flex;
@@ -236,7 +236,7 @@ onUnmounted(() => window.removeEventListener("keydown", keydown));
 .board-folder-title-input {
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid #0284c7;
+  border: 1px solid var(--brand-accent);
   border-radius: 6px;
   padding: 2px 8px;
   font-size: 14px;

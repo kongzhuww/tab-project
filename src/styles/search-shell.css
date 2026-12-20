@@ -61,15 +61,6 @@
     --surface-hover: rgba(38, 34, 26, 0.09);
     --panel: #f1ede2;
   }
-  html[data-theme="lonetrail"] .search-clear-btn {
-    background: rgba(38, 34, 26, 0.12);
-    color: #26221a;
-  }
-  html[data-theme="lonetrail"] .search-suggestion-badge.badge-bookmark {
-    background: rgba(163, 78, 60, 0.12);
-    color: #a34e3c;
-    border-color: rgba(163, 78, 60, 0.28);
-  }
 
   .hero-clock {
     max-width: 720px;

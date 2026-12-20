@@ -328,8 +328,8 @@ function handleResetSlots() {
 }
 
 .btn-save-green {
-  background: #0284c7;
-  border-color: #0284c7;
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
   color: white;
 }
 
@@ -437,7 +437,7 @@ function handleResetSlots() {
 
 .search-slot-tag.builtin {
   background: rgba(56, 189, 248, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
   border: 1px solid rgba(56, 189, 248, 0.25);
 }
 
@@ -553,7 +553,7 @@ function handleResetSlots() {
 .template-chip-btn:hover {
   border-color: #38bdf8;
   background: rgba(56, 189, 248, 0.08);
-  color: #0284c7;
+  color: var(--brand-accent);
   transform: translateY(-1px);
 }
 
@@ -613,7 +613,7 @@ function handleResetSlots() {
 
 .field-hint code {
   background: rgba(56, 189, 248, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
   padding: 1px 4px;
   border-radius: 4px;
 }

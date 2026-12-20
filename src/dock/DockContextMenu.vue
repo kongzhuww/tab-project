@@ -302,8 +302,8 @@ function handleExternalOpen() {
   background: rgba(16, 185, 129, 0.12);
 }
 .dock-status-tag.is-running .dock-status-dot {
-  background: #10b981;
-  box-shadow: 0 0 6px #10b981;
+  background: var(--brand-success);
+  box-shadow: 0 0 6px var(--brand-success);
 }
 
 .dock-menu-divider {
@@ -356,10 +356,10 @@ function handleExternalOpen() {
 
 .dock-menu-item.item-danger:hover:not(:disabled) {
   background: rgba(220, 38, 38, 0.12);
-  color: #dc2626;
+  color: var(--tp-surface-danger);
 }
 .dock-menu-item.item-danger:hover:not(:disabled) .dock-menu-symbol,
 .dock-menu-item.item-danger:hover:not(:disabled) small {
-  color: #dc2626;
+  color: var(--tp-surface-danger);
 }
 </style>

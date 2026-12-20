@@ -323,7 +323,8 @@ test('theme contrast fixes, retired i18n cleanup, and launcher consolidation hol
   ]);
 
   assert.doesNotMatch(weatherVue, /--card-bg/);
-  assert.match(calendarCss, /html\[data-theme="lonetrail"\] \.todoist-calendar-sidebar/);
+  assert.doesNotMatch(calendarCss, /data-theme=/);
+  assert.match(calendarCss, /\.todoist-calendar-sidebar\s*\{[^}]*background:\s*var\(--panel/);
   assert.doesNotMatch(stylesBundle, /\.launcher-folder-dialog-shell h2\s*\{[^}]*#0f172a/);
 
   assert.doesNotMatch(zhMessages, /常用网站/);

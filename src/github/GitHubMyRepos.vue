@@ -709,7 +709,7 @@ onMounted(() => {
   padding: 8px 18px;
   background: rgba(239, 68, 68, 0.08);
   border-bottom: 1px solid rgba(239, 68, 68, 0.2);
-  color: #dc2626;
+  color: var(--tp-surface-danger);
   font-size: 12px;
   flex-shrink: 0;
 }
@@ -719,7 +719,7 @@ onMounted(() => {
   border-radius: 6px;
   border: 1px solid rgba(239, 68, 68, 0.3);
   background: var(--panel);
-  color: #dc2626;
+  color: var(--tp-surface-danger);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
@@ -794,7 +794,7 @@ onMounted(() => {
   height: 28px;
   padding: 0 8px;
   border-radius: 7px;
-  border: 1px solid #0284c7;
+  border: 1px solid var(--brand-accent);
   background: var(--panel);
   color: var(--heading);
   font-size: 12px;
@@ -816,12 +816,12 @@ onMounted(() => {
 
 .myrepos-btn:hover {
   border-color: rgba(2, 132, 199, 0.45);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 
 .myrepos-btn.primary {
-  border-color: #10b981;
-  background: linear-gradient(135deg, #10b981, #059669);
+  border-color: var(--brand-success);
+  background: linear-gradient(135deg, var(--brand-success), #059669);
   color: #ffffff;
   box-shadow: 0 2px 6px rgba(16, 185, 129, 0.26);
 }
@@ -868,12 +868,12 @@ onMounted(() => {
 .myrepos-group-pill:hover {
   border-color: rgba(2, 132, 199, 0.35);
   background: rgba(2, 132, 199, 0.08);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 
 .myrepos-group-pill.active {
-  border-color: #0284c7;
-  background: #0284c7;
+  border-color: var(--brand-accent);
+  background: var(--brand-accent);
   color: #ffffff;
   font-weight: 700;
   box-shadow: 0 2px 6px rgba(2, 132, 199, 0.28);
@@ -952,7 +952,7 @@ onMounted(() => {
 }
 
 .myrepo-group-menu .menu-item.danger {
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 
 .myrepos-grid-viewport {

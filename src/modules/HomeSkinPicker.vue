@@ -89,7 +89,7 @@ async function selectSkin(skin: HomeSkinId) {
 
 .hero-skin-option[aria-pressed="true"],
 .hero-skin-option:hover:not(:disabled) {
-  border-color: #0284c7;
+  border-color: var(--brand-accent);
 }
 
 .hero-skin-option:disabled {
@@ -133,7 +133,7 @@ async function selectSkin(skin: HomeSkinId) {
 }
 
 .hero-skin-title .lw-app-icon {
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 
 .hero-skin-option small {

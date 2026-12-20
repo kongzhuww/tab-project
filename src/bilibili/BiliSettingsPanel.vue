@@ -270,7 +270,7 @@ onBeforeUnmount(() => {
   font-size: 11px;
   font-weight: 700;
   font-style: normal;
-  color: #0284c7;
+  color: var(--brand-accent);
   background: rgba(2, 132, 199, 0.14);
 }
 
@@ -300,7 +300,7 @@ onBeforeUnmount(() => {
 }
 
 .cache-directory-message.is-error {
-  color: #dc2626;
+  color: var(--tp-surface-danger);
   background: rgba(239, 68, 68, 0.1);
   border: 1px solid rgba(239, 68, 68, 0.25);
 }

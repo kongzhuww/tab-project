@@ -60,13 +60,8 @@
   user-select: none;
   -webkit-user-select: none;
 }
-html[data-theme="light"] .repo.gh-card .meta {
-  border-top-color: rgba(0, 0, 0, 0.06);
-}
 /* GitHub workspace search & header controls */
 .gh-rate { font-size: 12px; color: var(--muted); font-weight: 600; }
-html[data-theme="light"] .gh-rate,
-html[data-theme="lonetrail"] .gh-rate { color: #475569; }
 
 .gh-batch-toggle-btn {
   display: inline-flex; align-items: center; justify-content: center;
@@ -133,7 +128,7 @@ html[data-theme="lonetrail"] .gh-rate { color: #475569; }
 .card-fullscreen-close:hover {
   background: rgba(239, 68, 68, 0.16);
   border-color: rgba(239, 68, 68, 0.4);
-  color: #ef4444;
+  color: var(--tp-control-danger);
   transform: scale(1.06);
 }
 
@@ -247,7 +242,7 @@ body.has-card-fullscreen .ms-panel{
   background: var(--surface-hover);
 }
 .gh-bili-folder.on {
-  background: linear-gradient(135deg, #10b981, #059669);
+  background: linear-gradient(135deg, var(--brand-success), #059669);
   color: #fff;
   font-weight: 600;
   box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
@@ -260,7 +255,7 @@ body.has-card-fullscreen .ms-panel{
 }
 .gh-bili-folder.drag-into {
   background: rgba(16, 185, 129, 0.2);
-  box-shadow: inset 0 0 0 1.5px #10b981;
+  box-shadow: inset 0 0 0 1.5px var(--brand-success);
 }
 .gh-bili-folder span {
   overflow: hidden;
@@ -351,14 +346,14 @@ body.has-card-fullscreen .ms-panel{
   font-size: 10.5px;
   font-weight: 500;
   background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  color: var(--brand-success);
   border: 1px solid rgba(16, 185, 129, 0.25);
   cursor: pointer;
   transition: all 0.15s ease;
 }
 .gh-badge-folder:hover {
   background: rgba(16, 185, 129, 0.22);
-  border-color: #10b981;
+  border-color: var(--brand-success);
 }
 
 /* Fullscreen support */
@@ -439,11 +434,8 @@ body.has-card-fullscreen .ms-panel{
   object-fit: cover;
   flex-shrink: 0;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.05);
-}
-html[data-theme="light"] .gh-owner-avatar {
-  border-color: rgba(0, 0, 0, 0.1);
-  background: rgba(0, 0, 0, 0.04);
+  border: 1px solid var(--border);
+  background: var(--surface);
 }
 
 /* 仓库名 */

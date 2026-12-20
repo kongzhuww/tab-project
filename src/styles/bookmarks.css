@@ -78,7 +78,7 @@
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22) !important;
 }
 .launcher-drag-ghost .launcher-label {
-  color: #0284c7;
+  color: var(--brand-accent);
   font-weight: 700;
   text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
 }
@@ -142,7 +142,7 @@
   font-family: inherit;
 }
 .launcher-link:hover .launcher-label {
-  color: #0284c7;
+  color: var(--brand-accent);
   font-weight: 650;
 }
 .launcher-folder {
@@ -194,7 +194,7 @@
 }
 
 .launcher-folder.drop-target .launcher-folder-preview{
-  border-color: #0284c7 !important;
+  border-color: var(--brand-accent) !important;
   outline: 3px solid rgba(2, 132, 199, 0.35) !important;
   outline-offset: 3px;
   background: rgba(2, 132, 199, 0.12) !important;
@@ -271,9 +271,9 @@
   transform: scale(1);
 }
 .launcher-folder-del-btn:hover {
-  background: #ef4444;
+  background: var(--tp-control-danger);
   color: #ffffff;
-  border-color: #ef4444;
+  border-color: var(--tp-control-danger);
   transform: scale(1.1);
 }
 .launcher-folder.size-large .launcher-folder-del-btn {
@@ -296,7 +296,7 @@
   transition: color 0.15s ease;
 }
 .launcher-folder:hover .launcher-folder-label {
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .launcher-dialog {
   width: min(440px, calc(100vw - 32px));

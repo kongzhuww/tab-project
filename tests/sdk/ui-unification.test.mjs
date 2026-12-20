@@ -94,40 +94,38 @@ test("legacy-home skin is retired and shared MusicPlayerFooter / PaginationBar p
   assert.equal((biliBundle.match(/<PaginationBar\b/g) || []).length, 8);
 });
 
-test("dark theme covers Bilibili comments drawer and Todoist workspace calendar/board", async () => {
-  const [biliCss, calCss, todoistCss] = await Promise.all([
-    readModuleBundle("src/bilibili", [".css"]),
+test("Bilibili comments drawer and Todoist workspace calendar/board use semantic theme tokens without per-theme overrides", async () => {
+  const [biliModalsCss, biliSubCss, calCss, todoistCss, controlsTokens] = await Promise.all([
+    read("src/bilibili/bili-modals.css"),
+    read("src/bilibili/bili-subscription.css"),
     read("src/styles/todoist-calendar.css"),
-    readModuleBundle("src/styles", [".css"]),
+    read("src/styles/todoist-workspace.css"),
+    read("src/design/tokens/controls.css"),
   ]);
 
-  for (const selector of [
-    'html[data-theme="dark"] .bili-mini-comments-body .bili-comment-uname',
-    'html[data-theme="dark"] .bili-mini-comments-body .bili-comment-text',
-    'html[data-theme="dark"] .bili-mini-comments-body .bili-comment-sub-list',
-    'html[data-theme="dark"] .bili-mini-comments-foot',
-    'html[data-theme="dark"] .bili-mini-comments-more-btn',
-  ]) {
-    assert.ok(biliCss.includes(selector), `Missing ${selector} in Bilibili CSS`);
-  }
+  assert.doesNotMatch(biliModalsCss, /html\[data-theme="dark"\]/);
+  assert.doesNotMatch(biliSubCss, /html\[data-theme="dark"\]/);
+  assert.match(biliSubCss, /\.bili-mini-comments-drawer\s*\{[^}]*background:var\(--panel\)/);
 
-  for (const selector of [
-    'html[data-theme="dark"] .cal-nav-label',
-    'html[data-theme="dark"] .cal-nav-btn',
-  ]) {
-    assert.ok(calCss.includes(selector), `Missing ${selector} in todoist-calendar.css`);
-  }
+  assert.doesNotMatch(calCss, /data-theme=/);
+  assert.match(calCss, /\.todoist-calendar-sidebar\s*\{[^}]*background:\s*var\(--panel/);
+  assert.match(calCss, /\.todoist-cal-cell\.selected\s*\{[^}]*background:\s*var\(--tp-control-selected-bg\)/);
+  assert.match(calCss, /\.todoist-cal-logo\s*\{[^}]*color:\s*var\(--tp-accent-secondary\)/);
 
-  for (const selector of [
-    '[data-theme="dark"] .todoist-workspace-body',
-    '[data-theme="dark"] .todoist-board-column-head h3',
-    '[data-theme="dark"] .todoist-board-task',
-    '[data-theme="dark"] .todoist-board-task-title',
-    '[data-theme="dark"] .todoist-column-add',
-    '[data-theme="dark"] .todoist-inline-add',
-    '[data-theme="dark"] .todoist-board-task-description',
+  assert.doesNotMatch(todoistCss, /data-theme=/);
+  assert.match(todoistCss, /\.todoist-workspace-body\s*\{[^}]*background:\s*var\(--panel\)/);
+  assert.match(todoistCss, /\.todoist-board-task\s*\{[^}]*background:\s*var\(--panel\)/);
+  assert.match(todoistCss, /\.todoist-project-tab\.active\s*\{[^}]*background:\s*var\(--brand-accent-soft\)/);
+
+  for (const token of [
+    "--tp-accent-secondary",
+    "--tp-accent-secondary-soft",
+    "--tp-control-selected-bg",
+    "--tp-control-selected-fg",
+    "--tp-control-warning-bg",
+    "--tp-control-danger-soft",
   ]) {
-    assert.ok(todoistCss.includes(selector), `Missing ${selector} in styles CSS`);
+    assert.ok(controlsTokens.includes(`${token}:`), `Missing ${token} in controls.css`);
   }
 });
 

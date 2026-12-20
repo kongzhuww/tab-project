@@ -834,7 +834,7 @@ onUnmounted(() => {
 .bookmark-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #38bdf8, #0284c7);
+  background: linear-gradient(90deg, #38bdf8, var(--brand-accent));
   transition: width 0.16s ease-out;
 }
 .bookmark-progress-folder {

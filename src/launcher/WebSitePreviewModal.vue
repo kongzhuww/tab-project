@@ -775,7 +775,7 @@ onUnmounted(() => {
 
 .wp-close-btn:hover {
   background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 
 .wp-body {
@@ -817,7 +817,7 @@ onUnmounted(() => {
   display: block;
   width: 35%;
   height: 100%;
-  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  background: linear-gradient(90deg, var(--brand-accent), #38bdf8);
   animation: wp-slide 1.2s ease-in-out infinite;
 }
 
@@ -919,7 +919,7 @@ onUnmounted(() => {
   border-radius: 50%;
 }
 
-.wp-browser-chrome .dot.red { background: #ef4444; }
+.wp-browser-chrome .dot.red { background: var(--tp-control-danger); }
 .wp-browser-chrome .dot.yellow { background: #f59e0b; }
 .wp-browser-chrome .dot.green { background: #22c55e; }
 
@@ -935,7 +935,7 @@ onUnmounted(() => {
 .wp-card-hero {
   position: relative;
   height: 260px;
-  background: linear-gradient(135deg, #0f172a, #1e293b 55%, #0369a1);
+  background: linear-gradient(135deg, #0f172a, #1e293b 55%, var(--brand-accent-hover));
   overflow: hidden;
 }
 
@@ -1204,7 +1204,7 @@ onUnmounted(() => {
 .wp-note-error {
   margin: 4px 0 0;
   font-size: 11px;
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 
 .wp-side-footer {

@@ -1417,7 +1417,7 @@ function onClose() {
 }
 
 .bili-mc-thread-tip.is-error {
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 
 .bili-mc-time-divider {
@@ -1860,7 +1860,7 @@ function onClose() {
 }
 
 .bili-mc-send-tip.is-error {
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 
 /* 表情包分页切换浮层（图 6） */
