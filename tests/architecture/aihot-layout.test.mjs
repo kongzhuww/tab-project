@@ -34,5 +34,8 @@ test('Bilibili, GitHub and AI Hot render the same SDK shortcut navigation', asyn
   const sdk = await readFile('src/sdk/ui/WorkspaceChannels.vue', 'utf8');
   assert.match(sdk, /:aria-expanded="!collapsed"/);
   assert.match(sdk, /:aria-current="item.active/);
+  assert.doesNotMatch(sdk, /!important/);
+  assert.doesNotMatch(bili, /\.fo-sidebar-toggle-bar\b|\.fo-sidebar-sub-btn\b/);
+  assert.doesNotMatch(await readFile('src/styles/sidebar-features.css', 'utf8'), /\.fo-sidebar-sub-/);
   assert.doesNotMatch(ai, /\.aihot-nav-(?:card|wrap)/);
 });

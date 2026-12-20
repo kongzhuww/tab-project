@@ -205,12 +205,17 @@ test("SDK AppModalShell provides modeless draggable glass modal shell and replac
 });
 
 test("SDK EmptyState standardizes empty, loading, and retry states across modules", async () => {
+  await assertControlAccentTokensGuaranteed();
   const emptySrc = await read("src/sdk/ui/EmptyState.vue");
   assert.match(emptySrc, /"empty" \| "loading" \| "error"/);
   assert.match(emptySrc, /<AppButton\b/);
-  assert.match(emptySrc, /#0284c7/);
-  assert.match(emptySrc, /var\(--heading/);
-  assert.match(emptySrc, /var\(--border/);
+  assert.match(emptySrc, /border-top-color:\s*var\(--tp-control-accent\)/);
+  assert.match(emptySrc, /color:\s*var\(--tp-control-accent\)/);
+  assert.doesNotMatch(emptySrc, /#0284c7/);
+  assert.match(emptySrc, /var\(--heading\b/);
+  assert.match(emptySrc, /var\(--border\b/);
+  assert.doesNotMatch(emptySrc, /--tp-surface-modal-radius/);
+  assert.doesNotMatch(emptySrc, /--tp-surface-close-hover/);
   assert.doesNotMatch(emptySrc, /var\(--window-focus-color/);
   assert.doesNotMatch(emptySrc, /background:\s*(?:#0f172a|#121212)/i);
 
@@ -399,12 +404,16 @@ test("AppIcon sprite includes more-vertical and migrated menus, cards, modals, a
     const src = await read(relPath);
     assert.match(src, /<BatchActionBar\b/, `${relPath} should render SDK BatchActionBar`);
   }
+  await assertControlAccentTokensGuaranteed();
   const batchBarSrc = await read("src/sdk/ui/BatchActionBar.vue");
-  assert.match(batchBarSrc, /var\(--surface/);
-  assert.match(batchBarSrc, /var\(--border/);
-  assert.match(batchBarSrc, /var\(--heading/);
+  assert.match(batchBarSrc, /var\(--surface\b/);
+  assert.match(batchBarSrc, /var\(--border\b/);
+  assert.match(batchBarSrc, /var\(--heading\b/);
+  assert.match(batchBarSrc, /var\(--tp-control-accent\)/);
+  assert.doesNotMatch(batchBarSrc, /#0284c7/);
   assert.doesNotMatch(batchBarSrc, /background:\s*(?:#0f172a|#121212)/i);
   assert.doesNotMatch(batchBarSrc, /var\(--window-focus-color/);
+  assert.doesNotMatch(batchBarSrc, /--tp-surface-close-hover/);
 
   const migratedFiles = [
     "src/github/GitHubStarsContextMenus.vue",
@@ -473,7 +482,7 @@ test("AppIcon sprite includes more-vertical and migrated menus, cards, modals, a
   }
 });
 
-test("five unified SDK controls share token entrypoints and all referenced --tp-* tokens are defined", async () => {
+test("unified SDK controls and surfaces share token entrypoints and all referenced --tp-* tokens are defined", async () => {
   const [tokensIndex, baseCss, assetsStyles, moduleShell, optionsShell, controlsCss, surfacesCss, typographyCss] =
     await Promise.all([
       read("src/design/tokens/index.css"),
@@ -534,8 +543,15 @@ test("five unified SDK controls share token entrypoints and all referenced --tp-
     "src/sdk/ui/AppPromptModal.vue",
     "src/sdk/ui/ContextMenuSurface.vue",
     "src/sdk/ui/WindowControls.vue",
+    "src/sdk/ui/EmptyState.vue",
+    "src/sdk/ui/BatchActionBar.vue",
+    "src/sdk/ui/WorkspaceChannels.vue",
     "src/toolkit/glass-surface.css",
   ];
+
+  const channelsSrc = await read("src/sdk/ui/WorkspaceChannels.vue");
+  assert.match(channelsSrc, /outline:\s*2px solid var\(--tp-control-focus-ring\)/);
+  assert.doesNotMatch(channelsSrc, /var\(--window-focus-color/);
 
   const usedTokens = new Set();
   for (const relPath of tokenConsumers) {
