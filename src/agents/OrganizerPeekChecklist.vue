@@ -232,7 +232,7 @@ const emit = defineEmits<{
 }
 .step-toast.ok {
   background: rgba(16, 185, 129, 0.12);
-  color: #047857;
+  color: var(--tp-status-success-fg);
 }
 .step-toast.err {
   background: rgba(239, 68, 68, 0.12);
@@ -301,7 +301,7 @@ const emit = defineEmits<{
   flex: none;
   margin-top: 2px;
   border-radius: 50%;
-  border: 2px solid #94a3b8;
+  border: 2px solid var(--muted);
   background: var(--panel, #fff);
   color: #fff;
   font-size: 11px;
@@ -348,7 +348,7 @@ const emit = defineEmits<{
 }
 .status-tag.applied {
   background: rgba(16, 185, 129, 0.16);
-  color: #047857;
+  color: var(--tp-status-success-fg);
 }
 .status-tag.skipped {
   background: rgba(100, 116, 139, 0.14);
@@ -411,7 +411,7 @@ const emit = defineEmits<{
 .op-btn.apply {
   border-color: var(--brand-success);
   background: rgba(16, 185, 129, 0.12);
-  color: #047857;
+  color: var(--tp-status-success-fg);
   font-weight: 600;
 }
 .todo-empty {

@@ -478,7 +478,7 @@ function selectHistory(run: EmployeeRunRecord) {
 }
 .sf-conf.high {
   background: rgba(16, 185, 129, 0.14);
-  color: #047857;
+  color: var(--tp-status-success-fg);
 }
 .sf-conf.medium {
   background: rgba(245, 158, 11, 0.14);

@@ -129,7 +129,7 @@ const emit = defineEmits<{
 .preview-search { background: var(--panel); border-radius: 5px; display: flex; align-items: center; gap: 3px; padding: 3px 6px; }
 .preview-search i, .preview-board i { display: block; width: 20px; height: 3px; background: var(--muted); opacity: .42; border-radius: 3px; }
 .preview-player { display: flex; gap: 5px; align-items: center; font-size: 13px; }
-.preview-player i { width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle,#f59e0b 18%,#172232 19% 42%,#39475a 43% 50%,#172232 51%); }
+.preview-player i { width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle,var(--tp-status-warning) 18%,#172232 19% 42%,#39475a 43% 50%,#172232 51%); }
 .preview-board { display: flex; gap: 3px; }
 .preview-board i { width: 13px; height: 12px; }
 @media (max-width: 1040px) {

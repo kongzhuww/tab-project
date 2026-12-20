@@ -2,24 +2,24 @@
 #vue-github-repositories-root { user-select: none; -webkit-user-select: none; }
 .repos { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; user-select: none; -webkit-user-select: none; }
 .repo.gh-card {
-  display: flex !important;
-  flex-direction: column !important;
-  height: var(--gh-star-card-height, 126px) !important;
-  min-height: var(--gh-star-card-height, 126px) !important;
-  max-height: var(--gh-star-card-height, 126px) !important;
-  box-sizing: border-box !important;
-  padding: var(--gh-star-card-padding, 8px 12px 6px) !important;
-  position: relative !important;
+  display: flex;
+  flex-direction: column;
+  height: var(--gh-star-card-height, 126px);
+  min-height: var(--gh-star-card-height, 126px);
+  max-height: var(--gh-star-card-height, 126px);
+  box-sizing: border-box;
+  padding: var(--gh-star-card-padding, 8px 12px 6px);
+  position: relative;
   border: 1px solid var(--border);
   border-radius: 14px;
   text-decoration: none;
   color: var(--text);
   background: var(--surface);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease !important;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
   user-select: none;
   -webkit-user-select: none;
   cursor: pointer;
-  overflow: hidden !important;
+  overflow: hidden;
   content-visibility: auto;
   contain-intrinsic-size: 0 var(--gh-star-card-height, 126px);
 }
@@ -48,9 +48,9 @@
   -webkit-user-select: none;
 }
 .repo.gh-card .meta {
-  margin-top: auto !important;
+  margin-top: auto;
   padding-top: 7px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid var(--border);
   font-size: 11px;
   color: var(--dim);
   display: flex;
@@ -81,8 +81,8 @@
 .utility-workspace.dragging { will-change:transform; }
 .utility-workspace.dragging .utility-workspace-head { cursor:grabbing; }
 .utility-workspace-head button,.utility-workspace-head a,.utility-workspace-head input,.utility-workspace-head select { touch-action:auto; }
-.utility-workspace-control { display:grid;flex:0 0 30px;width:30px;height:30px;place-items:center;padding:0!important;border:1px solid var(--border)!important;border-radius:7px!important;background:var(--surface)!important;color:var(--muted)!important;font-size:15px!important;cursor:pointer!important; }
-.utility-workspace-control:hover { border-color:var(--border-strong)!important;background:var(--surface-hover)!important;color:var(--heading)!important; }
+.utility-workspace-control { display:grid;flex:0 0 30px;width:30px;height:30px;place-items:center;padding:0;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--muted);font-size:15px;cursor:pointer; }
+.utility-workspace-control:hover { border-color:var(--border-strong);background:var(--surface-hover);color:var(--heading); }
 .utility-workspace-n8n { overflow:hidden;padding-bottom:12px; }
 .utility-workspace-n8n .utility-workspace-head { margin-bottom:10px!important; }
 .repo .name { display: block; text-decoration: none; }
@@ -392,38 +392,38 @@ body.has-card-fullscreen .ms-panel{
 }
 /* 卡片右上角更多选项按钮 */
 .repo.gh-card .fo-card-more {
-  position: absolute !important;
-  top: 9px !important;
-  right: 9px !important;
-  z-index: 5 !important;
-  width: 24px !important;
-  height: 24px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  border: 0 !important;
-  border-radius: 6px !important;
-  background: transparent !important;
-  color: var(--dim) !important;
-  cursor: pointer !important;
-  font-size: 16px !important;
-  line-height: 1 !important;
-  transition: all 0.15s ease !important;
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 5;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  transition: all 0.15s ease;
 }
 .repo.gh-card .fo-card-more:hover {
-  background: var(--surface-hover) !important;
-  color: var(--heading) !important;
+  background: var(--surface-hover);
+  color: var(--heading);
 }
 
 /* 头部布局：孔洞 + 头像 + 仓库名 */
 .gh-card-head {
-  display: flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  width: 100% !important;
-  padding-right: 28px !important; /* 为右上角更多按钮预留间距 */
-  box-sizing: border-box !important;
-  flex-shrink: 0 !important;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding-right: 28px; /* 为右上角更多按钮预留间距 */
+  box-sizing: border-box;
+  flex-shrink: 0;
 }
 
 /* 仓库作者头像 */
@@ -433,7 +433,7 @@ body.has-card-fullscreen .ms-panel{
   border-radius: 50%;
   object-fit: cover;
   flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--border);
   border: 1px solid var(--border);
   background: var(--surface);
 }

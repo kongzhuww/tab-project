@@ -10,16 +10,16 @@
   margin-top: 14px;
 }
 .fo-bili-hero.fo-radio-hero {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  gap: 16px !important;
-  min-height: 55px !important;
-  padding: 0 0 16px !important;
-  background: transparent !important;
-  border: 0 !important;
-  border-bottom: 1px solid var(--border) !important;
-  border-radius: 0 !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 55px;
+  padding: 0 0 16px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
 }
 .fo-bili-hero.fo-radio-hero .fo-hero-left {
   display: flex;
@@ -28,41 +28,41 @@
   min-width: 0;
 }
 .fo-bili-hero.fo-radio-hero > .fo-bili-actions {
-  align-self: center !important;
-  padding-top: 0 !important;
-  display: flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  flex-shrink: 0 !important;
+  align-self: center;
+  padding-top: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 .fo-bili-hero.fo-radio-hero .fo-hero-folder-info {
-  display: flex !important;
-  flex-direction: column !important;
-  min-width: 0 !important;
-  gap: 2px !important;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
 }
 .fo-bili-hero.fo-radio-hero .fo-hero-folder-info h3 {
-  margin: 0 !important;
-  color: var(--heading) !important;
-  font-size: 18px !important;
-  line-height: 1.3 !important;
-  white-space: nowrap !important;
+  margin: 0;
+  color: var(--heading);
+  font-size: 18px;
+  line-height: 1.3;
+  white-space: nowrap;
 }
 .fo-bili-hero.fo-radio-hero .fo-hero-folder-info p {
-  margin: 4px 0 0 !important;
-  color: var(--dim) !important;
-  font-size: 10px !important;
-  white-space: nowrap !important;
+  margin: 4px 0 0;
+  color: var(--dim);
+  font-size: 10px;
+  white-space: nowrap;
 }
 .fo-bili-hero.fo-radio-hero .fo-bili-actions button {
-  white-space: nowrap !important;
+  white-space: nowrap;
 }
 .fo-vue-radio-cover {
-  background: #00aeec !important;
-  border-color: #00aeec !important;
+  background: #00aeec;
+  border-color: #00aeec;
   color: #ffffff;
   box-shadow: 0 3px 10px rgba(0, 174, 236, 0.22);
-  border-radius: 10px !important;
+  border-radius: 10px;
 }
 .fo-vue-radio-cover span {
   font-size: 24px;
@@ -307,11 +307,11 @@
 }
 .bili-radio-like-btn:hover {
   background: rgba(244, 63, 94, 0.12);
-  color: #f43f5e;
+  color: var(--tp-status-rose);
   transform: scale(1.1);
 }
 .bili-radio-like-btn.liked {
-  color: #f43f5e;
+  color: var(--tp-status-rose);
 }
 .bili-radio-liked-pill {
   display: inline-flex;
@@ -326,7 +326,7 @@
   background: rgba(244, 63, 94, 0.16) !important;
 }
 .bili-radio-liked-pill .heart {
-  color: #f43f5e;
+  color: var(--tp-status-rose);
 }
 .bili-radio-liked-pill small {
   font-size: 10px;
@@ -336,7 +336,7 @@
 }
 .bili-radio-liked-pill.active {
   background: rgba(244, 63, 94, 0.16) !important;
-  border-color: #f43f5e !important;
+  border-color: var(--tp-status-rose) !important;
 }
 .bili-radio-editor {
   display: flex;
@@ -450,7 +450,7 @@
 .bili-radio-sub-tool-btn.like.liked {
   border-color: rgba(244, 63, 94, 0.4);
   background: rgba(244, 63, 94, 0.12);
-  color: #f43f5e;
+  color: var(--tp-status-rose);
 }
 .bili-radio-player-footer {
   margin: 10px -14px -14px;

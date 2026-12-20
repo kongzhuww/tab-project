@@ -115,7 +115,7 @@ function statusBadge(status: EmployeeRunRecord['status'], kind?: EmployeeRunReco
 }
 .emp-run-top { display: flex; align-items: center; gap: 7px; font-size: 11px; }
 .emp-run-badge { padding: 1px 7px; border-radius: 999px; font-weight: 600; }
-.emp-run-badge.analyzed { background: rgba(16, 185, 129, 0.14); color: #059669; }
+.emp-run-badge.analyzed { background: rgba(16, 185, 129, 0.14); color: var(--tp-status-success-fg); }
 .emp-run-badge.skipped-gate { background: rgba(245, 158, 11, 0.14); color: var(--tp-control-warning-fg); }
 .emp-run-badge.skipped-no-sub { background: var(--surface, #f1f5f9); color: var(--muted, #64748b); }
 .emp-run-badge.error { background: rgba(239, 68, 68, 0.12); color: var(--tp-surface-danger); }

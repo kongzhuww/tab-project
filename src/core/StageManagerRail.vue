@@ -542,8 +542,8 @@ function handleClose(id: string) {
 }
 
 .stage-card-close:hover {
-  background: #ef4444;
-  border-color: #ef4444;
+  background: var(--tp-control-danger);
+  border-color: var(--tp-control-danger);
   color: #ffffff;
 }
 

@@ -5,7 +5,7 @@
 .todoist-board-task.drag-after::after { bottom:-6px; }
 .todoist-board-task.completed {
   opacity: .5;
-  background: rgba(0, 0, 0, 0.02);
+  background: var(--surface);
   border-color: #e5e5e5;
   box-shadow: none;
 }

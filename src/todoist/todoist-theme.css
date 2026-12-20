@@ -1,11 +1,4 @@
-/* Todoist 主体色值已收口到全局语义变量（--background / --panel / --surface / --border / --text 等）。
-   此处仅移除孤星主题通用 .card 的左侧三色书脊条与右上角 MOD 编号，避免遮挡关闭按钮。 */
-html[data-theme="lonetrail"] #todoist-workspace.card::before,
-html[data-theme="lonetrail"] #todoist-workspace.card::after {
-  content: none;
-  display: none;
-}
-
+/* Todoist 主体色值已全部收口到全局语义变量（--background / --panel / --surface / --border / --text 等）。 */
 html[data-theme="lonetrail"] .todoist-workspace-body {
   background: var(--background);
 }

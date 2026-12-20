@@ -833,8 +833,8 @@ onUnmounted(() => {
   gap: 10px;
   padding: 7px 12px;
   font-size: 11.5px;
-  background: color-mix(in srgb, #f59e0b 12%, var(--panel, var(--panel)));
-  border-bottom: 1px solid color-mix(in srgb, #f59e0b 30%, transparent);
+  background: color-mix(in srgb, var(--tp-status-warning) 12%, var(--panel, var(--panel)));
+  border-bottom: 1px solid color-mix(in srgb, var(--tp-status-warning) 30%, transparent);
   color: var(--text, var(--text));
   flex-shrink: 0;
 }
@@ -920,7 +920,7 @@ onUnmounted(() => {
 }
 
 .wp-browser-chrome .dot.red { background: var(--tp-control-danger); }
-.wp-browser-chrome .dot.yellow { background: #f59e0b; }
+.wp-browser-chrome .dot.yellow { background: var(--tp-status-warning); }
 .wp-browser-chrome .dot.green { background: #22c55e; }
 
 .wp-browser-chrome .chrome-url {

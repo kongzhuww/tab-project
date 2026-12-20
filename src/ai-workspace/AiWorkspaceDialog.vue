@@ -883,7 +883,7 @@ async function send() {
 .run-summary pre { margin:6px 0 0; padding:10px 12px; border-radius:9px; border:1px solid var(--border,#e4e9f1); background:var(--surface,#f7f8fb); white-space:pre-wrap; overflow-wrap:anywhere; max-height:220px; overflow:auto; font:11.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--text,#475569); }
 .tool-step-list { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
 .tool-step-pill { padding:2px 8px; border-radius:6px; border:1px solid var(--border,#dce3ed); background:var(--surface,#f5f7fb); font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--text,#475569); }
-.tool-step-pill.ok { border-color:rgba(16,185,129,.35); background:rgba(16,185,129,.08); color:#047857; }
+.tool-step-pill.ok { border-color:rgba(16,185,129,.35); background:rgba(16,185,129,.08); color:var(--tp-status-success-fg); }
 .tool-step-pill.error, .tool-step-pill.denied { border-color:rgba(239,68,68,.3); background:rgba(239,68,68,.08); color:var(--tp-control-danger-fg); }
 .mcp-approval-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:0 4px 8px; padding:10px 13px; border:1px solid rgba(2,132,199,.38); border-radius:12px; background:color-mix(in srgb,var(--panel,#ffffff) 92%,var(--brand-accent) 8%); box-shadow:0 4px 14px rgba(2,132,199,.1); }
 .mcp-approval-info { display:flex; flex-direction:column; gap:3px; min-width:0; flex:1; }
@@ -893,7 +893,7 @@ async function send() {
 .mcp-approval-actions button { padding:5px 10px; border-radius:8px; font-size:11.5px; font-weight:650; cursor:pointer; }
 .mcp-btn-allow { border:1px solid var(--brand-accent); background:var(--brand-accent); color:#fff; }
 .mcp-btn-allow:hover { background:var(--brand-accent-hover); }
-.mcp-btn-always { border:1px solid rgba(16,185,129,.4); background:rgba(16,185,129,.12); color:#047857; }
+.mcp-btn-always { border:1px solid rgba(16,185,129,.4); background:rgba(16,185,129,.12); color:var(--tp-status-success-fg); }
 .mcp-btn-always:hover { background:rgba(16,185,129,.2); }
 .mcp-btn-deny { border:1px solid rgba(239,68,68,.35); background:rgba(239,68,68,.08); color:var(--tp-surface-danger); }
 .mcp-btn-deny:hover { background:rgba(239,68,68,.16); }
@@ -927,7 +927,7 @@ async function send() {
 .telemetry-steps svg { width:12px; height:12px; color:var(--muted); }
 .telemetry-steps strong { color:var(--text,#334155); font-weight:600; }
 .telemetry-speed { display:inline-flex; align-items:center; gap:2px; color:var(--muted,#64748b); }
-.telemetry-speed svg { width:12px; height:12px; color:#f59e0b; }
+.telemetry-speed svg { width:12px; height:12px; color:var(--tp-status-warning); }
 .msg-actions { width:100%; display:flex; align-items:center; justify-content:flex-end; gap:6px; margin-top:4px; font-size:11px; color:var(--muted,#94a3b8); }
 .copy-btn { width:24px; height:24px; display:inline-grid; place-items:center; border:0; background:transparent; color:var(--muted,#94a3b8); padding:0; border-radius:6px; cursor:pointer; transition:background-color .14s,color .14s; }
 .copy-btn svg { width:13.5px; height:13.5px; }
@@ -936,7 +936,7 @@ async function send() {
 .welcome-topbar-actions { position:absolute; top:16px; right:20px; z-index:12; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .welcome-status-pill,
 .welcome-settings-pill { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--border,rgba(19,20,22,0.1)); border-radius:999px; padding:5px 11px; background:color-mix(in srgb,var(--panel,#ffffff) 84%,transparent); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); color:var(--muted,#526075); font-size:11.5px; line-height:1.2; transition:background-color .15s ease,border-color .15s ease,color .15s ease; }
-.welcome-status-pill .status-dot { width:7px; height:7px; border-radius:50%; background:#f59e0b; flex:none; }
+.welcome-status-pill .status-dot { width:7px; height:7px; border-radius:50%; background:var(--tp-status-warning); flex:none; }
 .welcome-status-pill.ready { color:var(--text,#1f2937); }
 .welcome-status-pill.ready .status-dot { background:var(--brand-success); }
 .welcome-settings-pill { cursor:pointer; }

@@ -555,12 +555,12 @@ button.search-meta-pill:focus-visible {
 }
 
 .highlight-locate-bookmark-btn {
-  color: #0284c7;
+  color: var(--brand-accent);
   font-weight: 600;
 }
 .highlight-locate-bookmark-btn:hover {
   background: rgba(2, 132, 199, 0.12);
-  color: #0369a1;
+  color: var(--brand-accent-hover);
 }
 
 .search-suggestion-badge.is-clickable {

@@ -122,7 +122,7 @@ const emit = defineEmits<{ toggle: [] }>();
 }
 .fo-sidebar-following-wrap {
   --ch-accent: var(--brand-accent);
-  --ch-tint: #0284c7;
+  --ch-tint: var(--brand-accent);
   --ch-active-shadow-color: var(--ch-tint);
 }
 .fo-sidebar-recommend-wrap {

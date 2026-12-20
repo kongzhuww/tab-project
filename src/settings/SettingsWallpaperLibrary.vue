@@ -6,7 +6,7 @@
       <button
         type="button"
         class="btn-primary"
-        style="background: linear-gradient(135deg, #0284c7, #38bdf8); border: none; font-weight: 600;"
+        style="background: linear-gradient(135deg, var(--brand-accent), var(--brand-accent-hover)); border: none; font-weight: 600;"
         @click="handleConnectSteamWorkshop"
       >
         ⚡ 关联 wallpaper 文件夹
@@ -109,7 +109,7 @@
             <span>{{ item.type === 'video' ? '▶' : (item.type === 'web' ? '🌐' : '🎨') }}</span>
           </div>
 
-          <span class="wallpaper-card-badge" :style="{ background: item.type === 'video' ? '#8b5cf6' : '#0284c7' }">
+          <span class="wallpaper-card-badge" :style="{ background: item.type === 'video' ? '#8b5cf6' : 'var(--brand-accent)' }">
             {{ item.type === 'video' ? '4K 视频' : (item.type === 'web' ? 'Web 交互' : 'Scene 场景') }}
           </span>
           <span v-if="currentWallpaperValue?.workshopId === item.id" class="wallpaper-card-active-pill">
@@ -207,7 +207,7 @@
             <input
               v-model="editingWallpaperTitle"
               type="text"
-              style="width: 100%; box-sizing: border-box; padding: 2px 6px; font-size: 11px; border: 1px solid #38bdf8; border-radius: 4px; background: var(--panel); color: var(--text);"
+              style="width: 100%; box-sizing: border-box; padding: 2px 6px; font-size: 11px; border: 1px solid var(--brand-accent); border-radius: 4px; background: var(--panel); color: var(--text);"
               @keydown="onImeEnter($event, () => saveRenameWallpaper(item))"
               @keydown.esc="cancelRenameWallpaper"
             />

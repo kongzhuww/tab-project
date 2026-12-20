@@ -160,15 +160,12 @@ async function handleAddExternal() {
   height: 18px;
   padding: 0 7px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, #f59e0b 38%, transparent);
-  background: color-mix(in srgb, #f59e0b 14%, var(--panel));
-  color: #d97706;
+  border: 1px solid color-mix(in srgb, var(--tp-status-warning) 38%, transparent);
+  background: color-mix(in srgb, var(--tp-status-warning) 14%, var(--panel));
+  color: var(--tp-status-warning-fg);
   font-size: 10.5px;
   font-weight: 600;
   line-height: 1;
-}
-:global(html[data-theme="dark"]) .pm-ext-beta-badge {
-  color: #fbbf24;
 }
 .pm-ext-hint {
   font-size: 11px;

@@ -379,7 +379,7 @@ async function removeAcpProfile(id: string) {
 .native-settings{display:flex;flex-direction:column;gap:14px}
 .intro{margin:0;color:var(--muted,#64748b);line-height:1.65;font-size:12.5px}
 .status-bar{display:inline-flex;align-items:center;align-self:flex-start;padding:5px 12px;border-radius:999px;background:rgba(245,158,11,.1);color:var(--tp-control-warning-fg);font-size:12px;font-weight:550}
-.status-bar span{display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:#f59e0b}
+.status-bar span{display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--tp-status-warning)}
 .status-bar.ready{background:rgba(16,185,129,.12);color:var(--brand-success)}
 .status-bar.ready span{background:var(--brand-success)}
 .hero-card,.guide-card,.form-card{display:flex;flex-direction:column;gap:11px;padding:18px;border:1px solid var(--border,#e4e9f1);border-radius:14px;background:var(--surface,#fafbfc)}

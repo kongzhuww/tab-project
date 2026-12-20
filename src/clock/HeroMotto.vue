@@ -197,6 +197,6 @@ onMounted(() => {
 }
 
 .danger-btn {
-  color: #f87171;
+  color: var(--tp-control-danger-fg);
 }
 </style>

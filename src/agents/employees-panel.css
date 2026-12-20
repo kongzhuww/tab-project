@@ -270,7 +270,7 @@
   font-weight: 500;
 }
 .emp-chip.sky { background: rgba(14, 165, 233, 0.12); color: var(--brand-accent); }
-.emp-chip.emerald { background: rgba(16, 185, 129, 0.12); color: #059669; }
+.emp-chip.emerald { background: rgba(16, 185, 129, 0.12); color: var(--tp-status-success-fg); }
 .emp-chip.neutral { background: var(--surface, #f3f5f8); color: var(--muted, #52627a); }
 .emp-card-err {
   font-size: 11px;

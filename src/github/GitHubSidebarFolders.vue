@@ -613,7 +613,7 @@ useActiveListeners(
   gap: 3px;
   background: rgba(244, 63, 94, 0.14);
   border: 1px solid rgba(244, 63, 94, 0.35);
-  color: #f43f5e;
+  color: var(--tp-status-rose);
   border-radius: 6px;
   font-size: 10.5px;
   font-weight: 600;
@@ -624,7 +624,7 @@ useActiveListeners(
 }
 
 .fo-move-target-cancel:hover {
-  background: #f43f5e;
+  background: var(--tp-status-rose);
   color: #fff;
 }
 

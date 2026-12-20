@@ -827,7 +827,7 @@ onMounted(() => {
 }
 
 .myrepos-btn.primary:hover {
-  border-color: #059669;
+  border-color: var(--tp-status-success-fg);
   color: #ffffff;
   filter: brightness(1.04);
 }
@@ -1070,7 +1070,7 @@ onMounted(() => {
   border-radius: 6px;
   background: rgba(16, 185, 129, 0.1);
   border: 1px solid rgba(16, 185, 129, 0.28);
-  color: #059669;
+  color: var(--tp-status-success-fg);
   font-size: 10.5px;
   font-weight: 600;
   white-space: nowrap;

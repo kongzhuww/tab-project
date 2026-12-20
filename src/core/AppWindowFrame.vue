@@ -517,7 +517,7 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #f87171;
+  color: var(--tp-control-danger-fg);
 }
 
 .lw-error-title {
@@ -530,7 +530,7 @@ defineExpose({
 .lw-error-desc {
   margin: 0;
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--muted);
 }
 
 .lw-error-details {
@@ -575,9 +575,9 @@ defineExpose({
 }
 
 .lw-error-btn.secondary {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-hover);
   color: #e2e8f0;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid var(--border);
 }
 
 .lw-error-btn.secondary:hover {

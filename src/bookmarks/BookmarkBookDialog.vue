@@ -487,7 +487,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   width: 30px;
   height: 44px;
   border: none;
-  background: linear-gradient(180deg, #f43f5e 0%, #e11d48 100%);
+  background: linear-gradient(180deg, var(--tp-status-rose) 0%, #e11d48 100%);
   color: #ffffff;
   cursor: pointer;
   display: flex;

@@ -385,8 +385,8 @@ function handleResetSlots() {
 }
 
 .btn-slot-move:hover:not(:disabled) {
-  border-color: #38bdf8;
-  color: #38bdf8;
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
   background: rgba(56, 189, 248, 0.1);
 }
 
@@ -443,7 +443,7 @@ function handleResetSlots() {
 
 .search-slot-tag.custom {
   background: rgba(16, 185, 129, 0.12);
-  color: #059669;
+  color: var(--tp-status-success-fg);
   border: 1px solid rgba(16, 185, 129, 0.25);
 }
 
@@ -479,8 +479,8 @@ function handleResetSlots() {
 
 .btn-slot-del:hover {
   background: rgba(244, 63, 94, 0.12);
-  border-color: #f43f5e;
-  color: #f43f5e;
+  border-color: var(--tp-status-rose);
+  color: var(--tp-status-rose);
 }
 
 .search-slot-add-drawer {
@@ -551,7 +551,7 @@ function handleResetSlots() {
 }
 
 .template-chip-btn:hover {
-  border-color: #38bdf8;
+  border-color: var(--brand-accent);
   background: rgba(56, 189, 248, 0.08);
   color: var(--brand-accent);
   transform: translateY(-1px);
@@ -602,7 +602,7 @@ function handleResetSlots() {
 }
 
 .slot-form-field input[type="text"]:focus {
-  border-color: #38bdf8;
+  border-color: var(--brand-accent);
 }
 
 .field-hint {
@@ -685,7 +685,7 @@ function handleResetSlots() {
 }
 
 .btn-ghost-small:hover {
-  color: #38bdf8;
+  color: var(--brand-accent);
   background: rgba(56, 189, 248, 0.08);
 }
 

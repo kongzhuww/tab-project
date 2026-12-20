@@ -369,7 +369,7 @@ function onCoverError() {
 }
 
 .hero-music-card.is-dark-ink .hero-music-source {
-  background: rgba(15, 23, 42, 0.08);
+  background: var(--surface-hover);
 }
 
 .hero-music-card.is-dark-ink .hero-music-source.is-bili {
@@ -480,7 +480,7 @@ function onCoverError() {
 
 .hero-music-icon-btn.is-liked {
   opacity: 1;
-  color: #f43f5e;
+  color: var(--tp-status-rose);
   --lw-heart-fill: currentColor;
 }
 
@@ -506,21 +506,21 @@ function onCoverError() {
 .degraded-icon {
   display: inline-flex;
   align-items: center;
-  color: #34d399;
+  color: var(--tp-status-success-fg);
 }
 
 .degraded-status {
-  color: #34d399;
+  color: var(--tp-status-success-fg);
   font-weight: 700;
 }
 
 .degraded-host-tag {
   font-size: 10px;
   opacity: 0.78;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--surface-hover);
   padding: 1px 6px;
   border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--border);
 }
 
 .degraded-title-row {
@@ -556,7 +556,7 @@ function onCoverError() {
 
 .degraded-progress-bar-fill {
   height: 100%;
-  background: #10b981;
+  background: var(--brand-success);
   transition: width 0.25s linear;
 }
 
@@ -567,7 +567,7 @@ function onCoverError() {
 }
 
 .degraded-btn {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--surface-hover);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: inherit;
   padding: 3px 8px;
@@ -579,8 +579,8 @@ function onCoverError() {
 }
 
 .degraded-btn:hover {
-  border-color: #10b981;
-  color: #10b981;
+  border-color: var(--brand-success);
+  color: var(--brand-success);
 }
 
 .degraded-time {

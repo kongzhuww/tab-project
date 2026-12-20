@@ -36,16 +36,45 @@
 
   /* 窗口关闭按钮悬停语义色（与确认框危险按钮 --tp-surface-danger 区分） */
   --tp-surface-close-hover: #ef4444;
+
+  /* 毛玻璃预设语义变量（深色主题基准） */
+  --tp-glass-fg: #f8fafc;
+  --tp-glass-tint: 15 23 42;
+  --tp-glass-alpha: 0.56;
+  --tp-glass-dense-bg: rgba(15, 23, 42, 0.88);
+  --tp-glass-border: rgba(255, 255, 255, 0.22);
+  --tp-glass-shadow: 0 14px 34px rgba(0, 0, 0, 0.3);
+  --tp-glass-drawer-bg: rgba(15, 23, 42, 0.9);
+  --tp-glass-drawer-border: rgba(255, 255, 255, 0.14);
+  --tp-glass-drawer-shadow: -12px 0 40px rgba(0, 0, 0, 0.42);
 }
 
 html[data-theme="light"] {
   --tp-surface-window-shadow: 0 16px 40px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.06);
   --tp-surface-modal-shadow: 0 20px 56px rgba(15, 23, 42, 0.22), 0 4px 14px rgba(15, 23, 42, 0.08);
   --tp-surface-menu-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08);
+  --tp-glass-fg: #0f172a;
+  --tp-glass-tint: 255 255 255;
+  --tp-glass-alpha: 0.72;
+  --tp-glass-dense-bg: rgba(255, 255, 255, 0.92);
+  --tp-glass-border: rgba(15, 23, 42, 0.14);
+  --tp-glass-shadow: 0 16px 38px rgba(15, 23, 42, 0.14);
+  --tp-glass-drawer-bg: rgba(255, 255, 255, 0.95);
+  --tp-glass-drawer-border: rgba(15, 23, 42, 0.12);
+  --tp-glass-drawer-shadow: -12px 0 38px rgba(15, 23, 42, 0.14);
 }
 
 html[data-theme="lonetrail"] {
   --tp-surface-window-shadow: 0 16px 40px rgba(68, 48, 24, 0.18), 0 0 0 1px rgba(44, 36, 27, 0.08);
   --tp-surface-modal-shadow: 0 24px 56px rgba(68, 48, 24, 0.2);
   --tp-surface-menu-shadow: 0 16px 38px rgba(68, 48, 24, 0.18);
+  --tp-glass-fg: #2c241b;
+  --tp-glass-tint: 251 247 239;
+  --tp-glass-alpha: 0.78;
+  --tp-glass-dense-bg: rgba(251, 247, 239, 0.94);
+  --tp-glass-border: rgba(44, 36, 27, 0.16);
+  --tp-glass-shadow: 0 16px 38px rgba(68, 48, 24, 0.15);
+  --tp-glass-drawer-bg: rgba(251, 247, 239, 0.96);
+  --tp-glass-drawer-border: rgba(44, 36, 27, 0.14);
+  --tp-glass-drawer-shadow: -12px 0 38px rgba(68, 48, 24, 0.16);
 }

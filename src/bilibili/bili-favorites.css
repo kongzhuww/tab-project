@@ -53,7 +53,7 @@
   color: var(--brand-accent);
 }
 .fo-context-item.danger {
-  color: #f43f5e;
+  color: var(--tp-status-rose);
 }
 .fo-context-item.danger:hover {
   background: rgba(244, 63, 94, 0.12);
@@ -214,52 +214,52 @@
 }
 
 .bili-header-up-group-btn {
-  margin: 0 !important;
-  height: 36px !important;
-  padding: 0 14px !important;
-  white-space: nowrap !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  border-radius: 8px !important;
-  cursor: pointer !important;
-  background: var(--surface, rgba(255, 255, 255, 0.08)) !important;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12)) !important;
-  color: var(--text, #f1f5f9) !important;
-  font-size: 12px !important;
+  margin: 0;
+  height: 36px;
+  padding: 0 14px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
 }
 
 .bili-header-up-group-btn:hover {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.15)) !important;
-  color: var(--heading, #fff) !important;
+  background: var(--surface-hover);
+  color: var(--heading);
 }
 
 .bili-header-msg-btn {
-  position: relative !important;
-  margin: 0 !important;
-  height: 36px !important;
-  padding: 0 12px !important;
-  white-space: nowrap !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  border-radius: 8px !important;
-  cursor: pointer !important;
-  background: var(--surface, rgba(255, 255, 255, 0.08)) !important;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12)) !important;
-  color: var(--text, #f1f5f9) !important;
-  font-size: 12px !important;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  position: relative;
+  margin: 0;
+  height: 36px;
+  padding: 0 12px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .bili-header-msg-btn:hover {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.15)) !important;
-  color: var(--heading, #fff) !important;
-  border-color: rgba(244, 114, 182, 0.5) !important;
+  background: var(--surface-hover);
+  color: var(--heading);
+  border-color: rgba(244, 114, 182, 0.5);
 }
 .bili-header-msg-btn.is-active {
-  background: #ec4899 !important;
-  border-color: #ec4899 !important;
-  color: #fff !important;
+  background: #ec4899;
+  border-color: #ec4899;
+  color: #fff;
 }
 .bili-header-msg-icon {
   display: inline-flex;
@@ -419,7 +419,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #94a3b8;
+  background: var(--muted);
   flex-shrink: 0;
   transition: background-color 0.2s;
 }
@@ -482,7 +482,7 @@
 .fo-bili-batch-actions button { min-height:34px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);cursor:pointer;font-size:10.5px;transition:all .15s ease; }
 .fo-bili-batch-actions button:hover:not(:disabled) { border-color:#00aeec;color:#00aeec;background:rgba(0,174,236,.08); }
 .fo-bili-batch-actions button:disabled { opacity:.4;cursor:not-allowed; }
-.fo-bili-batch-actions button.picking-target { background:#f43f5e !important;border-color:#f43f5e !important;color:#fff !important;font-weight:700;box-shadow:0 0 10px rgba(244,63,94,.4); }
+.fo-bili-batch-actions button.picking-target { background:var(--tp-status-rose) !important;border-color:var(--tp-status-rose) !important;color:#fff !important;font-weight:700;box-shadow:0 0 10px rgba(244,63,94,.4); }
 .fo-picking-move-target .fo-bili-sidebar { box-shadow:inset 0 0 0 2px #00aeec;border-radius:14px 0 0 14px; }
 
 /* 目标选择模式下的侧边栏顶部取消横幅 */
@@ -519,7 +519,7 @@
 .fo-move-target-cancel {
   background: rgba(244, 63, 94, 0.15);
   border: 1px solid rgba(244, 63, 94, 0.4);
-  color: #f43f5e;
+  color: var(--tp-status-rose);
   border-radius: 6px;
   font-size: 10.5px;
   font-weight: 600;
@@ -530,7 +530,7 @@
 }
 
 .fo-move-target-cancel:hover {
-  background: #f43f5e;
+  background: var(--tp-status-rose);
   color: #fff;
 }
 
@@ -693,40 +693,40 @@
 
 .fo-sidebar-favorite-hub { display:flex;align-items:center;justify-content:space-between;gap:var(--tp-control-gap-md);margin:0 4px 8px;padding:8px 8px 8px 10px;border:1px solid rgba(245,158,11,.34);border-radius:var(--tp-control-radius-base);background:linear-gradient(135deg,rgba(245,158,11,.13),rgba(245,158,11,.04));box-sizing:border-box; }
 .fo-sidebar-favorite-hub .fo-sidebar-sub-main { display:flex;align-items:center;gap:var(--tp-control-gap-md);min-width:0; }
-.fo-sidebar-favorite-hub .fo-sidebar-sub-icon { font-size:16px;line-height:1;flex-shrink:0;color:#f59e0b; }
+.fo-sidebar-favorite-hub .fo-sidebar-sub-icon { font-size:16px;line-height:1;flex-shrink:0;color:var(--tp-status-warning); }
 .fo-sidebar-favorite-hub .fo-sidebar-sub-text { display:flex;flex-direction:column;min-width:0;gap:1px; }
 .fo-sidebar-favorite-hub .fo-sidebar-sub-text strong { font-size:12px;font-weight:600;color:var(--heading);line-height:1.2; }
 .fo-sidebar-favorite-hub .fo-sidebar-sub-text small { font-size:9.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
-.fo-sidebar-hub-add { display:grid;width:25px;height:25px;flex:none;place-items:center;padding:0;border:0;border-radius:var(--tp-control-radius-pill);background:#f59e0b;color:var(--tp-control-accent-text);cursor:pointer;font-size:16px;line-height:1;box-shadow:0 3px 8px rgba(245,158,11,.25); }
+.fo-sidebar-hub-add { display:grid;width:25px;height:25px;flex:none;place-items:center;padding:0;border:0;border-radius:var(--tp-control-radius-pill);background:var(--tp-status-warning);color:var(--tp-control-accent-text);cursor:pointer;font-size:16px;line-height:1;box-shadow:0 3px 8px rgba(245,158,11,.25); }
 .fo-sidebar-hub-add:hover { background:#d97706;transform:translateY(-1px); }
 
 /* 收藏夹顶栏精简（左侧封面与信息，中间搜索栏，右侧操作按钮） */
 .fo-bili-hero.fo-hero-persistent {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  gap: 16px !important;
-  min-height: 56px !important;
-  padding-bottom: 14px !important;
-  border-bottom: 1px solid var(--border) !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
 }
 .fo-bili-hero.fo-hero-persistent .fo-hero-left {
-  flex-shrink: 0 !important;
+  flex-shrink: 0;
 }
 .fo-hero-bili-search {
-  flex: 1 1 auto !important;
-  max-width: 480px !important;
-  min-width: 200px !important;
-  margin: 0 12px !important;
-  position: relative !important;
+  flex: 1 1 auto;
+  max-width: 480px;
+  min-width: 200px;
+  margin: 0 12px;
+  position: relative;
 }
 .fo-bili-hero.fo-hero-persistent > .fo-bili-actions {
-  align-self: center !important;
-  padding-top: 0 !important;
-  display: flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  flex-shrink: 0 !important;
+  align-self: center;
+  padding-top: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 .fo-bili-hero.fo-hero-persistent .hero-action-btn {
   height: 32px !important;
@@ -858,18 +858,9 @@
   background: transparent;
 }
 .card.card-fullscreen .fo-bili-main::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--surface-hover);
   border-radius: 999px;
 }
 .card.card-fullscreen .fo-bili-main::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.25);
-}
-
-html[data-theme="lonetrail"] #daily-bilibili.card {
-  transform: none;
-}
-
-html[data-theme="lonetrail"] #daily-bilibili.card:hover {
-  transform: none;
-  border-color: rgba(163, 78, 60, 0.5);
 }

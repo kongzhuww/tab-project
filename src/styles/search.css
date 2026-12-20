@@ -19,7 +19,7 @@
 .search .s-icon { display:grid;width:31px;height:31px;flex:none;place-items:center;padding:0;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--hero-card-muted);font-size:21px;cursor:pointer;transition:.15s; }
 .search .s-icon:hover,.search .s-icon:focus-visible { border-color:var(--hero-card-chip-border);background:var(--hero-card-hover-bg);color:var(--hero-card-fg);outline:0; }
 .search .s-icon img { width:19px;height:19px;display:block; }
-.search-mode-badge { color:#34d399;font-size:8px;font-weight:850;letter-spacing:.08em;white-space:nowrap; }
+.search-mode-badge { color:var(--tp-status-success-fg);font-size:8px;font-weight:850;letter-spacing:.08em;white-space:nowrap; }
 .search input,
 .search input:focus,
 .search input:focus-visible {
@@ -94,7 +94,7 @@
 }
 html[data-theme="dark"] .search-suggestions {
   background: rgba(10, 18, 28, 0.96);
-  border-color: rgba(255, 255, 255, 0.14);
+  border-color: var(--border);
   backdrop-filter: blur(18px);
 }
 .search-suggestions[hidden] { display: none; }

@@ -1340,7 +1340,7 @@ onMounted(() => {
 
 <style scoped>
 .upload-progress { display: grid; gap: 5px; font-size: 12px; color: var(--text); }
-.upload-progress progress { width: 100%; accent-color: #10b981; height: 10px; }
+.upload-progress progress { width: 100%; accent-color: var(--brand-success); height: 10px; }
 .sync-workspace {
   display: flex;
   flex-direction: column;
@@ -1388,7 +1388,7 @@ onMounted(() => {
 .sync-icon-badge.is-accent {
   background: rgba(2, 132, 199, 0.12);
   border-color: rgba(2, 132, 199, 0.28);
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 .sync-row-copy {
   display: flex;
@@ -1466,7 +1466,7 @@ onMounted(() => {
   margin: 0;
   width: 15px;
   height: 15px;
-  accent-color: #0284c7;
+  accent-color: var(--brand-accent);
   cursor: pointer;
 }
 .sync-force-copy {
@@ -1494,16 +1494,16 @@ onMounted(() => {
   line-height: 1.5;
   padding: 8px 12px;
   border-radius: 8px;
-  border-left: 3px solid #0284c7;
+  border-left: 3px solid var(--brand-accent);
   background: var(--surface);
   color: var(--text);
 }
 .sync-status-line.is-ok {
-  border-left-color: #10b981;
+  border-left-color: var(--brand-success);
 }
 .sync-status-line.is-error {
-  border-left-color: #ef4444;
-  color: #ef4444;
+  border-left-color: var(--tp-control-danger);
+  color: var(--tp-control-danger);
 }
 .sync-modules-head {
   display: flex;
@@ -1521,7 +1521,7 @@ onMounted(() => {
   color: var(--heading);
 }
 .sync-ok-icon {
-  color: #10b981;
+  color: var(--brand-success);
 }
 .sync-text-btn {
   border: none;
@@ -1530,7 +1530,7 @@ onMounted(() => {
   border-radius: 6px;
   font-size: 12px;
   font-weight: 600;
-  color: #0284c7;
+  color: var(--brand-accent);
   cursor: pointer;
 }
 .sync-text-btn:hover {
@@ -1554,7 +1554,7 @@ onMounted(() => {
   border-top: 1px solid var(--border);
 }
 .sync-module-item.is-conflict {
-  background: color-mix(in srgb, #f59e0b 5%, var(--surface));
+  background: color-mix(in srgb, var(--tp-status-warning) 5%, var(--surface));
 }
 .sync-module-head {
   display: flex;
@@ -1685,10 +1685,10 @@ onMounted(() => {
 .sync-local-msg {
   font-size: 11.5px;
   font-weight: 600;
-  color: #10b981;
+  color: var(--brand-success);
 }
 .sync-local-msg.is-error {
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 .sync-subpanel {
   display: flex;
@@ -1730,7 +1730,7 @@ onMounted(() => {
 }
 .sync-mod-check input {
   margin: 0;
-  accent-color: #0284c7;
+  accent-color: var(--brand-accent);
 }
 .sync-mod-check strong {
   color: var(--heading);
@@ -1738,7 +1738,7 @@ onMounted(() => {
 }
 .sync-sensitive-tag {
   margin-left: 4px;
-  color: #ef4444;
+  color: var(--tp-control-danger);
   font-size: 10.5px;
 }
 .sync-import-list {
@@ -1766,7 +1766,7 @@ onMounted(() => {
 }
 .sync-import-left input {
   margin: 0;
-  accent-color: #0284c7;
+  accent-color: var(--brand-accent);
 }
 @media (max-width: 720px) {
 
@@ -1849,7 +1849,7 @@ onMounted(() => {
   flex-shrink: 0;
 }
 .webdav-card-dot.is-online {
-  background: #10b981;
+  background: var(--brand-success);
   opacity: 1;
 }
 .webdav-card-pill {
@@ -1863,7 +1863,7 @@ onMounted(() => {
   border: 1px solid var(--border);
 }
 .webdav-card-pill.is-active {
-  color: #0284c7;
+  color: var(--brand-accent);
   background: rgba(2, 132, 199, 0.12);
   border-color: rgba(2, 132, 199, 0.28);
 }
@@ -1873,7 +1873,7 @@ onMounted(() => {
   gap: 6px;
 }
 .webdav-del-btn {
-  color: #dc2626;
+  color: var(--tp-surface-danger);
 }
 .webdav-card-meta {
   display: flex;
@@ -1925,7 +1925,7 @@ onMounted(() => {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
-  color: #0284c7;
+  color: var(--brand-accent);
   background: rgba(2, 132, 199, 0.12);
   vertical-align: middle;
 }

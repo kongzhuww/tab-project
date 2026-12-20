@@ -135,8 +135,8 @@ thead th:first-child { width: 28%; }
 .preview-state[data-state="remote-only"] { color: var(--success, #059669); }
 .preview-state[data-state="different"] { color: var(--warning, #b45309); }
 .preview-diff-stats { display: inline-flex; gap: 4px; margin-left: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; font-weight: 600; }
-.diff-stat-add { color: #059669; }
-.diff-stat-del { color: #dc2626; }
+.diff-stat-add { color: var(--tp-status-success-fg); }
+.diff-stat-del { color: var(--tp-surface-danger); }
 ul { margin: 0; padding: 0; list-style: none; }
 li + li { margin-top: 5px; }
 .preview-missing { color: var(--muted); }

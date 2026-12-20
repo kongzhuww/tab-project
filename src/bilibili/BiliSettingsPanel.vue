@@ -213,7 +213,7 @@ onBeforeUnmount(() => {
 }
 
 .cache-dir-badge.is-ready {
-  color: #059669;
+  color: var(--tp-status-success-fg);
   background: rgba(16, 185, 129, 0.14);
 }
 
@@ -294,7 +294,7 @@ onBeforeUnmount(() => {
 }
 
 .cache-directory-message.is-success {
-  color: #059669;
+  color: var(--tp-status-success-fg);
   background: rgba(16, 185, 129, 0.11);
   border: 1px solid rgba(16, 185, 129, 0.25);
 }

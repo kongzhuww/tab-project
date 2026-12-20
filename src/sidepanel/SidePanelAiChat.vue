@@ -1053,7 +1053,7 @@ onUnmounted(() => {
 }
 .sp-ai-hud-btn:hover,
 .sp-ai-hud-btn.open {
-  border-color: #38bdf8;
+  border-color: var(--brand-accent);
   color: var(--heading);
 }
 .sp-ai-hud-ring {

@@ -22,16 +22,6 @@ textarea,
   -webkit-user-select: text !important;
 }
 
-html[data-theme="lonetrail"] .search-clear-btn {
-  background: rgba(38, 34, 26, 0.12);
-  color: #26221a;
-}
-html[data-theme="lonetrail"] .search-suggestion-badge.badge-bookmark {
-  background: rgba(163, 78, 60, 0.12);
-  color: #a34e3c;
-  border-color: rgba(163, 78, 60, 0.28);
-}
-
 * { box-sizing: border-box; }
 
 body {
@@ -141,48 +131,34 @@ html[data-startup-style="rhinelab"] .rhinelab-stage { display:block!important; }
   height: 25px;
   flex: 0 0 auto;
   overflow: hidden;
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--border);
   border-bottom-color: transparent;
   border-radius: 6px 6px 0 0;
-  background: rgba(255, 255, 255, 0.55);
+  background: var(--surface);
   color: var(--muted);
   user-select: none;
   transition: all 0.15s ease;
 }
-
-[data-theme="dark"] .workspace-tab{
-  border-color: rgba(255, 255, 255, 0.08);
-  border-bottom-color: transparent;
-  background: rgba(30, 41, 59, 0.45);
-}
 .workspace-tab:hover {
   border-color: color-mix(in srgb, #14b8a6 35%, var(--border));
   border-bottom-color: transparent;
-  background: rgba(255, 255, 255, 0.85);
+  background: var(--surface-hover);
   color: var(--text);
 }
-
-[data-theme="dark"] .workspace-tab:hover{
-  background: rgba(30, 41, 59, 0.75);
-}
 .workspace-tab.is-open {
-  border-color: rgba(2, 132, 199, 0.45);
+  border-color: color-mix(in srgb, var(--brand-accent) 45%, transparent);
   border-bottom-color: var(--panel);
   background: var(--surface);
   color: var(--heading);
 }
 .workspace-tab.is-focused,
 .workspace-tab.active {
-  border-color: var(--brand-accent) !important;
-  border-bottom-color: var(--panel) !important;
-  background: color-mix(in srgb, var(--panel) 88%, var(--brand-accent) 12%) !important;
-  color: var(--brand-accent) !important;
+  border-color: var(--brand-accent);
+  border-bottom-color: var(--panel);
+  background: color-mix(in srgb, var(--panel) 88%, var(--brand-accent) 12%);
+  color: var(--brand-accent);
   font-weight: 650;
-  box-shadow: 0 -2px 10px rgba(2, 132, 199, 0.2) !important;
-}
-[data-theme="dark"] .workspace-tab.is-focused,
-[data-theme="dark"] .workspace-tab.active {
-  color: #38bdf8 !important;
+  box-shadow: 0 -2px 10px var(--brand-accent-soft);
 }
 
 /* Global DOM freezer & per-workspace wallpaper layering (must load eagerly, not inside lazy Todoist CSS) */

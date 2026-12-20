@@ -10,7 +10,7 @@
           :class="{ active: String(proj.id) === String(activeProjectId) }"
           @click="$emit('switch-project', proj.id)"
         >
-          <span class="todoist-project-dot" :style="{ background: proj.colorHex || '#0ea5e9' }"></span>
+          <span class="todoist-project-dot" :style="{ background: proj.colorHex || 'var(--brand-accent)' }"></span>
           <span class="todoist-project-tab-name">{{ proj.name }}</span>
         </button>
         <button

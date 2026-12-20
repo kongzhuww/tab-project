@@ -945,63 +945,63 @@ onUnmounted(() => {
 
 /* ★★★ 专属强化：GitHub GFM 任务清单排版 (消除黑圆点，保证完美单列平铺) ★★★ */
 .gh-post-markdown :deep(ul.contains-task-list) {
-  list-style: none !important;
-  list-style-type: none !important;
-  padding-left: 0 !important;
-  margin: 8px 0 14px !important;
+  list-style: none;
+  list-style-type: none;
+  padding-left: 0;
+  margin: 8px 0 14px;
 }
 
 .gh-post-markdown :deep(li.task-list-item) {
-  list-style: none !important;
-  list-style-type: none !important;
-  display: flex !important;
-  align-items: baseline !important;
-  gap: 8px !important;
-  margin: 4px 0 !important;
-  padding-left: 0 !important;
+  list-style: none;
+  list-style-type: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 4px 0;
+  padding-left: 0;
 }
 
 .gh-post-markdown :deep(input[type="checkbox"]),
 .gh-post-markdown :deep(input.task-list-item-checkbox) {
-  width: 14.5px !important;
-  height: 14.5px !important;
-  margin: 0 !important;
-  accent-color: var(--brand-accent) !important;
-  flex-shrink: 0 !important;
-  vertical-align: middle !important;
-  cursor: default !important;
+  width: 14.5px;
+  height: 14.5px;
+  margin: 0;
+  accent-color: var(--brand-accent);
+  flex-shrink: 0;
+  vertical-align: middle;
+  cursor: default;
 }
 
 /* 链接与提及 (@kongzhuww 等) 专属样式 */
 .gh-post-markdown :deep(a) {
-  color: var(--brand-accent) !important;
-  text-decoration: underline !important;
-  text-underline-offset: 2.5px !important;
+  color: var(--brand-accent);
+  text-decoration: underline;
+  text-underline-offset: 2.5px;
 }
 
 .gh-post-markdown :deep(a.user-mention) {
-  color: var(--brand-accent) !important;
-  font-weight: 600 !important;
-  text-decoration: none !important;
-  background: rgba(2, 132, 199, 0.08) !important;
-  padding: 1px 6px !important;
-  border-radius: 4px !important;
-  margin: 0 1px !important;
+  color: var(--brand-accent);
+  font-weight: 600;
+  text-decoration: none;
+  background: var(--brand-accent-soft);
+  padding: 1px 6px;
+  border-radius: 4px;
+  margin: 0 1px;
 }
 
 .gh-post-markdown :deep(a.user-mention:hover) {
-  background: rgba(2, 132, 199, 0.16) !important;
-  text-decoration: underline !important;
+  background: color-mix(in srgb, var(--brand-accent) 20%, transparent);
+  text-decoration: underline;
 }
 
 .gh-post-markdown :deep(a.issue-link) {
-  color: var(--brand-accent) !important;
-  font-weight: 600 !important;
-  text-decoration: none !important;
+  color: var(--brand-accent);
+  font-weight: 600;
+  text-decoration: none;
 }
 
 .gh-post-markdown :deep(a.issue-link:hover) {
-  text-decoration: underline !important;
+  text-decoration: underline;
 }
 
 .gh-post-markdown :deep(blockquote) {

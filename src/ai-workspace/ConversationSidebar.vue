@@ -452,7 +452,7 @@ onBeforeUnmount(() => {
 .local-row:hover{background:rgba(14,165,233,.06)}
 .local-row.chosen{background:rgba(14,165,233,.11);box-shadow:inset 2.5px 0 0 #0ea5e9}
 .local-row.chosen .session-title{font-weight:650;color:var(--brand-accent)}
-.star-badge{flex:none;display:inline-flex;align-items:center;color:#d97706}
+.star-badge{flex:none;display:inline-flex;align-items:center;color:var(--tp-status-warning-fg)}
 .session-title{min-width:0;flex:1;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .session-age{flex:none;font-size:11px;color:var(--muted,#94a3b8);white-space:nowrap;font-variant-numeric:tabular-nums}
 .local-row:hover:has(.row-btn:enabled) .session-age{opacity:0}
@@ -461,7 +461,7 @@ onBeforeUnmount(() => {
 .row-btn{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border:0;border-radius:5px;background:transparent;color:var(--muted,#64748b);padding:0 4px;cursor:pointer;font-size:11px;line-height:1;transition:background-color .12s ease,color .12s ease}
 .row-btn:hover:not(:disabled){background:rgba(14,165,233,.09);color:var(--brand-accent)}
 .row-btn:disabled{opacity:.4;pointer-events:none}
-.star-btn.active,.star-btn:hover:not(:disabled){color:#d97706}
+.star-btn.active,.star-btn:hover:not(:disabled){color:var(--tp-status-warning-fg)}
 .archive-btn:hover:not(:disabled){color:var(--heading,#0f172a)}
 .delete:hover:not(:disabled){color:var(--tp-control-danger);background:rgba(239,68,68,.1)}
 .delete-confirm-text{font-size:10.5px;font-weight:600;padding:0 2px}

@@ -44,7 +44,7 @@ defineProps<{
   padding: 6px 14px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.74);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--border);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
   color: #ffffff;
   font-size: 12px;

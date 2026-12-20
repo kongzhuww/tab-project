@@ -1126,7 +1126,7 @@ onUnmounted(() => {
       transparent 1px 4px
     ),
     radial-gradient(circle at center, #334155 0%, #1e293b 52%, #020617 100%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--border);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
   display: flex;
   align-items: center;
@@ -1369,7 +1369,7 @@ onUnmounted(() => {
   cursor: not-allowed;
 }
 .sp-media-ctrl-btn.is-liked {
-  color: #f43f5e;
+  color: var(--tp-status-rose);
   --lw-heart-fill: currentColor;
 }
 .sp-media-play-btn {

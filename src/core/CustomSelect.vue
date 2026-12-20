@@ -412,8 +412,8 @@ onUnmounted(() => {
 }
 
 .lw-select-groups button[aria-pressed="true"] {
-  border-color: #0284c7;
-  color: #0284c7;
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
   font-weight: 600;
 }
 
@@ -451,7 +451,7 @@ onUnmounted(() => {
 
 .lw-select-item.is-active {
   background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
+  color: var(--brand-accent);
   font-weight: 600;
 }
 
@@ -482,6 +482,6 @@ onUnmounted(() => {
   flex-shrink: 0;
   font-size: 11px;
   font-weight: bold;
-  color: #0284c7;
+  color: var(--brand-accent);
 }
 </style>

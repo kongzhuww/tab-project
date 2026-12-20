@@ -209,7 +209,7 @@ function getCategoryClass(cat: string): string {
   gap: 12px;
   padding: 14px 18px;
   border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--surface);
 }
 
 .lw-cmd-search-icon {
@@ -239,8 +239,8 @@ function getCategoryClass(cat: string): string {
   font-size: 11px;
   padding: 3px 6px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--surface);
+  border: 1px solid var(--border);
   color: var(--muted, #94a3b8);
   user-select: none;
 }
@@ -291,13 +291,13 @@ function getCategoryClass(cat: string): string {
 
 .cat-ui { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
 .cat-music { background: rgba(244, 63, 94, 0.18); color: #fb7185; }
-.cat-todoist { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+.cat-todoist { background: rgba(16, 185, 129, 0.18); color: var(--tp-status-success-fg); }
 .cat-system { background: rgba(234, 179, 8, 0.18); color: #facc15; }
 .cat-notify { background: rgba(168, 85, 247, 0.18); color: #c084fc; }
-.cat-schedule { background: rgba(14, 165, 233, 0.18); color: #38bdf8; }
+.cat-schedule { background: rgba(14, 165, 233, 0.18); color: var(--brand-accent); }
 .cat-weather { background: rgba(249, 115, 22, 0.18); color: #fb923c; }
 .cat-wallpaper { background: rgba(236, 72, 153, 0.18); color: #f472b6; }
-.cat-default { background: rgba(255, 255, 255, 0.1); color: var(--muted, #94a3b8); }
+.cat-default { background: var(--surface-hover); color: var(--muted, #94a3b8); }
 
 .lw-cmd-title {
   font-size: 13.5px;
@@ -329,13 +329,13 @@ function getCategoryClass(cat: string): string {
   padding: 2px 6px;
   border-radius: 4px;
   background: rgba(244, 63, 94, 0.25);
-  color: #f43f5e;
+  color: var(--tp-status-rose);
   font-weight: 600;
 }
 
 .lw-cmd-running-dot {
   font-size: 11px;
-  color: #38bdf8;
+  color: var(--brand-accent);
   animation: lwBlink 1s infinite alternate;
 }
 
@@ -379,8 +379,8 @@ function getCategoryClass(cat: string): string {
   font-family: inherit;
   padding: 1px 5px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
   margin-right: 4px;
 }
 

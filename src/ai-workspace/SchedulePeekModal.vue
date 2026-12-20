@@ -440,7 +440,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
   flex: none;
 }
-.speek-status-badge.live { background: rgba(16, 185, 129, 0.14); color: #059669; }
+.speek-status-badge.live { background: rgba(16, 185, 129, 0.14); color: var(--tp-status-success-fg); }
 .speek-status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .speek-status-badge.live .speek-status-dot { animation: speek-pulse 1.3s ease-in-out infinite; }
 @keyframes speek-pulse {
@@ -508,7 +508,7 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--border, #dfe4ee);
   font-size: 11.5px;
 }
-.sim-lock { color: #059669; font-weight: 600; }
+.sim-lock { color: var(--tp-status-success-fg); font-weight: 600; }
 .sim-url {
   flex: 1;
   padding: 3px 10px;
@@ -556,7 +556,7 @@ onBeforeUnmount(() => {
 .sim-repo-name { font-weight: 600; color: var(--heading, #0f172a); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sim-repo-sub { display: flex; gap: 6px; font-size: 10px; color: var(--muted, #64748b); }
 .sim-state-mark { font-size: 11px; color: var(--muted, #94a3b8); }
-.sim-repo-row.done .sim-state-mark { color: #059669; font-weight: 700; }
+.sim-repo-row.done .sim-state-mark { color: var(--tp-status-success-fg); font-weight: 700; }
 
 .sim-canvas {
   flex: 1;
@@ -576,7 +576,7 @@ onBeforeUnmount(() => {
 .sim-banner-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .sim-banner-top strong { font-size: 13px; color: var(--heading, #0f172a); }
 .sim-banner-stats { display: flex; gap: 8px; font-size: 11px; color: var(--muted, #64748b); }
-.sim-banner-stats .today { color: #d97706; font-weight: 600; }
+.sim-banner-stats .today { color: var(--tp-status-warning-fg); font-weight: 600; }
 .sim-banner-desc { margin: 4px 0 0; font-size: 12px; color: var(--text, #334155); line-height: 1.45; }
 
 .sim-readme-box,
@@ -606,7 +606,7 @@ onBeforeUnmount(() => {
 .sim-ai-badges { display: flex; gap: 6px; }
 .sim-chip { padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; }
 .sim-chip.save { background: rgba(2, 132, 199, 0.14); color: var(--brand-accent); }
-.sim-chip.done { background: rgba(16, 185, 129, 0.15); color: #059669; }
+.sim-chip.done { background: rgba(16, 185, 129, 0.15); color: var(--tp-status-success-fg); }
 
 .sim-readme-pre,
 .sim-report-preview {

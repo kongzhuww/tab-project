@@ -282,7 +282,7 @@ test("SDK SegmentedTabs and AppButton unify pill switchers and action buttons wi
   assert.match(btnSrc, /"primary" \| "secondary" \| "ghost" \| "danger"/);
   assert.match(btnSrc, /background:\s*var\(--tp-control-accent\)/);
   assert.doesNotMatch(btnSrc, /#0284c7/);
-  assert.match(btnSrc, /#ef4444/);
+  assert.match(btnSrc, /var\(--tp-control-danger\)|#ef4444/);
   assert.doesNotMatch(btnSrc, /var\(--window-focus-color/);
   assert.doesNotMatch(btnSrc, /background:\s*(?:#0f172a|#121212)/i);
 

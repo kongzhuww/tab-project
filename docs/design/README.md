@@ -4,9 +4,11 @@
 
 - **`src/design/tokens/`**：设计系统变量真源目录
   - `core.css`：核心主题与响应式布局变量（`:root` 默认基准、`:root[data-display-size]`、`html[data-theme="light"]`、`html[data-theme="lonetrail"]`）。
+  - `controls.css`：共享控件语义变量（`--tp-control-*` 圆角、尺寸、动效、强调色、选中态 `--tp-control-selected-*`、辅助强调色 `--tp-accent-secondary*`、警告/危险柔化语义 `--tp-control-warning-*` / `--tp-control-danger-*`）。
+  - `surfaces.css`：共享表面、浮层、阴影、危险色与毛玻璃预设变量（`--tp-surface-*`、`--tp-glass-*`）。
   - `constants.css`：通用模态遮罩与细边框常量（`--lw-modal-overlay`、`--lw-border-subtle`）。
   - `index.css`：核心变量聚合入口，由 `src/styles/base.css` 引入。
-- **`src/assets/tokens.css`**：兼容转发入口（`@import "../design/tokens/constants.css"`），供 `intro/main.ts`、`settings/options-main.ts`、`aihot/standalone-main.ts`、`github/standalone-main.ts`、`bilibili/standalone-main.ts` 等独立入口优先加载。
+- **`src/assets/tokens.css`**：兼容转发入口（`@import "../design/tokens/constants.css"`），供 `intro/main.ts`、`settings/options-main.ts`、`github/standalone-main.ts`、`bilibili/standalone-main.ts` 等独立入口优先加载。
 - **`src/assets/styles.css`**：全局核心样式总入口，严格维持级联层顺序：
   `@layer base, themes, components, layout, utilities;`
 - **`src/styles/base.css`**：位于 `layer(base)`，按顺序引入 `../sdk/ui/typography.css`、`./viewport-base.css` 与 `../design/tokens/index.css`，并保留其余基础非变量规则（防误选规则、启动画面、`.workspace-tab`、`.workspace-frozen` 等）。
@@ -22,7 +24,9 @@
 ## 3. 三主题与语义变量
 
 - 页面支持三种主题：`dark`（`:root` 默认基准）、`light`（`html[data-theme="light"]`）、`lonetrail`（`html[data-theme="lonetrail"]` 暖纸色），由 `src/theme/theme-init.ts` 在 `<head>` 同步初始化；开机动画 `startupAnimationStyle`（`rhinelab` / `endfield`）与页面主题相互独立。
-- 表面、文字、边框与高亮必须使用语义变量（`--background`、`--panel`、`--surface`、`--surface-hover`、`--glass`、`--text`、`--heading`、`--muted`、`--dim`、`--border`、`--border-strong`、`--brand-accent` 等），严禁硬编码主题色。
+- 表面、文字、边框与高亮必须使用语义变量（`--background`、`--panel`、`--surface`、`--surface-hover`、`--glass`、`--text`、`--heading`、`--muted`、`--dim`、`--border`、`--border-strong`、`--brand-accent`、`--tp-control-*`、`--tp-surface-*`、`--tp-glass-*` 等），严禁硬编码主题色。
+- 新增主题优先在 `src/design/tokens/`（`core.css`、`controls.css`、`surfaces.css`）定义变量，避免在业务 CSS 中新增逐条 `html[data-theme="..."]` 补丁或 `!important`。
+- 自动化棘轮门禁：`tests/architecture/css-important-baseline.json`（`!important` 只降不升）与 `tests/architecture/css-bare-hex-baseline.json`（裸 `#hex` 只降不升，排除 token 真源与 `var(--x, #fallback)`）。
 - `--window-focus-color`（由 `src/theme/focus-color.ts` 管理）仅用于窗口聚焦边框与拖放落点高亮，不可挪作业务主按钮或徽章强调色。
 
 ## 4. 业务样式边界

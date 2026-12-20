@@ -133,4 +133,4 @@
 .fo-cover-menu-item { width:100%;display:flex;align-items:center;justify-content:flex-start;padding:6.5px 12px;border:0;background:transparent;color:var(--text);font-size:12px;font-weight:500;border-radius:5px;cursor:pointer;text-align:left;transition:background .12s,color .12s;user-select:none!important;line-height:1.4;white-space:nowrap; }
 .fo-cover-menu-item:hover { background:var(--surface-hover);color:#00aeec; }
 .fo-cover-menu-item.danger { color:#fb7185; }
-.fo-cover-menu-item.danger:hover { background:rgba(244,63,94,.12);color:#f43f5e; }
+.fo-cover-menu-item.danger:hover { background:rgba(244,63,94,.12);color:var(--tp-status-rose); }

@@ -200,27 +200,21 @@
 .launcher-page-tab[data-page="工作区"] {
   border-color: rgba(16, 185, 129, 0.55) !important;
   background: color-mix(in srgb, var(--surface) 92%, var(--brand-success) 8%) !important;
-  color: #059669 !important;
+  color: var(--tp-status-success-fg) !important;
   font-weight: 700 !important;
   box-shadow: 0 0 6px rgba(16, 185, 129, 0.16) !important;
 }
 .launcher-page-tab[data-page="工作区"]:hover {
-  border-color: var(--brand-success) !important;
-  background: color-mix(in srgb, var(--surface) 84%, var(--brand-success) 16%) !important;
-  color: #047857 !important;
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.3) !important;
+  border-color: var(--brand-success);
+  background: color-mix(in srgb, var(--surface) 84%, var(--brand-success) 16%);
+  color: var(--tp-status-success-fg);
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.3);
 }
 .launcher-page-tab[data-page="工作区"].active {
-  border-color: var(--brand-success) !important;
-  background: linear-gradient(135deg, var(--brand-success), #059669) !important;
-  color: #ffffff !important;
-  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.42) !important;
-}
-html[data-theme="dark"] .launcher-page-tab[data-page="工作区"] {
-  color: #34d399 !important;
-}
-html[data-theme="dark"] .launcher-page-tab[data-page="工作区"].active {
-  color: #ffffff !important;
+  border-color: var(--brand-success);
+  background: linear-gradient(135deg, var(--brand-success), #059669);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.42);
 }
 .launcher-page-add {
   width: 27px;
@@ -380,7 +374,7 @@ html[data-theme="dark"] .launcher-page-tab[data-page="工作区"].active {
 .aihot-home-btn {
   height: 24px;
   padding: 0 9px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--border);
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.85);
   color: #475569;
@@ -406,8 +400,8 @@ html[data-theme="dark"] .launcher-page-tab[data-page="工作区"].active {
 }
 
 .aihot-home-more-btn:hover {
-  border-color: rgba(14, 165, 233, 0.45);
-  color: #0f172a;
+  border-color: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  color: var(--heading);
 }
 .aihot-home-body {
   min-height: 0;
@@ -575,7 +569,7 @@ html[data-theme="dark"] .launcher-page-tab[data-page="工作区"].active {
   font-size: 10.5px;
   font-weight: 600;
   background: rgba(56, 189, 248, 0.12);
-  color: #38bdf8;
+  color: var(--brand-accent);
   white-space: nowrap;
   flex: none;
 }

@@ -695,7 +695,7 @@ function languageColor(language?: string): string {
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .dashboard-composer:focus-within {
-  border-color: #38bdf8;
+  border-color: var(--brand-accent);
   box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.14), 0 8px 24px rgba(15, 23, 42, 0.06);
 }
 .dashboard-composer textarea {
@@ -764,7 +764,7 @@ function languageColor(language?: string): string {
   min-width: 0;
 }
 .model-toggle svg {
-  color: #6366f1;
+  color: var(--brand-accent);
 }
 .repo-picker-list button.chosen {
   background: color-mix(in srgb, var(--brand-accent) 10%, var(--surface, var(--surface)));
@@ -818,7 +818,7 @@ function languageColor(language?: string): string {
   color: var(--muted, var(--muted));
 }
 .ai-safe-tag svg {
-  color: #6366f1;
+  color: var(--brand-accent);
 }
 .ai-safe-tag small {
   font-size: 11px;
@@ -896,7 +896,7 @@ function languageColor(language?: string): string {
   outline: none;
 }
 .repo-picker input:focus {
-  border-color: #38bdf8;
+  border-color: var(--brand-accent);
 }
 .repo-picker-list {
   max-height: 220px;
@@ -1048,11 +1048,11 @@ function languageColor(language?: string): string {
 }
 .row-badge.session {
   background: rgba(99, 102, 241, 0.11);
-  color: #4f46e5;
+  color: var(--brand-accent-hover);
 }
 .row-badge.pull {
   background: rgba(16, 185, 129, 0.12);
-  color: #059669;
+  color: var(--tp-status-success-fg);
 }
 .row-copy {
   flex: 1;
@@ -1274,7 +1274,7 @@ function languageColor(language?: string): string {
 }
 .quick-icon.star {
   background: rgba(245, 158, 11, 0.14);
-  color: #d97706;
+  color: var(--tp-status-warning-fg);
 }
 .quick-icon.trending {
   background: rgba(139, 92, 246, 0.12);

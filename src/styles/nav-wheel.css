@@ -125,7 +125,7 @@
 }
 
 .nav-wheel-hub:hover {
-  border-color: #38bdf8;
+  border-color: var(--brand-accent);
   box-shadow: 0 0 20px rgba(56, 189, 248, 0.5), 0 8px 26px rgba(0, 0, 0, 0.45);
   transform: translate(-50%, -50%) scale(1.1);
 }
@@ -134,7 +134,7 @@
   width: 82px;
   height: 82px;
   cursor: pointer;
-  border-color: #38bdf8;
+  border-color: var(--brand-accent);
   background: color-mix(in srgb, var(--panel) 96%, #030712);
   box-shadow: 0 0 24px rgba(56, 189, 248, 0.35), inset 0 0 14px rgba(0, 0, 0, 0.5);
 }
@@ -213,8 +213,8 @@
   height: 56px;
   transform: translate(-50%, -50%);
   border-radius: 15px;
-  background: color-mix(in srgb, var(--panel) 92%, #0f172a 8%);
-  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  background: color-mix(in srgb, var(--panel) 92%, var(--heading) 8%);
+  border: 1.5px solid var(--border);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   display: flex;
   flex-direction: column;
@@ -235,7 +235,7 @@
 .nav-wheel-sector:hover {
   transform: translate(-50%, -50%) scale(1.18);
   background: color-mix(in srgb, var(--panel) 78%, var(--brand-accent) 22%);
-  border-color: #38bdf8;
+  border-color: var(--brand-accent);
   box-shadow: 0 0 20px rgba(56, 189, 248, 0.6), 0 8px 26px rgba(0, 0, 0, 0.6);
   z-index: 15;
 }
@@ -275,7 +275,7 @@
 }
 
 .nav-wheel-sector:hover .nav-wheel-sector-label {
-  color: #38bdf8;
+  color: var(--brand-accent);
 }
 
 .nav-wheel-sector-del {
@@ -332,7 +332,7 @@
   place-items: center;
   font-size: 13px;
   font-weight: 800;
-  color: #38bdf8;
+  color: var(--brand-accent);
   background: rgba(56, 189, 248, 0.12);
   border-radius: 6px;
 }
@@ -350,7 +350,7 @@
   place-items: center;
   font-size: 15px;
   font-weight: 800;
-  color: #38bdf8;
+  color: var(--brand-accent);
   background: rgba(56, 189, 248, 0.12);
   border-radius: 7px;
 }
@@ -361,7 +361,7 @@
   z-index: 100001;
   width: 172px;
   padding: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--border);
   border-radius: 10px;
   background: color-mix(in srgb, var(--panel, #0f172a) 94%, #000 6%);
   color: var(--text, #f1f5f9);
@@ -401,7 +401,7 @@
 
 .nav-wheel-context-menu button:hover {
   background: rgba(56, 189, 248, 0.15);
-  color: #38bdf8;
+  color: var(--brand-accent);
 }
 
 .nav-wheel-context-menu button.danger:hover {
@@ -416,7 +416,7 @@
 }
 
 .nav-wheel-sector.wheel-drag-over {
-  border-color: #38bdf8 !important;
+  border-color: var(--brand-accent) !important;
   box-shadow: 0 0 20px rgba(56, 189, 248, 0.85), 0 8px 24px rgba(0, 0, 0, 0.6) !important;
   transform: translate(-50%, -50%) scale(1.22) !important;
   background: color-mix(in srgb, var(--panel, #0f172a) 65%, var(--brand-accent) 35%) !important;

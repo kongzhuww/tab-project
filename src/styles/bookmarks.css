@@ -27,7 +27,7 @@
   justify-content: center;
   gap: 4px;
   padding: 1px;
-  color: #0f172a;
+  color: var(--heading);
   text-decoration: none;
   cursor: pointer;
   cursor: grab;
@@ -102,7 +102,7 @@
   overflow: hidden;
   border-radius: 13px;
   background: #ffffff !important;
-  border: 1px solid rgba(0, 0, 0, 0.07) !important;
+  border: 1px solid var(--border) !important;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04) !important;
   transition: box-shadow 0.18s ease, border-color 0.18s ease;
 }
@@ -115,14 +115,14 @@
   transform: none;
 }
 .launcher-fallback {
-  color: #1e293b;
+  color: var(--text);
   font-size: 19px;
   font-weight: 700;
 }
 .launcher-label {
   width: 94%;
   overflow: hidden;
-  color: #1e293b;
+  color: var(--text);
   font-size: 11px;
   line-height: 14px;
   font-weight: 550;
@@ -165,8 +165,8 @@
   display: grid;
   place-content: center;
   border-radius: 13px;
-  background: rgba(0, 0, 0, 0.04) !important;
-  border: 1px solid rgba(0, 0, 0, 0.07) !important;
+  background: var(--surface);
+  border: 1px solid var(--border);
   cursor: pointer;
   transition: background 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
@@ -188,17 +188,17 @@
 }
 .launcher-folder:hover .launcher-folder-preview {
   transform: none;
-  background: rgba(0, 0, 0, 0.07) !important;
-  border-color: rgba(2, 132, 199, 0.35) !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06) !important;
+  background: var(--surface-hover);
+  border-color: var(--brand-accent);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
 }
 
 .launcher-folder.drop-target .launcher-folder-preview{
-  border-color: var(--brand-accent) !important;
-  outline: 3px solid rgba(2, 132, 199, 0.35) !important;
+  border-color: var(--brand-accent);
+  outline: 3px solid color-mix(in srgb, var(--brand-accent) 35%, transparent);
   outline-offset: 3px;
-  background: rgba(2, 132, 199, 0.12) !important;
-  box-shadow: 0 0 16px rgba(2, 132, 199, 0.35) !important;
+  background: var(--brand-accent-soft);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--brand-accent) 35%, transparent);
   transform: none;
 }
 .launcher-folder-mini {
@@ -206,30 +206,30 @@
   place-items: center;
   overflow: hidden;
   border-radius: 4px;
-  background: #ffffff !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1) !important;
+  background: var(--panel);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 .launcher-folder.size-large .launcher-folder-mini,
 .launcher-folder.size-large .launcher-folder-more {
   border-radius: 7px;
 }
 .launcher-folder.size-small .launcher-folder-mini img {
-  width: 13px !important;
-  height: 13px !important;
-  object-fit: contain !important;
+  width: 13px;
+  height: 13px;
+  object-fit: contain;
 }
 .launcher-folder.size-large .launcher-folder-mini img {
-  width: 24px !important;
-  height: 24px !important;
-  object-fit: contain !important;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
 }
 .launcher-folder-mini .launcher-fallback {
   font-size: 9px;
-  color: #334155;
+  color: var(--text);
 }
 .launcher-folder.size-large .launcher-folder-mini .launcher-fallback {
   font-size: 14px;
-  color: #334155;
+  color: var(--text);
 }
 .launcher-folder-more {
   display: grid;
@@ -286,7 +286,7 @@
 .launcher-folder-label {
   width: 94%;
   overflow: hidden;
-  color: #0f172a;
+  color: var(--heading);
   font-size: 11px;
   line-height: 14px;
   font-weight: 600;

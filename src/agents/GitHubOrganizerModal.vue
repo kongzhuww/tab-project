@@ -528,15 +528,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 }
 .gh-org-btn.emerald {
   background: linear-gradient(135deg, var(--brand-success), #059669);
-  border-color: #059669;
+  border-color: var(--tp-status-success-fg);
   color: #ffffff;
   font-weight: 600;
 }
-.gh-org-btn.warn { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+.gh-org-btn.warn { background: #fef3c7; border-color: var(--tp-status-warning); color: #92400e; }
 .gh-org-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .gh-org-alert { padding: 8px 16px; font-size: 12px; border-bottom: 1px solid var(--border, var(--border)); }
 .gh-org-alert.err { background: rgba(239, 68, 68, 0.08); color: var(--tp-control-danger-fg); }
-.gh-org-alert.ok { background: rgba(16, 185, 129, 0.1); color: #047857; }
+.gh-org-alert.ok { background: rgba(16, 185, 129, 0.1); color: var(--tp-status-success-fg); }
 .gh-org-body {
   flex: 1;
   min-height: 0;
@@ -636,8 +636,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
   border-radius: 999px;
   flex: none;
 }
-.gh-org-tag.new { background: rgba(16, 185, 129, 0.14); color: #059669; }
-.gh-org-tag.renamed { background: rgba(245, 158, 11, 0.14); color: #d97706; }
+.gh-org-tag.new { background: rgba(16, 185, 129, 0.14); color: var(--tp-status-success-fg); }
+.gh-org-tag.renamed { background: rgba(245, 158, 11, 0.14); color: var(--tp-status-warning-fg); }
 .gh-org-repo-list { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .gh-org-repo-head {
   display: flex;
@@ -679,7 +679,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 .gh-org-counts { display: flex; gap: 6px; flex-wrap: wrap; }
 .gh-org-counts .pill { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
 .gh-org-counts .pill.pending { background: rgba(14, 165, 233, 0.12); color: var(--brand-accent); }
-.gh-org-counts .pill.applied { background: rgba(16, 185, 129, 0.12); color: #059669; }
+.gh-org-counts .pill.applied { background: rgba(16, 185, 129, 0.12); color: var(--tp-status-success-fg); }
 .gh-org-counts .pill.skipped { background: var(--surface, var(--surface-hover)); color: var(--muted, var(--muted)); }
 .gh-org-steps {
   flex: 1;
@@ -705,7 +705,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 .gh-org-step-top { display: flex; align-items: center; gap: 6px; font-size: 11px; }
 .gh-org-step-num { font-weight: 700; color: var(--muted, var(--muted)); }
 .gh-org-step-type { padding: 1px 6px; border-radius: 5px; font-weight: 600; background: rgba(14, 165, 233, 0.1); color: var(--brand-accent); }
-.gh-org-step-type.type-create_folder { background: rgba(16, 185, 129, 0.12); color: #059669; }
+.gh-org-step-type.type-create_folder { background: rgba(16, 185, 129, 0.12); color: var(--tp-status-success-fg); }
 .gh-org-step-type.type-remove_folder { background: rgba(239, 68, 68, 0.1); color: var(--tp-surface-danger); }
 .gh-org-step-status { margin-left: auto; color: var(--muted, var(--muted)); }
 .gh-org-step-title { font-size: 12.5px; font-weight: 600; color: var(--heading, var(--heading)); word-break: break-word; }

@@ -298,7 +298,7 @@ function handleExternalOpen() {
   background: var(--muted, #94a3b8);
 }
 .dock-status-tag.is-running {
-  color: #059669;
+  color: var(--tp-status-success-fg);
   background: rgba(16, 185, 129, 0.12);
 }
 .dock-status-tag.is-running .dock-status-dot {

@@ -247,6 +247,6 @@ function onImageError() {
 .launcher-folder-mini .launcher-fallback {
   font-size: 11px;
   font-weight: 600;
-  color: #334155;
+  color: var(--text);
 }
 </style>

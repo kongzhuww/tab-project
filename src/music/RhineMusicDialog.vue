@@ -92,7 +92,7 @@
             @click="playRhineSong(song)"
           >
             <span class="ms-rhine-track-idx">
-              <span v-if="isCurrentRhineSong(song)" style="color: #f59e0b;">▶</span>
+              <span v-if="isCurrentRhineSong(song)" style="color: var(--tp-status-warning);">▶</span>
               <span v-else>{{ idx + 1 }}</span>
             </span>
             <div class="ms-rhine-track-info">
@@ -427,7 +427,7 @@ onBeforeUnmount(() => {
 }
 .ms-rhine-album-card:hover {
   transform: translateY(-2px);
-  border-color: #f59e0b;
+  border-color: var(--tp-status-warning);
   box-shadow: 0 4px 12px rgba(245, 158, 11, 0.15);
 }
 
@@ -451,7 +451,7 @@ onBeforeUnmount(() => {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: #f59e0b;
+  background: var(--tp-status-warning);
   color: #fff;
   display: flex;
   align-items: center;
@@ -519,7 +519,7 @@ onBeforeUnmount(() => {
 }
 .ms-rhine-back-btn:hover {
   color: var(--heading);
-  border-color: #f59e0b;
+  border-color: var(--tp-status-warning);
 }
 .ms-rhine-detail-cover {
   width: 82px;
@@ -541,7 +541,7 @@ onBeforeUnmount(() => {
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.5px;
-  color: #f59e0b;
+  color: var(--tp-status-warning);
 }
 .ms-rhine-detail-title {
   font-size: 15.5px;
@@ -561,7 +561,7 @@ onBeforeUnmount(() => {
   margin-top: 6px;
   align-self: flex-start;
   padding: 5px 13px;
-  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  background: linear-gradient(135deg, var(--tp-status-warning), #ea580c);
   border: none;
   border-radius: 6px;
   color: #fff;
@@ -598,7 +598,7 @@ onBeforeUnmount(() => {
 }
 .ms-rhine-track-row:hover,
 .ms-rhine-track-row.playing {
-  background: color-mix(in srgb, #f59e0b 10%, var(--surface));
+  background: color-mix(in srgb, var(--tp-status-warning) 10%, var(--surface));
 }
 .ms-rhine-track-idx {
   width: 24px;
@@ -646,7 +646,7 @@ onBeforeUnmount(() => {
 }
 .siren-btn-icon:hover,
 .siren-btn-icon.liked {
-  color: #f43f5e;
+  color: var(--tp-status-rose);
 }
 
 /* 加载与空态 */
@@ -681,12 +681,12 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .ms-page-btn:hover:not(:disabled) {
-  border-color: #f59e0b;
+  border-color: var(--tp-status-warning);
   color: var(--heading);
 }
 .ms-page-btn.active {
-  background: #f59e0b;
-  border-color: #f59e0b;
+  background: var(--tp-status-warning);
+  border-color: var(--tp-status-warning);
   color: #ffffff;
   font-weight: 700;
 }

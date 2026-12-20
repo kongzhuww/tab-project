@@ -762,8 +762,8 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
 }
 
 .fo-up-preview-unfollow:hover:not(:disabled) {
-  background: #f43f5e;
-  border-color: #f43f5e;
+  background: var(--tp-status-rose);
+  border-color: var(--tp-status-rose);
   color: #ffffff;
 }
 
@@ -806,8 +806,8 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
 
 .fo-up-preview-close:hover {
   background: rgba(244, 63, 94, 0.16);
-  border-color: #f43f5e;
-  color: #f43f5e;
+  border-color: var(--tp-status-rose);
+  color: var(--tp-status-rose);
 }
 
 .fo-up-preview-title-row {
@@ -1173,7 +1173,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 999px;
-  background: color-mix(in srgb, #f59e0b 18%, var(--surface));
+  background: color-mix(in srgb, var(--tp-status-warning) 18%, var(--surface));
   color: var(--tp-control-warning-fg);
   max-width: 280px;
   overflow: hidden;
@@ -1445,7 +1445,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
   padding: 6px 20px;
   font-size: 11.5px;
   color: var(--muted);
-  background: color-mix(in srgb, #f59e0b 10%, var(--surface));
+  background: color-mix(in srgb, var(--tp-status-warning) 10%, var(--surface));
   border-bottom: 1px solid var(--border);
 }
 

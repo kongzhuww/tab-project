@@ -122,8 +122,8 @@ function saveMotto(): void {
 }
 
 .motto-settings button[type="submit"] {
-  background: #0284c7;
-  border-color: #0284c7;
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
   color: white;
 }
 

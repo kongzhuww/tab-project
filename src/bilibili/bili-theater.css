@@ -244,7 +244,7 @@
 }
 .bili-srt-line.active {
   background: rgba(245, 158, 11, 0.16);
-  border-left-color: #f59e0b;
+  border-left-color: var(--tp-status-warning);
   color: var(--heading, #78350f);
   font-weight: 600;
 }
@@ -257,7 +257,7 @@
   font-size: 12px;
 }
 .bili-srt-line.active .bili-srt-time {
-  color: #d97706;
+  color: var(--tp-status-warning-fg);
 }
 .bili-srt-text {
   flex: 1;

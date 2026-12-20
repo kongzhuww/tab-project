@@ -1,61 +1,44 @@
-/* ============ 孤星风格 · 莱茵先锋档案 v3（NASA-punk） ============
-   全局仅保留通用装饰、主题参数、全局材质与公共卡片材质；
-   业务模块具体 DOM 样式归属对应业务样式文件。 */
+/* ============ 米色主题（纯配色，不含特殊装饰/字体/形状覆盖） ============
+   保留历史 ID `lonetrail` 以兼容已有用户存储；未来可独立新增真正的孤星主题。 */
 
-/* --- 01 纸面：工程网格 + 柔和暖调纸感（完全硬件加速，消灭动态 SVG 滤镜卡顿） --- */
 html[data-theme="lonetrail"] body {
-  background-color: #eae5d8;
-  background-image:
-    radial-gradient(130% 95% at 50% 6%, transparent 65%, rgba(38, 34, 26, 0.05) 100%),
-    linear-gradient(rgba(38, 34, 26, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(38, 34, 26, 0.045) 1px, transparent 1px),
-    linear-gradient(rgba(38, 34, 26, 0.075) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(38, 34, 26, 0.075) 1px, transparent 1px);
-  background-size: auto, 36px 36px, 36px 36px, 180px 180px, 180px 180px;
+  background-color: var(--background);
 }
 
-/* --- 02 NASA 识别色带：内容页（.wrap）顶部三色涂装带，随页面滚动 --- */
-html[data-theme="lonetrail"] .wrap { counter-reset: ltmod; background: transparent; } /* 透出 body 的纸面/网格/颗粒工程 */
-html[data-theme="lonetrail"] .wrap::before {
-  content: "";
-  position: absolute; left: 0; right: 0; top: 0; z-index: 3;
-  height: 4px; pointer-events: none;
-  background: linear-gradient(90deg, #7d92a8 0 46%, #c9993f 46% 78%, #a34e3c 78% 100%);
-  opacity: 0.85;
+html[data-theme="lonetrail"] ::selection {
+  background: rgba(201, 153, 63, 0.8);
+  color: #26221a;
 }
 
-/* --- 03 遥测贴纸：右下角条形码 + 等宽微文本（技术档案感） --- */
-html[data-theme="lonetrail"] body::after {
-  content: "RHINE LAB · PIONEER PROJECT // N 31°17′ E 121°48′";
-  position: fixed; right: 20px; bottom: 12px; z-index: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9px; letter-spacing: 0.22em; white-space: nowrap;
-  color: rgba(163, 78, 60, 0.5); padding-top: 12px;
-  background-image: repeating-linear-gradient(90deg, rgba(38, 34, 26, 0.32) 0 2px, transparent 2px 6px);
-  background-repeat: no-repeat; background-position: right top; background-size: 96px 6px;
-  pointer-events: none;
+html[data-theme="lonetrail"] :focus-visible {
+  outline: 2px solid rgba(201, 153, 63, 0.75);
+  outline-offset: 2px;
 }
 
-/* --- 04 全局：选区（赭黄油墨）/ 焦点环 / 暖调滚动条 --- */
-html[data-theme="lonetrail"] ::selection { background: rgba(201, 153, 63, 0.8); color: #26221a; }
-html[data-theme="lonetrail"] :focus-visible { outline: 2px solid rgba(201, 153, 63, 0.75); outline-offset: 2px; }
 html[data-theme="lonetrail"] textarea:focus,
 html[data-theme="lonetrail"] textarea:focus-visible,
 html[data-theme="lonetrail"] input:focus,
-html[data-theme="lonetrail"] input:focus-visible { outline: none; }
-html[data-theme="lonetrail"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-theme="lonetrail"] input:focus-visible {
+  outline: none;
+}
+
 html[data-theme="lonetrail"] ::-webkit-scrollbar-thumb {
-  background: rgba(38, 34, 26, 0.2); border-radius: 6px;
-  border: 2px solid transparent; background-clip: padding-box;
+  background: rgba(38, 34, 26, 0.2);
 }
+
 html[data-theme="lonetrail"] ::-webkit-scrollbar-thumb:hover {
-  background: rgba(163, 78, 60, 0.42); border: 2px solid transparent; background-clip: padding-box;
+  background: rgba(163, 78, 60, 0.42);
 }
 
-html[data-theme="lonetrail"] a { color: #9c4a38; }
-html[data-theme="lonetrail"] a:hover { color: #7e3a2c; }
+html[data-theme="lonetrail"] a {
+  color: #9c4a38;
+}
 
-/* --- 05 视频标签页默认与莱茵生命主题专用变量（NASA-punk 档案风格） --- */
+html[data-theme="lonetrail"] a:hover {
+  color: #7e3a2c;
+}
+
+/* 视频标签页默认与米色主题颜色变量 */
 :root {
   --fo-vtab-accent: #00aeec;
   --fo-vtab-active-border: rgba(0, 174, 236, 0.55);
@@ -70,20 +53,15 @@ html[data-theme="lonetrail"] a:hover { color: #7e3a2c; }
 html[data-theme="lonetrail"] {
   --fo-vtab-accent: #a34e3c;
   --fo-vtab-bg: #f2ede4;
-  --fo-vtab-border: rgba(38, 34, 26, 0.28);
-  --fo-vtab-border-left: 4px solid var(--fo-vtab-accent); /* 莱茵生命标志性红棕书脊标 */
+  --fo-vtab-border: rgba(38, 34, 26, 0.24);
   --fo-vtab-shadow: 0 2px 6px rgba(38, 34, 26, 0.08);
   --fo-vtab-active-border: var(--fo-vtab-border);
   --fo-vtab-active-shadow: var(--fo-vtab-shadow);
-  --fo-vtab-radius: 4px;
-  --fo-vtab-font-family: Bahnschrift, "Segoe UI", sans-serif;
   --fo-vtab-pulse-shadow: 0 0 0 2px rgba(163, 78, 60, 0.25);
-  --fo-vtab-title-color: #18181b;
-  --fo-title-weight: 600;
+  --fo-vtab-title-color: #26221a;
   --fo-vtab-btn-bg: #eae5d8;
-  --fo-vtab-btn-border: rgba(38, 34, 26, 0.25);
-  --fo-vtab-btn-color: #27272a;
-  --fo-vtab-btn-radius: 3px;
+  --fo-vtab-btn-border: rgba(38, 34, 26, 0.2);
+  --fo-vtab-btn-color: #38332a;
   --fo-vtab-btn-hover-bg: rgba(201, 153, 63, 0.2);
   --fo-vtab-btn-hover-border: #c9993f;
   --fo-vtab-btn-hover-color: #78520d;
@@ -91,44 +69,21 @@ html[data-theme="lonetrail"] {
   --fo-vtab-close-hover-color: var(--fo-vtab-accent);
 }
 
-/* --- 06 公共卡片材质：左侧三色书脊带 + MOD 编号 + 米纸磨砂 --- */
+/* 公共卡片米色表面 */
 html[data-theme="lonetrail"] .card {
-  position: relative; counter-increment: ltmod;
-  border: 1px solid rgba(38, 34, 26, 0.18);
-  border-radius: 6px;
-  background: rgba(242, 238, 228, 0.93); /* 不加 backdrop-filter：卡片数量多，滚动时逐卡重采样会卡 */
+  border-color: rgba(38, 34, 26, 0.16);
+  background: rgba(242, 238, 228, 0.94);
   box-shadow: 0 1px 2px rgba(38, 34, 26, 0.05);
-  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
-}
-html[data-theme="lonetrail"] .card:not(.card-fullscreen):hover {
-  border-color: rgba(163, 78, 60, 0.5);
-  box-shadow: 0 12px 32px -14px rgba(38, 34, 26, 0.28);
-  transform: translateY(-1px);
-}
-html[data-theme="lonetrail"] .card::before { /* 左侧三色识别带（航天涂装书脊） */
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px;
-  border-radius: 6px 0 0 6px;
-  background: linear-gradient(180deg,
-    #7d92a8 0 33.4%,
-    #c9993f 33.4% 66.7%,
-    #a34e3c 66.7% 100%);
-}
-html[data-theme="lonetrail"] .card::after { /* 右上角模块编号 */
-  content: "MOD·" counter(ltmod, decimal-leading-zero);
-  position: absolute; top: 9px; right: 12px;
-  font-family: Bahnschrift, "Segoe UI", sans-serif;
-  font-size: 9px; font-weight: 700; letter-spacing: 0.18em;
-  color: rgba(38, 34, 26, 0.34); pointer-events: none;
-}
-html[data-theme="lonetrail"] .card-head .bar {
-  background: linear-gradient(180deg, #c9993f, #9c4a38) !important;
-  border-radius: 2px;
-}
-html[data-theme="lonetrail"] .card-head h2 {
-  font-family: Bahnschrift, "Segoe UI", sans-serif;
-  color: #26221a; letter-spacing: 0.04em; font-weight: 700;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html[data-theme="lonetrail"] .card { transition: none; }
+html[data-theme="lonetrail"] .card:not(.card-fullscreen):hover {
+  border-color: rgba(163, 78, 60, 0.42);
+}
+
+html[data-theme="lonetrail"] .card-head .bar {
+  background: linear-gradient(180deg, #c9993f, #9c4a38) !important;
+}
+
+html[data-theme="lonetrail"] .card-head h2 {
+  color: #26221a;
 }

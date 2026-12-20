@@ -49,7 +49,7 @@ test('settings and side panel only expose or render supported system themes', as
   assert.match(systemThemes, /id: "light"/); assert.match(systemThemes, /id: "dark"/);
   assert.match(systemThemes, /id: "lonetrail"/);
   assert.doesNotMatch(systemThemes, /id: "endfield"/);
-  assert.match(await readFile('src/i18n/locales/zh.ts','utf8'), /"theme\.lonetrail": "暖纸色"/);
+  assert.match(await readFile('src/i18n/locales/zh.ts','utf8'), /"theme\.lonetrail": "米色"/);
   assert.match(sidepanel, /normalizeSystemTheme\(data\.theme\)/);
   assert.match(sidepanel, /normalizeSystemTheme\(changes\.theme\.newValue\)/);
 });

@@ -350,12 +350,8 @@ function isImageIcon(icon: string | undefined): boolean {
 
 .sfp-scope-tag.is-global {
   background: rgba(16, 185, 129, 0.14);
-  color: #059669;
+  color: var(--tp-status-success-fg);
   border: 1px solid rgba(16, 185, 129, 0.3);
-}
-
-:global(html[data-theme="dark"]) .sfp-scope-tag.is-global {
-  color: #34d399;
 }
 
 .sfp-summary {

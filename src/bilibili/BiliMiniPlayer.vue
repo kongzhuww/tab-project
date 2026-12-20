@@ -1476,7 +1476,7 @@ onUnmounted(() => {
   line-height: 1;
   padding: 1.5px 5px;
   border-radius: 4px;
-  background: linear-gradient(135deg, #fb7299, #f43f5e);
+  background: linear-gradient(135deg, #fb7299, var(--tp-status-rose));
   color: #ffffff !important;
   font-weight: 700;
   letter-spacing: 0.3px;
@@ -1494,7 +1494,7 @@ onUnmounted(() => {
   line-height: 1;
   padding: 1.5px 5px;
   border-radius: 4px;
-  background: linear-gradient(135deg, #f59e0b, #d97706);
+  background: linear-gradient(135deg, var(--tp-status-warning), #d97706);
   color: #ffffff !important;
   font-weight: 700;
   letter-spacing: 0.3px;

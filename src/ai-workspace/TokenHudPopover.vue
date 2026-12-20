@@ -348,7 +348,7 @@ onBeforeUnmount(() => {
 .seg-fresh { background: #3b82f6; }
 .seg-cwrite { background: #8b5cf6; }
 .seg-cache { background: var(--brand-success); }
-.seg-out { background: #f59e0b; }
+.seg-out { background: var(--tp-status-warning); }
 .seg-draft { background: #ec4899; }
 .hud-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 3px; border-radius: 9px; background: var(--surface, #f2f4f8); border: 1px solid var(--border, #e4e9f1); flex-shrink: 0; }
 .hud-tabs button { height: 25px; padding: 0 5px; border: 0; border-radius: 6px; background: transparent; color: var(--muted, #64748b); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

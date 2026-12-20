@@ -11,15 +11,18 @@ async function read(relPath) {
 
 test("unified AppIcon and glass surface roles cover core frames, menus, drawers, and modals", async () => {
   const glassCss = await read("src/toolkit/glass-surface.css");
+  const surfacesCss = await read("src/design/tokens/surfaces.css");
+  assert.doesNotMatch(glassCss, /data-theme=/);
   for (const selector of [".lw-glass-menu", ".lw-glass-drawer", ".lw-glass-modal"]) {
     assert.ok(glassCss.includes(selector), `Missing ${selector} preset in glass-surface.css`);
-    assert.ok(glassCss.includes(`html[data-theme="light"] .lw-glass-surface${selector}`), `Missing light theme override for ${selector}`);
-    assert.ok(glassCss.includes(`html[data-theme="lonetrail"] .lw-glass-surface${selector}`), `Missing lonetrail theme override for ${selector}`);
+  }
+  for (const token of ["--tp-glass-fg", "--tp-glass-tint", "--tp-glass-drawer-bg"]) {
+    assert.ok(surfacesCss.includes(`${token}:`), `Missing ${token} in surfaces.css`);
   }
   for (const role of ["menu", "modal"]) {
     assert.match(
       glassCss,
-      new RegExp(`\\.lw-glass-surface\\.lw-glass-${role}\\.is-glass-active,[\\s\\S]*?html\\[data-theme="light"\\] \\.lw-glass-surface\\.lw-glass-${role}\\.is-glass-active,[\\s\\S]*?html\\[data-theme="lonetrail"\\] \\.lw-glass-surface\\.lw-glass-${role}\\.is-glass-active\\s*\\{[\\s\\S]*?background:\\s*var\\(--tp-surface-overlay-bg\\)[\\s\\S]*?backdrop-filter:\\s*none`),
+      new RegExp(`\\.lw-glass-surface\\.lw-glass-${role}\\.is-glass-active\\s*\\{[\\s\\S]*?background:\\s*var\\(--tp-surface-overlay-bg\\)[\\s\\S]*?backdrop-filter:\\s*none`),
       `glass-surface.css ${role} preset should share solid --tp-surface-overlay-bg with backdrop-filter: none across all themes`
     );
   }

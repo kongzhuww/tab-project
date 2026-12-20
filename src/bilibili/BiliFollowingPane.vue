@@ -108,7 +108,7 @@ const followingTotalPages = computed(() => {
 .fo-up-group-chip { display:inline-flex;align-items:center;gap:6px;padding:5px 13px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:11.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:all .15s;flex:none; }
 .fo-up-group-chip:hover { border-color:#00aeec;color:#00aeec; }
 .fo-up-group-chip.active { background:rgba(0,174,236,.14);border-color:#00aeec;color:#00aeec;font-weight:700;box-shadow:0 2px 8px rgba(0,174,236,.15); }
-.fo-up-group-chip small.count { font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.1);color:inherit;opacity:.85; }
+.fo-up-group-chip small.count { font-size:10px;padding:1px 6px;border-radius:999px;background:var(--surface-hover);color:inherit;opacity:.85; }
 .fo-up-groups-actions { display:flex;align-items:center;gap:6px;flex:none; }
 .fo-up-groups-actions button { padding:4px 9px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--dim);font-size:11px;cursor:pointer;transition:all .15s; }
 .fo-up-groups-actions button:hover { border-color:#00aeec;color:#00aeec;background:rgba(0,174,236,.06); }

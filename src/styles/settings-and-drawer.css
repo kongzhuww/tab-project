@@ -63,7 +63,7 @@
 .bookmark-context-actions > button b { font-weight:500; }
 .bookmark-context-actions > button kbd { border:0;background:transparent;color:var(--dim);font:inherit;font-size:9px; }
 .bookmark-context-actions > button.danger { color:#fb7185; }
-.bookmark-context-actions > button.danger:hover { background:rgba(244,63,94,.12);color:#f43f5e; }
+.bookmark-context-actions > button.danger:hover { background:rgba(244,63,94,.12);color:var(--tp-status-rose); }
 .bookmark-context-actions > i { height:1px;margin:4px 5px;background:var(--border); }
 .bookmark-context-editor,.bookmark-delete-confirm { padding:7px 5px 4px; }
 .bookmark-context-editor label { display:block;margin:0 0 6px;color:var(--muted);font-size:10px;font-weight:700; }
@@ -71,7 +71,7 @@
 .bookmark-note-menu textarea { padding:8px 9px;resize:vertical;line-height:1.5; }
 .bookmark-note-menu input { height:32px;padding:0 9px; }
 .bookmark-note-menu select { height:32px;padding:0 8px;cursor:pointer; }
-.bookmark-note-menu textarea:focus,.bookmark-note-menu input:focus,.bookmark-note-menu select:focus { border-color:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.12); }
+.bookmark-note-menu textarea:focus,.bookmark-note-menu input:focus,.bookmark-note-menu select:focus { border-color:var(--tp-status-success-fg);box-shadow:0 0 0 3px rgba(52,211,153,.12); }
 .bookmark-context-editor > div,.bookmark-delete-confirm > div { display:flex;justify-content:flex-end;gap:6px;margin-top:8px; }
 .bookmark-note-menu section button { min-height:29px;padding:5px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:10px;cursor:pointer; }
 .bookmark-note-menu button.primary { border-color:transparent;background:#34d399;color:#052e24;font-weight:800; }

@@ -526,7 +526,7 @@ function handleCloseModal(): void {
     border-color 0.18s ease,
     box-shadow 0.18s ease;
   --lw-wx-cloud: #e2e8f0;
-  --lw-wx-cloud-stroke: #cbd5e1;
+  --lw-wx-cloud-stroke: var(--border-strong);
   --lw-wx-rain: #60a5fa;
   --lw-wx-sun: #fbbf24;
   --lw-wx-bolt: #fde047;
@@ -547,12 +547,12 @@ function handleCloseModal(): void {
 :global(html[data-theme="light"]) .weather-hero-card,
 :global(html[data-theme="lonetrail"]) .weather-hero-card {
   --lw-wx-cloud: #ffffff;
-  --lw-wx-cloud-stroke: #64748b;
+  --lw-wx-cloud-stroke: var(--muted);
   --lw-wx-rain: #1d4ed8;
   --lw-wx-sun: #d97706;
   --lw-wx-bolt: #d97706;
-  --lw-wx-moon: #4f46e5;
-  --lw-wx-snow: #0284c7;
+  --lw-wx-moon: var(--brand-accent-hover);
+  --lw-wx-snow: var(--brand-accent);
 }
 
 .weather-hero-summary {
@@ -804,7 +804,7 @@ function handleCloseModal(): void {
 
 .weather-forecast-close:hover {
   opacity: 1;
-  color: #ef4444;
+  color: var(--tp-control-danger);
   background: rgba(239, 68, 68, 0.1);
 }
 
@@ -833,7 +833,7 @@ function handleCloseModal(): void {
 .metric-val {
   font-size: 13px;
   font-weight: 600;
-  color: color-mix(in srgb, #0284c7 65%, var(--heading));
+  color: color-mix(in srgb, var(--brand-accent) 65%, var(--heading));
 }
 
 .weather-forecast-list {
@@ -938,7 +938,7 @@ function handleCloseModal(): void {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: linear-gradient(90deg, #38bdf8, #f59e0b);
+  background: linear-gradient(90deg, #38bdf8, var(--tp-status-warning));
   border-radius: 3px;
 }
 </style>

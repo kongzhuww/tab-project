@@ -771,7 +771,7 @@ onUnmounted(() => {
   padding: 4px;
   border-radius: 6px;
   background: var(--panel);
-  color: #059669;
+  color: var(--tp-status-success-fg);
 }
 
 .hero-grid-ghost.is-invalid .lw-app-icon {

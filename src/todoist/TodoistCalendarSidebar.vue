@@ -285,8 +285,8 @@ function onDrop(date: string, event: DragEvent) {
 }
 
 .todoist-cal-check.checked {
-  background: #94a3b8;
-  border-color: #94a3b8;
+  background: var(--muted);
+  border-color: var(--muted);
 }
 
 .check-icon {
@@ -321,7 +321,7 @@ function onDrop(date: string, event: DragEvent) {
   padding: 1px 4px;
   border-radius: 4px;
   background: rgba(148, 163, 184, 0.15);
-  color: #94a3b8;
+  color: var(--muted);
   flex-shrink: 0;
 }
 

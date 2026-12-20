@@ -372,7 +372,7 @@
 .todoist-cal-completed-tag {
   font-size: 9px;
   background: rgba(16, 185, 129, 0.12);
-  color: #059669;
+  color: var(--tp-status-success-fg);
   padding: 1px 4px;
   border-radius: 3px;
   flex-shrink: 0;

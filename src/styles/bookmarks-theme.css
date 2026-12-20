@@ -1,6 +1,6 @@
+/* 米色主题（ID: lonetrail）书签弹窗纯配色覆盖 */
 html[data-theme="lonetrail"] .launcher-dialog {
   background: rgba(241, 237, 226, 0.97);
   border: 1px solid rgba(38, 34, 26, 0.22);
-  border-radius: 8px;
   box-shadow: 0 30px 70px -24px rgba(38, 34, 26, 0.38);
 }

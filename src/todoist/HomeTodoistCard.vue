@@ -330,7 +330,7 @@ onUnmounted(() => {
 }
 
 .todoist-home-task-due.overdue {
-  color: #f87171;
+  color: var(--tp-control-danger-fg);
   opacity: 1;
 }
 </style>

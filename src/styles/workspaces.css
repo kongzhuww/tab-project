@@ -76,7 +76,7 @@ math[display="inline"] {
   padding: 2px 6px;
   border-radius: 4px;
   background: var(--surface-hover);
-  color: #38bdf8;
+  color: var(--brand-accent);
   border: 1px solid var(--border);
 }
 :is(.markdown-rendered, .obsidian-markdown-rendered) .obs-code-block {
@@ -153,7 +153,7 @@ math[display="inline"] {
 :is(.markdown-rendered, .obsidian-markdown-rendered) li { margin:4px 0; }
 :is(.markdown-rendered, .obsidian-markdown-rendered) hr { margin:24px auto;border:0;border-top:1px solid var(--border); }
 :is(.markdown-rendered, .obsidian-markdown-rendered) a { cursor:pointer; }
-.obs-external-link { color:#38bdf8;text-decoration:none; }
+.obs-external-link { color:var(--brand-accent);text-decoration:none; }
 .obs-external-link:hover { text-decoration:underline; }
 .obs-embed { padding:2px 6px;border-radius:5px;color:var(--muted);background:var(--surface-hover); }
 .obs-media-figure { margin:16px auto;text-align:center;display:flex;flex-direction:column;align-items:center;max-width:100%; }
@@ -163,9 +163,9 @@ math[display="inline"] {
 .obs-media-caption { margin-top:6px;font-size:12px;color:var(--dim);font-style:italic; }
 .obs-relative-link { color:var(--muted);text-decoration:underline dotted;text-underline-offset:2px; }
 .obs-callout { margin:14px auto;padding:11px 14px;border:1px solid rgba(56,189,248,.22);border-left:4px solid #38bdf8;border-radius:8px;background:rgba(56,189,248,.07); }
-.obs-callout>strong { display:block;margin-bottom:4px;color:#38bdf8;text-transform:capitalize; }
-.obs-callout-warning,.obs-callout-caution { border-left-color:#f59e0b;background:rgba(245,158,11,.07); }
-.obs-callout-warning>strong,.obs-callout-caution>strong { color:#f59e0b; }
+.obs-callout>strong { display:block;margin-bottom:4px;color:var(--brand-accent);text-transform:capitalize; }
+.obs-callout-warning,.obs-callout-caution { border-left-color:var(--tp-status-warning);background:rgba(245,158,11,.07); }
+.obs-callout-warning>strong,.obs-callout-caution>strong { color:var(--tp-status-warning); }
 .obs-table-wrap { overflow-x:auto;margin-top:16px;margin-bottom:16px; }
 .obs-table-wrap table { width:100%;border-collapse:collapse;font-size:13px; }
 .obs-table-wrap th,.obs-table-wrap td { padding:8px 10px;border:1px solid var(--border);text-align:left; }

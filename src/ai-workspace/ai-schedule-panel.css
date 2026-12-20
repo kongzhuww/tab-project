@@ -371,7 +371,7 @@
   height: 7px;
   border-radius: 50%;
   flex: none;
-  background: #94a3b8;
+  background: var(--muted);
 }
 .state-dot.pending { background: var(--brand-accent, #0284c7); }
 .state-dot.running { background: #38bdf8; }

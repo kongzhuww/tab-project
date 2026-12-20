@@ -133,7 +133,7 @@ const formattedLikes = computed(() => {
 }
 
 .bili-comment-action-btn.is-disliked {
-  color: #f43f5e;
+  color: var(--tp-status-rose);
 }
 
 .bili-comment-action-btn.is-disliked .bili-comment-action-icon {

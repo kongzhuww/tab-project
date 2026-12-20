@@ -345,11 +345,11 @@
 }
 .win-menu-ico.is-article {
   background: rgba(16, 185, 129, 0.13);
-  color: #059669;
+  color: var(--tp-status-success-fg);
 }
 .win-menu-ico.is-amber {
   background: rgba(245, 158, 11, 0.15);
-  color: #d97706;
+  color: var(--tp-status-warning-fg);
 }
 .win-menu-ico.is-neutral {
   background: color-mix(in srgb, var(--surface, var(--surface)) 85%, var(--border, var(--surface-hover)));
@@ -484,18 +484,18 @@
 
 .win-nav-item.is-section-articles.active {
   background: color-mix(in srgb, #059669 11%, var(--panel, var(--panel)));
-  border-color: color-mix(in srgb, #059669 24%, transparent);
+  border-color: color-mix(in srgb, var(--tp-status-success-fg) 24%, transparent);
 }
 .win-nav-item.is-section-articles.active::before {
   background: #059669;
 }
 
 .win-nav-item.is-section-stickers.active {
-  background: color-mix(in srgb, #6366f1 11%, var(--panel, var(--panel)));
-  border-color: color-mix(in srgb, #6366f1 24%, transparent);
+  background: color-mix(in srgb, var(--brand-accent) 11%, var(--panel, var(--panel)));
+  border-color: color-mix(in srgb, var(--brand-accent) 24%, transparent);
 }
 .win-nav-item.is-section-stickers.active::before {
-  background: #6366f1;
+  background: var(--brand-accent);
 }
 
 .win-nav-item.is-drop-target {
@@ -857,11 +857,11 @@
 }
 .win-file-badge.is-article {
   background: rgba(16, 185, 129, 0.13);
-  color: #059669;
+  color: var(--tp-status-success-fg);
 }
 .win-file-badge.is-book {
   background: rgba(217, 119, 6, 0.13);
-  color: #d97706;
+  color: var(--tp-status-warning-fg);
 }
 
 .win-row-var-pill {
@@ -948,7 +948,7 @@
   background: transparent;
 }
 .win-icon-tile.is-folder-tile::before {
-  background: linear-gradient(90deg, #facc15, #f59e0b);
+  background: linear-gradient(90deg, #facc15, var(--tp-status-warning));
 }
 .win-icon-tile.is-prompt-tile::before,
 .win-icon-tile.is-accent-prompts::before {
@@ -959,7 +959,7 @@
   background: linear-gradient(90deg, #34d399, #059669);
 }
 .win-icon-tile.is-accent-stickers::before {
-  background: linear-gradient(90deg, #818cf8, #6366f1);
+  background: linear-gradient(90deg, #818cf8, var(--brand-accent));
 }
 .win-icon-tile.is-accent-books::before {
   background: linear-gradient(90deg, #fbbf24, #d97706);
@@ -1059,7 +1059,7 @@
 .win-empty-cta.is-article {
   background: rgba(16, 185, 129, 0.13);
   border-color: rgba(5, 150, 105, 0.3);
-  color: #059669;
+  color: var(--tp-status-success-fg);
 }
 
 /* 右键上下文菜单公共样式已抽离至 src/styles/win-explorer.css */

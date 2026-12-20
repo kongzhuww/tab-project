@@ -138,7 +138,7 @@
             :class="{ active: isShowingFavorites }"
             @click="selectFavoritesList"
           >
-            <div class="ms-netease-pl-icon-box" style="background: rgba(244, 63, 94, 0.15); color: #f43f5e;">❤️</div>
+            <div class="ms-netease-pl-icon-box" style="background: rgba(244, 63, 94, 0.15); color: var(--tp-status-rose);">❤️</div>
             <div class="ms-netease-pl-info">
               <div class="ms-netease-pl-name">我喜欢的音乐</div>
               <div class="ms-netease-pl-count">{{ (favoritePlaylist?.trackCount ?? workspaceState.neteaseSongs.length) || 0 }} 首曲目</div>
@@ -734,7 +734,7 @@ onBeforeUnmount(() => {
 }
 
 .ms-dropdown-clear:hover {
-  color: #f43f5e;
+  color: var(--tp-status-rose);
 }
 
 .ms-search-history-tags {
@@ -758,8 +758,8 @@ onBeforeUnmount(() => {
 }
 
 .ms-search-tag:hover {
-  border-color: #f43f5e;
-  color: #f43f5e;
+  border-color: var(--tp-status-rose);
+  color: var(--tp-status-rose);
 }
 
 .ms-tag-del {
@@ -772,7 +772,7 @@ onBeforeUnmount(() => {
 }
 
 .ms-tag-del:hover {
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 
 .ms-recent-dropdown-list {
@@ -797,7 +797,7 @@ onBeforeUnmount(() => {
 }
 
 .ms-recent-dropdown-item.playing {
-  color: #f43f5e;
+  color: var(--tp-status-rose);
   background: rgba(244, 63, 94, 0.1);
   font-weight: 600;
 }
@@ -806,7 +806,7 @@ onBeforeUnmount(() => {
   font-size: 11px;
   width: 14px;
   text-align: center;
-  color: #f43f5e;
+  color: var(--tp-status-rose);
   flex-shrink: 0;
 }
 
@@ -819,7 +819,7 @@ onBeforeUnmount(() => {
 }
 
 .ms-recent-dropdown-item.playing .ms-drop-title {
-  color: #f43f5e;
+  color: var(--tp-status-rose);
 }
 
 .ms-drop-artist {
@@ -857,14 +857,14 @@ onBeforeUnmount(() => {
   transition: color 0.15s ease;
 }
 .ms-netease-recent-clear-btn:hover {
-  color: #f43f5e;
+  color: var(--tp-status-rose);
 }
 .ms-netease-pl-icon-box {
   width: 44px;
   height: 44px;
   border-radius: 8px;
   background: rgba(244, 63, 94, 0.12);
-  color: #f43f5e;
+  color: var(--tp-status-rose);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -908,8 +908,8 @@ onBeforeUnmount(() => {
 }
 .ms-page-btn:hover:not(:disabled) {
   background: rgba(244, 63, 94, 0.12);
-  border-color: #f43f5e;
-  color: #f43f5e;
+  border-color: var(--tp-status-rose);
+  color: var(--tp-status-rose);
 }
 .ms-page-btn:disabled {
   opacity: 0.38;
@@ -953,15 +953,15 @@ onBeforeUnmount(() => {
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 .ms-netease-settings-btn:hover {
-  border-color: #f43f5e;
-  color: #f43f5e;
+  border-color: var(--tp-status-rose);
+  color: var(--tp-status-rose);
   background: rgba(244, 63, 94, 0.08);
 }
 .ms-settings-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #f43f5e;
+  background: var(--tp-status-rose);
   flex-shrink: 0;
 }
 .ms-netease-settings-card {
@@ -1014,16 +1014,16 @@ onBeforeUnmount(() => {
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 .ms-settings-action-btn:hover:not(:disabled) {
-  border-color: #f43f5e;
-  color: #f43f5e;
+  border-color: var(--tp-status-rose);
+  color: var(--tp-status-rose);
 }
 .ms-settings-action-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 .ms-settings-action-btn.primary {
-  background: #f43f5e;
-  border-color: #f43f5e;
+  background: var(--tp-status-rose);
+  border-color: var(--tp-status-rose);
   color: #ffffff;
   font-weight: 600;
 }
@@ -1033,13 +1033,13 @@ onBeforeUnmount(() => {
   color: #ffffff;
 }
 .ms-settings-action-btn.danger {
-  color: #ef4444;
+  color: var(--tp-control-danger);
   border-color: rgba(239, 68, 68, 0.35);
 }
 .ms-settings-action-btn.danger:hover:not(:disabled) {
   background: rgba(239, 68, 68, 0.1);
-  border-color: #ef4444;
-  color: #ef4444;
+  border-color: var(--tp-control-danger);
+  color: var(--tp-control-danger);
 }
 .ms-qr-card-header {
   height: 44px;

@@ -23,7 +23,7 @@ body:not(.has-card-fullscreen):not([data-page="daily"]) .wrap {
 .card-head h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--heading); }
 .card-head .grow { flex: 1; }
 .bar { width: 4px; height: 18px; border-radius: 999px; flex: none; }
-.bar.sky { background: linear-gradient(180deg, #38bdf8, #6366f1); }
+.bar.sky { background: linear-gradient(180deg, #38bdf8, var(--brand-accent)); }
 .bar.pink { background: linear-gradient(180deg, #fb7185, #f472b6); }
 .bar.amber { background: linear-gradient(180deg, #fbbf24, #fb923c); }
 

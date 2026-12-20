@@ -466,7 +466,7 @@ onBeforeUnmount(() => {
 .entry:hover,.entry:focus-visible{background:var(--surface-hover,color-mix(in srgb,var(--text,#1e293b) 6%,transparent))}
 .entry.selected{background:rgba(2,132,199,.09)}
 .icon{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:7px;font-weight:700}
-.native{background:rgba(16,185,129,.12);color:#059669;font-family:ui-monospace,monospace;font-size:10px}
+.native{background:rgba(16,185,129,.12);color:var(--tp-status-success-fg);font-family:ui-monospace,monospace;font-size:10px}
 .copy{min-width:0;flex:1}
 .copy strong,.copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .copy strong{font-size:12px;font-weight:600;color:var(--heading,#0f172a)}
@@ -475,7 +475,7 @@ onBeforeUnmount(() => {
 .cap{font-style:normal;padding:0 4px;border-radius:4px;font-size:9.5px;font-weight:650;line-height:1.45}
 .cap.r{background:rgba(124,58,237,.12);color:#7c3aed}
 .cap.t{background:rgba(2,132,199,.12);color:var(--brand-accent)}
-.cap.v{background:rgba(16,185,129,.12);color:#059669}
+.cap.v{background:rgba(16,185,129,.12);color:var(--tp-status-success-fg)}
 .cap.c{background:var(--surface,#f1f5f9);color:var(--muted,#64748b)}
 .check{color:var(--brand-accent);font-weight:700;font-size:12px;flex:none}
 .back{width:100%;padding:7px 8px;border:0;border-bottom:1px solid var(--border,#e4e9f1);background:transparent;color:var(--brand-accent);font-size:12px;font-weight:600;text-align:left;cursor:pointer;margin-bottom:4px}

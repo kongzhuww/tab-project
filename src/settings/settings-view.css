@@ -100,13 +100,13 @@
 }
 
 .settings-view-root .nav-tab-btn {
-  width: 100% !important;
-  min-width: 0 !important;
-  height: 36px !important;
-  display: flex !important;
-  align-items: center !important;
-  gap: 10px !important;
-  padding: 0 10px !important;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
   border: 1px solid transparent;
   border-radius: 9px;
   background: transparent;
@@ -115,7 +115,7 @@
   font-weight: 500;
   cursor: pointer;
   text-align: left;
-  white-space: nowrap !important;
+  white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
   user-select: none;
 }
@@ -239,16 +239,16 @@
 }
 
 .settings-view-root .panel-head {
-  display: flex !important;
-  align-items: flex-start !important;
-  justify-content: flex-start !important;
-  gap: 12px !important;
-  margin-bottom: 16px !important;
-  padding: 0 !important;
-  border-bottom: none !important;
-  cursor: default !important;
-  touch-action: auto !important;
-  user-select: auto !important;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 0;
+  border-bottom: none;
+  cursor: default;
+  touch-action: auto;
+  user-select: auto;
 }
 
 .settings-view-root .panel-head h2 {
@@ -281,7 +281,7 @@
 }
 
 .settings-view-root .bottom-order-card.is-drag-over {
-  border-color: #38bdf8;
+  border-color: var(--brand-accent);
   box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.24);
 }
 
@@ -291,14 +291,14 @@
   height: 20px;
   border-radius: 999px;
   background: var(--border-strong);
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--border);
   transition: 0.2s ease;
   flex-shrink: 0;
 }
 
-html[data-theme="dark"] .settings-view-root .switch {
-  background: rgba(255, 255, 255, 0.2);
-  border-color: rgba(255, 255, 255, 0.16);
+.settings-view-root .switch {
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
 }
 
 .settings-view-root .switch::after {
@@ -335,7 +335,7 @@ html[data-theme="dark"] .settings-view-root .switch {
 
 .settings-view-root .btn-save-green:hover:not(:disabled) {
   background: #059669;
-  border-color: #047857;
+  border-color: var(--tp-status-success-fg);
   box-shadow: 0 4px 12px rgba(16, 185, 129, 0.34);
   transform: translateY(-1px);
 }
@@ -434,14 +434,14 @@ html[data-theme="dark"] .settings-view-root .switch {
 
 /* 按钮样式 */
 .settings-view-root .btn-primary {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 6px;
-  width: auto !important;
-  height: auto !important;
-  min-height: 34px !important;
-  padding: 7px 15px !important;
+  width: auto;
+  height: auto;
+  min-height: 34px;
+  padding: 7px 15px;
   border: 1px solid transparent;
   border-radius: 9px;
   background: var(--brand-accent);
@@ -449,7 +449,7 @@ html[data-theme="dark"] .settings-view-root .switch {
   font-size: 12.5px;
   font-weight: 650;
   cursor: pointer;
-  white-space: nowrap !important;
+  white-space: nowrap;
   transition: filter 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -460,14 +460,14 @@ html[data-theme="dark"] .settings-view-root .switch {
 }
 
 .settings-view-root .btn-secondary {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 6px;
-  width: auto !important;
-  height: auto !important;
-  min-height: 34px !important;
-  padding: 7px 13px !important;
+  width: auto;
+  height: auto;
+  min-height: 34px;
+  padding: 7px 13px;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--surface);
@@ -475,7 +475,7 @@ html[data-theme="dark"] .settings-view-root .switch {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  white-space: nowrap !important;
+  white-space: nowrap;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -602,7 +602,7 @@ html[data-theme="dark"] .settings-view-root .switch {
   font-weight: 600;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--surface);
   color: var(--text);
   cursor: pointer;
   transition: all 0.15s ease;
@@ -724,7 +724,7 @@ html[data-theme="dark"] .settings-view-root .switch {
   border-radius: 12px;
   border: 1px solid rgba(56, 189, 248, 0.35);
   background: linear-gradient(145deg, rgba(56, 189, 248, 0.22), rgba(52, 211, 153, 0.12));
-  color: #38bdf8;
+  color: var(--brand-accent);
   font-size: 16px;
   font-weight: 850;
 }
@@ -792,7 +792,7 @@ html[data-theme="dark"] .settings-view-root .switch {
 }
 .settings-view-root .about-link-card:hover {
   transform: translateY(-1px);
-  border-color: color-mix(in srgb, #38bdf8 45%, var(--border));
+  border-color: color-mix(in srgb, var(--brand-accent) 45%, var(--border));
   background: var(--surface-hover);
 }
 .settings-view-root .about-link-icon {
@@ -805,7 +805,7 @@ html[data-theme="dark"] .settings-view-root .switch {
   border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--panel);
-  color: #38bdf8;
+  color: var(--brand-accent);
 }
 .settings-view-root .about-link-copy {
   display: flex;
@@ -830,7 +830,7 @@ html[data-theme="dark"] .settings-view-root .switch {
   transition: transform 0.15s ease, color 0.15s ease;
 }
 .settings-view-root .about-link-card:hover .about-link-arrow {
-  color: #38bdf8;
+  color: var(--brand-accent);
   transform: translate(1px, -1px);
 }
 
@@ -1085,13 +1085,13 @@ html[data-theme="dark"] .settings-view-root .switch {
 }
 
 .settings-view-root .wallpaper-item-card:hover {
-  border-color: #38bdf8;
+  border-color: var(--brand-accent);
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
 }
 
 .settings-view-root .wallpaper-item-card.is-active {
-  border-color: #38bdf8;
+  border-color: var(--brand-accent);
   box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
 }
 
@@ -1198,24 +1198,24 @@ html[data-theme="dark"] .settings-view-root .switch {
 
 .settings-view-root .wallpaper-card-edit-btn:hover {
   opacity: 1;
-  color: #38bdf8;
+  color: var(--brand-accent);
 }
 
-/* 暖纸色主题 */
+/* 米色主题预览 */
 .settings-view-root .preview-lonetrail {
-  background: #0b192c;
-  border-color: #38bdf8;
+  background: #eae5d8;
+  border-color: rgba(38, 34, 26, 0.22);
 }
 .settings-view-root .preview-lonetrail .preview-mini-topbar {
   height: 6px;
-  background: #38bdf8;
+  background: #c9993f;
   border-radius: 3px;
   width: 45%;
 }
 .settings-view-root .preview-lonetrail .preview-mini-card {
   height: 14px;
-  background: #1e3e62;
-  border: 1px solid #476b94;
+  background: #f2eee4;
+  border: 1px solid rgba(38, 34, 26, 0.18);
   border-radius: 4px;
 }
 

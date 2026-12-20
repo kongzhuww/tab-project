@@ -1,14 +1,15 @@
+/* 米色主题（ID: lonetrail）首页壁纸文字对比度配色，不含特殊字体或滤镜 */
 html[data-theme="lonetrail"] .clock {
-  font-family: Bahnschrift, "Segoe UI", sans-serif;
-  font-stretch: 88%;
-  font-weight: 700;
   color: #f5efe2;
-  text-shadow: 0 1px 2px rgba(38, 34, 26, 0.7), 0 0 26px rgba(201, 153, 63, 0.4), 0 0 64px rgba(163, 78, 60, 0.22);
+  text-shadow: 0 1px 2px rgba(38, 34, 26, 0.7), 0 0 26px rgba(201, 153, 63, 0.35);
 }
-html[data-theme="lonetrail"] #secs { color: #d9ae55; font-weight: 600; }
+
+html[data-theme="lonetrail"] #secs {
+  color: #d9ae55;
+}
+
+html[data-theme="lonetrail"] #hero-clock #greeting,
 html[data-theme="lonetrail"] .date {
-  color: #efe9da; letter-spacing: 0.2em;
-  font-family: Bahnschrift, "Segoe UI", sans-serif;
+  color: #efe9da;
   text-shadow: 0 1px 2px rgba(38, 34, 26, 0.65);
 }
-html[data-theme="lonetrail"] .hero-background-media img { filter: sepia(0.12) saturate(0.85) brightness(1.03) contrast(0.98); } /* 只滤镜静态图：滤镜挂视频/直播壁纸会逐帧重绘导致卡顿 */

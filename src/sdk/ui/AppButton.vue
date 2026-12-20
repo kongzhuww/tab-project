@@ -168,12 +168,12 @@ withDefaults(
 .lw-btn--danger {
   background: rgba(239, 68, 68, 0.1);
   border-color: rgba(239, 68, 68, 0.28);
-  color: #dc2626;
+  color: var(--tp-surface-danger);
 }
 
 .lw-btn--danger:hover:not(:disabled) {
-  background: #ef4444;
-  border-color: #ef4444;
+  background: var(--tp-control-danger);
+  border-color: var(--tp-control-danger);
   color: #ffffff;
   box-shadow: 0 2px 8px rgba(239, 68, 68, 0.24);
 }

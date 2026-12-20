@@ -38,6 +38,10 @@
   --tp-control-warning-hover-bg: rgba(245, 158, 11, 0.24);
   --tp-control-warning-border: rgba(245, 158, 11, 0.35);
   --tp-control-warning-fg: #fde68a;
+  --tp-status-success-fg: #34d399;
+  --tp-status-rose: #f43f5e;
+  --tp-status-warning: #f59e0b;
+  --tp-status-warning-fg: #fbbf24;
   --tp-accent-secondary: #0d9488;
   --tp-accent-secondary-soft: rgba(13, 148, 136, 0.12);
   --tp-control-selected-bg: #2563eb;
@@ -58,6 +62,8 @@ html[data-theme="lonetrail"] {
   --tp-control-warning-hover-bg: rgba(245, 158, 11, 0.16);
   --tp-control-warning-border: rgba(245, 158, 11, 0.35);
   --tp-control-warning-fg: #b45309;
+  --tp-status-success-fg: #059669;
+  --tp-status-warning-fg: #b45309;
 }
 
 html[data-theme="lonetrail"] {

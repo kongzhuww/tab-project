@@ -36,5 +36,5 @@ button:focus-visible { outline:2px solid var(--window-focus-color,#0284c7); outl
 button[aria-selected="true"] .tab-dot { background:var(--window-focus-color,#0284c7); }
 .tab-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tab-count { background:var(--surface-hover); border-radius:999px; color:var(--muted); font-size:10px; padding:1px 5px; }
-.tab-count.is-unread { background:#dc2626; color:#fff; }
+.tab-count.is-unread { background:var(--tp-surface-danger); color:#fff; }
 </style>

@@ -74,7 +74,7 @@ const preview = computed(() => props.folder?.preview.slice(0, (props.folder.coun
   right: 6px;
   width: 6px;
   height: 12px;
-  background: #f43f5e;
+  background: var(--tp-status-rose);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
 }
 .book-cover-glyph {
@@ -98,6 +98,6 @@ const preview = computed(() => props.folder?.preview.slice(0, (props.folder.coun
   width: 4px;
   flex-shrink: 0;
   background: linear-gradient(180deg, #f8fafc, #e2e8f0);
-  border-left: 1px solid rgba(15, 23, 42, 0.14);
+  border-left: 1px solid var(--border);
 }
 </style>

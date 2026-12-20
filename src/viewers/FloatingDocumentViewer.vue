@@ -1147,9 +1147,9 @@ function tabTypeBadge(tab: DocumentTab): string {
   height: 14px;
 }
 .np-tab-ico.is-prompt { color: var(--brand-accent); }
-.np-tab-ico.is-article { color: #059669; }
+.np-tab-ico.is-article { color: var(--tp-status-success-fg); }
 .np-tab-ico.is-github { color: var(--heading, var(--heading)); }
-.np-tab-ico.is-aihot { color: #d97706; }
+.np-tab-ico.is-aihot { color: var(--tp-status-warning-fg); }
 
 .np-tab-title {
   flex: 1;
@@ -1315,7 +1315,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   padding: 2px 7px;
   border-radius: 999px;
   background: rgba(245, 158, 11, 0.14);
-  color: #d97706;
+  color: var(--tp-status-warning-fg);
   flex-shrink: 0;
 }
 .np-readonly-title {
@@ -1394,7 +1394,7 @@ function tabTypeBadge(tab: DocumentTab): string {
 .np-action-btn.success {
   background: rgba(16, 185, 129, 0.12);
   border-color: rgba(16, 185, 129, 0.35);
-  color: #059669;
+  color: var(--tp-status-success-fg);
 }
 .np-action-btn.active {
   border-color: var(--brand-accent, #0284c7);
@@ -1453,7 +1453,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   cursor: pointer;
 }
 .np-meta-chip.active {
-  color: #d97706;
+  color: var(--tp-status-warning-fg);
   border-color: rgba(217, 119, 6, 0.35);
   background: rgba(245, 158, 11, 0.08);
 }
@@ -1927,7 +1927,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   min-width: 0;
 }
 .np-status-save.dirty {
-  color: #d97706;
+  color: var(--tp-status-warning-fg);
   font-weight: 500;
 }
 .np-status-sep {

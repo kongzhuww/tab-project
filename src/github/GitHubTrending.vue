@@ -215,7 +215,7 @@ function formatStars(count?: number): string {
 .gh-trend-pill.active {
   background: linear-gradient(135deg, rgba(239, 68, 68, 0.25), rgba(249, 115, 22, 0.25));
   border-color: var(--tp-control-danger);
-  color: #f87171;
+  color: var(--tp-control-danger-fg);
   font-weight: 650;
   box-shadow: 0 2px 8px rgba(239, 68, 68, 0.18);
 }
@@ -277,7 +277,7 @@ function formatStars(count?: number): string {
 }
 
 .gh-trend-title-link:hover {
-  color: #38bdf8 !important;
+  color: var(--brand-accent) !important;
   text-decoration: underline;
 }
 

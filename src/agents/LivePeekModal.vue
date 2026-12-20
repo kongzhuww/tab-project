@@ -518,7 +518,7 @@ onBeforeUnmount(() => {
 }
 .peek-status-badge.live {
   background: rgba(16, 185, 129, 0.14);
-  color: #059669;
+  color: var(--tp-status-success-fg);
 }
 .peek-status-dot {
   width: 7px;
@@ -677,14 +677,14 @@ onBeforeUnmount(() => {
   gap: 2px;
   font-size: 11px;
 }
-.sim-state-box strong.ok { color: #059669; }
-.sim-state-box strong.skip { color: #d97706; }
+.sim-state-box strong.ok { color: var(--tp-status-success-fg); }
+.sim-state-box strong.skip { color: var(--tp-status-warning-fg); }
 .sim-save-chip {
   margin-top: 4px;
   padding: 6px 9px;
   border-radius: 8px;
   background: rgba(16, 185, 129, 0.14);
-  color: #059669;
+  color: var(--tp-status-success-fg);
   font-size: 11.5px;
   font-weight: 600;
 }
@@ -826,7 +826,7 @@ onBeforeUnmount(() => {
 }
 .sim-comment-row.pinned { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.06); }
 .sim-comment-head { display: flex; align-items: center; gap: 6px; font-size: 11px; margin-bottom: 3px; }
-.sim-top-tag { color: #d97706; font-weight: 600; }
+.sim-top-tag { color: var(--tp-status-warning-fg); font-weight: 600; }
 .sim-likes { margin-left: auto; color: var(--muted, var(--muted)); }
 .sim-comment-row p { margin: 0; font-size: 11.5px; line-height: 1.5; }
 .sim-subtitle-panel { display: flex; flex-direction: column; gap: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
