@@ -219,18 +219,22 @@ function stepBackDeletePreview(toIndex?: number) {
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
+  transition: background var(--tp-transition-fast), color var(--tp-transition-fast);
 }
 .dl-head-icon-btn:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--heading);
 }
+.dl-head-icon-btn:focus-visible {
+  outline: 2px solid var(--tp-control-focus-ring);
+  outline-offset: -1px;
+}
 .dl-head-icon-btn:disabled {
-  opacity: 0.45;
+  opacity: var(--tp-control-disabled-opacity);
   cursor: not-allowed;
 }
 
-/* 删除文件夹可视化确认预览弹窗 */
+/* 删除文件夹可视化确认预览弹窗（材质、边框与阴影由 glass-surface.css modal 预设提供） */
 .dl-delete-overlay {
   position: fixed;
   inset: 0;
@@ -248,8 +252,6 @@ function stepBackDeletePreview(toIndex?: number) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--border);
-  background: var(--panel);
   color: var(--text);
 }
 .dl-delete-head {
@@ -359,8 +361,14 @@ function stepBackDeletePreview(toIndex?: number) {
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 .dl-delete-item:hover {
-  border-color: #0284c7;
-  background: rgba(2, 132, 199, 0.06);
+  border-color: var(--tp-control-accent);
+  background: color-mix(in srgb, var(--tp-control-accent) 8%, transparent);
+}
+.dl-delete-item:focus-visible,
+.dl-del-back-btn:focus-visible,
+.dl-crumb-btn:focus-visible {
+  outline: 2px solid var(--tp-control-focus-ring);
+  outline-offset: 1px;
 }
 .dl-del-mini-folder {
   width: 36px;
@@ -449,7 +457,7 @@ function stepBackDeletePreview(toIndex?: number) {
 .dl-delete-item-act {
   flex: none;
   font-size: 11px;
-  color: #0284c7;
+  color: var(--tp-control-accent);
 }
 .dl-delete-empty {
   margin: 24px 0;
@@ -469,7 +477,7 @@ function stepBackDeletePreview(toIndex?: number) {
 }
 .dl-delete-warn {
   font-size: 11.5px;
-  color: #ef4444;
+  color: var(--tp-surface-danger);
   font-weight: 500;
 }
 .dl-delete-actions {
@@ -479,24 +487,34 @@ function stepBackDeletePreview(toIndex?: number) {
   margin-left: auto;
 }
 .dl-del-btn {
-  height: 32px;
+  height: var(--tp-control-height-sm);
   padding: 0 14px;
-  border-radius: 8px;
+  border-radius: var(--tp-control-radius-sm);
   border: 1px solid var(--border);
   background: var(--panel);
   color: var(--text);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+  transition: background var(--tp-transition-fast), border-color var(--tp-transition-fast);
+}
+.dl-del-btn:focus-visible {
+  outline: 2px solid var(--tp-control-focus-ring);
+  outline-offset: 1px;
 }
 .dl-del-btn.danger {
-  border-color: #ef4444;
-  background: #ef4444;
-  color: #ffffff;
+  border-color: var(--tp-surface-danger);
+  background: var(--tp-surface-danger);
+  color: var(--tp-control-accent-text);
   font-weight: 600;
 }
+.dl-del-btn.danger:hover:not(:disabled) {
+  border-color: var(--tp-surface-danger-hover);
+  background: var(--tp-surface-danger-hover);
+  box-shadow: var(--tp-surface-danger-shadow-hover);
+}
 .dl-del-btn:disabled {
-  opacity: 0.5;
+  opacity: var(--tp-control-disabled-opacity);
   cursor: not-allowed;
 }
 </style>

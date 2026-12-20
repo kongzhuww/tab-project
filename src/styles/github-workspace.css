@@ -70,76 +70,15 @@ html[data-theme="lonetrail"] .gh-rate { color: #475569; }
 
 .gh-batch-toggle-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  height: 32px; padding: 0 12px; border: 1px solid transparent;
-  border-radius: 8px; background: #00aeec; color: #fff;
+  height: var(--tp-control-height-sm); padding: 0 12px; border: 1px solid transparent;
+  border-radius: var(--tp-control-radius-sm); background: var(--tp-control-accent); color: var(--tp-control-accent-text);
   font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  transition: background-color var(--tp-transition-fast), border-color var(--tp-transition-fast), color var(--tp-transition-fast);
 }
-.gh-batch-toggle-btn:hover:not(:disabled) { background: #008fc6; }
-.gh-batch-toggle-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.gh-batch-toggle-btn:hover:not(:disabled) { background: var(--tp-control-accent-hover); }
+.gh-batch-toggle-btn:disabled { opacity: var(--tp-control-disabled-opacity); cursor: not-allowed; }
 .gh-batch-toggle-btn.active { color: var(--heading); background: var(--surface); border-color: var(--border-strong); }
-.gh-batch-toggle-btn:focus-visible, .gh-collection-icon-btn:focus-visible { outline: 2px solid var(--window-focus-color, #0284c7); outline-offset: 2px; }
-.gh-search-box {
-  display: flex;
-  height: 34px;
-  margin-left: auto;
-  align-items: center;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  transition: all 0.18s ease;
-}
-.gh-search-box:focus-within {
-  border-color: var(--window-focus-color, #0ea5e9);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 18%, transparent);
-}
-.gh-search-box input {
-  width: 280px;
-  min-width: 140px;
-  height: 100%;
-  padding: 0 10px;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--text);
-  font-size: 11px;
-  font-weight: 500;
-}
-.gh-search-box .gh-search-clear-btn {
-  height: 100%;
-  padding: 0 6px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 12px;
-  line-height: 1;
-}
-.gh-search-box .gh-search-clear-btn:hover { color: var(--heading); }
-.gh-search-box button[type="submit"],
-#gh-search-submit-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 36px;
-  height: 100%;
-  padding: 0 8px;
-  border: 0;
-  border-left: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 15px;
-  font-weight: 600;
-  transition: all 0.15s;
-}
-.gh-search-box button[type="submit"]:hover,
-#gh-search-submit-btn:hover {
-  background: rgba(34, 197, 94, 0.12);
-  color: #22c55e;
-}
-
+.gh-batch-toggle-btn:focus-visible, .gh-collection-icon-btn:focus-visible { outline: 2px solid var(--tp-control-focus-ring); outline-offset: 2px; }
 /* Retained utility windows: bookshelf and translator live in the toolbox, not the daily grid. */
 .utility-workspace { position:fixed;z-index:80;display:flex;min-width:300px;min-height:250px;flex-direction:column;overflow:auto;padding:0 20px 18px;border:1px solid var(--border);border-radius:15px;background:var(--panel);color:var(--text);box-shadow:0 28px 80px -26px rgba(0,0,0,.72); }
 .utility-workspace[hidden] { display:none; }
@@ -153,13 +92,7 @@ html[data-theme="lonetrail"] .gh-rate { color: #475569; }
 .utility-workspace-n8n .utility-workspace-head { margin-bottom:10px!important; }
 .repo .name { display: block; text-decoration: none; }
 #vue-github-repositories-root .repo { position:relative;padding-right:40px; }
-/* github main dashboard tabs */
-.gh-main-tabs { display: flex; align-items: center; gap: 4px; }
-.gh-main-tab { border: 1px solid var(--border); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 4px 12px; font-size: 12px; cursor: pointer; transition: all 0.15s ease; }
-.gh-main-tab:hover { border-color: var(--border-strong); color: var(--heading); }
-.gh-main-tab.on { border-color: rgba(34, 197, 94, 0.6); background: rgba(34, 197, 94, 0.14); color: #22c55e; font-weight: 700; }
 .gh-main-pane[hidden] { display: none; }
-@media(max-width:760px){.gh-main-tabs{flex-wrap:wrap;justify-content:flex-end}}
 
 /* music player */
 .ms-panel.lw-window-frame { border-radius: 18px; }
@@ -169,151 +102,12 @@ html[data-theme="lonetrail"] .gh-rate { color: #475569; }
 .ms-panel.is-dragging .lw-window-body * { pointer-events: none !important; user-select: none !important; }
 .ms-source-pane { min-height:0;flex:1;overflow:hidden; }
 .ms-source-pane[hidden] { display:none!important; }
-.card-fullscreen-gh-search .gh-search-box {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  height: 42px;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--panel) 91%, #064e3b 9%);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
-  transition: border-color 0.18s, box-shadow 0.18s;
-  box-sizing: border-box;
-}
-.card-fullscreen-gh-search .gh-search-box:focus-within {
-  border-color: var(--window-focus-color, #0ea5e9);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, #0ea5e9) 20%, transparent);
-}
-html[data-theme="light"] .card-fullscreen-gh-search .gh-search-box {
-  background: #fff;
-}
-.gh-search-mode-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 100%;
-  padding: 0 11px;
-  border: 0;
-  border-right: 1px solid var(--border);
-  background: rgba(16, 185, 129, 0.08);
-  color: var(--heading);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  user-select: none;
-  flex: none;
-  transition: background 0.15s, color 0.15s;
-}
-.gh-search-mode-toggle:hover {
-  background: rgba(16, 185, 129, 0.16);
-  color: #10b981;
-}
-.gh-search-mode-toggle.is-global {
-  background: rgba(59, 130, 246, 0.09);
-}
-.gh-search-mode-toggle.is-global:hover {
-  background: rgba(59, 130, 246, 0.18);
-  color: #3b82f6;
-}
-.gh-search-mode-toggle .gh-mode-icon {
-  font-size: 13px;
-  line-height: 1;
-}
-.gh-search-mode-toggle .gh-mode-text {
-  font-size: 12px;
-}
-.gh-search-mode-toggle .gh-mode-arrow {
-  font-size: 9px;
-  opacity: 0.6;
-  margin-left: 1px;
-}
-.card-fullscreen-gh-search .gh-search-box input {
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  flex: 1;
-  padding: 0 12px;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--heading);
-  font: inherit;
-  font-size: 13px;
-  box-sizing: border-box;
-}
-.card-fullscreen-gh-search .gh-search-box input::placeholder {
-  color: var(--dim);
-}
-.card-fullscreen-gh-search .gh-search-clear-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  margin-right: 4px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.08);
-  color: var(--dim);
-  cursor: pointer;
-  font-size: 11px;
-  flex: none;
-  transition: background 0.15s, color 0.15s;
-}
-.card-fullscreen-gh-search .gh-search-clear-btn:hover {
-  background: rgba(0, 0, 0, 0.16);
-  color: var(--heading);
-}
-.card-fullscreen-gh-search .gh-search-clear-btn[hidden] {
-  display: none !important;
-}
-.card-fullscreen-gh-search #gh-search-submit-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 40px;
-  height: 100%;
-  padding: 0 10px;
-  border: 0;
-  border-left: 1px solid var(--border);
-  background: transparent;
-  color: var(--heading);
-  cursor: pointer;
-  font-size: 15px;
-  flex: none;
-  transition: background 0.15s, color 0.15s;
-}
-.card-fullscreen-gh-search #gh-search-submit-btn:hover {
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
-}
-.gh-main-subbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 2px 12px;
-  margin-bottom: 0;
-}
-.gh-main-subbar:not(:has(#gh-rate:not(:empty))) {
-  display: none;
-}
-.gh-main-subbar .grow {
-  flex: 1;
-}
 @media(max-width:1320px){
   #card-github.card-fullscreen .card-head { grid-template-columns: auto minmax(260px, 1fr) auto; }
 }
 @media(max-width:960px){
   #card-github.card-fullscreen .card-head { grid-template-columns: auto auto; row-gap: 8px; }
   #card-github.card-fullscreen .card-fullscreen-bar { grid-column: 2; }
-  #card-github.card-fullscreen .card-fullscreen-gh-search { grid-column: 1 / -1; grid-row: 2; width: min(100%, 680px); }
 }
 
 .card.card-fullscreen .card-head .grow {
@@ -345,10 +139,6 @@ html[data-theme="light"] .card-fullscreen-gh-search .gh-search-box {
 
 /* 小电脑（<= 1366px）下 5 大全屏卡片头部自适应收缩规则 */
 @media (max-width: 1366px) {
-  .card-fullscreen-gh-search {
-    flex-basis: 300px !important;
-    min-width: 160px !important;
-  }
   .card-fullscreen-bili-search {
     width: 260px !important;
     min-width: 160px !important;
@@ -414,7 +204,7 @@ body.has-card-fullscreen .ms-panel{
   width: 5px;
 }
 .gh-bili-folder-list::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--border-strong);
   border-radius: 4px;
 }
 .gh-bili-folder {
@@ -534,9 +324,9 @@ body.has-card-fullscreen .ms-panel{
 .gh-collection-icon-btn {
   display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0;
   border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--muted); cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+  transition: border-color var(--tp-transition-fast), color var(--tp-transition-fast), background-color var(--tp-transition-fast);
 }
-.gh-collection-icon-btn:hover { border-color: var(--brand-accent); color: var(--brand-accent); background: var(--surface-hover); }
+.gh-collection-icon-btn:hover { border-color: var(--tp-control-accent); color: var(--tp-control-accent); background: var(--surface-hover); }
 @container gh-workspace (max-width: 650px) {
   .gh-bili-hero { flex-wrap: wrap; gap: 10px; }
   .gh-hero-left { max-width: none; }
@@ -569,25 +359,6 @@ body.has-card-fullscreen .ms-panel{
 .gh-badge-folder:hover {
   background: rgba(16, 185, 129, 0.22);
   border-color: #10b981;
-}
-.gh-page-btn {
-  padding: 5px 16px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-.gh-page-btn:hover:not(:disabled) {
-  border-color: #22c55e;
-  color: #22c55e;
-  background: var(--surface-hover);
-}
-.gh-page-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
 }
 
 /* Fullscreen support */
@@ -689,7 +460,7 @@ html[data-theme="light"] .gh-owner-avatar {
 }
 .gh-card-head .name:hover {
   text-decoration: underline !important;
-  color: #38bdf8 !important;
+  color: var(--brand-accent) !important;
 }
 .gh-card-head .name .owner {
   color: var(--muted);

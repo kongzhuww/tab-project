@@ -618,11 +618,17 @@ onUnmounted(() => {
   padding: 2px 7px;
   cursor: pointer;
   flex-shrink: 0;
+  transition: background-color var(--tp-transition-fast), color var(--tp-transition-fast);
 }
 
 .fo-move-target-cancel:hover {
   background: #f43f5e;
   color: #fff;
+}
+
+.fo-move-target-cancel:focus-visible {
+  outline: 2px solid var(--tp-control-focus-ring);
+  outline-offset: 2px;
 }
 
 /* 对齐 B 站 .fo-bili-section-head 极简顶部标题行 */
@@ -673,7 +679,7 @@ onUnmounted(() => {
   gap: 6px;
   width: 100%;
   padding: 8px 10px 8px calc(10px + var(--gh-depth, 0) * 14px);
-  border-radius: 7px;
+  border-radius: var(--tp-control-radius-xs);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text);
@@ -682,7 +688,7 @@ onUnmounted(() => {
   cursor: pointer;
   user-select: none;
   text-align: left;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
+  transition: background-color var(--tp-transition-fast), border-color var(--tp-transition-fast), color var(--tp-transition-fast), transform var(--tp-transition-fast);
 }
 
 .gh-sf-row.is-container {
@@ -691,8 +697,13 @@ onUnmounted(() => {
 }
 
 .gh-sf-row:hover {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.055));
+  background: var(--surface-hover);
   color: var(--heading);
+}
+
+.gh-sf-row:focus-visible {
+  outline: 2px solid var(--tp-control-focus-ring);
+  outline-offset: -2px;
 }
 
 .gh-sf-row.active {
@@ -832,7 +843,7 @@ onUnmounted(() => {
   display: none;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.12s ease;
+  transition: background-color var(--tp-transition-fast);
 }
 
 .gh-sf-row:hover .gh-sf-more,
@@ -841,7 +852,12 @@ onUnmounted(() => {
 }
 
 .gh-sf-more:hover {
-  background: rgba(128, 128, 128, 0.16);
+  background: var(--surface-hover);
+}
+
+.gh-sf-more:focus-visible {
+  outline: 2px solid var(--tp-control-focus-ring);
+  outline-offset: 1px;
 }
 
 .gh-sf-menu-item {
@@ -851,26 +867,33 @@ onUnmounted(() => {
   width: 100%;
   padding: 6px 10px;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--tp-control-radius-xs);
   background: transparent;
   color: var(--text);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   text-align: left;
+  transition: background-color var(--tp-transition-fast), color var(--tp-transition-fast);
 }
 
 .gh-sf-menu-item:hover {
-  background: var(--surface-hover, var(--surface));
+  background: var(--surface-hover);
   color: var(--heading);
 }
 
+.gh-sf-menu-item:focus-visible {
+  outline: 2px solid var(--tp-control-focus-ring);
+  outline-offset: -2px;
+}
+
 .gh-sf-menu-item.danger {
-  color: #ef4444;
+  color: var(--tp-control-danger);
 }
 
 .gh-sf-menu-item.danger:hover {
-  background: rgba(239, 68, 68, 0.1);
+  background: color-mix(in srgb, var(--tp-surface-danger) 10%, transparent);
+  color: var(--tp-surface-danger-hover);
 }
 
 .gh-sf-menu-sep {
