@@ -833,7 +833,7 @@ onBeforeUnmount(() => {
               </div>
               <div class="auto-confirm" style="margin-top: 4px;">
                 <AppSwitch v-model="githubSaveToLibrary" size="sm" aria-label="分析完成后自动写入资料库">
-                  分析完成后自动写入「资料库 → 文章（GitHub 每日榜单）」
+                  分析完成后自动写入「资料库 → 文章」
                 </AppSwitch>
               </div>
             </div>

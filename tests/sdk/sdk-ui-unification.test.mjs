@@ -43,7 +43,7 @@ test("zero native <select> elements remain across src/ Vue components", async ()
   assert.doesNotMatch(allVue, /<select\b/, "All native <select> elements should be replaced with SDK CustomSelect");
 
   for (const relPath of [
-    "src/aihot/RssChannels.vue",
+    "src/launcher/LauncherAiHotCard.vue",
     "src/sidepanel/SidePanelAiChat.vue",
     "src/viewers/FloatingDocumentViewer.vue",
   ]) {
@@ -232,7 +232,6 @@ test("SDK EmptyState standardizes empty, loading, and retry states across module
     "src/stickers/StickerBoard.vue",
     "src/backpack/components/ExplorerList.vue",
     "src/backpack/components/ExplorerGrid.vue",
-    "src/aihot/AiHotFeed.vue",
     "src/github/GitHubStarsBoard.vue",
     "src/github/GitHubMyRepos.vue",
     "src/github/GitHubLocalSearch.vue",
@@ -292,7 +291,7 @@ test("SDK SegmentedTabs and AppButton unify pill switchers and action buttons wi
     "src/modules/PluginMarketDialog.vue",
     "src/modules/PluginMarketPanel.vue",
     "src/launcher/WebSitePreviewModal.vue",
-    "src/aihot/AiHotFeed.vue",
+    "src/launcher/LauncherAiHotCard.vue",
     "src/ai-workspace/TokenHudPopover.vue",
     "src/ai-workspace/HomeUsageCard.vue",
     "src/bilibili/BiliUpGroupManager.vue",

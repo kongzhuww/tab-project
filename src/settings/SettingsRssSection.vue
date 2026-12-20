@@ -8,7 +8,7 @@
       <span class="group-card-badge">共 {{ channels.length }} 个</span>
     </div>
     <p class="group-card-desc">
-      订阅源可在 AI HOT 工作区切换阅读。
+      订阅源可在主页 AI HOT 资讯卡片切换阅读。
     </p>
 
     <form class="rss-settings-form" @submit.prevent="addChannel">

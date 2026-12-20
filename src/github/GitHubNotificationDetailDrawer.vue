@@ -280,7 +280,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
+import { computed, ref, watch, nextTick, onUnmounted } from "vue";
+import { useActiveListeners } from "./useActiveListeners";
 import AppIcon from "../components/AppIcon.vue";
 import { attachNestedWheelScroll, getGlassSurfaceProps } from "../toolkit";
 import { type IconName } from "../icons";
@@ -290,6 +291,7 @@ import {
 } from "./github-notification-detail-store";
 import { markdownAstEngine } from "../utils/markdown-ast";
 
+const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
 const drawerGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 12 });
 const windowRef = ref<HTMLElement | null>(null);
 const scrollContainerRef = ref<HTMLElement | null>(null);
@@ -493,9 +495,13 @@ function onGlobalKeyDown(e: KeyboardEvent) {
   }
 }
 
-onMounted(() => {
-  window.addEventListener("keydown", onGlobalKeyDown);
-});
+const windowTarget = typeof window !== "undefined" ? window : null;
+
+useActiveListeners(
+  () => props.active && state.isOpen,
+  [{ target: windowTarget, type: "keydown", listener: onGlobalKeyDown as EventListener }],
+  () => stopDrag()
+);
 
 watch(
   () => [state.isOpen, state.data],
@@ -514,7 +520,6 @@ watch(
 onUnmounted(() => {
   detachWheel?.();
   detachWheel = null;
-  window.removeEventListener("keydown", onGlobalKeyDown);
   stopDrag();
 });
 </script>
@@ -543,7 +548,7 @@ onUnmounted(() => {
   height: min(800px, 92vh);
   display: flex;
   flex-direction: column;
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
   overflow: hidden;
   contain: paint;
   animation: windowPopIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
@@ -594,7 +599,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   text-decoration: none;
   font-size: 14px;
   font-weight: 600;
@@ -672,8 +677,8 @@ onUnmounted(() => {
   padding: 0 8px;
   border-radius: 5px;
   border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  background: var(--surface, #f8fafc);
-  color: var(--text, #334155);
+  background: var(--surface, var(--surface));
+  color: var(--text, var(--text));
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
@@ -684,7 +689,7 @@ onUnmounted(() => {
 .gh-btn:hover {
   background: var(--surface-hover, rgba(0, 0, 0, 0.05));
   border-color: var(--border-strong, rgba(0, 0, 0, 0.2));
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 
 .gh-btn-action {
@@ -701,7 +706,7 @@ onUnmounted(() => {
 .gh-btn-close {
   width: 26px;
   padding: 0;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 
 /* 主体容器与滚动区 */
@@ -736,14 +741,14 @@ onUnmounted(() => {
   margin: 0;
   font-size: 20px;
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   line-height: 1.35;
   word-break: break-word;
 }
 
 .gh-discussion-num {
   font-weight: 400;
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
   margin-left: 6px;
 }
 
@@ -753,7 +758,7 @@ onUnmounted(() => {
   gap: 6px;
   flex-wrap: wrap;
   font-size: 12px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 
 .gh-category-pill {
@@ -766,7 +771,7 @@ onUnmounted(() => {
   border-radius: 999px;
   background: var(--surface-hover, rgba(0, 0, 0, 0.05));
   border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 
 .cat-emoji {
@@ -775,11 +780,11 @@ onUnmounted(() => {
 
 .gh-sub-author {
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 
 .gh-sub-verb, .gh-sub-comments-count {
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 
 /* 加载中与错误 */
@@ -792,7 +797,7 @@ onUnmounted(() => {
   justify-content: center;
   padding: 30px;
   text-align: center;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   gap: 12px;
   font-size: 13px;
 }
@@ -819,7 +824,7 @@ onUnmounted(() => {
 .gh-op-post-card {
   display: block !important;
   flex-shrink: 0 !important;
-  background: var(--surface, #ffffff);
+  background: var(--surface, var(--panel));
   border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
   border-radius: 8px;
   overflow: hidden;
@@ -831,7 +836,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  background: var(--panel, #f8fafc);
+  background: var(--panel, var(--surface));
 }
 
 .gh-op-author-left {
@@ -845,7 +850,7 @@ onUnmounted(() => {
   height: 34px;
   border-radius: 50%;
   object-fit: cover;
-  background: var(--surface-hover, #e2e8f0);
+  background: var(--surface-hover, var(--surface-hover));
 }
 
 .gh-op-meta {
@@ -863,7 +868,7 @@ onUnmounted(() => {
 .gh-op-name {
   font-size: 13px;
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 
 .gh-role-pill {
@@ -871,8 +876,8 @@ onUnmounted(() => {
   padding: 1px 6px;
   border-radius: 999px;
   border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  background: var(--surface, #ffffff);
-  color: var(--muted, #64748b);
+  background: var(--surface, var(--panel));
+  color: var(--muted, var(--muted));
   font-weight: 500;
 }
 
@@ -883,12 +888,12 @@ onUnmounted(() => {
 
 .gh-op-time {
   font-size: 11px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
 }
 
 .gh-op-badge {
   font-size: 11px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
   font-weight: 500;
 }
 
@@ -902,7 +907,7 @@ onUnmounted(() => {
   padding: 16px 20px;
   font-size: 13.5px;
   line-height: 1.68;
-  color: var(--text, #334155);
+  color: var(--text, var(--text));
   word-break: break-word;
 }
 
@@ -918,7 +923,7 @@ onUnmounted(() => {
 .gh-post-markdown :deep(h2),
 .gh-post-markdown :deep(h3) {
   margin: 18px 0 8px;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   font-weight: 700;
 }
 
@@ -1004,11 +1009,11 @@ onUnmounted(() => {
   padding: 6px 12px;
   border-left: 3px solid #0284c7;
   background: var(--panel, rgba(0, 0, 0, 0.02));
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 
 .gh-post-markdown :deep(pre) {
-  background: var(--panel, #f1f5f9);
+  background: var(--panel, var(--surface));
   border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
   border-radius: 6px;
   padding: 10px 12px;
@@ -1018,7 +1023,7 @@ onUnmounted(() => {
 }
 
 .gh-post-markdown :deep(code) {
-  background: var(--panel, #f1f5f9);
+  background: var(--panel, var(--surface));
   padding: 2px 5px;
   border-radius: 4px;
   font-size: 12px;
@@ -1040,7 +1045,7 @@ onUnmounted(() => {
 
 .gh-post-markdown :deep(dt) {
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   margin-top: 8px;
   font-size: 13px;
 }
@@ -1051,7 +1056,7 @@ onUnmounted(() => {
 
 .gh-post-markdown :deep(dd) {
   margin-left: 12px;
-  color: var(--text, #334155);
+  color: var(--text, var(--text));
   margin-bottom: 6px;
   line-height: 1.55;
 }
@@ -1061,13 +1066,13 @@ onUnmounted(() => {
   border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
   border-radius: 6px;
   padding: 8px 12px;
-  background: var(--surface, #ffffff);
+  background: var(--surface, var(--panel));
 }
 
 .gh-post-markdown :deep(summary) {
   cursor: pointer;
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   user-select: none;
   outline: none;
 }
@@ -1093,7 +1098,7 @@ onUnmounted(() => {
 .gh-post-markdown :deep(th) {
   background: var(--surface-hover, rgba(0, 0, 0, 0.04));
   font-weight: 650;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 
 /* 表情点赞反应栏 (Reactions) */
@@ -1102,7 +1107,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
   padding: 8px 14px;
-  background: var(--panel, #f8fafc);
+  background: var(--panel, var(--surface));
   border-top: 1px solid var(--border, rgba(0, 0, 0, 0.06));
   flex-wrap: wrap;
 }
@@ -1123,7 +1128,7 @@ onUnmounted(() => {
   padding: 2px 7px;
   border-radius: 999px;
   border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  background: var(--surface, #ffffff);
+  background: var(--surface, var(--panel));
   font-size: 11px;
 }
 
@@ -1134,7 +1139,7 @@ onUnmounted(() => {
 .rx-count {
   font-size: 11px;
   font-weight: 600;
-  color: var(--text, #334155);
+  color: var(--text, var(--text));
 }
 
 /* 讨论区与楼层列表 */
@@ -1151,7 +1156,7 @@ onUnmounted(() => {
   gap: 8px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 
 .gh-comments-count-pill {
@@ -1159,7 +1164,7 @@ onUnmounted(() => {
   padding: 1px 7px;
   border-radius: 999px;
   background: var(--surface-hover, rgba(0, 0, 0, 0.06));
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   font-weight: 500;
 }
 
@@ -1170,7 +1175,7 @@ onUnmounted(() => {
 }
 
 .gh-comment-item-card {
-  background: var(--surface, #ffffff);
+  background: var(--surface, var(--panel));
   border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
   border-radius: 8px;
   overflow: hidden;
@@ -1181,7 +1186,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  background: var(--panel, #f8fafc);
+  background: var(--panel, var(--surface));
 }
 
 .gh-comment-avatar {
@@ -1201,12 +1206,12 @@ onUnmounted(() => {
 
 .gh-comment-author {
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 
 .gh-comment-time {
   font-size: 11px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
   margin-left: auto;
 }
 
@@ -1214,7 +1219,7 @@ onUnmounted(() => {
 .gh-comment-replies-thread {
   margin: 6px 12px 12px 14px;
   padding: 10px 12px 12px;
-  background: var(--panel, #f8fafc);
+  background: var(--panel, var(--surface));
   border-left: 3px solid #0284c7;
   border-radius: 0 8px 8px 0;
   display: flex;
@@ -1225,7 +1230,7 @@ onUnmounted(() => {
 .gh-replies-thread-title {
   font-size: 11px;
   font-weight: 600;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1233,7 +1238,7 @@ onUnmounted(() => {
 }
 
 .gh-reply-item-card {
-  background: var(--surface, #ffffff);
+  background: var(--surface, var(--panel));
   border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
   border-radius: 6px;
   overflow: hidden;
@@ -1265,7 +1270,7 @@ onUnmounted(() => {
 
 .gh-reply-author {
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 
 .gh-role-pill.tiny {
@@ -1275,7 +1280,7 @@ onUnmounted(() => {
 
 .gh-reply-time {
   font-size: 10.5px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
   margin-left: auto;
 }
 
@@ -1288,7 +1293,7 @@ onUnmounted(() => {
 .gh-no-comments {
   padding: 20px 0;
   text-align: center;
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
   font-size: 12px;
 }
 </style>

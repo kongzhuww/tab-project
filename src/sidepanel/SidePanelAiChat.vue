@@ -564,8 +564,7 @@ async function saveToLibrary(content: string) {
       title,
       url: pageCtx.value?.url || undefined,
       sourceName: "侧边栏 AI 助手",
-      categoryName: "网页摘录",
-      tags: ["侧边栏AI", "网页伴读"],
+      tags: [],
       content: clean
     });
     emit("notify", "已保存到「资料库 → 文章」");

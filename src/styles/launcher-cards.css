@@ -159,13 +159,13 @@
   gap: 8px;
   padding: 0 2px 6px;
   margin: 0 0 8px;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-bottom: 1px solid var(--hero-card-border);
 }
 .launcher-sites-head h2 {
   flex: none;
-  color: #0f172a !important;
-  font-size: 15px !important;
-  font-weight: 700 !important;
+  color: var(--hero-card-fg);
+  font-size: 15px;
+  font-weight: 700;
   letter-spacing: -0.2px;
 }
 .launcher-page-tabs { display:flex;min-width:0;flex:1;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none; }
@@ -174,10 +174,10 @@
   height: 26px;
   flex: none;
   padding: 0 12px;
-  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border: 1px solid var(--hero-card-chip-border);
   border-radius: 999px;
-  background: color-mix(in srgb, currentColor 7%, transparent);
-  color: inherit;
+  background: var(--hero-card-chip-bg);
+  color: var(--hero-card-text);
   font-family: inherit;
   font-size: 11px;
   font-weight: 600;
@@ -185,15 +185,15 @@
   transition: all 0.15s ease;
 }
 .launcher-page-tab:hover {
-  border-color: rgba(2, 132, 199, 0.4) !important;
-  background: rgba(2, 132, 199, 0.08) !important;
-  color: #0284c7 !important;
+  border-color: var(--brand-accent);
+  background: var(--brand-accent-soft);
+  color: var(--hero-card-fg);
 }
 .launcher-page-tab.active {
-  border-color: #0284c7 !important;
-  background: #0284c7 !important;
-  color: #ffffff !important;
-  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35) !important;
+  border-color: #0284c7;
+  background: #0284c7;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35);
   font-weight: 700;
 }
 /* 专属薄荷绿“工作区”标签 */
@@ -225,7 +225,9 @@ html[data-theme="dark"] .launcher-page-tab[data-page="工作区"].active {
 .launcher-page-add {
   width: 27px;
   padding: 0;
-  color: #0284c7 !important;
+  border-color: color-mix(in srgb, var(--brand-accent) 42%, transparent);
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent);
   font-size: 16px;
   line-height: 1;
   display: grid;
@@ -351,13 +353,14 @@ html[data-theme="dark"] .launcher-page-tab[data-page="工作区"].active {
   gap: 8px;
   margin: 0 0 8px;
   padding: 0 2px 6px;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-bottom: 1px solid var(--hero-card-border);
+  color: var(--hero-card-fg);
 }
 
 .launcher-aihot .card-head h2 {
-  font-size: 15px !important;
-  font-weight: 700 !important;
-  color: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--hero-card-fg);
   letter-spacing: -0.2px;
   flex: none;
   margin: 0;

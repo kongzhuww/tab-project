@@ -471,7 +471,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   display: flex;
   flex-direction: column;
   border-radius: 16px;
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
   box-shadow:
     0 24px 64px -14px rgba(15, 23, 42, 0.28),
     0 0 0 1px var(--border, rgba(15, 23, 42, 0.1));
@@ -512,8 +512,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: var(--surface, #f8fafc);
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, var(--surface));
+  border-bottom: 1px solid var(--border, var(--border));
   cursor: grab;
   user-select: none;
 }
@@ -525,7 +525,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 .bk-book-header-title {
   font-size: 13.5px;
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -533,7 +533,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 .bk-book-header-meta {
   font-size: 11.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   flex-shrink: 0;
 }
 
@@ -542,7 +542,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   grid-template-columns: 1fr 22px 1fr;
   flex: 1;
   min-height: 0;
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
 }
 
 .bk-book-page {
@@ -595,7 +595,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 .page-number {
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
 }
 
 .page-slots {
@@ -613,15 +613,15 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   gap: 10px;
   padding: 10px 12px;
   border-radius: 11px;
-  background: var(--surface, #f8fafc);
-  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, var(--surface));
+  border: 1px solid var(--border, var(--border));
   min-height: 0;
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .bk-slot-card:hover {
-  border-color: color-mix(in srgb, #0284c7 36%, var(--border, #e2e8f0));
+  border-color: color-mix(in srgb, #0284c7 36%, var(--border, var(--border)));
   box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
 }
 
@@ -633,7 +633,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   min-height: 0;
   overflow-y: auto;
   padding-right: 8px;
-  border-right: 1px dashed var(--border, #e2e8f0);
+  border-right: 1px dashed var(--border, var(--border));
 }
 
 .bk-slot-site-head {
@@ -661,7 +661,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   flex: 1;
   min-width: 0;
   text-decoration: none;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   font-weight: 600;
   font-size: 12.5px;
 }
@@ -687,7 +687,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 .bk-slot-url {
   font-size: 10.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.35;
@@ -700,8 +700,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   min-height: 36px;
   padding: 4px 6px;
   border-radius: 6px;
-  background: var(--panel, #ffffff);
-  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 65%, transparent);
+  background: var(--panel, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--border, var(--border)) 65%, transparent);
   cursor: text;
   overflow-y: auto;
   transition: border-color 0.15s ease;
@@ -709,7 +709,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 .bk-slot-left-note:hover,
 .bk-slot-left-note.is-editing {
-  border-color: color-mix(in srgb, #0284c7 45%, var(--border, #e2e8f0));
+  border-color: color-mix(in srgb, #0284c7 45%, var(--border, var(--border)));
 }
 
 .bk-slot-remove {
@@ -742,16 +742,16 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   min-width: 22px;
   padding: 0 5px;
   border-radius: 5px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--panel, #ffffff);
-  color: var(--muted, #64748b);
+  border: 1px solid var(--border, var(--border));
+  background: var(--panel, var(--panel));
+  color: var(--muted, var(--muted));
   font-size: 11px;
   cursor: pointer;
 }
 
 .bk-mini-btn:hover {
-  color: var(--heading, #0f172a);
-  border-color: color-mix(in srgb, #0284c7 45%, var(--border, #e2e8f0));
+  color: var(--heading, var(--heading));
+  border-color: color-mix(in srgb, #0284c7 45%, var(--border, var(--border)));
 }
 
 .bk-mini-btn.danger:hover {
@@ -765,8 +765,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   overflow: hidden;
   padding: 4px 6px;
   border-radius: 7px;
-  background: var(--panel, #ffffff);
-  border: 1px dashed color-mix(in srgb, var(--border, #e2e8f0) 80%, transparent);
+  background: var(--panel, var(--panel));
+  border: 1px dashed color-mix(in srgb, var(--border, var(--border)) 80%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -784,7 +784,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 .bk-slot-note:hover,
 .bk-slot-note:focus-within {
-  border-color: var(--border, #e2e8f0);
+  border-color: var(--border, var(--border));
 }
 
 .bk-slot-image-box {
@@ -833,7 +833,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 .bk-note-placeholder {
   font-size: 11px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
   line-height: 1.45;
 }
 
@@ -844,7 +844,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 .bk-note-md {
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text, #334155);
+  color: var(--text, var(--text));
   word-break: break-word;
 }
 
@@ -863,7 +863,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   font-size: 11px;
   padding: 1px 4px;
   border-radius: 4px;
-  background: var(--surface, #f1f5f9);
+  background: var(--surface, var(--surface));
 }
 
 .bk-note-textarea {
@@ -877,21 +877,21 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   font-family: inherit;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text, #1e293b);
-  background: var(--panel, #ffffff);
+  color: var(--text, var(--text));
+  background: var(--panel, var(--panel));
   outline: none;
   box-sizing: border-box;
 }
 
 .bk-slot-empty {
   border-radius: 11px;
-  border: 1.5px dashed color-mix(in srgb, var(--border, #cbd5e1) 88%, #0284c7 12%);
-  background: color-mix(in srgb, var(--surface, #f8fafc) 60%, transparent);
+  border: 1.5px dashed color-mix(in srgb, var(--border, var(--border-strong)) 88%, #0284c7 12%);
+  background: color-mix(in srgb, var(--surface, var(--surface)) 60%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
   font-size: 12px;
   min-height: 0;
   transition: border-color 0.15s ease, background-color 0.15s ease;
@@ -900,7 +900,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 .bk-slot-empty.is-drag-over,
 .bk-slot-card.is-drag-over {
   border-color: #0284c7;
-  background: color-mix(in srgb, #0284c7 9%, var(--panel, #ffffff));
+  background: color-mix(in srgb, #0284c7 9%, var(--panel, var(--panel)));
   box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.18);
 }
 
@@ -909,8 +909,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 4px;
-  background: var(--surface, #f1f5f9);
-  color: var(--muted, #64748b);
+  background: var(--surface, var(--surface));
+  color: var(--muted, var(--muted));
 }
 
 .bk-book-spine {
@@ -957,8 +957,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   justify-content: space-between;
   gap: 12px;
   padding: 12px 24px;
-  background: var(--surface, #f8fafc);
-  border-top: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, var(--surface));
+  border-top: 1px solid var(--border, var(--border));
   flex-shrink: 0;
 }
 
@@ -966,9 +966,9 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   height: 32px;
   padding: 0 14px;
   border-radius: 8px;
-  border: 1px solid var(--border, #cbd5e1);
-  background: var(--panel, #ffffff);
-  color: var(--text, #334155);
+  border: 1px solid var(--border, var(--border-strong));
+  background: var(--panel, var(--panel));
+  color: var(--text, var(--text));
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
@@ -1003,9 +1003,9 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   height: 30px;
   padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--panel, #ffffff);
-  color: var(--muted, #64748b);
+  border: 1px solid var(--border, var(--border));
+  background: var(--panel, var(--panel));
+  color: var(--muted, var(--muted));
   font-size: 12px;
   font-weight: 500;
   display: inline-flex;

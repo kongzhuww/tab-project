@@ -73,24 +73,21 @@ const emit = defineEmits<{
         </div>
 
         <div v-show="expandedNav.libraryTree" class="win-nav-tree-body">
-          <!-- 提示词子文件夹分支 -->
+          <!-- 提示词入口（不在侧边栏展开子分组） -->
           <div class="win-nav-group">
             <div class="win-nav-branch-row win-nav-branch-indent">
-              <button
-                type="button"
-                class="win-nav-chevron-btn"
-                :aria-label="expandedNav.prompts ? '收起提示词子文件夹' : '展开提示词子文件夹'"
-                @click.stop="expandedNav.prompts = !expandedNav.prompts"
-              >
-                <svg class="win-chevron-svg" :class="{ open: expandedNav.prompts }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
-                  <path d="M4.5 3 7.5 6 4.5 9" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </button>
+              <span class="win-nav-chevron-btn is-spacer" aria-hidden="true" />
               <button
                 type="button"
                 class="win-nav-item win-nav-sub is-section-prompts"
-                :class="{ active: activeSection === 'prompts' && !activePromptFolderId }"
+                :class="{
+                  active: activeSection === 'prompts',
+                  'is-drop-target': dragOverTargetKey === 'nav-p:root'
+                }"
                 @click="emit('navigate-prompts', null)"
+                @dragover.prevent="emit('folder-drag-over', 'nav-p:root', 'prompt', $event)"
+                @dragleave="emit('folder-drag-leave', 'nav-p:root')"
+                @drop.prevent="emit('drop-to-folder', 'prompt', '')"
               >
                 <svg class="win-nav-sub-ico" viewBox="0 0 20 20" fill="none">
                   <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#0284c7" stroke-width="1.4" fill="rgba(56, 189, 248, 0.2)" />
@@ -99,51 +96,23 @@ const emit = defineEmits<{
                 <span class="win-nav-count">{{ promptCount }}</span>
               </button>
             </div>
-            <div v-show="expandedNav.prompts" class="win-nav-children">
-              <button
-                v-for="folder in promptFolderTree"
-                :key="`nav-p:${folder.id}`"
-                type="button"
-                class="win-nav-item win-nav-sub win-nav-leaf"
-                :class="{
-                  active: activeSection === 'prompts' && activePromptFolderId === folder.id,
-                  'is-drop-target': dragOverTargetKey === `nav-p:${folder.id}`
-                }"
-                :style="{ paddingLeft: `${42 + Math.min(folder.depth, 4) * 14}px` }"
-                :title="folder.name"
-                @click="emit('navigate-prompts', folder.id)"
-                @contextmenu.prevent.stop="emit('open-folder-menu', 'prompt', { id: folder.id, name: folder.name, isProtected: folder.isDefault }, $event)"
-                @dragover.prevent="emit('folder-drag-over', `nav-p:${folder.id}`, 'prompt', $event)"
-                @dragleave="emit('folder-drag-leave', `nav-p:${folder.id}`)"
-                @drop.prevent="emit('drop-to-folder', 'prompt', folder.id)"
-              >
-                <svg class="win-nav-sub-ico" viewBox="0 0 20 20" fill="none">
-                  <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#ca8a04" stroke-width="1.3" fill="rgba(250, 204, 21, 0.34)" />
-                </svg>
-                <span class="win-nav-label">{{ folder.name }}</span>
-                <span v-if="folder.totalCount > 0" class="win-nav-count">{{ folder.totalCount }}</span>
-              </button>
-            </div>
           </div>
 
-          <!-- 文章子文件夹分支 -->
+          <!-- 文章入口（不在侧边栏展开子分组） -->
           <div class="win-nav-group">
             <div class="win-nav-branch-row win-nav-branch-indent">
-              <button
-                type="button"
-                class="win-nav-chevron-btn"
-                :aria-label="expandedNav.articles ? '收起文章子文件夹' : '展开文章子文件夹'"
-                @click.stop="expandedNav.articles = !expandedNav.articles"
-              >
-                <svg class="win-chevron-svg" :class="{ open: expandedNav.articles }" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
-                  <path d="M4.5 3 7.5 6 4.5 9" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </button>
+              <span class="win-nav-chevron-btn is-spacer" aria-hidden="true" />
               <button
                 type="button"
                 class="win-nav-item win-nav-sub is-section-articles"
-                :class="{ active: activeSection === 'articles' && !activeArticleFolderId }"
+                :class="{
+                  active: activeSection === 'articles',
+                  'is-drop-target': dragOverTargetKey === 'nav-a:root'
+                }"
                 @click="emit('navigate-articles', null)"
+                @dragover.prevent="emit('folder-drag-over', 'nav-a:root', 'article', $event)"
+                @dragleave="emit('folder-drag-leave', 'nav-a:root')"
+                @drop.prevent="emit('drop-to-folder', 'article', '')"
               >
                 <svg class="win-nav-sub-ico" viewBox="0 0 20 20" fill="none">
                   <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#059669" stroke-width="1.4" fill="rgba(52, 211, 153, 0.2)" />
@@ -152,59 +121,16 @@ const emit = defineEmits<{
                 <span class="win-nav-count">{{ articleCount }}</span>
               </button>
             </div>
-            <div v-show="expandedNav.articles" class="win-nav-children">
-              <button
-                v-for="folder in articleFolderTree"
-                :key="`nav-a:${folder.id}`"
-                type="button"
-                class="win-nav-item win-nav-sub win-nav-leaf"
-                :class="{
-                  active: activeSection === 'articles' && activeArticleFolderId === folder.id,
-                  'is-drop-target': dragOverTargetKey === `nav-a:${folder.id}`
-                }"
-                :style="{ paddingLeft: `${42 + Math.min(folder.depth, 4) * 14}px` }"
-                :title="folder.name"
-                @click="emit('navigate-articles', folder.id)"
-                @contextmenu.prevent.stop="emit('open-folder-menu', 'article', { id: folder.id, name: folder.name, isProtected: folder.isDefault }, $event)"
-                @dragover.prevent="emit('folder-drag-over', `nav-a:${folder.id}`, 'article', $event)"
-                @dragleave="emit('folder-drag-leave', `nav-a:${folder.id}`)"
-                @drop.prevent="emit('drop-to-folder', 'article', folder.id)"
-              >
-                <svg class="win-nav-sub-ico" viewBox="0 0 20 20" fill="none">
-                  <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#ca8a04" stroke-width="1.3" fill="rgba(250, 204, 21, 0.34)" />
-                </svg>
-                <span class="win-nav-label">{{ folder.name }}</span>
-                <span v-if="folder.totalCount > 0" class="win-nav-count">{{ folder.totalCount }}</span>
-              </button>
-            </div>
           </div>
 
-          <!-- 图片子文件夹分支 -->
+          <!-- 图片入口（不在侧边栏展开子分组） -->
           <div class="win-nav-group">
             <div class="win-nav-branch-row win-nav-branch-indent">
-              <button
-                type="button"
-                class="win-nav-chevron-btn"
-                :disabled="stickerNavFolders.length === 0"
-                :aria-label="expandedNav.stickers ? '收起图片子文件夹' : '展开图片子文件夹'"
-                @click.stop="expandedNav.stickers = !expandedNav.stickers"
-              >
-                <svg
-                  v-if="stickerNavFolders.length > 0"
-                  class="win-chevron-svg"
-                  :class="{ open: expandedNav.stickers }"
-                  viewBox="0 0 12 12"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                >
-                  <path d="M4.5 3 7.5 6 4.5 9" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </button>
+              <span class="win-nav-chevron-btn is-spacer" aria-hidden="true" />
               <button
                 type="button"
                 class="win-nav-item win-nav-sub is-section-stickers"
-                :class="{ active: activeSection === 'stickers' && stickerCurrentPath === '' }"
+                :class="{ active: activeSection === 'stickers' }"
                 @click="emit('navigate-stickers', '')"
               >
                 <svg class="win-nav-sub-ico" viewBox="0 0 20 20" fill="none">
@@ -212,24 +138,6 @@ const emit = defineEmits<{
                 </svg>
                 <span class="win-nav-label">图片</span>
                 <span v-if="stickerTotalCount !== null" class="win-nav-count">{{ stickerTotalCount }}</span>
-              </button>
-            </div>
-            <div v-show="expandedNav.stickers && stickerNavFolders.length > 0" class="win-nav-children">
-              <button
-                v-for="folder in stickerNavFolders"
-                :key="`nav-s:${folder.path}`"
-                type="button"
-                class="win-nav-item win-nav-sub win-nav-leaf"
-                :class="{ active: activeSection === 'stickers' && stickerCurrentPath === folder.path }"
-                :style="{ paddingLeft: `${42 + Math.max(0, folder.depth - 1) * 14}px` }"
-                :title="folder.path"
-                @click="emit('navigate-stickers', folder.path)"
-              >
-                <svg class="win-nav-sub-ico" viewBox="0 0 20 20" fill="none">
-                  <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.7 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" stroke="#ca8a04" stroke-width="1.3" fill="rgba(250, 204, 21, 0.34)" />
-                </svg>
-                <span class="win-nav-label">{{ folder.name }}</span>
-                <span v-if="folder.itemCount > 0" class="win-nav-count">{{ folder.itemCount }}</span>
               </button>
             </div>
           </div>

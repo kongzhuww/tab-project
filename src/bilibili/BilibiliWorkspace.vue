@@ -176,15 +176,25 @@ watch(recommendationHostActive, visible => {
   if (visible) restoreSavedBiliModeIfActive();
 });
 
+// 仅在活动态监听全局事件，避免隐藏卡片或页面拦截外部点击与按键。
+watch(recommendationHostActive, (active, _prev, onCleanup) => {
+  if (!active) return;
+  document.addEventListener("pointerdown", closeVideoMenu, true);
+  document.addEventListener("pointerdown", search.handleSearchPointerDown);
+  window.addEventListener("keydown", closeVideoMenu);
+  onCleanup(() => {
+    document.removeEventListener("pointerdown", closeVideoMenu, true);
+    document.removeEventListener("pointerdown", search.handleSearchPointerDown);
+    window.removeEventListener("keydown", closeVideoMenu);
+  });
+}, { immediate: true, flush: "sync" });
+
 onMounted(() => {
   void import("../services/bilibili-channel.service").catch((error) =>
     console.error("[Bilibili] 频道动作服务加载失败", error));
   favoriteGridLayout.measure();
   void biliFavoritesController.loadOrganizer();
   restoreSavedBiliModeIfActive();
-  document.addEventListener("pointerdown", closeVideoMenu, true);
-  document.addEventListener("pointerdown", search.handleSearchPointerDown);
-  window.addEventListener("keydown", closeVideoMenu);
 });
 
 onBeforeUnmount(() => {
@@ -192,9 +202,6 @@ onBeforeUnmount(() => {
   bilibiliChannelService.setRecommendationsActive(false);
   bilibiliChannelService.setFollowingActive(false);
   bilibiliChannelService.setSubscriptionActive(false);
-  document.removeEventListener("pointerdown", closeVideoMenu, true);
-  document.removeEventListener("pointerdown", search.handleSearchPointerDown);
-  window.removeEventListener("keydown", closeVideoMenu);
 });
 
 async function runContextMenuAction(action: string): Promise<void> {

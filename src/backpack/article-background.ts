@@ -42,7 +42,7 @@ export async function saveArticleFromBackground(data: {
       ? [...stored[ARTICLE_CATEGORIES_KEY]]
       : [...DEFAULT_ARTICLE_CATEGORIES];
 
-    let categoryId = "default";
+    let categoryId = "";
     const desiredCat = (data.categoryName || "").trim();
     if (desiredCat) {
       const existing = categories.find(c => c.name === desiredCat && c.id !== "all" && c.id !== "starred");

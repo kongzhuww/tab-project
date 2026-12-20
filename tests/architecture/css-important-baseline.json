@@ -36,7 +36,6 @@
   "src/settings/SettingsAccountsSection.vue": 1,
   "src/settings/settings-view.css": 35,
   "src/stickers/StickersDialog.vue": 23,
-  "src/styles/aihot-feed.css": 3,
   "src/styles/base.css": 20,
   "src/styles/bookmarks.css": 44,
   "src/styles/dock.css": 10,
@@ -57,6 +56,5 @@
   "src/styles/workspace-menus.css": 1,
   "src/sync/WebDavSyncCard.vue": 4,
   "src/todoist/TodoistDatePickerPopover.vue": 2,
-  "src/todoist/todoist-theme.css": 151,
   "src/viewers/FloatingImageViewer.vue": 1
 }

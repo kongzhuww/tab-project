@@ -19,7 +19,6 @@ const sitesGlass = getGlassSurfaceProps({ active: true, blur: 10, saturate: 120,
 const sitesTypographyStyle = computed(() => ({
   ...sitesGlass.style,
   "--lw-glass-opacity-scale": "calc(var(--sites-opacity, 0.94) / 0.94)",
-  ...(clockState.bottom.isCustomColor ? { color: clockState.bottom.colorHex } : {}),
 }));
 
 const BookmarkLauncherDialog = defineAsyncComponent(() => import("./BookmarkLauncherDialog.vue"));
@@ -32,7 +31,7 @@ const isOverlapMerged = computed(() =>
   Boolean(homePrefsState.allowSitesGithubOverlap && homePrefsState.showSites && homePrefsState.showHomeGitHub)
 );
 const showBottomGithub = computed(() => homePrefsState.showHomeGitHub && !isOverlapMerged.value);
-const showBottomMedia = computed(() => pluginMarketController.isInstalled("daily-aihot") && homePrefsState.showHomeNews);
+const showBottomMedia = computed(() => homePrefsState.showHomeNews);
 const showBottomTodo = computed(() => pluginMarketController.isInstalled("todoist") && homePrefsState.showTodo);
 
 function matrixAttrs(id: HomeBottomModuleId) {

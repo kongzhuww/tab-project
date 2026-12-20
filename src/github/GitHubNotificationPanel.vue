@@ -120,7 +120,8 @@
 
 <script setup lang="ts">
 import MessageCenterNav from "../sdk/ui/MessageCenterNav.vue";
-import { computed, onMounted, onUnmounted } from "vue";
+import { computed } from "vue";
+import { useActiveListeners } from "./useActiveListeners";
 import AppIcon from "../components/AppIcon.vue";
 import { AppWindowFrame } from "../sdk/ui";
 import {
@@ -133,6 +134,8 @@ import {
   gitHubNotificationDetailController,
   gitHubNotificationDetailState,
 } from "./github-notification-detail-store";
+
+const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true });
 
 const tabs = computed(() => [
   { kind: "all" as GitHubNotificationTabKind, label: "所有通知", count: state.items.length },
@@ -219,17 +222,12 @@ function onGlobalKeyDown(e: KeyboardEvent) {
   }
 }
 
-onMounted(() => {
-  if (typeof window !== "undefined") {
-    window.addEventListener("keydown", onGlobalKeyDown);
-  }
-});
+const windowTarget = typeof window !== "undefined" ? window : null;
 
-onUnmounted(() => {
-  if (typeof window !== "undefined") {
-    window.removeEventListener("keydown", onGlobalKeyDown);
-  }
-});
+useActiveListeners(
+  () => props.active && state.isOpen,
+  [{ target: windowTarget, type: "keydown", listener: onGlobalKeyDown as EventListener }]
+);
 </script>
 
 <style scoped>

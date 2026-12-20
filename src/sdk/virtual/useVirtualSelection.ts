@@ -313,11 +313,30 @@ export function useVirtualSelection(options: UseVirtualSelectionOptions) {
       }
       latestClientX = upEvent.clientX;
       latestClientY = upEvent.clientY;
+      let isDragMarquee = false;
       if (hasMoved || pendingCommit) {
         // 鼠标在下一帧前松开时，先取消已排队的 rAF 再同步提交最终框选结果
+        const prevRect = marqueeRect.value;
+        isDragMarquee = Boolean(
+          hasMoved &&
+          (Math.abs(latestClientX - downEvent.clientX) >= 4 ||
+            Math.abs(latestClientY - downEvent.clientY) >= 4 ||
+            (prevRect && (prevRect.width >= 4 || prevRect.height >= 4)))
+        );
         commitFrame();
       }
       cleanupMarquee();
+      if (isDragMarquee) {
+        // 阻止框选松手后紧接着触发的 click 事件把刚框选的条目清空
+        const swallowClick = (clickEvent: MouseEvent) => {
+          clickEvent.stopPropagation();
+          clickEvent.preventDefault();
+        };
+        window.addEventListener("click", swallowClick, { capture: true, once: true });
+        setTimeout(() => {
+          window.removeEventListener("click", swallowClick, { capture: true });
+        }, 0);
+      }
     };
 
     window.addEventListener("pointermove", onPointerMove);

@@ -68,7 +68,7 @@ export function toUnifiedArticle(item: SavedArticleItem): UnifiedExplorerItem {
     title: item.title,
     content: text,
     description: item.description || "",
-    category: item.category || "default",
+    category: item.category || "",
     tags: Array.isArray(item.tags) ? item.tags : [],
     pinned: Boolean(item.pinned),
     updatedAt: item.updatedAt || item.createdAt || 0,

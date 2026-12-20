@@ -115,15 +115,7 @@ onMounted(() => {
       id="greeting"
       class="hero-motto-text"
       :data-widget-skin="getWidgetSkin('home-motto')"
-      :style="{
-        fontFamily: getHomeWidgetFontFamily('home-motto'),
-        ...(clockState.isCustomColor
-          ? {
-              color: clockState.greetColor,
-              textShadow: clockState.greetColor === '#0f172a' ? 'none' : '0 1px 8px rgba(0, 0, 0, 0.35)'
-            }
-          : {})
-      }"
+      :style="{ fontFamily: getHomeWidgetFontFamily('home-motto') }"
       @click="startEditMotto"
     >
       <span class="motto-content">{{ currentGreetingText }}</span>

@@ -23,7 +23,7 @@
   width: min(860px, 100%);
   max-height: 100%;
   overflow: auto;
-  background: color-mix(in srgb, var(--panel, #ffffff) 92%, transparent);
+  background: color-mix(in srgb, var(--panel, var(--panel)) 92%, transparent);
   color: var(--text, #1f2937);
   border: 1px solid var(--border, #e5e8f0);
   border-radius: 16px;
@@ -114,11 +114,11 @@
   width: 14px;
   height: 14px;
   flex: none;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 .pill-btn.subtle {
   background: color-mix(in srgb, var(--text, #1e293b) 6%, transparent);
-  color: var(--text, #334155);
+  color: var(--text, var(--text));
 }
 .pill-btn.subtle:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text, #1e293b) 10%, transparent);
@@ -163,7 +163,7 @@
   align-items: center;
   border: 1px solid var(--border, #dce1ea);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--panel, #ffffff) 82%, transparent);
+  background: color-mix(in srgb, var(--panel, var(--panel)) 82%, transparent);
   padding: 0 10px;
   height: 32px;
   color: var(--text, #1f2937);
@@ -192,12 +192,12 @@
   pointer-events: none;
   margin-left: -12px;
   font-size: 12px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 .auto-subhint {
   margin: 0;
   font-size: 12px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 
 .auto-section {
@@ -208,7 +208,7 @@
 .section-label {
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 
 .trigger-card {
@@ -218,7 +218,7 @@
   padding: 14px 16px;
   border: 1px solid var(--border, #dce1ea);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--panel, #ffffff) 82%, transparent);
+  background: color-mix(in srgb, var(--panel, var(--panel)) 82%, transparent);
 }
 .trigger-controls {
   display: flex;
@@ -229,7 +229,7 @@
 .at-label,
 .tz-label {
   font-size: 12.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 
 .instructions-box {
@@ -237,7 +237,7 @@
   box-sizing: border-box;
   border: 1px solid var(--border, #dce1ea);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--panel, #ffffff) 86%, transparent);
+  background: color-mix(in srgb, var(--panel, var(--panel)) 86%, transparent);
   color: var(--text, #1f2937);
   padding: 12px 14px;
   font: inherit;
@@ -257,7 +257,7 @@
   gap: 8px;
   font-size: 11.5px;
   line-height: 1.5;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   cursor: pointer;
 }
 .auto-confirm input {
@@ -281,7 +281,7 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--text, #1e293b) 7%, transparent);
   font-size: 11.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   font-variant-numeric: tabular-nums;
 }
 
@@ -303,7 +303,7 @@
   border-radius: 7px;
   font: inherit;
   font-size: 12.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   cursor: pointer;
 }
 .auto-filter-tabs button.active {
@@ -336,7 +336,7 @@
   max-width: 460px;
   font-size: 13px;
   line-height: 1.55;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 
 .auto-job-list {
@@ -352,7 +352,7 @@
   padding: 14px 16px;
   border-radius: 12px;
   border: 1px solid var(--border, #e2e6ef);
-  background: color-mix(in srgb, var(--panel, #ffffff) 86%, transparent);
+  background: color-mix(in srgb, var(--panel, var(--panel)) 86%, transparent);
 }
 .job-main {
   min-width: 0;
@@ -391,7 +391,7 @@
   padding: 1px 7px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--text, #1e293b) 6%, transparent);
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   white-space: nowrap;
 }
 .state-badge.completed { color: #16a34a; background: rgba(22, 163, 74, 0.1); }
@@ -414,7 +414,7 @@
   flex-wrap: wrap;
   gap: 8px;
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 .meta-chip {
   padding: 1px 7px;
@@ -434,7 +434,7 @@
   max-width: 100%;
   font-size: 11px;
   line-height: 1.45;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -464,7 +464,7 @@
   font: inherit;
   font-size: 11.5px;
   white-space: nowrap;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   cursor: pointer;
 }
 @media (max-width: 700px) {
@@ -527,11 +527,11 @@
   font: inherit;
   font-size: 12px;
   font-weight: 550;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   cursor: pointer;
 }
 .auto-mode-tabs button.active {
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
   color: var(--brand-accent, #0284c7);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
@@ -554,7 +554,7 @@
 }
 .gh-cfg-lbl {
   font-size: 11.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 .gh-topn-pills {
   display: flex;
@@ -566,8 +566,8 @@
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid var(--border, #dce2ec);
-  background: var(--panel, #ffffff);
-  color: var(--text, #334155);
+  background: var(--panel, var(--panel));
+  color: var(--text, var(--text));
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -584,7 +584,7 @@
   padding: 0 8px;
   border-radius: 8px;
   border: 1px solid var(--border, #dce2ec);
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
   color: var(--text, #1f2937);
   font: inherit;
   font-size: 12px;
@@ -594,7 +594,7 @@
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid var(--border, #dce2ec);
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
   color: var(--text, #1f2937);
   font: inherit;
   font-size: 12px;
@@ -628,13 +628,13 @@
   justify-content: space-between;
   padding: 14px 18px;
   border-bottom: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, var(--brand-accent, #0284c7) 4%, var(--panel, #ffffff));
+  background: color-mix(in srgb, var(--brand-accent, #0284c7) 4%, var(--panel, var(--panel)));
 }
 .auto-editor-head h3 {
   margin: 0;
   font-size: 14.5px;
   font-weight: 650;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 .auto-editor-body {
   flex: 1;
@@ -652,5 +652,5 @@
   gap: 8px;
   padding: 12px 18px;
   border-top: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, var(--surface, #f8fafc) 75%, transparent);
+  background: color-mix(in srgb, var(--surface, var(--surface)) 75%, transparent);
 }

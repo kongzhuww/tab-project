@@ -1,10 +1,9 @@
 import { reactive, watch } from "vue";
-export type CardId = "todoist" | "card-github" | "daily-aihot" | "daily-bilibili" | "multica";
+export type CardId = "todoist" | "card-github" | "daily-bilibili" | "multica";
 
 export const VALID_FULLSCREEN_CARDS: readonly CardId[] = [
   "todoist",
   "card-github",
-  "daily-aihot",
   "daily-bilibili",
   "multica"
 ];

@@ -26,7 +26,7 @@
   padding: 0 10px 0 12px;
   border-radius: 10px 10px 0 0;
   background: transparent;
-  color: var(--muted, #475569);
+  color: var(--muted, var(--text));
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
@@ -35,13 +35,13 @@
 }
 
 .win-tab:not(.active):hover {
-  background: color-mix(in srgb, var(--panel, #ffffff) 62%, transparent);
-  color: var(--heading, #0f172a);
+  background: color-mix(in srgb, var(--panel, var(--panel)) 62%, transparent);
+  color: var(--heading, var(--heading));
 }
 
 .win-tab.active {
-  background: var(--panel, #ffffff);
-  color: var(--heading, #0f172a);
+  background: var(--panel, var(--panel));
+  color: var(--heading, var(--heading));
   font-weight: 600;
   box-shadow:
     0 -1px 0 color-mix(in srgb, var(--border, #e2e8f0) 90%, transparent),
@@ -81,7 +81,7 @@
   border: none;
   border-radius: 5px;
   background: transparent;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   cursor: pointer;
   flex-shrink: 0;
   opacity: 0.68;
@@ -89,7 +89,7 @@
 }
 .win-tab-close:hover {
   background: var(--surface-hover, rgba(15, 23, 42, 0.08));
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   opacity: 1;
 }
 
@@ -104,14 +104,14 @@
   border: none;
   border-radius: 7px;
   background: transparent;
-  color: var(--muted, #475569);
+  color: var(--muted, var(--text));
   cursor: pointer;
   flex-shrink: 0;
   transition: background-color 0.14s ease, color 0.14s ease;
 }
 .win-tab-add:hover {
-  background: color-mix(in srgb, var(--panel, #ffffff) 72%, transparent);
-  color: var(--heading, #0f172a);
+  background: color-mix(in srgb, var(--panel, var(--panel)) 72%, transparent);
+  color: var(--heading, var(--heading));
 }
 
 /* ==================== 容器基础 ==================== */
@@ -122,8 +122,8 @@
   flex: 1 1 0%;
   min-height: 0;
   height: 100%;
-  background: var(--panel, #ffffff);
-  color: var(--text, #1e293b);
+  background: var(--panel, var(--panel));
+  color: var(--text, var(--text));
   overflow: hidden;
   outline: none;
   user-select: none;
@@ -131,12 +131,12 @@
 
 .bp-alert-tip-bar {
   padding: 6px 14px;
-  background: color-mix(in srgb, #0284c7 10%, var(--panel, #ffffff));
+  background: color-mix(in srgb, #0284c7 10%, var(--panel, var(--panel)));
   color: #0284c7;
   font-size: 12px;
   font-weight: 500;
   text-align: center;
-  border-bottom: 1px solid color-mix(in srgb, #0284c7 18%, var(--border, #e2e8f0));
+  border-bottom: 1px solid color-mix(in srgb, #0284c7 18%, var(--border, var(--border)));
   flex-shrink: 0;
 }
 
@@ -147,8 +147,8 @@
   gap: 10px;
   height: 48px;
   padding: 6px 14px;
-  background: var(--panel, #ffffff);
-  border-bottom: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 75%, transparent);
+  background: var(--panel, var(--panel));
+  border-bottom: 1px solid color-mix(in srgb, var(--border, var(--border)) 75%, transparent);
   flex-shrink: 0;
 }
 
@@ -166,7 +166,7 @@
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -179,8 +179,8 @@
 }
 .win-nav-arrow-btn:hover:not(:disabled) {
   background: var(--surface-hover, rgba(15, 23, 42, 0.05));
-  border-color: color-mix(in srgb, var(--border, #e2e8f0) 70%, transparent);
-  color: var(--heading, #0f172a);
+  border-color: color-mix(in srgb, var(--border, var(--border)) 70%, transparent);
+  color: var(--heading, var(--heading));
 }
 .win-nav-arrow-btn:disabled {
   opacity: 0.3;
@@ -193,8 +193,8 @@
   height: 34px;
   padding: 0 11px;
   border-radius: 9px;
-  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 90%, transparent);
-  background: color-mix(in srgb, var(--surface, #f8fafc) 76%, var(--panel, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--border, var(--border)) 90%, transparent);
+  background: color-mix(in srgb, var(--surface, var(--surface)) 76%, var(--panel, var(--panel)));
   display: flex;
   align-items: center;
   gap: 3px;
@@ -202,8 +202,8 @@
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 .win-address-bar:hover {
-  border-color: color-mix(in srgb, #0284c7 30%, var(--border, #e2e8f0));
-  background: var(--panel, #ffffff);
+  border-color: color-mix(in srgb, #0284c7 30%, var(--border, var(--border)));
+  background: var(--panel, var(--panel));
 }
 
 .win-addr-root-ico {
@@ -223,7 +223,7 @@
 .win-addr-sep {
   width: 11px;
   height: 11px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
   opacity: 0.72;
   flex-shrink: 0;
 }
@@ -231,7 +231,7 @@
 .win-addr-crumb {
   border: none;
   background: transparent;
-  color: var(--muted, #475569);
+  color: var(--muted, var(--text));
   font-size: 12.5px;
   font-weight: 500;
   padding: 3px 7px;
@@ -245,10 +245,16 @@
 }
 .win-addr-crumb:hover {
   background: var(--surface-hover, rgba(15, 23, 42, 0.06));
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
+}
+.win-addr-crumb.is-drop-target {
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 14%, transparent);
+  color: var(--window-focus-color, #0ea5e9);
+  outline: 1.5px solid var(--window-focus-color, #0ea5e9);
+  outline-offset: -1px;
 }
 .win-addr-crumb.current {
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   font-weight: 600;
 }
 
@@ -264,13 +270,13 @@
 .win-stickers-cmd-slot {
   flex-shrink: 0;
   min-height: 48px;
-  background: color-mix(in srgb, var(--surface, #f8fafc) 70%, var(--panel, #ffffff));
+  background: color-mix(in srgb, var(--surface, var(--surface)) 70%, var(--panel, var(--panel)));
 }
 
 /* 命令栏公共样式已抽离至 src/styles/win-explorer.css */
 .win-preview-toggle.active {
-  background: color-mix(in srgb, #0284c7 12%, var(--panel, #ffffff));
-  border-color: color-mix(in srgb, #0284c7 34%, var(--border, #e2e8f0));
+  background: color-mix(in srgb, #0284c7 12%, var(--panel, var(--panel)));
+  border-color: color-mix(in srgb, #0284c7 34%, var(--border, var(--border)));
   color: #0284c7;
   font-weight: 600;
 }
@@ -283,8 +289,8 @@
   height: 27px;
   padding: 0 6px 0 10px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, #0284c7 30%, var(--border, #e2e8f0));
-  background: color-mix(in srgb, #0284c7 10%, var(--panel, #ffffff));
+  border: 1px solid color-mix(in srgb, #0284c7 30%, var(--border, var(--border)));
+  background: color-mix(in srgb, #0284c7 10%, var(--panel, var(--panel)));
   color: #0284c7;
   font-size: 12px;
   font-weight: 500;
@@ -346,8 +352,8 @@
   color: #d97706;
 }
 .win-menu-ico.is-neutral {
-  background: color-mix(in srgb, var(--surface, #f8fafc) 85%, var(--border, #e2e8f0));
-  color: var(--muted, #64748b);
+  background: color-mix(in srgb, var(--surface, var(--surface)) 85%, var(--border, var(--surface-hover)));
+  color: var(--muted, var(--muted));
 }
 .win-menu-ico.is-danger {
   background: rgba(239, 68, 68, 0.11);
@@ -369,9 +375,9 @@
   padding: 4px 8px 6px;
 }
 .win-popover-tag {
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f8fafc);
-  color: var(--text, #334155);
+  border: 1px solid var(--border, var(--border));
+  background: var(--surface, var(--surface));
+  color: var(--text, var(--text));
   font-size: 11px;
   font-weight: 500;
   padding: 2px 8px;
@@ -395,7 +401,7 @@
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
   overflow: hidden;
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
 }
 
 .bp-explorer-shell.is-narrow {
@@ -405,8 +411,8 @@
 
 /* ==================== 左侧导航栏（精简聚焦「资料库目录」树） ==================== */
 .win-nav-pane {
-  border-right: 1px solid var(--border, #e2e8f0);
-  background: color-mix(in srgb, var(--surface, #f8fafc) 58%, var(--panel, #ffffff));
+  border-right: 1px solid var(--border, var(--border));
+  background: color-mix(in srgb, var(--surface, var(--surface)) 58%, var(--panel, var(--panel)));
   overflow-y: auto;
   padding: 12px 10px 18px;
   min-width: 0;
@@ -414,7 +420,7 @@
 
 .bp-explorer-shell.is-narrow .win-nav-pane {
   border-right: none;
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  border-bottom: 1px solid var(--border, var(--border));
   max-height: 168px;
 }
 
@@ -433,7 +439,7 @@
   border: 1px solid transparent;
   border-radius: 9px;
   background: transparent;
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
   font-size: 13px;
   font-weight: 500;
   display: flex;
@@ -455,13 +461,13 @@
 }
 
 .win-nav-item:hover {
-  background: color-mix(in srgb, var(--panel, #ffffff) 72%, var(--surface-hover, rgba(15, 23, 42, 0.04)));
+  background: color-mix(in srgb, var(--panel, var(--panel)) 72%, var(--surface-hover, rgba(15, 23, 42, 0.04)));
 }
 
 .win-nav-item.active {
-  background: color-mix(in srgb, #0284c7 11%, var(--panel, #ffffff));
+  background: color-mix(in srgb, #0284c7 11%, var(--panel, var(--panel)));
   border-color: color-mix(in srgb, #0284c7 22%, transparent);
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   font-weight: 600;
 }
 
@@ -477,7 +483,7 @@
 }
 
 .win-nav-item.is-section-articles.active {
-  background: color-mix(in srgb, #059669 11%, var(--panel, #ffffff));
+  background: color-mix(in srgb, #059669 11%, var(--panel, var(--panel)));
   border-color: color-mix(in srgb, #059669 24%, transparent);
 }
 .win-nav-item.is-section-articles.active::before {
@@ -485,7 +491,7 @@
 }
 
 .win-nav-item.is-section-stickers.active {
-  background: color-mix(in srgb, #6366f1 11%, var(--panel, #ffffff));
+  background: color-mix(in srgb, #6366f1 11%, var(--panel, var(--panel)));
   border-color: color-mix(in srgb, #6366f1 24%, transparent);
 }
 .win-nav-item.is-section-stickers.active::before {
@@ -493,7 +499,7 @@
 }
 
 .win-nav-item.is-drop-target {
-  background: color-mix(in srgb, #0284c7 15%, var(--panel, #ffffff));
+  background: color-mix(in srgb, #0284c7 15%, var(--panel, var(--panel)));
   outline: 1.5px dashed #0284c7;
 }
 
@@ -532,15 +538,15 @@
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   padding: 1px 6px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--border, #e2e8f0) 45%, transparent);
+  background: color-mix(in srgb, var(--border, var(--surface-hover)) 45%, transparent);
   flex-shrink: 0;
 }
 .win-nav-item.active .win-nav-count {
-  color: var(--heading, #0f172a);
-  background: color-mix(in srgb, var(--panel, #ffffff) 80%, transparent);
+  color: var(--heading, var(--heading));
+  background: color-mix(in srgb, var(--panel, var(--panel)) 80%, transparent);
 }
 
 /* 资料库目录树 */
@@ -574,7 +580,7 @@
   gap: 9px;
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 
 .win-nav-sub {
@@ -596,7 +602,7 @@
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: var(--muted, #94a3b8);
+  color: var(--muted, var(--dim));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -606,7 +612,7 @@
 }
 .win-nav-chevron-btn:hover:not(:disabled) {
   background: var(--surface-hover, rgba(15, 23, 42, 0.06));
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
 }
 .win-nav-chevron-btn:disabled {
   cursor: default;
@@ -634,7 +640,7 @@
   min-height: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
 }
 
 .win-workspace-split {
@@ -651,7 +657,7 @@
   min-height: 0;
   overflow-y: auto;
   padding: 6px 16px 20px;
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
 }
 
 .win-marquee-box {
@@ -667,8 +673,8 @@
 .win-preview-pane {
   width: 312px;
   flex-shrink: 0;
-  border-left: 1px solid var(--border, #e2e8f0);
-  background: color-mix(in srgb, var(--surface, #f8fafc) 55%, var(--panel, #ffffff));
+  border-left: 1px solid var(--border, var(--border));
+  background: color-mix(in srgb, var(--surface, var(--surface)) 55%, var(--panel, var(--panel)));
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -677,18 +683,18 @@
 
 .win-preview-head {
   padding: 16px 16px 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 80%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--border, var(--border)) 80%, transparent);
   display: flex;
   flex-direction: column;
   gap: 7px;
   flex-shrink: 0;
-  background: var(--panel, #ffffff);
+  background: var(--panel, var(--panel));
 }
 .win-preview-head.is-prompt {
-  background: linear-gradient(180deg, color-mix(in srgb, #0284c7 8%, var(--panel, #ffffff)) 0%, var(--panel, #ffffff) 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, #0284c7 8%, var(--panel, var(--panel))) 0%, var(--panel, var(--panel)) 100%);
 }
 .win-preview-head.is-article {
-  background: linear-gradient(180deg, color-mix(in srgb, #059669 8%, var(--panel, #ffffff)) 0%, var(--panel, #ffffff) 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, #059669 8%, var(--panel, var(--panel))) 0%, var(--panel, var(--panel)) 100%);
 }
 .win-preview-head .win-file-badge {
   width: fit-content;
@@ -701,7 +707,7 @@
   margin: 0;
   font-size: 15px;
   font-weight: 650;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   line-height: 1.42;
   word-break: break-word;
 }
@@ -710,7 +716,7 @@
   align-items: center;
   gap: 6px;
   font-size: 11.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 .win-preview-tags {
   display: flex;
@@ -721,9 +727,9 @@
 .win-preview-tag {
   font-size: 11px;
   font-weight: 500;
-  color: var(--muted, #64748b);
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, #e2e8f0);
+  color: var(--muted, var(--muted));
+  background: var(--panel, var(--panel));
+  border: 1px solid var(--border, var(--border));
   border-radius: 999px;
   padding: 2px 8px;
 }
@@ -738,30 +744,30 @@
   margin: 0 0 10px;
   font-size: 12px;
   line-height: 1.55;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   padding: 8px 10px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--panel, #ffffff) 80%, transparent);
-  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 70%, transparent);
+  background: color-mix(in srgb, var(--panel, var(--panel)) 80%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border, var(--border)) 70%, transparent);
 }
 .win-preview-content {
   margin: 0;
   padding: 12px 13px;
   border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 78%, transparent);
-  background: var(--panel, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--border, var(--border)) 78%, transparent);
+  background: var(--panel, var(--panel));
   font-family: inherit;
   font-size: 12.5px;
   line-height: 1.68;
-  color: var(--text, #1e293b);
+  color: var(--text, var(--text));
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .win-preview-actions {
   padding: 11px 14px;
-  border-top: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 80%, transparent);
-  background: var(--panel, #ffffff);
+  border-top: 1px solid color-mix(in srgb, var(--border, var(--border)) 80%, transparent);
+  background: var(--panel, var(--panel));
   display: flex;
   align-items: center;
   gap: 8px;
@@ -772,9 +778,9 @@
   height: 32px;
   padding: 0 12px;
   border-radius: 8px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f8fafc);
-  color: var(--text, #1e293b);
+  border: 1px solid var(--border, var(--border));
+  background: var(--surface, var(--surface));
+  color: var(--text, var(--text));
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
@@ -802,11 +808,11 @@
   gap: 10px;
   padding: 28px 24px;
   text-align: center;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   font-size: 12.5px;
 }
 .win-preview-empty strong {
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   font-size: 14px;
 }
 .win-preview-empty p {
@@ -823,8 +829,8 @@
   align-items: center;
   justify-content: center;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--border, #e2e8f0) 40%, transparent);
-  color: var(--muted, #94a3b8);
+  background: color-mix(in srgb, var(--border, var(--surface-hover)) 40%, transparent);
+  color: var(--muted, var(--dim));
 }
 .win-preview-placeholder-ico svg {
   width: 26px;
@@ -878,9 +884,9 @@
 
 .win-row-tag-pill {
   flex-shrink: 0;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f8fafc);
-  color: var(--muted, #64748b);
+  border: 1px solid var(--border, var(--border));
+  background: var(--surface, var(--surface));
+  color: var(--muted, var(--muted));
   font-size: 10.5px;
   font-weight: 500;
   padding: 1.5px 7px;
@@ -924,8 +930,8 @@
   gap: 8px;
   padding: 14px;
   border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 90%, transparent);
-  background: color-mix(in srgb, var(--surface, #f8fafc) 55%, var(--panel, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--border, var(--border)) 90%, transparent);
+  background: color-mix(in srgb, var(--surface, var(--surface)) 55%, var(--panel, var(--panel)));
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   cursor: default;
   overflow: hidden;
@@ -959,13 +965,13 @@
   background: linear-gradient(90deg, #fbbf24, #d97706);
 }
 .win-icon-tile:hover {
-  background: var(--panel, #ffffff);
-  border-color: color-mix(in srgb, #0284c7 36%, var(--border, #e2e8f0));
+  background: var(--panel, var(--panel));
+  border-color: color-mix(in srgb, #0284c7 36%, var(--border, var(--border)));
   box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
   transform: translateY(-1px);
 }
 .win-icon-tile.selected {
-  background: color-mix(in srgb, #0284c7 9%, var(--panel, #ffffff));
+  background: color-mix(in srgb, #0284c7 9%, var(--panel, var(--panel)));
   border-color: #0284c7;
   box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.16);
 }
@@ -994,7 +1000,7 @@
 .win-tile-title {
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading, var(--heading));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1003,7 +1009,7 @@
   margin: 0;
   font-size: 11.5px;
   line-height: 1.5;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1016,7 +1022,7 @@
   justify-content: space-between;
   gap: 6px;
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
 }
 /* 空状态操作区（主空状态骨架由 src/sdk/ui/EmptyState.vue 提供） */
 .win-empty-actions {

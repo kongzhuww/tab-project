@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { repositoryGridOptions } from "../sdk/ui/repository-grid";
-import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
+import { ref, reactive, computed, onMounted, watch, nextTick } from "vue";
+import { useActiveListeners } from "./useActiveListeners";
 import { onImeEnter } from "../core/ime-keyboard";
 import { myReposState, myReposController, type MyRepoItem } from "./my-repos-store";
 import { notifications } from "../sdk/notifications";
@@ -10,12 +11,14 @@ import ContextMoveSubmenu from "../launcher/ContextMoveSubmenu.vue";
 import type { MoveTreeNode } from "../launcher/move-tree";
 import { t } from "../i18n";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   active?: boolean;
   sidebarTarget?: string;
   externalSearch?: string;
   sortMode?: "updated" | "stars" | "name";
-}>();
+}>(), {
+  active: true,
+});
 
 const emit = defineEmits<{
   "title-change": [title: string];
@@ -410,13 +413,16 @@ watch(
   }
 );
 
-onMounted(() => {
-  window.addEventListener("keydown", onGlobalKeyDown);
-  void myReposController.load();
-});
+const windowTarget = typeof window !== "undefined" ? window : null;
 
-onUnmounted(() => {
-  window.removeEventListener("keydown", onGlobalKeyDown);
+useActiveListeners(
+  () => props.active,
+  [{ target: windowTarget, type: "keydown", listener: onGlobalKeyDown as EventListener }],
+  onDragEnd
+);
+
+onMounted(() => {
+  void myReposController.load();
 });
 </script>
 

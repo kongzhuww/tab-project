@@ -871,6 +871,7 @@ function isItemCopied(item: UnifiedExplorerItem): boolean {
         :available-tags="availableTags"
         :active-tag-filter="activeTagFilter"
         :preview-pane-open="previewPaneOpen"
+        :drag-over-target-key="dragOverTargetKey"
         @update:search="explorerSearch = $event"
         @back="navigateBack"
         @forward="navigateForward"
@@ -897,6 +898,9 @@ function isItemCopied(item: UnifiedExplorerItem): boolean {
         @import-article="triggerArticleImport"
         @export-article="exportArticleBackup"
         @toggle-preview="togglePreviewPane"
+        @folder-drag-over="onFolderDragOver"
+        @folder-drag-leave="onFolderDragLeave"
+        @drop-to-folder="onDropItemToFolder"
       />
 
       <!-- 主体分栏 -->

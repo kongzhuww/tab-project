@@ -92,11 +92,6 @@ const VIEW_METAS: Record<string, ViewMeta> = {
     icon: "assets/nav-ai.svg",
     iconType: "image/svg+xml"
   },
-  "daily-aihot": {
-    title: "AI Hot · 今日热榜",
-    icon: "assets/nav-aihot.svg",
-    iconType: "image/svg+xml"
-  },
   "todoist": {
     title: "Todoist · 任务",
     icon: "assets/nav-todoist.svg",

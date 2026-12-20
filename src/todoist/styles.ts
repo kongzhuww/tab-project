@@ -13,7 +13,7 @@ export function ensureTodoistWorkspaceStyles(): Promise<void> {
     ]).then(([workspace, calendar, theme]) => {
       ensureViewStyles("logicweaver-todoist-styles", workspace.default, "components");
       ensureViewStyles("logicweaver-todoist-calendar-styles", calendar.default, "components");
-      ensureViewStyles("logicweaver-todoist-theme-styles", theme.default, "themes");
+      ensureViewStyles("logicweaver-todoist-theme-styles", theme.default, "components");
     });
   }
   return stylesPromise;

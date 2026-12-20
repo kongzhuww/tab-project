@@ -5,7 +5,7 @@ import { ensureGitHubWorkspaceStyles } from "./styles";
 
 export const githubDockModule = {
   schemaVersion: 1, id: "card-github", title: "github插件", icon: moduleIcons.github,
-  presentation: "card", dockBefore: "daily-aihot", rootId: "card-github",
+  presentation: "card", rootId: "card-github",
   settingsKeys: ["ghUser", "ghToken", "ghAiServiceConfigV1", "ghArchifyWebhookUrl"],
   capabilities: ["workspace:fullscreen", "view:retained", "github:repositories"],
   loadView: async () => {

@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { AppIcon, WindowControls } from "../sdk/ui";
 import { imageViewerState as state, imageViewerController as controller } from "./image-viewer-store";
 import { notificationController } from "../notifications/store";
+import { windowManagerController } from "../core/window-manager.store";
 import { fetchWithTimeout } from "../core/http-timeout";
 import { sendRuntimeMessage } from "../core/runtime-protocol";
 
@@ -359,11 +360,54 @@ function handleKeydown(e: KeyboardEvent) {
   }
 }
 
+const isMinimized = ref(false);
+const IMAGE_VIEWER_WINDOW_ID = "image-viewer";
+
+function registerImageWindow() {
+  windowManagerController.register({
+    id: IMAGE_VIEWER_WINDOW_ID,
+    title: "图片查看器",
+    icon: "🖼️",
+    getElement: () => windowRef.value,
+    onActivate: () => {
+      isMinimized.value = false;
+    },
+    onMinimize: () => {
+      isMinimized.value = true;
+    },
+    onClose: () => {
+      isMinimized.value = false;
+      controller.close();
+      return true;
+    },
+  });
+}
+
+function handleMinimize() {
+  registerImageWindow();
+  windowManagerController.minimize(IMAGE_VIEWER_WINDOW_ID);
+}
+
+watch(
+  () => [state.isOpen, state.src] as const,
+  ([open]) => {
+    if (open && isMinimized.value) {
+      isMinimized.value = false;
+      void windowManagerController.activate(IMAGE_VIEWER_WINDOW_ID);
+    }
+    if (!open) {
+      isMinimized.value = false;
+    }
+  }
+);
+
 onMounted(() => {
+  registerImageWindow();
   window.addEventListener("keydown", handleKeydown);
 });
 
 onUnmounted(() => {
+  windowManagerController.unregister(IMAGE_VIEWER_WINDOW_ID, () => windowRef.value);
   window.removeEventListener("keydown", handleKeydown);
   controller.close();
 });
@@ -371,7 +415,7 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <div v-if="state.isOpen" class="floating-img-overlay">
+    <div v-if="state.isOpen" v-show="!isMinimized" class="floating-img-overlay">
       <div
         ref="windowRef"
         class="floating-img-window"
@@ -454,8 +498,11 @@ onUnmounted(() => {
               <AppIcon name="copy" :size="13" /> 复制
             </button>
             <WindowControls
+              :show-minimize="true"
               :show-close="true"
+              minimize-title="最小化到左侧"
               close-title="关闭 (Esc)"
+              @minimize="handleMinimize"
               @close="controller.close"
             />
           </div>

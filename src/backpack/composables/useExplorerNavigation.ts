@@ -14,6 +14,10 @@ import type {
 export interface ExplorerBreadcrumb {
   label: string;
   action: () => void;
+  dropTarget?: {
+    kind: "prompt" | "article";
+    folderId: string;
+  };
 }
 
 export function createExplorerTab(initial: Partial<ExplorerLocation> = {}, seedId?: string): ExplorerTab {
@@ -331,14 +335,14 @@ export function useExplorerNavigation(onBeforeLocationChange?: () => void) {
   const explorerBreadcrumbs = computed<ExplorerBreadcrumb[]>(() => {
     const crumbs: ExplorerBreadcrumb[] = [{ label: "个人文件夹", action: navigateToRoot }];
     if (activeSection.value === "prompts") {
-      crumbs.push({ label: "提示词", action: () => navigateToPrompts(null) });
+      crumbs.push({ label: "提示词", action: () => navigateToPrompts(null), dropTarget: { kind: "prompt", folderId: "" } });
       for (const seg of buildCategoryTrail(backpackState.categories, activePromptFolderId.value)) {
-        crumbs.push({ label: seg.name, action: () => navigateToPrompts(seg.id) });
+        crumbs.push({ label: seg.name, action: () => navigateToPrompts(seg.id), dropTarget: { kind: "prompt", folderId: seg.id } });
       }
     } else if (activeSection.value === "articles") {
-      crumbs.push({ label: "文章", action: () => navigateToArticles(null) });
+      crumbs.push({ label: "文章", action: () => navigateToArticles(null), dropTarget: { kind: "article", folderId: "" } });
       for (const seg of buildCategoryTrail(articleState.categories, activeArticleFolderId.value)) {
-        crumbs.push({ label: seg.name, action: () => navigateToArticles(seg.id) });
+        crumbs.push({ label: seg.name, action: () => navigateToArticles(seg.id), dropTarget: { kind: "article", folderId: seg.id } });
       }
     } else if (activeSection.value === "stickers") {
       crumbs.push({ label: "图片", action: () => navigateToStickers("") });

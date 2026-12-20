@@ -30,12 +30,12 @@ test('Atom alternate links and relative URLs resolve against the feed', () => {
 });
 
 test('AIHOT remains the default and custom feeds use local settings without credentials', async () => {
-  const component = await readFile('src/aihot/RssChannels.vue', 'utf8');
+  const component = await readFile('src/launcher/LauncherAiHotCard.vue', 'utf8');
   assert.match(component, /<CustomSelect\b/);
-  assert.match(component, /\{\s*value:\s*'',\s*label:\s*'AI HOT'\s*\}/);
-  assert.match(component, /credentials: 'omit'/);
+  assert.match(component, /\{\s*value:\s*"",\s*label:\s*"AI HOT"\s*\}/);
+  assert.match(component, /credentials: "omit"/);
   assert.match(component, /lw-rss-channels-v1/);
-  assert.match(component, /request\?\.abort\(\)/);
+  assert.match(component, /controller\?\.abort\(\)/);
   const service = await readFile('src/services/aihot.service.ts', 'utf8');
   assert.match(service, /https:\/\/aihot\.news\/api\/v1/);
   assert.doesNotMatch(service, /aihot\.virxact\.com/);
