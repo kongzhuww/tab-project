@@ -92,7 +92,7 @@ const folderMoveNodes = computed(() => {
 
 .bili-comment-img-menu-head {
   padding: 4px 10px 6px;
-  border-bottom: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+  border-bottom: 1px solid var(--border);
   margin-bottom: 2px;
 }
 
@@ -116,7 +116,7 @@ const folderMoveNodes = computed(() => {
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: var(--text, #1f2937);
+  color: var(--text);
   font-size: 13px;
   text-align: left;
   cursor: pointer;
@@ -126,8 +126,8 @@ const folderMoveNodes = computed(() => {
 .bili-comment-img-menu :deep(.bili-comment-img-menu-item:hover:not(:disabled)),
 .bili-comment-img-menu :deep(.bili-comment-img-menu-item.is-open:not(:disabled)),
 .bili-comment-img-menu-item:hover:not(:disabled) {
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
-  color: var(--brand-accent, #0284c7);
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent);
 }
 
 .bili-comment-img-menu :deep(.bili-comment-img-menu-item:disabled),
@@ -156,6 +156,6 @@ const folderMoveNodes = computed(() => {
 .bili-comment-img-menu-divider {
   height: 1px;
   margin: 4px 6px;
-  background: var(--border, rgba(15, 23, 42, 0.08));
+  background: var(--border);
 }
 </style>

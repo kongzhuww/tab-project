@@ -688,7 +688,7 @@ function languageColor(language?: string): string {
 /* AI Composer */
 .dashboard-composer {
   position: relative;
-  border: 1px solid var(--border, #dbe3ee);
+  border: 1px solid var(--border);
   border-radius: 16px;
   background: var(--panel, var(--panel));
   box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045), 0 1px 2px rgba(15, 23, 42, 0.03);
@@ -745,7 +745,7 @@ function languageColor(language?: string): string {
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  border-top: 1px solid var(--border, #eef2f6);
+  border-top: 1px solid var(--border);
   background: color-mix(in srgb, var(--surface, var(--surface)) 65%, var(--panel, var(--panel)));
   border-radius: 0 0 15px 15px;
   color: var(--muted, var(--muted));
@@ -776,7 +776,7 @@ function languageColor(language?: string): string {
   align-items: center;
   gap: 6px;
   max-width: 240px;
-  border: 1px solid var(--border, #dbe3ee);
+  border: 1px solid var(--border);
   border-radius: 9px;
   padding: 6px 10px;
   background: var(--panel, var(--panel));
@@ -860,7 +860,7 @@ function languageColor(language?: string): string {
   width: 310px;
   max-width: 78vw;
   padding: 12px;
-  border: 1px solid var(--border, #dbe3ee);
+  border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--panel, var(--panel));
   box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
@@ -1015,7 +1015,7 @@ function languageColor(language?: string): string {
   min-width: 0;
   padding: 13px 16px;
   border: 0;
-  border-bottom: 1px solid var(--border, #eef2f6);
+  border-bottom: 1px solid var(--border);
   background: transparent;
   color: inherit;
   text-decoration: none;
@@ -1110,7 +1110,7 @@ function languageColor(language?: string): string {
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  background: var(--surface, #eef2f6);
+  background: var(--surface);
   flex: none;
   animation: skPulse 1.3s ease-in-out infinite;
 }
@@ -1128,7 +1128,7 @@ function languageColor(language?: string): string {
 .sk-line {
   height: 10px;
   border-radius: 999px;
-  background: var(--surface, #eef2f6);
+  background: var(--surface);
   animation: skPulse 1.3s ease-in-out infinite;
 }
 .sk-line.w-70 { width: 70%; }

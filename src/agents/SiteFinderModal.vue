@@ -250,7 +250,7 @@ function selectHistory(run: EmployeeRunRecord) {
   z-index: 1200;
   display: flex;
   flex-direction: column;
-  color: var(--text, #1e293b);
+  color: var(--text);
   overflow: hidden;
 }
 .sf-head {
@@ -259,8 +259,8 @@ function selectHistory(run: EmployeeRunRecord) {
   justify-content: space-between;
   gap: 12px;
   padding: 13px 16px;
-  border-bottom: 1px solid var(--border, #e2e8f0);
-  background: var(--panel, #ffffff);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
   cursor: move;
   user-select: none;
 }
@@ -285,15 +285,15 @@ function selectHistory(run: EmployeeRunRecord) {
 .sf-head-left small {
   display: block;
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .sf-close {
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border);
   border-radius: 8px;
   width: 28px;
   height: 28px;
-  background: var(--surface, #f8fafc);
-  color: var(--muted, #64748b);
+  background: var(--surface);
+  color: var(--muted);
   cursor: pointer;
 }
 .sf-body {
@@ -306,9 +306,9 @@ function selectHistory(run: EmployeeRunRecord) {
   gap: 14px;
 }
 .sf-search-card {
-  border: 1px solid var(--border, #dbe3ee);
+  border: 1px solid var(--border);
   border-radius: 14px;
-  background: var(--panel, #ffffff);
+  background: var(--panel);
   overflow: hidden;
 }
 .sf-search-card:focus-within {
@@ -323,7 +323,7 @@ function selectHistory(run: EmployeeRunRecord) {
   padding: 12px 14px 8px;
   resize: vertical;
   background: transparent;
-  color: var(--text, #0f172a);
+  color: var(--text);
   font: inherit;
   font-size: 13px;
 }
@@ -334,8 +334,8 @@ function selectHistory(run: EmployeeRunRecord) {
   gap: 10px;
   flex-wrap: wrap;
   padding: 8px 12px;
-  border-top: 1px solid var(--border, #eef2f6);
-  background: var(--surface, #f8fafc);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
 }
 .sf-examples {
   display: flex;
@@ -343,11 +343,11 @@ function selectHistory(run: EmployeeRunRecord) {
   gap: 6px;
 }
 .sf-examples button {
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border);
   border-radius: 999px;
   padding: 3px 9px;
-  background: var(--panel, #ffffff);
-  color: var(--muted, #64748b);
+  background: var(--panel);
+  color: var(--muted);
   font-size: 11px;
   cursor: pointer;
 }
@@ -383,14 +383,14 @@ function selectHistory(run: EmployeeRunRecord) {
   flex-wrap: wrap;
   gap: 6px;
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .sf-history-strip button {
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border);
   border-radius: 999px;
   padding: 3px 9px;
-  background: var(--surface, #f8fafc);
-  color: var(--text, #334155);
+  background: var(--surface);
+  color: var(--text);
   font-size: 11px;
   cursor: pointer;
 }
@@ -408,7 +408,7 @@ function selectHistory(run: EmployeeRunRecord) {
   flex-wrap: wrap;
   padding: 10px 12px;
   border-radius: 10px;
-  background: var(--surface, #f8fafc);
+  background: var(--surface);
 }
 .sf-summary-bar p {
   margin: 0;
@@ -417,12 +417,12 @@ function selectHistory(run: EmployeeRunRecord) {
 }
 .sf-summary-bar small {
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .sf-section h4 {
   margin: 4px 0 8px;
   font-size: 12.5px;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
 }
 .sf-grid {
   display: grid;
@@ -435,8 +435,8 @@ function selectHistory(run: EmployeeRunRecord) {
   gap: 8px;
   padding: 12px;
   border-radius: 12px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--panel, #ffffff);
+  border: 1px solid var(--border);
+  background: var(--panel);
 }
 .sf-card.match {
   border-color: rgba(2, 132, 199, 0.35);
@@ -468,7 +468,7 @@ function selectHistory(run: EmployeeRunRecord) {
 }
 .sf-card-title small {
   font-size: 10.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .sf-conf {
   font-size: 10px;
@@ -488,7 +488,7 @@ function selectHistory(run: EmployeeRunRecord) {
   margin: 0;
   font-size: 11.5px;
   line-height: 1.5;
-  color: var(--muted, #475569);
+  color: var(--muted);
 }
 .sf-card-actions {
   display: flex;
@@ -504,7 +504,7 @@ function selectHistory(run: EmployeeRunRecord) {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 10.5px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
 }
 .sf-open-btn {
   padding: 4px 9px;
@@ -517,11 +517,11 @@ function selectHistory(run: EmployeeRunRecord) {
   flex: none;
 }
 .sf-save-btn {
-  border: 1px solid var(--border, #dce3ec);
+  border: 1px solid var(--border);
   border-radius: 7px;
   padding: 4px 8px;
-  background: var(--surface, #f8fafc);
-  color: var(--text, #334155);
+  background: var(--surface);
+  color: var(--text);
   font-size: 11px;
   cursor: pointer;
 }
@@ -534,7 +534,7 @@ function selectHistory(run: EmployeeRunRecord) {
   text-align: center;
   max-width: 440px;
   padding: 28px 16px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   font-size: 12.5px;
   line-height: 1.65;
 }

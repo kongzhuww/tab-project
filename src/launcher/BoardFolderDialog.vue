@@ -225,7 +225,7 @@ onUnmounted(() => window.removeEventListener("keydown", keydown));
   transition: background-color 0.14s ease;
 }
 .launcher-folder-title-box h2.is-renamable:hover {
-  background: color-mix(in srgb, var(--surface, #f1f5f9) 85%, var(--brand-accent) 15%);
+  background: color-mix(in srgb, var(--surface) 85%, var(--brand-accent) 15%);
 }
 .board-folder-title-edit {
   display: flex;
@@ -241,8 +241,8 @@ onUnmounted(() => window.removeEventListener("keydown", keydown));
   padding: 2px 8px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--heading, #0f172a);
-  background: var(--panel, #ffffff);
+  color: var(--heading);
+  background: var(--panel);
   outline: none;
 }
 </style>

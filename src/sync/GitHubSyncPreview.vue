@@ -119,19 +119,19 @@ summary span { margin-left: 8px; color: var(--muted); font-size: 12px; font-weig
 .preview-counts span { padding: 5px 9px; border-radius: 6px; background: var(--surface); font-size: 12px; }
 .preview-counts strong { color: var(--heading); margin-left: 5px; }
 .preview-more, .preview-expand, .preview-submit { border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); padding: 5px 9px; font: inherit; font-size: 12px; cursor: pointer; }
-button:focus-visible, summary:focus-visible, .preview-table-scroll:focus-visible { outline: 2px solid var(--brand-accent, #0284c7); outline-offset: 2px; }
+button:focus-visible, summary:focus-visible, .preview-table-scroll:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
 .preview-table-scroll { overflow-x: auto; max-height: 520px; overflow-y: auto; }
 table { width: 100%; min-width: 480px; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
 th, td { padding: 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 thead th { position: sticky; top: 0; background: var(--panel); color: var(--heading); font-weight: 600; z-index: 1; }
 thead th:first-child { width: 28%; }
 .preview-action-head { width: 56px; }
-.preview-submit { color: var(--brand-accent, #0284c7); white-space: nowrap; }
+.preview-submit { color: var(--brand-accent); white-space: nowrap; }
 .preview-submit:disabled { opacity: .45; cursor: not-allowed; }
 .preview-submit[aria-busy="true"] { opacity: .65; cursor: progress; }
 .preview-title { display: block; margin-top: 6px; font-weight: 500; }
 .preview-state { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 2px 5px; font-size: 11px; font-weight: 500; color: var(--muted); }
-.preview-state[data-state="local-only"] { color: var(--brand-accent, #0284c7); }
+.preview-state[data-state="local-only"] { color: var(--brand-accent); }
 .preview-state[data-state="remote-only"] { color: var(--success, #059669); }
 .preview-state[data-state="different"] { color: var(--warning, #b45309); }
 .preview-diff-stats { display: inline-flex; gap: 4px; margin-left: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; font-weight: 600; }

@@ -71,7 +71,7 @@ function toggle() {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--text, #334155);
+  color: var(--text);
   font-family: inherit;
   font-size: var(--tp-control-sm);
   font-weight: 500;
@@ -86,7 +86,7 @@ function toggle() {
 }
 
 .lw-switch:focus-visible .lw-switch-track {
-  box-shadow: 0 0 0 2px var(--panel, #ffffff), 0 0 0 4px var(--tp-control-focus-ring);
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--tp-control-focus-ring);
 }
 
 .lw-switch.is-disabled {
@@ -99,7 +99,7 @@ function toggle() {
   display: inline-flex;
   align-items: center;
   border-radius: var(--tp-control-radius-pill);
-  background: color-mix(in srgb, var(--border, #cbd5e1) 82%, var(--muted, #94a3b8) 18%);
+  background: color-mix(in srgb, var(--border) 82%, var(--muted) 18%);
   transition: background-color 0.18s var(--tp-ease-standard), box-shadow var(--tp-transition-base);
   box-sizing: border-box;
   flex-shrink: 0;
@@ -156,7 +156,7 @@ function toggle() {
 }
 
 .lw-switch--emerald.is-checked .lw-switch-track {
-  background: var(--brand-success, #10b981);
+  background: var(--brand-success);
 }
 
 .lw-switch--emerald.is-checked:hover:not(.is-disabled) .lw-switch-track {
@@ -165,6 +165,6 @@ function toggle() {
 
 .lw-switch-label {
   line-height: 1.3;
-  color: var(--text, #334155);
+  color: var(--text);
 }
 </style>

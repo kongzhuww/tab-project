@@ -821,7 +821,7 @@ onUnmounted(() => {
 }
 .bookmark-progress-pct {
   font-variant-numeric: tabular-nums;
-  color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
 }
 .bookmark-progress-track {
   width: 100%;

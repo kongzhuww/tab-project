@@ -130,13 +130,13 @@ withDefaults(
 
 /* Secondary: theme surface + border */
 .lw-btn--secondary {
-  background: var(--surface, #f8fafc);
-  border-color: var(--border, rgba(148, 163, 184, 0.32));
-  color: var(--heading, #1e293b);
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--heading);
 }
 
 .lw-btn--secondary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--tp-control-accent) 8%, var(--surface, #f8fafc));
+  background: color-mix(in srgb, var(--tp-control-accent) 8%, var(--surface));
   border-color: color-mix(in srgb, var(--tp-control-accent) 36%, transparent);
   color: var(--tp-control-accent);
 }
@@ -151,12 +151,12 @@ withDefaults(
 .lw-btn--ghost {
   background: transparent;
   border-color: transparent;
-  color: var(--text, #334155);
+  color: var(--text);
 }
 
 .lw-btn--ghost:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text, #334155) 7%, transparent);
-  color: var(--heading, #1e293b);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--heading);
 }
 
 .lw-btn--ghost.is-active {

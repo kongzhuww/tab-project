@@ -163,7 +163,7 @@
   display: none;
   font-size: 11px;
   font-weight: 800;
-  color: var(--heading, #f8fafc);
+  color: var(--heading);
   white-space: nowrap;
   line-height: 1.2;
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
@@ -176,7 +176,7 @@
 .nav-wheel-hub-desc {
   display: none;
   font-size: 8px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   margin-top: 1px;
   max-width: 78px;
   overflow: hidden;
@@ -264,7 +264,7 @@
 .nav-wheel-sector-label {
   font-size: 9px;
   font-weight: 750;
-  color: var(--text, #e2e8f0);
+  color: var(--text);
   white-space: nowrap;
   line-height: 1;
   pointer-events: none;
@@ -363,8 +363,8 @@
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--panel, #0f172a) 94%, #000 6%);
-  color: var(--text, #f1f5f9);
+  background: color-mix(in srgb, var(--panel) 94%, #000 6%);
+  color: var(--text);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
 
 
@@ -391,7 +391,7 @@
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: var(--text, #e2e8f0);
+  color: var(--text);
   font-size: 12px;
   font-family: inherit;
   cursor: pointer;
@@ -419,6 +419,6 @@
   border-color: var(--brand-accent) !important;
   box-shadow: 0 0 20px rgba(56, 189, 248, 0.85), 0 8px 24px rgba(0, 0, 0, 0.6) !important;
   transform: translate(-50%, -50%) scale(1.22) !important;
-  background: color-mix(in srgb, var(--panel, #0f172a) 65%, var(--brand-accent) 35%) !important;
+  background: color-mix(in srgb, var(--panel) 65%, var(--brand-accent) 35%) !important;
   z-index: 20;
 }

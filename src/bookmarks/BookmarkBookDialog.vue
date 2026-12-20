@@ -474,9 +474,9 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   background: var(--panel, var(--panel));
   box-shadow:
     0 24px 64px -14px rgba(15, 23, 42, 0.28),
-    0 0 0 1px var(--border, rgba(15, 23, 42, 0.1));
+    0 0 0 1px var(--border);
   overflow: hidden;
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.1));
+  border: 1px solid var(--border);
 }
 
 .bk-book-close-ribbon {
@@ -566,7 +566,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   align-items: center;
   justify-content: space-between;
   padding-bottom: 10px;
-  border-bottom: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+  border-bottom: 1px solid var(--border);
   margin-bottom: 12px;
   flex-shrink: 0;
 }

@@ -275,7 +275,7 @@ test("SDK SegmentedTabs and AppButton unify pill switchers and action buttons wi
   assert.match(tabsSrc, /role="tab"/);
   assert.match(tabsSrc, /background:\s*var\(--tp-control-accent\)/);
   assert.doesNotMatch(tabsSrc, /#0284c7/);
-  assert.match(tabsSrc, /#10b981/);
+  assert.match(tabsSrc, /var\(--brand-success\)|#10b981/);
   assert.doesNotMatch(tabsSrc, /var\(--window-focus-color/);
   assert.doesNotMatch(tabsSrc, /background:\s*(?:#0f172a|#121212)/i);
 
@@ -321,7 +321,7 @@ test("SDK AppSwitch unifies toggle switches across settings, plugins, AI, sync, 
   assert.match(switchSrc, /role="switch"/);
   assert.match(switchSrc, /background:\s*var\(--tp-control-accent\)/);
   assert.doesNotMatch(switchSrc, /#0284c7/);
-  assert.match(switchSrc, /#10b981/);
+  assert.match(switchSrc, /var\(--brand-success\)|#10b981/);
   assert.doesNotMatch(switchSrc, /var\(--window-focus-color/);
   assert.doesNotMatch(switchSrc, /background:\s*(?:#0f172a|#121212)/i);
 

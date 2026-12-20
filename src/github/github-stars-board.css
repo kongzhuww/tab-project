@@ -5,7 +5,7 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--panel, #ffffff);
+  background: var(--panel);
 }
 
 /* 「未分组」专属卡片网格视图 */
@@ -22,8 +22,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 10px 18px;
-  background: var(--panel, #ffffff);
-  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 
@@ -48,14 +48,14 @@
   gap: 3px;
   justify-content: flex-start;
   margin-bottom: 0;
-  background: var(--panel, #ffffff);
+  background: var(--panel);
 }
 
 .ungrouped-grid-foot {
   flex-shrink: 0;
   padding: 6px 18px 14px;
-  border-top: 1px solid var(--border, rgba(0, 0, 0, 0.06));
-  background: var(--panel, #ffffff);
+  border-top: 1px solid var(--border);
+  background: var(--panel);
 }
 
 .ungrouped-grid-foot :deep(.sdk-pagination) {
@@ -68,7 +68,7 @@
 
 .grouped-grid-view.is-drop-active {
   box-shadow: inset 0 0 0 2px var(--window-focus-color, #0ea5e9);
-  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 5%, var(--panel, #ffffff));
+  background: color-mix(in srgb, var(--window-focus-color, #0ea5e9) 5%, var(--panel));
 }
 
 .grouped-grid-head {
@@ -159,7 +159,7 @@
 .shelf-title {
   font-size: 13px;
   font-weight: 600;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
 }
 
 .shelf-badge {
@@ -173,7 +173,7 @@
 
 .shelf-sub-tip {
   font-size: 11px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
 }
 
 .col-pinned-icon {
@@ -213,8 +213,8 @@
 .skel-card {
   pointer-events: none !important;
   opacity: 0.65;
-  background: var(--surface, #ffffff) !important;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.06)) !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
 }
 
 .skel-line {

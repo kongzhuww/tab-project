@@ -591,7 +591,7 @@ onUnmounted(() => {
   flex-direction: column;
   background: var(--panel, var(--panel));
   color: var(--text, var(--text));
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.12));
+  border: 1px solid var(--border);
   border-radius: 14px;
   box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24);
   overflow: hidden;
@@ -602,7 +602,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 10px;
   padding: 9px 12px;
-  border-bottom: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+  border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--surface, var(--surface)) 92%, transparent);
   cursor: move;
   user-select: none;
@@ -656,8 +656,8 @@ onUnmounted(() => {
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--brand-accent, #0284c7) 12%, transparent);
-  color: var(--brand-accent, #0284c7);
+  background: color-mix(in srgb, var(--brand-accent) 12%, transparent);
+  color: var(--brand-accent);
   font-weight: 600;
 }
 
@@ -670,7 +670,7 @@ onUnmounted(() => {
   height: 30px;
   padding: 0 6px 0 10px;
   border-radius: 8px;
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.1));
+  border: 1px solid var(--border);
   background: var(--panel, var(--panel));
   cursor: default;
 }
@@ -712,7 +712,7 @@ onUnmounted(() => {
 }
 
 .wp-icon-btn:hover {
-  background: var(--surface, rgba(15, 23, 42, 0.06));
+  background: var(--surface);
   color: var(--heading, var(--heading));
 }
 
@@ -725,7 +725,7 @@ onUnmounted(() => {
 }
 
 .wp-tool-btn {
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.12));
+  border: 1px solid var(--border);
   background: var(--panel, var(--panel));
   color: var(--text, var(--text));
   border-radius: 8px;
@@ -738,19 +738,19 @@ onUnmounted(() => {
 }
 
 .wp-tool-btn:hover {
-  border-color: var(--brand-accent, #0284c7);
-  color: var(--brand-accent, #0284c7);
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
 }
 
 .wp-tool-btn.active {
-  background: color-mix(in srgb, var(--brand-accent, #0284c7) 12%, transparent);
-  border-color: var(--brand-accent, #0284c7);
-  color: var(--brand-accent, #0284c7);
+  background: color-mix(in srgb, var(--brand-accent) 12%, transparent);
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
 }
 
 .wp-tool-btn.primary {
-  background: var(--brand-accent, #0284c7);
-  border-color: var(--brand-accent, #0284c7);
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
   color: #ffffff;
 }
 
@@ -846,7 +846,7 @@ onUnmounted(() => {
 }
 
 .wp-notice-actions button {
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
+  border: 1px solid var(--border);
   background: var(--panel, var(--panel));
   color: var(--heading, var(--heading));
   border-radius: 6px;
@@ -896,7 +896,7 @@ onUnmounted(() => {
   border-radius: 14px;
   overflow: hidden;
   background: var(--panel, var(--panel));
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.1));
+  border: 1px solid var(--border);
   box-shadow: 0 16px 38px rgba(15, 23, 42, 0.12);
 }
 
@@ -906,7 +906,7 @@ onUnmounted(() => {
   gap: 6px;
   padding: 8px 12px;
   background: var(--surface, var(--surface));
-  border-bottom: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+  border-bottom: 1px solid var(--border);
 }
 
 .wp-browser-chrome.compact {
@@ -1002,8 +1002,8 @@ onUnmounted(() => {
 .wp-site-pill {
   padding: 2px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--brand-accent, #0284c7) 12%, transparent);
-  color: var(--brand-accent, #0284c7);
+  background: color-mix(in srgb, var(--brand-accent) 12%, transparent);
+  color: var(--brand-accent);
   font-weight: 600;
 }
 
@@ -1033,7 +1033,7 @@ onUnmounted(() => {
 .wp-sidebar {
   width: 296px;
   flex-shrink: 0;
-  border-left: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+  border-left: 1px solid var(--border);
   background: var(--panel, var(--panel));
   display: flex;
   flex-direction: column;
@@ -1053,7 +1053,7 @@ onUnmounted(() => {
   align-items: flex-start;
   gap: 10px;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+  border-bottom: 1px solid var(--border);
 }
 
 .wp-side-icon {
@@ -1089,7 +1089,7 @@ onUnmounted(() => {
 
 .wp-side-link {
   font-size: 11px;
-  color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
   word-break: break-all;
   text-decoration: none;
 }
@@ -1110,14 +1110,14 @@ onUnmounted(() => {
 .wp-mini-link {
   border: 0;
   background: transparent;
-  color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
   font-size: 11px;
   cursor: pointer;
   padding: 0;
 }
 
 .wp-mini-browser {
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.1));
+  border: 1px solid var(--border);
   border-radius: 10px;
   overflow: hidden;
   background: var(--surface, var(--surface));
@@ -1176,7 +1176,7 @@ onUnmounted(() => {
 .wp-note-editor textarea {
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.16));
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 7px 9px;
   font-size: 12px;
@@ -1193,7 +1193,7 @@ onUnmounted(() => {
 }
 
 .wp-screenshot-actions { display: flex; gap: 10px; }
-.wp-screenshot-section:focus-visible { outline: 2px solid var(--brand-accent, #0284c7); outline-offset: 4px; border-radius: 8px; }
+.wp-screenshot-section:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 4px; border-radius: 8px; }
 .wp-screenshot-preview { width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); cursor: zoom-in; }
 .wp-screenshot-preview img { display: block; width: 100%; max-height: 220px; object-fit: contain; }
 .wp-screenshot-empty { padding: 20px 12px; border: 1px dashed var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; }
@@ -1210,7 +1210,7 @@ onUnmounted(() => {
 .wp-side-footer {
   margin-top: auto;
   padding-top: 10px;
-  border-top: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+  border-top: 1px solid var(--border);
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;

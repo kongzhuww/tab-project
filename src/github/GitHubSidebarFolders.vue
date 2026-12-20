@@ -798,7 +798,7 @@ useActiveListeners(
 
 .gh-sf-caret {
   width: 10px;
-  color: var(--dim, #94a3b8);
+  color: var(--dim);
   font-size: 14px;
   font-style: normal;
   line-height: 1;
@@ -828,7 +828,7 @@ useActiveListeners(
 .gh-sf-count {
   font-size: 10px;
   font-weight: 500;
-  color: var(--dim, #94a3b8);
+  color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
 

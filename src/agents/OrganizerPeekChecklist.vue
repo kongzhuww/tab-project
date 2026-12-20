@@ -168,11 +168,11 @@ const emit = defineEmits<{
 
 <style scoped>
 .org-btn {
-  border: 1px solid var(--border, #cbd5e1);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 6px 11px;
   font-size: 12px;
-  background: var(--panel, #ffffff);
+  background: var(--panel);
   color: inherit;
   cursor: pointer;
 }
@@ -193,7 +193,7 @@ const emit = defineEmits<{
   overflow: auto;
   padding: 14px;
   gap: 10px;
-  background: var(--panel, #ffffff);
+  background: var(--panel);
 }
 .checklist-head {
   display: flex;
@@ -208,7 +208,7 @@ const emit = defineEmits<{
 .checklist-head small {
   display: block;
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .apply-all-btn {
   border: 0;
@@ -255,7 +255,7 @@ const emit = defineEmits<{
   gap: 5px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: var(--surface, #f8fafc);
+  background: var(--surface);
   font-size: 11.5px;
 }
 .live-step-row {
@@ -280,8 +280,8 @@ const emit = defineEmits<{
   gap: 10px;
   padding: 10px 11px;
   border-radius: 11px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #f8fafc);
+  border: 1px solid var(--border);
+  background: var(--surface);
   transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
 }
 .todo-item.active {
@@ -302,7 +302,7 @@ const emit = defineEmits<{
   margin-top: 2px;
   border-radius: 50%;
   border: 2px solid var(--muted);
-  background: var(--panel, #fff);
+  background: var(--panel);
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -331,7 +331,7 @@ const emit = defineEmits<{
 .step-num {
   font-size: 10.5px;
   font-weight: 600;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .type-tag {
   font-size: 10px;
@@ -361,7 +361,7 @@ const emit = defineEmits<{
 }
 .todo-item.applied .todo-title {
   text-decoration: line-through;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .todo-dep {
   margin: 3px 0 0;
@@ -371,7 +371,7 @@ const emit = defineEmits<{
 .todo-reason {
   margin: 3px 0 0;
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   line-height: 1.45;
 }
 .todo-err {
@@ -389,7 +389,7 @@ const emit = defineEmits<{
   min-width: 0;
   padding: 4px 7px;
   border-radius: 6px;
-  border: 1px solid var(--border, #cbd5e1);
+  border: 1px solid var(--border);
   font-size: 11.5px;
 }
 .todo-ops {
@@ -400,11 +400,11 @@ const emit = defineEmits<{
   flex-wrap: wrap;
 }
 .op-btn {
-  border: 1px solid var(--border, #cbd5e1);
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 3px 8px;
   font-size: 11px;
-  background: var(--panel, #fff);
+  background: var(--panel);
   color: inherit;
   cursor: pointer;
 }
@@ -418,6 +418,6 @@ const emit = defineEmits<{
   margin: auto;
   text-align: center;
   font-size: 12.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 </style>

@@ -42,14 +42,14 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  background: var(--panel, #0a121c);
-  border-right: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  background: var(--panel);
+  border-right: 1px solid var(--border);
   overflow-y: auto;
   overflow-x: hidden;
   padding: 8px 8px 12px;
   gap: 8px;
   user-select: none;
-  color: var(--text, #dbe4ee);
+  color: var(--text);
   transition: width 0.22s cubic-bezier(0.16, 1, 0.3, 1), margin-left 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
   scrollbar-width: thin;
 }
@@ -106,10 +106,10 @@
 .todoist-cal-today-btn {
   width: 100%;
   height: 30px;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface, rgba(255, 255, 255, 0.05));
-  color: var(--text, #dbe4ee);
+  background: var(--surface);
+  color: var(--text);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -121,9 +121,9 @@
 }
 
 .todoist-cal-today-btn:hover {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.09));
-  border-color: var(--border-strong, rgba(255, 255, 255, 0.25));
-  color: var(--heading, #ffffff);
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--heading);
 }
 
 /* 月份与年份切换导航条 < 九月 > < 2026 > */
@@ -132,9 +132,9 @@
   align-items: center;
   justify-content: space-between;
   padding: 4px 6px;
-  background: var(--surface, rgba(255, 255, 255, 0.04));
+  background: var(--surface);
   border-radius: 8px;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  border: 1px solid var(--border);
 }
 
 .todoist-cal-nav-group {
@@ -160,14 +160,14 @@
 }
 
 .cal-nav-btn:hover {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.08));
-  color: var(--heading, #ffffff);
+  background: var(--surface-hover);
+  color: var(--heading);
 }
 
 .cal-nav-label {
   font-size: 12px;
   font-weight: 700;
-  color: var(--heading, #ffffff);
+  color: var(--heading);
   padding: 0 4px;
 }
 
@@ -204,16 +204,16 @@
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
-  background: var(--surface, rgba(255, 255, 255, 0.04));
-  color: var(--text, #dbe4ee);
+  background: var(--surface);
+  color: var(--text);
   transition: all 0.14s ease;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--border);
 }
 
 .todoist-cal-cell:hover {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.1));
-  border-color: var(--border-strong, rgba(255, 255, 255, 0.25));
-  color: var(--heading, #ffffff);
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--heading);
 }
 
 /* 非当月日期 */
@@ -304,7 +304,7 @@
   flex-direction: column;
   padding: 6px 8px;
   background: var(--panel, var(--panel));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  border: 1px solid var(--border);
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.12s ease;
@@ -312,8 +312,8 @@
 }
 
 .todoist-cal-todo-card:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.03));
-  border-color: var(--border-strong, rgba(0, 0, 0, 0.18));
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
 }
 
 .todoist-cal-todo-card.completed {
@@ -331,7 +331,7 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 1.5px solid var(--border-strong, #94a3b8);
+  border: 1.5px solid var(--border-strong);
   background: transparent;
   cursor: pointer;
   display: flex;
@@ -385,8 +385,8 @@
   border-radius: 4px;
   overflow: hidden;
   height: 52px;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
-  background: var(--surface-hover, rgba(0, 0, 0, 0.04));
+  border: 1px solid var(--border);
+  background: var(--surface-hover);
   cursor: pointer;
 }
 

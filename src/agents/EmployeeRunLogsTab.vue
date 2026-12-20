@@ -89,9 +89,9 @@ function statusBadge(status: EmployeeRunRecord['status'], kind?: EmployeeRunReco
 .emp-sub-empty {
   padding: 18px 12px;
   border-radius: 10px;
-  background: var(--surface, #f6f8fc);
+  background: var(--surface);
   font-size: 12px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   text-align: center;
   line-height: 1.6;
 }
@@ -101,14 +101,14 @@ function statusBadge(status: EmployeeRunRecord['status'], kind?: EmployeeRunReco
   justify-content: space-between;
   gap: 8px;
   font-size: 11.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .emp-run-list { display: flex; flex-direction: column; gap: 8px; }
 .emp-run-card {
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--panel, #ffffff);
+  border: 1px solid var(--border);
+  background: var(--panel);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -117,12 +117,12 @@ function statusBadge(status: EmployeeRunRecord['status'], kind?: EmployeeRunReco
 .emp-run-badge { padding: 1px 7px; border-radius: 999px; font-weight: 600; }
 .emp-run-badge.analyzed { background: rgba(16, 185, 129, 0.14); color: var(--tp-status-success-fg); }
 .emp-run-badge.skipped-gate { background: rgba(245, 158, 11, 0.14); color: var(--tp-control-warning-fg); }
-.emp-run-badge.skipped-no-sub { background: var(--surface, #f1f5f9); color: var(--muted, #64748b); }
+.emp-run-badge.skipped-no-sub { background: var(--surface); color: var(--muted); }
 .emp-run-badge.error { background: rgba(239, 68, 68, 0.12); color: var(--tp-surface-danger); }
 .emp-run-cat { color: var(--brand-accent); font-weight: 550; }
-.emp-run-time { margin-left: auto; color: var(--muted, #94a3b8); }
-.emp-run-title { font-size: 12.5px; font-weight: 600; color: var(--heading, #0f172a); }
-.emp-run-reason { margin: 0; font-size: 11.5px; color: var(--muted, #52627a); line-height: 1.45; }
+.emp-run-time { margin-left: auto; color: var(--muted); }
+.emp-run-title { font-size: 12.5px; font-weight: 600; color: var(--heading); }
+.emp-run-reason { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
 .emp-run-trace { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .emp-trace-pill {
   padding: 2px 7px;

@@ -41,8 +41,8 @@ function handleMinimize() {
   height: 42px;
   padding: 7px 10px 0 12px;
   gap: 8px;
-  background: color-mix(in srgb, var(--surface, #f1f5f9) 88%, var(--border, #e2e8f0));
-  border-bottom: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 65%, transparent);
+  background: color-mix(in srgb, var(--surface) 88%, var(--border));
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
   align-items: flex-end;
 }
 
@@ -65,6 +65,6 @@ function handleMinimize() {
 
 :deep(.lw-window-body) {
   overflow: hidden;
-  background: var(--panel, #ffffff);
+  background: var(--panel);
 }
 </style>

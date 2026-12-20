@@ -623,7 +623,7 @@ onUnmounted(() => {
 .floating-img-svg {
   width: 15px;
   height: 15px;
-  color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
   flex-shrink: 0;
 }
 .floating-img-name {
@@ -639,8 +639,8 @@ onUnmounted(() => {
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
-  color: var(--brand-accent, #0284c7);
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent);
   flex-shrink: 0;
 }
 .floating-img-dimen {
@@ -682,9 +682,9 @@ onUnmounted(() => {
 }
 .floating-tool-btn:hover,
 .floating-action-btn:hover {
-  border-color: var(--brand-accent, #0284c7);
-  color: var(--brand-accent, #0284c7);
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.08));
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
+  background: var(--brand-accent-soft);
 }
 .floating-tool-btn.text-btn {
   font-size: 11.5px;
@@ -777,8 +777,8 @@ onUnmounted(() => {
   cursor: pointer;
 }
 .viewer-save-item:hover:not(:disabled) {
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.1));
-  color: var(--brand-accent, #0284c7);
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent);
 }
 .viewer-save-name {
   flex: 1;
@@ -789,7 +789,7 @@ onUnmounted(() => {
 }
 .viewer-save-busy {
   font-size: 11px;
-  color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
 }
 
 /* 视口画布 */
@@ -863,8 +863,8 @@ onUnmounted(() => {
   transition: transform 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 .floating-nav-btn:hover {
-  border-color: var(--brand-accent, #0284c7);
-  color: var(--brand-accent, #0284c7);
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
   transform: translateY(-50%) scale(1.06);
 }
 .floating-nav-btn.prev { left: 12px; }

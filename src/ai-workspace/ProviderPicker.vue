@@ -442,48 +442,48 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .picker{position:relative;flex:none;min-width:0}
-.trigger{display:flex;align-items:center;gap:5px;max-width:220px;border:0;border-radius:8px;padding:4px 8px;background:transparent;color:var(--text,#334155);font:inherit;font-size:12px;font-weight:550;cursor:pointer;transition:background .15s}
+.trigger{display:flex;align-items:center;gap:5px;max-width:220px;border:0;border-radius:8px;padding:4px 8px;background:transparent;color:var(--text);font:inherit;font-size:12px;font-weight:550;cursor:pointer;transition:background .15s}
 .trigger-dot{width:6px;height:6px;border-radius:50%;flex:none}
 .trigger-dot.cloud{background:var(--brand-accent)}
 .trigger-dot.native{background:var(--brand-success)}
 .trigger-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .effort-pill{padding:1px 6px;border-radius:999px;background:rgba(2,132,199,.1);color:var(--brand-accent);font-size:10.5px;font-weight:600;white-space:nowrap;max-width:74px;overflow:hidden;text-overflow:ellipsis}
-.trigger:hover,.trigger[aria-expanded=true]{background:var(--surface,#f2f4f8)}
+.trigger:hover,.trigger[aria-expanded=true]{background:var(--surface)}
 .trigger:focus-visible{outline:2px solid var(--window-focus-color,#0ea5e9)}
 .trigger:disabled{opacity:.5;cursor:not-allowed}
-.chevron{color:var(--muted,#94a3b8);font-size:12px;line-height:1}
+.chevron{color:var(--muted);font-size:12px;line-height:1}
 
 .menu{position:absolute;right:0;top:calc(100% + 10px);z-index:30;width:320px;max-width:min(320px,84vw);display:flex;flex-direction:column;overflow:hidden;padding:6px}
 .menu.up{top:auto;bottom:calc(100% + 10px)}
 .search-wrap{padding:2px 4px 6px;flex:none}
-.search-input{width:100%;box-sizing:border-box;border:1px solid var(--border,#dce3ed);border-radius:8px;padding:6px 9px;background:var(--panel,#fff);color:var(--text,#26334b);font:inherit;font-size:11.5px}
+.search-input{width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;padding:6px 9px;background:var(--panel);color:var(--text);font:inherit;font-size:11.5px}
 .search-input:focus{outline:none;border-color:var(--brand-accent)}
 .scroll-body{flex:1;min-height:0;overflow-y:auto;padding-right:2px}
 .group-block{margin-bottom:4px}
-.divider{height:1px;background:var(--border,#e4e9f1);margin:6px}
-.heading{margin:6px 8px 4px;color:var(--muted,#64748b);font-size:10.5px;font-weight:700;letter-spacing:.02em}
-.entry{width:100%;display:flex;align-items:center;gap:8px;padding:7px 8px;border:0;border-radius:8px;background:transparent;color:var(--text,#29364b);font:inherit;text-align:left;cursor:pointer;transition:background .13s}
-.entry:hover,.entry:focus-visible{background:var(--surface-hover,color-mix(in srgb,var(--text,#1e293b) 6%,transparent))}
+.divider{height:1px;background:var(--border);margin:6px}
+.heading{margin:6px 8px 4px;color:var(--muted);font-size:10.5px;font-weight:700;letter-spacing:.02em}
+.entry{width:100%;display:flex;align-items:center;gap:8px;padding:7px 8px;border:0;border-radius:8px;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer;transition:background .13s}
+.entry:hover,.entry:focus-visible{background:var(--surface-hover,color-mix(in srgb,var(--text) 6%,transparent))}
 .entry.selected{background:rgba(2,132,199,.09)}
 .icon{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:7px;font-weight:700}
 .native{background:rgba(16,185,129,.12);color:var(--tp-status-success-fg);font-family:ui-monospace,monospace;font-size:10px}
 .copy{min-width:0;flex:1}
 .copy strong,.copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.copy strong{font-size:12px;font-weight:600;color:var(--heading,#0f172a)}
-.copy small{margin-top:1px;font-size:10.5px;color:var(--muted,#64748b)}
+.copy strong{font-size:12px;font-weight:600;color:var(--heading)}
+.copy small{margin-top:1px;font-size:10.5px;color:var(--muted)}
 .caps{display:flex;align-items:center;gap:3px;margin-top:2px;flex-wrap:wrap}
 .cap{font-style:normal;padding:0 4px;border-radius:4px;font-size:9.5px;font-weight:650;line-height:1.45}
 .cap.r{background:rgba(124,58,237,.12);color:#7c3aed}
 .cap.t{background:rgba(2,132,199,.12);color:var(--brand-accent)}
 .cap.v{background:rgba(16,185,129,.12);color:var(--tp-status-success-fg)}
-.cap.c{background:var(--surface,#f1f5f9);color:var(--muted,#64748b)}
+.cap.c{background:var(--surface);color:var(--muted)}
 .check{color:var(--brand-accent);font-weight:700;font-size:12px;flex:none}
-.back{width:100%;padding:7px 8px;border:0;border-bottom:1px solid var(--border,#e4e9f1);background:transparent;color:var(--brand-accent);font-size:12px;font-weight:600;text-align:left;cursor:pointer;margin-bottom:4px}
-.empty-block{padding:8px 10px;font-size:11.5px;color:var(--muted,#64748b);line-height:1.5}
+.back{width:100%;padding:7px 8px;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--brand-accent);font-size:12px;font-weight:600;text-align:left;cursor:pointer;margin-bottom:4px}
+.empty-block{padding:8px 10px;font-size:11.5px;color:var(--muted);line-height:1.5}
 .empty-block button{border:0;background:transparent;color:var(--brand-accent);font-weight:600;cursor:pointer;padding:0;font:inherit}
-.menu-footer{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 4px 2px;margin-top:4px;border-top:1px solid var(--border,#e4e9f1);flex:none}
-.foot-btn{border:0;border-radius:7px;padding:5px 8px;background:transparent;color:var(--muted,#64748b);font-size:11px;font-weight:600;cursor:pointer}
-.foot-btn:hover{background:var(--surface,#f1f5f9);color:var(--heading,#0f172a)}
+.menu-footer{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 4px 2px;margin-top:4px;border-top:1px solid var(--border);flex:none}
+.foot-btn{border:0;border-radius:7px;padding:5px 8px;background:transparent;color:var(--muted);font-size:11px;font-weight:600;cursor:pointer}
+.foot-btn:hover{background:var(--surface);color:var(--heading)}
 .foot-btn.accent{color:var(--brand-accent);margin-left:auto}
 @media(max-width:850px){.trigger{max-width:130px}}
 </style>

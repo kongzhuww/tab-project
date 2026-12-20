@@ -135,6 +135,6 @@ function saveMotto(): void {
 }
 
 .history-entry[aria-pressed="true"] {
-  border-color: var(--brand-accent, #0284c7);
+  border-color: var(--brand-accent);
 }
 </style>

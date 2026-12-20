@@ -201,9 +201,9 @@ function openGridMove(): void {
   height: 22px;
   padding: 0 7px;
   border-radius: 999px;
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.3));
-  background: var(--surface, rgba(255, 255, 255, 0.72));
-  color: var(--muted, #64748b);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
   font-size: 10.5px;
   font-weight: 600;
   cursor: pointer;
@@ -214,9 +214,9 @@ function openGridMove(): void {
 .hero-matrix-size-btn:hover,
 .hero-matrix-size-btn.active {
   opacity: 1;
-  background: var(--brand-accent, #0284c7);
+  background: var(--brand-accent);
   color: #ffffff;
-  border-color: var(--brand-accent, #0284c7);
+  border-color: var(--brand-accent);
 }
 </style>
 
@@ -227,9 +227,9 @@ function openGridMove(): void {
   width: 228px;
   padding: 10px;
   border-radius: 12px;
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.3));
-  background: var(--panel, #ffffff);
-  color: var(--text, #334155);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22);
 }
 .hero-matrix-popover-head {
@@ -238,16 +238,16 @@ function openGridMove(): void {
   justify-content: space-between;
   margin-bottom: 8px;
   padding-bottom: 6px;
-  border-bottom: 1px solid var(--border, rgba(148, 163, 184, 0.2));
+  border-bottom: 1px solid var(--border);
 }
 .hero-matrix-popover-head strong {
   font-size: 12px;
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
 }
 .hero-matrix-popover-head small {
   font-size: 10.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .hero-matrix-size-grid {
   display: grid;
@@ -263,9 +263,9 @@ function openGridMove(): void {
   min-height: 32px;
   padding: 5px 4px;
   border-radius: 8px;
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.25));
-  background: var(--surface, rgba(148, 163, 184, 0.08));
-  color: var(--text, #334155);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
   cursor: pointer;
   transition: all 0.14s ease;
 }
@@ -289,12 +289,12 @@ function openGridMove(): void {
   gap: 6px;
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid var(--border, rgba(148, 163, 184, 0.2));
+  border-top: 1px solid var(--border);
 }
 .hero-matrix-custom-label {
   font-size: 11px;
   font-weight: 600;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   white-space: nowrap;
 }
 .hero-matrix-custom-inputs {
@@ -307,9 +307,9 @@ function openGridMove(): void {
   height: 24px;
   padding: 0 4px;
   border-radius: 6px;
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.35));
-  background: var(--surface, #f8fafc);
-  color: var(--heading, #0f172a);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--heading);
   font-size: 11px;
   font-weight: 600;
   text-align: center;
@@ -320,7 +320,7 @@ function openGridMove(): void {
 }
 .hero-matrix-custom-inputs span {
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .hero-matrix-custom-apply {
   height: 24px;
@@ -351,7 +351,7 @@ function openGridMove(): void {
   gap: 6px;
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid var(--border, rgba(148, 163, 184, 0.2));
+  border-top: 1px solid var(--border);
 }
 .hero-matrix-order-row--single {
   grid-template-columns: minmax(0, 1fr);
@@ -359,9 +359,9 @@ function openGridMove(): void {
 .hero-matrix-order-btn {
   height: 26px;
   border-radius: 7px;
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.28));
-  background: var(--surface, rgba(148, 163, 184, 0.08));
-  color: var(--text, #334155);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;

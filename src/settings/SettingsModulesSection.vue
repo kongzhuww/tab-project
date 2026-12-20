@@ -224,8 +224,8 @@ async function onAutoOpenSideDrawerChange() {
   box-sizing: content-box;
   padding: 6px;
   border-radius: 8px;
-  color: var(--brand-accent, #0284c7);
-  background: color-mix(in srgb, var(--brand-accent, #0284c7) 10%, var(--surface));
+  color: var(--brand-accent);
+  background: color-mix(in srgb, var(--brand-accent) 10%, var(--surface));
 }
 
 .layout-controls {

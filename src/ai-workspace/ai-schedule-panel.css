@@ -24,8 +24,8 @@
   max-height: 100%;
   overflow: auto;
   background: color-mix(in srgb, var(--panel, var(--panel)) 92%, transparent);
-  color: var(--text, #1f2937);
-  border: 1px solid var(--border, #e5e8f0);
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: 16px;
   padding: 28px 32px;
 }
@@ -78,7 +78,7 @@
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--text, #1f2937);
+  color: var(--text);
   font: inherit;
   font-size: 26px;
   font-weight: 500;
@@ -86,7 +86,7 @@
   padding: 2px 0;
 }
 .auto-title-input::placeholder {
-  color: var(--muted, #8e96a4);
+  color: var(--muted);
   opacity: 0.72;
 }
 
@@ -117,18 +117,18 @@
   color: var(--muted, var(--muted));
 }
 .pill-btn.subtle {
-  background: color-mix(in srgb, var(--text, #1e293b) 6%, transparent);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text, var(--text));
 }
 .pill-btn.subtle:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text, #1e293b) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
 }
 .pill-btn.primary {
-  background: var(--brand-accent, #0284c7);
+  background: var(--brand-accent);
   color: #ffffff;
 }
 .pill-btn.primary:hover:not(:disabled) {
-  background: var(--brand-accent-hover, #0369a1);
+  background: var(--brand-accent-hover);
 }
 .pill-btn:disabled {
   opacity: 0.55;
@@ -161,12 +161,12 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--border, #dce1ea);
+  border: 1px solid var(--border);
   border-radius: 8px;
   background: color-mix(in srgb, var(--panel, var(--panel)) 82%, transparent);
   padding: 0 10px;
   height: 32px;
-  color: var(--text, #1f2937);
+  color: var(--text);
   font-size: 12.5px;
 }
 .select-pill select,
@@ -216,7 +216,7 @@
   flex-direction: column;
   gap: 12px;
   padding: 14px 16px;
-  border: 1px solid var(--border, #dce1ea);
+  border: 1px solid var(--border);
   border-radius: 12px;
   background: color-mix(in srgb, var(--panel, var(--panel)) 82%, transparent);
 }
@@ -235,10 +235,10 @@
 .instructions-box {
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid var(--border, #dce1ea);
+  border: 1px solid var(--border);
   border-radius: 12px;
   background: color-mix(in srgb, var(--panel, var(--panel)) 86%, transparent);
-  color: var(--text, #1f2937);
+  color: var(--text);
   padding: 12px 14px;
   font: inherit;
   font-size: 13px;
@@ -248,7 +248,7 @@
   outline-color: var(--window-focus-color, #0ea5e9);
 }
 .instructions-box::placeholder {
-  color: var(--muted, #8e96a4);
+  color: var(--muted);
 }
 
 .auto-confirm {
@@ -262,7 +262,7 @@
 }
 .auto-confirm input {
   margin-top: 3px;
-  accent-color: var(--brand-accent, #0284c7);
+  accent-color: var(--brand-accent);
 }
 
 .auto-list-title {
@@ -279,7 +279,7 @@
 .count-pill {
   padding: 1px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--text, #1e293b) 7%, transparent);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
   font-size: 11.5px;
   color: var(--muted, var(--muted));
   font-variant-numeric: tabular-nums;
@@ -290,7 +290,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
-  border-bottom: 1px solid var(--border, #e5e8f0);
+  border-bottom: 1px solid var(--border);
   padding-bottom: 10px;
 }
 .auto-filter-tabs button {
@@ -307,8 +307,8 @@
   cursor: pointer;
 }
 .auto-filter-tabs button.active {
-  background: color-mix(in srgb, var(--text, #1e293b) 7.5%, transparent);
-  color: var(--text, #1f2937);
+  background: color-mix(in srgb, var(--text) 7.5%, transparent);
+  color: var(--text);
   font-weight: 550;
 }
 .tab-num {
@@ -329,7 +329,7 @@
   margin: 0 0 8px;
   font-size: 15px;
   font-weight: 550;
-  color: var(--text, #1f2937);
+  color: var(--text);
 }
 .auto-landing-empty p {
   margin: 0;
@@ -351,7 +351,7 @@
   gap: 14px;
   padding: 14px 16px;
   border-radius: 12px;
-  border: 1px solid var(--border, #e2e6ef);
+  border: 1px solid var(--border);
   background: color-mix(in srgb, var(--panel, var(--panel)) 86%, transparent);
 }
 .job-main {
@@ -373,7 +373,7 @@
   flex: none;
   background: var(--muted);
 }
-.state-dot.pending { background: var(--brand-accent, #0284c7); }
+.state-dot.pending { background: var(--brand-accent); }
 .state-dot.running { background: #38bdf8; }
 .state-dot.completed { background: #16a34a; }
 .state-dot.failed, .state-dot.unknown, .state-dot.skipped { background: #d97706; }
@@ -381,7 +381,7 @@
 .job-headline {
   font-size: 13.5px;
   font-weight: 550;
-  color: var(--text, #1f2937);
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -390,7 +390,7 @@
   font-size: 11px;
   padding: 1px 7px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--text, #1e293b) 6%, transparent);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--muted, var(--muted));
   white-space: nowrap;
 }
@@ -400,7 +400,7 @@
 .job-body {
   margin: 0;
   font-size: 12.5px;
-  color: var(--muted, #526075);
+  color: var(--muted);
   line-height: 1.5;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -419,7 +419,7 @@
 .meta-chip {
   padding: 1px 7px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--text, #1e293b) 5%, transparent);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 .job-side {
   display: flex;
@@ -482,8 +482,8 @@
   }
 }
 .job-controls button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text, #1e293b) 7%, transparent);
-  color: var(--text, #1f2937);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
 }
 .job-controls button.danger:hover:not(:disabled) {
   color: var(--tp-surface-danger);
@@ -493,22 +493,22 @@
   cursor: not-allowed;
 }
 .job-controls button.run-now-btn {
-  color: var(--brand-accent, #0284c7);
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
+  color: var(--brand-accent);
+  background: var(--brand-accent-soft);
   font-weight: 550;
 }
 .job-controls button.run-now-btn:hover:not(:disabled) {
-  background: var(--brand-accent, #0284c7);
+  background: var(--brand-accent);
   color: #ffffff;
 }
 .job-controls button.report-btn {
-  color: var(--brand-accent, #0284c7);
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
+  color: var(--brand-accent);
+  background: var(--brand-accent-soft);
   font-weight: 550;
 }
 .meta-chip.gh-chip {
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
-  color: var(--brand-accent, #0284c7);
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent);
   font-weight: 550;
 }
 .auto-mode-tabs {
@@ -516,7 +516,7 @@
   gap: 6px;
   padding: 4px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--text, #1e293b) 5%, transparent);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
   align-self: flex-start;
 }
 .auto-mode-tabs button {
@@ -532,14 +532,14 @@
 }
 .auto-mode-tabs button.active {
   background: var(--panel, var(--panel));
-  color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 .github-cfg-card {
   padding: 12px 14px;
   border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--brand-accent, #0284c7) 24%, transparent);
-  background: color-mix(in srgb, var(--brand-accent, #0284c7) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-accent) 24%, transparent);
+  background: color-mix(in srgb, var(--brand-accent) 5%, transparent);
 }
 .gh-cfg-row {
   display: flex;
@@ -565,7 +565,7 @@
   height: 28px;
   padding: 0 10px;
   border-radius: 8px;
-  border: 1px solid var(--border, #dce2ec);
+  border: 1px solid var(--border);
   background: var(--panel, var(--panel));
   color: var(--text, var(--text));
   font: inherit;
@@ -573,9 +573,9 @@
   cursor: pointer;
 }
 .topn-pill.active {
-  border-color: var(--brand-accent, #0284c7);
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
-  color: var(--brand-accent, #0284c7);
+  border-color: var(--brand-accent);
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent);
   font-weight: 600;
 }
 .topn-input {
@@ -583,9 +583,9 @@
   height: 28px;
   padding: 0 8px;
   border-radius: 8px;
-  border: 1px solid var(--border, #dce2ec);
+  border: 1px solid var(--border);
   background: var(--panel, var(--panel));
-  color: var(--text, #1f2937);
+  color: var(--text);
   font: inherit;
   font-size: 12px;
 }
@@ -593,9 +593,9 @@
   height: 28px;
   padding: 0 10px;
   border-radius: 8px;
-  border: 1px solid var(--border, #dce2ec);
+  border: 1px solid var(--border);
   background: var(--panel, var(--panel));
-  color: var(--text, #1f2937);
+  color: var(--text);
   font: inherit;
   font-size: 12px;
 }
@@ -604,8 +604,8 @@
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 5px;
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.14));
-  color: var(--brand-accent, #0284c7);
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent);
   flex: none;
 }
 .auto-editor-drawer {
@@ -627,8 +627,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 14px 18px;
-  border-bottom: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, var(--brand-accent, #0284c7) 4%, var(--panel, var(--panel)));
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--brand-accent) 4%, var(--panel, var(--panel)));
 }
 .auto-editor-head h3 {
   margin: 0;
@@ -651,6 +651,6 @@
   justify-content: flex-end;
   gap: 8px;
   padding: 12px 18px;
-  border-top: 1px solid var(--border, #e5e8ef);
+  border-top: 1px solid var(--border);
   background: color-mix(in srgb, var(--surface, var(--surface)) 75%, transparent);
 }

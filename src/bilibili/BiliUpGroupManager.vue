@@ -417,33 +417,33 @@ function selectAllVisible(): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 12px 8px !important;
-  font-size: 12px !important;
+  padding: 12px 12px 8px;
+  font-size: 12px;
   color: var(--muted);
   flex: none;
 }
 .fo-upg-sidebar-head button {
-  padding: 2px 7px !important;
-  font-size: 11px !important;
+  padding: 2px 7px;
+  font-size: 11px;
 }
 .fo-upg-group-items {
   flex: 1 1 0%;
   min-height: 0;
-  overflow-y: auto !important;
+  overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 6px 5px !important;
+  padding: 6px 5px;
   display: flex;
   flex-direction: column;
-  gap: 2.5px !important;
+  gap: 2.5px;
 }
 .fo-upg-group-item {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 5px !important;
-  padding: 5.5px 7px !important;
-  border-radius: 7px !important;
-  font-size: 12px !important;
+  gap: 5px;
+  padding: 5.5px 7px;
+  border-radius: 7px;
+  font-size: 12px;
   cursor: pointer;
   text-align: left;
   user-select: none;

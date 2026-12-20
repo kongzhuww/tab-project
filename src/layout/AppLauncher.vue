@@ -28,7 +28,7 @@ const isOverlapMerged = computed(() =>
 );
 const showBottomGithub = computed(() => homePrefsState.showHomeGitHub && !isOverlapMerged.value);
 const showBottomMedia = computed(() => homePrefsState.showHomeNews);
-const showBottomTodo = computed(() => pluginMarketController.isInstalled("todoist") && homePrefsState.showTodo);
+const showBottomTodo = computed(() => pluginMarketController.isInstalled("home-todo"));
 
 const transparency = reactive({
   sitesTransparency: 6,

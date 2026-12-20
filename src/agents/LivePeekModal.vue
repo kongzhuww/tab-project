@@ -494,7 +494,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 11px 16px;
-  border-bottom: 1px solid var(--border, #e5e8ef);
+  border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--brand-accent) 5%, var(--panel, var(--panel)));
 }
 .peek-win-left {
@@ -600,7 +600,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--background, #f6f8fc);
+  background: var(--background);
 }
 .sim-address-bar {
   display: flex;
@@ -652,7 +652,7 @@ onBeforeUnmount(() => {
   padding: 7px 9px;
   border-radius: 8px;
   font-size: 12px;
-  background: var(--surface, #f3f5f8);
+  background: var(--surface);
   color: var(--text, var(--text));
 }
 .sim-folder-item.active {
@@ -670,7 +670,7 @@ onBeforeUnmount(() => {
 .sim-state-box {
   padding: 8px 9px;
   border-radius: 8px;
-  background: var(--surface, #f6f8fc);
+  background: var(--surface);
   border: 1px solid var(--border, var(--border));
   display: flex;
   flex-direction: column;
@@ -893,7 +893,7 @@ onBeforeUnmount(() => {
 .peek-timeline {
   width: 220px;
   flex: none;
-  border-left: 1px solid var(--border, #e5e8ef);
+  border-left: 1px solid var(--border);
   background: var(--panel, var(--panel));
   padding: 12px;
   display: flex;

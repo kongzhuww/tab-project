@@ -390,7 +390,7 @@ async function submit() {
 }
 
 .bili-complete-circle-btn:hover {
-  color: var(--brand-success, #10b981);
+  color: var(--brand-success);
 }
 
 .bili-linked-meta {
@@ -409,7 +409,7 @@ async function submit() {
 }
 
 .bili-linked-name:hover {
-  color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
   text-decoration: underline;
 }
 

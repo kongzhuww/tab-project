@@ -111,7 +111,7 @@
   gap: 8px;
   flex-wrap: wrap;
   padding: 9px 14px;
-  border-bottom: 1px solid var(--border, #e6ecf3);
+  border-bottom: 1px solid var(--border);
   background: var(--panel, var(--panel));
   flex: none;
 }
@@ -202,7 +202,7 @@
   flex-wrap: wrap;
   gap: 6px;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--border, #eef2f6);
+  border-bottom: 1px solid var(--border);
 }
 .part-tab {
   display: inline-flex;
@@ -211,7 +211,7 @@
   height: 28px;
   padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid var(--border, #dce3ec);
+  border: 1px solid var(--border);
   background: var(--panel, var(--panel));
   color: var(--text, var(--text));
   font-size: 11.5px;
@@ -405,7 +405,7 @@
   gap: 10px;
   padding-bottom: 11px;
   margin-bottom: 12px;
-  border-bottom: 1px solid var(--border, #eef2f6);
+  border-bottom: 1px solid var(--border);
 }
 .org-folder-drawer-title {
   display: inline-flex;
@@ -447,7 +447,7 @@
   height: 28px;
   display: inline-grid;
   place-items: center;
-  border: 1px solid var(--border, #dce3ec);
+  border: 1px solid var(--border);
   background: var(--surface, var(--surface));
   color: var(--muted, var(--muted));
   font-size: 16px;

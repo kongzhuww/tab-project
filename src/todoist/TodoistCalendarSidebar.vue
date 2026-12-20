@@ -239,7 +239,7 @@ function onDrop(date: string, event: DragEvent) {
 </script>
 
 <style scoped>
-.todoist-cal-retry { border: 0; background: transparent; color: var(--brand-accent, #0284c7); font: inherit; cursor: pointer; }
+.todoist-cal-retry { border: 0; background: transparent; color: var(--brand-accent); font: inherit; cursor: pointer; }
 .todoist-cal-retry:disabled { opacity: .5; cursor: default; }
 .todoist-cal-agenda-title { font-size: 12px; color: var(--heading); }
 .todoist-cal-task-time { flex-shrink: 0; font-size: 10px; color: var(--muted); }
@@ -254,22 +254,22 @@ function onDrop(date: string, event: DragEvent) {
   gap: 8px;
   padding: 6px 8px;
   border-radius: 6px;
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  background: var(--panel);
+  border: 1px solid var(--border);
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .todoist-cal-todo-card:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.03));
-  border-color: var(--border-strong, rgba(0, 0, 0, 0.15));
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
 }
 
 .todoist-cal-check {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 1.5px solid var(--muted, #94a3b8);
+  border: 1.5px solid var(--muted);
   background: transparent;
   display: flex;
   align-items: center;
@@ -298,7 +298,7 @@ function onDrop(date: string, event: DragEvent) {
 .todoist-cal-todo-title {
   flex: 1;
   font-size: 12px;
-  color: var(--heading, #1e293b);
+  color: var(--heading);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -307,13 +307,13 @@ function onDrop(date: string, event: DragEvent) {
 /* 完成划灰杠效果 */
 .todoist-cal-todo-title.strike {
   text-decoration: line-through;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   opacity: 0.65;
 }
 
 .todoist-cal-todo-card.completed {
   opacity: 0.8;
-  background: var(--surface, rgba(0, 0, 0, 0.02));
+  background: var(--surface);
 }
 
 .todoist-cal-completed-tag {

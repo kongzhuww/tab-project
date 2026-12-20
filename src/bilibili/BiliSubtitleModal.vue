@@ -135,19 +135,19 @@ onUnmounted(() => {
   min-width: 0;
   overflow: hidden;
   user-select: none;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
 }
 
 .bili-sub-title-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
 }
 
 .bili-sub-count {
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   flex-shrink: 0;
 }
 
@@ -157,7 +157,7 @@ onUnmounted(() => {
   flex-direction: column;
   padding: 6px;
   overflow: hidden;
-  background: var(--panel, #ffffff);
-  color: var(--text, #334155);
+  background: var(--panel);
+  color: var(--text);
 }
 </style>

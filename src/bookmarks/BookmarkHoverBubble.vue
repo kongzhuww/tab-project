@@ -79,9 +79,9 @@ onBeforeUnmount(() => {
   min-width: 190px;
   padding: 9px 10px;
   border-radius: 12px;
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
-  background: var(--panel, #ffffff);
-  color: var(--text, #1e293b);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
   box-shadow: 0 14px 36px rgba(15, 23, 42, 0.2), 0 2px 8px rgba(15, 23, 42, 0.08);
   display: flex;
   flex-direction: column;
@@ -107,7 +107,7 @@ onBeforeUnmount(() => {
 .bk-hover-title {
   font-size: 12px;
   font-weight: 650;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -115,7 +115,7 @@ onBeforeUnmount(() => {
 }
 .bk-hover-url {
   font-size: 10.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -124,8 +124,8 @@ onBeforeUnmount(() => {
 .bk-hover-image-wrap {
   border-radius: 8px;
   overflow: hidden;
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.1));
-  background: var(--surface, #f8fafc);
+  border: 1px solid var(--border);
+  background: var(--surface);
 }
 .bk-hover-image {
   display: block;
@@ -136,7 +136,7 @@ onBeforeUnmount(() => {
 .bk-hover-note {
   font-size: 11.5px;
   line-height: 1.48;
-  color: var(--text, #334155);
+  color: var(--text);
   max-height: 140px;
   overflow: hidden;
   word-break: break-word;
@@ -155,7 +155,7 @@ onBeforeUnmount(() => {
 .bk-hover-note :deep(code) {
   padding: 1px 4px;
   border-radius: 4px;
-  background: var(--surface, #f1f5f9);
+  background: var(--surface);
   font-size: 10.5px;
 }
 </style>

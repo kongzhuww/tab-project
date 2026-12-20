@@ -298,8 +298,8 @@ function handleClose(id: string) {
   height: 100%;
   border-radius: 11px;
   overflow: hidden;
-  background: var(--panel, #ffffff);
-  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 88%, rgba(255, 255, 255, 0.4));
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--border) 88%, rgba(255, 255, 255, 0.4));
   box-shadow:
     0 14px 30px rgba(15, 23, 42, 0.24),
     0 3px 8px rgba(15, 23, 42, 0.12),
@@ -348,8 +348,8 @@ function handleClose(id: string) {
   height: 100%;
   display: grid;
   place-items: center;
-  background: var(--surface, #f8fafc);
-  color: var(--muted, #64748b);
+  background: var(--surface);
+  color: var(--muted);
   font-size: 28px;
   font-weight: 600;
 }
@@ -360,20 +360,20 @@ function handleClose(id: string) {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--panel, #ffffff);
+  background: var(--panel);
 }
 .stage-fallback-chrome {
   height: 22px;
   padding: 0 9px;
   display: flex;
   align-items: center;
-  background: var(--surface, #f8fafc);
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
 }
 .stage-fallback-title {
   font-size: 10px;
   font-weight: 600;
-  color: var(--heading, #1e293b);
+  color: var(--heading);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -389,11 +389,11 @@ function handleClose(id: string) {
   height: 6px;
   width: 82%;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--muted, #94a3b8) 26%, transparent);
+  background: color-mix(in srgb, var(--muted) 26%, transparent);
 }
 .stage-fallback-bar.is-lead {
   width: 60%;
-  background: color-mix(in srgb, var(--stage-accent, #0284c7) 40%, var(--muted, #94a3b8));
+  background: color-mix(in srgb, var(--stage-accent, #0284c7) 40%, var(--muted));
 }
 .stage-fallback-bar.is-short {
   width: 46%;
@@ -432,9 +432,9 @@ function handleClose(id: string) {
   font-size: 10px;
   font-weight: 600;
   line-height: 1.35;
-  color: var(--heading, #1e293b);
-  background: color-mix(in srgb, var(--panel, #ffffff) 88%, transparent);
-  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 80%, rgba(255, 255, 255, 0.5));
+  color: var(--heading);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 80%, rgba(255, 255, 255, 0.5));
   box-shadow: 0 3px 10px rgba(15, 23, 42, 0.16);
   white-space: nowrap;
   overflow: hidden;
@@ -465,8 +465,8 @@ function handleClose(id: string) {
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  background: var(--panel, #ffffff);
-  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 76%, rgba(255, 255, 255, 0.65));
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--border) 76%, rgba(255, 255, 255, 0.65));
   box-shadow:
     0 6px 16px rgba(15, 23, 42, 0.26),
     0 1px 3px rgba(15, 23, 42, 0.14);
@@ -512,9 +512,9 @@ function handleClose(id: string) {
   height: 22px;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--border, #e2e8f0) 85%, rgba(255, 255, 255, 0.6));
-  background: color-mix(in srgb, var(--panel, #ffffff) 92%, transparent);
-  color: var(--heading, #1e293b);
+  border: 1px solid color-mix(in srgb, var(--border) 85%, rgba(255, 255, 255, 0.6));
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  color: var(--heading);
   display: inline-flex;
   align-items: center;
   justify-content: center;

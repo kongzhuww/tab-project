@@ -327,7 +327,7 @@ function getItemTags(id: string, fallback: string[]): string[] {
 .pm-enabled-summary {
   font-size: 11px;
   font-weight: 600;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   white-space: nowrap;
 }
 .pm-search-box-wrap {
@@ -340,20 +340,20 @@ function getItemTags(id: string, fallback: string[]): string[] {
   height: 32px;
   padding: 0 10px;
   border-radius: 9px;
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.25));
-  background: var(--surface, rgba(0, 0, 0, 0.03));
-  color: var(--muted, #64748b);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
 }
 .pm-search-box:focus-within {
   border-color: rgba(56, 189, 248, 0.5);
-  color: var(--heading, #0f172a);
+  color: var(--heading);
 }
 .pm-search-box input {
   width: 150px;
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
   font: inherit;
   font-size: 12px;
 }
@@ -382,11 +382,11 @@ function getItemTags(id: string, fallback: string[]): string[] {
   align-items: center;
   justify-content: center;
   padding: 48px 20px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   text-align: center;
   gap: 6px;
 }
-.pm-empty p { margin: 0; font-size: 13px; font-weight: 600; color: var(--heading, #0f172a); }
+.pm-empty p { margin: 0; font-size: 13px; font-weight: 600; color: var(--heading); }
 .pm-empty small { font-size: 11.5px; }
 .pm-grid {
   display: grid;
@@ -398,8 +398,8 @@ function getItemTags(id: string, fallback: string[]): string[] {
   flex-direction: column;
   padding: 14px;
   border-radius: 12px;
-  background: var(--surface, rgba(0, 0, 0, 0.02));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  background: var(--surface);
+  border: 1px solid var(--border);
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 .pm-card:hover {
@@ -409,15 +409,15 @@ function getItemTags(id: string, fallback: string[]): string[] {
 }
 .pm-card.is-installed {
   border-color: rgba(16, 185, 129, 0.32);
-  background: color-mix(in srgb, var(--brand-success) 4%, var(--surface, rgba(0, 0, 0, 0.02)));
+  background: color-mix(in srgb, var(--brand-success) 4%, var(--surface));
 }
 .pm-card-top { display: flex; align-items: flex-start; gap: 10px; }
 .pm-card-icon-box {
   width: 38px;
   height: 38px;
   border-radius: 9px;
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  background: var(--panel);
+  border: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -433,9 +433,9 @@ function getItemTags(id: string, fallback: string[]): string[] {
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.28));
-  background: var(--panel, #ffffff);
-  color: var(--muted, #64748b);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
   display: inline-grid;
   place-items: center;
   cursor: pointer;
@@ -451,7 +451,7 @@ function getItemTags(id: string, fallback: string[]): string[] {
   margin: 0;
   font-size: 13.5px;
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -476,27 +476,27 @@ function getItemTags(id: string, fallback: string[]): string[] {
 .pm-card-kind-badge.module { background: rgba(16, 185, 129, 0.12); color: var(--brand-success); }
 .pm-card-kind-badge.widget { background: rgba(2, 132, 199, 0.12); color: var(--brand-accent); }
 .pm-card-dev-badge { font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: rgba(239, 68, 68, 0.12); color: var(--tp-control-danger); }
-.pm-card-cat-badge { font-size: 10.5px; color: var(--muted, #64748b); }
-.pm-card-author { font-size: 10px; color: var(--dim, #94a3b8); }
+.pm-card-cat-badge { font-size: 10.5px; color: var(--muted); }
+.pm-card-author { font-size: 10px; color: var(--dim); }
 .pm-card-desc {
   margin: 10px 0 8px;
   font-size: 11.5px;
   line-height: 1.5;
-  color: var(--muted, #475569);
+  color: var(--muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   min-height: 34px;
 }
-.pm-core-tip { margin: 0 0 8px; font-size: 11px; color: var(--muted, #94a3b8); }
+.pm-core-tip { margin: 0 0 8px; font-size: 11px; color: var(--muted); }
 .pm-card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
 .pm-card-tag {
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: var(--surface-hover, rgba(0, 0, 0, 0.04));
-  color: var(--muted, #64748b);
+  background: var(--surface-hover);
+  color: var(--muted);
 }
 .pm-card-footer {
   margin-top: auto;
@@ -505,10 +505,10 @@ function getItemTags(id: string, fallback: string[]): string[] {
   justify-content: space-between;
   gap: 8px;
   padding-top: 8px;
-  border-top: 1px solid color-mix(in srgb, var(--border, rgba(148, 163, 184, 0.2)) 60%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
 }
 .pm-installed-pill { font-size: 11px; font-weight: 700; color: var(--brand-success); }
-.pm-installed-pill.off { color: var(--muted, #94a3b8); font-weight: 500; }
+.pm-installed-pill.off { color: var(--muted); font-weight: 500; }
 .pm-footer-right { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .pm-widget-add-btn,
 .pm-widget-move-btn,
@@ -521,7 +521,7 @@ function getItemTags(id: string, fallback: string[]): string[] {
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.28));
+  border: 1px solid var(--border);
   transition: all 0.15s ease;
 }
 .pm-widget-add-btn {
@@ -534,7 +534,7 @@ function getItemTags(id: string, fallback: string[]): string[] {
   border-color: var(--brand-accent-hover);
 }
 .pm-widget-move-btn {
-  background: var(--panel, #ffffff);
+  background: var(--panel);
   color: var(--brand-accent);
   border-color: rgba(2, 132, 199, 0.35);
 }
@@ -544,7 +544,7 @@ function getItemTags(id: string, fallback: string[]): string[] {
 }
 .pm-widget-remove-btn {
   background: transparent;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .pm-widget-remove-btn:hover:not(:disabled) {
   color: var(--tp-control-danger);

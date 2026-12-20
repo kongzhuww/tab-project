@@ -572,7 +572,7 @@ onUnmounted(() => {
   justify-content: space-between;
   padding: 10px 14px;
   background: transparent;
-  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  border-bottom: 1px solid var(--border);
   gap: 8px;
   flex-shrink: 0;
   cursor: grab;
@@ -676,7 +676,7 @@ onUnmounted(() => {
   height: 26px;
   padding: 0 8px;
   border-radius: 5px;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--border);
   background: var(--surface, var(--surface));
   color: var(--text, var(--text));
   font-size: 11.5px;
@@ -687,8 +687,8 @@ onUnmounted(() => {
 }
 
 .gh-btn:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
-  border-color: var(--border-strong, rgba(0, 0, 0, 0.2));
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
   color: var(--heading, var(--heading));
 }
 
@@ -733,7 +733,7 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 6px;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 
@@ -769,8 +769,8 @@ onUnmounted(() => {
   font-weight: 600;
   padding: 1px 7px;
   border-radius: 999px;
-  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
   color: var(--heading, var(--heading));
 }
 
@@ -805,7 +805,7 @@ onUnmounted(() => {
 .gh-loading-spinner {
   width: 28px;
   height: 28px;
-  border: 3px solid var(--border, rgba(0, 0, 0, 0.1));
+  border: 3px solid var(--border);
   border-top-color: var(--brand-accent);
   border-radius: 50%;
   animation: gh-notification-spin 0.8s linear infinite;
@@ -825,7 +825,7 @@ onUnmounted(() => {
   display: block !important;
   flex-shrink: 0 !important;
   background: var(--surface, var(--panel));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
@@ -875,7 +875,7 @@ onUnmounted(() => {
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 999px;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--border);
   background: var(--surface, var(--panel));
   color: var(--muted, var(--muted));
   font-weight: 500;
@@ -899,7 +899,7 @@ onUnmounted(() => {
 
 .gh-op-divider {
   height: 1px;
-  background: var(--border, rgba(0, 0, 0, 0.08));
+  background: var(--border);
 }
 
 /* Markdown 排版区 (高质感 GitHub 原生排版) */
@@ -930,7 +930,7 @@ onUnmounted(() => {
 .gh-post-markdown :deep(h2) {
   font-size: 16px;
   padding-bottom: 4px;
-  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.06));
+  border-bottom: 1px solid var(--border);
 }
 
 .gh-post-markdown :deep(ul),
@@ -1008,13 +1008,13 @@ onUnmounted(() => {
   margin: 8px 0;
   padding: 6px 12px;
   border-left: 3px solid var(--brand-accent);
-  background: var(--panel, rgba(0, 0, 0, 0.02));
+  background: var(--panel);
   color: var(--muted, var(--muted));
 }
 
 .gh-post-markdown :deep(pre) {
   background: var(--panel, var(--surface));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 10px 12px;
   overflow-x: auto;
@@ -1038,8 +1038,8 @@ onUnmounted(() => {
 .gh-post-markdown :deep(dl) {
   margin: 10px 0;
   padding: 10px 14px;
-  background: var(--surface-hover, rgba(0, 0, 0, 0.025));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
   border-radius: 8px;
 }
 
@@ -1063,7 +1063,7 @@ onUnmounted(() => {
 
 .gh-post-markdown :deep(details) {
   margin: 8px 0;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 8px 12px;
   background: var(--surface, var(--panel));
@@ -1091,12 +1091,12 @@ onUnmounted(() => {
 .gh-post-markdown :deep(th),
 .gh-post-markdown :deep(td) {
   padding: 6px 10px;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border: 1px solid var(--border);
   text-align: left;
 }
 
 .gh-post-markdown :deep(th) {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.04));
+  background: var(--surface-hover);
   font-weight: 650;
   color: var(--heading, var(--heading));
 }
@@ -1108,7 +1108,7 @@ onUnmounted(() => {
   gap: 6px;
   padding: 8px 14px;
   background: var(--panel, var(--surface));
-  border-top: 1px solid var(--border, rgba(0, 0, 0, 0.06));
+  border-top: 1px solid var(--border);
   flex-wrap: wrap;
 }
 
@@ -1127,7 +1127,7 @@ onUnmounted(() => {
   gap: 4px;
   padding: 2px 7px;
   border-radius: 999px;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--border);
   background: var(--surface, var(--panel));
   font-size: 11px;
 }
@@ -1163,7 +1163,7 @@ onUnmounted(() => {
   font-size: 11px;
   padding: 1px 7px;
   border-radius: 999px;
-  background: var(--surface-hover, rgba(0, 0, 0, 0.06));
+  background: var(--surface-hover);
   color: var(--muted, var(--muted));
   font-weight: 500;
 }
@@ -1176,7 +1176,7 @@ onUnmounted(() => {
 
 .gh-comment-item-card {
   background: var(--surface, var(--panel));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -1239,7 +1239,7 @@ onUnmounted(() => {
 
 .gh-reply-item-card {
   background: var(--surface, var(--panel));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  border: 1px solid var(--border);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -1249,8 +1249,8 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  background: var(--surface-hover, rgba(0, 0, 0, 0.02));
-  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.05));
+  background: var(--surface-hover);
+  border-bottom: 1px solid var(--border);
 }
 
 .gh-reply-avatar {

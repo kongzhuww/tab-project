@@ -394,8 +394,8 @@ function handleEditorKeydown(event: KeyboardEvent) {
   flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--panel, #ffffff);
-  color: var(--text, #1e293b);
+  background: var(--panel);
+  color: var(--text);
 }
 
 .bili-reply-win-header-info {
@@ -410,7 +410,7 @@ function handleEditorKeydown(event: KeyboardEvent) {
   font-size: 13.5px;
   font-weight: 700;
   line-height: 1.25;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -420,7 +420,7 @@ function handleEditorKeydown(event: KeyboardEvent) {
   margin: 0;
   font-size: 11.5px;
   line-height: 1.35;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -462,7 +462,7 @@ function handleEditorKeydown(event: KeyboardEvent) {
   border-radius: 50%;
   object-fit: cover;
   display: block;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border);
 }
 
 .bili-reply-win-avatar-fallback {
@@ -495,10 +495,10 @@ function handleEditorKeydown(event: KeyboardEvent) {
   overflow-y: auto;
   padding: 9px 12px;
   box-sizing: border-box;
-  border: 1px solid var(--border, #d4dce6);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface, #f6f7f9);
-  color: var(--heading, #18191c);
+  background: var(--surface);
+  color: var(--heading);
   font-family: inherit;
   font-size: 12.5px;
   line-height: 1.6;
@@ -511,7 +511,7 @@ function handleEditorKeydown(event: KeyboardEvent) {
 
 .bili-reply-win-textarea.is-empty::before {
   content: attr(data-placeholder);
-  color: var(--dim, #9499a0);
+  color: var(--dim);
   pointer-events: none;
 }
 
@@ -531,7 +531,7 @@ function handleEditorKeydown(event: KeyboardEvent) {
 }
 
 .bili-reply-win-textarea:focus {
-  background: var(--panel, #ffffff);
+  background: var(--panel);
   border-color: #00aeec;
 }
 
@@ -556,9 +556,9 @@ function handleEditorKeydown(event: KeyboardEvent) {
   height: 28px;
   padding: 0;
   border-radius: 6px;
-  border: 1px solid var(--border, #e3e5e7);
-  background: var(--panel, #ffffff);
-  color: var(--muted, #61666d);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
   cursor: pointer;
   transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
 }
@@ -572,7 +572,7 @@ function handleEditorKeydown(event: KeyboardEvent) {
 
 .bili-reply-win-shortcut {
   font-size: 11px;
-  color: var(--dim, #94a3b8);
+  color: var(--dim);
   user-select: none;
 }
 
@@ -611,9 +611,9 @@ function handleEditorKeydown(event: KeyboardEvent) {
   flex-direction: column;
   flex: 1 1 0;
   min-height: 0;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface, #f8fafc);
+  background: var(--surface);
   overflow: hidden;
 }
 
@@ -621,14 +621,14 @@ function handleEditorKeydown(event: KeyboardEvent) {
   padding: 20px 12px;
   text-align: center;
   font-size: 12px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 
 .bili-reply-emote-title {
   padding: 6px 10px 4px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   flex-shrink: 0;
 }
 
@@ -659,7 +659,7 @@ function handleEditorKeydown(event: KeyboardEvent) {
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
-  color: var(--text, #334155);
+  color: var(--text);
   cursor: pointer;
 }
 
@@ -695,8 +695,8 @@ function handleEditorKeydown(event: KeyboardEvent) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-top: 1px solid var(--border, #e2e8f0);
-  background: var(--panel, #ffffff);
+  border-top: 1px solid var(--border);
+  background: var(--panel);
   padding: 4px 6px;
   gap: 6px;
   flex-shrink: 0;
@@ -726,13 +726,13 @@ function handleEditorKeydown(event: KeyboardEvent) {
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   font-size: 10.5px;
   cursor: pointer;
 }
 
 .bili-reply-emote-tab:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
+  background: var(--surface-hover);
 }
 
 .bili-reply-emote-tab.is-active {
@@ -762,7 +762,7 @@ function handleEditorKeydown(event: KeyboardEvent) {
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   cursor: pointer;
 }
 

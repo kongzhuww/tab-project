@@ -36,17 +36,17 @@
 .fo-upg-group-item { position:relative;display:flex;align-items:center;gap:5px;padding:6px 8px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--text);font-size:12px;cursor:pointer;text-align:left;user-select:none;transition:background .12s,border-color .12s; }
 .fo-upg-group-item:hover { background:var(--surface-hover); }
 .fo-upg-group-item.on {
-  background: var(--heading, #0f172a) !important;
-  color: #ffffff !important;
-  font-weight: 700 !important;
+  background: var(--tp-control-accent);
+  color: var(--tp-control-accent-text);
+  font-weight: 700;
 }
 .fo-upg-group-item.on .fo-upg-group-name {
-  color: #ffffff !important;
-  font-weight: 700 !important;
+  color: var(--tp-control-accent-text);
+  font-weight: 700;
 }
 .fo-upg-group-item.on small {
-  color: rgba(255, 255, 255, 0.9) !important;
-  font-weight: 600 !important;
+  color: color-mix(in srgb, var(--tp-control-accent-text) 90%, transparent);
+  font-weight: 600;
 }
 .fo-upg-group-item.on .fo-upg-tree-branch { color: rgba(255,255,255,.85); }
 .fo-upg-group-name { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }

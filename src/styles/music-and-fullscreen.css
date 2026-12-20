@@ -113,28 +113,28 @@
   overscroll-behavior:contain;
   scrollbar-width:thin;
   padding:6px;
-  border:1px solid var(--border, rgba(15,23,42,.14));
+  border:1px solid var(--border);
   border-radius:13px;
-  background:var(--panel, rgba(255,255,255,.98));
-  color:var(--heading, #202020);
+  background:var(--panel);
+  color:var(--heading);
   box-shadow:0 20px 52px -18px rgba(0,0,0,.5);
   text-align:left;
 }
 html[data-theme="dark"] .card-fullscreen-bili-suggestions { background:rgba(10,18,28,.96);border-color:var(--border);backdrop-filter:blur(18px); }
 .card-fullscreen-bili-suggestions[hidden] { display:none; }
-.card-fullscreen-bili-suggest-head { display:flex;align-items:center;justify-content:space-between;padding:6px 9px 8px;border-bottom:1px solid var(--border, rgba(15,23,42,.08));margin-bottom:4px;color:#fb7299;font-size:11px;font-weight:750; }
-.card-fullscreen-bili-suggest-head small { color:var(--muted, #94a3b8);font-size:9px;font-weight:500; }
-.card-fullscreen-bili-suggest-status { margin:0;padding:18px;color:var(--muted, #64748b);font-size:11px;text-align:center; }
-.card-fullscreen-bili-video-row { display:grid;width:100%;min-height:54px;grid-template-columns:74px minmax(0,1fr);align-items:center;gap:12px;padding:5px 8px;border:0;border-radius:8px;background:transparent;color:var(--heading, #202020);cursor:pointer;text-align:left; }
-.card-fullscreen-bili-video-row:hover,.card-fullscreen-bili-keyword-row:hover { background:var(--surface-hover, #f0f0f0); }
+.card-fullscreen-bili-suggest-head { display:flex;align-items:center;justify-content:space-between;padding:6px 9px 8px;border-bottom:1px solid var(--border);margin-bottom:4px;color:#fb7299;font-size:11px;font-weight:750; }
+.card-fullscreen-bili-suggest-head small { color:var(--muted);font-size:9px;font-weight:500; }
+.card-fullscreen-bili-suggest-status { margin:0;padding:18px;color:var(--muted);font-size:11px;text-align:center; }
+.card-fullscreen-bili-video-row { display:grid;width:100%;min-height:54px;grid-template-columns:74px minmax(0,1fr);align-items:center;gap:12px;padding:5px 8px;border:0;border-radius:8px;background:transparent;color:var(--heading);cursor:pointer;text-align:left; }
+.card-fullscreen-bili-video-row:hover,.card-fullscreen-bili-keyword-row:hover { background:var(--surface-hover); }
 .card-fullscreen-bili-thumb { position:relative;width:74px;height:46px;overflow:hidden;border-radius:6px;background:#1e293b; }
 .card-fullscreen-bili-thumb img { width:100%;height:100%;object-fit:cover; }
 .card-fullscreen-bili-thumb i { position:absolute;right:3px;bottom:2px;padding:1px 3px;border-radius:3px;background:rgba(0,0,0,.74);color:#fff;font-size:8px;font-style:normal; }
 .card-fullscreen-bili-video-copy { min-width:0; }
 .card-fullscreen-bili-video-copy strong,.card-fullscreen-bili-video-copy small { display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-.card-fullscreen-bili-video-copy strong { color:var(--fo-vtab-title-color, var(--heading, #202020));font-size:12px;font-weight:var(--fo-title-weight, 650); }
-.card-fullscreen-bili-video-copy small { margin-top:3px;color:var(--muted, #64748b);font-size:9.5px; }
-.card-fullscreen-bili-keyword-row { display:grid;width:100%;min-height:42px;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:9px;padding:5px 9px;border:0;border-radius:8px;background:transparent;color:var(--heading, #202020);cursor:pointer;text-align:left;font:inherit;font-size:12px; }
+.card-fullscreen-bili-video-copy strong { color:var(--fo-vtab-title-color, var(--heading));font-size:12px;font-weight:var(--fo-title-weight, 650); }
+.card-fullscreen-bili-video-copy small { margin-top:3px;color:var(--muted);font-size:9.5px; }
+.card-fullscreen-bili-keyword-row { display:grid;width:100%;min-height:42px;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:9px;padding:5px 9px;border:0;border-radius:8px;background:transparent;color:var(--heading);cursor:pointer;text-align:left;font:inherit;font-size:12px; }
 .card-fullscreen-bili-keyword-row img { width:22px;height:22px; }
 .card-fullscreen-bili-keyword-row.primary { color:#be185d; }
 html[data-theme="dark"] .card-fullscreen-bili-keyword-row.primary { color:#f472b6; }

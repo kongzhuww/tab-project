@@ -344,7 +344,7 @@ onBeforeUnmount(() => {
   content: "";
   position: absolute;
   inset: 0;
-  background: var(--muted, #88929f);
+  background: var(--muted);
   -webkit-mask: var(--clawd-ink, none) no-repeat 0 0 / 100% 100%;
   mask: var(--clawd-ink, none) no-repeat 0 0 / 100% 100%;
   image-rendering: pixelated;

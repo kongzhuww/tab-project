@@ -414,7 +414,7 @@ watch(
   align-items: center;
   justify-content: center;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--panel, #ffffff) 80%, transparent);
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28), 0 0 0 1.5px var(--primary, #00aeec);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);

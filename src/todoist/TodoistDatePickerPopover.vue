@@ -334,7 +334,7 @@ const calendarCells = computed(() => {
 }
 
 .quick-date-item:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
+  background: var(--surface-hover);
 }
 
 .q-icon {
@@ -348,12 +348,12 @@ const calendarCells = computed(() => {
 
 .q-day {
   font-size: 12px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
 }
 
 .popover-divider {
   height: 1px;
-  background: var(--border, rgba(0, 0, 0, 0.08));
+  background: var(--border);
   margin: 6px 0;
 }
 
@@ -367,7 +367,7 @@ const calendarCells = computed(() => {
 .cal-month-title {
   font-size: 12px;
   font-weight: 700;
-  color: var(--heading, #1f2937);
+  color: var(--heading);
 }
 
 .cal-nav-btns {
@@ -379,14 +379,14 @@ const calendarCells = computed(() => {
   background: none;
   border: none;
   font-size: 14px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   cursor: pointer;
   padding: 2px 6px;
   border-radius: 4px;
 }
 
 .cal-arrow-btn:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.06));
+  background: var(--surface-hover);
 }
 
 .cal-weekdays-row {
@@ -395,7 +395,7 @@ const calendarCells = computed(() => {
   text-align: center;
   font-size: 11px;
   font-weight: 600;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   margin: 4px 0;
 }
 
@@ -420,11 +420,11 @@ const calendarCells = computed(() => {
 }
 
 .cal-day-cell:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.08));
+  background: var(--surface-hover);
 }
 
 .cal-day-cell.is-other-month {
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   opacity: 0.4;
 }
 
@@ -451,13 +451,13 @@ const calendarCells = computed(() => {
 
 .time-icon {
   font-size: 12px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   font-weight: 500;
 }
 
 .time-input-wrap { position: relative; flex: 1; min-width: 0; }
 .inline-time-input { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 5px; padding: 5px 7px; font: inherit; background: var(--panel); color: var(--text); outline: none; }
-.inline-time-input:focus { border-color: var(--brand-accent, #0284c7); }
+.inline-time-input:focus { border-color: var(--brand-accent); }
 .time-suggestions { position: absolute; z-index: 1; bottom: calc(100% + 6px); left: 0; right: 0; max-height: 196px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); box-shadow: 0 6px 18px #0002; padding: 4px; }
 .time-option { display: block; width: 100%; box-sizing: border-box; padding: 8px; border: 0; border-radius: 4px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
 .time-option:hover, .time-option[aria-selected="true"] { background: var(--surface); color: var(--heading); }
@@ -465,7 +465,7 @@ const calendarCells = computed(() => {
 .time-clear-btn {
   background: none;
   border: none;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   font-size: 13px;
   cursor: pointer;
 }

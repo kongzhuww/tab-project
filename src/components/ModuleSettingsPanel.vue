@@ -57,5 +57,5 @@ onBeforeUnmount(() => { mounted = false; stopTracking(); });
   </Teleport>
 </template>
 <style scoped>
-.module-settings-panel { position:fixed; z-index:10050; width:360px; max-width:calc(100vw - 16px); overflow:auto; box-sizing:border-box; border:1px solid var(--border, #ddd); border-radius:10px; background:var(--panel, #fff); color:var(--text, #222); box-shadow:0 4px 14px #0002; }
+.module-settings-panel { position:fixed; z-index:10050; width:360px; max-width:calc(100vw - 16px); overflow:auto; box-sizing:border-box; border:1px solid var(--border); border-radius:10px; background:var(--panel); color:var(--text); box-shadow:0 4px 14px #0002; }
 </style>

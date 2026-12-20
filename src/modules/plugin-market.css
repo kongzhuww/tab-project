@@ -18,7 +18,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  color: var(--text, #1e293b);
+  color: var(--text);
 }
 
 .plugin-market-window:focus-visible {
@@ -36,7 +36,7 @@
   touch-action: none;
   user-select: none;
   flex-shrink: 0;
-  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  border-bottom: 1px solid var(--border);
   background: transparent;
 }
 
@@ -87,16 +87,16 @@
 
 .plugin-market-window .pm-core-tip {
   font-size: 11px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
 }
 
 .plugin-market-window .pm-close-btn {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  background: var(--surface, rgba(0, 0, 0, 0.04));
-  color: var(--muted, #64748b);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -126,7 +126,7 @@
   justify-content: center;
   height: 100%;
   padding: 40px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   text-align: center;
 }
 
@@ -141,8 +141,8 @@
   flex-direction: column;
   padding: 14px;
   border-radius: 10px;
-  background: var(--surface, rgba(0, 0, 0, 0.02));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  background: var(--surface);
+  border: 1px solid var(--border);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
   transition: all 0.18s ease;
 }
@@ -155,7 +155,7 @@
 
 .plugin-market-window .pm-card.is-installed {
   border-color: rgba(16, 185, 129, 0.3);
-  background: color-mix(in srgb, var(--brand-success) 3%, var(--surface, rgba(0, 0, 0, 0.02)));
+  background: color-mix(in srgb, var(--brand-success) 3%, var(--surface));
 }
 
 .plugin-market-window .pm-card-top {
@@ -168,8 +168,8 @@
   width: 38px;
   height: 38px;
   border-radius: 8px;
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  background: var(--panel);
+  border: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -204,7 +204,7 @@
   margin: 0;
   font-size: 13.5px;
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -229,7 +229,7 @@
 
 .plugin-market-window .pm-card-cat-badge {
   font-size: 10.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 
 .plugin-market-window .pm-card-download-link {
@@ -249,14 +249,14 @@
 
 .plugin-market-window .pm-card-author {
   font-size: 10px;
-  color: var(--dim, #94a3b8);
+  color: var(--dim);
 }
 
 .plugin-market-window .pm-card-desc {
   margin: 10px 0 8px;
   font-size: 11.5px;
   line-height: 1.5;
-  color: var(--muted, #475569);
+  color: var(--muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -275,8 +275,8 @@
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 3px;
-  background: var(--surface-hover, rgba(0, 0, 0, 0.04));
-  color: var(--muted, #64748b);
+  background: var(--surface-hover);
+  color: var(--muted);
 }
 
 .plugin-market-window .pm-card-footer {

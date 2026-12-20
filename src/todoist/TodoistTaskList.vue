@@ -419,22 +419,22 @@ onUnmounted(() => {
   width: 100%;
   min-height: 40px;
   padding: 10px 14px;
-  border: 1px dashed var(--border, #c9cdd2);
+  border: 1px dashed var(--border);
   border-radius: 10px;
   background: transparent;
-  color: var(--dim, #6b7280);
+  color: var(--dim);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
 }
 .todoist-board-add-column-btn:hover {
-  color: var(--text, #252b34);
+  color: var(--text);
   border-style: solid;
-  background: var(--surface-hover, rgba(127,127,127,.08));
+  background: var(--surface-hover);
 }
 .todoist-board-add-column-btn:focus-visible {
-  outline: 2px solid var(--brand-accent, #0284c7);
+  outline: 2px solid var(--brand-accent);
   outline-offset: 2px;
 }
 .todoist-board-add-column-btn > span:first-child { font-size: 18px; line-height: 1; }
@@ -450,10 +450,10 @@ onUnmounted(() => {
   gap: 6px;
   padding: 4px 8px;
   border-radius: 6px;
-  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
   font-size: 12px;
-  color: var(--text, #333);
+  color: var(--text);
 }
 .todoist-composer-img-thumb {
   width: 24px;
@@ -477,7 +477,7 @@ onUnmounted(() => {
   cursor: pointer;
   padding: 0 2px;
   font-size: 14px;
-  color: var(--muted, #888);
+  color: var(--muted);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -492,11 +492,11 @@ onUnmounted(() => {
   gap: 8px;
   padding: 5px 8px;
   margin: 6px 0;
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 6px;
   font-size: 11px;
-  color: var(--text, #334155);
+  color: var(--text);
 }
 .todoist-composer-date-hint.is-ignored {
   opacity: 0.6;
@@ -529,20 +529,20 @@ onUnmounted(() => {
   font-size: 10px;
 }
 .date-hint-preview {
-  color: var(--muted, #64748b);
+  color: var(--muted);
   font-size: 11px;
 }
 .date-hint-preview strong {
-  color: var(--heading, #0f172a);
+  color: var(--heading);
 }
 .date-hint-preview.ignored-text {
   font-style: italic;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
 }
 .date-hint-toggle-btn {
   background: transparent;
   border: none;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   cursor: pointer;
   font-size: 11px;
   padding: 2px 6px;
@@ -550,7 +550,7 @@ onUnmounted(() => {
   transition: all 0.15s;
 }
 .date-hint-toggle-btn:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
-  color: var(--heading, #0f172a);
+  background: var(--surface-hover);
+  color: var(--heading);
 }
 </style>

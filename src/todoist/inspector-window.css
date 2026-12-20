@@ -4,7 +4,7 @@
 .inspector-badge { flex-shrink: 0; font-size: 12px; font-weight: 600; }
 .inspector-save-status { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: 11px; cursor: default; user-select: text; }
 .inspector-save-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.inspector-save-status button { flex-shrink: 0; padding: 0; border: 0; background: transparent; color: var(--brand-accent, #0284c7); font: inherit; cursor: pointer; }
+.inspector-save-status button { flex-shrink: 0; padding: 0; border: 0; background: transparent; color: var(--brand-accent); font: inherit; cursor: pointer; }
 .inspector-save-status button:disabled { opacity: .5; cursor: default; }
 .inspector-external-link { font-size: 11px; color: var(--muted); text-decoration: none; }
 .inspector-external-link:hover { text-decoration: underline; }

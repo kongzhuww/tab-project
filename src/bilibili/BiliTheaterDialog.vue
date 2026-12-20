@@ -373,8 +373,8 @@ function handleSeekSrt(from: number) {
   max-height: 130px;
   border-radius: 6px;
   overflow: hidden;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  background: var(--surface, rgba(15, 23, 42, 0.6));
+  border: 1px solid var(--border);
+  background: var(--surface);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 .bili-comment-picture-grid img {

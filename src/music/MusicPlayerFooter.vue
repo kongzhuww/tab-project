@@ -252,7 +252,7 @@ onBeforeUnmount(() => {
 }
 
 .ms-player-icon-btn:hover {
-  background: var(--surface-hover, rgba(148, 163, 184, 0.14));
+  background: var(--surface-hover);
   color: var(--player-accent);
 }
 
@@ -321,7 +321,7 @@ onBeforeUnmount(() => {
   background: linear-gradient(
     to right,
     var(--player-accent) var(--seek-progress, 0%),
-    color-mix(in srgb, var(--text, #64748b) 16%, transparent) var(--seek-progress, 0%)
+    color-mix(in srgb, var(--text) 16%, transparent) var(--seek-progress, 0%)
   );
   outline: none;
   cursor: pointer;
@@ -339,7 +339,7 @@ onBeforeUnmount(() => {
   height: 10px;
   border-radius: 50%;
   background: var(--player-accent);
-  border: 2px solid var(--panel, #ffffff);
+  border: 2px solid var(--panel);
   box-shadow: 0 1px 4px color-mix(in srgb, var(--player-accent) 45%, transparent);
   cursor: pointer;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
@@ -358,7 +358,7 @@ onBeforeUnmount(() => {
   height: 10px;
   border-radius: 50%;
   background: var(--player-accent);
-  border: 2px solid var(--panel, #ffffff);
+  border: 2px solid var(--panel);
   box-shadow: 0 1px 4px color-mix(in srgb, var(--player-accent) 45%, transparent);
   cursor: pointer;
 }

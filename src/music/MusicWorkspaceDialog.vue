@@ -719,14 +719,14 @@ onBeforeUnmount(() => {
 .ms-dropdown-title {
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
 }
 
 .ms-dropdown-clear {
   background: transparent;
   border: none;
   font-size: 11px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   cursor: pointer;
   padding: 2px 4px;
   border-radius: 4px;
@@ -749,10 +749,10 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding: 3px 8px;
   border-radius: 6px;
-  background: var(--surface, #272730);
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  background: var(--surface);
+  border: 1px solid var(--border);
   font-size: 11.5px;
-  color: var(--text, #f1f5f9);
+  color: var(--text);
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -766,7 +766,7 @@ onBeforeUnmount(() => {
   font-weight: normal;
   font-size: 12px;
   line-height: 1;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   padding: 0 2px;
   border-radius: 50%;
 }
@@ -793,7 +793,7 @@ onBeforeUnmount(() => {
 }
 
 .ms-recent-dropdown-item:hover {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.06));
+  background: var(--surface-hover);
 }
 
 .ms-recent-dropdown-item.playing {
@@ -815,7 +815,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text, #f1f5f9);
+  color: var(--text);
 }
 
 .ms-recent-dropdown-item.playing .ms-drop-title {
@@ -828,12 +828,12 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 11px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
 }
 
 .ms-drop-dur {
   font-size: 11px;
-  color: var(--dim, #64748b);
+  color: var(--dim);
   font-family: monospace;
   margin-left: 4px;
   flex-shrink: 0;
@@ -841,7 +841,7 @@ onBeforeUnmount(() => {
 
 .ms-dropdown-empty {
   font-size: 11.5px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   text-align: center;
   padding: 12px 6px;
 }

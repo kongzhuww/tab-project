@@ -171,19 +171,19 @@ defineExpose({
   user-select: text;
 }
 .bili-sub-cue-row:hover {
-  background: var(--surface-hover, rgba(148, 163, 184, 0.12));
+  background: var(--surface-hover);
 }
 .bili-sub-cue-time {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   flex: none;
   width: 36px;
 }
 .bili-sub-cue-text {
   font-size: 13px;
   line-height: 1.5;
-  color: var(--text, #334155);
+  color: var(--text);
   word-break: break-word;
 }
 .bili-sub-cue-row.is-active {
@@ -195,16 +195,16 @@ defineExpose({
   font-weight: 700;
 }
 .bili-sub-cue-row.is-active .bili-sub-cue-text {
-  color: var(--heading, #0f172a);
+  color: var(--heading);
   font-weight: 700;
 }
 .bili-sub-textarea {
   flex: 1;
   width: 100%;
   box-sizing: border-box;
-  background: var(--panel, #ffffff);
-  color: var(--heading, #0f172a);
-  border: 1px solid var(--border, #cbd5e1);
+  background: var(--panel);
+  color: var(--heading);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 10px 12px;
   font-family: inherit;
@@ -224,7 +224,7 @@ defineExpose({
   justify-content: center;
   gap: 10px;
   padding: 16px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   font-size: 12px;
   text-align: center;
 }

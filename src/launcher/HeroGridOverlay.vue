@@ -571,7 +571,7 @@ onUnmounted(() => {
 
 <style scoped>
 .hero-grid-editor-layer {
-  --editor-accent: var(--brand-accent, #0284c7);
+  --editor-accent: var(--brand-accent);
   --editor-conflict: var(--tp-control-danger);
   grid-column: 1 / -1;
   position: relative;

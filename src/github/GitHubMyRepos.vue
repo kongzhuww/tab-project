@@ -698,7 +698,7 @@ onMounted(() => {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--panel, #ffffff);
+  background: var(--panel);
   color: var(--text);
 }
 
@@ -838,7 +838,7 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   padding: 10px 18px;
-  background: var(--panel, #ffffff);
+  background: var(--panel);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
@@ -976,7 +976,7 @@ onMounted(() => {
   padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid var(--border);
-  background: var(--panel, #ffffff);
+  background: var(--panel);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
   display: flex;
   flex-direction: column;
@@ -1128,7 +1128,7 @@ onMounted(() => {
 }
 
 .myrepo-desc.is-empty {
-  color: var(--dim, #94a3b8);
+  color: var(--dim);
   font-style: italic;
 }
 
@@ -1190,12 +1190,12 @@ onMounted(() => {
   flex-shrink: 0;
   padding: 6px 18px 14px;
   border-top: 1px solid var(--border);
-  background: var(--panel, #ffffff);
+  background: var(--panel);
 }
 .myrepos-group-bar.in-sidebar { display:grid; padding:0; border:0; background:transparent; gap:2px; }
 .in-sidebar .myrepos-group-pill-wrap { display:block; min-width:0; }
 .in-sidebar .myrepos-group-pill { display:flex; align-items:center; width:100%; box-sizing:border-box; min-height:34px; gap:9px; padding:8px 10px; border:0; border-radius:7px; background:transparent; color:var(--text); font-weight:500; box-shadow:none; }
-.in-sidebar .myrepos-group-pill:hover { background:var(--surface-hover, rgba(15, 23, 42, 0.055)); color:var(--heading); border-color:transparent; }
+.in-sidebar .myrepos-group-pill:hover { background:var(--surface-hover); color:var(--heading); border-color:transparent; }
 .in-sidebar .myrepos-group-pill small { margin-inline-start:auto; font-size:10px; color:var(--dim); font-variant-numeric:tabular-nums; }
 .in-sidebar .myrepos-group-pill.active { background:#00aeec; color:#fff; font-weight:600; box-shadow:0 5px 14px rgba(0, 174, 236, 0.22); }
 .in-sidebar .myrepos-group-pill.active small { color:rgba(255, 255, 255, 0.92); }

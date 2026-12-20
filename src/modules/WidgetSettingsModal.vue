@@ -319,7 +319,7 @@ async function saveCity(): Promise<void> {
   flex: none;
   border-radius: 10px;
   background: color-mix(in srgb, var(--brand-accent) 12%, var(--surface));
-  color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
 }
 .ws-header strong,
 .ws-header small {

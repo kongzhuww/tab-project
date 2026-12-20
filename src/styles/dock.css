@@ -107,7 +107,7 @@
 .mac-dock-peek-pill {
   display: block;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--heading, #0f172a) 38%, transparent);
+  background: color-mix(in srgb, var(--heading) 38%, transparent);
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18);
   transition: transform 0.18s ease, background-color 0.18s ease;
 }
@@ -228,7 +228,7 @@
   align-items: center;
   justify-content: center;
   box-shadow: 0 2px 5px rgba(255, 77, 79, 0.4);
-  border: 1.5px solid var(--panel, #060911);
+  border: 1.5px solid var(--panel);
   pointer-events: none;
 }
 /* 分界线 */

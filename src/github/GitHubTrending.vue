@@ -156,7 +156,7 @@ function formatStars(count?: number): string {
   justify-content: space-between;
   gap: 16px;
   padding: 14px 20px 10px;
-  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   flex-wrap: wrap;
 }
@@ -176,11 +176,11 @@ function formatStars(count?: number): string {
   margin: 0;
   font-size: 15px;
   font-weight: 700;
-  color: var(--heading, #ffffff);
+  color: var(--heading);
 }
 
 .gh-trend-title-block small {
-  color: var(--dim, #94a3b8);
+  color: var(--dim);
   font-size: 11px;
 }
 
@@ -199,17 +199,17 @@ function formatStars(count?: number): string {
 .gh-trend-pill {
   padding: 5px 12px;
   border-radius: 20px;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  background: var(--surface, rgba(255, 255, 255, 0.04));
-  color: var(--text, #cbd5e1);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
   font-size: 11.5px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .gh-trend-pill:hover {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.1));
-  color: var(--heading, #ffffff);
+  background: var(--surface-hover);
+  color: var(--heading);
 }
 
 .gh-trend-pill.active {
@@ -226,17 +226,17 @@ function formatStars(count?: number): string {
   gap: 6px;
   padding: 5px 12px;
   border-radius: 8px;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  background: var(--surface, rgba(255, 255, 255, 0.04));
-  color: var(--text, #cbd5e1);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
   font-size: 12px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .gh-trend-refresh-btn:hover {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.1));
-  color: var(--heading, #ffffff);
+  background: var(--surface-hover);
+  color: var(--heading);
 }
 
 .gh-trend-refresh-btn span.spinning {
@@ -257,7 +257,7 @@ function formatStars(count?: number): string {
 .gh-trend-source {
   font-size: 12px;
   line-height: 1.6;
-  color: var(--dim, #64748b);
+  color: var(--dim);
   overflow-wrap: anywhere;
 }
 
@@ -292,14 +292,14 @@ function formatStars(count?: number): string {
   right: 12px;
   font-size: 11px;
   font-weight: 800;
-  color: var(--dim, #64748b);
+  color: var(--dim);
   font-family: ui-monospace, monospace;
 }
 
 .gh-trend-loading, .gh-trend-empty {
   padding: 80px 20px;
   text-align: center;
-  color: var(--dim, #64748b);
+  color: var(--dim);
   font-size: 13px;
 }
 

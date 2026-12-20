@@ -159,7 +159,7 @@ onMounted(() => clockSettingsController.initPreferences());
 }
 
 .color-options button[aria-pressed="true"] {
-  outline: 2px solid var(--brand-accent, #0284c7);
+  outline: 2px solid var(--brand-accent);
   outline-offset: 1px;
 }
 

@@ -123,7 +123,7 @@ function handleCardClick(): void {
   border-radius: 12px !important;
   gap: 6px !important;
   border: 1px solid var(--border);
-  background: var(--panel, #ffffff);
+  background: var(--panel);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
   transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
 }
@@ -153,7 +153,7 @@ function handleCardClick(): void {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
 }
@@ -161,7 +161,7 @@ function handleCardClick(): void {
   -webkit-line-clamp: 3;
 }
 .repo.gh-card .desc.is-empty {
-  color: var(--dim, #94a3b8);
+  color: var(--dim);
   font-style: italic;
 }
 .repo.gh-card .meta {
@@ -170,7 +170,7 @@ function handleCardClick(): void {
   border-top: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
   gap: 8px;
   font-size: 11px;
-  color: var(--dim, #94a3b8);
+  color: var(--dim);
   line-height: 15px;
 }
 .gh-stars,
@@ -244,8 +244,8 @@ function handleCardClick(): void {
   width: 22px;
   height: 22px;
   border-radius: 6px;
-  border: 1.5px solid var(--border-strong, rgba(148, 163, 184, 0.55));
-  background: var(--panel, #ffffff);
+  border: 1.5px solid var(--border-strong);
+  background: var(--panel);
   color: transparent;
   cursor: pointer;
   transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;

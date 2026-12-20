@@ -65,8 +65,8 @@ math[display="inline"] {
 :is(.markdown-rendered, .obsidian-markdown-rendered) .obs-quote {
   margin: 10px 0;
   padding: 6px 14px;
-  border-left: 3px solid var(--brand-accent, #0284c7);
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.1));
+  border-left: 3px solid var(--brand-accent);
+  background: var(--brand-accent-soft);
   border-radius: 0 6px 6px 0;
   color: var(--muted);
 }
@@ -115,22 +115,22 @@ math[display="inline"] {
 .obs-task-cb {
   width: 16px;
   height: 16px;
-  accent-color: var(--brand-accent, #0284c7);
+  accent-color: var(--brand-accent);
   cursor: pointer;
 }
 
 /* 双向链接高亮 */
 .obs-wikilink {
-  color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
   font-weight: 600;
   text-decoration: none;
-  border-bottom: 1px dashed color-mix(in srgb, var(--brand-accent, #0284c7) 60%, transparent);
+  border-bottom: 1px dashed color-mix(in srgb, var(--brand-accent) 60%, transparent);
   padding: 0 2px;
   border-radius: 3px;
   transition: all 0.15s;
 }
 .obs-wikilink:hover {
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.14));
+  background: var(--brand-accent-soft);
   border-bottom-style: solid;
 }
 .obs-tag-inline {
@@ -138,8 +138,8 @@ math[display="inline"] {
   font-size: 12px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
-  color: var(--brand-accent, #0284c7);
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent);
   font-weight: 500;
 }
 

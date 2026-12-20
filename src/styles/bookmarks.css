@@ -368,7 +368,7 @@
 .link-menu-header {
   margin: 0 0 6px;
   padding: 2px 2px 6px;
-  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  border-bottom: 1px solid var(--border);
 }
 .link-menu-title-display {
   display: flex;
@@ -381,7 +381,7 @@
   transition: background 0.15s ease;
 }
 .link-menu-title-display:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.06));
+  background: var(--surface-hover);
 }
 .link-menu-title-display .link-menu-title-text {
   flex: 1;
@@ -397,7 +397,7 @@
 }
 .link-menu-title-edit-hint {
   font-size: 11px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   opacity: 0;
   transition: opacity 0.15s ease;
   flex-shrink: 0;
@@ -414,8 +414,8 @@
   border: 1.5px solid var(--tp-control-accent);
   border-radius: 6px;
   outline: none;
-  background: var(--surface, #ffffff);
-  color: var(--heading, #0f172a);
+  background: var(--surface);
+  color: var(--heading);
   box-shadow: 0 0 0 2px var(--tp-control-focus-ring);
 }
 .link-menu-subtitle {
@@ -428,11 +428,11 @@
   margin-top: 2px;
   border-radius: 4px;
   font-size: 10.5px;
-  color: var(--dim, #64748b);
+  color: var(--dim);
   transition: background 0.15s ease, color 0.15s ease;
 }
 .link-menu-subtitle:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.06));
+  background: var(--surface-hover);
   color: var(--text);
 }
 .link-menu-note-badge {
@@ -515,13 +515,13 @@
   font-size: 15px;
   font-weight: 700;
   line-height: 1;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   margin-left: auto;
   transition: transform 0.16s ease, color 0.16s ease;
 }
 .folder-menu-sub-wrapper:hover .folder-menu-arrow,
 .folder-menu-sub-wrapper.open .folder-menu-arrow {
-  color: var(--heading, #fff);
+  color: var(--heading);
   transform: translateX(2px);
 }
 .folder-submenu {

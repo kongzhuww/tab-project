@@ -208,7 +208,7 @@ function getCategoryClass(cat: string): string {
   align-items: center;
   gap: 12px;
   padding: 14px 18px;
-  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
 
@@ -216,7 +216,7 @@ function getCategoryClass(cat: string): string {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   user-select: none;
 }
 
@@ -226,12 +226,12 @@ function getCategoryClass(cat: string): string {
   border: none;
   outline: none;
   font-size: 15px;
-  color: var(--text, #f1f5f9);
+  color: var(--text);
   line-height: 1.4;
 }
 
 .lw-cmd-input::placeholder {
-  color: var(--dim, #64748b);
+  color: var(--dim);
 }
 
 .lw-cmd-badge {
@@ -241,7 +241,7 @@ function getCategoryClass(cat: string): string {
   border-radius: 5px;
   background: var(--surface);
   border: 1px solid var(--border);
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   user-select: none;
 }
 
@@ -297,18 +297,18 @@ function getCategoryClass(cat: string): string {
 .cat-schedule { background: rgba(14, 165, 233, 0.18); color: var(--brand-accent); }
 .cat-weather { background: rgba(249, 115, 22, 0.18); color: #fb923c; }
 .cat-wallpaper { background: rgba(236, 72, 153, 0.18); color: #f472b6; }
-.cat-default { background: var(--surface-hover); color: var(--muted, #94a3b8); }
+.cat-default { background: var(--surface-hover); color: var(--muted); }
 
 .lw-cmd-title {
   font-size: 13.5px;
   font-weight: 500;
-  color: var(--text, #f1f5f9);
+  color: var(--text);
   white-space: nowrap;
 }
 
 .lw-cmd-desc {
   font-size: 12px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -350,11 +350,11 @@ function getCategoryClass(cat: string): string {
   align-items: center;
   justify-content: center;
   padding: 32px 16px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   gap: 6px;
 }
 .lw-cmd-empty p { margin: 0; font-size: 14px; font-weight: 500; }
-.lw-cmd-empty small { font-size: 11.5px; color: var(--dim, #64748b); }
+.lw-cmd-empty small { font-size: 11.5px; color: var(--dim); }
 
 /* 底部状态 */
 .lw-cmd-footer {
@@ -363,9 +363,9 @@ function getCategoryClass(cat: string): string {
   justify-content: space-between;
   padding: 10px 18px;
   background: rgba(0, 0, 0, 0.25);
-  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  border-top: 1px solid var(--border);
   font-size: 11.5px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   user-select: none;
 }
 
@@ -385,6 +385,6 @@ function getCategoryClass(cat: string): string {
 }
 
 .lw-cmd-footer-stats {
-  color: var(--dim, #64748b);
+  color: var(--dim);
 }
 </style>

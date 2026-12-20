@@ -323,13 +323,13 @@ onUnmounted(() => {
   position: relative;
   width: 100%;
   border-radius: 12px;
-  background: var(--panel, #ffffff);
-  color: var(--text, #334155);
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.4));
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
   box-shadow:
     0 24px 64px -12px rgba(15, 23, 42, 0.36),
     0 4px 18px rgba(0, 0, 0, 0.12),
-    0 0 0 1px var(--border, rgba(0, 0, 0, 0.05));
+    0 0 0 1px var(--border);
   overflow: visible;
   display: flex;
   flex-direction: column;
@@ -382,7 +382,7 @@ onUnmounted(() => {
   display: flex;
   min-height: 490px;
   position: relative;
-  background: var(--panel, #ffffff);
+  background: var(--panel);
 }
 
 /* 单个书页 */
@@ -392,15 +392,15 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   position: relative;
-  background: var(--panel, #ffffff);
+  background: var(--panel);
 }
 .page-left {
   border-top-left-radius: 11px;
-  background: linear-gradient(to right, var(--panel, #ffffff) 96%, color-mix(in srgb, var(--border, rgba(0, 0, 0, 0.1)) 45%, var(--panel, #ffffff)) 100%);
+  background: linear-gradient(to right, var(--panel) 96%, color-mix(in srgb, var(--border) 45%, var(--panel)) 100%);
 }
 .page-right {
   border-top-right-radius: 11px;
-  background: linear-gradient(to left, var(--panel, #ffffff) 96%, color-mix(in srgb, var(--border, rgba(0, 0, 0, 0.1)) 45%, var(--panel, #ffffff)) 100%);
+  background: linear-gradient(to left, var(--panel) 96%, color-mix(in srgb, var(--border) 45%, var(--panel)) 100%);
 }
 
 /* 翻页角褶皱装饰 */
@@ -427,9 +427,9 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--surface, #f1f5f9);
-  border-left: 1px solid var(--border, rgba(148, 163, 184, 0.25));
-  border-right: 1px solid var(--border, rgba(148, 163, 184, 0.25));
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
   box-shadow:
     inset 4px 0 8px -2px rgba(0, 0, 0, 0.08),
     inset -4px 0 8px -2px rgba(0, 0, 0, 0.08);
@@ -459,7 +459,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px dashed var(--border, rgba(148, 163, 184, 0.35));
+  border-bottom: 1px dashed var(--border);
   padding-bottom: 10px;
   margin-bottom: 18px;
 }
@@ -487,7 +487,7 @@ onUnmounted(() => {
   font-size: 13px;
   font-family: serif, ui-serif, Georgia;
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
 }
 
 /* 页面内容与步骤卡片 */
@@ -500,7 +500,7 @@ onUnmounted(() => {
   margin: 0 0 16px 0;
   font-size: 17px;
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
   letter-spacing: -0.2px;
 }
 .page-steps {
@@ -514,13 +514,13 @@ onUnmounted(() => {
   gap: 12px;
   padding: 11px 13px;
   border-radius: 8px;
-  background: var(--surface, #f8fafc);
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.3));
+  background: var(--surface);
+  border: 1px solid var(--border);
   transition: transform 0.15s ease, background 0.15s ease;
 }
 .step-card:hover {
   transform: translateX(2px);
-  background: var(--surface-hover, #f1f5f9);
+  background: var(--surface-hover);
 }
 .step-icon {
   font-size: 20px;
@@ -534,18 +534,18 @@ onUnmounted(() => {
 .step-title {
   font-size: 13px;
   font-weight: 700;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
   margin-bottom: 3px;
 }
 .step-desc {
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text, #334155);
+  color: var(--text);
 }
 .step-tip {
   margin-top: 6px;
   padding-top: 5px;
-  border-top: 1px dashed var(--border, rgba(148, 163, 184, 0.3));
+  border-top: 1px dashed var(--border);
   font-size: 11px;
   font-weight: 600;
   color: var(--brand-accent);
@@ -567,8 +567,8 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 12px 24px;
-  background: var(--surface, #f8fafc);
-  border-top: 1px solid var(--border, rgba(148, 163, 184, 0.3));
+  background: var(--surface);
+  border-top: 1px solid var(--border);
   border-bottom-left-radius: 11px;
   border-bottom-right-radius: 11px;
   gap: 12px;
@@ -579,9 +579,9 @@ onUnmounted(() => {
   gap: 6px;
   padding: 6px 16px;
   border-radius: 20px;
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.4));
-  background: var(--panel, #ffffff);
-  color: var(--heading, #0f172a);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--heading);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -619,9 +619,9 @@ onUnmounted(() => {
   gap: 6px;
   padding: 6px 14px;
   border-radius: 16px;
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.3));
-  background: var(--panel, #ffffff);
-  color: var(--text, #334155);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -631,11 +631,11 @@ onUnmounted(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--muted, #94a3b8);
+  background: var(--muted);
 }
 .chapter-tab .chapter-pages {
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   opacity: 0.85;
 }
 .chapter-tab:hover {

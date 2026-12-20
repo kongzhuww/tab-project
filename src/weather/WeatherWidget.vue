@@ -714,7 +714,7 @@ function handleCloseModal(): void {
   margin-bottom: 14px;
   border-radius: 12px;
   border: 1px solid var(--lw-border-subtle, rgba(255, 255, 255, 0.12));
-  background: var(--surface, rgba(255, 255, 255, 0.04));
+  background: var(--surface);
 }
 
 .weather-forecast-btn {
@@ -724,8 +724,8 @@ function handleCloseModal(): void {
 }
 
 .weather-forecast-btn.active {
-  border-color: var(--brand-accent, #38bdf8);
-  background: color-mix(in srgb, var(--brand-accent, #38bdf8) 12%, transparent);
+  border-color: var(--brand-accent);
+  background: color-mix(in srgb, var(--brand-accent) 12%, transparent);
 }
 
 .weather-forecast-inline {

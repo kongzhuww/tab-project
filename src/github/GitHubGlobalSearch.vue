@@ -111,24 +111,24 @@ onBeforeUnmount(() => { alive = false; readSlot.cancel(); });
 </template>
 
 <style scoped>
-.gh-global-search { flex:1; min-height:0; overflow:auto; padding:20px 22px 28px; color:var(--text,#334155); }
+.gh-global-search { flex:1; min-height:0; overflow:auto; padding:20px 22px 28px; color:var(--text); }
 .gh-global-search.is-embedded { overflow:visible; padding:0; }
 .gh-global-search.is-embedded .gh-global-summary { margin-top:18px; }
 .gh-global-header { display:flex; align-items:center; justify-content:space-between; gap:16px; }
-.gh-global-header h3 { margin:0; color:var(--heading,#0f172a); font-size:19px; }
-.gh-global-header p,.gh-global-summary { color:var(--muted,#64748b); font-size:12px; margin:7px 0 0; }
+.gh-global-header h3 { margin:0; color:var(--heading); font-size:19px; }
+.gh-global-header p,.gh-global-summary { color:var(--muted); font-size:12px; margin:7px 0 0; }
 .gh-global-form { display:flex; align-items:center; gap:8px; margin:20px 0 16px; }
 .gh-global-search-input { flex:1; min-width:0; }
-.gh-global-form > button,.gh-global-back { border:1px solid var(--border,#e2e8f0); border-radius:8px; background:var(--surface,#f1f5f9); color:var(--text,#334155); padding:8px 13px; cursor:pointer; }
-.gh-global-form > button:hover,.gh-global-back:hover { background:var(--surface-hover,#e2e8f0); }
-.gh-global-message { padding:35px 0; color:var(--muted,#64748b); text-align:center; }
+.gh-global-form > button,.gh-global-back { border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); padding:8px 13px; cursor:pointer; }
+.gh-global-form > button:hover,.gh-global-back:hover { background:var(--surface-hover); }
+.gh-global-message { padding:35px 0; color:var(--muted); text-align:center; }
 .gh-global-summary { margin-bottom:12px; }
 .gh-global-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr)); gap:12px; }
 .gh-global-card-head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; min-width:0; }
-.gh-global-card { position:relative; box-sizing:border-box; display:flex; flex-direction:column; height:164px; min-width:0; overflow:hidden; border:1px solid var(--border,#e2e8f0); border-radius:10px; padding:14px; background:var(--panel,#fff); }
-.gh-global-repo { display:-webkit-box; flex:1; max-width:100%; min-height:0; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; padding:0; border:0; background:none; color:var(--heading,#0f172a); font-size:14px; font-weight:650; text-align:left; overflow-wrap:anywhere; cursor:pointer; }
+.gh-global-card { position:relative; box-sizing:border-box; display:flex; flex-direction:column; height:164px; min-width:0; overflow:hidden; border:1px solid var(--border); border-radius:10px; padding:14px; background:var(--panel); }
+.gh-global-repo { display:-webkit-box; flex:1; max-width:100%; min-height:0; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; padding:0; border:0; background:none; color:var(--heading); font-size:14px; font-weight:650; text-align:left; overflow-wrap:anywhere; cursor:pointer; }
 .gh-global-repo:hover { text-decoration:underline; }
-.gh-global-card p { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:3; margin:9px 0; color:var(--muted,#64748b); font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
-.gh-global-meta { display:flex; gap:14px; margin-top:auto; color:var(--muted,#64748b); font-size:11px; }
+.gh-global-card p { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:3; margin:9px 0; color:var(--muted); font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
+.gh-global-meta { display:flex; gap:14px; margin-top:auto; color:var(--muted); font-size:11px; }
 .gh-global-pager { margin-top:22px; }
 </style>

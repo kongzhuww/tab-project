@@ -237,9 +237,9 @@
   height: 27px;
   padding: 0;
   border-radius: 999px;
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.3));
-  background: var(--surface, #ffffff);
-  color: var(--muted, #64748b) !important;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted) !important;
   font-size: 13px;
   font-weight: 700;
   line-height: 1;
@@ -486,9 +486,9 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: 12px;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  background: var(--surface, rgba(9, 16, 27, 0.34));
-  color: var(--text, #e2e8f0);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
   text-decoration: none;
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
@@ -497,7 +497,7 @@
 }
 .aihot-home-rich-card:hover {
   border-color: rgba(52, 211, 153, 0.45);
-  background: var(--surface-hover, rgba(255, 255, 255, 0.08));
+  background: var(--surface-hover);
   transform: translateY(-1px);
 }
 .aihot-home-rich-rank {
@@ -509,8 +509,8 @@
   border-radius: 8px;
   font-size: 12px;
   font-weight: 700;
-  background: var(--surface-hover, rgba(255, 255, 255, 0.12));
-  color: var(--muted, rgba(255, 255, 255, 0.7));
+  background: var(--surface-hover);
+  color: var(--muted);
   margin-top: 1px;
 }
 .aihot-home-rich-rank.top {
@@ -527,7 +527,7 @@
   font-size: 13.5px;
   font-weight: 700;
   line-height: 1.38;
-  color: var(--heading, #ffffff);
+  color: var(--heading);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -538,7 +538,7 @@
   margin: 5px 0 6px;
   font-size: 12px;
   line-height: 1.48;
-  color: var(--muted, rgba(255, 255, 255, 0.65));
+  color: var(--muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -552,7 +552,7 @@
   gap: 4px 10px;
   margin-top: 5px;
   font-size: 11px;
-  color: var(--dim, rgba(255, 255, 255, 0.5));
+  color: var(--dim);
 }
 .aihot-home-rich-meta-left {
   display: flex;
@@ -582,7 +582,7 @@
 .aihot-home-rich-time {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
-  color: var(--dim, rgba(255, 255, 255, 0.45));
+  color: var(--dim);
   font-size: 10.5px;
   white-space: nowrap;
 }

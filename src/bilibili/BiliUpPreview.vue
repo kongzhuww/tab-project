@@ -1058,7 +1058,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
 }
 
 .up-space-hero:not(.has-banner) .up-space-corner-btn:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.08));
+  background: var(--surface-hover);
   color: var(--heading);
 }
 
@@ -1225,7 +1225,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
 }
 
 .up-space-msg-btn:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.08));
+  background: var(--surface-hover);
   border-color: rgba(0, 174, 236, 0.45);
   color: #00aeec;
 }
@@ -1262,7 +1262,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
 }
 
 .up-space-more-btn:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.08));
+  background: var(--surface-hover);
   color: var(--heading);
 }
 
@@ -1281,7 +1281,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
   padding: 5px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: var(--panel, #ffffff);
+  background: var(--panel);
   box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22);
   display: flex;
   flex-direction: column;
@@ -1304,7 +1304,7 @@ function handleVideoClick(event: MouseEvent, video: BiliUpPreviewVideo) {
 }
 
 .up-space-more-item:hover:not(:disabled) {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.06));
+  background: var(--surface-hover);
   color: var(--heading);
 }
 

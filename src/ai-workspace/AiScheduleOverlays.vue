@@ -123,16 +123,16 @@ const emit = defineEmits<{
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  background: color-mix(in srgb, var(--text, #1e293b) 8%, transparent);
-  color: var(--text, #334155);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
   transition: background 0.14s ease, opacity 0.14s ease;
 }
 .pill-btn.subtle {
-  background: color-mix(in srgb, var(--text, #1e293b) 6%, transparent);
-  color: var(--text, #334155);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text);
 }
 .pill-btn.subtle:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text, #1e293b) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
 }
 .pill-btn.primary {
   background: var(--brand-accent);
@@ -162,17 +162,17 @@ const emit = defineEmits<{
   justify-content: space-between;
   gap: 12px;
   padding: 14px 18px;
-  border-bottom: 1px solid var(--border, #e5e8ef);
-  background: color-mix(in srgb, var(--brand-accent) 5%, var(--panel, #ffffff));
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--brand-accent) 5%, var(--panel));
 }
 .auto-report-head strong {
   display: block;
   font-size: 14px;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
 }
 .auto-report-head small {
   font-size: 11.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .auto-report-body {
   flex: 1;
@@ -193,7 +193,7 @@ const emit = defineEmits<{
 .guide-dialog {
   width: min(460px, 100%);
   padding: 20px 22px;
-  color: var(--text, #1f2937);
+  color: var(--text);
 }
 .guide-head {
   display: flex;
@@ -205,13 +205,13 @@ const emit = defineEmits<{
   margin: 0;
   font-size: 15px;
   font-weight: 650;
-  color: var(--heading, #0f172a);
+  color: var(--heading);
 }
 .guide-desc {
   margin: 10px 0 16px;
   font-size: 13px;
   line-height: 1.65;
-  color: var(--muted, #475569);
+  color: var(--muted);
 }
 .guide-actions {
   display: flex;

@@ -79,7 +79,7 @@ const emit = defineEmits<{
 .shelf-toggle { display:grid; place-items:center; flex:0 0 21px; width:21px; height:21px; padding:0; border:0; border-radius:5px; background:transparent; color:var(--muted); cursor:pointer; }
 .shelf-toggle[aria-expanded="true"] .shelf-toggle-icon { transform: rotate(180deg); }
 .shelf-toggle:hover { background:var(--surface-hover); color:var(--heading); }
-.shelf-toggle:focus-visible { outline:2px solid var(--brand-accent, #0284c7); }
+.shelf-toggle:focus-visible { outline:2px solid var(--brand-accent); }
 .shelf-heading { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .shelf-heading > span { margin-inline-start: auto; color: var(--muted); font-size: 11px; }
 .shelf-hint { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
@@ -101,8 +101,8 @@ const emit = defineEmits<{
   user-select: none;
 }
 .shelf-card:active { cursor: grabbing; }
-.shelf-card:is(:hover, [aria-pressed="true"]) { border-color: var(--brand-accent, #0284c7); }
-.shelf-card:focus-visible { outline: 2px solid var(--brand-accent, #0284c7); outline-offset: -1px; }
+.shelf-card:is(:hover, [aria-pressed="true"]) { border-color: var(--brand-accent); }
+.shelf-card:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: -1px; }
 .shelf-card:disabled { opacity: .54; cursor: default; }
 .shelf-preview {
   position: relative;
@@ -110,7 +110,7 @@ const emit = defineEmits<{
   place-items: center;
   height: 43px;
   border-radius: 7px;
-  background: linear-gradient(145deg, var(--surface), color-mix(in srgb, var(--brand-accent, #0284c7) 22%, var(--panel)));
+  background: linear-gradient(145deg, var(--surface), color-mix(in srgb, var(--brand-accent) 22%, var(--panel)));
   box-shadow: inset 0 0 0 1px var(--border);
 }
 .shelf-app-icon {

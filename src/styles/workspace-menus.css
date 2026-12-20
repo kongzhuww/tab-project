@@ -30,7 +30,7 @@
 }
 .gh-inline-remark-btn.cancel {
   background: var(--surface-hover);
-  color: var(--dim, #64748b);
+  color: var(--dim);
 }
 .gh-inline-remark-btn.cancel {
   background: var(--surface-hover);

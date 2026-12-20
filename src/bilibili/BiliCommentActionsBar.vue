@@ -83,7 +83,7 @@ const formattedLikes = computed(() => {
   margin-top: 5px;
   font-size: 11px;
   line-height: 1.4;
-  color: var(--muted, #9499a0);
+  color: var(--muted);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -95,7 +95,7 @@ const formattedLikes = computed(() => {
 }
 
 .bili-comment-action-time {
-  color: var(--dim, #9499a0);
+  color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
 

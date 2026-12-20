@@ -143,10 +143,10 @@ defineExpose({
   align-items: center;
   gap: var(--tp-control-gap-sm);
   box-sizing: border-box;
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
+  border: 1px solid var(--border);
   border-radius: var(--tp-control-radius-sm);
-  background: var(--surface, #f8fafc);
-  color: var(--text, #1e293b);
+  background: var(--surface);
+  color: var(--text);
   transition:
     border-color var(--tp-transition-base),
     box-shadow var(--tp-transition-base),
@@ -178,12 +178,12 @@ defineExpose({
 }
 
 .lw-search-input:hover:not(.is-disabled) {
-  border-color: var(--border-strong, rgba(15, 23, 42, 0.24));
+  border-color: var(--border-strong);
 }
 
 .lw-search-input:focus-within:not(.is-disabled) {
   border-color: var(--tp-control-accent);
-  background: var(--panel, #ffffff);
+  background: var(--panel);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--tp-control-accent) 16%, transparent);
 }
 
@@ -196,7 +196,7 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   flex-shrink: 0;
   pointer-events: none;
 }
@@ -215,7 +215,7 @@ defineExpose({
 }
 
 .lw-search-field::placeholder {
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
 }
 
 .lw-search-field::-webkit-search-cancel-button,
@@ -234,7 +234,7 @@ defineExpose({
   border: none;
   border-radius: 50%;
   background: transparent;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   cursor: pointer;
   flex-shrink: 0;
   transition:
@@ -243,8 +243,8 @@ defineExpose({
 }
 
 .lw-search-clear:hover {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.08));
-  color: var(--heading, #0f172a);
+  background: var(--surface-hover);
+  color: var(--heading);
 }
 .lw-search-input.is-workspace {
   height: 44px; padding: 0; gap: 4px; border-radius: var(--tp-control-radius-md); color: var(--heading);
@@ -256,5 +256,5 @@ defineExpose({
   padding: 0; border: 0; border-radius: 0 9px 9px 0; color: var(--heading); background: transparent; cursor: pointer;
 }
 .lw-search-submit:hover:not(:disabled) { background: var(--surface-hover); }
-.lw-search-submit:focus-visible { outline: 2px solid var(--brand-accent, #0284c7); outline-offset: -3px; }
+.lw-search-submit:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: -3px; }
 </style>

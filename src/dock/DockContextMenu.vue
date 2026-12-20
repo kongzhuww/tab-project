@@ -239,7 +239,7 @@ function handleExternalOpen() {
   min-width: 180px;
   padding: 6px;
   animation: dockMenuPop 0.16s cubic-bezier(0.16, 1, 0.3, 1);
-  color: var(--text, #26221a);
+  color: var(--text);
   font-size: 13px;
   user-select: none;
 }
@@ -278,7 +278,7 @@ function handleExternalOpen() {
 .dock-menu-title strong {
   font-size: 12px;
   font-weight: 600;
-  color: var(--heading, #1f2937);
+  color: var(--heading);
 }
 
 .dock-status-tag {
@@ -286,8 +286,8 @@ function handleExternalOpen() {
   align-items: center;
   gap: 4px;
   font-size: 11px;
-  color: var(--muted, var(--dim, #78716c));
-  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
+  color: var(--muted, var(--dim));
+  background: var(--surface-hover);
   padding: 2px 6px;
   border-radius: 4px;
 }
@@ -295,7 +295,7 @@ function handleExternalOpen() {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--muted, #94a3b8);
+  background: var(--muted);
 }
 .dock-status-tag.is-running {
   color: var(--tp-status-success-fg);
@@ -308,7 +308,7 @@ function handleExternalOpen() {
 
 .dock-menu-divider {
   height: 1px;
-  background: var(--border, rgba(0, 0, 0, 0.08));
+  background: var(--border);
   margin: 4px 0;
 }
 
@@ -320,7 +320,7 @@ function handleExternalOpen() {
   padding: 6px 10px;
   border: none;
   background: transparent;
-  color: var(--text, #26221a);
+  color: var(--text);
   border-radius: 6px;
   cursor: pointer;
   text-align: left;
@@ -328,7 +328,7 @@ function handleExternalOpen() {
   font-size: 13px;
 }
 .dock-menu-item:hover:not(:disabled) {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.06));
+  background: var(--surface-hover);
 }
 .dock-menu-item:disabled {
   opacity: 0.35;
@@ -341,7 +341,7 @@ function handleExternalOpen() {
   justify-content: center;
   width: 16px;
   height: 16px;
-  color: var(--muted, var(--dim, #78716c));
+  color: var(--muted, var(--dim));
   flex-shrink: 0;
 }
 .dock-menu-text {
@@ -350,7 +350,7 @@ function handleExternalOpen() {
 }
 .dock-menu-text small {
   font-size: 10px;
-  color: var(--muted, var(--dim, #78716c));
+  color: var(--muted, var(--dim));
   margin-top: -1px;
 }
 

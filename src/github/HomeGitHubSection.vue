@@ -80,9 +80,9 @@ function closeLauncher() {
   height: 26px;
   padding: 0;
   border-radius: 999px;
-  border: 1px solid var(--border, rgba(148, 163, 184, 0.3));
-  background: var(--surface, #ffffff);
-  color: var(--muted, #64748b);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -91,9 +91,9 @@ function closeLauncher() {
 }
 .launcher-page-launch:hover,
 .launcher-page-launch.active {
-  background: var(--brand-accent, #0284c7);
+  background: var(--brand-accent);
   color: #ffffff;
-  border-color: var(--brand-accent, #0284c7);
+  border-color: var(--brand-accent);
   box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25);
   transform: translateY(-1px);
 }

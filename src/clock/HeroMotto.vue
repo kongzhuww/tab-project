@@ -161,8 +161,8 @@ onMounted(() => {
 
 .hero-motto-wrapper:hover .hero-motto-text {
   opacity: 1;
-  background: var(--surface-hover, rgba(255, 255, 255, 0.08));
-  border-color: var(--border, rgba(255, 255, 255, 0.1));
+  background: var(--surface-hover);
+  border-color: var(--border);
 }
 
 .motto-scroll-hint {
@@ -181,7 +181,7 @@ onMounted(() => {
   text-align: center;
   color: var(--text);
   background: var(--surface);
-  border: 1px solid var(--border-strong, #3b82f6);
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
   padding: 3px 12px;
   outline: none;

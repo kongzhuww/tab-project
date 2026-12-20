@@ -285,9 +285,9 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 6px;
   box-sizing: border-box;
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
-  color: var(--heading, #0f172a);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--heading);
   border-radius: 6px;
   cursor: pointer;
   outline: none;
@@ -344,12 +344,12 @@ onUnmounted(() => {
 }
 
 .lw-select-label.is-placeholder {
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
 }
 
 .lw-select-chevron {
   flex-shrink: 0;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   transition: transform 0.18s ease;
 }
 
@@ -404,7 +404,7 @@ onUnmounted(() => {
   padding: 4px 7px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--panel, #ffffff);
+  background: var(--panel);
   color: var(--text);
   font: inherit;
   font-size: 11px;
@@ -420,7 +420,7 @@ onUnmounted(() => {
 .lw-select-empty {
   padding: 10px 8px;
   font-size: 11.5px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   text-align: center;
 }
 
@@ -433,7 +433,7 @@ onUnmounted(() => {
   padding: 6px 8px;
   border: none;
   background: transparent;
-  color: var(--text, #1e293b);
+  color: var(--text);
   font-size: 12px;
   font-family: inherit;
   border-radius: 5px;
@@ -445,8 +445,8 @@ onUnmounted(() => {
 }
 
 .lw-select-item:hover:not(:disabled) {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
-  color: var(--heading, #0f172a);
+  background: var(--surface-hover);
+  color: var(--heading);
 }
 
 .lw-select-item.is-active {

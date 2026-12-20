@@ -147,7 +147,7 @@ onUnmounted(clearTimer);
   border: none;
   border-radius: 7px;
   background: transparent;
-  color: var(--text, #1e293b);
+  color: var(--text);
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;
@@ -158,8 +158,8 @@ onUnmounted(clearTimer);
 }
 .ctx-move-has-sub:hover:not(:disabled),
 .ctx-move-has-sub.is-open:not(:disabled) {
-  background: var(--brand-accent-soft, color-mix(in srgb, var(--brand-accent) 10%, var(--surface-hover, rgba(15, 23, 42, 0.05))));
-  color: var(--brand-accent, #0284c7);
+  background: var(--brand-accent-soft, color-mix(in srgb, var(--brand-accent) 10%, var(--surface-hover)));
+  color: var(--brand-accent);
 }
 .ctx-move-has-sub:disabled {
   opacity: 0.42;
@@ -182,14 +182,14 @@ onUnmounted(clearTimer);
 .ctx-move-arrow {
   flex-shrink: 0;
   margin-left: 6px;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
   font-size: 14px;
   line-height: 1;
   transition: transform 0.14s ease, color 0.14s ease;
 }
 .ctx-move-has-sub:hover:not(:disabled) .ctx-move-arrow,
 .ctx-move-has-sub.is-open .ctx-move-arrow {
-  color: var(--heading, #0f172a);
+  color: var(--heading);
   transform: translateX(1.5px);
 }
 </style>

@@ -17,7 +17,6 @@ const copyItems = [
   'options.html',
   'github.html',
   'bilibili.html',
-  'aihot.html',
   'sidepanel.html',
 ];
 

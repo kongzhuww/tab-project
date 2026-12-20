@@ -398,7 +398,7 @@ function isImageIcon(icon: string | undefined): boolean {
   height: 58px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: var(--panel, #ffffff);
+  background: var(--panel);
   border: 2px solid var(--window-focus-color, #0ea5e9);
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
   display: flex;
@@ -454,7 +454,7 @@ function isImageIcon(icon: string | undefined): boolean {
   transform: translate(-50%, -50%);
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: var(--panel, #ffffff);
+  background: var(--panel);
   box-shadow: 0 3px 8px rgba(15, 23, 42, 0.16);
   display: flex;
   flex-direction: column;
@@ -562,7 +562,7 @@ function isImageIcon(icon: string | undefined): boolean {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--muted, #94a3b8);
+  background: var(--muted);
 }
 
 .sfp-mini-dot.accent {
@@ -865,7 +865,7 @@ function isImageIcon(icon: string | undefined): boolean {
   border-bottom: 0;
 }
 .sfp-tab.active {
-  background: var(--panel, #ffffff);
+  background: var(--panel);
   border-color: var(--window-focus-color, #0ea5e9);
   color: var(--window-focus-color, #0ea5e9);
   font-weight: 600;

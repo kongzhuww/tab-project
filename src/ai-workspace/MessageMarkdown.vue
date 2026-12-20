@@ -36,10 +36,10 @@ watch(() => props.content, render, { flush: 'post' });
 .message-markdown :deep(h1) { font-size:1.25em; }.message-markdown :deep(h2) { font-size:1.15em; }.message-markdown :deep(h3),.message-markdown :deep(h4) { font-size:1.04em; }
 .message-markdown :deep(ul),.message-markdown :deep(ol) { margin:.5em 0; padding-left:1.55em; }.message-markdown :deep(li) { margin:.25em 0; }
 .message-markdown :deep(a) { color:#547cdb; text-decoration:underline; text-underline-offset:2px; }.message-markdown :deep(a:not([href])) { color:inherit; text-decoration:none; }
-.message-markdown :deep(code) { padding:.14em .42em; border-radius:5px; border:1px solid var(--border, rgba(115,126,155,.18)); background:var(--surface, rgba(115,126,155,.1)); font: .88em/1.55 ui-monospace,SFMono-Regular,Menlo,monospace; }
-.message-markdown :deep(pre) { overflow:auto; white-space:pre; margin:.8em 0; padding:12px 14px; border-radius:10px; border:1px solid var(--border, rgba(115,126,155,.16)); background:var(--surface, rgba(115,126,155,.09)); }.message-markdown :deep(pre code) { padding:0; border:0; background:none; font-size:12.5px; }
-.message-markdown :deep(blockquote) { margin:.7em 0; padding:.1em .8em; border-left:3px solid #a9b7d5; color:var(--muted,#708099); }
-.message-markdown :deep(table) { display:block; max-width:100%; overflow:auto; border-collapse:collapse; margin:.8em 0; }.message-markdown :deep(th),.message-markdown :deep(td) { padding:6px 10px; border:1px solid var(--border,#e4e8ef); text-align:left; }
+.message-markdown :deep(code) { padding:.14em .42em; border-radius:5px; border:1px solid var(--border); background:var(--surface); font: .88em/1.55 ui-monospace,SFMono-Regular,Menlo,monospace; }
+.message-markdown :deep(pre) { overflow:auto; white-space:pre; margin:.8em 0; padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--surface); }.message-markdown :deep(pre code) { padding:0; border:0; background:none; font-size:12.5px; }
+.message-markdown :deep(blockquote) { margin:.7em 0; padding:.1em .8em; border-left:3px solid #a9b7d5; color:var(--muted); }
+.message-markdown :deep(table) { display:block; max-width:100%; overflow:auto; border-collapse:collapse; margin:.8em 0; }.message-markdown :deep(th),.message-markdown :deep(td) { padding:6px 10px; border:1px solid var(--border); text-align:left; }
 .message-markdown :deep(.obs-math-block) { display:flex; justify-content:center; max-width:100%; overflow-x:auto; margin:1em 0; }
 .message-markdown :deep(math) { font-family:"Latin Modern Math","Cambria Math","STIX Two Math","Noto Sans Math",serif; }
 .message-markdown :deep(img) { max-width:100%; height:auto; border-radius:8px; cursor:zoom-in; transition:transform .15s ease, box-shadow .15s ease; }

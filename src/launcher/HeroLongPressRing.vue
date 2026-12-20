@@ -45,8 +45,8 @@ defineProps<{
   height: 44px;
   transform: translate(-50%, -50%);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--panel, #ffffff) 88%, transparent);
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.14));
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1px solid var(--border);
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
   pointer-events: none;
   display: grid;
@@ -70,7 +70,7 @@ defineProps<{
 }
 .hero-longpress-track {
   fill: none;
-  stroke: color-mix(in srgb, var(--border, #cbd5e1) 85%, transparent);
+  stroke: color-mix(in srgb, var(--border) 85%, transparent);
   stroke-width: 3.5;
 }
 .hero-longpress-fill {

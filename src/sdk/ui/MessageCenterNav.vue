@@ -30,7 +30,7 @@ function onKeydown(event: KeyboardEvent) {
 .sdk-message-nav { display:grid; gap:4px; min-width:0; }
 button { width:100%; display:grid; grid-template-columns:6px minmax(0,1fr) auto; align-items:center; gap:8px; min-height:34px; text-align:left; border:1px solid transparent; border-radius:7px; background:transparent; color:var(--text); font:inherit; font-size:12px; cursor:pointer; padding:6px 8px; }
 button:hover { background:var(--surface-hover); }
-button[aria-selected="true"] { background:var(--brand-accent-soft,#00aeec20); border-color:var(--border); color:var(--heading); font-weight:600; }
+button[aria-selected="true"] { background:var(--brand-accent-soft); border-color:var(--border); color:var(--heading); font-weight:600; }
 button:focus-visible { outline:2px solid var(--window-focus-color,#0284c7); outline-offset:1px; }
 .tab-dot { width:6px; height:6px; background:var(--dim); border-radius:50%; }
 button[aria-selected="true"] .tab-dot { background:var(--window-focus-color,#0284c7); }

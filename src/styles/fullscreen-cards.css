@@ -97,7 +97,7 @@ body.has-card-fullscreen .card.card-fullscreen:hover {
   border-radius: 0 !important;
   padding: 16px 28px 74px !important;
   box-sizing: border-box !important;
-  background: var(--panel, #0e141d) !important;
+  background: var(--panel) !important;
   display: flex !important;
   flex-direction: column !important;
   overflow: hidden !important;

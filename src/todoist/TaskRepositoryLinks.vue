@@ -361,7 +361,7 @@ function openGitHubDetail(fullName: string, e: MouseEvent) {
 
 .btn-add-link:hover {
   color: var(--heading);
-  background: var(--surface-hover, rgba(0, 0, 0, 0.05));
+  background: var(--surface-hover);
 }
 
 .association-form {
@@ -442,7 +442,7 @@ function openGitHubDetail(fullName: string, e: MouseEvent) {
 
 .bili-assoc-card:hover {
   border-color: var(--brand-accent);
-  background: var(--surface-hover, rgba(0, 0, 0, 0.03));
+  background: var(--surface-hover);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
 }
 
@@ -650,8 +650,8 @@ function openGitHubDetail(fullName: string, e: MouseEvent) {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: var(--panel, #ffffff);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+  background: var(--panel);
+  border: 1px solid var(--border);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   display: flex;
   align-items: center;
@@ -679,7 +679,7 @@ function openGitHubDetail(fullName: string, e: MouseEvent) {
   margin-top: 5px;
   font-size: 11px;
   font-weight: 500;
-  color: var(--text, #334155);
+  color: var(--text);
   text-align: center;
   width: 100%;
   overflow: hidden;

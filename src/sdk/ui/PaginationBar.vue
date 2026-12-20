@@ -133,9 +133,9 @@ function submitJumpPage(): void {
   height: 34px;
   padding: 0 8px;
   border-radius: var(--tp-control-radius-xs);
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.12));
-  background: var(--panel, #ffffff);
-  color: var(--heading, #1e293b);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--heading);
   font-family: inherit;
   font-size: var(--tp-control-md);
   font-weight: 500;
@@ -154,8 +154,8 @@ function submitJumpPage(): void {
   min-width: auto;
 }
 .sdk-page-btn:hover:not(:disabled):not(.active) {
-  background: var(--surface-hover, #e5e7eb);
-  border-color: var(--border-strong, rgba(15, 23, 42, 0.22));
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
 }
 .sdk-page-btn.active {
   background: #00aeec;
@@ -168,7 +168,7 @@ function submitJumpPage(): void {
   cursor: not-allowed;
 }
 .sdk-page-ellipsis {
-  color: var(--muted, #64748b);
+  color: var(--muted);
   cursor: default;
 }
 .sdk-page-jumper {
@@ -176,16 +176,16 @@ function submitJumpPage(): void {
   align-items: center;
   gap: 7px;
   font-size: var(--tp-control-md);
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .sdk-page-input {
   width: 48px;
   height: var(--tp-control-height-sm);
   padding: 0 6px;
   border-radius: var(--tp-control-radius-xs);
-  border: 1px solid var(--border, rgba(15, 23, 42, 0.15));
-  background: var(--panel, #ffffff);
-  color: var(--heading, #0f172a);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--heading);
   font: inherit;
   font-size: var(--tp-control-md);
   text-align: center;

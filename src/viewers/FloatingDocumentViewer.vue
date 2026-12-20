@@ -1122,7 +1122,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   flex-shrink: 0;
 }
 .np-tab:hover:not(.active) {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.05));
+  background: var(--surface-hover);
   color: var(--text, var(--text));
 }
 .np-tab.active {
@@ -1163,7 +1163,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--brand-accent, #0284c7);
+  background: var(--brand-accent);
   flex-shrink: 0;
 }
 .np-tab-close {
@@ -1180,7 +1180,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   flex-shrink: 0;
 }
 .np-tab-close:hover {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.09));
+  background: var(--surface-hover);
   color: var(--heading, var(--heading));
   opacity: 1;
 }
@@ -1207,7 +1207,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   justify-content: center;
 }
 .np-new-tab-btn:hover {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.08));
+  background: var(--surface-hover);
   color: var(--heading, var(--heading));
 }
 
@@ -1241,7 +1241,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   text-align: left;
 }
 .np-popover-item:hover {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.06));
+  background: var(--surface-hover);
 }
 
 /* ==================== 2. 命令与标题栏 ==================== */
@@ -1282,7 +1282,7 @@ function tabTypeBadge(tab: DocumentTab): string {
 }
 .np-inline-title:focus {
   background: var(--surface, var(--surface));
-  border-color: var(--brand-accent, #0284c7);
+  border-color: var(--brand-accent);
 }
 
 .np-repo-link {
@@ -1294,7 +1294,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   text-decoration: none;
 }
 .np-repo-link strong {
-  color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
 }
 .np-repo-link:hover strong {
   text-decoration: underline;
@@ -1359,7 +1359,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 .np-seg-btn.is-var {
-  color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
 }
 
 .np-action-btn {
@@ -1380,16 +1380,16 @@ function tabTypeBadge(tab: DocumentTab): string {
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 .np-action-btn:hover:not(:disabled) {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.06));
-  border-color: color-mix(in srgb, var(--brand-accent, #0284c7) 40%, var(--border, var(--border)));
+  background: var(--surface-hover);
+  border-color: color-mix(in srgb, var(--brand-accent) 40%, var(--border, var(--border)));
 }
 .np-action-btn.primary {
-  background: var(--brand-accent, #0284c7);
-  border-color: var(--brand-accent, #0284c7);
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
   color: #ffffff;
 }
 .np-action-btn.primary:hover {
-  background: var(--brand-accent-hover, #0369a1);
+  background: var(--brand-accent-hover);
 }
 .np-action-btn.success {
   background: rgba(16, 185, 129, 0.12);
@@ -1397,8 +1397,8 @@ function tabTypeBadge(tab: DocumentTab): string {
   color: var(--tp-status-success-fg);
 }
 .np-action-btn.active {
-  border-color: var(--brand-accent, #0284c7);
-  color: var(--brand-accent, #0284c7);
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
 }
 .np-action-btn:disabled {
   opacity: 0.45;
@@ -1458,9 +1458,9 @@ function tabTypeBadge(tab: DocumentTab): string {
   background: rgba(245, 158, 11, 0.08);
 }
 .np-meta-more-btn.active {
-  color: var(--brand-accent, #0284c7);
-  border-color: color-mix(in srgb, var(--brand-accent, #0284c7) 40%, var(--border, var(--border)));
-  background: color-mix(in srgb, var(--brand-accent, #0284c7) 8%, var(--panel, var(--panel)));
+  color: var(--brand-accent);
+  border-color: color-mix(in srgb, var(--brand-accent) 40%, var(--border, var(--border)));
+  background: color-mix(in srgb, var(--brand-accent) 8%, var(--panel, var(--panel)));
 }
 .np-meta-more-btn {
   margin-left: auto;
@@ -1514,7 +1514,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   outline: none;
 }
 .np-detail-input:focus {
-  border-color: var(--brand-accent, #0284c7);
+  border-color: var(--brand-accent);
 }
 .np-detail-short {
   flex: 1;
@@ -1551,9 +1551,9 @@ function tabTypeBadge(tab: DocumentTab): string {
 }
 .np-gh-pill.is-lang-toggle {
   cursor: pointer;
-  color: var(--brand-accent, #0284c7);
-  border-color: color-mix(in srgb, var(--brand-accent, #0284c7) 32%, var(--border, var(--border)));
-  background: color-mix(in srgb, var(--brand-accent, #0284c7) 8%, var(--panel, var(--panel)));
+  color: var(--brand-accent);
+  border-color: color-mix(in srgb, var(--brand-accent) 32%, var(--border, var(--border)));
+  background: color-mix(in srgb, var(--brand-accent) 8%, var(--panel, var(--panel)));
   font-weight: 500;
 }
 .np-gh-pill.is-stars {
@@ -1664,7 +1664,7 @@ function tabTypeBadge(tab: DocumentTab): string {
 .np-var-label {
   font-size: 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
 }
 .np-var-textarea {
   width: 100%;
@@ -1679,7 +1679,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   outline: none;
 }
 .np-var-textarea:focus {
-  border-color: var(--brand-accent, #0284c7);
+  border-color: var(--brand-accent);
   background: var(--panel, var(--panel));
 }
 .np-vars-preview {
@@ -1724,8 +1724,8 @@ function tabTypeBadge(tab: DocumentTab): string {
 .np-reader-quote {
   margin: 0 0 16px;
   padding: 10px 14px;
-  border-left: 3px solid var(--brand-accent, #0284c7);
-  background: color-mix(in srgb, var(--brand-accent, #0284c7) 6%, var(--surface, var(--surface)));
+  border-left: 3px solid var(--brand-accent);
+  background: color-mix(in srgb, var(--brand-accent) 6%, var(--surface, var(--surface)));
   border-radius: 6px;
   font-size: 13px;
   color: var(--text, var(--text));
@@ -1796,8 +1796,8 @@ function tabTypeBadge(tab: DocumentTab): string {
   cursor: pointer;
 }
 .np-markdown-html :deep(.np-code-copy-btn:hover) {
-  color: var(--brand-accent, #0284c7);
-  border-color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
+  border-color: var(--brand-accent);
 }
 .np-markdown-html :deep(table) {
   border-collapse: collapse;
@@ -1839,7 +1839,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   width: 26px;
   height: 26px;
   border: 2.5px solid var(--border, var(--border));
-  border-top-color: var(--brand-accent, #0284c7);
+  border-top-color: var(--brand-accent);
   border-radius: 50%;
   animation: np-spin 0.8s linear infinite;
 }
@@ -1898,8 +1898,8 @@ function tabTypeBadge(tab: DocumentTab): string {
   white-space: nowrap;
 }
 .np-toc-item:hover {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.06));
-  color: var(--brand-accent, #0284c7);
+  background: var(--surface-hover);
+  color: var(--brand-accent);
 }
 .np-toc-item.level-2 { padding-left: 14px; }
 .np-toc-item.level-3 { padding-left: 22px; font-size: 11.5px; }
@@ -1934,7 +1934,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   opacity: 0.4;
 }
 .np-status-toast {
-  color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1974,7 +1974,7 @@ function tabTypeBadge(tab: DocumentTab): string {
   width: 14px;
   height: 14px;
   cursor: nwse-resize;
-  background: linear-gradient(135deg, transparent 50%, color-mix(in srgb, var(--muted, #94a3b8) 55%, transparent) 50%);
+  background: linear-gradient(135deg, transparent 50%, color-mix(in srgb, var(--muted) 55%, transparent) 50%);
   border-radius: 2px;
   opacity: 0.7;
   margin-right: -4px;

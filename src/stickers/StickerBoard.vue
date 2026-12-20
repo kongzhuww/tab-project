@@ -1909,7 +1909,7 @@ function handleMenuDelete(event: MouseEvent) {
   white-space: nowrap;
 }
 .win-crumb-btn:hover {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.05));
+  background: var(--surface-hover);
   color: var(--heading);
 }
 .win-crumb-btn.current {
@@ -1983,10 +1983,10 @@ function handleMenuDelete(event: MouseEvent) {
   transition: background-color 0.12s ease;
 }
 .win-nav-item:hover {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.05));
+  background: var(--surface-hover);
 }
 .win-nav-item.active {
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.1));
+  background: var(--brand-accent-soft);
   color: var(--heading);
   font-weight: 500;
 }
@@ -1998,11 +1998,11 @@ function handleMenuDelete(event: MouseEvent) {
   bottom: 8px;
   width: 3px;
   border-radius: 2px;
-  background: var(--brand-accent, #0284c7);
+  background: var(--brand-accent);
 }
 .win-nav-item.is-drop-target {
-  outline: 1.5px dashed var(--brand-accent, #0284c7);
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.14));
+  outline: 1.5px dashed var(--brand-accent);
+  background: var(--brand-accent-soft);
 }
 
 .win-nav-folder-ico {
@@ -2042,9 +2042,9 @@ function handleMenuDelete(event: MouseEvent) {
   position: relative;
 }
 .win-main-pane.is-external-dragging {
-  outline: 2px dashed var(--brand-accent, #0284c7);
+  outline: 2px dashed var(--brand-accent);
   outline-offset: -6px;
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.05));
+  background: var(--brand-accent-soft);
 }
 
 /* ==================== 详细信息表格视图（公共样式已抽离至 src/styles/win-explorer.css） ==================== */
@@ -2084,7 +2084,7 @@ function handleMenuDelete(event: MouseEvent) {
   position: absolute;
   z-index: 30;
   pointer-events: none;
-  border: 1px solid var(--brand-accent, #0284c7);
+  border: 1px solid var(--brand-accent);
   background: rgba(2, 132, 199, 0.14);
   border-radius: 3px;
 }
@@ -2110,14 +2110,14 @@ function handleMenuDelete(event: MouseEvent) {
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 .win-icon-tile:hover {
-  background: var(--surface-hover, rgba(15, 23, 42, 0.05));
+  background: var(--surface-hover);
 }
 .win-icon-tile.selected {
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.13));
+  background: var(--brand-accent-soft);
   border-color: rgba(2, 132, 199, 0.35);
 }
 .win-icon-tile.is-drop-target {
-  outline: 1.5px dashed var(--brand-accent, #0284c7);
+  outline: 1.5px dashed var(--brand-accent);
 }
 
 .win-tile-thumb {

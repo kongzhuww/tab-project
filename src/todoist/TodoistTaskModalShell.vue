@@ -294,9 +294,9 @@ onUnmounted(() => {
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 700;
-  color: var(--brand-accent, #0284c7);
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
-  border: 1px solid color-mix(in srgb, var(--brand-accent, #0284c7) 26%, transparent);
+  color: var(--brand-accent);
+  background: var(--brand-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--brand-accent) 26%, transparent);
   white-space: nowrap;
 }
 
@@ -401,8 +401,8 @@ onUnmounted(() => {
 
 .ttm-form textarea:focus {
   outline: none;
-  border-color: var(--brand-accent, #0284c7);
-  box-shadow: 0 0 0 2px var(--brand-accent-soft, rgba(2, 132, 199, 0.16));
+  border-color: var(--brand-accent);
+  box-shadow: 0 0 0 2px var(--brand-accent-soft);
 }
 
 .ttm-date-button {
@@ -423,7 +423,7 @@ onUnmounted(() => {
 }
 
 .ttm-date-button:hover:not(:disabled) {
-  border-color: var(--brand-accent, #0284c7);
+  border-color: var(--brand-accent);
   background: var(--surface-hover);
 }
 
@@ -440,7 +440,7 @@ onUnmounted(() => {
   padding: 0 16px;
   border: 0;
   border-radius: 9px;
-  background: var(--brand-accent, #0284c7);
+  background: var(--brand-accent);
   color: #ffffff;
   font-size: 13px;
   font-weight: 650;
@@ -449,7 +449,7 @@ onUnmounted(() => {
 }
 
 .ttm-submit-btn:hover:not(:disabled) {
-  background: var(--brand-accent-hover, #0369a1);
+  background: var(--brand-accent-hover);
 }
 
 .ttm-submit-btn:disabled {

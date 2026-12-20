@@ -210,13 +210,13 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--border, rgba(19, 20, 22, 0.1));
+  border: 1px solid var(--border);
   border-radius: 999px;
   padding: 5px 11px;
-  background: color-mix(in srgb, var(--panel, #ffffff) 82%, transparent);
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  color: var(--muted, #526075);
+  color: var(--muted);
   font: inherit;
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
@@ -225,9 +225,9 @@ onBeforeUnmount(() => {
 }
 .usage-pill-trigger:hover,
 .usage-pill-trigger.open {
-  background: var(--panel, #ffffff);
-  color: var(--text, #1f2937);
-  border-color: var(--border, #cbd5e1);
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--border);
 }
 .usage-pill-trigger svg {
   width: 13px;
@@ -276,11 +276,11 @@ onBeforeUnmount(() => {
   min-width: 0;
   padding: 6px 9px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--text, #1e293b) 5.5%, var(--panel, #ffffff));
+  background: color-mix(in srgb, var(--text) 5.5%, var(--panel));
 }
 .tile-label {
   font-size: 11px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -288,7 +288,7 @@ onBeforeUnmount(() => {
 .tile-val {
   font-size: 13px;
   font-weight: 600;
-  color: var(--text, #131416);
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -306,19 +306,19 @@ onBeforeUnmount(() => {
 .heat-cell {
   aspect-ratio: 1;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--text, #131416) 9%, transparent);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
   transition: background-color 180ms ease;
 }
 .heat-cell.future { opacity: .35; }
-.heat-cell[data-level="1"] { background: color-mix(in srgb, #3b6ecf 24%, color-mix(in srgb, var(--text, #131416) 8%, transparent)); }
-.heat-cell[data-level="2"] { background: color-mix(in srgb, #3b6ecf 44%, color-mix(in srgb, var(--text, #131416) 8%, transparent)); }
-.heat-cell[data-level="3"] { background: color-mix(in srgb, #3b6ecf 64%, color-mix(in srgb, var(--text, #131416) 8%, transparent)); }
-.heat-cell[data-level="4"] { background: color-mix(in srgb, #3b6ecf 84%, color-mix(in srgb, var(--text, #131416) 8%, transparent)); }
+.heat-cell[data-level="1"] { background: color-mix(in srgb, #3b6ecf 24%, color-mix(in srgb, var(--text) 8%, transparent)); }
+.heat-cell[data-level="2"] { background: color-mix(in srgb, #3b6ecf 44%, color-mix(in srgb, var(--text) 8%, transparent)); }
+.heat-cell[data-level="3"] { background: color-mix(in srgb, #3b6ecf 64%, color-mix(in srgb, var(--text) 8%, transparent)); }
+.heat-cell[data-level="4"] { background: color-mix(in srgb, #3b6ecf 84%, color-mix(in srgb, var(--text) 8%, transparent)); }
 .heat-cell[data-level="5"] { background: #3b6ecf; }
 .heatmap-footer { display: flex; align-items: center; justify-content: space-between; min-height: 16px; }
-.fun-book { font-size: 11.5px; color: var(--muted, #64748b); font-variant-numeric: tabular-nums; }
+.fun-book { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.models-empty { padding: 26px 0; text-align: center; font-size: 12px; color: var(--muted, #94a3b8); }
+.models-empty { padding: 26px 0; text-align: center; font-size: 12px; color: var(--muted); }
 .models-panel { display: flex; flex-direction: column; gap: 10px; }
 .chart-area { display: flex; gap: 8px; }
 .y-axis {
@@ -329,7 +329,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   align-items: flex-end;
   font-size: 10.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
   flex: none;
 }
@@ -345,7 +345,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-end;
   gap: 5px;
-  border-bottom: 1px solid var(--border, rgba(19, 20, 22, 0.1));
+  border-bottom: 1px solid var(--border);
 }
 .chart-col-slot {
   flex: 1 1 0;
@@ -370,7 +370,7 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-around;
   font-size: 10.5px;
-  color: var(--muted, #64748b);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .chart-x-axis span {
@@ -401,20 +401,20 @@ onBeforeUnmount(() => {
 .legend-name {
   min-width: 0;
   flex: 1;
-  color: var(--text, #1f2937);
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .legend-io {
   flex: none;
-  color: var(--muted, #64748b);
+  color: var(--muted);
 }
 .legend-pct {
   flex: none;
   width: 40px;
   text-align: right;
   font-weight: 600;
-  color: var(--text, #1f2937);
+  color: var(--text);
 }
 </style>

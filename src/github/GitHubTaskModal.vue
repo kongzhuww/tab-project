@@ -327,8 +327,8 @@ function openCreatedTask(taskId: string) {
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background: var(--brand-accent-soft, rgba(2, 132, 199, 0.12));
-  color: var(--brand-accent, #0284c7);
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent);
   flex-shrink: 0;
 }
 
@@ -389,7 +389,7 @@ function openCreatedTask(taskId: string) {
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--panel);
-  color: var(--brand-accent, #0284c7);
+  color: var(--brand-accent);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
