@@ -132,11 +132,12 @@ test("dark theme covers Bilibili comments drawer and Todoist workspace calendar/
 });
 
 test("dark theme adapts main search suggestions, Bilibili search dropdown, GitHub Star board, and removes Dock market button", async () => {
-  const [stylesBundle, ghBundle, ghCardVue, dockVue] = await Promise.all([
+  const [stylesBundle, ghBundle, ghCardVue, dockVue, coreTokens] = await Promise.all([
     readModuleBundle("src/styles", [".css"]),
     readModuleBundle("src/github", [".vue", ".css"]),
     read("src/github/GitHubWorkspaceCard.vue"),
     read("src/dock/AppDock.vue"),
+    read("src/design/tokens/core.css"),
   ]);
 
   assert.ok(stylesBundle.includes('html[data-theme="dark"] .search-suggestions'));
@@ -145,7 +146,8 @@ test("dark theme adapts main search suggestions, Bilibili search dropdown, GitHu
   assert.ok(stylesBundle.includes('background:var(--panel, rgba(255,255,255,.98))'));
   assert.ok(ghBundle.includes('background: var(--panel, #ffffff);'));
   assert.ok(!ghBundle.includes('var(--bg,'));
-  assert.ok(ghCardVue.includes('var(--surface-hover,'));
+  assert.match(ghCardVue, /\.gh-header-msg-btn:hover\s*\{[^}]*\bbackground:\s*var\(--surface-hover\)\s*;/);
+  assert.match(coreTokens, /:root\s*\{[^}]*--surface-hover:\s*[^;\s][^;]*;/);
   assert.ok(!dockVue.includes('mac-dock-market-btn'));
 });
 

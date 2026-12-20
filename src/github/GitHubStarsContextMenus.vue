@@ -184,15 +184,7 @@ function handleMoveSelect(targetId: string): void {
   justify-content: flex-start;
   gap: 7px;
 }
-.gh-list-col-menu .fo-cover-menu-item.danger {
-  color: var(--danger, #ef4444);
-}
-.gh-list-col-menu .fo-cover-menu-item.danger:hover {
-  background: rgba(239, 68, 68, 0.08);
-  color: #dc2626;
-}
 .fo-cover-context-menu {
-  padding: 4px 0;
   min-width: 170px;
 }
 .fo-cover-context-menu :deep(.fo-cover-menu-item),
@@ -206,34 +198,40 @@ function handleMoveSelect(targetId: string): void {
   border: none;
   border-radius: 6px;
   font-size: 12px;
-  color: var(--text, #1e293b);
+  color: var(--text);
   cursor: pointer;
   text-align: left;
+  transition: background-color var(--tp-transition-fast), color var(--tp-transition-fast);
 }
 .fo-cover-context-menu :deep(.fo-cover-menu-item:hover:not(:disabled)),
 .fo-cover-context-menu :deep(.fo-cover-menu-item.is-open:not(:disabled)),
-.fo-cover-menu-item:hover {
-  background: var(--surface, #f1f5f9);
+.fo-cover-menu-item:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.fo-cover-context-menu :deep(.fo-cover-menu-item:focus-visible),
+.fo-cover-menu-item:focus-visible {
+  outline: 2px solid var(--tp-control-focus-ring);
+  outline-offset: -2px;
 }
 .fo-cover-menu-item.danger {
-  color: var(--danger, #ef4444);
+  color: var(--tp-control-danger);
 }
-.fo-cover-menu-item.danger:hover {
-  background: rgba(239, 68, 68, 0.08);
-  color: #dc2626;
+.fo-cover-menu-item.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tp-surface-danger) 10%, transparent);
+  color: var(--tp-surface-danger-hover);
 }
 .gh-context-divider {
   height: 1px;
   margin: 4px 0;
-  background: var(--border, rgba(0, 0, 0, 0.08));
+  background: var(--border);
 }
 .fo-cover-menu-item.primary {
-  color: #0284c7;
+  color: var(--tp-control-accent);
   font-weight: 600;
 }
 .fo-cover-context-menu :deep(.fo-cover-menu-item:disabled),
 .fo-cover-menu-item:disabled {
-  opacity: 0.48;
+  opacity: var(--tp-control-disabled-opacity);
   cursor: default;
 }
 </style>

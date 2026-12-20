@@ -413,35 +413,40 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
 <style scoped>
 /* 🔔 GitHub 顶栏消息通知按钮（契合系统主题变量，对标 B站 消息按钮） */
 .gh-header-msg-btn {
-  position: relative !important;
-  margin: 0 !important;
-  height: 32px !important;
-  padding: 0 12px !important;
-  white-space: nowrap !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  border-radius: 8px !important;
-  cursor: pointer !important;
-  background: var(--surface, rgba(255, 255, 255, 0.08)) !important;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.12)) !important;
-  color: var(--text, #334155) !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
-  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
-  flex-shrink: 0 !important;
+  position: relative;
+  margin: 0;
+  height: var(--tp-control-height-sm);
+  padding: 0 12px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--tp-control-radius-sm);
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color var(--tp-transition-fast), border-color var(--tp-transition-fast), color var(--tp-transition-fast);
+  flex-shrink: 0;
 }
 
 .gh-header-msg-btn:hover {
-  background: var(--surface-hover, rgba(0, 0, 0, 0.05)) !important;
-  color: var(--heading, #0f172a) !important;
-  border-color: rgba(2, 132, 199, 0.45) !important;
+  background: var(--surface-hover);
+  color: var(--heading);
+  border-color: color-mix(in srgb, var(--tp-control-accent) 45%, transparent);
 }
 
 .gh-header-msg-btn.is-active {
-  background: rgba(2, 132, 199, 0.12) !important;
-  border-color: #0284c7 !important;
-  color: #0284c7 !important;
+  background: var(--brand-accent-soft);
+  border-color: var(--tp-control-accent);
+  color: var(--tp-control-accent);
+}
+
+.gh-header-msg-btn:focus-visible {
+  outline: 2px solid var(--tp-control-focus-ring);
+  outline-offset: 2px;
 }
 
 .gh-header-msg-icon {
@@ -460,9 +465,9 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
   min-width: 15px;
   height: 15px;
   padding: 0 3px;
-  border-radius: 10px;
-  background: #ef4444;
-  color: #fff;
+  border-radius: var(--tp-control-radius-pill);
+  background: var(--tp-control-danger);
+  color: var(--tp-control-accent-text);
   font-size: 8.5px;
   font-weight: 750;
   box-shadow: 0 1px 3px rgba(239, 68, 68, 0.35);
@@ -475,7 +480,9 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
 .gh-owned-section{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 4px 6px 8px;font-size:11px;font-weight:700;color:var(--heading)}
 .gh-owned-section span{margin-inline-end:auto}
 .gh-owned-section-actions{display:inline-flex;align-items:center;gap:4px}
-.gh-search-return{grid-area:return;justify-self:start;padding:2px 5px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:10px;cursor:pointer;white-space:nowrap}
+.gh-search-return{grid-area:return;justify-self:start;padding:2px 5px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:10px;cursor:pointer;white-space:nowrap;transition:background-color var(--tp-transition-fast),border-color var(--tp-transition-fast),color var(--tp-transition-fast)}
+.gh-search-return:hover{background:var(--surface-hover);border-color:var(--border-strong);color:var(--heading)}
+.gh-search-return:focus-visible{outline:2px solid var(--tp-control-focus-ring);outline-offset:2px}
 .gh-hero-global-only {
   grid-template: "search" auto / minmax(0, 1fr);
   padding-bottom: 4px;
@@ -500,7 +507,7 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
 .gh-bili-sort button {
   padding: 8px 13px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--tp-control-radius-xs);
   background: var(--surface);
   color: var(--muted);
   cursor: pointer;
@@ -508,16 +515,20 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
   white-space: nowrap;
   flex-shrink: 0;
   line-height: 1.2;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color var(--tp-transition-fast), color var(--tp-transition-fast);
 }
 .gh-bili-sort button:hover:not(.on) {
   background: var(--surface-hover);
   color: var(--text);
 }
 .gh-bili-sort button.on {
-  background: #00aeec;
-  color: #fff;
+  background: var(--tp-control-accent);
+  color: var(--tp-control-accent-text);
   font-weight: 700;
+}
+.gh-bili-sort button:focus-visible {
+  outline: 2px solid var(--tp-control-focus-ring);
+  outline-offset: 2px;
 }
 .gh-star-search-row .gh-star-search-input {
   width: min(210px, 100%);

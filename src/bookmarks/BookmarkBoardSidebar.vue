@@ -143,6 +143,12 @@ const creation: CreationPromptState = {
 .dl-cat-item:hover {
   background: color-mix(in srgb, var(--text) 6%, transparent);
 }
+.dl-cat-item:focus-visible,
+.dl-sidebar-add:focus-visible,
+.dl-mini-btn:focus-visible {
+  outline: 2px solid var(--tp-control-focus-ring);
+  outline-offset: 1px;
+}
 .dl-cat-item.active {
   background: color-mix(in srgb, var(--text) 10%, var(--surface));
   color: var(--heading);
@@ -176,7 +182,7 @@ const creation: CreationPromptState = {
   cursor: pointer;
 }
 .dl-sidebar-add:hover:not(:disabled) {
-  border-color: var(--primary, #0284c7);
+  border-color: var(--tp-control-accent);
   color: var(--heading);
 }
 
@@ -202,8 +208,8 @@ const creation: CreationPromptState = {
   cursor: pointer;
 }
 .dl-mini-btn.primary {
-  background: var(--primary, #0284c7);
-  border-color: var(--primary, #0284c7);
-  color: #ffffff;
+  background: var(--tp-control-accent);
+  border-color: var(--tp-control-accent);
+  color: var(--tp-control-accent-text);
 }
 </style>

@@ -482,7 +482,7 @@ test("AppIcon sprite includes more-vertical and migrated menus, cards, modals, a
   }
 });
 
-test("unified SDK controls and surfaces share token entrypoints and all referenced --tp-* tokens are defined", async () => {
+test("unified SDK controls, surfaces, and GitHub/bookmarks consumers share token entrypoints and all referenced --tp-* tokens are defined", async () => {
   const [tokensIndex, baseCss, assetsStyles, moduleShell, optionsShell, controlsCss, surfacesCss, typographyCss] =
     await Promise.all([
       read("src/design/tokens/index.css"),
@@ -547,22 +547,34 @@ test("unified SDK controls and surfaces share token entrypoints and all referenc
     "src/sdk/ui/BatchActionBar.vue",
     "src/sdk/ui/WorkspaceChannels.vue",
     "src/toolkit/glass-surface.css",
+    "src/bookmarks/BookmarkBoardShell.vue",
+    "src/bookmarks/BookmarkBoardSidebar.vue",
+    "src/bookmarks/BookmarkContextMenu.vue",
+    "src/bookmarks/BookmarkDeleteFolderDialog.vue",
+    "src/github/GitHubSidebarFolders.vue",
+    "src/github/GitHubStarsContextMenus.vue",
+    "src/github/GitHubWorkspaceCard.vue",
+    "src/github/github-stars-board.css",
+    "src/styles/bookmarks.css",
+    "src/styles/github-workspace.css",
   ];
 
   const channelsSrc = await read("src/sdk/ui/WorkspaceChannels.vue");
   assert.match(channelsSrc, /outline:\s*2px solid var\(--tp-control-focus-ring\)/);
   assert.doesNotMatch(channelsSrc, /var\(--window-focus-color/);
 
-  const usedTokens = new Set();
+  let referencedCount = 0;
   for (const relPath of tokenConsumers) {
     const src = await read(relPath);
     for (const match of src.matchAll(/var\(\s*(--tp-[a-z0-9-]+)/g)) {
-      usedTokens.add(match[1]);
+      const token = match[1];
+      referencedCount += 1;
+      assert.ok(
+        definedTokens.has(token),
+        `Token ${token} referenced in ${relPath} must be defined in controls.css, surfaces.css, or typography.css`
+      );
     }
   }
 
-  assert.ok(usedTokens.size > 0, "SDK controls and window/overlay surfaces should reference --tp-* tokens");
-  for (const token of usedTokens) {
-    assert.ok(definedTokens.has(token), `Token ${token} referenced by SDK controls/surfaces must be defined in controls.css, surfaces.css, or typography.css`);
-  }
+  assert.ok(referencedCount > 0, "SDK controls, surfaces, and GitHub/bookmarks consumers should reference --tp-* tokens");
 });

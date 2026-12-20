@@ -190,24 +190,13 @@ async function handleMoveLink(destId: string) {
   font-family: inherit;
 }
 
-.dl-ctx-menu {
-  z-index: 999900;
-  min-width: 164px;
-  padding: 5px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
+/* 菜单实心材质、圆角、内距与阴影由 ContextMenuSurface 及 surfaces.css 统一提供 */
 .dl-ctx-item {
   display: block;
   width: 100%;
   box-sizing: border-box;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--tp-control-radius-xs);
   padding: 7px 10px;
   background: transparent;
   color: var(--text);
@@ -220,11 +209,15 @@ async function handleMoveLink(destId: string) {
   background: color-mix(in srgb, var(--text) 7%, transparent);
   color: var(--heading);
 }
+.dl-ctx-item:focus-visible {
+  outline: 2px solid var(--tp-control-focus-ring);
+  outline-offset: -2px;
+}
 .dl-ctx-item.danger {
-  color: #ef4444;
+  color: var(--tp-surface-danger);
 }
 .dl-ctx-item.danger.is-confirming {
-  background: #ef4444;
-  color: #ffffff;
+  background: var(--tp-surface-danger);
+  color: var(--tp-control-accent-text);
 }
 </style>

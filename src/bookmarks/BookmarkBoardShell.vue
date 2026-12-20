@@ -190,8 +190,14 @@ const {
   background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--heading);
 }
+.dl-head-icon-btn:focus-visible,
+.dl-size-pill:focus-visible,
+.dl-mini-btn:focus-visible {
+  outline: 2px solid var(--tp-control-focus-ring);
+  outline-offset: 1px;
+}
 .dl-head-icon-btn:disabled {
-  opacity: 0.45;
+  opacity: var(--tp-control-disabled-opacity);
   cursor: not-allowed;
 }
 
@@ -203,11 +209,11 @@ const {
   top: calc(100% + 6px);
   right: 0;
   width: 176px;
-  padding: 6px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  padding: var(--tp-surface-menu-pad);
+  border-radius: var(--tp-surface-menu-radius);
+  border: 1px solid var(--tp-surface-overlay-border);
+  background: var(--tp-surface-overlay-bg);
+  box-shadow: var(--tp-surface-menu-shadow);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -234,9 +240,9 @@ const {
   cursor: pointer;
 }
 .dl-size-pill.active {
-  background: var(--primary, #0284c7);
-  border-color: var(--primary, #0284c7);
-  color: #ffffff;
+  background: var(--tp-control-accent);
+  border-color: var(--tp-control-accent);
+  color: var(--tp-control-accent-text);
   font-weight: 600;
 }
 
@@ -281,13 +287,13 @@ const {
   padding: 6px 10px;
   border-radius: 8px;
   font-size: 12px;
-  background: color-mix(in srgb, var(--primary, #0284c7) 10%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--primary, #0284c7) 30%, var(--border));
+  background: color-mix(in srgb, var(--tp-control-accent) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--tp-control-accent) 30%, var(--border));
   color: var(--heading);
 }
 .dl-toast.error {
-  background: color-mix(in srgb, #ef4444 10%, var(--surface));
-  border-color: color-mix(in srgb, #ef4444 38%, var(--border));
+  background: color-mix(in srgb, var(--tp-control-danger) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--tp-control-danger) 38%, var(--border));
 }
 .dl-toast-close {
   border: 0;
