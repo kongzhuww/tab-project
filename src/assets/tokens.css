@@ -1,9 +1,4 @@
 /**
- * LogicWeaver 通用设计常量 (CSS Custom Properties)
- * 仅保留仍被样式引用的共享值；配色主题变量定义于 src/styles/newtab-themes.css。
+ * 兼容转发入口：实际变量定义已迁至 src/design/tokens/constants.css
  */
-
-:root {
-  --lw-modal-overlay: rgba(0, 0, 0, 0.72);
-  --lw-border-subtle: rgba(226, 232, 240, 0.8);
-}
+@import "../design/tokens/constants.css";

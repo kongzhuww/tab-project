@@ -1,4 +1,5 @@
-import { reactive } from "vue";
+import { computed, reactive } from "vue";
+import { biliOverlayState } from "./overlay-state";
 import { notifyBili } from "./bili-notify";
 import { openCommentReplyDialog, toggleCommentReaction } from "./comment-actions";
 import { afterMediaPlaybackStarts, PlaybackSession } from "./playback-request";
@@ -86,7 +87,10 @@ export interface BiliTheaterState {
 
 const state = reactive<BiliTheaterState>({
   mounted: false,
-  isOpen: false,
+  isOpen: computed({
+    get: () => biliOverlayState.theaterOpen,
+    set: (v: boolean) => { biliOverlayState.theaterOpen = v; }
+  }) as unknown as boolean,
   title: "--",
   author: "",
   bvid: "",

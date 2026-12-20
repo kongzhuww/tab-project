@@ -8,10 +8,12 @@ export function ensureTodoistWorkspaceStyles(): Promise<void> {
     stylesPromise = Promise.all([
       import("../styles/todoist-workspace.css?inline"),
       import("../styles/newtab-calendar.css?inline"),
+      import("./todoist-theme.css?inline"),
       ensureIntegrationPanelsStyles()
-    ]).then(([workspace, calendar]) => {
+    ]).then(([workspace, calendar, theme]) => {
       ensureViewStyles("logicweaver-todoist-styles", workspace.default, "components");
       ensureViewStyles("logicweaver-todoist-calendar-styles", calendar.default, "components");
+      ensureViewStyles("logicweaver-todoist-theme-styles", theme.default, "themes");
     });
   }
   return stylesPromise;

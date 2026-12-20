@@ -17,7 +17,7 @@
         />
         <article v-for="item in pagedCachedVideos" :key="item.id" class="fo-bili-card fo-cached-video-card">
           <div class="fo-bili-thumb"><button class="fo-cached-play" type="button" @click="dispatch('cache-play', item.id)"><img loading="lazy" referrerpolicy="no-referrer" :src="item.cover" alt="" /><span class="fo-cached-local-badge">LOCAL</span></button></div>
-          <div class="fo-bili-title-row"><button class="fo-title-link fo-bili-title fo-cached-title" type="button" @click="dispatch('cache-play', item.id)">{{ item.title }}</button><button class="fo-card-more" type="button" aria-label="删除缓存" @click="dispatch('cache-delete', item.id)"><AppIcon name="close" :size="13" /></button></div>
+          <div class="fo-bili-title-row"><button class="fo-bili-title fo-cached-title" type="button" @click="dispatch('cache-play', item.id)">{{ item.title }}</button><button class="fo-card-more" type="button" aria-label="删除缓存" @click="dispatch('cache-delete', item.id)"><AppIcon name="close" :size="13" /></button></div>
           <div class="fo-bili-meta"><span>{{ item.sizeText }}</span><span>缓存于 {{ item.cachedDate }}</span></div>
         </article>
       </div>

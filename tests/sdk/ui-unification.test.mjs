@@ -149,16 +149,17 @@ test("window and plugin focus colors unify onto --window-focus-color with Settin
   assert.equal(normalizeFocusColor("#8B5CF6"), "#8b5cf6");
   assert.equal(normalizeFocusColor("not-a-color"), "#0ea5e9");
 
-  const [appFrame, rhineVue, launcherBundle, stylesBundle, settingsBundle, themeInit] = await Promise.all([
+  const [appFrame, rhineVue, launcherBundle, stylesBundle, designTokensBundle, settingsBundle, themeInit] = await Promise.all([
     read("src/core/AppWindowFrame.vue"),
     read("src/music/RhineMusicDialog.vue"),
     readModuleBundle("src/bookmarks", [".vue"]),
     readModuleBundle("src/styles", [".css"]),
+    readModuleBundle("src/design/tokens", [".css"]),
     readModuleBundle("src/settings", [".vue"]),
     read("src/theme/theme-init.ts"),
   ]);
 
-  assert.ok(stylesBundle.includes("--window-focus-color: #0ea5e9;"));
+  assert.ok(designTokensBundle.includes("--window-focus-color: #0ea5e9;"));
   assert.ok(appFrame.includes("var(--window-focus-color"));
   assert.ok(!appFrame.includes("rgba(244, 63, 94, 0.4)"));
   assert.ok(!rhineVue.includes(".lw-window-frame.workspace-focused"));

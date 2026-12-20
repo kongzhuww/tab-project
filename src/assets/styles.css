@@ -13,6 +13,9 @@
 @import "../styles/sidebar-features.css" layer(base);
 
 @import "../styles/newtab-themes.css" layer(themes);
+@import "../styles/hero-theme.css" layer(themes);
+@import "../styles/search-theme.css" layer(themes);
+@import "../styles/bookmarks-theme.css" layer(themes);
 
 @import "../styles/workspace-menus.css" layer(components);
 @import "../styles/fullscreen-cards.css" layer(components);

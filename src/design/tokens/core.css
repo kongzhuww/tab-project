@@ -1,0 +1,172 @@
+/* Design tokens ported from the LogicWeaver site (dark theme). */
+:root {
+
+  --background: #060911;
+  --heading: #ffffff;
+  --text: #dbe4ee;
+  --muted: #94a3b8;
+  --dim: #64748b;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --surface: rgba(255, 255, 255, 0.04);
+  --surface-hover: rgba(255, 255, 255, 0.08);
+  --glass: rgba(13, 20, 32, 0.92);
+  --panel: #0a121c;
+  --grad-a: #ffffff;
+  --grad-b: #a7f3d0;
+  --grad-c: #7dd3fc;
+  --aurora1: rgba(16, 185, 129, 0.18);
+  --aurora2: rgba(56, 189, 248, 0.15);
+  --aurora3: rgba(139, 92, 246, 0.15);
+  --window-focus-color: #0ea5e9;
+  --brand-accent: #38bdf8;
+  --brand-accent-hover: #0ea5e9;
+  --brand-accent-soft: rgba(56, 189, 248, 0.16);
+  --brand-success: #10b981;
+  --brand-success-soft: rgba(16, 185, 129, 0.16);
+  --topbar-height: 0px;
+  /* 经典尺寸是旧电脑上的既有基准；大屏模式只覆盖这些布局变量。 */
+  --launcher-content-max: 1360px;
+  --daily-content-max: 1200px;
+  --launcher-pad-x: 32px;
+  --launcher-overview-gap: 18px;
+  --launcher-widget-height: 224px;
+  --launcher-clock-size: 64px;
+  --launcher-search-width: 680px;
+  --launcher-search-height: 50px;
+  --launcher-group-max-height: 440px;
+  --launcher-group-gap: 18px;
+  --launcher-group-padding: 18px;
+  --daily-gap: 18px;
+  --daily-card-pad-y: 22px;
+  --daily-card-pad-x: 24px;
+}
+
+/* Chromium媒体查询使用实际可用CSS视口，能跟随系统缩放、窗口和显示器切换。 */
+@media (min-width: 1440px) {
+  :root:not([data-display-size]) {
+    --launcher-content-max: 1720px;
+    --daily-content-max: 1560px;
+    --launcher-pad-x: 42px;
+    --launcher-overview-gap: 22px;
+    --launcher-search-width: 760px;
+    --launcher-group-gap: 22px;
+    --daily-gap: 22px;
+    --daily-card-pad-x: 28px;
+  }
+}
+@media (min-width: 1440px) and (min-height: 820px) {
+  :root:not([data-display-size]) {
+    --launcher-widget-height: 248px;
+    --launcher-clock-size: 72px;
+    --launcher-search-height: 54px;
+    --launcher-group-max-height: 500px;
+    --launcher-group-padding: 21px;
+    --daily-card-pad-y: 26px;
+  }
+}
+@media (min-width: 2200px) {
+  :root:not([data-display-size]) {
+    --launcher-content-max: 2040px;
+    --daily-content-max: 1840px;
+    --launcher-pad-x: 52px;
+    --launcher-overview-gap: 26px;
+    --launcher-search-width: 860px;
+    --launcher-group-gap: 26px;
+    --daily-gap: 26px;
+    --daily-card-pad-x: 32px;
+  }
+}
+@media (min-width: 2200px) and (min-height: 1000px) {
+  :root:not([data-display-size]) {
+    --launcher-widget-height: 272px;
+    --launcher-clock-size: 80px;
+    --launcher-search-height: 58px;
+    --launcher-group-max-height: 560px;
+    --launcher-group-padding: 24px;
+    --daily-card-pad-y: 30px;
+  }
+}
+:root[data-display-size="large"] {
+  --launcher-content-max: 1720px;
+  --daily-content-max: 1560px;
+  --launcher-pad-x: 42px;
+  --launcher-overview-gap: 22px;
+  --launcher-widget-height: 248px;
+  --launcher-clock-size: 72px;
+  --launcher-search-width: 760px;
+  --launcher-search-height: 54px;
+  --launcher-group-max-height: 500px;
+  --launcher-group-gap: 22px;
+  --launcher-group-padding: 21px;
+  --daily-gap: 22px;
+  --daily-card-pad-y: 26px;
+  --daily-card-pad-x: 28px;
+}
+:root[data-display-size="compact"] {
+  --launcher-content-max: 1180px;
+  --daily-content-max: 1040px;
+  --launcher-pad-x: 22px;
+  --launcher-overview-gap: 14px;
+  --launcher-widget-height: 204px;
+  --launcher-clock-size: 56px;
+  --launcher-search-width: 600px;
+  --launcher-search-height: 46px;
+  --launcher-group-max-height: 380px;
+  --launcher-group-gap: 14px;
+  --launcher-group-padding: 14px;
+  --daily-gap: 14px;
+  --daily-card-pad-y: 18px;
+  --daily-card-pad-x: 20px;
+}
+
+html[data-theme="light"] {
+  --background: #eef2f8;
+  --heading: #0f172a;
+  --text: #334155;
+  --muted: #64748b;
+  --dim: #94a3b8;
+  --border: rgba(15, 23, 42, 0.10);
+  --border-strong: rgba(15, 23, 42, 0.22);
+  --surface: rgba(15, 23, 42, 0.035);
+  --surface-hover: rgba(15, 23, 42, 0.07);
+  --glass: rgba(255, 255, 255, 0.88);
+  --panel: #ffffff;
+  --grad-a: #0f172a;
+  --grad-b: #059669;
+  --grad-c: #0284c7;
+  --aurora1: rgba(16, 185, 129, 0.12);
+  --aurora2: rgba(56, 189, 248, 0.12);
+  --aurora3: rgba(139, 92, 246, 0.10);
+  --brand-accent: #0284c7;
+  --brand-accent-hover: #0369a1;
+  --brand-accent-soft: rgba(2, 132, 199, 0.12);
+  --brand-success: #10b981;
+  --brand-success-soft: rgba(16, 185, 129, 0.12);
+}
+
+/* 暖纸色主题 */
+html[data-theme="lonetrail"] {
+  --background: #eae5d8;
+  --heading: #26221a;
+  --text: #38332a;
+  --muted: #7a7263;
+  --dim: #9a9284;
+  --border: rgba(38, 34, 26, 0.16);
+  --border-strong: rgba(163, 78, 60, 0.6);
+  --surface: rgba(38, 34, 26, 0.05);
+  --surface-hover: rgba(38, 34, 26, 0.09);
+  --glass: rgba(242, 238, 228, 0.86);
+  --panel: #f1ede2;
+  --grad-a: #26221a;
+  --grad-b: #c9993f;
+  --grad-c: #7d92a8;
+  --aurora1: rgba(201, 153, 63, 0.12);
+  --aurora2: rgba(125, 146, 168, 0.12);
+  --aurora3: rgba(163, 78, 60, 0.08);
+  --brand-accent: #0284c7;
+  --brand-accent-hover: #0369a1;
+  --brand-accent-soft: rgba(2, 132, 199, 0.14);
+  --brand-success: #10b981;
+  --brand-success-soft: rgba(16, 185, 129, 0.14);
+}

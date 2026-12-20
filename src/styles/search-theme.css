@@ -1,0 +1,23 @@
+html[data-theme="lonetrail"] .search {
+  background: rgba(241, 237, 226, 0.85);
+  border: 1px solid rgba(38, 34, 26, 0.24);
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(38, 34, 26, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+html[data-theme="lonetrail"] .search:focus-within {
+  border-color: #a3772c;
+  box-shadow: 0 0 0 3px rgba(201, 153, 63, 0.2);
+}
+html[data-theme="lonetrail"] .search .s-icon { color: #9c4a38; }
+html[data-theme="lonetrail"] #search-input {
+  color: #26221a;
+  font-family: inherit;
+}
+html[data-theme="lonetrail"] #search-input::placeholder { color: #9a9284; }
+html[data-theme="lonetrail"] #search-suggestions {
+  background: rgba(241, 237, 226, 0.97);
+  border: 1px solid rgba(38, 34, 26, 0.2);
+  border-radius: 6px;
+  box-shadow: 0 18px 40px -16px rgba(38, 34, 26, 0.3);
+}

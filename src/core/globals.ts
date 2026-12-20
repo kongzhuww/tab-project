@@ -11,7 +11,6 @@ import { notificationHistoryController } from "../notifications/history-store";
 import { bookmarkMenuController } from "../bookmarks/menu-store";
 import { settingsController } from "../settings/store";
 import { clockSettingsController } from "../clock/settings-store";
-import { biliMiniPlayerController } from "../bilibili/mini-player-store";
 import { radioTapeController } from "../bilibili/radio-tape-store";
 import { getDiagnosticsMachines, registerMachineForDiagnostics } from "./state-machine";
 import { shortcutService } from "../services/shortcut.service";
@@ -131,7 +130,6 @@ export function installGlobalControllers(_commands: CommandRegistry, _features: 
   } as unknown as typeof todoistMainWorkspaceController;
 
   // 5. 显式状态机运行时诊断注册桥 (AX / DevTools)
-  registerMachineForDiagnostics("biliMiniPlayer", biliMiniPlayerController.machine);
   registerMachineForDiagnostics("neteaseAuth", homeMusicController.authMachine);
   (window as any).__TAB_MACHINES__ = getDiagnosticsMachines();
 }

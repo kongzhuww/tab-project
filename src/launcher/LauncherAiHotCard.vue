@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from "vue";
+import { ref, onMounted, onBeforeUnmount, computed } from "vue";
 import { aihotViewerController } from "../viewers/store";
-import { aiHotService } from "../services/aihot.service";
 import { clockState } from "../clock/store";
 import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
 import { getWidgetSkin } from "../modules/widget-skin-store";
@@ -201,38 +200,109 @@ function tryReadCachedNews(): AiHotNewsItem[] {
   return [];
 }
 
-async function fetchNews(force = false) {
-  if (!force && newsPool.value.length > 0) return;
+let aiHotServicePromise: Promise<typeof import("../services/aihot.service")> | null = null;
+let alive = true;
+let hasFreshNews = false;
+let requestId = 0;
+let activeController: AbortController | null = null;
+let listeningVisibility = false;
 
-  // 1. 本地多级缓存瞬时直出 (0 毫秒首屏)
+function isDocumentHidden(): boolean {
+  return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
+
+function loadAiHotService(): Promise<typeof import("../services/aihot.service")> {
+  if (!aiHotServicePromise) {
+    aiHotServicePromise = import("../services/aihot.service").catch((err) => {
+      aiHotServicePromise = null;
+      throw err;
+    });
+  }
+  return aiHotServicePromise;
+}
+
+function cancelActiveRequest(): void {
+  requestId += 1;
+  const controller = activeController;
+  activeController = null;
+  controller?.abort();
+}
+
+function ensureLocalNews(): void {
+  if (newsPool.value.length > 0) return;
   const cached = tryReadCachedNews();
   if (cached.length) {
     newsPool.value = cached;
-    isLoading.value = false;
-  } else if (!newsPool.value.length) {
+  } else {
     // 首次打开无缓存时立即使用内置兜底资讯，绝不让用户干等转圈
     newsPool.value = [...FALLBACK_AIHOT_NEWS];
-    isLoading.value = false;
+  }
+  isLoading.value = false;
+}
+
+async function fetchNews(force = false) {
+  if (!alive) return;
+
+  // 1. 本地多级缓存瞬时直出 (0 毫秒首屏)，不触发动态导入或网络请求
+  ensureLocalNews();
+
+  // 页面隐藏或无需重复拉取时，不动态加载 aihot.service
+  if (isDocumentHidden()) return;
+  if (!force && (hasFreshNews || activeController)) return;
+
+  if (force) {
+    cancelActiveRequest();
   }
 
-  // 2. 异步网络拉取最新当天精选
+  const currentRequest = ++requestId;
+  const controller = new AbortController();
+  activeController = controller;
+
+  // 2. 按需动态加载服务并异步拉取最新当天精选
   try {
-    const fresh = await withDeadlineSignal(5000, signal => aiHotService.fetchQuickSelectedItems(24, signal));
+    const fresh = await withDeadlineSignal(
+      5000,
+      async (signal) => {
+        const { aiHotService } = await loadAiHotService();
+        if (!alive || currentRequest !== requestId || signal.aborted) return [];
+        return aiHotService.fetchQuickSelectedItems(24, signal);
+      },
+      { parent: controller.signal, abortOnDispose: true }
+    );
+    if (!alive || currentRequest !== requestId || controller.signal.aborted) return;
     if (fresh.length) {
       newsPool.value = fresh;
+      hasFreshNews = true;
       pageOffset.value = 0;
       errorMessage.value = "";
       try {
         localStorage.setItem("newtab_aihot_items_v2", JSON.stringify(fresh.slice(0, 30)));
       } catch {}
     }
-  } catch (err: any) {
+  } catch {
+    if (!alive || currentRequest !== requestId || controller.signal.aborted) return;
     if (!newsPool.value.length) {
       newsPool.value = [...FALLBACK_AIHOT_NEWS];
     }
   } finally {
-    isLoading.value = false;
+    if (currentRequest === requestId) {
+      activeController = null;
+      isLoading.value = false;
+    }
   }
+}
+
+function handleVisibilityChange(): void {
+  if (!alive || isDocumentHidden()) return;
+  if (!hasFreshNews && !activeController) {
+    void fetchNews();
+  }
+}
+
+function detachVisibilityListener(): void {
+  if (!listeningVisibility || typeof document === "undefined") return;
+  document.removeEventListener("visibilitychange", handleVisibilityChange);
+  listeningVisibility = false;
 }
 
 function handleOpenArticle(item: AiHotNewsItem, event: MouseEvent) {
@@ -253,7 +323,18 @@ function handleOpenArticle(item: AiHotNewsItem, event: MouseEvent) {
 }
 
 onMounted(() => {
+  alive = true;
+  if (typeof document !== "undefined" && !listeningVisibility) {
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    listeningVisibility = true;
+  }
   void fetchNews();
+});
+
+onBeforeUnmount(() => {
+  alive = false;
+  detachVisibilityListener();
+  cancelActiveRequest();
 });
 </script>
 

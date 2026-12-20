@@ -10,6 +10,7 @@ import {
 import { callEmployeeBackend } from './employee-client';
 import { cleanHttpUrl, computeOrganizerPreview, refreshOrganizerStepTitles, resolveOrganizerParams } from './workspace-organizer';
 import { AppIcon, useWindowDraggable } from '../sdk/ui';
+import { pageLifecycle } from '../core/page-lifecycle';
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from '../core/storage-repo';
 import { getGlassSurfaceProps } from '../toolkit';
 import LauncherTileContent from '../launcher/LauncherTileContent.vue';
@@ -97,8 +98,6 @@ const editFolderName = ref('');
 
 const cursorPos = ref<{ x: number; y: number; visible: boolean }>({ x: 110, y: 90, visible: false });
 const pulseKey = ref(0);
-
-let pollTimer: ReturnType<typeof setInterval> | null = null;
 
 const isLiveGenerating = computed(() =>
   Boolean(props.running) || (!activeRun.value && Boolean(liveSnapshot.value?.active && liveSnapshot.value?.employeeId === props.employeeId))
@@ -596,6 +595,26 @@ async function loadLivePeek() {
   } catch {}
 }
 
+watch(
+  () => props.running,
+  (running, previous, onCleanup) => {
+    if (!running) return;
+    if (previous === false) void loadLivePeek();
+    onCleanup(
+      pageLifecycle.registerInterval(
+        'organizer-peek-poll',
+        'organizer-peek-modal',
+        450,
+        () => {
+          void loadLivePeek();
+        },
+        { runOnResumeIfMissed: true }
+      )
+    );
+  },
+  { immediate: true }
+);
+
 onMounted(() => {
   document.addEventListener('pointerdown', onOutsidePointer);
   document.addEventListener('keydown', onEscape);
@@ -607,9 +626,6 @@ onMounted(() => {
       liveSnapshot.value = snap;
     }
   });
-  pollTimer = setInterval(() => {
-    if (props.running && !document.hidden) void loadLivePeek();
-  }, 450);
 });
 
 onBeforeUnmount(() => {
@@ -618,7 +634,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', updateConnectorLines);
   unwatchOrganizerPeekStorage?.();
   unwatchOrganizerPeekStorage = undefined;
-  if (pollTimer) clearInterval(pollTimer);
 });
 </script>
 

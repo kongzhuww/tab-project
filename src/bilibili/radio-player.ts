@@ -1,4 +1,3 @@
-import { bilibiliService } from "../services/bilibili.service";
 import { radioTapeState, radioTapeController } from "./radio-tape-store";
 import { homeMusicController } from "../music/store";
 import {
@@ -251,6 +250,7 @@ function syncTape(): void {
 
 async function resolveTrack(item: Track): Promise<Track> {
   if (item.streamUrl || item.url) return item;
+  const { bilibiliService } = await import("../services/bilibili.service");
   const view = await bilibiliService.getVideoView(item.bvid);
   if (!view?.cid) throw new Error("视频信息不可用");
   const stream = await bilibiliService.fetchAudioStream(item.bvid, view.cid);
@@ -293,12 +293,15 @@ async function playIndex(nextIndex: number): Promise<void> {
     playback.onReady?.(getAudio());
     if (playback.autoplay !== false) void getAudio().play().catch((error: unknown) => console.warn("[BiliRadio] 播放失败", error));
     if (next.bvid && !next.cues?.length) {
-      void bilibiliService.fetchVideoSubtitleDetails(next.bvid, next.cid).then((subtitle) => {
-        if (current === generation && subtitle.ok && track) {
-          track.cues = subtitle.cues;
-          syncTape();
-        }
-      }).catch(() => {});
+      void import("../services/bilibili.service")
+        .then(({ bilibiliService }) => bilibiliService.fetchVideoSubtitleDetails(next.bvid, next.cid))
+        .then((subtitle) => {
+          if (current === generation && subtitle.ok && track) {
+            track.cues = subtitle.cues;
+            syncTape();
+          }
+        })
+        .catch(() => {});
     }
   } catch (error) {
     if (current !== generation || playback.isCurrent?.() === false) return;

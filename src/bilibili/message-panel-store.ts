@@ -2,6 +2,15 @@ import { reactive, computed } from "vue";
 import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 import { bilibiliService } from "../services/bilibili.service";
 import {
+  biliMessageActionHandlers,
+  biliMessageMeta,
+  biliOverlayState,
+  onBiliMessageAction,
+  type BiliMessageAction,
+  type BiliMessageActionHandler,
+  type BiliMessageKind
+} from "./overlay-state";
+import {
   buildBiliReplyTarget,
   formatBiliDateTime,
   generateBiliDevId,
@@ -45,7 +54,7 @@ export interface BiliMessageItem {
   sourceTitle?: string;
 }
 
-export type BiliMessageKind = "reply" | "at" | "like" | "system" | "private";
+export type { BiliMessageKind, BiliMessageAction, BiliMessageActionHandler } from "./overlay-state";
 
 export interface BiliPrivateThreadState {
   loading: boolean;
@@ -68,20 +77,31 @@ export interface BiliMessagePanelState {
 }
 
 export const biliMessagePanelState = reactive<BiliMessagePanelState>({
-  isOpen: false,
+  isOpen: computed({
+    get: () => biliOverlayState.messagePanelOpen,
+    set: (v: boolean) => { biliOverlayState.messagePanelOpen = v; }
+  }) as unknown as boolean,
   loading: false,
-  userAvatar: "assets/bilibili.svg",
-  userName: "哔哩哔哩用户",
-  userMid: "",
+  userAvatar: computed({
+    get: () => biliMessageMeta.userAvatar,
+    set: (v: string) => { biliMessageMeta.userAvatar = v; }
+  }) as unknown as string,
+  userName: computed({
+    get: () => biliMessageMeta.userName,
+    set: (v: string) => { biliMessageMeta.userName = v; }
+  }) as unknown as string,
+  userMid: computed({
+    get: () => biliMessageMeta.userMid,
+    set: (v: string) => { biliMessageMeta.userMid = v; }
+  }) as unknown as string,
   activeKind: "reply",
   preferredTalkerId: "",
-  unreadCounts: {
-    reply: 0,
-    at: 0,
-    like: 0,
-    system: 0,
-    private: 0
-  },
+  unreadCounts: computed({
+    get: () => biliMessageMeta.unreadCounts,
+    set: (v: Record<BiliMessageKind, number>) => {
+      Object.assign(biliMessageMeta.unreadCounts, v);
+    }
+  }) as unknown as Record<BiliMessageKind, number>,
   items: [],
   emptyText: "",
   privateThreads: {}
@@ -91,19 +111,6 @@ export const unreadTotal = computed(() => {
   const c = biliMessagePanelState.unreadCounts;
   return (c.reply || 0) + (c.at || 0) + (c.like || 0) + (c.system || 0) + (c.private || 0);
 });
-
-export type BiliMessageAction =
-  | "switch-kind"
-  | "mark-known"
-  | "mark-all-known"
-  | "open-item"
-  | "refresh"
-  | "open-web"
-  | "close";
-
-export type BiliMessageActionHandler = (action: BiliMessageAction, payload?: any) => void;
-
-const actionHandlers = new Set<BiliMessageActionHandler>();
 
 export async function getStoredKnownIds(): Promise<Record<string, string[]>> {
   if (hasExtensionLocalStorage()) {
@@ -872,13 +879,10 @@ export const biliMessagePanelController = {
     biliMessagePanelState.items = [...items];
   },
   onAction(handler: BiliMessageActionHandler): () => void {
-    actionHandlers.add(handler);
-    return () => {
-      actionHandlers.delete(handler);
-    };
+    return onBiliMessageAction(handler);
   },
   dispatch(action: BiliMessageAction, payload?: any) {
-    for (const handler of actionHandlers) {
+    for (const handler of biliMessageActionHandlers) {
       try {
         handler(action, payload);
       } catch (err) {

@@ -5,7 +5,6 @@ import { groupPaths, type LibraryGroup, type LibraryIndex } from "./library-inde
 import { StickerLibraryRepository } from "./library-repository";
 import { STICKER_ROOT_NAME_KEY, STICKER_SETTINGS_KEYS } from "./settings-keys";
 import { IMAGE_LIBRARY_VIEW_KEY } from '../services/image-library-sync';
-import { getStickerGroups, getStickersCountSummary } from "./sticker-db";
 
 const summaryStorage = (isEnabled: () => boolean) => createScopedModuleStorage(
   createModuleCapabilityBroker(
@@ -107,6 +106,7 @@ export async function loadStickerNavSummary(isEnabled: () => boolean = () => fal
       return { total: null, folders: [] };
     }
 
+    const { getStickerGroups, getStickersCountSummary } = await import("./sticker-db");
     const [groups, summary] = await Promise.all([
       getStickerGroups(),
       getStickersCountSummary(),

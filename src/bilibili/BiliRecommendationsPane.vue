@@ -29,7 +29,7 @@
         <article v-for="video in organizer.specialVideos" :key="video.id" class="fo-bili-card" @contextmenu.prevent.stop="openMenuId = video.id">
           <div class="fo-bili-thumb"><a class="fo-cover-link" draggable="false" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('special-play-video', video)"><img draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" :src="toHttpsUrl(video.cover)" alt="" /></a><span class="fo-bili-count">▣ {{ video.playCount }}</span><span class="fo-bili-duration">{{ video.duration }}</span></div>
           <div class="fo-bili-title-row">
-            <a class="fo-title-link fo-bili-title" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('special-play-video', video)">{{ video.title }}</a>
+            <a class="fo-bili-title" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('special-play-video', video)">{{ video.title }}</a>
             <button class="fo-card-more" type="button" aria-label="更多操作" :aria-expanded="openMenuId === video.id" @click.stop="toggleVideoMenu(video.id)"><AppIcon name="more-vertical" :size="14" /></button>
             <div v-if="openMenuId === video.id" class="fo-card-menu">
               <button type="button" @click="dispatch('special-video-action', { video, id: video.id, action: 'add-to-favorite' }); openMenuId = ''"><AppIcon name="star" :size="12" /> <span>添加到收藏夹</span></button>

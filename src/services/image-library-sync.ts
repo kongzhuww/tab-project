@@ -1,7 +1,7 @@
 import { readExtensionStorage, writeExtensionStorage, hasExtensionLocalStorage } from '../core/storage-repo';
 import { StickerLibraryRepository } from '../stickers/library-repository';
 import { groupPaths } from '../stickers/library-index';
-import { getStickerDb, type StickerRecord, type StickerGroupRecord } from '../stickers/sticker-db';
+import type { StickerRecord, StickerGroupRecord } from '../stickers/sticker-db';
 import { detectStickerImageType } from '../stickers/image-transfer';
 import { validateImageLibrarySnapshot, MAX_SYNC_IMAGE_BYTES, type ImageLibraryEntry, type ImageLibrarySnapshot } from './image-library-schema';
 export { validateImageLibrarySnapshot, type ImageLibrarySnapshot } from './image-library-schema';
@@ -21,6 +21,7 @@ export async function imageDigest(blob: Blob): Promise<string> {
   return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
 }
 async function readInternalLibrary(): Promise<{ groups: StickerGroupRecord[]; images: StickerRecord[] }> {
+  const { getStickerDb } = await import('../stickers/sticker-db');
   const db = await getStickerDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(['groups', 'stickers'], 'readonly');
@@ -132,6 +133,7 @@ export async function prepareImageLibraryRestore(raw: unknown): Promise<() => Pr
     rows.push({ id: i.id, name: i.name, group: i.group, size: i.size, mimeType: i.mimeType, createdAt: i.createdAt, syncHash: i.hash, blob: new Blob([blob], { type: i.mimeType }) });
   }
   return async () => {
+    const { getStickerDb } = await import('../stickers/sticker-db');
     const db = await getStickerDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(['groups', 'stickers'], 'readwrite');

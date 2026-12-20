@@ -1,4 +1,6 @@
 import { reactive, ref } from "vue";
+import { registerMachineForDiagnostics } from "../core/state-machine";
+import { biliOverlayState } from "./overlay-state";
 import { afterMediaPlaybackStarts, PlaybackSession } from "./playback-request";
 import { notifyBili } from "./bili-notify";
 import { openCommentReplyDialog, toggleCommentReaction } from "./comment-actions";
@@ -202,10 +204,15 @@ export const biliActiveMiniPlayerId = ref<string>("");
 export const biliMiniPlayerState = reactive<BiliMiniPlayerState>(createDefaultState());
 
 export const miniPlayerMachine = new MiniPlayerMachine();
+registerMachineForDiagnostics("biliMiniPlayer", miniPlayerMachine);
 
 const runtimes = new Map<string, SessionRuntime>();
 let sessionSeq = 0;
 let globalZIndex = 10000;
+
+function syncOverlayMiniPlayerOpen(): void {
+  biliOverlayState.miniPlayerOpen = biliMiniPlayerSessions.length > 0 || biliMiniPlayerState.isOpen;
+}
 
 function applyMachineSnapshotToState(target: BiliMiniPlayerState, s: MiniPlayerMachineState): void {
   target.isOpen = s.phase !== "closed";
@@ -218,6 +225,7 @@ function applyMachineSnapshotToState(target: BiliMiniPlayerState, s: MiniPlayerM
   target.commentsOpen = s.openDrawers.has("comments");
   target.qualityMenuOpen = s.qualityMenuOpen;
   target.speedMenuOpen = s.speedMenuOpen;
+  syncOverlayMiniPlayerOpen();
 }
 
 function syncLegacyActiveProxy(): void {
@@ -225,9 +233,11 @@ function syncLegacyActiveProxy(): void {
     || (biliMiniPlayerSessions.length > 0 ? runtimes.get(biliMiniPlayerSessions[biliMiniPlayerSessions.length - 1].id) : undefined);
   if (!active) {
     Object.assign(biliMiniPlayerState, createDefaultState());
+    syncOverlayMiniPlayerOpen();
     return;
   }
   Object.assign(biliMiniPlayerState, active.state);
+  syncOverlayMiniPlayerOpen();
 }
 
 function resolveRuntime(sessionId?: string): SessionRuntime | undefined {
@@ -302,6 +312,7 @@ function createRuntime(bvid: string, aid: string): SessionRuntime {
 
   runtimes.set(id, runtime);
   biliMiniPlayerSessions.push(state);
+  syncOverlayMiniPlayerOpen();
   return runtime;
 }
 

@@ -1,5 +1,4 @@
 import { reactive } from "vue";
-import { bilibiliService } from "../services/bilibili.service";
 
 export interface SubtitleCueItem {
   from: number;
@@ -50,6 +49,7 @@ export const subtitleModalController = {
     subtitleModalState.cues = [];
 
     try {
+      const { bilibiliService } = await import("../services/bilibili.service");
       const res = await bilibiliService.fetchVideoSubtitleDetails(params.bvid, params.cid);
       if (!res.ok || !res.cues || !res.cues.length) {
         subtitleModalState.error = res.reason || "该视频暂无可用字幕轨道";
