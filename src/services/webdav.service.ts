@@ -462,7 +462,7 @@ export class WebDavService {
    * 上传配置到 WebDAV (PUT)
    * 包含自动 MKCOL 目录创建与坚果云 403 智能回退
    */
-  private async upload(config: WebDavConfig, payload: Record<string, any>, options: { preflight?: WebDavDownloadResult; migrateLegacy?: boolean; encryptedMode?: boolean; passphrase?: string | null; syncCredentials?: boolean; beforePut?: () => Promise<void> } = {}): Promise<WebDavOperationResult> {
+  private async upload(config: WebDavConfig, payload: Record<string, any>, options: { preflight?: WebDavDownloadResult; migrateLegacy?: boolean; encryptedMode?: boolean; passphrase?: string | null; syncCredentials?: boolean; requireStrongEtag?: boolean; beforePut?: () => Promise<void> } = {}): Promise<WebDavOperationResult> {
     if (!config.url || !config.username || !config.password) return { ok:false, error:'请先填写 WebDAV 连接设置' };
     let submitted = false;
     try {
@@ -474,7 +474,10 @@ export class WebDavService {
       if (remote.ok && sec.encryptedMode && !remote.encrypted && !options.migrateLegacy) return { ok:false, errorKind:'policy', error:'云端是旧版明文备份；请先使用「迁移旧备份并加密」，未覆盖原文件' };
       if (remote.ok && !sec.encryptedMode && remote.encrypted) return { ok:false, errorKind:'policy', error:'云端当前是加密备份；请先开启「备份加密」并输入口令' };
       if (remote.ok) parseSyncBackup(remote.data, SYNC_WHITELIST_KEYS, { allowCredentials:remote.encrypted === true });
-      if (remote.ok && !remote.etag) return { ok:false, errorKind:'policy', error:'服务器未提供 ETag，无法安全防止并发覆盖；未上传' };
+      const hasStrongEtag = Boolean(remote.etag && !/^W\//i.test(remote.etag));
+      if (remote.ok && !hasStrongEtag && options.requireStrongEtag) {
+        return { ok:false, errorKind:'policy', error:'服务器未提供 ETag，无法安全防止并发覆盖；未上传' };
+      }
       let backup: Record<string, any>;
       if (payload && typeof payload === 'object' && payload.settings && typeof payload.settings === 'object') {
         const { sanitized } = extractSyncPayload(payload.settings);
@@ -506,7 +509,10 @@ export class WebDavService {
       }
       if (options.beforePut) await options.beforePut();
       submitted = true;
-      const response = await this.putRawJson(candidate.fileUrl, auth, json, remote.ok ? { 'If-Match':remote.etag! } : { 'If-None-Match':'*' });
+      const putHeaders: Record<string, string> = remote.ok
+        ? (hasStrongEtag ? { 'If-Match': remote.etag! } : {})
+        : { 'If-None-Match': '*' };
+      const response = await this.putRawJson(candidate.fileUrl, auth, json, putHeaders);
       if ([200,201,204].includes(response.status)) {
         this.clearCachedShardsForFile(candidate.fileUrl);
         return { ok:true, byteLength:new TextEncoder().encode(json).length, etag:response.headers.get('etag') || undefined, fileUrl:candidate.fileUrl };
@@ -836,7 +842,7 @@ export class WebDavService {
         }
         if (sec.encryptedMode && !remote.encrypted && !options.migrateLegacy) return { ok:false, errorKind:'policy', error:'云端是旧版明文备份；请先使用「迁移旧备份并加密」，未覆盖原文件' };
         if (!sec.encryptedMode && remote.encrypted) return { ok:false, errorKind:'policy', error:'云端备份已加密；请先开启「备份加密」并输入口令，未覆盖原文件' };
-        if (!remote.etag) return { ok:false, errorKind:'policy', error:'服务器未提供 ETag，无法安全防止并发覆盖；未上传' };
+        if (options.expectedRemoteEtag && (!remote.etag || /^W\//i.test(remote.etag))) return { ok:false, errorKind:'policy', error:'服务器未提供 ETag，无法安全防止并发覆盖；未上传' };
       } else if (options.migrateLegacy) return { ok:false, error:'没有找到旧版明文备份，未上传' };
       if (options.migrateLegacy && remote.encrypted) return { ok:false, error:'云端备份已经加密，无需迁移；未上传' };
       let localSettings = await readSyncSettings();
@@ -894,7 +900,7 @@ export class WebDavService {
         ...(hasLegacyAiCredential ? { multicaCredential: localCredential || remoteCredential } : {})
       };
       const beforePut = options.expectedLocalHash || options.beforeAutoWrite ? async () => { if (options.beforeAutoWrite) await options.beforeAutoWrite(); if (options.expectedLocalHash && (await currentSnapshot({ includeCredentials: sec.syncCredentials })).hash !== options.expectedLocalHash) throw new Error('本地配置已变化，请确认后再同步；未上传'); } : undefined;
-      const res = await this.upload(config, backup, { preflight:remote, migrateLegacy:options.migrateLegacy, encryptedMode: sec.encryptedMode, passphrase: sec.passphrase, syncCredentials: sec.syncCredentials, beforePut });
+      const res = await this.upload(config, backup, { preflight:remote, migrateLegacy:options.migrateLegacy, encryptedMode: sec.encryptedMode, passphrase: sec.passphrase, syncCredentials: sec.syncCredentials, requireStrongEtag: Boolean(options.expectedRemoteEtag), beforePut });
       if (!res.ok) return { ok:false, error:res.error || '上传失败', errorKind:res.errorKind };
       let etag = res.etag;
       if (!etag) {
@@ -903,7 +909,7 @@ export class WebDavService {
       }
       const baselineRecorded = await recordAlignedBaseline(config, backup, etag, res.fileUrl);
       // Upload never silently mutates local settings or credentials.
-      return { ok:true, count:Object.keys(payload.settings).length, byteLength:res.byteLength, etag, baselineRecorded };
+      return { ok:true, count:Object.keys(payload.settings).length, byteLength:res.byteLength, etag, baselineRecorded, ...(res.warnings?.length ? { warnings: res.warnings } : {}) };
     } catch (err) {
       return { ok:false, errorKind:err instanceof SyncBackupError ? 'policy' : 'operation', error:err instanceof Error ? err.message : '备份失败；未确认上传' };
     }
@@ -1026,14 +1032,13 @@ export class WebDavService {
   public async syncBookmarks(config: WebDavConfig, fileUrl: string, direction: BookmarkDirection, beforeWrite?: () => Promise<void>, mirror = false, checked?: BookmarkRemote) {
     if (!await bookmarksEnabled()) return;
     if (!this.getCandidateUrls(config).some(c => c.fileUrl === fileUrl)) throw new Error('书签同步目录已变更');
-    const passphrase = config.syncKey || (await resolveSyncSecurity()).passphrase;
-    if (!passphrase) throw new Error('请先初始化同步目录');
+    const passphrase = config.syncKey || (await resolveSyncSecurity()).passphrase || null;
     const run = () => syncBrowserBookmarks(fileUrl, this.getAuthHeader(config), passphrase, direction, {
       fetchAndDecodeFile: async (url, auth, opts) => checked ?? this.fetchAndDecodeFile(url, auth, opts),
       putRawJson: (url, auth, body, headers) => this.putRawJson(url, auth, body, headers)
     }, async () => {
       await beforeWrite?.();
-      if (!await bookmarksEnabled() || (!config.syncKey && (!await webdavVault.isEncryptionEnabled() || await webdavVault.get() !== passphrase))) {
+      if (!await bookmarksEnabled() || (!config.syncKey && passphrase && (!await webdavVault.isEncryptionEnabled() || await webdavVault.get() !== passphrase))) {
         throw new Error('书签同步设置已变更，请重试');
       }
     }, mirror);

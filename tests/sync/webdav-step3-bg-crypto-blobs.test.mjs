@@ -224,7 +224,8 @@ test('background sync worker filters keys, schedules periodic/debounced alarms, 
   });
 
   initWebDavBackgroundSync();
-  assert.ok(alarmsCreated.some((a) => a.name === WEBDAV_PERIODIC_ALARM && a.opts.periodInMinutes === 15));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(alarmsCreated.some((a) => a.name === WEBDAV_PERIODIC_ALARM && a.opts.periodInMinutes === 30));
 
   // Non-syncable cache update does NOT schedule debounce alarm
   storageListeners[0]({ ghStarredCache: { newValue: {} } }, 'local');

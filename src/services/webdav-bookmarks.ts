@@ -57,8 +57,8 @@ function upgrade(entries: unknown): TreeEntry[] {
 }
 export function readBookmarkSnapshot(remote: BookmarkRemote, requireOrder: boolean) {
   if (!remote.ok && !remote.notFound) throw new Error(remote.error || '无法读取云端书签');
-  if (remote.ok && (!remote.encrypted || ![kind, legacyKind].includes(remote.data?.kind)))
-    throw new Error('云端书签不是有效的加密备份');
+  if (remote.ok && ![kind, legacyKind].includes(remote.data?.kind))
+    throw new Error('云端书签格式无效');
   if (requireOrder && (remote.data?.ordered !== true || !remote.data?.entries?.length))
     throw new Error('云端缺少完整排序，请先在原设备开启书签同步并强制上传一次');
   if (!remote.ok) return [];
@@ -87,14 +87,14 @@ export async function prepareBookBindings(fetchSnapshot: () => Promise<BookmarkR
 export async function syncBrowserBookmarks(
   manifest: string,
   auth: string,
-  password: string,
+  password: string | null | undefined,
   direction: BookmarkDirection,
   io: Pick<WebDavShardedSyncDeps, 'fetchAndDecodeFile' | 'putRawJson'>,
   check: () => Promise<void>,
   mirror = false,
 ) {
   const url = getShardFileUrl(manifest, 'browser-bookmarks');
-  const remote = await io.fetchAndDecodeFile(url, auth, { passphrase: password });
+  const remote = await io.fetchAndDecodeFile(url, auth, password ? { passphrase: password } : {});
   const cloud = readBookmarkSnapshot(remote, mirror && direction === 'download');
   if (!remote.ok && direction === 'download') return { uploaded: 0, downloaded: 0 };
   const legacy = remote.ok && remote.data.kind === legacyKind;
@@ -154,7 +154,7 @@ export async function syncBrowserBookmarks(
   await ensureBindings(Object.keys(local.assigned), local.assigned);
   let uploaded = 0;
   if (direction !== 'download' && (legacy || mirror || JSON.stringify(target) !== JSON.stringify(cloud))) {
-    if (remote.ok && (!remote.etag || /^W\//i.test(remote.etag))) throw new Error('缺少可靠 ETag，未覆盖书签');
+    const hasStrongEtag = Boolean(remote.etag && !/^W\//i.test(remote.etag));
     const payload = {
       kind,
       entries: target,
@@ -163,13 +163,13 @@ export async function syncBrowserBookmarks(
     };
     if (new TextEncoder().encode(JSON.stringify(payload)).length > 6 * 1024 * 1024)
       throw new Error('书签超过 6 MB，未上传');
-    const body = JSON.stringify(await encryptBackup(payload, password, { sessionEnvelope: true }));
+    const body = JSON.stringify(password ? await encryptBackup(payload, password, { sessionEnvelope: true }) : payload);
     await assertUnchanged();
     const res = await io.putRawJson(
       url,
       auth,
       body,
-      remote.ok ? { 'If-Match': remote.etag! } : { 'If-None-Match': '*' },
+      remote.ok ? (hasStrongEtag ? { 'If-Match': remote.etag! } : {}) : { 'If-None-Match': '*' },
     );
     if (!res.ok)
       throw new Error(res.status === 412 ? '其他设备刚更新了书签，请重试' : '书签上传失败 HTTP ' + res.status);

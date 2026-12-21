@@ -3,13 +3,25 @@ import { indexSiteAssets, readSiteAssets, siteAssetKey } from './site-assets';
 
 /** Browser bookmark IDs are device-local. A backup uses namespaced, path-based identities instead. */
 export function portableBookSnapshot(raw: BookmarkBooksStoreData, bindings: Readonly<Record<string,string>> = {}): BookmarkBooksStoreData {
+  const pageTitles: Record<string, string> = {};
   const result: BookmarkBooksStoreData = { bookIds: [], bookPaths: [...raw.bookPaths], notes: {}, images: {}, slots: {}, books: {} };
   const used = new Set<string>();
+  const usedPageTitles = new Set<string>();
   const index = indexSiteAssets(raw);
   const itemIds = new Set<string>();
   for (const book of Object.values(raw.books)) {
     const id = book.id.startsWith('sync-book:') ? book.id : `sync-book:${bindings[book.id] || encodeURIComponent(book.path || book.title)}`;
     if (result.books[id]) throw new Error('书籍路径重复，请先整理重名书籍，未生成有歧义的备份');
+    const prefix = `${book.id}:`;
+    for (const [key, value] of Object.entries(raw.pageTitles || {})) {
+      if (key.startsWith(prefix)) {
+        const pageNum = key.slice(prefix.length);
+        if (pageNum && typeof value === 'string' && value.trim()) {
+          pageTitles[`${id}:${pageNum}`] = value.trim().slice(0, 40);
+          usedPageTitles.add(key);
+        }
+      }
+    }
     const occurrences = new Map<string, number>();
     const items = book.items.map(item => {
       const ordinal = occurrences.get(item.url) || 0;
@@ -40,6 +52,12 @@ export function portableBookSnapshot(raw: BookmarkBooksStoreData, bindings: Read
       if (!used.has(key)) (result[field] as Record<string, unknown>)[key.startsWith('unbound:') || key.startsWith('site:') || key.startsWith('legacy-site:') ? key : `unbound:${key}`] = value;
     }
   }
+  for (const [key, value] of Object.entries(raw.pageTitles || {})) {
+    if (!usedPageTitles.has(key) && typeof value === 'string' && value.trim()) {
+      pageTitles[key.startsWith('unbound:') ? key : `unbound:${key}`] = value.trim().slice(0, 40);
+    }
+  }
+  if (Object.keys(pageTitles).length) result.pageTitles = pageTitles;
   return result;
 }
 
@@ -48,7 +66,15 @@ export function rebindBookAssets(
   data: BookmarkBooksStoreData, previous: BookAssetRecord,
   folder: { id: string; items: Array<{ id: string; url?: string }> }
 ): BookmarkBooksStoreData {
-  const next = { ...data, notes: { ...data.notes }, images: { ...data.images }, slots: { ...data.slots }, books: { ...data.books }, bookIds: data.bookIds.filter(id => id !== previous.id) };
+  const next: BookmarkBooksStoreData = {
+    ...data,
+    notes: { ...data.notes },
+    images: { ...data.images },
+    slots: { ...data.slots },
+    ...(data.pageTitles ? { pageTitles: { ...data.pageTitles } } : {}),
+    books: { ...data.books },
+    bookIds: data.bookIds.filter(id => id !== previous.id),
+  };
   if (!bindBookDraft(next, previous, folder)) return data;
   next.bookIds.push(folder.id);
   return next;
@@ -84,7 +110,19 @@ export function bindBookDraft(next: BookmarkBooksStoreData, previous: BookAssetR
         (Object.hasOwn(next.images, `item:${id}`) && next.images[`item:${id}`] !== image) ||
         (Object.hasOwn(next.slots, to) && next.slots[to] !== next.slots[from])) return false;
   }
+  const prevPagePrefix = `${previous.id}:`;
+  const pageTitleEntries = Object.entries(next.pageTitles || {}).filter(([key]) => key.startsWith(prevPagePrefix));
+  for (const [key, value] of pageTitleEntries) {
+    const to = `${folder.id}:${key.slice(prevPagePrefix.length)}`;
+    if (next.pageTitles && Object.hasOwn(next.pageTitles, to) && next.pageTitles[to] !== value) return false;
+  }
   delete next.books[previous.id];
+  if (pageTitleEntries.length && next.pageTitles) {
+    for (const [key, value] of pageTitleEntries) {
+      next.pageTitles[`${folder.id}:${key.slice(prevPagePrefix.length)}`] = value;
+      delete next.pageTitles[key];
+    }
+  }
   for (const [i, old] of previous.items.entries()) {
     const id = ids[i]!;
     next.notes[`id:${id}`] = next.notes[`id:${old.id}`] ?? old.note;

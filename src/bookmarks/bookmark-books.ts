@@ -34,6 +34,7 @@ export interface BookmarkBooksStoreData {
   notes: Record<string, string>;
   images: Record<string, string>;
   slots: Record<string, number>;
+  pageTitles?: Record<string, string>;
   books: Record<string, BookAssetRecord>;
 }
 
@@ -108,6 +109,15 @@ function sanitizeData(raw: unknown): BookmarkBooksStoreData {
       if (k && typeof v === "string" && (v === '' || v.startsWith("data:image/"))) images[k] = v;
     }
   }
+  const pageTitles: Record<string, string> = {};
+  if (obj.pageTitles && typeof obj.pageTitles === "object" && !Array.isArray(obj.pageTitles)) {
+    for (const [k, v] of Object.entries(obj.pageTitles as Record<string, unknown>)) {
+      if (k && typeof v === "string") {
+        const trimmed = v.trim().slice(0, 40);
+        if (trimmed) pageTitles[k] = trimmed;
+      }
+    }
+  }
   const books: Record<string, BookAssetRecord> = {};
   if (obj.books && typeof obj.books === "object" && !Array.isArray(obj.books)) {
     for (const [k, v] of Object.entries(obj.books as Record<string, unknown>)) {
@@ -115,7 +125,9 @@ function sanitizeData(raw: unknown): BookmarkBooksStoreData {
       if (k && rec) books[k] = rec;
     }
   }
-  return { bookIds, bookPaths, notes, images, slots, books };
+  return Object.keys(pageTitles).length
+    ? { bookIds, bookPaths, notes, images, slots, pageTitles, books }
+    : { bookIds, bookPaths, notes, images, slots, books };
 }
 
 function readLocalStore(): BookmarkBooksStoreData {
@@ -288,7 +300,14 @@ export function syncBoardBooks(folders: Iterable<BookFolder>, bindings: Readonly
   }
   if (!ids.size && !paths.size && !portable.size) return;
   const index = indexSiteAssets(current);
-  const draft = { ...current, books: { ...current.books }, notes: { ...current.notes }, images: { ...current.images }, slots: { ...current.slots } };
+  const draft: BookmarkBooksStoreData = {
+    ...current,
+    books: { ...current.books },
+    notes: { ...current.notes },
+    images: { ...current.images },
+    slots: { ...current.slots },
+    ...(current.pageTitles ? { pageTitles: { ...current.pageTitles } } : {}),
+  };
   let changed = false;
   // Only a unique path can authorize a cross-device rebind. Never pick by iteration order.
   const board = Array.from(folders);
@@ -697,4 +716,24 @@ export async function addExternalLinkToBook(
   };
   persistStore({ ...curr, books: nextBooks });
   return { id: created.id, bookTitle };
+}
+
+function pageTitleKey(bookId: string, pageNumber: number): string {
+  return `${String(bookId || "").trim()}:${Math.max(1, Math.trunc(pageNumber))}`;
+}
+
+export function getBookPageTitle(bookId: string, pageNumber: number): string {
+  if (!bookId || !Number.isFinite(pageNumber) || pageNumber < 1) return "";
+  return bookmarkBooksState.value.pageTitles?.[pageTitleKey(bookId, pageNumber)] || "";
+}
+
+export function setBookPageTitle(bookId: string, pageNumber: number, title: string): void {
+  if (!bookId || !Number.isFinite(pageNumber) || pageNumber < 1) return;
+  const key = pageTitleKey(bookId, pageNumber);
+  const curr = bookmarkBooksState.value;
+  const nextPageTitles = { ...(curr.pageTitles || {}) };
+  const cleaned = String(title || "").trim().slice(0, 40);
+  if (cleaned) nextPageTitles[key] = cleaned;
+  else delete nextPageTitles[key];
+  persistStore({ ...curr, pageTitles: nextPageTitles });
 }

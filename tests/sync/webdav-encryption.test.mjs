@@ -29,7 +29,7 @@ globalThis.fetch = async (url, init) => {
   }
   if (method === 'PUT') {
     const item = files.get(String(url));
-    if (force412 || (item && init.headers['If-Match'] !== item.etag) || (!item && init.headers['If-None-Match'] !== '*')) return new Response(null,{status:412});
+    if (force412 || (item && !omitEtag && init.headers['If-Match'] !== item.etag) || (!item && init.headers['If-None-Match'] !== '*')) return new Response(null,{status:412});
     files.set(String(url),{body:String(init.body),etag:`"v${requests.filter(r=>r.method==='PUT').length}"`});
     return new Response(null,{status:201});
   }
@@ -112,10 +112,23 @@ test('preflight failures, legacy backup, missing ETag and concurrent changes nev
   files.set(url,{body:JSON.stringify({formatVersion:2,credentialsIncluded:false,settings:{showWeather:true}}),etag:'"legacy"'});
   result = await webDavService.pushCurrentConfig(config); assert.equal(result.ok,false); assert.match(result.error,/明文/);
   assert.equal(requests.filter(r=>r.method==='PUT').length,0);
-  omitEtag = true; result = await webDavService.pushCurrentConfig(config,{mergeRemote:true,migrateLegacy:true}); assert.equal(result.ok,false); assert.match(result.error,/ETag/); omitEtag = false;
+  omitEtag = true; result = await webDavService.pushCurrentConfig(config,{mergeRemote:true,migrateLegacy:true,expectedRemoteEtag:'"legacy"',expectedRemoteUrl:url}); assert.equal(result.ok,false); assert.match(result.error,/已变化|ETag/); omitEtag = false;
   force412 = true; result = await webDavService.pushCurrentConfig(config,{mergeRemote:true,migrateLegacy:true}); assert.equal(result.ok,false); assert.match(result.error,/已变化/); assert.equal(files.get(url).etag,'"legacy"');
   force412 = false; result = await webDavService.pushCurrentConfig(config,{mergeRemote:true,migrateLegacy:true}); assert.equal(result.ok,true,result.error);
   assert.equal(JSON.parse(files.get(url).body).kind,'tab-project-webdav-encrypted');
+});
+
+test('manual push without expectedRemoteEtag allows missing ETag without warning and omits If-Match', async () => {
+  reset(); await webdavVault.remember('independent-password',true);
+  const url = 'https://dav.example.test/folder/backup.json';
+  files.set(url,{body:JSON.stringify({formatVersion:2,credentialsIncluded:false,settings:{showWeather:true}}),etag:'"legacy"'});
+  omitEtag = true;
+  const result = await webDavService.pushCurrentConfig(config,{mergeRemote:true,migrateLegacy:true});
+  assert.equal(result.ok,true,result.error);
+  assert.equal(result.warnings, undefined);
+  const putReq = requests.filter(r => r.method === 'PUT').at(-1);
+  assert.equal(putReq.headers['If-Match'], undefined);
+  omitEtag = false;
 });
 
 test('a passphrase changed during upload stops the PUT', async () => {

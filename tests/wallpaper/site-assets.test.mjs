@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
 const { siteAssetKey, readSiteAssets, applySiteAssetPatch, importLegacySiteRemarks } = await loadTsModule('src/bookmarks/site-assets.ts');
-const { portableBookSnapshot } = await loadTsModule('src/bookmarks/book-sync.ts');
+const { portableBookSnapshot, rebindBookAssets } = await loadTsModule('src/bookmarks/book-sync.ts');
 const { extractSyncPayload, readSyncSettings } = await loadTsModule('src/services/sync.service.ts');
 const { readSiteScreenshot } = await loadTsModule('src/services/site-screenshot.ts');
 const url = 'https://arxiv.org/';
@@ -179,4 +179,36 @@ test('preview, books and hover UI use shared state; preview never writes the ret
   assert.match(book, /readSiteScreenshot/);
   assert.match(hover, /getBookmarkSlotPreview\(/);
   assert.match(hover, /sharedPreview\.image/);
+});
+
+test('book pageTitles survive portable snapshot export and cross-device rebind', () => {
+  const src = {
+    bookIds: ['local-b1'],
+    bookPaths: ['书签栏/教学'],
+    notes: {},
+    images: {},
+    slots: {},
+    pageTitles: { 'local-b1:1': '准备阶段', 'local-b1:2': '实操工具' },
+    books: {
+      'local-b1': {
+        id: 'local-b1',
+        title: '教学',
+        path: '书签栏/教学',
+        items: [{ id: 'i1', title: 'Site', url, note: '' }],
+        updatedAt: 1,
+      },
+    },
+  };
+  const portable = portableBookSnapshot(src, { 'local-b1': 'uid-b1', i1: 'uid-i1' });
+  assert.equal(portable.pageTitles?.['sync-book:uid-b1:1'], '准备阶段');
+  assert.equal(portable.pageTitles?.['sync-book:uid-b1:2'], '实操工具');
+  const validated = extractSyncPayload({ bookmarkBooksV1: portable });
+  assert.deepEqual(validated.sanitized.bookmarkBooksV1.pageTitles, portable.pageTitles);
+  const rebound = rebindBookAssets(portable, portable.books['sync-book:uid-b1'], {
+    id: 'device2-b1',
+    items: [{ id: 'device2-i1', url }],
+  });
+  assert.equal(rebound.pageTitles?.['device2-b1:1'], '准备阶段');
+  assert.equal(rebound.pageTitles?.['device2-b1:2'], '实操工具');
+  assert.equal(rebound.pageTitles?.['sync-book:uid-b1:1'], undefined);
 });

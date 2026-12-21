@@ -122,8 +122,8 @@ const githubPreview = ref<GitHubSyncPreviewData | null>(null);
 const githubInspection = ref<Omit<GitHubChangeRequest, 'rowId'> | null>(null);
 const shardPreviews = ref<Partial<Record<SyncShardId, ShardSyncPreviewData>>>({});
 const submittingGitHubRow = ref('');
-const githubSubmitUnavailable = computed(() => !githubInspection.value?.etag || /^W\//i.test(githubInspection.value.etag)
-  ? '请重新检查；服务器须支持强 ETag 才能安全提交' : '');
+const githubSubmitUnavailable = computed(() => !githubInspection.value?.fileUrl
+  ? '请重新检查差异后再提交' : '');
 
 const showModularExport = ref(false);
 const selectedExportModules = ref<BackupModuleId[]>(
@@ -242,13 +242,14 @@ async function handleInspectRemoteSync(silent = false) {
       ]);
       const wallpaperKey = remoteSettings.heroBackground?.storageKey;
       const [bookmarkOn, wallpaperOn] = await Promise.all([bookmarksEnabled(), isWallpaperBlobSyncEnabled()]);
-      const coverage = [bookmarkOn ? '书签随上传和下载同步' : '书签同步已关闭'];
+      const coverage: string[] = [];
+      if (!bookmarkOn) coverage.push('书签同步已关闭');
       if (typeof wallpaperKey === 'string' && wallpaperKey) {
         if (!wallpaperOn) coverage.push('自定义壁纸同步已关闭');
         if (!Object.hasOwn(data.shardedManifest?.wallpaperBlobs || {},wallpaperKey)) coverage.push('当前云端壁纸缺少附件记录，请在原设备上传');
         else {
           const file = await hasLocalWallpaperFile(wallpaperKey).catch(() => false);
-          coverage.push(file ? '云端壁纸有附件记录，本机有对应文件' : '云端壁纸有附件记录，本机缺少原文件');
+          if (!file) coverage.push('云端壁纸有附件记录，本机缺少原文件');
         }
       }
       attachmentStatus.value = coverage.join(' · ');

@@ -8,7 +8,15 @@ import { markdownAstEngine } from "../utils/markdown-ast";
 import { images } from "../sdk/images";
 import { notifications } from '../sdk/notifications';
 import { readSiteScreenshot } from '../services/site-screenshot';
-import { getBookSlotImage, getBookSlotNote, resolveBookSlots, setBookSlotImage, setBookSlotNote } from "./bookmark-books";
+import {
+  getBookPageTitle,
+  getBookSlotImage,
+  getBookSlotNote,
+  resolveBookSlots,
+  setBookPageTitle,
+  setBookSlotImage,
+  setBookSlotNote,
+} from "./bookmark-books";
 
 const props = withDefaults(
   defineProps<{
@@ -62,6 +70,9 @@ const { panelRef, headerRef, initialStyle, onHeaderPointerDown, isDragging } = u
 
 const currentSpreadIndex = ref(0);
 const editingSlotId = ref<string | null>(null);
+const editingPageNumber = ref<number | null>(null);
+const pageTitleDraft = ref("");
+const pageTitleInputRef = ref<HTMLInputElement | HTMLInputElement[] | null>(null);
 const noteDraft = ref("");
 const noteOriginal = ref('');
 const noteSaving = ref(false);
@@ -105,11 +116,19 @@ const currentSpreadSlots = computed<BookSlotEntry[]>(() => {
 const leftSlots = computed(() => currentSpreadSlots.value.slice(0, 3));
 const rightSlots = computed(() => currentSpreadSlots.value.slice(3, 6));
 
+const DEFAULT_PAGE_TITLE = "流程站点";
+
+function resolvePageTitle(pageNumber: number): string {
+  return getBookPageTitle(props.folder.id, pageNumber) || DEFAULT_PAGE_TITLE;
+}
+
 const bookPages = computed(() => [
   {
     key: "left",
     pageClass: "page-left",
-    pageTag: `第 ${currentSpreadIndex.value * 2 + 1} 页 · 流程站点`,
+    pageNumber: currentSpreadIndex.value * 2 + 1,
+    pagePrefix: `第 ${currentSpreadIndex.value * 2 + 1} 页 · `,
+    pageTitle: resolvePageTitle(currentSpreadIndex.value * 2 + 1),
     pageBadge: "左页 3 位",
     pageNum: `P. ${currentSpreadIndex.value * 2 + 1}`,
     slots: leftSlots.value,
@@ -117,7 +136,9 @@ const bookPages = computed(() => [
   {
     key: "right",
     pageClass: "page-right",
-    pageTag: `第 ${currentSpreadIndex.value * 2 + 2} 页 · 流程站点`,
+    pageNumber: currentSpreadIndex.value * 2 + 2,
+    pagePrefix: `第 ${currentSpreadIndex.value * 2 + 2} 页 · `,
+    pageTitle: resolvePageTitle(currentSpreadIndex.value * 2 + 2),
     pageBadge: "右页 3 位",
     pageNum: `P. ${currentSpreadIndex.value * 2 + 2}`,
     slots: rightSlots.value,
@@ -203,9 +224,30 @@ function cancelEditNote() {
   editingSlotId.value = null;
 }
 
+async function startEditPageTitle(pageNumber: number) {
+  editingPageNumber.value = pageNumber;
+  pageTitleDraft.value = getBookPageTitle(props.folder.id, pageNumber) || DEFAULT_PAGE_TITLE;
+  await nextTick();
+  const el = Array.isArray(pageTitleInputRef.value) ? pageTitleInputRef.value[0] : pageTitleInputRef.value;
+  el?.focus();
+  el?.select();
+}
+
+function commitEditPageTitle(pageNumber: number) {
+  if (editingPageNumber.value !== pageNumber) return;
+  const trimmed = pageTitleDraft.value.trim();
+  setBookPageTitle(props.folder.id, pageNumber, trimmed === DEFAULT_PAGE_TITLE ? "" : trimmed);
+  editingPageNumber.value = null;
+}
+
+function cancelEditPageTitle() {
+  editingPageNumber.value = null;
+}
+
 function prevSpread() {
   if (canPrev.value) {
     editingSlotId.value = null;
+    editingPageNumber.value = null;
     currentSpreadIndex.value -= 1;
   }
 }
@@ -213,18 +255,26 @@ function prevSpread() {
 function nextSpread() {
   if (canNext.value) {
     editingSlotId.value = null;
+    editingPageNumber.value = null;
     currentSpreadIndex.value += 1;
   }
 }
 
 function goToSpread(idx: number) {
   editingSlotId.value = null;
+  editingPageNumber.value = null;
   currentSpreadIndex.value = idx;
 }
 
 function onKeydown(event: KeyboardEvent) {
   if (props.isTopMost === false) return;
   if (event.key === "Escape") {
+    if (editingPageNumber.value !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelEditPageTitle();
+      return;
+    }
     if (editingSlotId.value) {
       event.preventDefault();
       event.stopPropagation();
@@ -295,7 +345,31 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             <div class="bk-book-page" :class="page.pageClass">
               <header class="page-header">
                 <div class="page-meta">
-                  <span class="page-tag">{{ page.pageTag }}</span>
+                  <span class="page-tag">
+                    <span>{{ page.pagePrefix }}</span>
+                    <input
+                      v-if="editingPageNumber === page.pageNumber"
+                      ref="pageTitleInputRef"
+                      v-model="pageTitleDraft"
+                      type="text"
+                      class="page-title-input"
+                      maxlength="40"
+                      :placeholder="DEFAULT_PAGE_TITLE"
+                      :aria-label="`编辑第 ${page.pageNumber} 页标题`"
+                      @pointerdown.stop
+                      @keydown.enter.prevent="commitEditPageTitle(page.pageNumber)"
+                      @keydown.esc.stop.prevent="cancelEditPageTitle"
+                      @blur="commitEditPageTitle(page.pageNumber)"
+                    />
+                    <button
+                      v-else
+                      type="button"
+                      class="page-title-btn"
+                      title="点击修改本页标题"
+                      @pointerdown.stop
+                      @click.stop="startEditPageTitle(page.pageNumber)"
+                    >{{ page.pageTitle }}</button>
+                  </span>
                   <span class="page-badge">{{ page.pageBadge }}</span>
                 </div>
                 <span class="page-number">{{ page.pageNum }}</span>
@@ -578,9 +652,44 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 }
 
 .page-tag {
+  display: inline-flex;
+  align-items: center;
   font-size: 12px;
   font-weight: 600;
   color: var(--brand-accent);
+}
+
+.page-title-btn {
+  padding: 0 2px;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px dashed transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  line-height: 1.3;
+  transition: border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.page-title-btn:hover,
+.page-title-btn:focus-visible {
+  border-bottom-color: currentColor;
+  outline: none;
+  opacity: 0.85;
+}
+
+.page-title-input {
+  width: 128px;
+  padding: 1px 5px;
+  border: 1px solid var(--brand-accent);
+  border-radius: 4px;
+  background: var(--surface, transparent);
+  color: var(--heading, var(--text));
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  outline: none;
 }
 
 .page-badge {

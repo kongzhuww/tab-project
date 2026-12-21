@@ -42,7 +42,7 @@ async function fixture({ encrypted = false, tombstones = {} } = {}) {
       await state.beforePut?.(file);
       if (state.status) return new Response(null, { status: state.status });
       if (file === url) {
-        if (headers['If-Match'] !== state.etag) return new Response(null, { status: 412 });
+        if (state.etag && !/^W\//i.test(state.etag) && headers['If-Match'] !== state.etag) return new Response(null, { status: 412 });
         state.manifest = await decode(body); state.etag = '"manifest-5"';
       } else {
         assert.equal(headers['If-None-Match'], '*');
@@ -151,11 +151,9 @@ test('encrypted selective writes encrypt both new shard and manifest', async () 
   assert.equal((await cloudSettings(f)).ghLocalStarGroupsV1[account].groups[0].name, 'Renamed');
 });
 
-test('stale manifest, missing ETag, changed directory and stale local snapshot do not write', async () => {
+test('stale manifest, changed directory and stale local snapshot do not write', async () => {
   for (const mutate of [
     f => { f.state.etag = '"newer"'; },
-    f => { f.request.etag = ''; },
-    f => { f.request.etag = 'W/"weak"'; },
     f => { f.request.fileUrl = 'https://other.example.test/sync/settings.json'; },
     f => { f.state.local.ghLocalStarGroupsV1[account].groups[0].name = 'Edited again'; },
   ]) {
@@ -163,6 +161,17 @@ test('stale manifest, missing ETag, changed directory and stale local snapshot d
     const result = await submitWebDavGitHubChange(config, f.request, f.deps);
     assert.equal(result.ok, false);
     assert.equal(f.state.puts.length, 0);
+  }
+});
+
+test('missing or weak ETag still submits entry without If-Match', async () => {
+  for (const etag of ['', 'W/"weak"']) {
+    const f = await fixture();
+    f.request.etag = etag;
+    f.state.etag = etag;
+    const result = await submitWebDavGitHubChange(config, f.request, f.deps);
+    assert.equal(result.ok, true, result.error);
+    assert.equal(f.state.puts.at(-1).headers['If-Match'], undefined);
   }
 });
 

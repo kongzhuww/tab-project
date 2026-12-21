@@ -1,7 +1,7 @@
 import { canonicalJson, isStarGroupBackupKey, projectStarGroups } from '../services/sync-schema';
 import { SYNC_WHITELIST_KEYS } from "../services/sync.service";
 import { runWebDavAutoSync, type AutoSyncResult } from "../services/webdav-auto-sync";
-import { autoSyncEnabled } from "../services/webdav-baseline";
+import { AUTO_INTERVAL_MINUTES_KEY, autoSyncEnabled, getAutoSyncIntervalMinutes } from "../services/webdav-baseline";
 import { WALLPAPER_BLOB_SYNC_ENABLED_KEY } from "../services/webdav-blobs";
 import { IMAGE_LIBRARY_ENABLED_KEY, IMAGE_LIBRARY_VIEW_KEY } from '../services/image-library-sync';
 import { workspaceRuntime } from "../core/workspace-runtime";
@@ -113,16 +113,22 @@ export function scheduleDebouncedBackgroundSync(): void {
   }
 }
 
+async function syncPeriodicAlarm(forceRecreate = false): Promise<void> {
+  if (!chrome.alarms) return;
+  const periodInMinutes = await getAutoSyncIntervalMinutes().catch(() => 30);
+  chrome.alarms.get(WEBDAV_PERIODIC_ALARM, (alarm: any) => {
+    if (forceRecreate || !alarm || alarm.periodInMinutes !== periodInMinutes) {
+      chrome.alarms.create(WEBDAV_PERIODIC_ALARM, { periodInMinutes, delayInMinutes: forceRecreate ? periodInMinutes : 2 });
+    }
+  });
+}
+
 export function initWebDavBackgroundSync(): void {
   if (initialized || typeof chrome === "undefined") return;
   initialized = true;
 
   if (chrome.alarms) {
-    chrome.alarms.get(WEBDAV_PERIODIC_ALARM, (alarm: any) => {
-      if (!alarm) {
-        chrome.alarms.create(WEBDAV_PERIODIC_ALARM, { periodInMinutes: 15, delayInMinutes: 2 });
-      }
-    });
+    void syncPeriodicAlarm();
     chrome.alarms.onAlarm?.addListener?.((alarm: any) => {
       if (alarm?.name === WEBDAV_PERIODIC_ALARM) {
         void triggerWebDavBackgroundSync("alarm");
@@ -134,6 +140,9 @@ export function initWebDavBackgroundSync(): void {
 
   chrome.storage?.onChanged?.addListener?.((changes: Record<string, unknown>, area: string) => {
     if (area !== "local") return;
+    if (Object.hasOwn(changes || {}, AUTO_INTERVAL_MINUTES_KEY)) {
+      void syncPeriodicAlarm(true);
+    }
     if (syncInFlight || Date.now() < suppressUntil) return;
     const changedKeys = Object.keys(changes || {});
     if (!changedKeys.some(key => isPortableChange(key, changes[key] as { oldValue?: unknown; newValue?: unknown }))) return;

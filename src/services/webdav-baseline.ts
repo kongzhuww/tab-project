@@ -9,7 +9,11 @@ declare const chrome: any;
 const BASELINE_KEY = 'webdavAutoBaselineV1';
 const BASE_STATE_V2_KEY = 'webdavSyncBaseV2';
 export const AUTO_ENABLED_KEY = 'webdavAutoEnabledV1';
+export const AUTO_INTERVAL_MINUTES_KEY = 'webdavAutoIntervalMinutesV1';
 export const AUTO_SESSION_KEY = 'webdavAutoAttemptedV1';
+export const AUTO_SYNC_INTERVAL_OPTIONS = [15, 30, 60] as const;
+export type AutoSyncIntervalMinutes = typeof AUTO_SYNC_INTERVAL_OPTIONS[number];
+export const DEFAULT_AUTO_SYNC_INTERVAL_MINUTES: AutoSyncIntervalMinutes = 30;
 export interface SyncBaseline { configHash: string; localHash: string; etag: string; fileUrl: string }
 export interface SyncBaseStateV2 {
   configHash: string;
@@ -148,6 +152,18 @@ export async function autoSyncEnabled(): Promise<boolean> { return (await area()
 export async function setAutoSyncEnabled(enabled: boolean): Promise<void> {
   await area().set({ [AUTO_ENABLED_KEY]:enabled });
   if (typeof chrome !== 'undefined' && chrome.storage?.session) await chrome.storage.session.remove(AUTO_SESSION_KEY);
+}
+export function normalizeAutoSyncIntervalMinutes(value: unknown): AutoSyncIntervalMinutes {
+  const num = Number(value);
+  return (AUTO_SYNC_INTERVAL_OPTIONS as readonly number[]).includes(num)
+    ? (num as AutoSyncIntervalMinutes)
+    : DEFAULT_AUTO_SYNC_INTERVAL_MINUTES;
+}
+export async function getAutoSyncIntervalMinutes(): Promise<AutoSyncIntervalMinutes> {
+  return normalizeAutoSyncIntervalMinutes((await area().get(AUTO_INTERVAL_MINUTES_KEY))[AUTO_INTERVAL_MINUTES_KEY]);
+}
+export async function setAutoSyncIntervalMinutes(minutes: AutoSyncIntervalMinutes): Promise<void> {
+  await area().set({ [AUTO_INTERVAL_MINUTES_KEY]: normalizeAutoSyncIntervalMinutes(minutes) });
 }
 export function connectionConflict(local: Record<string, unknown>, remote: Record<string, unknown>, localCredential: unknown, remoteCredential: unknown): boolean {
   for (const keys of SYNC_CONNECTION_GROUPS) {

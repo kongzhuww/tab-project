@@ -625,8 +625,17 @@ export async function executeWebDavShardedSync(
     await assertLocalUnchanged();
 
     // Publish new files first. A failed manifest CAS must leave the previous snapshot readable.
-    if (manifest && (uploadedShards.length || blobsChanged) && (!probe.etag || /^W\//i.test(probe.etag))) {
-      return { ok: false, error: '缺少可靠的云端版本标识，未覆盖同步清单。' };
+    const hasStrongEtag = Boolean(probe.etag && !/^W\//i.test(probe.etag));
+    if (manifest && (uploadedShards.length || blobsChanged) && !hasStrongEtag) {
+      if (options.expectedRemoteEtag) {
+        return { ok: false, error: '缺少可靠的云端版本标识，未覆盖同步清单。' };
+      }
+      if (options.forceOverwrite !== 'local') {
+        const recheck = await deps.probeRemote(config, sec.passphrase ? { passphrase: sec.passphrase } : {});
+        if (!recheck.ok || recheck.manifest?.revision !== manifest.revision) {
+          return { ok: false, error: '云端同步清单已在其他设备更新，请重新同步' };
+        }
+      }
     }
     const nowIso = new Date().toISOString();
     for (const [index, shardId] of uploadedShards.entries()) {
@@ -706,7 +715,7 @@ export async function executeWebDavShardedSync(
         : nextManifest;
       const manifestJson = JSON.stringify(wireManifest);
       const manifestResp = await deps.putRawJson(targetFileUrl, auth, manifestJson, {
-        ...(probe.etag ? { "If-Match": probe.etag } : (!probe.ok && !allowOverwriteLockedCloud ? { "If-None-Match": "*" } : {}))
+        ...(hasStrongEtag ? { "If-Match": probe.etag! } : (!probe.ok && !allowOverwriteLockedCloud ? { "If-None-Match": "*" } : {}))
       });
       if (![200, 201, 204].includes(manifestResp.status)) {
         if (manifestResp.status === 412 || manifestResp.status === 409) {

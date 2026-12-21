@@ -102,6 +102,7 @@ function validateSetting(key: string, value: unknown): void {
       !Object.values(books.notes as object).every(note => typeof note === 'string') ||
       !Object.values(books.images as object).every(image => typeof image === 'string' && (image === '' || image.startsWith('data:image/'))) ||
       !Object.values(books.slots as object).every(slot => Number.isSafeInteger(slot) && Number(slot) >= 0)) fail('书籍素材格式无效');
+    if (books.pageTitles !== undefined && (!isRecord(books.pageTitles) || !Object.values(books.pageTitles as object).every(title => typeof title === 'string'))) fail('书籍页标题格式无效');
     const portableIds = new Set<string>();
     for (const [id, raw] of Object.entries(books.books as object)) {
       const book = raw as Record<string, unknown>;

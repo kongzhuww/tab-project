@@ -30,14 +30,14 @@ export async function submitWebDavEntry(config: WebDavConfig, request: GitHubCha
   let manifestAttempted = false;
   try {
     if (!config.url || !config.username || !config.password) throw new Error('请先填写 WebDAV 连接设置');
-    if (!request.etag || /^W\//i.test(request.etag)) throw new Error('服务器未提供强 ETag，暂不支持安全单条提交');
+    const hasStrongEtag = Boolean(request.etag && !/^W\//i.test(request.etag));
     if (!deps.getCandidateUrls(config).some(candidate => candidate.fileUrl === request.fileUrl)) throw new Error('同步目录已变化，请重新检查');
     const security = await deps.resolveSyncSecurity();
     const auth = deps.getAuthHeader(config);
     const decodeOptions = security.passphrase ? { passphrase: security.passphrase } : {};
     const probe = await deps.probeRemote(config, decodeOptions);
     if (!probe.ok || !probe.isManifest || !isWebDavManifest(probe.manifest)) throw new Error('单条提交需要有效的新版分域备份，请先检查差异');
-    if (probe.fileUrl !== request.fileUrl || probe.etag !== request.etag) throw new Error('云端已变化，请重新检查差异');
+    if (probe.fileUrl !== request.fileUrl || (hasStrongEtag && probe.etag !== request.etag)) throw new Error('云端已变化，请重新检查差异');
     if (Boolean(probe.encrypted) !== security.encryptedMode) throw new Error('云端加密设置不同，未提交');
     const manifest = probe.manifest;
     if (!Number.isSafeInteger(manifest.revision) || manifest.revision < 0 || manifest.revision >= Number.MAX_SAFE_INTEGER) throw new Error('云端版本号无效');
@@ -102,7 +102,8 @@ export async function submitWebDavEntry(config: WebDavConfig, request: GitHubCha
     const manifestBody = await encode(nextManifest);
     await assertLocalUnchanged();
     manifestAttempted = true;
-    const response = await deps.putRawJson(request.fileUrl, auth, manifestBody, { 'If-Match': request.etag });
+    const manifestHeaders: Record<string, string> = hasStrongEtag ? { 'If-Match': request.etag } : {};
+    const response = await deps.putRawJson(request.fileUrl, auth, manifestBody, manifestHeaders);
     manifestAttempted = [200, 201, 204].includes(response.status);
     if (response.status === 412 || response.status === 409) throw new Error('云端已被其他设备更新，本次未发布，请重新检查差异');
     if (![200, 201, 204].includes(response.status)) throw new Error(`提交失败（HTTP ${response.status}），未确认发布，请重新检查`);

@@ -49,15 +49,11 @@ export const webdavVault = {
     clearWebDavCryptoCache();
   },
   async isCredentialsSyncEnabled(): Promise<boolean> {
-    if (!(await this.isEncryptionEnabled())) return false;
     const { local } = areas();
     return (await local.get(WEBDAV_CREDENTIALS_SYNC_ENABLED_KEY))[WEBDAV_CREDENTIALS_SYNC_ENABLED_KEY] === true;
   },
   async setCredentialsSyncEnabled(enabled: boolean): Promise<void> {
     const flag = Boolean(enabled);
-    if (flag && !(await this.isEncryptionEnabled())) {
-      throw new Error('必须先开启备份加密并设置口令，才能同步账号凭据');
-    }
     const { local } = areas();
     await local.set({ [WEBDAV_CREDENTIALS_SYNC_ENABLED_KEY]: flag });
   },

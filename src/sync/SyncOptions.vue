@@ -1,10 +1,19 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
-import { AppSwitch } from '../sdk/ui';
+import { AppSwitch, CustomSelect, type CustomSelectOption } from '../sdk/ui';
 import { appDialog } from '../core/app-dialog.store';
 import { apiSyncEnabled, setApiSyncEnabled } from '../services/webdav-vault';
 import { bookmarksEnabled, setBookmarksEnabled } from '../services/webdav-bookmarks';
-import { autoSyncEnabled, setAutoSyncEnabled } from '../services/webdav-baseline';
+import {
+  AUTO_SYNC_INTERVAL_OPTIONS,
+  DEFAULT_AUTO_SYNC_INTERVAL_MINUTES,
+  autoSyncEnabled,
+  getAutoSyncIntervalMinutes,
+  normalizeAutoSyncIntervalMinutes,
+  setAutoSyncEnabled,
+  setAutoSyncIntervalMinutes,
+  type AutoSyncIntervalMinutes,
+} from '../services/webdav-baseline';
 import { isWallpaperBlobSyncEnabled, setWallpaperBlobSyncEnabled } from '../services/webdav-blobs';
 import { isImageLibrarySyncEnabled, setImageLibrarySyncEnabled } from '../services/image-library-sync';
 
@@ -24,10 +33,32 @@ const options = [
     notice: '上传已索引的图片和文件夹，每张最多 14 MB。下载到扩展内部图库，不写入本机文件夹。' }
 ];
 const enabled = reactive<boolean[]>([]);
+const autoInterval = ref<AutoSyncIntervalMinutes>(DEFAULT_AUTO_SYNC_INTERVAL_MINUTES);
+const intervalOptions: CustomSelectOption[] = AUTO_SYNC_INTERVAL_OPTIONS.map(minutes => ({
+  value: String(minutes),
+  label: `每 ${minutes} 分钟`,
+}));
 onMounted(async () => {
-  try { enabled.push(...await Promise.all(options.map(o => o.read()))); busy.value = false; }
-  catch { message.value = '无法读取同步设置，请重新打开设置。'; }
+  try {
+    const [states, interval] = await Promise.all([
+      Promise.all(options.map(o => o.read())),
+      getAutoSyncIntervalMinutes(),
+    ]);
+    enabled.push(...states);
+    autoInterval.value = interval;
+    busy.value = false;
+  } catch { message.value = '无法读取同步设置，请重新打开设置。'; }
 });
+async function updateInterval(value: string | number) {
+  const next = normalizeAutoSyncIntervalMinutes(value);
+  busy.value = true;
+  message.value = '';
+  try {
+    await setAutoSyncIntervalMinutes(next);
+    autoInterval.value = next;
+  } catch { message.value = '间隔设置未保存，请重试。'; }
+  finally { busy.value = false; }
+}
 async function update(index: number, next: boolean) {
   const option = options[index];
   busy.value = true;
@@ -45,14 +76,30 @@ async function update(index: number, next: boolean) {
 
 <template>
   <div class="sync-options">
-    <AppSwitch v-for="(option, i) in options" :key="option.label" size="sm" :model-value="!!enabled[i]"
-      :disabled="disabled || busy" :aria-label="option.label" @update:model-value="update(i, $event)">
-      {{ option.label }}
-    </AppSwitch>
+    <template v-for="(option, i) in options" :key="option.label">
+      <div v-if="option.read === autoSyncEnabled" class="sync-auto-row">
+        <AppSwitch size="sm" :model-value="!!enabled[i]"
+          :disabled="disabled || busy" :aria-label="option.label" @update:model-value="update(i, $event)">
+          {{ option.label }}
+        </AppSwitch>
+        <div v-if="enabled[i]" class="sync-interval-control">
+          <span>检查间隔</span>
+          <CustomSelect class="sync-interval-select" :model-value="String(autoInterval)"
+            :options="intervalOptions" :disabled="disabled || busy" @update:model-value="updateInterval" />
+        </div>
+      </div>
+      <AppSwitch v-else size="sm" :model-value="!!enabled[i]"
+        :disabled="disabled || busy" :aria-label="option.label" @update:model-value="update(i, $event)">
+        {{ option.label }}
+      </AppSwitch>
+    </template>
     <small v-if="message" role="status">{{ message }}</small>
   </div>
 </template>
 
 <style scoped>
 .sync-options { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--text); }
+.sync-auto-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.sync-interval-control { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted, var(--text)); }
+.sync-interval-select { min-width: 112px; }
 </style>
