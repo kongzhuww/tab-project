@@ -29,7 +29,7 @@ test('06-C video tab theme overrides use local tokens without global selectors, 
   // 1. Active template hooks remain in BiliFavoritesPane.vue
   for (const cls of [
     'fo-video-tab-item',
-    'fo-video-tab-pulse',
+    'fo-vtab-audio',
     'fo-video-tab-title',
     'fo-vtab-btn',
     'fo-vtab-close',

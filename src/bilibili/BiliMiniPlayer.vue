@@ -31,6 +31,7 @@ const controller = {
   pause: () => biliMiniPlayerController.pause(state.id),
   bringToFront: () => biliMiniPlayerController.bringToFront(state.id),
   toggleCollapse: (collapsed?: boolean) => biliMiniPlayerController.toggleCollapse(collapsed, state.id),
+  toggleMute: (muted?: boolean) => biliMiniPlayerController.toggleMute(state.id, muted),
   close: () => biliMiniPlayerController.close(state.id),
   toggleEpisodes: (open?: boolean) => biliMiniPlayerController.toggleEpisodes(open, state.id),
   toggleDesc: (open?: boolean) => biliMiniPlayerController.toggleDesc(open, state.id),
@@ -753,6 +754,20 @@ function onPause() {
   controller.pause();
 }
 
+function onVolumeChange() {
+  if (!videoRef.value) return;
+  const muted = Boolean(videoRef.value.muted || videoRef.value.volume === 0);
+  if (state.isMuted !== muted) {
+    controller.toggleMute(muted);
+  }
+}
+
+watch(() => state.isMuted, (muted) => {
+  if (videoRef.value && videoRef.value.muted !== muted) {
+    videoRef.value.muted = muted;
+  }
+});
+
 function onEnded() {
   // 自动连播下一P
   if (state.currentPageIndex < state.pages.length - 1) {
@@ -1114,6 +1129,7 @@ onUnmounted(() => {
               ref="videoRef"
               :src="state.videoSrc"
               :poster="state.cover || undefined"
+              :muted="state.isMuted"
               controls
               autoplay
               playsinline
@@ -1123,6 +1139,7 @@ onUnmounted(() => {
               @timeupdate="onTimeUpdate"
               @play="onPlay"
               @pause="onPause"
+              @volumechange="onVolumeChange"
               @ended="onEnded"
             ></video>
             <BiliVideoBoostHud v-if="!state.useIframe && state.videoSrc" :hud="holdSpeedHud" />

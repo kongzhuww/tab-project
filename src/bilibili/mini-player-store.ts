@@ -83,6 +83,7 @@ export interface BiliMiniPlayerState {
   iframeSrc: string;
   useIframe: boolean;
   isPlaying: boolean;
+  isMuted: boolean;
   currentTime: number;
   duration: number;
   playbackRate: number;
@@ -145,6 +146,7 @@ function createDefaultState(id = ""): BiliMiniPlayerState {
     iframeSrc: "",
     useIframe: false,
     isPlaying: false,
+    isMuted: false,
     currentTime: 0,
     duration: 0,
     playbackRate: 1.0,
@@ -370,6 +372,7 @@ export const biliMiniPlayerController = {
       pause: () => this.pause(sessionId),
       bringToFront: () => this.bringToFront(sessionId),
       toggleCollapse: (collapsed?: boolean) => this.toggleCollapse(collapsed, sessionId),
+      toggleMute: (muted?: boolean) => this.toggleMute(sessionId, muted),
       close: () => this.close(sessionId),
       toggleEpisodes: (open?: boolean) => this.toggleEpisodes(open, sessionId),
       toggleDesc: (open?: boolean) => this.toggleDesc(open, sessionId),
@@ -776,6 +779,12 @@ export const biliMiniPlayerController = {
     const rt = resolveRuntime(sessionId);
     if (!rt) return;
     rt.machine.send({ type: "TOGGLE_COLLAPSE", collapsed });
+  },
+
+  toggleMute(sessionId?: string, muted?: boolean) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    rt.state.isMuted = typeof muted === "boolean" ? muted : !rt.state.isMuted;
   },
 
   /**
