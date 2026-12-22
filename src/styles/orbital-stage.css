@@ -74,14 +74,14 @@ html[data-theme^="astra-"] .launcher:not(:has(#hero-background-media > :not(img[
   align-items: center;
   padding: 3px 8px;
   border-radius: 3px;
-  background: #16181c;
-  color: #f4f2ea;
+  background: var(--astra-chrome);
+  color: var(--astra-ink);
   font-weight: 700;
   letter-spacing: .14em;
 }
 html[data-theme="astra-starfield"] .os-badge {
-  background: #f4f2ea;
-  color: #111317;
+  background: var(--astra-ink);
+  color: var(--background);
 }
 .os-link {
   display: inline-flex;
@@ -158,15 +158,15 @@ html[data-theme="astra-starfield"] .os-badge {
     flex-direction: column;
     gap: 18px;
     position: absolute;
-    right: clamp(44px, 5vw, 110px);
+    right: clamp(24px, 3vw, 64px);
     top: clamp(128px, 16vh, 180px);
-    width: 316px;
+    width: min(300px, 23vw);
     pointer-events: none;
-    font: 500 11px/1.65 "AstraHUD-Telemetry", ui-monospace, "JetBrains Mono", Consolas, monospace;
+    font: 500 clamp(9.5px, 0.78vw, 11px)/1.65 "AstraHUD-Telemetry", ui-monospace, "JetBrains Mono", Consolas, monospace;
     letter-spacing: .04em;
     color: var(--muted);
     opacity: .74;
-    white-space: pre;
+    white-space: pre-wrap;
   }
   .os-cli-cmd {
     color: var(--heading);
@@ -195,7 +195,7 @@ html[data-theme="astra-starfield"] .os-badge {
     height: 9px;
     margin: 0 2px;
     background: color-mix(in srgb, var(--muted) 26%, transparent);
-    mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
+    mask: repeating-linear-gradient(90deg, rgb(0 0 0) 0 5px, transparent 5px 7px);
     overflow: hidden;
   }
   .os-bar-fill {
@@ -256,21 +256,22 @@ html[data-theme="astra-lunar"] .os-epigraph-text::before { content: "「从来�
 html[data-theme="astra-starfield"] .os-epigraph-text::before { content: "「正因为触不可及，天空才是湎于幻想之人的归宿。」"; }
 
 /* ============ Fluid Top Identity & Directive (Centered Above Command Box) ============ */
-html[data-theme^="astra-"] .launcher-inner {
-  width: 100%;
-  max-width: none;
-  padding: 36px clamp(44px, 5vw, 110px) clamp(20px, 3vh, 36px);
-}
 html[data-theme^="astra-"] .orbital-identity {
+  position: absolute;
+  top: 36px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 0;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  width: min(820px, 100%);
-  margin: 0 auto 6px;
+  width: min(820px, calc(100% - 48px));
+  margin: 0;
   padding: 2px 2px 8px;
   border-bottom: 1px solid var(--border);
   pointer-events: none;
+  opacity: .78;
   font-family: "AstraHUD-Telemetry", ui-monospace, "JetBrains Mono", Consolas, monospace;
 }
 .os-id-left { display: flex; flex-direction: column; gap: 3px; }
@@ -331,13 +332,19 @@ html[data-theme^="astra-"] .orbital-identity {
 
 /* Terminal Directive & Epigraph Slogan */
 html[data-theme^="astra-"] .orbital-directive {
+  position: absolute;
+  top: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  width: min(820px, 100%);
-  margin: 0 auto 6px;
+  width: min(820px, calc(100% - 48px));
+  margin: 0;
   padding: 0 2px 4px;
   pointer-events: none;
+  opacity: .78;
   font-family: "AstraHUD-Telemetry", ui-monospace, "JetBrains Mono", Consolas, monospace;
 }
 .os-dir-top {
@@ -395,12 +402,17 @@ html[data-theme^="astra-"] .orbital-directive {
 
 /* Bottom Command Legend */
 html[data-theme^="astra-"] .orbital-cmd-hints {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  width: min(820px, 100%);
-  margin: 6px auto 0;
+  width: min(820px, calc(100% - 48px));
+  margin: 0;
   padding: 4px 2px 0;
   pointer-events: none;
   font: 600 9.5px/1.2 "AstraHUD-Telemetry", ui-monospace, "JetBrains Mono", Consolas, monospace;
@@ -409,17 +421,18 @@ html[data-theme^="astra-"] .orbital-cmd-hints {
   opacity: .68;
 }
 
+/* Keep interactive widget canvas stacked above absolute background annotations */
+html[data-theme^="astra-"] .hero-matrix-canvas {
+  z-index: 1;
+}
+
 /* ============ Full-Width Rounded-Clipped Tri-Stripe & Pure Matte Hardware ============ */
 html[data-theme^="astra-"] {
   --astra-tri-top: linear-gradient(90deg, var(--astra-accent) 0 34%, var(--astra-amber) 34% 67%, var(--astra-teal) 67% 100%);
 }
-html[data-theme^="astra-"] .hero-matrix-canvas {
-  width: 100%;
-  max-width: none;
-  padding-top: 4px;
-}
 html[data-theme^="astra-"] :is(.hero-clock-card, .weather-hero-card, #home-music-player-view,
     .launcher-group, .launcher-aihot-card, .home-todo-card, .home-github-card, .mac-dock-shelf) {
+  --lw-glass-radius: 10px;
   border-radius: 10px;
   border: 1px solid var(--border-strong);
   background: var(--astra-tri-top) top left / 100% 3px no-repeat var(--panel);
@@ -427,6 +440,7 @@ html[data-theme^="astra-"] :is(.hero-clock-card, .weather-hero-card, #home-music
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 2px 8px rgb(0 0 0 / .06);
 }
 html[data-theme^="astra-"] #search.search {
+  --lw-glass-radius: 12px;
   position: relative;
   border-radius: 12px;
   border: 1px solid var(--border-strong);
@@ -442,159 +456,20 @@ html[data-theme^="astra-"] .hero-motto-text {
   border-radius: 6px;
   background: var(--panel);
   border: 1px solid var(--border);
+  color: var(--heading);
 }
 
-/* ============ 3-Zone Lone Trail Composition (Desktop >= 1240px) ============ */
-/* Left: Staggered Vertical Module Stack | Center: Open Whitespace + Tall 1.5x×2.5x Search | Right: Frameless CLI */
-@media (min-width: 1240px) {
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) {
-    --launcher-clock-size: clamp(44px, 3.4vw, 54px);
-    grid-template-columns: 336px minmax(0, 1fr) 336px !important;
-    grid-template-rows: auto auto auto minmax(176px, 198px) minmax(176px, 198px) !important;
-    grid-auto-rows: auto !important;
-    align-content: start !important;
-    gap: 14px 24px !important;
-    overflow: visible !important;
-  }
-
-  /* Left Flush-Aligned Vertical Stack (Natural Heights, Zero Overlap, Intentional Staggered Widths) */
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) [data-hero-widget="clock"]:not(.home-module-hidden) {
-    grid-column: 1 !important;
-    grid-row: 1 !important;
-    width: 262px !important;
-    height: auto !important;
-    justify-self: start !important;
-    justify-content: flex-start !important;
-    align-items: stretch !important;
-  }
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) .hero-clock-card {
-    width: 100% !important;
-    height: auto !important;
-    padding: 14px 16px 12px !important;
-    box-sizing: border-box;
-  }
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) #clock.clock {
-    font-size: 46px !important;
-    line-height: 1.08 !important;
-    letter-spacing: -1px !important;
-  }
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) #clock #secs {
-    font-size: 18px !important;
-  }
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) #date.date {
-    margin-top: 6px !important;
-    font-size: 12px !important;
-  }
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) [data-hero-widget="player"]:not(.home-module-hidden) {
-    grid-column: 1 !important;
-    grid-row: 2 !important;
-    width: 292px !important;
-    height: auto !important;
-    justify-self: start !important;
-    justify-content: flex-start !important;
-    align-items: stretch !important;
-  }
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) #home-music-player-view {
-    width: 100% !important;
-    height: auto !important;
-    margin: 0 !important;
-    box-sizing: border-box;
-  }
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) [data-hero-widget="weather"]:not(.home-module-hidden) {
-    grid-column: 1 !important;
-    grid-row: 3 !important;
-    width: auto !important;
-    height: auto !important;
-    justify-self: start !important;
-    justify-content: flex-start !important;
-    align-items: flex-start !important;
-    overflow: visible !important;
-    z-index: 80 !important;
-  }
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) .weather-hero-card {
-    height: auto !important;
-    width: max-content !important;
-    min-width: 228px;
-    box-sizing: border-box;
-    border-radius: 10px !important;
-    clip-path: inset(0 0 0 0 round 10px) !important;
-  }
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) .weather-hero-card.is-expanded {
-    height: auto !important;
-    width: max-content !important;
-    border-radius: 10px !important;
-    clip-path: inset(0 0 0 0 round 10px) !important;
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 12px 32px rgb(0 0 0 / .16);
-  }
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) .launcher-groups > .launcher-group:not(.home-module-hidden):nth-of-type(1) {
-    grid-column: 1 !important;
-    grid-row: 4 !important;
-    width: 326px !important;
-    height: 100% !important;
-    justify-self: start !important;
-  }
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) .launcher-groups > :is(.launcher-media-stack, .launcher-group:nth-of-type(2)):not(.home-module-hidden) {
-    grid-column: 1 !important;
-    grid-row: 5 !important;
-    width: 300px !important;
-    height: 100% !important;
-    justify-self: start !important;
-  }
-
-  /* Open Center Focal Stage: Greeting + Enlarged Command Composer (1.5x Width × 2.5x Height) */
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) [data-hero-widget="motto"]:not(.home-module-hidden) {
-    grid-column: 2 !important;
-    grid-row: 2 !important;
-    align-self: end !important;
-    justify-self: center !important;
-    height: auto !important;
-    padding-bottom: 10px !important;
-  }
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) [data-hero-widget="search"]:not(.home-module-hidden) {
-    grid-column: 2 !important;
-    grid-row: 3 / span 2 !important;
-    align-self: start !important;
-    justify-self: center !important;
-    width: min(820px, 92%) !important;
-    max-width: 820px !important;
-    height: 120px !important;
-    min-height: 120px !important;
-    padding-bottom: 34px !important;
-  }
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) #search.search::after {
-    content: "[ENTER] TRANSMIT   ·   [@] REFERENCE   ·   [/] COMMANDS";
-    position: absolute;
-    left: 20px;
-    right: 20px;
-    bottom: 10px;
-    padding-top: 7px;
-    border-top: 1px solid var(--border);
-    font: 600 9.5px/1 "AstraHUD-Telemetry", ui-monospace, "JetBrains Mono", Consolas, monospace;
-    letter-spacing: .14em;
-    color: var(--muted);
-    opacity: .72;
-    pointer-events: none;
-  }
-  html[data-theme^="astra-"] .hero-matrix-canvas:not(.is-editing) #search #search-input {
-    font-size: 16px;
-  }
-  html[data-theme^="astra-"] .orbital-cmd-hints {
-    display: none;
-  }
+/* Keep user 12-column grid layout intact across theme switches; only apply visual surface treatment. */
+html[data-theme^="astra-"] .weather-hero-card,
+html[data-theme^="astra-"] .weather-hero-card.is-expanded {
+  border-radius: 10px;
+  clip-path: inset(0 0 0 0 round 10px);
+}
+html[data-theme^="astra-"] .weather-hero-card.is-expanded {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 12px 32px rgb(0 0 0 / .16);
 }
 
 /* Responsive Portrait / Narrow Viewport Adaptation */
-@media (max-width: 1239px) {
-  html[data-theme^="astra-"] .launcher-inner {
-    padding: 36px clamp(16px, 3vw, 32px) 24px;
-  }
-  html[data-theme^="astra-"] .weather-hero-card,
-  html[data-theme^="astra-"] .weather-hero-card.is-expanded {
-    width: max-content;
-    border-radius: 10px;
-    clip-path: inset(0 0 0 0 round 10px);
-  }
-}
 @media (max-width: 859px) {
   .os-coords,
   .os-mem,
@@ -612,6 +487,9 @@ html[data-theme^="astra-"] .hero-motto-text {
   html[data-theme^="astra-"] .os-id-right {
     align-items: flex-start;
     text-align: left;
+  }
+  html[data-theme^="astra-"] .orbital-directive {
+    top: 120px;
   }
 }
 

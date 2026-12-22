@@ -243,7 +243,7 @@ async function saveCity(): Promise<void> {
         <SettingsSearchSlots />
       </template>
 
-      <div v-if="meta.transparencyKey && widgetKey && getWidgetSkin(widgetKey) === 'glass'" class="ws-section ws-section-card">
+      <div v-if="meta.transparencyKey && widgetKey && (getWidgetSkin(widgetKey) === 'glass' || getWidgetSkin(widgetKey) === 'liquid')" class="ws-section ws-section-card">
         <div class="ws-section-head">
           <strong>背景透明度</strong>
           <div class="ws-pct-actions">

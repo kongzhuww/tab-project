@@ -233,7 +233,7 @@ function handleCloseModal(): void {
   <div
     ref="containerRef"
     class="weather-widget-container weather-hero-merged"
-    :style="lockedCollapsedHeight ? { height: lockedCollapsedHeight } : undefined"
+    :style="lockedCollapsedHeight ? { '--weather-locked-height': lockedCollapsedHeight } : undefined"
     @click="onWidgetClick"
     @mouseenter="onChartEnter"
     @mouseleave="onChartLeave"
@@ -268,7 +268,7 @@ function handleCloseModal(): void {
             'is-forecast-open': weatherState.forecastModalOpen,
           },
         ]"
-        :style="[weatherTypographyStyle, lockedCardWidth ? { width: lockedCardWidth } : undefined]"
+        :style="[weatherTypographyStyle, lockedCardWidth ? { '--weather-locked-width': lockedCardWidth } : undefined]"
       >
         <div ref="topRowRef" class="weather-hero-top-row">
           <div class="weather-hero-summary">
@@ -497,9 +497,11 @@ function handleCloseModal(): void {
 </template>
 
 <style scoped>
+@layer base {
 .weather-widget-container {
   position: relative;
   width: auto;
+  height: var(--weather-locked-height, auto);
   cursor: pointer;
   pointer-events: none;
 }
@@ -519,6 +521,7 @@ function handleCloseModal(): void {
   display: inline-flex;
   flex-direction: column;
   align-items: stretch;
+  width: var(--weather-locked-width, auto);
   pointer-events: none;
   clip-path: inset(0 0 0 0 round 18px);
   transition:
@@ -941,5 +944,6 @@ function handleCloseModal(): void {
   bottom: 0;
   background: linear-gradient(90deg, #38bdf8, var(--tp-status-warning));
   border-radius: 3px;
+}
 }
 </style>

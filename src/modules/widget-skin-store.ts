@@ -3,7 +3,7 @@ import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, watc
 import { homePrefsState, type HomeSkinId } from "../launcher/home-prefs-state";
 import { HOME_WIDGET_FONT_IDS, type HomeWidgetFontId } from "./widget-font-store";
 
-export const WIDGET_SKINS = ["transparent", "glass", "solid"] as const;
+export const WIDGET_SKINS = ["transparent", "glass", "liquid", "solid"] as const;
 export type WidgetSkinTarget = HomeWidgetFontId | "home-clock";
 export const WIDGET_SKIN_TARGETS = ["home-clock", ...HOME_WIDGET_FONT_IDS] as const;
 const keyFor = (id: WidgetSkinTarget) => "tabProjectWidgetSkin:" + id;

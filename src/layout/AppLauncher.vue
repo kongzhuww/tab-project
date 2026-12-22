@@ -274,6 +274,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+@layer base {
 .hero-widget-shelf-host {
   position: absolute;
   z-index: 90;
@@ -440,7 +441,10 @@ onUnmounted(() => {
     z-index: 70;
   }
 }
+}
+</style>
 
+<style scoped>
 /* Each surface reads only its own widget's appearance. */
 #launcher .hero-matrix-canvas :deep([data-widget-skin="solid"]) {
   background: var(--panel) !important;

@@ -59,27 +59,6 @@
         </div>
       </div>
 
-      <div class="field full-width liquid-controls">
-        <label>{{ t("glass.title") }}</label>
-        <p v-if="activeThemeId.startsWith('astra-')" class="theme-preset-hint">{{ t("glass.matte") }}</p>
-        <div class="liquid-presets">
-          <button v-for="(preset, name) in presets" :key="name" type="button"
-            :aria-pressed="sliders.every(([key]) => glass[key] === preset[key])"
-            @click="editGlass(preset, true)">{{ t(`glass.${name}` as const) }}</button>
-        </div>
-        <label v-for="[key, min, max, unit] in sliders" :key="key" class="liquid-range">
-          {{ t(`glass.${key}` as const) }}
-          <input type="range" :min="min" :max="max" :value="glass[key]"
-            @input="editGlass({ [key]: ($event.target as HTMLInputElement).valueAsNumber })"
-            @change="commitGlass" />
-          <output>{{ glass[key] }}{{ unit }}</output>
-        </label>
-        <label v-for="key in toggles" :key="key">
-          <input type="checkbox" :checked="glass[key]" @change="editGlass({ [key]: !glass[key] }, true)" />
-          {{ t(`glass.${key}` as const) }}
-        </label>
-      </div>
-
       <!-- 窗口与插件聚焦颜色 -->
       <div class="field full-width">
         <label>{{ t("theme.focusColor.title") }}</label>
@@ -153,7 +132,6 @@ import { CustomSelect } from "../sdk/ui";
 import { menuFontFamily, menuFontOptions } from "../sdk/ui/font-presets";
 import { menuFontChanged, readMenuFont, setMenuFont } from "../theme/menu-font";
 import { t, currentLanguage, setLanguage, SUPPORTED_LANGUAGES } from "../i18n";
-import { presets, sliders, applyGlass, normalizeGlass, type Glass } from "../theme/liquid-glass";
 import { switchTheme, normalizeSystemTheme } from "../theme/system-theme";
 import {
   DEFAULT_WINDOW_FOCUS_COLOR,
@@ -176,22 +154,6 @@ function chooseMenuFont(value: string | number) { if (setMenuFont(String(value))
 onMounted(() => window.addEventListener(menuFontChanged, syncMenuFont));
 onUnmounted(() => window.removeEventListener(menuFontChanged, syncMenuFont));
 const { form, saveImmediate } = useSettingsSession();
-
-const toggles = ["refraction", "gpuSave"] as const;
-const glass = computed(() => normalizeGlass(form.liquidGlass));
-let frame = 0;
-function editGlass(patch: Partial<Glass>, commit = false) {
-  form.liquidGlass = { ...glass.value, ...patch };
-  cancelAnimationFrame(frame);
-  if (commit) commitGlass();
-  else frame = requestAnimationFrame(() => applyGlass(glass.value));
-}
-function commitGlass() {
-  cancelAnimationFrame(frame);
-  applyGlass(glass.value);
-  void saveImmediate("liquidGlass");
-}
-onUnmounted(() => cancelAnimationFrame(frame));
 
 const SYSTEM_THEMES = computed(() => [
   { id: "light", icon: "☀️", name: t("theme.light"), desc: t("theme.lightDesc") },

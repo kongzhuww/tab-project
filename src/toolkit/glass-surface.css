@@ -7,19 +7,21 @@
 
 /* Resolve the scale on each widget, after inheriting global optical settings. */
 :is(.lw-glass-surface.is-glass-active, .lw-glass-surface.lw-glass-hover:hover,
-    .mac-dock-shelf, .enter-home-btn, :where(#search), .hero-motto-text[data-widget-skin="glass"]) {
+    .mac-dock-shelf, .enter-home-btn, :where(#search),
+    .hero-motto-text[data-widget-skin="glass"], .hero-motto-text[data-widget-skin="liquid"]) {
   border-color: var(--tp-glass-border);
   background-color: rgb(var(--tp-glass-tint) / clamp(0, calc(var(--tp-lg-opacity) * var(--lw-glass-opacity-scale, 1)), 1));
   backdrop-filter: var(--tp-lg-filter);
   box-shadow: 0 0 0 1px rgb(20 36 61 / calc(.38 * var(--tp-lg-highlight))),
     inset 0 3px 3px -1px var(--tp-lg-edge), inset 1px 0 1px var(--tp-lg-edge),
     inset 0 -3px 3px -1px rgb(20 36 61 / .22), var(--tp-glass-shadow);
-  transition: transform .18s ease, opacity .18s ease;
+  transition: opacity .18s ease;
 }
 
 /* Anchor the mask without overriding fixed or absolute positioning on overlays. */
 :where(.enter-home-btn) { position: relative; }
-html[data-lg-rim]:not([data-theme^="astra-"]) :is(.lw-glass-surface.is-glass-active, .lw-glass-hover:hover, .mac-dock-shelf, .enter-home-btn, #search, .card-fullscreen):not([data-widget-skin="transparent"])::before {
+html[data-lg-rim]:not([data-theme^="astra-"]) :is(.lw-glass-surface.is-glass-active, .lw-glass-hover:hover, .hero-motto-text)[data-widget-skin="liquid"]::before,
+html[data-lg-rim]:not([data-theme^="astra-"]) #search[data-widget-skin="liquid"]::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -37,7 +39,7 @@ html[data-lg-rim]:not([data-theme^="astra-"]) :is(.lw-glass-surface.is-glass-act
   opacity: var(--tp-lg-highlight);
 }
 @media (prefers-reduced-motion: no-preference) {
-  [data-lg-ready][data-lg-refract]:not([data-theme^="astra-"]):not([data-wallpaper-dynamic="1"][data-lg-save]) :is(.is-glass-active, .mac-dock-shelf, #search, .enter-home-btn, .lw-glass-hover:hover) {
+  [data-lg-ready][data-lg-refract]:not([data-theme^="astra-"]):not([data-wallpaper-dynamic="1"][data-lg-save]) [data-widget-skin="liquid"] {
     backdrop-filter: url("#tp-lens") var(--tp-lg-filter);
   }
 }
@@ -86,11 +88,37 @@ html[data-theme^="astra-"] :is(.lw-glass-surface, #search, .mac-dock-shelf, .ent
     .settings-dialog, #search-suggestions, .launcher-group, .weather-hero-card, #home-music-player-view) {
   backdrop-filter: none;
   filter: none;
+  border-radius: 10px;
   background: linear-gradient(90deg, var(--astra-accent) 0 34%, var(--astra-amber) 34% 67%, var(--astra-teal) 67% 100%) top left / 100% 3px no-repeat var(--panel);
   background-clip: padding-box;
   border: 1px solid var(--border);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .13), 0 2px 3px rgb(0 0 0 / .12),
     0 10px 28px rgb(0 0 0 / .08);
+}
+html[data-theme^="astra-"] #search { border-radius: 12px; }
+html:not([data-theme^="astra-"]) :is(.lw-glass-surface.is-glass-active, .lw-glass-surface.lw-glass-hover:hover, .hero-motto-text)[data-widget-skin="glass"] {
+  box-shadow: var(--tp-glass-shadow);
+}
+html:not([data-theme^="astra-"]) [data-widget-skin="transparent"]:not(
+  .hero-music-card:hover, .hero-clock-card:hover,
+  .weather-hero-card.is-expanded, .weather-hero-card.is-forecast-open,
+  .hero-motto-wrapper:hover .hero-motto-text
+) {
+  background: transparent;
+  background-color: transparent;
+  border-color: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+html:not([data-theme^="astra-"]) [data-widget-skin="transparent"]::before,
+html:not([data-theme^="astra-"]) [data-widget-skin="solid"]::before {
+  content: none;
+}
+html:not([data-theme^="astra-"]) [data-widget-skin="liquid"] {
+  --tp-lg-opacity: .38;
+  --tp-lg-saturate: 165%;
+  --tp-lg-highlight: .82;
+  position: relative;
 }
 html[data-theme^="astra-"] :is(.lw-glass-modal, .lw-glass-drawer, .lw-glass-menu, .settings-dialog) {
   background-color: var(--astra-popover);

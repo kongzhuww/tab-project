@@ -3,7 +3,7 @@ import { reactive } from "vue";
 export type HomeBottomModuleId = "sites" | "github" | "media" | "todo";
 export type HeroTopWidgetId = "motto" | "clock" | "search" | "player" | "weather";
 export type HeroComponentId = HomeBottomModuleId | HeroTopWidgetId;
-export type HomeSkinId = "transparent" | "glass" | "solid";
+export type HomeSkinId = "transparent" | "glass" | "liquid" | "solid";
 export type HeroPresetMatrixSizeId = "4x2" | "6x2" | "8x2" | "12x2" | "6x3" | "12x3";
 export type HeroMatrixSizeId = HeroPresetMatrixSizeId | `${number}x${number}`;
 export type HeroBottomMatrixSizes = Record<HomeBottomModuleId, HeroMatrixSizeId> &
@@ -39,7 +39,7 @@ export interface HeroComponentMatrixSpec {
   defaultSize: HeroMatrixSizeSpec;
 }
 
-export const DEFAULT_HOME_SKIN: HomeSkinId = "glass";
+export const DEFAULT_HOME_SKIN: HomeSkinId = "transparent";
 export const DEFAULT_HOME_BOTTOM_ORDER: readonly HomeBottomModuleId[] = ["sites", "media", "github", "todo"];
 
 export const HERO_MATRIX_SIZE_META: Readonly<
@@ -242,7 +242,7 @@ export function cloneDefaultHeroGridPlacements(): HeroGridPlacementsMap {
 }
 
 export function normalizeHomeSkin(raw?: unknown, _fallbackExperimental?: unknown): HomeSkinId {
-  return raw === "solid" || raw === "transparent" || raw === "glass" ? raw : DEFAULT_HOME_SKIN;
+  return raw === "solid" || raw === "transparent" || raw === "glass" || raw === "liquid" ? raw : DEFAULT_HOME_SKIN;
 }
 
 export function normalizeHomeBottomOrder(raw: unknown): HomeBottomModuleId[] {

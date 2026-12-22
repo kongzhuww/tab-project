@@ -266,6 +266,7 @@ function onCoverError() {
 </template>
 
 <style scoped>
+@layer base {
 .hero-music-card {
   display: flex;
   flex-direction: column;
@@ -587,5 +588,6 @@ function onCoverError() {
   font-size: 10.5px;
   opacity: 0.78;
   font-variant-numeric: tabular-nums;
+}
 }
 </style>

@@ -30,18 +30,23 @@ html[data-theme="lonetrail"] .date {
   font-display: swap;
 }
 html[data-theme^="astra-"] :is(.clock, .clock-time-slot, #secs) {
-  font-family: AstraSevenSeg, AstraDisplay, monospace !important;
+  font-family: AstraSevenSeg, AstraDisplay, monospace;
   font-variant-numeric: tabular-nums;
   font-weight: 400;
-  letter-spacing: .04em !important;
+  letter-spacing: .04em;
 }
 html[data-theme^="astra-"] :is(.date, .search-mode-badge, .aihot-home-rich-time) {
   font-family: AstraTelemetry, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
-html[data-theme^="astra-"] #hero-clock :is(.clock, #secs, .date, #greeting) {
-  color: var(--hero-clock-color, var(--heading));
+html[data-theme^="astra-"] #hero-clock :is(.clock, #secs, #greeting) {
+  color: var(--heading);
+  text-shadow: none;
+  transition: none;
+}
+html[data-theme^="astra-"] #hero-clock .date {
+  color: var(--text);
   text-shadow: none;
   transition: none;
 }

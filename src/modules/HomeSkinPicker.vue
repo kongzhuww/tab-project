@@ -116,6 +116,12 @@ async function selectSkin(skin: HomeSkinId) {
   text-align: center;
   text-wrap: balance;
 }
+[data-skin="liquid"] .hero-skin-example {
+  background: color-mix(in srgb, var(--panel) 34%, transparent);
+  backdrop-filter: blur(10px) saturate(165%);
+  border: 1px solid rgb(255 255 255 / 0.45);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), inset 0 -1px 0 rgb(255 255 255 / 0.2), 0 4px 12px rgb(0 0 0 / 0.14);
+}
 [data-skin="solid"] .hero-skin-example { background: var(--panel); backdrop-filter: none; }
 [data-skin="transparent"] .hero-skin-example {
   background: transparent;

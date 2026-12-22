@@ -130,7 +130,7 @@ onUnmounted(() => {
         <p
           id="clock"
           class="clock"
-          :style="{ fontFamily: clockState.fontFamily }"
+          :style="clockState.fontFamily ? { '--hero-clock-font-family': clockState.fontFamily } : undefined"
         >
           <span class="clock-time-slot">
             <span class="clock-sizer" aria-hidden="true">88:88</span>
@@ -149,6 +149,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+@layer base {
 .hero-clock-slot {
   position: relative;
   display: inline-flex;
@@ -175,6 +176,7 @@ onUnmounted(() => {
 
 .clock {
   margin: 0;
+  font-family: var(--hero-clock-font-family, inherit);
   font-size: 72px;
   font-weight: 700;
   line-height: 1;
@@ -219,5 +221,6 @@ onUnmounted(() => {
   font-weight: 500;
   opacity: 0.8;
   letter-spacing: 0.5px;
+}
 }
 </style>
