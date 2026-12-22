@@ -20,7 +20,7 @@ import { initFocusColorRuntime } from "../theme/focus-color";
 import AppIcon from "../components/AppIcon.vue";
 import { EmptyState, WindowControls } from "../sdk/ui";
 import { sideDrawerState } from "./drawer-store";
-import BiliSubtitleCuesView, { type SubtitleCueItem } from "../bilibili/BiliSubtitleCuesView.vue";
+import type { SubtitleCueItem } from "../bilibili/BiliSubtitleCuesView.vue";
 import { bilibiliService } from "../services/bilibili.service";
 import { toHttpsUrl } from "../core/url-utils";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
@@ -53,6 +53,8 @@ const musicTabMounted = ref(initialViewTab === "music");
 const aiTabMounted = ref(initialViewTab === "ai");
 const viewTransitionDir = ref<"prev" | "next" | "">("");
 let viewTransitionTimer: ReturnType<typeof setTimeout> | null = null;
+// Subtitle rendering is only needed after expanding a video's subtitle panel.
+const BiliSubtitleCuesView = defineResilientAsyncComponent(() => import("../bilibili/BiliSubtitleCuesView.vue"));
 const SidePanelMusicControl = defineResilientAsyncComponent(() => import("./SidePanelMusicControl.vue"));
 const SidePanelAiChat = defineResilientAsyncComponent(() => import("./SidePanelAiChat.vue"));
 const FloatingImageViewer = defineAsyncComponent(() => import("../viewers/FloatingImageViewer.vue"));
