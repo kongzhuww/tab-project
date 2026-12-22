@@ -213,3 +213,77 @@ html[data-theme="lonetrail"] {
   --hero-search-border: rgba(38, 34, 26, 0.18);
   --hero-search-placeholder: #7a7263;
 }
+
+html[data-theme="astra-lunar"] {
+  --background: #f3f1e8;
+  --astra-recessed: #eae7dc;
+  --panel: #faf9f3;
+  --astra-popover: #f8f6ee;
+  --astra-chrome: #16181c;
+  --heading: #181a1f;
+  --text: #3b4048;
+  --muted: #59606b;
+  --border: #d1cdc0;
+  --border-soft: #e2dfd4;
+  --astra-accent: #b93a32;
+  --brand-accent-hover: #9f2d26;
+  --astra-amber: #e59a38;
+  --astra-teal: #74b8ae;
+  --astra-major: rgba(22,24,28,.09);
+  --astra-minor: rgba(22,24,28,.045);
+  --astra-sky: rgba(116,184,174,.16);
+  --astra-horizon: rgba(229,154,56,.11);
+  --tp-glass-tint: 250 249 243;
+  color-scheme: light;
+}
+
+html[data-theme="astra-starfield"] {
+  --astra-selected: #232834;
+  --background: #111317;
+  --astra-recessed: #171a20;
+  --panel: #1b1f26;
+  --astra-popover: #181b22;
+  --astra-chrome: #0b0d10;
+  --heading: #f4f2ea;
+  --text: #a8aeb8;
+  --muted: #868e9c;
+  --border: #2a2f3a;
+  --border-soft: #1f242d;
+  --astra-accent: #d6493f;
+  --brand-accent-hover: #e55e54;
+  --astra-amber: #ebb04c;
+  --astra-teal: #7ec5ba;
+  --astra-major: rgba(126,197,186,.085);
+  --astra-minor: rgba(244,242,234,.036);
+  --astra-sky: rgba(126,197,186,.17);
+  --astra-horizon: rgba(214,73,63,.13);
+  --tp-glass-tint: 27 31 38;
+  color-scheme: dark;
+}
+
+html[data-theme^="astra-"] {
+  --astra-crown: linear-gradient(90deg, #82b5a8 0 25%, #e5b24d 25% 50%, #e6782e 50% 75%, #c6412d 75% 100%);
+  --astra-ink: #f4f2ea;
+  --bg: var(--background);
+  --dim: var(--muted);
+  --brand-accent: var(--astra-accent);
+  --brand-accent-soft: color-mix(in srgb, var(--astra-accent) 13%, transparent);
+  --border-strong: var(--astra-accent);
+  --surface: var(--astra-recessed);
+  --surface-hover: color-mix(in srgb, var(--astra-teal) 16%, var(--panel));
+  --glass: var(--astra-popover);
+  --hero-card-fg: var(--heading);
+  --hero-card-text: var(--text);
+  --hero-card-muted: var(--text);
+  --hero-card-dim: var(--muted);
+  --hero-card-border: var(--border);
+  --hero-card-bg: var(--surface);
+  --hero-card-hover-bg: var(--surface-hover);
+  --hero-card-chip-bg: var(--surface);
+  --hero-card-chip-border: var(--border);
+  --hero-card-tag-bg: var(--brand-accent-soft);
+  --hero-card-tag-fg: var(--heading);
+  --hero-search-bg: var(--panel);
+  --hero-search-border: var(--border);
+  --hero-search-placeholder: var(--muted);
+}

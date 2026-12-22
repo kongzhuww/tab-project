@@ -3,6 +3,7 @@
  * 应用壁纸并保存元数据。文件访问和后续恢复仍可能受权限或存储状态影响。
  */
 
+import { isScene, sceneImage } from "./scene";
 import type { WorkshopItemInfo } from "./workshop-scanner";
 import { getSavedWorkshopDirectoryHandle, verifyDirectoryPermission } from "./workshop-scanner";
 import { saveActiveWallpaperToOpfs } from "./opfs-storage";
@@ -53,6 +54,8 @@ export async function loadWorkshopWallpaperPack(item: WorkshopItemInfo) {
         try {
           folderHandle = await rootHandle.getDirectoryHandle(item.id, { create: false });
         } catch {
+          // Only fall back to the root for a directly linked single project.
+          await rootHandle.getFileHandle("project.json");
           folderHandle = rootHandle;
         }
       }
@@ -65,6 +68,10 @@ export async function loadWorkshopWallpaperPack(item: WorkshopItemInfo) {
 
   try {
     const files = await collectFolderFiles(folderHandle);
+    if (isScene(item.type, item.entryFile)) {
+      const file = await sceneImage(files, item.previewFile);
+      return { type: "image" as const, entry: file.name, scene: file.scene, files: [{ path: file.name, file }], name: item.title };
+    }
     if (!files.length) {
       throw new Error("壁纸文件夹为空或无法读取");
     }
@@ -90,6 +97,14 @@ export async function applyWorkshopWallpaper(item: WorkshopItemInfo): Promise<bo
   try {
     const pack = await loadWorkshopWallpaperPack(item);
     const previewImage = [item.previewBase64, item.previewUrl].find(url => url && !url.startsWith('blob:'));
+    if (pack.type === "image") {
+      const file = pack.files[0].file;
+      const value = await WallpaperService.addHistory({
+        type: "db", name: item.title, mediaType: file.type, scene: pack.scene, workshopId: item.id, isWorkshop: true
+      }, file, previewImage);
+      await WallpaperService.setWallpaper(value);
+      return true;
+    }
     const wallpaperVal = {
       type: pack.type,
       name: item.title,

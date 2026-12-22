@@ -86,11 +86,11 @@ async function renderVideoWallpaper(pack: WallpaperPack): Promise<void> {
  * 渲染 Web 网页类型壁纸 (脚本样式全内联、data-src 重写、支持 autoplay)
  */
 async function renderWebWallpaper(pack: WallpaperPack): Promise<void> {
+  if (typeof pack.entry !== "string" || !/\.html?$/i.test(pack.entry)) return;
   clearUrls();
   const root = document.getElementById("wallpaper-root");
   if (!root) return;
   root.replaceChildren();
-  if (typeof pack.entry !== "string") return;
 
   const entryPath = pack.entry;
   const files = Array.isArray(pack.files) ? pack.files : [];

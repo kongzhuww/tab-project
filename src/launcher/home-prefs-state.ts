@@ -39,7 +39,7 @@ export interface HeroComponentMatrixSpec {
   defaultSize: HeroMatrixSizeSpec;
 }
 
-export const DEFAULT_HOME_SKIN: HomeSkinId = "transparent";
+export const DEFAULT_HOME_SKIN: HomeSkinId = "glass";
 export const DEFAULT_HOME_BOTTOM_ORDER: readonly HomeBottomModuleId[] = ["sites", "media", "github", "todo"];
 
 export const HERO_MATRIX_SIZE_META: Readonly<

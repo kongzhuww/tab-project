@@ -509,8 +509,8 @@ function handleCloseModal(): void {
   font-size: 12px;
   padding: 8px 12px;
   border-radius: 12px;
-  background: transparent;
-  color: #e2e8f0;
+  background: var(--glass);
+  color: var(--heading);
   pointer-events: auto;
 }
 
@@ -545,7 +545,8 @@ function handleCloseModal(): void {
 }
 
 :global(html[data-theme="light"]) .weather-hero-card,
-:global(html[data-theme="lonetrail"]) .weather-hero-card {
+:global(html[data-theme="lonetrail"]) .weather-hero-card,
+:global(html[data-theme="astra-lunar"]) .weather-hero-card {
   --lw-wx-cloud: #ffffff;
   --lw-wx-cloud-stroke: var(--muted);
   --lw-wx-rain: #1d4ed8;

@@ -4,3 +4,5 @@ html[data-theme="lonetrail"] .launcher-dialog {
   border: 1px solid rgba(38, 34, 26, 0.22);
   box-shadow: 0 30px 70px -24px rgba(38, 34, 26, 0.38);
 }
+
+html[data-theme^="astra-"] .dl-section { border-radius: 14px; border-color: var(--border-soft); }

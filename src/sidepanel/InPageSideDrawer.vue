@@ -63,7 +63,7 @@ onUnmounted(() => {
 .in-page-side-drawer :deep(.sp-app-root) {
   height: 100%;
   min-height: 0;
-  background: var(--panel);
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -163,7 +163,6 @@ onUnmounted(() => {
   justify-content: center;
   padding: 10px 18px;
   user-select: none;
-  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .hero-clock-face {

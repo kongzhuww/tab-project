@@ -1,37 +1,51 @@
-/**
- * 统一毛玻璃表面样式（默认纯透明，激活或悬停时平滑呈现毛玻璃底色，色值全部来自 surfaces.css 语义变量）
- */
 .lw-glass-surface {
   border-radius: var(--lw-glass-radius, 18px);
   border: 1px solid transparent;
   background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   color: var(--tp-glass-fg);
-  transition:
-    background 0.18s ease,
-    border-color 0.18s ease,
-    box-shadow 0.18s ease;
 }
 
-.lw-glass-surface.is-glass-active,
-.lw-glass-surface.lw-glass-hover:hover {
+/* Resolve the scale on each widget, after inheriting global optical settings. */
+:is(.lw-glass-surface.is-glass-active, .lw-glass-surface.lw-glass-hover:hover,
+    .mac-dock-shelf, .enter-home-btn, :where(#search), .hero-motto-text[data-widget-skin="glass"]) {
   border-color: var(--tp-glass-border);
-  background: rgb(var(--tp-glass-tint) / clamp(0, calc(var(--tp-glass-alpha) * var(--lw-glass-opacity-scale, 1)), 1));
-  backdrop-filter: blur(var(--lw-glass-blur, 12px)) saturate(var(--lw-glass-saturate, 130%));
-  -webkit-backdrop-filter: blur(var(--lw-glass-blur, 12px)) saturate(var(--lw-glass-saturate, 130%));
-  box-shadow: var(--tp-glass-shadow);
+  background-color: rgb(var(--tp-glass-tint) / clamp(0, calc(var(--tp-lg-opacity) * var(--lw-glass-opacity-scale, 1)), 1));
+  backdrop-filter: var(--tp-lg-filter);
+  box-shadow: 0 0 0 1px rgb(20 36 61 / calc(.38 * var(--tp-lg-highlight))),
+    inset 0 3px 3px -1px var(--tp-lg-edge), inset 1px 0 1px var(--tp-lg-edge),
+    inset 0 -3px 3px -1px rgb(20 36 61 / .22), var(--tp-glass-shadow);
+  transition: transform .18s ease, opacity .18s ease;
 }
 
-/* 动态视频/WE壁纸期间，大面积桌面卡片自动退化实时 backdrop-filter，避免每帧重度 GPU 采样 */
-html[data-wallpaper-dynamic="1"] .lw-glass-surface.is-glass-active:not(.lw-glass-menu):not(.lw-glass-drawer):not(.lw-glass-modal),
-html[data-wallpaper-dynamic="1"] .lw-glass-surface.lw-glass-hover:hover:not(.lw-glass-menu):not(.lw-glass-drawer):not(.lw-glass-modal) {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+/* Anchor the mask without overriding fixed or absolute positioning on overlays. */
+:where(.enter-home-btn) { position: relative; }
+html[data-lg-rim]:not([data-theme^="astra-"]) :is(.lw-glass-surface.is-glass-active, .lw-glass-hover:hover, .mac-dock-shelf, .enter-home-btn, #search, .card-fullscreen):not([data-widget-skin="transparent"])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  padding: 3px;
+  backdrop-filter: blur(4px) saturate(calc(100% + 230% * var(--tp-lg-highlight)))
+    brightness(var(--tp-lg-rim-light)) contrast(1.12);
+  background:
+    radial-gradient(at 12% 0, rgb(255 255 255 / .22), transparent 58%),
+    radial-gradient(at 94% 100%, rgb(255 255 255 / .18), transparent 65%),
+    linear-gradient(152deg, rgb(255 255 255 / .12), transparent 48%);
+  mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
+  mask-composite: exclude;
+  opacity: var(--tp-lg-highlight);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-lg-ready][data-lg-refract]:not([data-theme^="astra-"]):not([data-wallpaper-dynamic="1"][data-lg-save]) :is(.is-glass-active, .mac-dock-shelf, #search, .enter-home-btn, .lw-glass-hover:hover) {
+    backdrop-filter: url("#tp-lens") var(--tp-lg-filter);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.lw-glass-surface, .mac-dock-shelf, #search, .enter-home-btn) { transition: none; }
 }
 
-.lw-glass-surface.lw-glass-dense.is-glass-active,
-.lw-glass-surface.lw-glass-dense.lw-glass-hover:hover {
+.lw-glass-surface.lw-glass-dense:is(.is-glass-active, .lw-glass-hover:hover) {
   background: var(--tp-glass-dense-bg);
 }
 
@@ -41,18 +55,14 @@ html[data-wallpaper-dynamic="1"] .lw-glass-surface.lw-glass-hover:hover:not(.lw-
   background: var(--tp-surface-overlay-bg);
   border-color: var(--tp-surface-overlay-border);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   box-shadow: var(--tp-surface-menu-shadow);
 }
 
 /* 抽屉预设 */
 .lw-glass-surface.lw-glass-drawer.is-glass-active {
-  --lw-glass-radius: 0px;
-  --lw-glass-blur: 22px;
-  --lw-glass-saturate: 160%;
-  background: var(--tp-glass-drawer-bg);
+  --lw-glass-radius: var(--tp-surface-window-radius);
   border-color: var(--tp-glass-drawer-border);
-  box-shadow: var(--tp-glass-drawer-shadow);
+  box-shadow: inset 1px 1px var(--tp-lg-edge), var(--tp-glass-drawer-shadow);
 }
 
 /* 独立弹窗 / 模态壳预设（实心 --panel 材质，保留 --lw-glass-radius 调用方覆盖） */
@@ -61,6 +71,27 @@ html[data-wallpaper-dynamic="1"] .lw-glass-surface.lw-glass-hover:hover:not(.lw-
   background: var(--tp-surface-overlay-bg);
   border-color: var(--tp-surface-overlay-border);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   box-shadow: var(--tp-surface-modal-shadow);
+}
+
+html[data-theme^="astra-"] .lw-glass-modal.is-glass-active {
+  background: linear-gradient(90deg, var(--astra-accent) 0 34%, var(--astra-amber) 34% 67%, var(--astra-teal) 67% 100%) top left / 100% 3px no-repeat var(--tp-surface-overlay-bg);
+  background-clip: padding-box;
+}
+.card-fullscreen { background-color: var(--tp-surface-overlay-bg); backdrop-filter: none; }
+
+/* Keep the optical preferences intact while Orbital hardware is mounted. */
+html[data-theme^="astra-"] :is(.lw-glass-surface, #search, .mac-dock-shelf, .enter-home-btn,
+    .hero-motto-text[data-widget-skin="glass"], .card-fullscreen, .sp-app-root,
+    .settings-dialog, #search-suggestions, .launcher-group, .weather-hero-card, #home-music-player-view) {
+  backdrop-filter: none;
+  filter: none;
+  background: linear-gradient(90deg, var(--astra-accent) 0 34%, var(--astra-amber) 34% 67%, var(--astra-teal) 67% 100%) top left / 100% 3px no-repeat var(--panel);
+  background-clip: padding-box;
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .13), 0 2px 3px rgb(0 0 0 / .12),
+    0 10px 28px rgb(0 0 0 / .08);
+}
+html[data-theme^="astra-"] :is(.lw-glass-modal, .lw-glass-drawer, .lw-glass-menu, .settings-dialog) {
+  background-color: var(--astra-popover);
 }

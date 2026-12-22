@@ -1,5 +1,8 @@
+@import "./orbital.css";
+@import "./orbital-stage.css";
+
 /* ============ 米色主题（纯配色，不含特殊装饰/字体/形状覆盖） ============
-   保留历史 ID `lonetrail` 以兼容已有用户存储；未来可独立新增真正的孤星主题。 */
+   保留历史 ID `lonetrail` 以兼容已有用户存储。 */
 
 html[data-theme="lonetrail"] body {
   background-color: var(--background);
@@ -87,3 +90,23 @@ html[data-theme="lonetrail"] .card-head .bar {
 html[data-theme="lonetrail"] .card-head h2 {
   color: #26221a;
 }
+
+html[data-theme^="astra-"] :is(.card, .settings-dialog) { border-radius: 18px; }
+html[data-theme^="astra-"] :where(button, .theme-preset-card) { border-radius: 14px; }
+html[data-theme^="astra-"] .card-head { border-radius: 10px; }
+html[data-theme^="astra-"] :is(.theme-preset-active-pill, .lang-pill-btn) { border-radius: 999px; }
+html[data-theme="astra-starfield"] :is([aria-selected=true], [role=option].active) {
+  background-color: var(--astra-selected);
+  border-color: var(--astra-accent);
+  color: var(--heading);
+}
+
+.preview-astra-lunar { --plate: #f3f1e8; --line: #d1cdc0; }
+.preview-astra-starfield { --plate: #111317; --line: #2a2f3a; }
+.settings-view-root :is(.preview-astra-lunar, .preview-astra-starfield) {
+  background: linear-gradient(90deg, #82b5a8 0 25%, #e5b24d 25% 50%, #e6782e 50% 75%, #c6412d 75% 100%) top / 100% 3px no-repeat,
+    linear-gradient(var(--line) 1px, transparent 1px) 0 0/10px 10px,
+    linear-gradient(90deg,var(--line) 1px, transparent 1px) 0 0/10px 10px var(--plate);
+}
+:is(.preview-astra-lunar, .preview-astra-starfield) .preview-mini-topbar { background: #16181c; height: 6px; width: 50%; border-radius: 3px; }
+:is(.preview-astra-lunar, .preview-astra-starfield) .preview-mini-card { height: 16px; border-radius: 4px; border: 1px solid var(--line); background: var(--plate); }

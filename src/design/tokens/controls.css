@@ -38,7 +38,6 @@
   --tp-control-warning-hover-bg: rgba(245, 158, 11, 0.24);
   --tp-control-warning-border: rgba(245, 158, 11, 0.35);
   --tp-control-warning-fg: #fde68a;
-  --tp-status-success-fg: #34d399;
   --tp-status-rose: #f43f5e;
   --tp-status-warning: #f59e0b;
   --tp-status-warning-fg: #fbbf24;
@@ -62,7 +61,6 @@ html[data-theme="lonetrail"] {
   --tp-control-warning-hover-bg: rgba(245, 158, 11, 0.16);
   --tp-control-warning-border: rgba(245, 158, 11, 0.35);
   --tp-control-warning-fg: #b45309;
-  --tp-status-success-fg: #059669;
   --tp-status-warning-fg: #b45309;
 }
 
@@ -72,4 +70,11 @@ html[data-theme="lonetrail"] {
   --tp-control-selected-bg: #c9993f;
   --tp-control-selected-fg: #ffffff;
   --tp-control-selected-shadow: 0 4px 12px rgba(201, 153, 63, 0.4);
+}
+
+html[data-theme^="astra-"] {
+  --tp-control-radius-xs: 10px;
+  --tp-control-radius-sm: 10px;
+  --tp-control-radius-base: 14px;
+  --tp-control-radius-md: 14px;
 }

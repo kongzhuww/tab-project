@@ -2,6 +2,7 @@
  * WallpaperService — 现代化壁纸管理与存储服务 (纯数据逻辑，无侵入式 DOM 操作)
  */
 
+import { isScene, sceneImage } from "../wallpaper/scene";
 import { loadActiveWallpaperFromOpfs, saveActiveWallpaperToOpfs } from "../wallpaper/opfs-storage";
 import { startAudioSpectrumStream, stopAudioSpectrumStream } from "../wallpaper/audio-visualizer";
 import {
@@ -319,6 +320,11 @@ export function buildWebWallpaperPack(dirName: string, entry: { path: string }, 
 
 export async function pickWallpaperMediaFromDirectory(handle: any): Promise<any> {
   const entries = await collectWallpaperFiles(handle);
+  const project = entries.find(item => /^project\.json$/i.test(item.path));
+  if (project) {
+    const meta = await project.file.text().then(text => JSON.parse(text)).catch(() => null);
+    if (isScene(meta?.type, meta?.file)) return sceneImage(entries, typeof meta.preview === "string" ? meta.preview : undefined);
+  }
   const webEntry = findWebWallpaperEntry(entries);
   if (webEntry) return buildWebWallpaperPack(handle.name, webEntry, entries);
 
@@ -493,6 +499,7 @@ export const WallpaperService = {
   },
 
   async setWallpaper(value: any, instantPayload: any = null): Promise<void> {
+    if (isScene(value?.type, value?.entry)) throw new Error("UNSUPPORTED_WE_SCENE");
     if (instantPayload) {
       activeWebPackCache = instantPayload;
     }
@@ -535,7 +542,7 @@ export const WallpaperService = {
       throw new Error("请选择 JPG、PNG、WebP、GIF、MP4 或 WebM 壁纸。");
     } else {
       payload = file;
-      value = { type: "db", name: file.name, mediaType: file.type || "application/octet-stream" };
+      value = { type: "db", name: file.name, scene: file.scene, mediaType: file.type || "application/octet-stream" };
     }
     value = await this.addHistory(value, payload);
     if (apply) await this.setWallpaper(value);
@@ -557,6 +564,11 @@ export const WallpaperService = {
     const launcher = document.getElementById("launcher");
     const host = document.getElementById("hero-background-media");
     if (!host) return;
+    // Previously saved scenes were labelled as web/video. Never feed those to the sandbox.
+    if (isScene(value?.type, value?.entry)) {
+      if (host.childElementCount) return;
+      value = DEFAULT_MOUNTAIN_VALUE;
+    }
     currentAppliedWallpaperValue = value;
     if (document.documentElement?.dataset) {
       delete document.documentElement.dataset.wallpaperDynamic;
@@ -644,6 +656,7 @@ export const WallpaperService = {
       }
 
       if (version !== applyVersion) return;
+      if (isScene(pack?.type, pack?.entry)) return this.applyWallpaper(DEFAULT_MOUNTAIN_VALUE);
       if (pack?.type === "web") {
         if (document.documentElement?.dataset) {
           document.documentElement.dataset.wallpaperDynamic = "1";
@@ -723,6 +736,7 @@ export const WallpaperService = {
         host.appendChild(video);
       } else {
         const image = document.createElement("img");
+        image.className = "scene-frame-image";
         image.src = url;
         image.alt = "";
         image.decoding = "async";
@@ -733,6 +747,14 @@ export const WallpaperService = {
   },
 
   // Caller owns and revokes this URL; never put it in the current wallpaper URL pool.
+  async createActiveVideoPreviewUrl(signal: AbortSignal): Promise<string | null> {
+    const pack = await loadActiveWallpaperFromOpfs();
+    signal.throwIfAborted();
+    if (pack?.type !== "video") return null;
+    const entry = pack.files.find(item => item.path === pack.entry) || pack.files[0];
+    return entry?.file ? URL.createObjectURL(entry.file) : null;
+  },
+
   async createLibraryPreviewUrl(storageKey?: string, signal?: AbortSignal): Promise<string | null> {
     signal?.throwIfAborted();
     const file = await backgroundDbGet(storageKey || BACKGROUND_CURRENT_KEY);

@@ -31,6 +31,12 @@ test('workshop history saves a durable cover rather than the temporary blob URL'
   globalThis.__wallpaperTest.length = 0;
   await applyWorkshopWallpaper({ id: '1', title: 'Wallpaper', type: 'video', folderHandle, previewUrl: 'blob:temporary', previewBase64: 'blob:expired' });
   assert.equal(globalThis.__wallpaperTest[1][2], undefined);
+  globalThis.__wallpaperTest.length = 0;
+  for (const [type, entryFile] of [['scene', 'scene.pkg'], ['web', 'SCENE.PKG'], ['unknown', 'scene.json']]) {
+    await assert.rejects(applyWorkshopWallpaper({ id:'2', title:'Scene', type, entryFile, folderHandle }), /UNSUPPORTED_WE_SCENE/);
+  }
+  assert.deepEqual(globalThis.__wallpaperTest, [], 'a stray video must not replace the current wallpaper');
+
 });
 
 test('transparency reset saves default and preview loading follows pages', async () => {

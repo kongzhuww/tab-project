@@ -114,7 +114,7 @@ const PREF_EXACT_KEYS = new Set<string>([
   "app_language",
   "dockPosition",
   "dockAutoHide",
-  "windowFocusColor",
+  "liquidGlass", "sceneFrame", "windowFocusColor",
   "startupAnimationStyle",
   "showStartupAnimation",
   "diagnosticsPrefsV1",

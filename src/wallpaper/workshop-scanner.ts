@@ -4,6 +4,7 @@
  * 智能识别 431960 根目录或单个壁纸文件夹，解析 Web / Video / Scene 资产元数据
  */
 
+import { isScene } from "./scene";
 import { openBackgroundDb } from "../services/wallpaper.service";
 
 export interface WorkshopItemInfo {
@@ -12,6 +13,7 @@ export interface WorkshopItemInfo {
   description?: string;
   type: "web" | "video" | "scene" | "unknown";
   entryFile?: string;
+  previewFile?: string;
   previewUrl?: string;
   previewBase64?: string;
   properties?: Record<string, any>;
@@ -49,6 +51,7 @@ export async function saveCachedWorkshopItems(items: WorkshopItemInfo[]): Promis
       description: item.description,
       type: item.type,
       entryFile: item.entryFile,
+      previewFile: item.previewFile,
       previewBase64: item.previewBase64 || (item.previewUrl?.startsWith("data:") ? item.previewUrl : undefined),
       properties: item.properties,
       tags: item.tags,
@@ -236,12 +239,12 @@ async function parseSingleWorkshopFolder(
 
     // 智能推断类型
     let type: "web" | "video" | "scene" | "unknown" = "unknown";
-    if (rawType === "web" || /\.html?$/i.test(entryFile)) {
+    if (isScene(rawType, entryFile)) {
+      type = "scene";
+    } else if (rawType === "web" || /\.html?$/i.test(entryFile)) {
       type = "web";
     } else if (rawType === "video" || /\.(mp4|webm|mkv|mov)$/i.test(entryFile)) {
       type = "video";
-    } else if (rawType === "scene" || /\.pkg$/i.test(entryFile)) {
-      type = "scene";
     }
 
     const previewData = await extractPreviewData(folderHandle, json.preview);
@@ -252,6 +255,7 @@ async function parseSingleWorkshopFolder(
       description: json.description || "",
       type,
       entryFile,
+      previewFile: typeof json.preview === "string" ? json.preview : undefined,
       previewUrl: previewData.previewUrl,
       previewBase64: previewData.previewBase64,
       properties: json.general?.properties || undefined,

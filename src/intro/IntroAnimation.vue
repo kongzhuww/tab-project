@@ -5,12 +5,7 @@ import { introController, introState, registerFinishHandler, startIntroSequence 
 const viewportHeight = ref(window.innerHeight);
 const viewportWidth = ref(window.innerWidth);
 const scanActive = ref(false);
-const whiteFlash = ref(false);
-const wipeWidth = ref(10);
-const rootOpacity = ref(1);
-const rootBlur = ref(0);
-const timers = new Set<number>();
-let animationFrame = 0;
+let exitTimer: number | undefined;
 let unregisterFinish = () => {};
 
 const percentText = computed(() => `${String(Math.round(introState.renderedProgress)).padStart(2, "0")}%`);
@@ -29,54 +24,15 @@ const rhineCaption = computed(() => {
 });
 const rhineScale = computed(() => String(Math.max(0.35, Math.min(viewportWidth.value / 1920, viewportHeight.value / 1080))));
 
-function later(callback: () => void, delay: number): void {
-  const id = window.setTimeout(() => {
-    timers.delete(id);
-    callback();
-  }, delay);
-  timers.add(id);
-}
-
 function completeExit(): void {
   window.dispatchEvent(new CustomEvent("logicweaver:intro-complete"));
 }
 
-function exitEndfield(forced: boolean): void {
-  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-    completeExit();
-    return;
-  }
-  const wipeMs = forced ? 180 : 260;
-  const fadeMs = forced ? 200 : 280;
-  const startedAt = performance.now();
-  const draw = (now: number) => {
-    const elapsed = now - startedAt;
-    const sweep = Math.min(1, elapsed / wipeMs);
-    const eased = 1 - Math.pow(1 - sweep, 3);
-    wipeWidth.value = 10 + eased * Math.max(0, viewportWidth.value - 10);
-    if (elapsed > wipeMs) rootOpacity.value = Math.max(0, 1 - (elapsed - wipeMs) / fadeMs);
-    if (elapsed >= wipeMs + fadeMs) {
-      completeExit();
-      return;
-    }
-    animationFrame = requestAnimationFrame(draw);
-  };
-  later(() => { animationFrame = requestAnimationFrame(draw); }, forced ? 60 : 120);
-}
-
-function exitRhineLab(forced: boolean): void {
-  if (!forced) scanActive.value = true;
-  later(() => {
-    whiteFlash.value = true;
-    rootBlur.value = 6;
-    rootOpacity.value = 0;
-    later(completeExit, 380);
-  }, forced ? 40 : 420);
-}
-
 function startExit(forced: boolean): void {
-  if (introState.style === "rhinelab") exitRhineLab(forced);
-  else exitEndfield(forced);
+  if (forced || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return completeExit();
+  scanActive.value = true;
+  document.getElementById("endfield-loader")?.classList.add("is-exiting");
+  exitTimer = window.setTimeout(completeExit, 135);
 }
 
 function onResize(): void {
@@ -84,44 +40,42 @@ function onResize(): void {
   viewportHeight.value = window.innerHeight;
 }
 
-function onKeydown(event: KeyboardEvent): void {
-  if (introState.finished) return;
-  if (event.key === "Enter" || event.key === " " || event.key === "Escape") {
-    event.preventDefault();
-    introController.skip("KEYBOARD SKIP");
-  }
+function dismiss(): void {
+  if (introState.finished) completeExit();
+  else introController.skip();
 }
 
 onMounted(() => {
   document.documentElement.dataset.startupStyle = introState.style;
   document.documentElement.style.setProperty("--rhine-scale", rhineScale.value);
   window.addEventListener("resize", onResize, { passive: true });
-  window.addEventListener("keydown", onKeydown, true);
+  window.addEventListener("keydown", dismiss, true);
+  window.addEventListener("click", dismiss, true);
   unregisterFinish = registerFinishHandler(startExit);
   // Start only once the animation is actually mounted, not at module evaluation.
+  window.dispatchEvent(new Event("logicweaver:intro-mounted"));
   startIntroSequence();
 });
 
 onBeforeUnmount(() => {
   unregisterFinish();
   window.removeEventListener("resize", onResize);
-  window.removeEventListener("keydown", onKeydown, true);
-  cancelAnimationFrame(animationFrame);
-  for (const timer of timers) clearTimeout(timer);
-  timers.clear();
+  window.removeEventListener("keydown", dismiss, true);
+  window.removeEventListener("click", dismiss, true);
+  clearTimeout(exitTimer);
 });
 </script>
 
 <template>
   <div
     class="intro-vue-content"
-    :style="{ '--rhine-scale': rhineScale, opacity: rootOpacity, filter: `blur(${rootBlur}px)` }"
+    :style="{ '--rhine-scale': rhineScale }"
   >
     <div class="endfield-stage" aria-hidden="true">
       <div class="endfield-loader-texture"></div>
       <div class="endfield-loader-rail"></div>
-      <div class="endfield-loader-fill" :style="{ height: `${introState.renderedProgress}%` }"></div>
-      <div class="endfield-loader-meter" :style="{ top: meterTop }">
+      <div class="endfield-loader-fill" :style="{ transform: `scaleY(${introState.renderedProgress / 100})` }"></div>
+      <div class="endfield-loader-meter" :style="{ transform: `translateY(${meterTop})` }">
         <span class="endfield-loader-tick"></span>
         <b>{{ percentText }}</b>
         <small>{{ introState.status }}</small>
@@ -137,7 +91,6 @@ onBeforeUnmount(() => {
         </span>
         <em>OVER THE FRONTIER / INTO THE FRONT</em>
       </section>
-      <div class="endfield-loader-wipe" :style="{ width: `${wipeWidth}px`, opacity: wipeWidth > 10 ? 1 : 0 }"></div>
     </div>
 
     <div class="rhinelab-stage" aria-hidden="true">
@@ -194,7 +147,6 @@ onBeforeUnmount(() => {
         <div class="rhine-cinema-caption">{{ rhineCaption }}</div>
         <div class="rhine-powered">POWERED BY <b>RHINE LAB</b><i></i></div>
       </div>
-      <div class="rhine-white" :class="{ flash: whiteFlash }" aria-hidden="true"></div>
     </div>
   </div>
 </template>

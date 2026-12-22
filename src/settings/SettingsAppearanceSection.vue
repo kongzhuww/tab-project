@@ -31,6 +31,11 @@
             v-for="item in SYSTEM_THEMES"
             :key="item.id"
             class="theme-preset-card"
+            role="button"
+            tabindex="0"
+            :aria-pressed="activeThemeId === item.id"
+            @keydown.enter.prevent="handleSelectTheme(item.id)"
+            @keydown.space.prevent="handleSelectTheme(item.id)"
             :class="{ 'is-active': activeThemeId === item.id }"
             @click="handleSelectTheme(item.id)"
           >
@@ -52,6 +57,27 @@
         <div class="theme-preset-hint">
           {{ t("theme.hint") }}
         </div>
+      </div>
+
+      <div class="field full-width liquid-controls">
+        <label>{{ t("glass.title") }}</label>
+        <p v-if="activeThemeId.startsWith('astra-')" class="theme-preset-hint">{{ t("glass.matte") }}</p>
+        <div class="liquid-presets">
+          <button v-for="(preset, name) in presets" :key="name" type="button"
+            :aria-pressed="sliders.every(([key]) => glass[key] === preset[key])"
+            @click="editGlass(preset, true)">{{ t(`glass.${name}` as const) }}</button>
+        </div>
+        <label v-for="[key, min, max, unit] in sliders" :key="key" class="liquid-range">
+          {{ t(`glass.${key}` as const) }}
+          <input type="range" :min="min" :max="max" :value="glass[key]"
+            @input="editGlass({ [key]: ($event.target as HTMLInputElement).valueAsNumber })"
+            @change="commitGlass" />
+          <output>{{ glass[key] }}{{ unit }}</output>
+        </label>
+        <label v-for="key in toggles" :key="key">
+          <input type="checkbox" :checked="glass[key]" @change="editGlass({ [key]: !glass[key] }, true)" />
+          {{ t(`glass.${key}` as const) }}
+        </label>
       </div>
 
       <!-- 窗口与插件聚焦颜色 -->
@@ -127,7 +153,8 @@ import { CustomSelect } from "../sdk/ui";
 import { menuFontFamily, menuFontOptions } from "../sdk/ui/font-presets";
 import { menuFontChanged, readMenuFont, setMenuFont } from "../theme/menu-font";
 import { t, currentLanguage, setLanguage, SUPPORTED_LANGUAGES } from "../i18n";
-import { normalizeSystemTheme } from "../theme/system-theme";
+import { presets, sliders, applyGlass, normalizeGlass, type Glass } from "../theme/liquid-glass";
+import { switchTheme, normalizeSystemTheme } from "../theme/system-theme";
 import {
   DEFAULT_WINDOW_FOCUS_COLOR,
   WINDOW_FOCUS_PRESETS,
@@ -150,9 +177,27 @@ onMounted(() => window.addEventListener(menuFontChanged, syncMenuFont));
 onUnmounted(() => window.removeEventListener(menuFontChanged, syncMenuFont));
 const { form, saveImmediate } = useSettingsSession();
 
+const toggles = ["refraction", "gpuSave"] as const;
+const glass = computed(() => normalizeGlass(form.liquidGlass));
+let frame = 0;
+function editGlass(patch: Partial<Glass>, commit = false) {
+  form.liquidGlass = { ...glass.value, ...patch };
+  cancelAnimationFrame(frame);
+  if (commit) commitGlass();
+  else frame = requestAnimationFrame(() => applyGlass(glass.value));
+}
+function commitGlass() {
+  cancelAnimationFrame(frame);
+  applyGlass(glass.value);
+  void saveImmediate("liquidGlass");
+}
+onUnmounted(() => cancelAnimationFrame(frame));
+
 const SYSTEM_THEMES = computed(() => [
   { id: "light", icon: "☀️", name: t("theme.light"), desc: t("theme.lightDesc") },
   { id: "dark", icon: "🌙", name: t("theme.dark"), desc: t("theme.darkDesc") },
+  { id: "astra-lunar", icon: "01", name: t("theme.lunar"), desc: "RL-01 // TRIMOUNT" },
+  { id: "astra-starfield", icon: "02", name: t("theme.starfield"), desc: "RL-02 // AD ASTRA" },
   { id: "lonetrail", icon: "📄", name: t("theme.lonetrail"), desc: t("theme.lonetrailDesc") },
 ]);
 
@@ -190,8 +235,7 @@ function handleSelectTheme(themeId: string) {
   themeId = normalizeSystemTheme(themeId);
   activeThemeId.value = themeId;
   if (typeof document !== "undefined") {
-    document.documentElement.dataset.theme = themeId;
-    document.documentElement.setAttribute("data-theme", themeId);
+    switchTheme(themeId);
   }
   try {
     localStorage.setItem("theme", themeId);
@@ -201,12 +245,17 @@ function handleSelectTheme(themeId: string) {
   }
   document.querySelectorAll("iframe").forEach((f) => {
     try {
-      f.contentWindow?.postMessage({ type: "theme-change", theme: themeId }, "*");
+      f.contentWindow?.postMessage({ type: "theme-change", theme: themeId }, location.origin);
     } catch {}
   });
 }
 
+const observeTheme = new MutationObserver(() => {
+  activeThemeId.value = normalizeSystemTheme(document.documentElement.dataset.theme);
+});
+onUnmounted(() => observeTheme.disconnect());
 onMounted(() => {
+  observeTheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   if (typeof document !== "undefined") {
     activeThemeId.value = normalizeSystemTheme(document.documentElement.dataset.theme || localStorage.getItem("theme"));
   }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
+import { t } from '../i18n';
 import { AppSwitch } from '../sdk/ui';
 import CustomSelect from '../core/CustomSelect.vue';
 import { saveWorkspaceWallpaper, useWorkspaceWallpaper, type WallpaperWorkspace } from '../wallpaper/workspace-wallpaper';
@@ -47,7 +48,8 @@ async function choose(entry: typeof entries[number], rawValue: string | number) 
     const selection = await resolveWorkspaceWallpaper(option);
     await saveWorkspaceWallpaper(entry.id, { selection, image: null, name: option.title, enabled: true });
   } catch (error) {
-    message.value = error instanceof Error ? error.message : '壁纸读取失败';
+    message.value = error instanceof Error && error.message === 'UNSUPPORTED_WE_SCENE'
+      ? t('settings.wallpaper.sceneError') : error instanceof Error ? error.message : '壁纸读取失败';
   } finally { busy.value = null; }
 }
 async function toggle(entry: typeof entries[number], checked: boolean) {

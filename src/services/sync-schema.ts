@@ -66,7 +66,7 @@ export const BASE_SYNC_KEYS = [
   "showBookmarkFoldersTop", "showStartupAnimation", "startupAnimationStyle",
   "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer",
   "sitesTransparency", "githubTransparency", "weatherTransparency", "newsTransparency", "playerTransparency",
-  "dockPosition", "dockAutoHide", "theme", "homeSkin", "experimentalHome", "bottomOrder", "bottomMatrixSizes", "heroGridPlacements", "windowFocusColor"
+  "dockPosition", "dockAutoHide", "theme", "homeSkin", "experimentalHome", "bottomOrder", "bottomMatrixSizes", "heroGridPlacements", "liquidGlass", "sceneFrame", "windowFocusColor"
 ] as const;
 
 export type BackupModuleId =
@@ -265,6 +265,8 @@ export const SYNC_DIFF_SETTING_LABELS: Record<string, string> = {
   enableQuickSearch: "极速搜索",
   theme: "界面主题",
   app_language: "界面语言",
+  sceneFrame: "壁纸构图",
+  liquidGlass: "液态玻璃",
   windowFocusColor: "窗口聚焦颜色",
   homeSkin: "主页皮肤",
   experimentalHome: "实验性主页",

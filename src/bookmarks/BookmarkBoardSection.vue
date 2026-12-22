@@ -250,7 +250,10 @@ function handleLinkDragEnd() {
   color: var(--text);
   text-decoration: none;
   cursor: pointer;
-  transition: background 0.14s ease, transform 0.14s ease;
+  transition: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dl-tile:hover { transition: transform .16s ease; }
 }
 .dl-tile:hover {
   background: color-mix(in srgb, var(--text) 7%, transparent);

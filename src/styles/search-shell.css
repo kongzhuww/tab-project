@@ -1,110 +1,54 @@
-@layer base, themes;
-
+@layer base, themes, utilities;
+@import "../design/tokens/core.css" layer(base);
+@import "../design/tokens/surfaces.css" layer(base);
 @import "./search.css" layer(base);
+@import "./orbital.css" layer(themes);
+@import "./hero-theme.css" layer(themes);
+@import "./search-theme.css" layer(themes);
+@import "../toolkit/glass-surface.css" layer(utilities);
 
+* { box-sizing: border-box; }
+.sub-newtab-center :is(.clock, .date, #greeting) { text-shadow: none; }
+body.sub-newtab {
+  margin: 0;
+  min-height: 100vh;
+  padding-top: 15vh;
+  overflow: hidden;
+  font-family: system-ui, sans-serif;
+  color: var(--heading);
+  background-color: var(--background);
+}
+#hero-background-media.quick-wallpaper :is(video, img.scene-frame-image) {
+  object-fit: var(--scene-fit, cover);
+  object-position: var(--scene-position, center);
+  transform-origin: var(--scene-position, center);
+  transform: scale(var(--scene-scale, 1));
+}
+.quick-wallpaper { overflow: hidden; position: fixed; inset: 0; pointer-events: none; }
+.quick-wallpaper :is(img, video, iframe) { width: 100%; height: 100%; object-fit: cover; border: 0; }
+.sub-newtab-center { position: relative; margin: auto; width: min(720px, 90vw); padding: 24px 16px; }
+.hero-clock { text-align: center; margin-bottom: 22px; }
+.sub-newtab-center .clock { color: var(--heading); }
 @layer base {
-  * {
-    box-sizing: border-box;
-  }
-
-  :root {
-    --border-strong: rgba(255, 255, 255, 0.22);
-    --launcher-clock-size: 64px;
-    --launcher-search-width: 680px;
-    --launcher-search-height: 50px;
-  }
-
-  @media (min-width: 1440px) {
-    :root:not([data-display-size]) {
-      --launcher-search-width: 760px;
-    }
-  }
-  @media (min-width: 1440px) and (min-height: 820px) {
-    :root:not([data-display-size]) {
-      --launcher-clock-size: 72px;
-      --launcher-search-height: 54px;
-    }
-  }
-  @media (min-width: 2200px) {
-    :root:not([data-display-size]) {
-      --launcher-search-width: 860px;
-    }
-  }
-  @media (min-width: 2200px) and (min-height: 1000px) {
-    :root:not([data-display-size]) {
-      --launcher-clock-size: 80px;
-      --launcher-search-height: 58px;
-    }
-  }
-  :root[data-display-size="large"] {
-    --launcher-clock-size: 72px;
-    --launcher-search-width: 760px;
-    --launcher-search-height: 54px;
-  }
-  :root[data-display-size="compact"] {
-    --launcher-clock-size: 56px;
-    --launcher-search-width: 600px;
-    --launcher-search-height: 46px;
-  }
-
-  html[data-theme="light"] {
-    --border-strong: rgba(15, 23, 42, 0.22);
-  }
-
-  html[data-theme="lonetrail"] {
-    --heading: #26221a;
-    --text: #38332a;
-    --muted: #7a7263;
-    --border: rgba(38, 34, 26, 0.16);
-    --border-strong: rgba(163, 78, 60, 0.6);
-    --surface: rgba(38, 34, 26, 0.05);
-    --surface-hover: rgba(38, 34, 26, 0.09);
-    --panel: #f1ede2;
-  }
-
-  .hero-clock {
-    max-width: 720px;
-    margin: 0 auto;
-    padding-top: 12px;
-    text-align: center;
-    text-shadow: 0 2px 16px rgba(0, 0, 0, 0.38);
-    cursor: context-menu;
-    user-select: none;
-  }
-  .hero-clock #greeting {
-    margin: 0;
-    font-size: 14px;
-    color: #ffffff;
-    transition: color 0.2s ease;
-  }
-  .clock {
-    margin: 8px 0 4px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: var(--launcher-clock-size);
-    font-weight: 800;
-    letter-spacing: 0;
-    color: #ffffff;
-    font-variant-numeric: tabular-nums;
-    transition: color 0.2s ease, font-family 0.15s ease;
-  }
-  .clock #secs {
-    font-size: 28px;
-    color: #ffffff;
-    transition: color 0.2s ease;
-  }
-  .date {
-    margin: 0;
-    font-size: 13px;
-    color: #ffffff;
-    transition: color 0.2s ease;
-  }
+  .clock { margin: 8px 0 4px; font: 800 var(--launcher-clock-size) monospace; font-variant-numeric: tabular-nums; }
 }
-
-@layer themes {
-  html[data-theme="lonetrail"] #search-suggestions {
-    background: rgba(241, 237, 226, 0.97);
-    border: 1px solid rgba(38, 34, 26, 0.2);
-    border-radius: 6px;
-    box-shadow: 0 18px 40px -16px rgba(38, 34, 26, 0.3);
-  }
+#secs { font-size: 28px; color: var(--brand-accent); }
+.date, #greeting { color: var(--muted); font-size: 14px; }
+.search { width: 100%; height: 58px; border: 1px solid var(--tp-glass-border); color: var(--heading); }
+.enter-home-dock { position: fixed; right: 28px; top: 24px; z-index: 120; }
+.enter-home-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  color: var(--heading);
+  text-decoration: none;
 }
+.enter-home-btn:hover { transform: translateX(-3px); }
+.enter-home-icon { color: var(--brand-accent); font-size: 20px; }
+.enter-home-text { display: grid; gap: 2px; }
+.enter-home-title { font-size: 14px; font-weight: 650; }
+.enter-home-desc { font-size: 11px; color: var(--muted); }
+.enter-home-arrow { color: var(--brand-accent); }

@@ -2,7 +2,9 @@
  * 共享表面与浮层语义变量（公共窗口、模态壳、标题栏、菜单、确认及输入框）
  * 复用 core.css 实心表面/边框语义与 controls.css/typography.css 变量；由 index.css 统一引入。
  */
+html[data-theme="light"], html[data-theme="lonetrail"] { --tp-status-success-fg: #059669; }
 :root {
+  --tp-status-success-fg: #34d399;
   /* 浮层实心材质与边框 */
   --tp-surface-overlay-bg: var(--panel);
   --tp-surface-overlay-border: var(--border);
@@ -77,4 +79,41 @@ html[data-theme="lonetrail"] {
   --tp-glass-drawer-bg: rgba(251, 247, 239, 0.96);
   --tp-glass-drawer-border: rgba(44, 36, 27, 0.14);
   --tp-glass-drawer-shadow: -12px 0 38px rgba(68, 48, 24, 0.16);
+}
+
+:root {
+  --tp-lg-rim-light: 1.18;
+  --tp-lg-brightness: 1.02;
+  --tp-lg-sheen: #fff8ef;
+  --tp-lg-filter: blur(min(var(--tp-lg-cap, 36px), var(--tp-lg-blur))) saturate(var(--tp-lg-saturate)) brightness(var(--tp-lg-brightness));
+  --tp-lg-edge: color-mix(in srgb, var(--tp-lg-sheen) calc(var(--tp-lg-highlight) * 65%), transparent);
+}
+html[data-theme="dark"] { --tp-lg-rim-light: 1.42; }
+html[data-theme="light"] { --tp-lg-sheen: #f3fbff; }
+html[data-theme="lonetrail"] { --tp-lg-sheen: #fff0cf; }
+html[data-theme="astra-lunar"] {
+  --tp-lg-sheen: #c2fff6;
+  --tp-glass-shadow: 0 12px 28px rgba(22,24,28,.11);
+}
+html[data-theme="astra-starfield"] { --tp-lg-sheen: #ffe7bf; }
+html[data-theme^="astra-"] {
+  --tp-glass-fg: var(--heading);
+  --tp-glass-border: var(--border);
+  --tp-lg-filter: none;
+  --tp-glass-dense-bg: var(--astra-popover);
+  --tp-surface-overlay-bg: var(--astra-popover);
+  --tp-surface-window-radius: 18px;
+  --tp-surface-modal-radius: 18px;
+  --tp-surface-menu-radius: 14px;
+}
+html[data-wallpaper-dynamic="1"][data-lg-save] { --tp-lg-cap: 10px; }
+html[data-lg-solid] { --tp-lg-filter: none; }
+
+
+:where(.lw-glass-surface) { position: relative; }
+:root {
+  --tp-lg-opacity: .64;
+  --tp-lg-blur: 18px;
+  --tp-lg-saturate: 145%;
+  --tp-lg-highlight: .56;
 }

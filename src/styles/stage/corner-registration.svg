@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="adastra-corner-mark" viewBox="0 0 64 58" fill="none">
+  <g>
+    <path d="M4 20V4H20" stroke="currentColor" stroke-width="1"/>
+    <path d="M10 14H18M14 10V18" stroke="#b93a32" stroke-width="1"/>
+    <circle cx="14" cy="14" r="2.1" fill="#b93a32" fill-opacity="0.35"/>
+    <path d="M26 4V8M34 4V7M42 4V9M4 26H8M4 34H7M4 42H9" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.7"/>
+  </g>
+  <text x="8" y="52" text-anchor="start" fill="currentColor" fill-opacity="0.46" font-family="monospace" font-size="5.5" letter-spacing="0.8">TRM-01 // 359°N</text>
+</svg>

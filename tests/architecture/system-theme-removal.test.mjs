@@ -18,11 +18,17 @@ test('legacy and unknown themes normalize safely', () => {
 
 test('first-paint initialization migrates old UI themes without touching startup animation', async () => {
   const result = await build({ entryPoints:['src/theme/theme-init.ts'], bundle:true, format:'iife', write:false, platform:'browser' });
-  for (const [oldTheme, expected] of [['endfield', 'dark'], ['lonetrail', 'lonetrail']]) {
+  for (const [oldTheme, expected] of [['endfield', 'dark'], ['lonetrail', 'lonetrail'], ['astra-lunar', 'astra-lunar'], ['astra-starfield', 'astra-starfield']]) {
     const values = new Map([['theme',oldTheme], ['showStartupAnimation','1'], ['startupAnimationStyle','endfield']]);
-    const document = { documentElement: { dataset:{}, classList:{ add(){} } } };
+    const style = new Map();
+    values.set('liquidGlass', JSON.stringify({ blur: 48, opacity: 25 }));
+    const document = { addEventListener(){}, documentElement: {
+      dataset:{}, classList:{ add(){} }, toggleAttribute(){}, style:{ setProperty:(k,v)=>style.set(k,v) }
+    } };
     const localStorage = { getItem:key=>values.get(key) ?? null, setItem:(key,value)=>values.set(key,value) };
-    vm.runInNewContext(result.outputFiles[0].text, {document,localStorage});
+    vm.runInNewContext(result.outputFiles[0].text, {document,localStorage,window:{addEventListener(){}}});
+    assert.equal(style.get('--tp-lg-blur'), '36px');
+    assert.equal(style.get('--tp-lg-opacity'), '0.25');
     assert.equal(document.documentElement.dataset.theme, expected);
     assert.equal(values.get('theme'), expected);
     assert.equal(document.documentElement.dataset.startupStyle, 'endfield');

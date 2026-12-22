@@ -214,7 +214,7 @@ test('background hardening, modeless dialogs, SDK PaginationBar, CSS ownership, 
   assert.doesNotMatch(searchCss, /html\[data-theme="lonetrail"\]/);
   assert.doesNotMatch(bookmarksCss, /html\[data-theme="lonetrail"\]/);
   assert.doesNotMatch(newtabThemesCss, /\.clock\b|#secs\b|\.search\b|#search-input\b|\.launcher-dialog\b/);
-  assert.doesNotMatch(searchShellCss, /search-theme\.css/);
+  assert.match(searchShellCss, /search-theme\.css/);
   for (const [name, entryCss] of [
     ['assets/styles.css', assetsStylesCss],
     ['module-shell.css', moduleShellCss],

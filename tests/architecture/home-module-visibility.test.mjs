@@ -54,7 +54,7 @@ test('saved home visibility and subsequent changes do not affect other switches'
   homePrefsRuntime.stop();
 });
 
-test('homeSkin defaults to transparent and preserves explicit glass and solid preferences', async t => {
+test('homeSkin defaults to glass and preserves explicit transparent and solid preferences', async t => {
   const saved = { experimentalHome: false, homeSkin: 'glass' };
   const toggled = new Map();
   let listener;
@@ -63,9 +63,9 @@ test('homeSkin defaults to transparent and preserves explicit glass and solid pr
   globalThis.chrome = { storage: { local: { get: async () => saved }, onChanged: { addListener(fn) { listener = fn; }, removeListener() {} } } };
   const bundle = await build({ entryPoints: [fileURLToPath(new URL('../../src/launcher/home-prefs.store.ts', import.meta.url))], bundle: true, format: 'esm', write: false, platform: 'node' });
   const { homePrefsRuntime, homePrefsState, normalizeHomeSkin } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
-  assert.equal(normalizeHomeSkin(undefined, false), 'transparent');
-  assert.equal(normalizeHomeSkin('classic', false), 'transparent');
-  assert.equal(normalizeHomeSkin('unknown', true), 'transparent');
+  assert.equal(normalizeHomeSkin(undefined, false), 'glass');
+  assert.equal(normalizeHomeSkin('classic', false), 'glass');
+  assert.equal(normalizeHomeSkin('unknown', true), 'glass');
 
   const body = { dataset: {}, classList: { toggle(name, force) { toggled.set(name, force); }, remove(name) { toggled.set(name, false); } } };
   globalThis.document = { body };
@@ -86,7 +86,7 @@ test('homeSkin defaults to transparent and preserves explicit glass and solid pr
   assert.equal(homePrefsState.homeSkin, 'transparent');
   assert.equal(body.dataset.homeSkin, 'transparent');
   listener({ homeSkin: { newValue: undefined } }, 'local');
-  assert.equal(body.dataset.homeSkin, 'transparent');
+  assert.equal(body.dataset.homeSkin, 'glass');
 
   listener({ homeSkin: { newValue: 'glass' } }, 'local');
   assert.equal(homePrefsState.homeSkin, 'glass');

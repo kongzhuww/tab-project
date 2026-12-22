@@ -13,3 +13,42 @@ html[data-theme="lonetrail"] .date {
   color: #efe9da;
   text-shadow: 0 1px 2px rgba(38, 34, 26, 0.65);
 }
+
+@font-face {
+  font-family: AstraSevenSeg;
+  src: url("../../assets/fonts/AstraSevenSeg.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: AstraDisplay;
+  src: url("../../assets/fonts/AstraHUD-Display.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: AstraTelemetry;
+  src: url("../../assets/fonts/AstraHUD-Telemetry.woff2") format("woff2");
+  font-display: swap;
+}
+html[data-theme^="astra-"] :is(.clock, .clock-time-slot, #secs) {
+  font-family: AstraSevenSeg, AstraDisplay, monospace !important;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  letter-spacing: .04em !important;
+}
+html[data-theme^="astra-"] :is(.date, .search-mode-badge, .aihot-home-rich-time) {
+  font-family: AstraTelemetry, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme^="astra-"] #hero-clock :is(.clock, #secs, .date, #greeting) {
+  color: var(--hero-clock-color, var(--heading));
+  text-shadow: none;
+  transition: none;
+}
+
+/* Warm Paper uses pale type only on the transparent wallpaper treatment. */
+html[data-theme="lonetrail"] .hero-clock-card:not([data-widget-skin="transparent"]) :is(.clock, #secs, .date),
+html[data-theme="lonetrail"] #hero-clock #greeting[data-widget-skin="glass"] {
+  color: var(--hero-clock-color, var(--heading));
+  text-shadow: none;
+}

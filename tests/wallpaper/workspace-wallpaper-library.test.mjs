@@ -27,7 +27,9 @@ test('workspaces choose existing builtins, library files and linked workshop vid
   const selectedVideo = await resolveWorkspaceWallpaper(get('workshop:1'));
   assert.equal(selectedVideo.kind, 'video'); assert.equal(selectedVideo.blob, video);
   assert.equal((await resolveWorkspaceWallpaper(get('workshop:2'))).pack.entry, 'index.html');
-  assert.equal(get('workshop:3').unavailable, true);
+  assert.equal(get('workshop:3').unavailable, false);
+  globalThis.__workspaceLibrary.packs[3] = { type:'image', files:[{ file:image }] };
+  assert.equal((await resolveWorkspaceWallpaper(get('workshop:3'))).blob, image);
 });
 
 test('settings select existing wallpapers and do not require another file upload', async () => {

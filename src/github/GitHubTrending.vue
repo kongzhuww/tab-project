@@ -264,7 +264,10 @@ function formatStars(count?: number): string {
 .gh-trend-card {
   position: relative;
   cursor: pointer;
-  transition: transform 0.18s ease, border-color 0.18s ease;
+  transition: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gh-trend-card:hover { transition: transform .16s ease; }
 }
 
 .gh-trend-title-link {

@@ -1,4 +1,6 @@
 import { defineConfig } from "vite";
+import postcss from "postcss";
+import { transformSync } from "esbuild";
 import vue from "@vitejs/plugin-vue";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +10,38 @@ import { existsSync, readFileSync } from "node:fs";
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 // renderChunk replaces placeholders on every bundle, including watch rebuilds.
 let buildInfo: { id: string; builtAt: string; previousReachable: string[] } = { id: "", builtAt: "", previousReachable: [] };
+
+// Quick search loads the complete drawer token set on demand. Keep the initial
+// stylesheet limited to properties referenced by its rules, including aliases.
+function searchStartupCss(css: string) {
+  const root = postcss.parse(css);
+  root.walkRules(rule => {
+    if (
+      /\.(?:lw-glass-(?:dense|menu|drawer|modal)|card-fullscreen)\b/.test(rule.selector) &&
+      !/#search\b|\.enter-home-btn\b/.test(rule.selector)
+    ) {
+      rule.remove();
+    }
+  });
+  const used = new Set<string>();
+  const aliases = new Map<string, Set<string>>();
+  root.walkDecls(decl => {
+    let refs = used;
+    if (decl.prop.startsWith("--")) {
+      refs = aliases.get(decl.prop) ?? new Set<string>();
+      aliases.set(decl.prop, refs);
+    }
+    for (const match of decl.value.matchAll(/var\(\s*(--[\w-]+)/g)) refs.add(match[1]);
+  });
+  for (const key of used) {
+    for (const ref of aliases.get(key) ?? []) used.add(ref);
+  }
+  root.walkComments(comment => { comment.remove(); });
+  root.walkDecls(/^--/, decl => { if (!used.has(decl.prop)) decl.remove(); });
+  root.walkRules(rule => { if (!rule.nodes.length) rule.remove(); });
+  root.walkAtRules(atRule => { if (atRule.nodes && !atRule.nodes.length) atRule.remove(); });
+  return transformSync(root.toString(), { loader: "css", minify: true }).code;
+}
 
 export default defineConfig({
   base: "/generated/",
@@ -68,7 +102,8 @@ export default defineConfig({
             if (text) parts.push(text);
           }
         }
-        const combined = parts.join("\n");
+        const css = parts.join("\n");
+        const combined = item.name === "search-ui" ? searchStartupCss(css) : css;
         const existing = bundle[targetCssFile];
         if (existing && existing.type === "asset") {
           existing.source = combined;

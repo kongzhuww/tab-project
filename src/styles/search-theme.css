@@ -27,3 +27,10 @@ html[data-theme="lonetrail"] #search-suggestions {
   border: 1px solid rgba(38, 34, 26, 0.2);
   box-shadow: 0 18px 40px -16px rgba(38, 34, 26, 0.3);
 }
+
+html[data-theme^="astra-"] #search:focus-within { outline: 2px solid var(--astra-accent); }
+html[data-theme^="astra-"] #search-suggestions { background: var(--astra-popover); border-radius: 14px; }
+
+html[data-theme="astra-starfield"] .search-suggestion.active { background: var(--astra-selected); color: var(--heading); border-color: var(--astra-accent); }
+
+html[data-theme^="astra-"] .search-mode-badge { border-radius: 10px; }
