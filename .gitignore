@@ -13,6 +13,7 @@ diff_obsidian.txt
 *.bak
 
 # 依赖与编译产物
+.cache/
 node_modules/
 generated/
 background.js

@@ -453,8 +453,20 @@ function onHomeLocate(event: Event) {
   const detail = (event as CustomEvent<HomeLocateDetail>).detail;
   detail?.respond(revealHomeStar(detail.repo));
 }
+let locateStarChannel: BroadcastChannel | null = null;
 onMounted(async () => {
   window.addEventListener(HOME_LOCATE_STAR, onHomeLocate);
+  if (typeof BroadcastChannel !== "undefined") {
+    locateStarChannel = new BroadcastChannel("tab-project-locate-star");
+    locateStarChannel.onmessage = (e) => {
+      const repo = String(e.data?.repo || "").trim().toLowerCase();
+      if (repo) void revealHomeStar(repo);
+    };
+  }
+  const initialLocate = new URLSearchParams(location.search).get("locateStar");
+  if (initialLocate) {
+    setTimeout(() => { void revealHomeStar(initialLocate.toLowerCase()); }, 300);
+  }
   if (starBoardData.ownerKey || starBoardData.loading || gitHubService.repos.length) {
     if (
       starBoardData.ownerKey &&
@@ -486,6 +498,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener(HOME_LOCATE_STAR, onHomeLocate);
+  locateStarChannel?.close();
+  locateStarChannel = null;
   menuState.value = null;
   if (localReadScope && fullscreenCardState.activeId !== "card-github") {
     localReadScope.abort();

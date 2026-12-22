@@ -744,6 +744,13 @@ function onTimeUpdate() {
 }
 
 function onPlay() {
+  if (typeof document !== "undefined") {
+    document.querySelectorAll("video, audio").forEach((m) => {
+      if (m !== videoRef.value && !(m as HTMLMediaElement).paused) {
+        try { (m as HTMLMediaElement).pause(); } catch {}
+      }
+    });
+  }
   controller.play();
   if (videoRef.value && state.bvid) {
     void attachBiliPlaybackSync({ bvid: state.bvid, title: state.title, cover: state.cover }, videoRef.value);
@@ -1131,6 +1138,8 @@ onUnmounted(() => {
               :poster="state.cover || undefined"
               :muted="state.isMuted"
               controls
+              disablePictureInPicture
+              controlslist="nodownload noremoteplayback"
               autoplay
               playsinline
               preload="auto"

@@ -58,6 +58,28 @@ function formatCueTime(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+function onCueClick(from: number): void {
+  if (window.getSelection()?.toString().trim()) return;
+  emit("seek", from);
+}
+
+function onCopySelection(event: ClipboardEvent): void {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
+  const fragment = selection.getRangeAt(0).cloneContents();
+  fragment.querySelectorAll(".bili-sub-cue-time").forEach((el) => el.remove());
+  const textNodes = fragment.querySelectorAll(".bili-sub-cue-text");
+  const text = textNodes.length
+    ? Array.from(textNodes)
+        .map((el) => (el.textContent || "").trim())
+        .filter(Boolean)
+        .join("\n")
+    : (fragment.textContent || "").trim();
+  if (!text) return;
+  event.clipboardData?.setData("text/plain", text);
+  event.preventDefault();
+}
+
 function scrollToActive(smooth = true): void {
   if (!props.autoFollow) return;
   void nextTick(() => subtitleFollow.follow(smooth));
@@ -110,6 +132,7 @@ defineExpose({
       ref="cuesList"
       class="bili-sub-cues-list"
       tabindex="0"
+      @copy="onCopySelection"
       @wheel.passive="subtitleFollow.interact"
       @pointerdown="subtitleFollow.pointerDown"
       @keydown="subtitleFollow.keyDown"
@@ -121,10 +144,10 @@ defineExpose({
         class="bili-sub-cue-row"
         :class="{ 'is-active': idx === activeCueIndex }"
         :title="`点击跳转到 ${formatCueTime(cue.from)} 播放`"
-        @click="emit('seek', cue.from)"
+        @click="onCueClick(cue.from)"
       >
         <span class="bili-sub-cue-time">{{ formatCueTime(cue.from) }}</span>
-        <span class="bili-sub-cue-text">{{ cue.content }}</span>
+        <span class="bili-sub-cue-text allow-copy">{{ cue.content }}</span>
       </div>
     </div>
     <textarea
@@ -179,12 +202,15 @@ defineExpose({
   color: var(--muted);
   flex: none;
   width: 36px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .bili-sub-cue-text {
   font-size: 13px;
   line-height: 1.5;
   color: var(--text);
   word-break: break-word;
+  cursor: text;
 }
 .bili-sub-cue-row.is-active {
   background: rgba(0, 174, 236, 0.15);

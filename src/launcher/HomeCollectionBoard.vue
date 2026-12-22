@@ -53,6 +53,7 @@ const props = withDefaults(
     isBook?: (folder: BoardFolderItem) => boolean;
     renameFolder?: (folder: BoardFolderItem, nextTitle: string) => Promise<string>;
     moveBookItem?: (item: BoardLinkItem, targetIndex: number) => Promise<void>;
+    renameBookItem?: (item: BoardLinkItem, nextTitle: string) => Promise<unknown>;
     removeBookItem?: (item: BoardLinkItem) => Promise<void>;
     folderTitle?: (folder: BoardFolderItem) => string;
     linkTitle?: (link: BoardLinkItem) => string;
@@ -607,6 +608,7 @@ defineExpose({
         :drop-active="overFolder === df.id"
         :is-top-most="idx === dialogFolders.length - 1"
         :move-item-order="moveBookItem"
+        :rename-book-item="renameBookItem"
         :remove-from-book="removeBookItem"
         @focus="focusFolder(df.id)"
         @close="closeFolder(df.id)"

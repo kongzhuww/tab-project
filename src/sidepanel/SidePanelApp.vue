@@ -20,6 +20,9 @@ import { initFocusColorRuntime } from "../theme/focus-color";
 import AppIcon from "../components/AppIcon.vue";
 import { EmptyState, WindowControls } from "../sdk/ui";
 import { sideDrawerState } from "./drawer-store";
+import BiliSubtitleCuesView, { type SubtitleCueItem } from "../bilibili/BiliSubtitleCuesView.vue";
+import { bilibiliService } from "../services/bilibili.service";
+import { toHttpsUrl } from "../core/url-utils";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
 import {
   isSidePanelViewTab,
@@ -651,6 +654,8 @@ function onWindowStorageChanged(event: StorageEvent) {
 }
 
 onMounted(() => {
+  window.addEventListener("pointerdown", closeBiliTabMenu);
+  window.addEventListener("keydown", onBiliMenuKeydown);
   syncTheme();
   void refreshActiveTabInfo();
   void restorePersistedSidePanelViewTab().then((savedTab) => {
@@ -693,7 +698,309 @@ onMounted(() => {
   window.addEventListener("storage", onWindowStorageChanged);
 });
 
+// 侧边栏 B 站视频标签页：悬停预览卡、右键菜单与向下展开的 7 行内联字幕
+interface SpBiliPreviewMeta {
+  title: string;
+  cover: string;
+  author: string;
+  duration: number;
+}
+interface SpBiliSubState {
+  loading: boolean;
+  error: string;
+  cues: SubtitleCueItem[];
+}
+const biliPreviewCache = new Map<string, SpBiliPreviewMeta>();
+const biliSubCache = new Map<string, SpBiliSubState>();
+const hoveredBiliTab = ref<{ tab: PopupTab; bvid: string; meta: SpBiliPreviewMeta | null; top: number; left: number; width: number } | null>(null);
+const biliTabMenu = ref<{ tab: PopupTab; kind: "bili" | "github"; bvid?: string; repo?: string; x: number; y: number } | null>(null);
+const expandedBiliSub = ref<{ tabId: number; bvid: string; title: string; loading: boolean; error: string; cues: SubtitleCueItem[]; currentTime: number } | null>(null);
+let biliPreviewShowTimer: ReturnType<typeof setTimeout> | null = null;
+let biliPreviewHideTimer: ReturnType<typeof setTimeout> | null = null;
+let biliSubPollTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopBiliSubPoll(): void {
+  if (biliSubPollTimer) {
+    clearInterval(biliSubPollTimer);
+    biliSubPollTimer = null;
+  }
+}
+
+async function pollBiliSubTime(tabId: number): Promise<void> {
+  if (!chrome?.scripting?.executeScript) return;
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => {
+        const video = document.querySelector("video") as HTMLVideoElement | null;
+        return video && Number.isFinite(video.currentTime) ? video.currentTime : null;
+      },
+    });
+    const t = results?.[0]?.result;
+    if (typeof t === "number" && expandedBiliSub.value?.tabId === tabId) {
+      expandedBiliSub.value.currentTime = t;
+    }
+  } catch {
+    // 目标标签页不可访问或已关闭时静默忽略
+  }
+}
+
+function startBiliSubPoll(tabId: number): void {
+  stopBiliSubPoll();
+  void pollBiliSubTime(tabId);
+  biliSubPollTimer = setInterval(() => {
+    if (!expandedBiliSub.value || expandedBiliSub.value.tabId !== tabId) {
+      stopBiliSubPoll();
+      return;
+    }
+    void pollBiliSubTime(tabId);
+  }, 450);
+}
+
+async function seekExpandedBiliSub(seconds: number): Promise<void> {
+  const cur = expandedBiliSub.value;
+  if (!cur || !chrome?.scripting?.executeScript) return;
+  cur.currentTime = seconds;
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId: cur.tabId },
+      args: [Math.max(0, seconds - 0.1)],
+      func: (targetTime: number) => {
+        const video = document.querySelector("video") as HTMLVideoElement | null;
+        if (video) {
+          video.currentTime = targetTime;
+          void video.play().catch(() => {});
+        }
+      },
+    });
+  } catch {
+    // 忽略无权或已关闭的页面
+  }
+}
+
+function extractBiliBvid(url?: string): string {
+  const m = String(url || "").match(/bilibili\.com\/video\/(BV[0-9A-Za-z]+)/i);
+  return m ? m[1] : "";
+}
+
+function formatSpDuration(seconds: number): string {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`
+    : `${m}:${String(sec).padStart(2, "0")}`;
+}
+
+function scheduleBiliPreview(tab: PopupTab, event: MouseEvent): void {
+  const bvid = extractBiliBvid(tab.url);
+  if (!bvid) return;
+  if (biliPreviewHideTimer) { clearTimeout(biliPreviewHideTimer); biliPreviewHideTimer = null; }
+  if (biliPreviewShowTimer) { clearTimeout(biliPreviewShowTimer); biliPreviewShowTimer = null; }
+  const anchor = event.currentTarget as HTMLElement | null;
+  if (!anchor) return;
+  const rect = anchor.getBoundingClientRect();
+  biliPreviewShowTimer = setTimeout(() => {
+    const width = Math.min(280, Math.max(200, window.innerWidth - 20));
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top = spaceBelow > 210 ? rect.bottom + 6 : Math.max(8, rect.top - 204);
+    const cached = biliPreviewCache.get(bvid) || null;
+    hoveredBiliTab.value = { tab, bvid, meta: cached, top, left, width };
+    if (!cached) {
+      void bilibiliService.getVideoView(bvid).then((data) => {
+        if (!data) return;
+        const meta: SpBiliPreviewMeta = {
+          title: String(data.title || tab.title || bvid),
+          cover: String(data.pic || ""),
+          author: String(data.owner?.name || ""),
+          duration: Number(data.duration) || 0,
+        };
+        biliPreviewCache.set(bvid, meta);
+        if (hoveredBiliTab.value?.bvid === bvid) {
+          hoveredBiliTab.value = { ...hoveredBiliTab.value, meta };
+        }
+      }).catch(() => {});
+    }
+  }, 150);
+}
+
+function cancelBiliPreviewHide(): void {
+  if (biliPreviewHideTimer) { clearTimeout(biliPreviewHideTimer); biliPreviewHideTimer = null; }
+}
+
+function clearBiliPreview(): void {
+  if (biliPreviewShowTimer) { clearTimeout(biliPreviewShowTimer); biliPreviewShowTimer = null; }
+  if (biliPreviewHideTimer) clearTimeout(biliPreviewHideTimer);
+  biliPreviewHideTimer = setTimeout(() => {
+    hoveredBiliTab.value = null;
+  }, 120);
+}
+
+const GITHUB_RESERVED_SEGMENTS = new Set([
+  "settings", "notifications", "explore", "trending", "topics", "search",
+  "marketplace", "sponsors", "login", "signup", "features", "pricing",
+  "orgs", "users", "issues", "pulls", "codespaces", "discussions",
+]);
+
+function extractGitHubRepo(url?: string): string {
+  const m = String(url || "").match(/^https?:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9_.-]{1,100})(?:[/?#]|$)/i);
+  if (!m) return "";
+  const owner = m[1];
+  const repo = m[2].replace(/\.git$/i, "");
+  if (GITHUB_RESERVED_SEGMENTS.has(owner.toLowerCase()) || repo === "." || repo === "..") return "";
+  return `${owner}/${repo}`;
+}
+
+function openBiliTabMenu(tab: PopupTab, event: MouseEvent): void {
+  const bvid = extractBiliBvid(tab.url);
+  if (bvid) {
+    event.preventDefault();
+    event.stopPropagation();
+    hoveredBiliTab.value = null;
+    biliTabMenu.value = {
+      tab,
+      kind: "bili",
+      bvid,
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - 136)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 52)),
+    };
+    return;
+  }
+  const repo = extractGitHubRepo(tab.url);
+  if (repo) {
+    event.preventDefault();
+    event.stopPropagation();
+    hoveredBiliTab.value = null;
+    biliTabMenu.value = {
+      tab,
+      kind: "github",
+      repo,
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - 136)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 52)),
+    };
+  }
+}
+
+async function locateGitHubRepoFromMenu(): Promise<void> {
+  const ctx = biliTabMenu.value;
+  if (!ctx || ctx.kind !== "github" || !ctx.repo) return;
+  closeBiliTabMenu();
+  const target = ctx.repo.toLowerCase();
+  try {
+    const data = await readExtensionStorage(["ghStarredCache"]);
+    const raw = data?.ghStarredCache as any;
+    const list: any[] = [];
+    if (raw?.pages && typeof raw.pages === "object") {
+      for (const items of Object.values(raw.pages)) {
+        if (Array.isArray(items)) list.push(...items);
+      }
+    } else if (Array.isArray(raw)) {
+      list.push(...raw);
+    } else if (Array.isArray(raw?.repos)) {
+      list.push(...raw.repos);
+    } else if (Array.isArray(raw?.items)) {
+      list.push(...raw.items);
+    }
+    const found = list.some((r) => String(r?.full_name || r?.fullName || "").toLowerCase() === target);
+    if (!found) {
+      showNotice("未收藏该仓库", true);
+      return;
+    }
+    const newtabUrl = chrome.runtime.getURL("newtab.html");
+    const existingTabs = await chrome.tabs.query({ url: `${newtabUrl}*` });
+    const homeTab = existingTabs.find((t: any) => Number.isInteger(t?.id));
+    if (homeTab?.id !== undefined) {
+      if (Number.isInteger(homeTab.windowId)) {
+        await chrome.windows.update(homeTab.windowId, { focused: true }).catch(() => {});
+      }
+      await chrome.tabs.update(homeTab.id, { active: true });
+      if (typeof BroadcastChannel !== "undefined") {
+        const ch = new BroadcastChannel("tab-project-locate-star");
+        ch.postMessage({ repo: target });
+        ch.close();
+      }
+      return;
+    }
+    const url = new URL(newtabUrl);
+    url.searchParams.set("locateStar", target);
+    await chrome.tabs.create({ url: url.href, active: true });
+  } catch {
+    showNotice("读取星标列表失败", true);
+  }
+}
+
+function closeBiliTabMenu(): void {
+  biliTabMenu.value = null;
+}
+
+function onBiliMenuKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape" && biliTabMenu.value) {
+    event.preventDefault();
+    event.stopPropagation();
+    closeBiliTabMenu();
+  }
+}
+
+async function openBiliSubFromMenu(): Promise<void> {
+  const ctx = biliTabMenu.value;
+  if (!ctx || ctx.kind !== "bili" || !ctx.bvid || ctx.tab.id === undefined) return;
+  const bvid = ctx.bvid;
+  closeBiliTabMenu();
+  const tabId = ctx.tab.id;
+  if (expandedBiliSub.value?.tabId === tabId) {
+    closeExpandedBiliSub();
+    return;
+  }
+  const cached = biliSubCache.get(bvid);
+  expandedBiliSub.value = {
+    tabId,
+    bvid,
+    title: ctx.tab.title || bvid,
+    loading: !cached,
+    error: cached?.error || "",
+    cues: cached?.cues || [],
+    currentTime: 0,
+  };
+  startBiliSubPoll(tabId);
+  if (cached) return;
+  try {
+    const res = await bilibiliService.fetchVideoSubtitleDetails(bvid);
+    const next: SpBiliSubState = res.ok && res.cues.length
+      ? { loading: false, error: "", cues: res.cues }
+      : { loading: false, error: res.reason || "该视频暂无可用字幕轨道", cues: [] };
+    biliSubCache.set(bvid, next);
+    if (expandedBiliSub.value?.tabId === ctx.tab.id) {
+      expandedBiliSub.value = {
+        ...expandedBiliSub.value,
+        loading: false,
+        error: next.error,
+        cues: next.cues,
+      };
+    }
+  } catch (err: any) {
+    if (expandedBiliSub.value?.tabId === ctx.tab.id) {
+      expandedBiliSub.value = {
+        ...expandedBiliSub.value,
+        loading: false,
+        error: err?.message || "字幕加载失败",
+      };
+    }
+  }
+}
+
+function closeExpandedBiliSub(): void {
+  stopBiliSubPoll();
+  expandedBiliSub.value = null;
+}
+
 onUnmounted(() => {
+  stopBiliSubPoll();
+  window.removeEventListener("pointerdown", closeBiliTabMenu);
+  window.removeEventListener("keydown", onBiliMenuKeydown);
+  if (biliPreviewShowTimer) clearTimeout(biliPreviewShowTimer);
+  if (biliPreviewHideTimer) clearTimeout(biliPreviewHideTimer);
   cancelTodoistReads();
   clearTimeout(noticeTimer);
   clearTimeout(tabsDebounceTimer);
@@ -891,34 +1198,55 @@ onUnmounted(() => {
               </div>
 
               <div v-if="!isDomainCollapsed(grp.domain)" class="tab-group-items">
-                <div
-                  v-for="tab in grp.tabs"
-                  :key="tab.id"
-                  class="tab-tree-row"
-                  :class="{ 'is-active-tab': tab.active }"
-                  :title="`${tab.title}\n${tab.url}`"
-                  @click="handleSwitchTab(tab)"
-                >
-                  <img
-                    v-if="tab.favIconUrl && !tab.favIconUrl.startsWith('chrome://')"
-                    :src="tab.favIconUrl"
-                    class="tab-favicon"
-                    alt=""
-                    loading="lazy"
-                    @error="($event.target as HTMLElement).style.display = 'none'"
-                  />
-                  <span v-else class="tab-favicon-fallback">🌐</span>
-                  <span class="tab-title-text">{{ tab.title || t('sidepanel.unnamedPage') }}</span>
-                  <span v-if="tab.active" class="tab-current-pill">{{ t('sidepanel.currentTabPill') }}</span>
-                  <button
-                    type="button"
-                    class="tab-close-btn"
-                    :title="t('sidepanel.closeTabTip')"
-                    @click.stop="handleCloseTab(tab.id)"
+                <template v-for="tab in grp.tabs" :key="tab.id">
+                  <div
+                    class="tab-tree-row"
+                    :class="{ 'is-active-tab': tab.active, 'is-bili-sub-open': expandedBiliSub?.tabId === tab.id }"
+                    :title="extractBiliBvid(tab.url) ? '' : `${tab.title}\n${tab.url}`"
+                    @click="handleSwitchTab(tab)"
+                    @mouseenter="scheduleBiliPreview(tab, $event)"
+                    @mouseleave="clearBiliPreview"
+                    @contextmenu="openBiliTabMenu(tab, $event)"
                   >
-                    <AppIcon name="close" :size="11" />
-                  </button>
-                </div>
+                    <img
+                      v-if="tab.favIconUrl && !tab.favIconUrl.startsWith('chrome://')"
+                      :src="tab.favIconUrl"
+                      class="tab-favicon"
+                      alt=""
+                      loading="lazy"
+                      @error="($event.target as HTMLElement).style.display = 'none'"
+                    />
+                    <span v-else class="tab-favicon-fallback">🌐</span>
+                    <span class="tab-title-text">{{ tab.title || t('sidepanel.unnamedPage') }}</span>
+                    <span v-if="tab.active" class="tab-current-pill">{{ t('sidepanel.currentTabPill') }}</span>
+                    <button
+                      type="button"
+                      class="tab-close-btn"
+                      :title="t('sidepanel.closeTabTip')"
+                      @click.stop="handleCloseTab(tab.id)"
+                    >
+                      <AppIcon name="close" :size="11" />
+                    </button>
+                  </div>
+                  <div v-if="expandedBiliSub && expandedBiliSub.tabId === tab.id" class="sp-bili-sub-drawer" @click.stop>
+                    <div class="sp-bili-sub-head">
+                      <span class="sp-bili-sub-title">字幕 · {{ expandedBiliSub.bvid }}</span>
+                      <button type="button" class="sp-bili-sub-close" title="关闭字幕" aria-label="关闭字幕" @click.stop="closeExpandedBiliSub">
+                        <AppIcon name="close" :size="12" />
+                      </button>
+                    </div>
+                    <div class="sp-bili-sub-body">
+                      <BiliSubtitleCuesView
+                        :cues="expandedBiliSub.cues"
+                        :current-time="expandedBiliSub.currentTime"
+                        :loading="expandedBiliSub.loading"
+                        :error="expandedBiliSub.error"
+                        :auto-follow="true"
+                        @seek="seekExpandedBiliSub"
+                      />
+                    </div>
+                  </div>
+                </template>
               </div>
             </div>
           </div>
@@ -1068,6 +1396,67 @@ onUnmounted(() => {
     <div v-show="notice" class="sp-toast" :class="{ bad: noticeBad }">
       {{ notice }}
     </div>
+
+    <!-- 侧边栏 B 站视频悬停预览卡 -->
+    <Teleport to="body">
+      <div
+        v-if="hoveredBiliTab"
+        class="sp-bili-preview-card"
+        :style="{ top: `${hoveredBiliTab.top}px`, left: `${hoveredBiliTab.left}px`, width: `${hoveredBiliTab.width}px` }"
+        role="tooltip"
+        @mouseenter="cancelBiliPreviewHide"
+        @mouseleave="clearBiliPreview"
+        @click="handleSwitchTab(hoveredBiliTab.tab); hoveredBiliTab = null"
+      >
+        <div class="sp-bili-preview-thumb">
+          <img
+            v-if="hoveredBiliTab.meta?.cover"
+            :src="toHttpsUrl(hoveredBiliTab.meta.cover)"
+            :alt="hoveredBiliTab.meta.title || hoveredBiliTab.tab.title"
+            referrerpolicy="no-referrer"
+          />
+          <div v-else class="sp-bili-preview-fallback">B站视频</div>
+          <span v-if="hoveredBiliTab.meta?.duration" class="sp-bili-preview-duration">
+            {{ formatSpDuration(hoveredBiliTab.meta.duration) }}
+          </span>
+        </div>
+        <div class="sp-bili-preview-info">
+          <div class="sp-bili-preview-title">{{ hoveredBiliTab.meta?.title || hoveredBiliTab.tab.title }}</div>
+          <div class="sp-bili-preview-meta">
+            <span>{{ hoveredBiliTab.meta?.author || 'B站视频' }}</span>
+            <span>右键查看字幕</span>
+          </div>
+        </div>
+      </div>
+
+      <div
+        v-if="biliTabMenu"
+        class="sp-bili-ctx-menu"
+        role="menu"
+        :style="{ left: `${biliTabMenu.x}px`, top: `${biliTabMenu.y}px` }"
+        @pointerdown.stop
+        @contextmenu.prevent.stop
+      >
+        <button
+          v-if="biliTabMenu.kind === 'bili'"
+          type="button"
+          class="sp-bili-ctx-item"
+          role="menuitem"
+          @click="openBiliSubFromMenu"
+        >
+          字幕
+        </button>
+        <button
+          v-else-if="biliTabMenu.kind === 'github'"
+          type="button"
+          class="sp-bili-ctx-item"
+          role="menuitem"
+          @click="locateGitHubRepoFromMenu"
+        >
+          定位到
+        </button>
+      </div>
+    </Teleport>
 
     <!-- 独立侧栏模式下挂载统一看图与记事本查看器（内嵌抽屉复用主页面 AppOverlays） -->
     <FloatingImageViewer v-if="mountStandaloneImageViewer" />

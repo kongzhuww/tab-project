@@ -513,7 +513,6 @@ test("unified SDK controls, surfaces, and GitHub/bookmarks consumers share token
     "src/sidepanel/index.ts",
     "src/todoist/embedded-main.ts",
     "src/settings/options-main.ts",
-    "src/github/standalone-main.ts",
     "src/bilibili/standalone-main.ts",
   ]) {
     const entrySrc = await read(entryPath);

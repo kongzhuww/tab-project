@@ -352,8 +352,7 @@ export const dockController: DockController = {
   },
   triggerItem(type, id) {
     const currentHref = typeof window !== "undefined" ? (window.location.pathname + window.location.href) : "";
-    const isStandalonePage = currentHref.includes("bilibili.html") ||
-      currentHref.includes("github.html");
+    const isStandalonePage = currentHref.includes("bilibili.html");
 
     if (type === "home") {
       if (isStandalonePage) {
@@ -382,8 +381,7 @@ export const dockController: DockController = {
 
     if (type === "target") {
       const targetTabMap: Record<string, string> = {
-        "daily-bilibili": "bilibili.html",
-        "card-github": "github.html"
+        "daily-bilibili": "bilibili.html"
       };
 
       // 如果在独立子页面点击了其它卡片，切换对应独立页面或切回主页

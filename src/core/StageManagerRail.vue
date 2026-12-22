@@ -2,7 +2,7 @@
 import { computed, type Directive } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { isIconName } from "../icons";
-import { dockState } from "../dock/store";
+import { stageManagerPosition } from "./stage-manager-position";
 import {
   getMinimizedWindowSnapshot,
   windowManagerController,
@@ -11,7 +11,9 @@ import {
 } from "./window-manager.store";
 
 const minimizedWindows = computed(() => windowManagerState.minimizedWindows);
-const isRightEdge = computed(() => dockState.position === "left");
+const railPosition = computed(() => stageManagerPosition.value);
+const isRightEdge = computed(() => railPosition.value === "right");
+const isHorizontal = computed(() => railPosition.value === "top" || railPosition.value === "bottom");
 
 const cardWidth = computed(() => {
   const count = minimizedWindows.value.length;
@@ -114,7 +116,10 @@ function handleClose(id: string) {
   <aside
     v-if="minimizedWindows.length > 0"
     class="stage-manager-rail"
-    :class="{ 'is-right-edge': isRightEdge, 'is-compact': minimizedWindows.length >= 6 }"
+    :class="[
+      `is-${railPosition}-edge`,
+      { 'is-right-edge': isRightEdge, 'is-horizontal': isHorizontal, 'is-compact': minimizedWindows.length >= 6 }
+    ]"
     aria-label="已最小化窗口侧边栏"
   >
     <TransitionGroup name="stage-card" tag="div" class="stage-rail-stack">
@@ -217,6 +222,26 @@ function handleClose(id: string) {
   align-items: flex-end;
 }
 
+.stage-manager-rail.is-top-edge {
+  left: 50%;
+  top: 14px;
+  bottom: auto;
+  transform: translateX(-50%);
+  padding: 0 10px;
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.stage-manager-rail.is-bottom-edge {
+  left: 50%;
+  top: auto;
+  bottom: 14px;
+  transform: translateX(-50%);
+  padding: 0 10px;
+  flex-direction: row;
+  align-items: flex-end;
+}
+
 /* 共享单一 3D 视点，直接作用于每个 .stage-card 子节点，还原 macOS 台前调度真实透视斜角 */
 .stage-rail-stack {
   display: flex;
@@ -233,6 +258,19 @@ function handleClose(id: string) {
 
 .stage-manager-rail.is-right-edge .stage-rail-stack {
   perspective-origin: 100% 50%;
+}
+
+.stage-manager-rail.is-horizontal .stage-rail-stack {
+  flex-direction: row;
+  align-items: center;
+}
+
+.stage-manager-rail.is-top-edge .stage-rail-stack {
+  perspective-origin: 50% 0%;
+}
+
+.stage-manager-rail.is-bottom-edge .stage-rail-stack {
+  perspective-origin: 50% 100%;
 }
 
 .stage-card {
@@ -258,6 +296,16 @@ function handleClose(id: string) {
   transform: rotateY(-26deg) scale(0.95);
 }
 
+.stage-manager-rail.is-top-edge .stage-card {
+  transform-origin: center top;
+  transform: rotateX(-24deg) scale(0.95);
+}
+
+.stage-manager-rail.is-bottom-edge .stage-card {
+  transform-origin: center bottom;
+  transform: rotateX(24deg) scale(0.95);
+}
+
 /* 悬停某张卡片时，其余卡片轻微后倾收暗，凸显当前选中窗口 */
 .stage-rail-stack:has(.stage-card:hover) .stage-card:not(:hover) {
   opacity: 0.72;
@@ -267,6 +315,14 @@ function handleClose(id: string) {
 
 .stage-manager-rail.is-right-edge .stage-rail-stack:has(.stage-card:hover) .stage-card:not(:hover) {
   transform: rotateY(-30deg) scale(0.91);
+}
+
+.stage-manager-rail.is-top-edge .stage-rail-stack:has(.stage-card:hover) .stage-card:not(:hover) {
+  transform: rotateX(-28deg) scale(0.91);
+}
+
+.stage-manager-rail.is-bottom-edge .stage-rail-stack:has(.stage-card:hover) .stage-card:not(:hover) {
+  transform: rotateX(28deg) scale(0.91);
 }
 
 /* macOS 台前调度悬停反馈：轻盈前倾摆正、放大并明显变亮 */
@@ -283,12 +339,30 @@ function handleClose(id: string) {
   transform: rotateY(-7deg) translateX(-14px) scale(1.09);
 }
 
+.stage-manager-rail.is-top-edge .stage-card:hover,
+.stage-manager-rail.is-top-edge .stage-card:focus-visible {
+  transform: rotateX(-6deg) translateY(14px) scale(1.09);
+}
+
+.stage-manager-rail.is-bottom-edge .stage-card:hover,
+.stage-manager-rail.is-bottom-edge .stage-card:focus-visible {
+  transform: rotateX(6deg) translateY(-14px) scale(1.09);
+}
+
 .stage-card:active {
   transform: rotateY(5deg) translateX(11px) scale(1.04);
 }
 
 .stage-manager-rail.is-right-edge .stage-card:active {
   transform: rotateY(-5deg) translateX(-11px) scale(1.04);
+}
+
+.stage-manager-rail.is-top-edge .stage-card:active {
+  transform: rotateX(-4deg) translateY(11px) scale(1.04);
+}
+
+.stage-manager-rail.is-bottom-edge .stage-card:active {
+  transform: rotateX(4deg) translateY(-11px) scale(1.04);
 }
 
 /* 缩略窗口外壳 */

@@ -733,6 +733,7 @@ onUnmounted(() => {
     :is-book="isBookFolder"
     :rename-folder="(folder, title) => saveText(folder, 'title', title)"
     :move-book-item="moveBookItem"
+    :rename-book-item="(item, title) => saveText(item, 'title', title)"
     :remove-book-item="remove"
     :folder-title="(folder) => isBookFolder(folder) ? `${folder.title}\n📖 书籍 · ${folder.count} 个站点；拖动排序，右键管理` : `${folder.path}\n${folder.count} 个书签；拖动排序，右键管理`"
     :accepts-drop="accepts"

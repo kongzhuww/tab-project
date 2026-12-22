@@ -10,8 +10,7 @@
 - 仅在获准委派 Pi 时，AI 按需用 `tools/pi-profiles/route`（见同目录 README），不要求用户选预设，不递归委派。
 
 ## 测试捷径
-- `node tools/toolbox/run.mjs affected` 预览本地改动涉及的测试，加 `--run` 定向执行。仅供开发，不代替全量验收。
-- 代码交付用 `node tools/toolbox/run.mjs verify --brief` 一次执行上述检查，无需重复跑。失败只查对应日志；REVIEW 需复核。浏览器专项另跑。
+- `node tools/toolbox/run.mjs affected [--run]` 定向测；交付用 `verify --brief`（REVIEW 需复核）。开发看效果跑 `npm run ui:build:dev`（或 `ui:watch`）。
 
 ## 按任务选读（只查相关条目，不顺序通读）
 - 功能、交互与默认值 → [产品判断](docs/agent/product.md)。默认做减法，沿用已有交互；未经要求不加界面或框架。开发工具不进产品；常驻入口、跨模块自动写入须确认。

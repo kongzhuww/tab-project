@@ -3,8 +3,7 @@ import { fullscreenCardState, type CardId } from "./fullscreen-card-state";
 import { windowManagerController, windowManagerState } from "./window-manager.store";
 
 const standaloneCards: Record<string, CardId> = {
-  "bilibili.html": "daily-bilibili",
-  "github.html": "card-github"
+  "bilibili.html": "daily-bilibili"
 };
 
 export function getStandaloneCardId(): CardId | null {

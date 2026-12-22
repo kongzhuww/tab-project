@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { AppIcon } from "../sdk/ui";
+import { AppIcon, WindowControls } from "../sdk/ui";
+import { windowManagerController } from "../core/window-manager.store";
 import { useWindowDraggable } from "../core/useWindowDraggable";
 import LauncherFavicon from "../launcher/LauncherFavicon.vue";
 import type { BoardFolderItem, BoardLinkItem } from "../launcher/board-types";
@@ -28,6 +29,7 @@ const props = withDefaults(
     isTopMost?: boolean;
     storageKeyPrefix?: string;
     moveItemOrder?: (item: BoardLinkItem, targetIndex: number) => Promise<void>;
+    renameBookItem?: (item: BoardLinkItem, nextTitle: string) => Promise<unknown>;
     removeFromBook?: (item: BoardLinkItem) => Promise<void>;
   }>(),
   {
@@ -266,9 +268,74 @@ function goToSpread(idx: number) {
   currentSpreadIndex.value = idx;
 }
 
+function getSpreadDropSlot(idx: number): number {
+  return Math.min((idx - 1) * 6, Math.max(0, linkItems.value.length - 1));
+}
+
+const slotMenu = ref<{ item: BoardLinkItem; x: number; y: number } | null>(null);
+const renamingSlotId = ref<string | null>(null);
+const renameDraft = ref("");
+const renameInputRef = ref<HTMLInputElement[] | HTMLInputElement | null>(null);
+
+function openSlotMenu(item: BoardLinkItem, event: MouseEvent) {
+  if (!props.renameBookItem && !props.removeFromBook) return;
+  const maxX = typeof window !== "undefined" ? window.innerWidth - 150 : event.clientX;
+  const maxY = typeof window !== "undefined" ? window.innerHeight - 100 : event.clientY;
+  slotMenu.value = {
+    item,
+    x: Math.max(8, Math.min(event.clientX, maxX)),
+    y: Math.max(8, Math.min(event.clientY, maxY)),
+  };
+}
+
+function closeSlotMenu() {
+  slotMenu.value = null;
+}
+
+function startRenameSlot(item: BoardLinkItem) {
+  closeSlotMenu();
+  renamingSlotId.value = item.id;
+  renameDraft.value = item.title || "";
+  void nextTick(() => {
+    const el = Array.isArray(renameInputRef.value) ? renameInputRef.value[0] : renameInputRef.value;
+    el?.focus();
+    el?.select();
+  });
+}
+
+function cancelRenameSlot() {
+  renamingSlotId.value = null;
+  renameDraft.value = "";
+}
+
+async function commitRenameSlot(item: BoardLinkItem) {
+  if (renamingSlotId.value !== item.id) return;
+  const next = renameDraft.value.trim();
+  renamingSlotId.value = null;
+  if (!next || next === item.title || !props.renameBookItem) return;
+  await props.renameBookItem(item, next);
+}
+
+async function deleteSlotItem(item: BoardLinkItem) {
+  closeSlotMenu();
+  await props.removeFromBook?.(item);
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (props.isTopMost === false) return;
   if (event.key === "Escape") {
+    if (slotMenu.value) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeSlotMenu();
+      return;
+    }
+    if (renamingSlotId.value) {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelRenameSlot();
+      return;
+    }
     if (editingPageNumber.value !== null) {
       event.preventDefault();
       event.stopPropagation();
@@ -287,8 +354,33 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-onMounted(() => window.addEventListener("keydown", onKeydown));
-onUnmounted(() => window.removeEventListener("keydown", onKeydown));
+const bookWindowId = computed(() => `bookmark-book:${props.folder.id}`);
+const getWindowElement = () => panelRef.value ?? null;
+
+function handleMinimize() {
+  windowManagerController.minimize(bookWindowId.value);
+}
+
+function handleClose() {
+  void windowManagerController.close(bookWindowId.value);
+  emit("close");
+}
+
+onMounted(() => {
+  windowManagerController.register({
+    id: bookWindowId.value,
+    title: props.folder.title || "书籍",
+    icon: "📖",
+    getElement: getWindowElement,
+  });
+  window.addEventListener("keydown", onKeydown);
+  window.addEventListener("pointerdown", closeSlotMenu);
+});
+onUnmounted(() => {
+  windowManagerController.unregister(bookWindowId.value, getWindowElement);
+  window.removeEventListener("keydown", onKeydown);
+  window.removeEventListener("pointerdown", closeSlotMenu);
+});
 </script>
 
 <template>
@@ -308,19 +400,6 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
       @wheel.stop
     >
       <div class="bk-book-case">
-        <!-- 右上角红色关闭丝带 -->
-        <button
-          type="button"
-          class="bk-book-close-ribbon"
-          title="合上书籍 (Esc)"
-          aria-label="关闭书籍"
-          @pointerdown.stop
-          @click="emit('close')"
-        >
-          <span class="ribbon-tail"></span>
-          <span class="ribbon-icon"><AppIcon name="close" :size="14" /></span>
-        </button>
-
         <!-- 顶部拖拽句柄区（融入书页顶部留白，可自由拖动整本书） -->
         <div
           ref="headerRef"
@@ -329,7 +408,17 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
           @pointerdown="onHeaderPointerDown"
         >
           <span class="bk-book-header-title">📖 {{ folder.title }}</span>
-          <span class="bk-book-header-meta">共 {{ linkItems.length }} 个站点 · 第 {{ currentSpreadIndex + 1 }} / {{ totalSpreads }} 跨页</span>
+          <div class="bk-book-header-right">
+            <span class="bk-book-header-meta">共 {{ linkItems.length }} 个站点 · 第 {{ currentSpreadIndex + 1 }} / {{ totalSpreads }} 跨页</span>
+            <WindowControls
+              :show-minimize="true"
+              :show-close="true"
+              minimize-title="最小化书籍"
+              close-title="合上书籍 (Esc)"
+              @minimize="handleMinimize"
+              @close="handleClose"
+            />
+          </div>
         </div>
 
         <!-- 展开的双页主体（左 3 空位 + 右 3 空位） -->
@@ -386,6 +475,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
                     :data-book-slot="slot.globalNumber - 1"
                     tabindex="0"
                     @pointerdown="emit('dragStart', slot.item, $event)"
+                    @contextmenu.prevent.stop="openSlotMenu(slot.item, $event)"
                     @paste="handleSlotPaste(slot.item, $event)"
                   >
                     <button
@@ -411,7 +501,20 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
                           @dragstart.prevent
                         >
                           <LauncherFavicon :link="slot.item" :mini="true" />
-                          <span class="bk-slot-title">{{ slot.item.title }}</span>
+                          <input
+                            v-if="renamingSlotId === slot.item.id"
+                            ref="renameInputRef"
+                            v-model="renameDraft"
+                            type="text"
+                            class="bk-slot-rename-input"
+                            @pointerdown.stop
+                            @click.stop.prevent
+                            @keydown.enter.prevent="commitRenameSlot(slot.item)"
+                            @keydown.esc.stop.prevent="cancelRenameSlot"
+                            @keydown.stop
+                            @blur="commitRenameSlot(slot.item)"
+                          />
+                          <span v-else class="bk-slot-title">{{ slot.item.title }}</span>
                         </a>
                       </div>
                       <div class="bk-slot-url" :title="slot.item.url">{{ slot.item.url }}</div>
@@ -502,7 +605,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               :key="idx"
               type="button"
               class="bk-chapter-pill"
-              :class="{ active: idx - 1 === currentSpreadIndex }"
+              :class="{ active: idx - 1 === currentSpreadIndex, 'is-drag-over': dragOverSlot === getSpreadDropSlot(idx) }"
+              :data-book-slot="getSpreadDropSlot(idx)"
               @click="goToSpread(idx - 1)"
             >
               <span class="dot"></span>
@@ -515,6 +619,30 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             <AppIcon name="chevron-right" :size="13" />
           </button>
         </footer>
+      </div>
+
+      <div
+        v-if="slotMenu"
+        class="bk-slot-ctx-menu"
+        role="menu"
+        :style="{ left: `${slotMenu.x}px`, top: `${slotMenu.y}px` }"
+        @pointerdown.stop
+        @contextmenu.prevent.stop
+      >
+        <button
+          v-if="renameBookItem"
+          type="button"
+          class="bk-slot-ctx-item"
+          role="menuitem"
+          @click="startRenameSlot(slotMenu.item)"
+        >重命名</button>
+        <button
+          v-if="removeFromBook"
+          type="button"
+          class="bk-slot-ctx-item is-danger"
+          role="menuitem"
+          @click="deleteSlotItem(slotMenu.item)"
+        >删除</button>
       </div>
     </aside>
   </Teleport>
@@ -553,35 +681,10 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   border: 1px solid var(--border);
 }
 
-.bk-book-close-ribbon {
-  position: absolute;
-  top: 0;
-  right: 26px;
-  z-index: 20;
-  width: 30px;
-  height: 44px;
-  border: none;
-  background: linear-gradient(180deg, var(--tp-status-rose) 0%, #e11d48 100%);
-  color: #ffffff;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding-bottom: 6px;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
-  box-shadow: 0 4px 12px rgba(225, 29, 72, 0.35);
-  transition: height 0.18s ease, filter 0.18s ease;
-}
-
-.bk-book-close-ribbon:hover {
-  height: 50px;
-  filter: brightness(1.08);
-}
-
 .bk-book-drag-strip {
   flex-shrink: 0;
   height: 38px;
-  padding: 0 68px 0 24px;
+  padding: 0 12px 0 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -590,6 +693,13 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   border-bottom: 1px solid var(--border, var(--border));
   cursor: grab;
   user-select: none;
+}
+
+.bk-book-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .bk-book-drag-strip:active {
@@ -797,9 +907,11 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 .bk-slot-url {
   font-size: 10.5px;
   color: var(--muted, var(--muted));
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   line-height: 1.35;
+  height: 1.35em;
   margin-top: 4px;
 }
 
@@ -1140,5 +1252,61 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 .bk-chapter-pill.active .dot {
   opacity: 1;
+}
+
+.bk-chapter-pill.is-drag-over {
+  border-color: var(--window-focus-color, var(--brand-accent));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, var(--brand-accent)) 28%, transparent);
+}
+
+.bk-slot-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid var(--brand-accent);
+  background: var(--panel);
+  color: var(--heading);
+  font-size: 12px;
+  outline: none;
+}
+
+.bk-slot-ctx-menu {
+  position: fixed;
+  z-index: 1200;
+  min-width: 128px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--tp-surface-overlay-border, var(--border));
+  background: var(--tp-surface-overlay-bg, var(--panel));
+  box-shadow: var(--tp-surface-menu-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bk-slot-ctx-item {
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--heading);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bk-slot-ctx-item:hover {
+  background: var(--surface-hover);
+}
+
+.bk-slot-ctx-item.is-danger {
+  color: var(--tp-status-rose);
+}
+
+.bk-slot-ctx-item.is-danger:hover {
+  background: color-mix(in srgb, var(--tp-status-rose) 12%, transparent);
 }
 </style>

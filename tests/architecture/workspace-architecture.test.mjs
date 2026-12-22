@@ -205,9 +205,8 @@ test('resourceIndex builds incremental metadata, detects content duplicates, and
 });
 
 test('standalone pages use split AppShells and diagnostics stays out of the market', async () => {
-  const [optionsHtml, githubHtml, biliHtml, marketSrc] = await Promise.all([
+  const [optionsHtml, biliHtml, marketSrc] = await Promise.all([
     readFile(new URL('../../options.html', import.meta.url), 'utf8'),
-    readFile(new URL('../../github.html', import.meta.url), 'utf8'),
     readFile(new URL('../../bilibili.html', import.meta.url), 'utf8'),
     readFile(new URL('../../src/modules/market-store.ts', import.meta.url), 'utf8'),
   ]);
@@ -215,10 +214,6 @@ test('standalone pages use split AppShells and diagnostics stays out of the mark
   assert.match(optionsHtml, /generated\/options-ui\.js/);
   assert.match(optionsHtml, /generated\/options-ui\.css/);
   assert.doesNotMatch(optionsHtml, /generated\/vue-ui\.(?:js|css)/);
-
-  assert.match(githubHtml, /generated\/github-ui\.js/);
-  assert.match(githubHtml, /generated\/github-ui\.css/);
-  assert.doesNotMatch(githubHtml, /generated\/vue-ui\.(?:js|css)/);
 
   assert.match(biliHtml, /generated\/bilibili-ui\.js/);
   assert.match(biliHtml, /generated\/bilibili-ui\.css/);

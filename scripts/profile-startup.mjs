@@ -15,7 +15,6 @@ const copyItems = [
   'newtab.html',
   'newtab-search.html',
   'options.html',
-  'github.html',
   'bilibili.html',
   'sidepanel.html',
 ];

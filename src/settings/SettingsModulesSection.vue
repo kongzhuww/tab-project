@@ -15,6 +15,14 @@
               @change="onDockPositionChange"
             />
           </div>
+          <div class="layout-controls" role="group" aria-labelledby="layout-stage-position">
+            <span id="layout-stage-position" class="layout-label">小窗停靠位置</span>
+            <CustomSelect
+              :model-value="stageManagerPosition"
+              :options="stagePositionOptions"
+              @update:model-value="onStagePositionChange($event as any)"
+            />
+          </div>
           <div class="layout-row">
             <span class="layout-copy">
               <b>{{ t('settings.layout.dockAutoHide') }}</b>
@@ -109,6 +117,7 @@ import { AppSwitch } from "../sdk/ui";
 import AppIcon from "../components/AppIcon.vue";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
 import { dockController, isValidDockPosition } from "../dock/store";
+import { isValidStageManagerPosition, setStageManagerPosition, stageManagerPosition } from "../core/stage-manager-position";
 import { requestBroadHttpOriginPermissions } from "../core/origin-permissions";
 import { t } from "../i18n";
 import { useSettingsSession } from "./settings-session";
@@ -125,6 +134,19 @@ const dockPositionOptions = computed<CustomSelectOption[]>(() => [
   { value: "right", label: t("settings.dockPos.right") },
   { value: "top", label: t("settings.dockPos.top") },
 ]);
+
+const stagePositionOptions = computed<CustomSelectOption[]>(() => [
+  { value: "left", label: "左侧（默认）" },
+  { value: "right", label: "右侧" },
+  { value: "top", label: "顶部" },
+  { value: "bottom", label: "底部" },
+]);
+
+function onStagePositionChange(pos: string) {
+  if (isValidStageManagerPosition(pos)) {
+    setStageManagerPosition(pos);
+  }
+}
 
 const startupStyleOptions = computed<CustomSelectOption[]>(() => [
   { value: "endfield", label: t("settings.startupStyle.endfield") },

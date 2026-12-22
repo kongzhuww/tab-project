@@ -1,7 +1,6 @@
 import { extractSyncPayload, createSyncBackup, readSyncSettings, restoreSyncBackup, SYNC_WHITELIST_KEYS, BACKPACK_SYNC_KEYS } from "./sync.service";
 import { parseSyncBackup, SyncBackupError, isRecord } from "./sync-payload";
 import { webDavFetch } from "./webdav-request";
-import { deadlineSignal } from "../core/http-timeout";
 import { mergeSyncSettings } from "./sync-merger";
 import { mergeThreeWay, mergeTombstoneMaps, type SyncConflictItem, type TombstoneMap } from "./sync-three-way";
 import { encryptBackup, decryptBackup, isEncryptedBackup } from './webdav-crypto';
@@ -344,19 +343,15 @@ export class WebDavService {
    * 确保 WebDAV 目录存在（使用 MKCOL 创建集合目录）
    */
   public async ensureDirectory(dirUrl: string, auth: string): Promise<boolean> {
-    const deadline = deadlineSignal(6000);
     try {
       const resp = await webDavFetch(dirUrl, {
         method: "MKCOL",
-        headers: { Authorization: auth },
-        signal: deadline.signal
+        headers: { Authorization: auth }
       });
       // 201 Created 创建成功；405 Method Not Allowed 表明目录已存在；均代表可用
       return resp.status === 201 || resp.status === 405 || resp.ok;
     } catch {
       return false;
-    } finally {
-      deadline.dispose();
     }
   }
 
@@ -376,20 +371,13 @@ export class WebDavService {
       // 优先尝试探测目录或建目录
       await this.ensureDirectory(targetUrl, auth);
 
-      const propDeadline = deadlineSignal(10000);
-      let resp: Response;
-      try {
-        resp = await webDavFetch(targetUrl, {
-          method: "PROPFIND",
-          headers: {
-            Authorization: auth,
-            Depth: "0"
-          },
-          signal: propDeadline.signal
-        });
-      } finally {
-        propDeadline.dispose();
-      }
+      const resp = await webDavFetch(targetUrl, {
+        method: "PROPFIND",
+        headers: {
+          Authorization: auth,
+          Depth: "0"
+        }
+      });
 
       if (resp.status === 207 || resp.status === 200) {
         return { ok: true, message: `✓ 坚果云认证成功！同步目标目录: ${new URL(targetUrl).pathname}` };
@@ -410,17 +398,10 @@ export class WebDavService {
         return { ok: false, message: `目录不存在 (404)，请在坚果云网页版创建对应文件夹` };
       }
 
-      const optDeadline = deadlineSignal(6000);
-      let optResp: Response;
-      try {
-        optResp = await webDavFetch(targetUrl, {
-          method: "OPTIONS",
-          headers: { Authorization: auth },
-          signal: optDeadline.signal
-        });
-      } finally {
-        optDeadline.dispose();
-      }
+      const optResp = await webDavFetch(targetUrl, {
+        method: "OPTIONS",
+        headers: { Authorization: auth }
+      });
       if (optResp.ok) {
         return { ok: true, message: "✓ WebDAV 服务握手成功！" };
       }
@@ -437,25 +418,15 @@ export class WebDavService {
     json: string,
     headersExtra: Record<string, string> = {}
   ): Promise<Response> {
-    // Allow larger payloads (multi-MB images/wallpaper blobs) extra time on proxied WebDAV (e.g. AList -> Drive)
-    const timeoutMs = json.length > 1024 * 1024
-      ? Math.min(60000, 20000 + Math.ceil(json.length / (512 * 1024)) * 2000)
-      : 20000;
-    const deadline = deadlineSignal(timeoutMs);
-    try {
-      return await webDavFetch(fileUrl, {
-        method: "PUT",
-        headers: {
-          Authorization: auth,
-          "Content-Type": "application/json; charset=utf-8",
-          ...headersExtra
-        },
-        body: json,
-        signal: deadline.signal
-      });
-    } finally {
-      deadline.dispose();
-    }
+    return await webDavFetch(fileUrl, {
+      method: "PUT",
+      headers: {
+        Authorization: auth,
+        "Content-Type": "application/json; charset=utf-8",
+        ...headersExtra
+      },
+      body: json
+    });
   }
 
   /**
@@ -525,26 +496,20 @@ export class WebDavService {
   private async fetchRawGet(
     fileUrl: string,
     auth: string,
-    timeoutMs = 45000
+    _timeoutMs?: number
   ): Promise<{ status: number; etag: string | null; textData?: string; tooLarge?: boolean }> {
-    const deadline = deadlineSignal(timeoutMs);
-    try {
-      const resp = await webDavFetch(fileUrl, {
-        method: "GET",
-        headers: {
-          Authorization: auth,
-          Accept: "application/json, text/plain, */*"
-        },
-        signal: deadline.signal
-      });
-      const etag = resp.headers.get("etag");
-      if (resp.status !== 200) return { status: resp.status, etag };
-      const textData = await resp.text();
-      if (textData.length > 30 * 1024 * 1024) return { status: 200, etag, tooLarge: true };
-      return { status: 200, etag, textData };
-    } finally {
-      deadline.dispose();
-    }
+    const resp = await webDavFetch(fileUrl, {
+      method: "GET",
+      headers: {
+        Authorization: auth,
+        Accept: "application/json, text/plain, */*"
+      }
+    });
+    const etag = resp.headers.get("etag");
+    if (resp.status !== 200) return { status: resp.status, etag };
+    const textData = await resp.text();
+    if (textData.length > 30 * 1024 * 1024) return { status: 200, etag, tooLarge: true };
+    return { status: 200, etag, textData };
   }
 
   private async fetchRawText(fileUrl: string, auth: string): Promise<string | null> {
@@ -619,7 +584,7 @@ export class WebDavService {
     const candidates = this.getCandidateUrls(config);
     let lastError = "";
     for (const candidate of candidates) {
-      const res = await this.fetchAndDecodeFile(candidate.fileUrl, auth, { ...options, timeoutMs: 20000 });
+      const res = await this.fetchAndDecodeFile(candidate.fileUrl, auth, options);
       if (res.ok && res.data) {
         const isManifest = isWebDavManifest(res.data);
         if (config.syncKey && (!isManifest || !res.encrypted)) return { ok: false, error: '同步文件格式不匹配，未覆盖数据' };

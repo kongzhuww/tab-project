@@ -131,7 +131,7 @@ test('exit with no selected card still reconciles legacy fullscreen markers', ()
 });
 
 test('standalone workspace Home still activates the existing main tab, not local navigation', () => {
-  const f = fixture({ path: '/github.html' });
+  const f = fixture({ path: '/bilibili.html' });
   try {
     f.dock.triggerItem('home', 'home-launcher');
     assert.deepEqual(f.calls.find(call => Array.isArray(call) && call[0] === 'tab'), ['tab', 11, true]);
@@ -194,7 +194,7 @@ test('dock tool only exits fullscreen card when module metadata explicitly sets 
 });
 
 test('standalone workspace pages mount companion host and open tools without jumping to newtab.html', async () => {
-  for (const page of ['bilibili.html', 'github.html']) {
+  for (const page of ['bilibili.html']) {
     const html = await read(page);
     assert.match(html, /id="vue-bili-companions-root"/, `${page} must mount vue-bili-companions-root`);
     const f = fixture({ path: '/' + page, companionHost: true });

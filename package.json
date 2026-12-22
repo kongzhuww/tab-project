@@ -19,6 +19,7 @@
     "verify:all": "node scripts/verify-all.mjs",
     "build:bg": "esbuild src/background/index.ts --bundle --minify --outfile=generated/background.js --format=esm --target=chrome120 && esbuild src/offscreen/audio-host.ts --bundle --minify --outfile=generated/offscreen-audio.js --format=esm --target=chrome120 && esbuild src/workers/bookmarks.worker.ts --bundle --minify --outfile=generated/bookmarks-worker.js --target=chrome120 && esbuild src/theme/theme-init.ts --bundle --minify --outfile=generated/theme-init.js --target=chrome120 && esbuild src/intro/page-init.ts --bundle --minify --outfile=generated/newtab-init.js --target=chrome120 && esbuild src/utils/markdown-ast.ts src/todoist/api-error.ts src/bilibili/subscription-chapters.ts --bundle --format=esm --outdir=tests/generated --target=node20",
     "ui:build": "vite build --config vite.ui.config.ts && vite build --config vite.sandbox.config.ts && npm run build:bg && node scripts/clean-generated.mjs --force",
+    "ui:build:dev": "vite build --config vite.ui.config.ts --minify false && vite build --config vite.sandbox.config.ts --minify false && npm run build:bg",
     "ui:watch": "node scripts/watch-ui.mjs",
     "ui:typecheck": "vue-tsc --noEmit -p tsconfig.ui.json",
     "ui:check": "node scripts/validate-locales.mjs && npm run ui:typecheck && npm run ui:build"

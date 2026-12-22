@@ -6,24 +6,14 @@ export interface HomeLocateDetail { repo: string; respond(result: Promise<boolea
 export function normalizeRepoName(name: unknown): string | null {
   return typeof name === "string" && /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100}$/i.test(name) && !name.endsWith("/.") && !name.endsWith("/..") ? name.toLowerCase() : null;
 }
-export async function locateStarRepo(name:string, token:string): Promise<boolean> {
+export async function locateStarRepo(name:string, _token:string): Promise<boolean> {
   const repo = normalizeRepoName(name);
   if (!repo) return false;
   let result: Promise<boolean> | undefined;
   const detail: HomeLocateDetail = { repo, respond(value) { result ??= value; } };
   window.dispatchEvent(new CustomEvent(HOME_LOCATE_STAR, { detail }));
-  if (result && await result.catch(() => false)) return true;
-  const url = new URL(chrome.runtime.getURL("github.html"));
-  url.searchParams.set("locateStar",repo);
-  try {
-    const tab = await chrome.tabs.getCurrent();
-    if (Number.isInteger(tab?.id) && ["/newtab.html","/newtab-search.html"].includes(location.pathname)) {
-      url.searchParams.set("locateReturnTab",String(tab.id));
-      url.searchParams.set("locateReturnToken",token);
-    }
-  } catch {}
-  await chrome.tabs.create({url:url.href,active:true});
-  return true;
+  if (!result) return false;
+  return await result.catch(() => false);
 }
 export async function returnToStarSearch(): Promise<void> {
   const q = new URLSearchParams(location.search);

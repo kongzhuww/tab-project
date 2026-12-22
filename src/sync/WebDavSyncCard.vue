@@ -526,8 +526,7 @@ async function handlePrimaryUpload() {
     webdavStatusMsg.value = `✕ 上传异常: ${e.message}`;
   } finally {
     primaryDirection.value = undefined;
-    if (webdavStatusMsg.value.startsWith('✓') && !syncWarnings.value.length) reportProgress(100, '上传完成');
-    else progress.value = undefined;
+    progress.value = undefined;
     webdavBusy.value = false;
   }
   if (shouldRefreshRemote) void handleInspectRemoteSync(true);
@@ -622,8 +621,7 @@ async function handlePrimaryDownload() {
     webdavStatusMsg.value = `✕ 下载异常: ${e.message}`;
   } finally {
     primaryDirection.value = undefined;
-    if (webdavStatusMsg.value.startsWith('✓') && !syncWarnings.value.length) reportProgress(100, '下载完成');
-    else progress.value = undefined;
+    progress.value = undefined;
     webdavBusy.value = false;
   }
   if (shouldRefreshRemote) void handleInspectRemoteSync(true);
@@ -657,8 +655,7 @@ async function handleSyncSingleShard(shardId: SyncShardId, mode: "local" | "remo
       expectedRemoteUrl: coreInspection.value?.fileUrl,
       expectedManifestRevision: remoteSyncMeta.value?.manifestRevision,
       onProgress: reportProgress });
-    if (res.ok && !syncWarnings.value.length) reportProgress(100, '同步完成');
-    else progress.value = undefined;
+    progress.value = undefined;
     if (res.ok) {
       webdavStatusMsg.value = mode === "merge"
         ? `✓ 「${label}」已合并同步完成。`

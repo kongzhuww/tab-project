@@ -260,7 +260,7 @@ test('BookmarkBookDialog renders 3+3 spread slots, Markdown editor, drag-out, an
   assert.match(hoverBubbleSrc, /bk-hover-note/);
   assert.match(bookDialog, /\.bk-slot-link :deep\(\.launcher-folder-mini\)\s*\{[^}]*flex:\s*0 0 20px/s);
   assert.match(bookDialog, /\.bk-slot-title\s*\{[^}]*overflow-wrap:\s*anywhere/s);
-  assert.match(bookDialog, /\.bk-slot-url\s*\{[^}]*overflow-wrap:\s*anywhere/s);
+  assert.match(bookDialog, /\.bk-slot-url\s*\{[^}]*text-overflow:\s*ellipsis/s);
   assert.match(bookDialog, /\.bk-slot-site\s*\{[^}]*overflow-y:\s*auto/s);
   assert.doesNotMatch(bookDialog, /上移一位/);
   assert.doesNotMatch(bookDialog, /bk-add-form/);
