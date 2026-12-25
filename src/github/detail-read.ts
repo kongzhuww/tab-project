@@ -5,7 +5,7 @@ async function readDetailJson(path: string, signal: AbortSignal, headers: Record
   return (await readGitHubJson("/repos/" + path, { headers, signal, timeoutMs: 12000, maxBytes: 2 * 1024 * 1024 })).data;
 }
 
-function decodeReadme(data: any): { markdown: string; path: string } {
+export function decodeReadme(data: any): { markdown: string; path: string } {
   if (data?.encoding !== "base64" || typeof data.content !== "string" || typeof data.path !== "string" || data.content.length > 1500000) throw new GitHubDetailReadError("format", "README 格式不支持或正文超过读取上限，请到 GitHub 查看。");
   try {
     const bytes = Uint8Array.from(atob(data.content.replace(/\s/g, "")), char => char.charCodeAt(0));

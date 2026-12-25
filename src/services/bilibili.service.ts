@@ -812,10 +812,12 @@ export class BilibiliService {
     aid: number | string,
     pn = 1,
     ps = 20,
-    sort = 2
+    sort = 2,
+    signal?: AbortSignal
   ): Promise<{ comments: BiliCommentItem[]; total: number; hasMore: boolean }> {
     const data = await this.api<any>(
-      `https://api.bilibili.com/x/v2/reply?type=1&oid=${aid}&pn=${pn}&ps=${ps}&sort=${sort}`
+      `https://api.bilibili.com/x/v2/reply?type=1&oid=${aid}&pn=${pn}&ps=${ps}&sort=${sort}`,
+      { signal }
     );
     return parseBiliCommentsPayload(data, pn, ps);
   }
@@ -827,10 +829,12 @@ export class BilibiliService {
     aid: number | string,
     rootRpid: number | string,
     pn = 1,
-    ps = 10
+    ps = 10,
+    signal?: AbortSignal
   ): Promise<{ replies: BiliCommentItem[]; total: number; hasMore: boolean }> {
     const data = await this.api<any>(
-      `https://api.bilibili.com/x/v2/reply/reply?type=1&oid=${aid}&root=${rootRpid}&pn=${pn}&ps=${ps}`
+      `https://api.bilibili.com/x/v2/reply/reply?type=1&oid=${aid}&root=${rootRpid}&pn=${pn}&ps=${ps}`,
+      { signal }
     );
     return parseBiliSubRepliesPayload(data, pn, ps);
   }

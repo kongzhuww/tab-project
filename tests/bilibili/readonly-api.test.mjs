@@ -16,6 +16,18 @@ function fixture(overrides = {}) {
       calls.push(['transcript', ...args]);
       return { ok: true, title: 'Example selected', cues, bodyText: cues.map(c => c.content).join('\n'), language: 'ai-zh', languageLabel: '中文', availableLanguages: [{ code: 'ai-zh', label: '中文' }], page: args[1].part || 1, owner: 'Example author', durationSeconds: 331 };
     },
+    details: async (...args) => {
+      calls.push(['details', ...args]);
+      return { aid: 123, bvid: args[0], title: 'Example selected', owner: { name: 'Example author', mid: 45 }, desc: '第一行\n第二行', duration: 331, pubdate: 1700000000, tname: '科技', stat: { view: 100, danmaku: 2, reply: 30, like: 12, coin: 3, favorite: 4, share: 1 }, pages: [{ page: 1, cid: 88, part: '第一部分', duration: 331 }, { page: 2, cid: 89, part: '第二部分', duration: 20 }] };
+    },
+    comments: async (...args) => {
+      calls.push(['comments', ...args]);
+      return { comments: [{ rpid: '1001', mid: 9, uname: '合成读者', message: '一条合成评论', like: 7, rcount: 2, isTop: true, replies: [{ rpid: '1002' }] }], total: 30, hasMore: true };
+    },
+    replies: async (...args) => {
+      calls.push(['replies', ...args]);
+      return { replies: [{ rpid: '1002', mid: 10, uname: '合成回复者', message: '一条合成回复', like: 1 }], total: 1, hasMore: false };
+    },
     ...overrides
   };
   return { api: createBilibiliReadOnlyApi(deps), calls };
@@ -32,7 +44,7 @@ test('normalizes wrapped and already-unwrapped search data, preserving empty suc
 test('exports only frozen read methods and does not perform work on creation', () => {
   const { api, calls } = fixture();
   assert(Object.isFrozen(api));
-  assert.deepEqual(Object.keys(api), ['searchVideos', 'getTranscript']);
+  assert.deepEqual(Object.keys(api), ['searchVideos', 'getTranscript', 'getVideo', 'getComments', 'getReplies']);
   assert.deepEqual(calls, []);
 });
 
@@ -156,6 +168,100 @@ test('whole-call timeout aborts the dependency signal and returns a bounded erro
   assert.equal(signal.aborted, true);
 });
 
+test('getVideo returns bounded normalized metadata and all declared public parts', async () => {
+  const { api, calls } = fixture();
+  const result = await api.getVideo({ target: B });
+  assert.equal(result.ok, true);
+  assert.equal(result.video.bvid, B);
+  assert.equal(result.video.author, 'Example author');
+  assert.equal(result.video.description, '第一行\n第二行');
+  assert.equal(result.video.descriptionComplete, true);
+  assert.equal(result.video.publishedAt, '2023-11-14T22:13:20.000Z');
+  assert.equal(result.video.parts.length, 2);
+  assert.equal(result.video.parts[1].title, '第二部分');
+  assert.equal(result.video.stats.comments, 30);
+  assert(!('raw' in result.video));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], 'details');
+});
+
+test('description truncation is explicit instead of silent', async () => {
+  const { api } = fixture({ details: async bvid => ({ aid: 1, bvid, title: '合成', desc: '字'.repeat(2100) }) });
+  const result = await api.getVideo({ target: B });
+  assert.equal(result.video.description.length, 2000);
+  assert.equal(result.video.descriptionComplete, false);
+  assert.equal(result.video.descriptionCharacters, 2100);
+});
+
+test('getComments resolves video aid and requests one bounded hot or latest page', async () => {
+  const { api, calls } = fixture();
+  const result = await api.getComments({ target: B, page: 2, limit: 3, sort: 'latest' });
+  assert.equal(result.ok, true);
+  assert.equal(result.comments.length, 1);
+  assert.equal(result.comments[0].id, '1001');
+  assert.equal(result.comments[0].author, '合成读者');
+  assert.equal(result.comments[0].replyCount, 2);
+  assert.equal(result.comments[0].isTop, true);
+  assert(!('replies' in result.comments[0]) && !('avatar' in result.comments[0]));
+  assert.equal(result.page, 2);
+  assert.equal(result.hasMore, true);
+  assert.equal(result.nextPage, 3);
+  assert.equal(result.scope, 'returned-page');
+  assert.deepEqual(calls[1].slice(0, 2), ['comments', 123]);
+  assert.equal(calls[1][4], 0);
+});
+
+test('comment content cap is explicit and preserves the raw character count', async () => {
+  const long = '长'.repeat(2001);
+  const { api } = fixture({ comments: async () => ({ comments: [{ rpid: '1', uname: '作者', message: long, like: 0 }], total: 1, hasMore: false }) });
+  const result = await api.getComments({ target: B });
+  assert.equal(result.comments[0].content.length, 2000);
+  assert.equal(result.comments[0].contentTruncated, true);
+  assert.equal(result.comments[0].contentCharacters, 2001);
+});
+
+test('getComments honors the requested page limit even when the parser prepends a pinned comment', async () => {
+  const many = Array.from({ length: 4 }, (_, i) => ({ rpid: String(100 + i), uname: '读者', message: `合成评论 ${i}`, like: i }));
+  const { api } = fixture({ comments: async () => ({ comments: many, total: 50, hasMore: true }) });
+  const result = await api.getComments({ target: B, limit: 3 });
+  assert.equal(result.comments.length, 3);
+  assert.equal(result.limit, 3);
+});
+
+test('getReplies keeps root comment IDs as strings, resolves aid and reports page scope', async () => {
+  const { api, calls } = fixture();
+  const result = await api.getReplies({ query: 'Example', author: 'Example author', rootId: '9007199254740993' });
+  assert.equal(result.ok, true);
+  assert.equal(result.rootId, '9007199254740993');
+  assert.equal(result.replies[0].author, '合成回复者');
+  assert.equal(result.hasMore, false);
+  assert.equal(result.nextPage, null);
+  assert.equal(calls.at(-1)[2], '9007199254740993');
+});
+
+for (const extras of [{ sort: 'unknown' }, { limit: 21 }, { page: 101 }, { download: true }]) {
+  test(`getComments rejects invalid input before network: ${JSON.stringify(extras)}`, async () => {
+    const { api, calls } = fixture();
+    assert.equal((await api.getComments({ target: B, ...extras })).error.code, 'BAD_INPUT');
+    assert.equal(calls.length, 0);
+  });
+}
+
+for (const rootId of [undefined, '', 'abc', '0', -1, 42]) {
+  test(`getReplies rejects non-string or invalid root ID before network: ${JSON.stringify(rootId)}`, async () => {
+    const { api, calls } = fixture();
+    assert.equal((await api.getReplies({ target: B, rootId })).error.code, 'BAD_INPUT');
+    assert.equal(calls.length, 0);
+  });
+}
+
+test('query-based getVideo reports ambiguity without requesting video details', async () => {
+  const { api, calls } = fixture();
+  const result = await api.getVideo({ query: 'Example' });
+  assert.equal(result.error.code, 'AMBIGUOUS_MATCH');
+  assert.equal(calls.filter(c => c[0] === 'details').length, 0);
+});
+
 test('duplicate search rows do not create false ambiguity', async () => {
   const { api } = fixture({ search: async () => ({ result: [second, { ...second }] }) });
   const result = await api.getTranscript({ query: 'Example', author: 'Example author' });
@@ -181,5 +287,5 @@ test('the stable entry exposes capabilities without loading services or fetching
   assert.equal(readOnlyApi.apiVersion, 1);
   assert(Object.isFrozen(readOnlyApi));
   assert.equal(Object.getOwnPropertyDescriptor(window, 'TabProjectReadOnly').writable, false);
-  assert.deepEqual(Object.keys(readOnlyApi.bilibili), ['searchVideos', 'getTranscript']);
+  assert.deepEqual(Object.keys(readOnlyApi.bilibili), ['searchVideos', 'getTranscript', 'getVideo', 'getComments', 'getReplies']);
 });

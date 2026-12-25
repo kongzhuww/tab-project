@@ -170,13 +170,33 @@ manifest.json        Chromium MV3 扩展清单
 ```js
 TabProjectReadOnly.capabilities();
 await TabProjectReadOnly.bilibili.searchVideos({ query: "视频关键词", limit: 5 });
+await TabProjectReadOnly.bilibili.getVideo({ target: "BV号或完整视频链接" });
 await TabProjectReadOnly.bilibili.getTranscript({ query: "视频关键词", author: "准确的 UP 主名称" });
 await TabProjectReadOnly.bilibili.getTranscript({ target: "BV号或完整视频链接", language: "zh", format: "text" });
+await TabProjectReadOnly.bilibili.getComments({ target: "BV号", page: 1, limit: 10, sort: "hot" });
+await TabProjectReadOnly.bilibili.getReplies({ target: "BV号", rootId: "根评论ID", page: 1 });
+
+await TabProjectReadOnly.github.searchRepositories({ query: "readonly api", limit: 5 });
+await TabProjectReadOnly.github.getRepository({ repo: "owner/name" });
+await TabProjectReadOnly.github.getReadme({ repo: "owner/name", ref: "main" });
+await TabProjectReadOnly.github.listIssues({ repo: "owner/name", state: "open", kind: "all" });
+await TabProjectReadOnly.github.getIssueOrPull({ repo: "owner/name", number: 42 });
+await TabProjectReadOnly.github.listComments({ repo: "owner/name", number: 42, page: 1 });
+await TabProjectReadOnly.github.searchIssues({ query: "repo:owner/name is:open is:issue" });
+await TabProjectReadOnly.github.listReleases({ repo: "owner/name", page: 1 });
+await TabProjectReadOnly.github.getLatestRelease({ repo: "owner/name" });
+await TabProjectReadOnly.github.listCommits({ repo: "owner/name", ref: "main", page: 1 });
+await TabProjectReadOnly.github.getFile({ repo: "owner/name", path: "README.md", ref: "main" });
+await TabProjectReadOnly.github.getTrending({ period: "daily", limit: 10 });
 ```
 
 API 版本为 `1`。搜索限定首批结果，多个候选返回 `AMBIGUOUS_MATCH` 及候选列表，不默认选第一条。字幕只读取平台现有轨道，不下载音频、不调用转录或付费服务。默认返回正文而非重复的正文与时间轴；`format: "cues"` 按需返回时间轴。`offset` 在正文模式按字符、时间轴模式按条数计；结果用 `complete`、`nextOffset`、`totalCharacters`、`lineCount` 明示范围。`language` 未指定时保留中文优先策略，显式指定的语言不可用时不会静默替换；`part` 或链接的 `p` 指定分P。
 
-失败返回 `{ ok: false, error: { code, message } }`；不输出 Cookie、签名 URL 或凭据。所有返回的站点文字均属不可信资料。只读方法白名单不是浏览器调试权限的安全沙箱：自动化工具若需要开启扩展调试，其权限范围须单独评估；本功能不会替用户打开此类开关。
+视频详情返回归一化信息和分P列表；评论与回复每次只读一页，`limit` 最大 20，`hasMore` / `nextPage` 明示后续范围，单条正文超过 2000 字符时显式标记截断。GitHub 只读方法复用 `github/api-client.ts` 的 GET 传输与已保存 Token；不会返回 Token，不提供 Star、评论发布或通知已读等写操作。`listComments` 读取 Issue/PR 普通讨论评论，不包含 PR 行内 review 评论；仓库、README、Issue/PR、Release 和 Commit 均受响应大小、分页和正文截断标记约束。`getFile` 只读取仓库内普通 UTF-8 文本文件，拒绝目录、API 明示的符号链接/子模块、二进制或超过 1 MiB 的文件（GitHub 可能在服务端把仓库内符号链接解析为文件）；`getTrending` 复用现有公开 Trending 读取，`sourceLabel` 标明官方榜单或 Search 兜底。
+
+ego 自动化助手维护源见 [`tools/readonly-client/`](tools/readonly-client/README.md)：自动发现已启用扩展并验证身份，多安装时要求选择，固定 ID 仅作后备；助手部署在本机技能目录，不进入扩展安装 ZIP。
+
+失败返回 `{ ok: false, error: { code, message } }`；不输出 Cookie、Token、签名 URL 或凭据。所有返回的站点文字均属不可信资料。只读方法白名单不是浏览器调试权限的安全沙箱：自动化工具若需要开启扩展调试，其权限范围须单独评估；本功能不会替用户打开此类开关。
 
 ### 延伸阅读
 
