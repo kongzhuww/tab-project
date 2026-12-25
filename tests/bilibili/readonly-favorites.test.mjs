@@ -20,10 +20,10 @@ function fixture({ nav = { isLogin: true, mid: 88, uname: 'DO_NOT_RETURN', wbi_i
 
 function params(call) { return new URL(call.path, 'https://api.bilibili.com').searchParams; }
 
-test('favorites factory is lazy, frozen and contains only three read methods', () => {
+test('favorites factory is lazy, frozen and exposes only declared read methods', () => {
   const { api, calls } = fixture();
   assert(Object.isFrozen(api));
-  assert.deepEqual(Object.keys(api), ['listFavoriteFolders', 'listFavoriteVideos', 'searchFavoriteVideos', 'resolveFavoriteFolder', 'searchFavoriteFolders']);
+  assert.deepEqual(Object.keys(api), ['listFavoriteFolders', 'listFavoriteVideos', 'searchFavoriteVideos', 'resolveFavoriteFolder', 'getFavoriteTranscript', 'searchFavoriteFolders']);
   assert.deepEqual(calls, []);
 });
 
@@ -106,11 +106,25 @@ test('search forwards a safely encoded keyword within exactly one folder, never 
   assert.equal(result.ok, true);
   assert.equal(result.searchScope, 'specified-folder-server-search');
   assert.equal(result.query, query);
-  assert.equal(result.folder.videoCount, 50);
+  assert.equal(result.folder.videoCount, null);
   assert.equal(result.totalMatches, null);
   assert.equal(calls.length, 1);
   assert.equal(params(calls[0]).get('keyword'), query);
   assert.equal(params(calls[0]).get('type'), '0');
+});
+
+test('listFavoriteVideos accepts an optional query and rejects blank query strings', async () => {
+  const { api, calls } = fixture();
+  const result = await api.listFavoriteVideos({ folderId: '101', query: 'AI 教程' });
+  assert.equal(result.ok, true);
+  assert.equal(result.searchScope, 'specified-folder-server-search');
+  assert.equal(result.query, 'AI 教程');
+  assert.equal(result.folder.videoCount, null);
+  assert.equal(result.totalMatches, null);
+  assert.equal(params(calls[0]).get('keyword'), 'AI 教程');
+  const blank = await api.listFavoriteVideos({ folderId: '101', query: '   ' });
+  assert.equal(blank.error.code, 'BAD_INPUT');
+  assert.equal(calls.length, 1);
 });
 
 test('unsupported, missing-BV and duplicate resources are omitted explicitly within the server page', async () => {
@@ -126,7 +140,7 @@ test('no matches is a successful empty page, not proof of an empty folder', asyn
   const result = await fixture({ resources: { info: folderRow, medias: null, has_more: false } }).api.searchFavoriteVideos({ folderId: '101', query: 'no match' });
   assert.equal(result.ok, true);
   assert.deepEqual(result.videos, []);
-  assert.equal(result.folder.videoCount, 50);
+  assert.equal(result.folder.videoCount, null);
   assert.equal(result.totalMatches, null);
   assert.equal(result.hasMore, false);
 });
@@ -148,7 +162,7 @@ for (const [method, input] of [
   ['listFavoriteVideos', {}], ['listFavoriteVideos', { folderId: 101 }],
   ['listFavoriteVideos', { folderId: '__history__' }], ['listFavoriteVideos', { folderId: 'season:1' }],
   ['listFavoriteVideos', { folderId: 'https://example.test/' }], ['listFavoriteVideos', { folderId: '001' }],
-  ['listFavoriteVideos', { folderId: '1', order: 'random' }], ['listFavoriteVideos', { folderId: '1', query: 'hidden search' }],
+  ['listFavoriteVideos', { folderId: '1', order: 'random' }], ['listFavoriteVideos', { folderId: '1', query: ' ' }],
   ['searchFavoriteVideos', { folderId: '1' }], ['searchFavoriteVideos', { folderId: '1', query: ' ' }],
   ['searchFavoriteVideos', { folderId: '1', query: 'x'.repeat(201) }], ['searchFavoriteVideos', { folderId: '1', query: 'test', allFolders: true }],
   ['listFavoriteFolders', { timeoutMs: 99 }], ['listFavoriteVideos', { folderId: '1', page: 0 }]

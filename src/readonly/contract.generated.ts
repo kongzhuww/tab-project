@@ -1,2 +1,2 @@
 // Generated from methods.json; run scripts/generate-readonly-contract.mjs.
-export const READONLY_CONTRACT_ID = "2353a42846f0e6b7";
+export const READONLY_CONTRACT_ID = "be4b427cc5294339";

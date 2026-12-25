@@ -33,7 +33,9 @@ node tools/toolbox/run.mjs generated
 
 ## 性能与跨模块验收
 
+- 目录与任务式读取：`node --test tests/readonly/bookmark-folders-and-guidance.test.mjs tests/bilibili/readonly-favorite-transcript.test.mjs`。合成目录覆盖原文件夹只读发现、直接子项域名/标题计数、revision 续页、细分拒绝原因与设置深链；合成收藏覆盖重名/多候选/未查完即停止、全局选择预算、取消及固定 BV/分P/语言的字幕续读，不读取真实账号。设置深链只打开既有 MCP 面板，不代开授权；真实浏览器须另验。
 - 插件资料只读：`node --test tests/readonly/local-resources.test.mjs tests/readonly/resource-runtime.test.mjs tests/readonly/local-native-ipc.test.mjs`。仅合成资料/临时IPC，覆盖明确来源、共享备注清空/历史冲突、AI范围/远程发送/组件禁用/撤销、书签与RSS站点权限、revision续页拒绝、流式/XML限制和无写入。运行中不读取真实资料，不把本机IPC误当仅本机模型。
+- POSIX 只读安装：`node --test tests/readonly/posix-install.test.mjs`，仅在隔离 HOME 中执行生成的安装器；覆盖配置权限、更新保留密钥、绑定冲突/符号链接/长 socket 路径拒绝、runner 参数与路径转义、真实 Host 握手和重连，不读取真实账号。Mac 临时 socket 测试使用短路径以避开系统默认临时目录的长度限制；Linux 浏览器须另行实测。
 - 只读任务入口：`node --test tests/readonly/*.test.mjs`。`compact-contract.test.mjs` 验证单一方法源/实际工厂/Host 生成物一致、titles 瘦身、链接去敏、预算预检和错误引导；`version-state.test.mjs` 用合成 DOM/权限与 Native 帧验证状态页和版本诊断，不接管真实浏览器或读取个人账号。`native-ipc` / `native-stdio-handshake` 使用临时配置验证真实进程/IPC，不读取既有 IPC 密钥。DOM 测试与静态主题检查不等于浏览器视觉验收。
 - `npm run check` 后执行 `npm run audit:startup`，或 `npm run audit:startup -- --json` 查看各入口最大的静态依赖。发布构建会校验实际扩展目录的 HTML、同步 ES 导入、入口样式及 KiB 预算。预算不等于实测耗时或内存，动态导入、运行时请求、媒体和内联脚本不计入。
 - `node --test tests/runtime/runtime-races.test.mjs` 验证书签失效、播放队列补全及按前缀读取的一致性。
@@ -59,7 +61,7 @@ git diff --check
 ```
 
 - `npm test`：Node 内置 test runner（Node 22.13+），通过 `scripts/run-tests.mjs` 递归发现 `tests/**/*.test.mjs` 下的离线自动化测试（数量以实际运行输出为准，避免新增测试后文档数字失真），无需安装额外测试依赖。覆盖发行策略、国际化、UI 统一契约（`tests/sdk/ui-unification.test.mjs`、`tests/architecture/unified-ai-workspace.test.mjs`）、多提供商模型中心与双传输 MCP 中心（`tests/architecture/model-registry-and-mcp.test.mjs`）、SVG 图标库（`tests/sdk/icon-asset-library.test.mjs`）、Manifest 权限与主机边界（`tests/security/manifest-permissions.test.mjs`）、存储/WebDAV 同步、核心状态机（FSM）、AI 工作区/定时调度/数字员工、书签与桌面整理专员及 GitHub 仓库分类专员（`tests/github/github-organizer.test.mjs`）等。部分测试使用 Node 内置 `stripTypeScriptTypes`（可能输出实验性 API 警告）。CI 与 Release 工作流均在执行前验证，依赖镜像不可达不应阻止这组零依赖测试。
-- `npm run check`：先校验所有 `_locales` 中解析后的扩展名称（最多 75 字符）和简介（最多 132 字符），再执行 TypeScript 检查及 Vite/后台构建，不冒充功能测试。隔离发行构建也包含该校验脚本。
+- `npm run check`：类型检查显式关闭增量缓存，避免 Vue/TypeScript 的旧 build-info 在跨模块类型变化后产生循环推断误报；不放宽 strict 或跳过类型检查。先校验所有 `_locales` 中解析后的扩展名称（最多 75 字符）和简介（最多 132 字符），再执行 TypeScript 检查及 Vite/后台构建，不冒充功能测试。隔离发行构建也包含该校验脚本。
 - `npm run release:build`：按需验证隔离发行构建，生成本地副本，不上传或发布。
 
 ## 已覆盖：发行策略

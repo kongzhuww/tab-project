@@ -25,14 +25,13 @@ function buildManifestJson(extensionId: string, hostPathPlaceholder: string): st
 }
 
 /** Generate a self-contained POSIX sh installation script for macOS / Linux. */
-export function buildMacLinuxInstaller(extensionId: string, hostSource: string): string {
+export function buildMacLinuxInstaller(extensionId: string, hostSource: string, readOnly = false): string {
   const id = validateExtensionId(extensionId);
   const marker = '__TAB_PROJECT_NATIVE_HOST_EOF__';
   if (hostSource.includes(marker)) throw new Error('Host source contains reserved heredoc marker.');
-  const manifestTemplate = buildManifestJson(id, '__HOST_RUNNER_PATH__');
-
   return `#!/bin/sh
 set -eu
+umask 077
 
 HOST_NAME="${NATIVE_HOST_NAME}"
 EXTENSION_ID="${id}"
@@ -103,16 +102,57 @@ if [ "\${NODE_MAJOR}" -lt 20 ]; then
   exit 1
 fi
 
-mkdir -p "\${INSTALL_DIR}"
+# 先验证只读绑定，失败时不覆盖既有 Host / runner / 浏览器注册。
+"\${NODE_BIN}" - "\${INSTALL_DIR}" "\${EXTENSION_ID}" "${readOnly ? 'true' : 'false'}" <<'__TAB_PROJECT_CONFIG_EOF__'
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomBytes } = require('node:crypto');
+const [installDir, extensionId, readOnly] = process.argv.slice(2);
+const exists = filename => { try { return fs.lstatSync(filename); } catch (error) { if (error.code === 'ENOENT') return; throw error; } };
+const checkDir = (directory, privateMode) => {
+  const info = exists(directory);
+  if (!info) { fs.mkdirSync(directory, { mode: 0o700 }); return; }
+  if (!info.isDirectory() || info.isSymbolicLink() || info.uid !== process.getuid() || (info.mode & (privateMode ? 0o077 : 0o022))) throw new Error('Unsafe installation directory; permissions were not widened');
+};
+checkDir(installDir, false);
+for (const name of ['tab-project-native-host.mjs', 'run-host.sh']) {
+  const info = exists(path.join(installDir, name));
+  if (info && (!info.isFile() || info.isSymbolicLink() || info.uid !== process.getuid() || (info.mode & 0o022))) throw new Error('Unsafe Host installation file');
+}
+if (readOnly === 'true') {
+  const directory = path.join(installDir, 'readonly');
+  const endpoint = path.join(directory, 'read.sock');
+  // Darwin 的 sockaddr_un.sun_path 只有 104 字节，预留结尾 NUL。
+  if (Buffer.byteLength(endpoint) >= (process.platform === 'darwin' ? 104 : 108)) throw new Error('Read-only socket path is too long; no Host files were replaced');
+  checkDir(directory, true);
+  const filename = path.join(directory, 'connection.json');
+  const info = exists(filename);
+  if (info) {
+    if (!info.isFile() || info.isSymbolicLink() || info.uid !== process.getuid() || (info.mode & 0o077)) throw new Error('Unsafe read-only configuration');
+    const config = JSON.parse(fs.readFileSync(filename, 'utf8'));
+    if (config.protocol !== 1 || config.extensionId !== extensionId || config.endpoint !== endpoint || !/^[a-f0-9]{64}$/.test(config.secret || '')) throw new Error('Existing read-only binding differs; configuration was preserved');
+  } else {
+    const temporary = path.join(directory, '.connection-' + randomBytes(12).toString('hex'));
+    try {
+      fs.writeFileSync(temporary, JSON.stringify({ protocol: 1, extensionId, endpoint, secret: randomBytes(32).toString('hex') }), { mode: 0o600, flag: 'wx' });
+      fs.renameSync(temporary, filename);
+    } finally { if (exists(temporary)) fs.unlinkSync(temporary); }
+  }
+}
+__TAB_PROJECT_CONFIG_EOF__
+
 cat > "\${HOST_SCRIPT}" <<'${marker}'
 ${hostSource.trimEnd()}
 ${marker}
 chmod 755 "\${HOST_SCRIPT}"
 
-cat > "\${RUNNER_SCRIPT}" <<EOF
-#!/bin/sh
-exec "\${NODE_BIN}" "\${HOST_SCRIPT}"
-EOF
+# 用 Node 转义路径；保留浏览器传入的 origin，不能在 shell heredoc 中提前展开 $@。
+"\${NODE_BIN}" - "\${RUNNER_SCRIPT}" "\${HOST_SCRIPT}" <<'__TAB_PROJECT_RUNNER_EOF__'
+const fs = require('node:fs');
+const [runner, host] = process.argv.slice(2);
+const quote = value => "'" + value.replaceAll("'", "'\\\\''") + "'";
+fs.writeFileSync(runner, ['#!/bin/sh', 'umask 077', 'exec ' + quote(process.execPath) + ' ' + quote(host) + ' "$@"', ''].join('\\n'), { mode: 0o755 });
+__TAB_PROJECT_RUNNER_EOF__
 chmod 755 "\${RUNNER_SCRIPT}"
 
 "\${NODE_BIN}" --check "\${HOST_SCRIPT}"
@@ -121,9 +161,16 @@ INSTALLED_COUNT=0
 write_manifest() {
   dir="$1"
   mkdir -p "\${dir}"
-  cat > "\${dir}/\${HOST_NAME}.json" <<EOF
-${manifestTemplate.replace('__HOST_RUNNER_PATH__', '${RUNNER_SCRIPT}')}
-EOF
+  "\${NODE_BIN}" - "\${dir}" "\${HOST_NAME}" "\${RUNNER_SCRIPT}" "\${EXTENSION_ID}" <<'__TAB_PROJECT_MANIFEST_EOF__'
+const fs = require('node:fs');
+const path = require('node:path');
+const [directory, name, runner, extensionId] = process.argv.slice(2);
+const filename = path.join(directory, name + '.json');
+let info;
+try { info = fs.lstatSync(filename); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+if (info && (!info.isFile() || info.isSymbolicLink() || info.uid !== process.getuid())) throw new Error('Unsafe Native Messaging manifest');
+fs.writeFileSync(filename, JSON.stringify({ name, description: 'tab-project local zero-port Native Messaging terminal bridge', path: runner, type: 'stdio', allowed_origins: ['chrome-extension://${id}/'] }, null, 2), { mode: 0o600 });
+__TAB_PROJECT_MANIFEST_EOF__
   INSTALLED_COUNT=$((INSTALLED_COUNT + 1))
 }
 
@@ -141,7 +188,7 @@ fi
 
 echo "完成！已安装零端口 Native Messaging 桥接（扩展 ID: \${EXTENSION_ID}）"
 echo "Node 路径: \${NODE_BIN}"
-echo "现在回到浏览器标签页，几秒内会自动变为「已连接」（无需重启电脑）。"
+echo "${readOnly ? '只读 IPC 已配置；现在回到只读设置页点击「授权并启用 / 重新连接」。' : '现在回到浏览器标签页，几秒内会自动变为「已连接」（无需重启电脑）。'}"
 `;
 }
 

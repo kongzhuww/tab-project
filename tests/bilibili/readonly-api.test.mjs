@@ -125,10 +125,21 @@ for (const input of [
 test('text pagination explicitly reports remaining characters', async () => {
   const { api } = fixture();
   const result = await api.getTranscript({ target: B, offset: 2, maxChars: 4 });
-  assert.equal(result.text, cues.map(c => c.content).join('\n').slice(2, 6));
+  const expected = cues.map(c => c.content).join(' ');
+  assert.equal(result.text, expected.slice(2, 6));
   assert.equal(result.complete, false);
   assert.equal(result.nextOffset, 6);
-  assert.equal(result.totalCharacters, cues.map(c => c.content).join('\n').length);
+  assert.equal(result.totalCharacters, expected.length);
+});
+
+test('subtitle text normalizes CRLF, LF and repeated whitespace to single spaces', async () => {
+  const { api } = fixture({
+    transcript: async () => ({ ok: true, title: 'Example selected', cues, bodyText: '第一句\r\n第二句\n\n  第三句\t第四句\r\n', language: 'ai-zh', page: 1, owner: 'Example author', durationSeconds: 10 })
+  });
+  const result = await api.getTranscript({ target: B });
+  assert.equal(result.ok, true);
+  assert.equal(result.text, '第一句 第二句 第三句 第四句');
+  assert.equal(result.totalCharacters, result.text.length);
 });
 
 test('cues are opt-in and bounded without duplicating the text payload', async () => {
@@ -287,7 +298,7 @@ test('the stable entry exposes capabilities without loading services or fetching
   assert.equal(readOnlyApi.apiVersion, 1);
   assert(Object.isFrozen(readOnlyApi));
   assert.equal(Object.getOwnPropertyDescriptor(window, 'TabProjectReadOnly').writable, false);
-  assert.deepEqual(Object.keys(readOnlyApi.bilibili).sort(), ['searchVideos', 'getTranscript', 'getVideo', 'getComments', 'getReplies', 'listFavoriteFolders', 'listFavoriteVideos', 'searchFavoriteVideos', 'resolveFavoriteFolder', 'searchFavoriteFolders'].sort());
+  assert.deepEqual(Object.keys(readOnlyApi.bilibili).sort(), ['searchVideos', 'getTranscript', 'getVideo', 'getComments', 'getReplies', 'listFavoriteFolders', 'listFavoriteVideos', 'searchFavoriteVideos', 'resolveFavoriteFolder', 'searchFavoriteFolders', 'getFavoriteTranscript'].sort());
   assert(Object.isFrozen(readOnlyApi.bilibili));
   assert.equal(readOnlyApi.capabilities().methods['bilibili.searchFavoriteVideos'].required[0], 'folderId');
 });

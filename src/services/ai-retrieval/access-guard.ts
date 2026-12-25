@@ -102,6 +102,7 @@ export async function validateResourceAccess(
   if (input.signal?.aborted) {
     return {
       allowed: false,
+      reasonCode: 'CANCELLED',
       policy: defaultAiRetrievalPolicy(false),
       authRevision: getCurrentAiAuthRevision(),
       reason: 'AI 跨模块资料检索授权已撤销或中止',
@@ -112,6 +113,7 @@ export async function validateResourceAccess(
   if (input.signal?.aborted) {
     return {
       allowed: false,
+      reasonCode: 'CANCELLED',
       policy: defaultAiRetrievalPolicy(false),
       authRevision: getCurrentAiAuthRevision(),
       reason: 'AI 跨模块资料检索授权已撤销或中止',
@@ -132,6 +134,7 @@ export async function validateResourceAccess(
       allowed: false,
       policy: effectivePolicy,
       authRevision: liveRevision,
+      reasonCode: 'RETRIEVAL_DISABLED',
       reason: '尚未开启或已撤销 AI 跨模块资料检索授权',
     };
   }
@@ -145,6 +148,7 @@ export async function validateResourceAccess(
       allowed: false,
       policy: effectivePolicy,
       authRevision: liveRevision,
+      reasonCode: 'AUTH_CHANGED',
       reason: 'AI 跨模块资料检索授权版本已变更',
     };
   }
@@ -157,6 +161,7 @@ export async function validateResourceAccess(
         policy: effectivePolicy,
         authRevision: liveRevision,
         blockedByModuleDisabled: true,
+        reasonCode: 'MODULE_DISABLED',
         reason: `所属组件（${input.module}）已停用，已拒绝读取或发送其资料`,
       };
     }
@@ -169,6 +174,7 @@ export async function validateResourceAccess(
         policy: effectivePolicy,
         authRevision: liveRevision,
         blockedByModuleDisabled: true,
+        reasonCode: 'MODULE_CHANGED',
         reason: `所属组件（${input.module}）启用状态已变更，请重新检索`,
       };
     }
@@ -177,6 +183,7 @@ export async function validateResourceAccess(
         allowed: false,
         policy: effectivePolicy,
         authRevision: liveRevision,
+        reasonCode: 'OFFICE_SCOPE_REQUIRED',
         reason: '未开启 Office 资料读取权限，已阻止读取表格',
       };
     }
@@ -190,6 +197,7 @@ export async function validateResourceAccess(
         allowed: false,
         policy: effectivePolicy,
         authRevision: liveRevision,
+        reasonCode: 'REMOTE_SEND_DISABLED',
         reason:
           destination === 'unknown'
             ? '无法确认当前 AI 终点仅为本机运行，当前策略禁止向外发送本地资料。'

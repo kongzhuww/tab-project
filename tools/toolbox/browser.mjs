@@ -35,7 +35,8 @@ export function browser(check) {
       await tab.wait(rows + '.length === 2');
       const ctrlA = async () => {
         for (const type of ['rawKeyDown', 'keyUp']) {
-          await tab.command('Input.dispatchKeyEvent', { type, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2 });
+          await tab.command('Input.dispatchKeyEvent', { type, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: process.platform === 'darwin' ? 4 : 2,
+            ...(process.platform === 'darwin' && type === 'rawKeyDown' ? { commands: ['selectAll'] } : {}) });
         }
       };
       await tab.evaluate(`(() => { const el = ${input}; el.focus(); el.setSelectionRange(0, 0); })()`);

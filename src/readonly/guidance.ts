@@ -23,7 +23,28 @@ const actions: Record<string, { action: string; instruction: string }> = {
   UPSTREAM_ERROR: { action: "retry_manually", instruction: "平台读取失败；检查网络或稍后手动重读，不改读其他账号或更大范围。" }
 };
 
+const consentSettings = { settingsPath: "newtab.html?aiSettings=mcp#multica", settingsLabel: "AI 工作区 → 设置 → MCP 工具 → 跨模块资料检索授权" };
+const reasons: Record<string, { action: string; instruction: string; settingsPath?: string; settingsLabel?: string }> = {
+  RETRIEVAL_DISABLED: { ...consentSettings, action: "review_ai_consent", instruction: "跨模块资料检索未开启或已撤销。请用户自行核对授权；不会自动开启，也不要改走浏览器读取资料。" },
+  REMOTE_SEND_DISABLED: { ...consentSettings, action: "review_remote_send", instruction: "缺少「允许发送至远程 AI」。Native IPC 只说明传输在本机，不证明 AI 模型在本机；请用户决定是否允许远程发送。" },
+  TITLE_SCOPE_REQUIRED: { ...consentSettings, action: "review_title_scope", instruction: "本次只需标题/定位信息；请用户核对「允许标题」，无需为目录查询开放正文或摘要。" },
+  BODY_SCOPE_REQUIRED: { ...consentSettings, action: "review_body_scope", instruction: "本次操作需要「允许读取正文」；请用户选择是否授权，不能改用 full 绕过。" },
+  SNIPPET_SCOPE_REQUIRED: { ...consentSettings, action: "review_snippet_scope", instruction: "返回摘要需要「允许摘要检索」；也可由用户明确改为不返回摘要的查询。" },
+  AUTH_CHANGED: { action: "restart_explicit_scope", instruction: "授权版本已变化，旧结果/续读已丢弃；核对当前授权后，仅在原明确范围从第一页重新发起，不沿用旧游标。" },
+  MODULE_DISABLED: { settingsPath: "options.html", settingsLabel: "设置 → 组件", action: "review_module_state", instruction: "资料所属组件已停用；请用户检查组件设置，而不是增加 AI 权限。" },
+  MODULE_CHANGED: { settingsPath: "options.html", settingsLabel: "设置 → 组件", action: "review_module_state", instruction: "组件启用状态已变化；当前结果已丢弃，请核对后重新检索。" },
+  BOOKMARK_PERMISSION_REQUIRED: { settingsPath: "newtab.html", settingsLabel: "书签工作区 → 浏览器权限提示", action: "review_bookmark_permission", instruction: "缺少或已撤销浏览器 bookmarks 权限，与 AI 授权不同；请用户在书签工作区按提示授权，不自动申请。" },
+  RSS_PERMISSION_REQUIRED: { settingsPath: "newtab.html", settingsLabel: "RSS 订阅 → 对应站点权限", action: "review_rss_permission", instruction: "缺少或已撤销指定订阅的站点权限；请用户在原订阅设置检查，不扩大到所有站点。" },
+  CANCELLED: { action: "none", instruction: "读取已中止，未返回资料，不自动重放。" }
+};
+
 export function addReadGuidance(result: any) {
   if (!result || result.ok !== false || !result.error?.code || result.nextAction) return result;
-  return { ...result, nextAction: actions[result.error.code] || { action: "inspect_error", instruction: "检查错误与连接状态；不要自动重放或扩大读取范围。" } };
+  const detail = reasons[result.error.reason];
+  const nextAction: { action: string; instruction: string; settingsPath?: string; settingsLabel?: string } = detail || actions[result.error.code] || { action: "inspect_error", instruction: "检查错误与连接状态；不要自动重放或扩大读取范围。" };
+  let settingsUrl: string | undefined;
+  if (nextAction.settingsPath && typeof chrome !== "undefined" && chrome.runtime?.getURL) settingsUrl = chrome.runtime.getURL(nextAction.settingsPath);
+  return { ...result, nextAction: { ...nextAction, ...(settingsUrl ? { settingsUrl } : {}), ...(result.error.requiredScopes ? { requiredScopes: result.error.requiredScopes } : {}) } };
 }
+
+declare const chrome: any;

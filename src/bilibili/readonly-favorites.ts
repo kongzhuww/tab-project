@@ -3,6 +3,9 @@ import { normalizeFavResourceItem } from "./bili-api-guards";
 
 export interface BiliFavoritesReadOnlyDeps {
   json: (path: string, signal: AbortSignal) => Promise<any>;
+  transcript?: (params: Record<string, unknown>, signal: AbortSignal) => Promise<any>;
+  cacheTtlMs?: number;
+  now?: () => number;
 }
 
 const clean = (value: unknown, max = 200) => String(value ?? "").replace(/<[^>]*>/g, "").trim().slice(0, max);
@@ -73,6 +76,27 @@ interface CrossProgress {
 }
 
 export function createBiliFavoritesReadOnlyApi(deps: BiliFavoritesReadOnlyDeps) {
+  const cacheTtlMs = Number.isFinite(deps.cacheTtlMs) && deps.cacheTtlMs! >= 0 ? deps.cacheTtlMs! : 30_000;
+  const now = deps.now ?? (() => Date.now());
+  const folderPageCache = new Map<string, { expiresAt: number; data: Awaited<ReturnType<typeof readFolders>> }>();
+  const cacheKey = (mid: string, page: number, limit: number) => `${mid}:${limit}:${page}`;
+  function readCachedFolderPage(mid: string, page: number, limit: number) {
+    if (cacheTtlMs <= 0) return undefined;
+    const key = cacheKey(mid, page, limit);
+    const entry = folderPageCache.get(key);
+    if (!entry) return undefined;
+    if (entry.expiresAt <= now()) { folderPageCache.delete(key); return undefined; }
+    return entry.data;
+  }
+  function writeCachedFolderPage(mid: string, page: number, limit: number, data: Awaited<ReturnType<typeof readFolders>>) {
+    if (cacheTtlMs <= 0) return;
+    if (folderPageCache.size >= 40) {
+      const oldest = folderPageCache.keys().next().value;
+      if (oldest !== undefined) folderPageCache.delete(oldest);
+    }
+    folderPageCache.set(cacheKey(mid, page, limit), { expiresAt: now() + cacheTtlMs, data });
+  }
+
   async function owner(ownerId: string | undefined, signal: AbortSignal): Promise<string> {
     if (ownerId) return ownerId;
     // 每次显式查询我的收藏夹时重读会话，不信任 UI 中可能过期的账号缓存。
@@ -109,24 +133,25 @@ export function createBiliFavoritesReadOnlyApi(deps: BiliFavoritesReadOnlyDeps) 
       if (video && !seen.has(video.bvid)) { seen.add(video.bvid); videos.push(video); }
     }
     return {
-      folder: { folderId, title: clean(data.info.title), videoCount: count(data.info.media_count) },
+      folder: { folderId, title: clean(data.info.title), videoCount: query ? null : count(data.info.media_count) },
       order, page, limit, videos, returnedResourceCount: raw.length, omittedResourceCount: raw.length - videos.length,
-      // media_count 是整个收藏夹的数量，不能冒充关键词匹配总数。
+      // 检索响应可能将 media_count 复用为过滤后的数量；不把它冒充收藏夹总数或命中总数。
       totalMatches: null, ...pagination(data.has_more, page)
     };
   }
 
-  function resources(input: unknown, search: boolean) {
-    return bounded(input, ["folderId", "page", "limit", "order", ...(search ? ["query"] : [])], async (args, signal) => {
+  function resources(input: unknown, requireQuery: boolean, allowQuery = requireQuery) {
+    return bounded(input, ["folderId", "page", "limit", "order", ...(allowQuery ? ["query"] : [])], async (args, signal) => {
       const folderId = identifier(args.folderId, "folderId")!;
       const page = integer(args.page, 1, 100, "page"), limit = integer(args.limit, 10, 20, "limit");
-      const query = search ? text(args.query, "query") : undefined;
-      if (search && !query) throw new InputError("搜索收藏夹视频时必须提供 query");
+      const query = allowQuery ? text(args.query, "query") : undefined;
+      if (requireQuery && !query) throw new InputError("搜索收藏夹视频时必须提供 query");
+      if (allowQuery && args.query !== undefined && !query) throw new InputError("query 不能为空");
       const order = args.order ?? "mtime";
       if (typeof order !== "string" || !["mtime", "view", "pubtime"].includes(order)) throw new InputError("order 必须是 mtime、view 或 pubtime");
       return {
         ok: true, apiVersion: 1, source: "bilibili-favorite-videos", untrustedContent: true, personalData: true,
-        ...(search ? { query, searchScope: "specified-folder-server-search" } : { scope: "specified-folder" }),
+        ...(query ? { query, searchScope: "specified-folder-server-search" } : { scope: "specified-folder" }),
         ...await readResources(folderId, page, limit, order, query, signal)
       };
     });
@@ -146,7 +171,7 @@ export function createBiliFavoritesReadOnlyApi(deps: BiliFavoritesReadOnlyDeps) 
     };
   }
 
-  return Object.freeze({
+  const api = {
     listFavoriteFolders(input: unknown) {
       return bounded(input, ["ownerId", "page", "limit"], async (args, signal) => {
         const ownerId = identifier(args.ownerId, "ownerId", false);
@@ -159,23 +184,29 @@ export function createBiliFavoritesReadOnlyApi(deps: BiliFavoritesReadOnlyDeps) 
         };
       });
     },
-    listFavoriteVideos: (input: unknown) => resources(input, false),
-    searchFavoriteVideos: (input: unknown) => resources(input, true),
-    resolveFavoriteFolder(input: unknown) {
-      let progress: { requestsUsed: number; pagesScanned: number; nextPage: number | null; candidates: FolderView[] } | undefined;
+    listFavoriteVideos: (input: unknown) => resources(input, false, true),
+    searchFavoriteVideos: (input: unknown) => resources(input, true, true),
+    resolveFavoriteFolder(input: unknown, outer?: AbortSignal) {
+      let progress: { requestsUsed: number; pagesScanned: number; nextPage: number | null; candidates: FolderView[]; cacheHits: number } | undefined;
       return bounded(input, ["ownerId", "name", "match", "limit", "maxRequests"], async (args, signal) => {
         const ownerId = identifier(args.ownerId, "ownerId", false), name = text(args.name, "name");
         if (!name) throw new InputError("缺少收藏夹 name");
         const match = args.match ?? "exact";
         if (match !== "exact" && match !== "contains") throw new InputError("match 必须是 exact 或 contains");
         const limit = integer(args.limit, 20, 20, "limit"), maxRequests = integer(args.maxRequests, 3, 6, "maxRequests");
-        progress = { requestsUsed: ownerId ? 0 : 1, pagesScanned: 0, nextPage: 1, candidates: [] };
+        progress = { requestsUsed: ownerId ? 0 : 1, pagesScanned: 0, nextPage: 1, candidates: [], cacheHits: 0 };
         const mid = await owner(ownerId, signal), key = nameKey(name), seen = new Set<string>();
         let matches = 0, omittedFolderCount = 0;
-        while (progress.nextPage !== null && progress.requestsUsed < maxRequests) {
+        while (progress.nextPage !== null && (progress.requestsUsed < maxRequests || readCachedFolderPage(mid, progress.nextPage, limit))) {
           const page = progress.nextPage;
-          progress.requestsUsed++;
-          const result = await readFolders(mid, page, limit, signal);
+          let result = readCachedFolderPage(mid, page, limit);
+          if (result) {
+            progress.cacheHits++;
+          } else {
+            progress.requestsUsed++;
+            result = await readFolders(mid, page, limit, signal);
+            writeCachedFolderPage(mid, page, limit, result);
+          }
           progress.pagesScanned++;
           omittedFolderCount += result.omittedFolderCount;
           for (const candidate of result.folders) {
@@ -195,6 +226,7 @@ export function createBiliFavoritesReadOnlyApi(deps: BiliFavoritesReadOnlyDeps) 
           apiVersion: 1, source: "bilibili-favorite-folder-match", untrustedContent: true, personalData: true,
           name, match, searchScope: "created-folders-scanned-pages", complete,
           requestsUsed: progress.requestsUsed, maxRequests, pagesScanned: progress.pagesScanned, nextPage: progress.nextPage,
+          ...(progress.cacheHits > 0 ? { folderCacheHit: true } : {}),
           candidates: [...progress.candidates], matchingFolderCount: matches, candidatesTruncated: matches > progress.candidates.length,
           omittedFolderCount
         };
@@ -202,11 +234,71 @@ export function createBiliFavoritesReadOnlyApi(deps: BiliFavoritesReadOnlyDeps) 
         if (!complete) return failure("INCOMPLETE_SEARCH", "目录扫描未完成，不能认定唯一匹配或不存在；请继续列目录或指定 folderId", meta);
         if (!matches) return failure("NOT_FOUND", "已扫描的创建收藏夹目录中没有匹配名称", meta);
         return { ok: true, ...meta, folder: progress.candidates[0] };
-      }).then(result => !result.ok && progress && !result.searchScope ? {
+      }, outer).then(result => !result.ok && progress && !result.searchScope ? {
         ...result, complete: false, searchScope: "created-folders-scanned-pages", requestsUsed: progress.requestsUsed,
         pagesScanned: progress.pagesScanned, nextPage: progress.nextPage, candidates: [...progress.candidates],
         personalData: true, untrustedContent: true
       } : result);
+    },
+    getFavoriteTranscript(input: unknown, outer?: AbortSignal): Promise<any> {
+      let selection: Record<string, any> = { complete:false, requestsUsed:0, folderRequestsUsed:0, videoRequestsUsed:0, pagesScanned:0, nextPage:1, hasMore:true, omittedResourceCount:0, budgetScope:"favorite-selection" };
+      let selectedFolder: FolderView | undefined;
+      let subtitleReadAttempted = false;
+      const candidates: VideoView[] = [];
+      const meta = () => ({ personalData:true, untrustedContent:true, searchScope:"specified-favorite-folder", selection:{...selection}, selectionComplete:selection.complete, subtitleReadAttempted, ...(selectedFolder?{folder:{...selectedFolder}}:{}) });
+      return bounded(input, ["folderId","folderName","query","bvid","limit","maxPages","maxRequests","language","part","format","offset","maxChars","maxCues"], async (args, signal) => {
+        const folderId = identifier(args.folderId,"folderId",false), folderName = text(args.folderName,"folderName");
+        if (!!folderId === !!folderName) throw new InputError("folderId 与 folderName 必须且只能提供一项");
+        const query = text(args.query,"query"); if (!query) throw new InputError("缺少用于指定收藏夹内检索的 query");
+        const bvid = text(args.bvid,"bvid",12); if (bvid && !/^BV[0-9A-Za-z]{10}$/.test(bvid)) throw new InputError("bvid 必须是完整 BV 号");
+        const limit = integer(args.limit,20,20,"limit"), maxPages = integer(args.maxPages,2,3,"maxPages"), maxRequests = integer(args.maxRequests,8,10,"maxRequests");
+        if (folderName && maxRequests < 3) throw new InputError("按名称定位收藏夹至少需要 maxRequests=3；可改用已确认的 folderId");
+        const language = text(args.language,"language",32);
+        if (language && !/^[a-zA-Z][a-zA-Z0-9-]*$/.test(language)) throw new InputError("language 必须是语言代码");
+        const part = args.part === undefined ? undefined : integer(args.part,1,1000,"part");
+        const format = args.format ?? "text"; if (format !== "text" && format !== "cues") throw new InputError("format 必须是 text 或 cues");
+        const offset = integer(args.offset,0,10000000,"offset",0), maxChars = integer(args.maxChars,12000,60000,"maxChars"), maxCues = integer(args.maxCues,200,500,"maxCues");
+        selection = {...selection,query,limit,maxRequests,maxPages};
+        if (folderName) {
+          const resolved = await api.resolveFavoriteFolder({name:folderName,match:"exact",limit:20,maxRequests:Math.min(6,maxRequests-1),timeoutMs:args.timeoutMs},signal);
+          selection.folderRequestsUsed = resolved.requestsUsed || 0;
+          selection.requestsUsed = selection.folderRequestsUsed;
+          if (resolved.folderCacheHit) selection.folderCacheHit = true;
+          if (!resolved.ok) return {...resolved,...meta(),stage:"folder"};
+          selectedFolder = resolved.folder;
+        } else selectedFolder = {folderId:folderId!,title:"",videoCount:null};
+        const seen = new Set<string>();
+        let selected: VideoView | undefined;
+        while (selection.hasMore && selection.pagesScanned < maxPages && selection.requestsUsed < maxRequests) {
+          signal.throwIfAborted();
+          const page = selection.nextPage;
+          selection.videoRequestsUsed++;
+          selection.requestsUsed = selection.folderRequestsUsed + selection.videoRequestsUsed;
+          const result = await readResources(selectedFolder!.folderId,page,limit,"mtime",query,signal);
+          selectedFolder = { ...result.folder, videoCount:selectedFolder!.videoCount ?? result.folder.videoCount };
+          selection.pagesScanned++; selection.nextPage = result.nextPage; selection.hasMore = result.hasMore;
+          selection.omittedResourceCount += result.omittedResourceCount;
+          for (const candidate of result.videos) {
+            if (seen.has(candidate.bvid)) continue;
+            seen.add(candidate.bvid);
+            if (candidates.length < 20) candidates.push(candidate);
+            if (bvid === candidate.bvid) selected = candidate;
+          }
+          selection.candidatesTruncated = seen.size > candidates.length;
+          selection.complete = !selection.hasMore && selection.omittedResourceCount === 0;
+          if (bvid && selected) break; // 显式 BV 已在指定文件夹中验证，无需扫描其他候选。
+          if (!bvid && seen.size > 1) return failure("AMBIGUOUS_MATCH","指定收藏夹内存在多个视频候选；请用户选择 bvid，不自动读所有字幕",{...meta(),stage:"video",candidates});
+        }
+        if (!bvid && selection.complete && seen.size === 1) selected = candidates[0];
+        if (!selected) return failure(selection.complete?"NOT_FOUND":"INCOMPLETE_SEARCH",selection.complete?"指定收藏夹查询中没有匹配视频":"收藏夹查询未查完或存在省略资源，不能认定唯一匹配；请缩小关键词或明确 bvid",{...meta(),stage:"video",candidates});
+        signal.throwIfAborted();
+        if (!deps.transcript) throw new Error("Transcript reader unavailable");
+        subtitleReadAttempted = true;
+        const transcriptArgs = {target:selected.bvid,format,offset,maxChars,maxCues,...(language?{language}:{}),...(part?{part}:{}),timeoutMs:args.timeoutMs};
+        const result = await deps.transcript(transcriptArgs,signal);
+        signal.throwIfAborted();
+        return {...result,...meta(),stage:"transcript",...(!result.ok?{video:selected}:{}),...(result.ok && result.nextOffset!==null?{continuation:{method:"bilibili.getTranscript",params:{...transcriptArgs,part:result.video?.part||part||1,...(result.language?{language:result.language}:{}),offset:result.nextOffset}}}:{})};
+      },outer).then(result => result.ok || result.selection ? result : {...result,...meta(),stage:subtitleReadAttempted?"transcript":selectedFolder?"video":"folder"});
     },
     searchFavoriteFolders(input: unknown) {
       let progress: CrossProgress | undefined;
@@ -265,5 +357,6 @@ export function createBiliFavoritesReadOnlyApi(deps: BiliFavoritesReadOnlyDeps) 
         return { ...result, ...crossSummary(progress), complete: false, stopReason: result.error?.code === "TIMEOUT" ? "timeout" : "upstream_error" };
       });
     }
-  });
+  };
+  return Object.freeze(api);
 }

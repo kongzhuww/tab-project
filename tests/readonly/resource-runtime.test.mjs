@@ -15,25 +15,35 @@ function mock(t){
 
 test('runtime is lazy and existing AI consent is required even for local IPC',async t=>{
  const {state,deps}=mock(t);assert.deepEqual(state.reads,[]);
- await assert.rejects(deps.authorize(false,['notes']),e=>e.code==='AI_AUTH_REQUIRED');
+ await assert.rejects(deps.authorize(false,['notes']),e=>e.code==='AI_AUTH_REQUIRED'&&e.details.reason==='RETRIEVAL_DISABLED');
  assert(state.reads.every(keys=>Array.isArray(keys)&&keys.every(k=>k.startsWith('aiCrossModule'))));
  assert.equal(state.fetches.length,0);assert.equal(state.requests.length,0);
+});
+
+test('bookmarks-only reads bypass AI/MCP consent but still enforce browser bookmarks permission',async t=>{
+ const {state,deps}=mock(t);
+ assert.deepEqual(await deps.authorize(false,['bookmarks']),{revision:0,snippet:false});
+ assert.deepEqual(state.reads,[]);
+ await assert.rejects(deps.authorize(false,['bookmarks'],1),e=>e.code==='STALE_READ'&&e.details.reason==='AUTH_CHANGED');
+ await assert.rejects(deps.authorize(false,['bookmarks','notes']),e=>e.code==='AI_AUTH_REQUIRED'&&e.details.reason==='RETRIEVAL_DISABLED');
+ state.permission=false;
+ await assert.rejects(deps.bookmarks('getChildren','0'),e=>e.code==='NEED_PERMISSION'&&e.details.reason==='BOOKMARK_PERMISSION_REQUIRED');
 });
 
 test('unknown model destination cannot bypass remote-send/body/title consent or disabled module',async t=>{
  const {state,deps}=mock(t);state.allow();
  state.stored.aiCrossModuleRetrievalPolicyV1.scopes.sendToRemoteProvider=false;
- await assert.rejects(deps.authorize(false,['notes']),e=>e.code==='AI_AUTH_REQUIRED');
+ await assert.rejects(deps.authorize(false,['notes']),e=>e.code==='AI_AUTH_REQUIRED'&&e.details.reason==='REMOTE_SEND_DISABLED'&&e.details.requiredScopes[0]==='sendToRemoteProvider');
  state.stored.aiCrossModuleRetrievalPolicyV1.scopes.sendToRemoteProvider=true;
  state.stored.aiCrossModuleRetrievalPolicyV1.scopes.body=false;
- await assert.rejects(deps.authorize(true,['articles']),e=>e.code==='AI_SCOPE_REQUIRED');
+ await assert.rejects(deps.authorize(true,['articles']),e=>e.code==='AI_SCOPE_REQUIRED'&&e.details.reason==='BODY_SCOPE_REQUIRED');
  state.stored.aiCrossModuleRetrievalPolicyV1.scopes.body=true;
  state.stored.logicweaver_installed_dock_modules=['disabled:backpack'];
- await assert.rejects(deps.authorize(false,['articles']),e=>e.code==='AI_AUTH_REQUIRED');
+ await assert.rejects(deps.authorize(false,['articles']),e=>e.code==='AI_AUTH_REQUIRED'&&e.details.reason==='MODULE_DISABLED');
  state.stored.logicweaver_installed_dock_modules=[];
  const granted=await deps.authorize(true,['articles']);assert.equal(granted.revision,100);
  state.stored.aiCrossModuleRetrievalPolicyV1.revision=101;state.stored.aiCrossModuleRetrievalAuthRevV1=101;
- await assert.rejects(deps.authorize(true,['articles'],100),e=>e.code==='AI_AUTH_REQUIRED');
+ await assert.rejects(deps.authorize(true,['articles'],100),e=>e.code==='AI_AUTH_REQUIRED'&&e.details.reason==='AUTH_CHANGED');
  assert(!state.reads.flat().includes('logicweaver_saved_articles_v1'));
 });
 
@@ -47,7 +57,7 @@ test('storage access is exact-key allowlisted, sized before read, and has no leg
 
 test('missing bookmark/host permissions fail without request or network',async t=>{
  const {state,deps}=mock(t);state.permission=false;
- await assert.rejects(deps.bookmarks('search','synthetic'),e=>e.code==='NEED_PERMISSION');
+ await assert.rejects(deps.bookmarks('search','synthetic'),e=>e.code==='NEED_PERMISSION'&&e.details.reason==='BOOKMARK_PERMISSION_REQUIRED');
  await assert.rejects(deps.fetchFeed('https://example.com/feed',new AbortController().signal),e=>e.code==='NEED_PERMISSION');
  assert.equal(state.fetches.length,0);
 });

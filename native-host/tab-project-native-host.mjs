@@ -1466,7 +1466,7 @@ export async function handleNativeRequest(request) {
 }
 
 // BEGIN GENERATED READONLY CONTRACT
-export const READONLY_CONTRACT_ID = "2353a42846f0e6b7";
+export const READONLY_CONTRACT_ID = "be4b427cc5294339";
 const READONLY_CALL_KEYS = Object.freeze(["method","params","view","budget"]);
 const READONLY_VIEWS = Object.freeze(["summary","titles","status","full"]);
 export const READONLY_METHODS = Object.freeze([
@@ -1481,6 +1481,7 @@ export const READONLY_METHODS = Object.freeze([
   "bilibili.listFavoriteFolders",
   "bilibili.listFavoriteVideos",
   "bilibili.searchFavoriteVideos",
+  "bilibili.getFavoriteTranscript",
   "bilibili.resolveFavoriteFolder",
   "bilibili.searchFavoriteFolders",
   "github.searchRepositories",
@@ -1507,6 +1508,8 @@ export const READONLY_METHODS = Object.freeze([
   "todoist.listLabels",
   "todoist.listComments",
   "github.getTrending",
+  "library.listBookmarkFolders",
+  "library.listBookmarks",
   "library.search",
   "library.getItem",
   "rss.listChannels",

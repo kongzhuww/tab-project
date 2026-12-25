@@ -13,6 +13,11 @@ export function createLocalResourceReadDeps(): ResourceReadDeps {
     activate:registerActiveRetrievalController,
     deactivate:unregisterActiveRetrievalController,
     async authorize(body,sources,expectedRevision) {
+      // 书签只认本机 Native IPC 配对与浏览器 bookmarks 权限，不再绑定 AI/MCP 跨模块资料检索开关。
+      if(sources.length===1&&sources[0]==="bookmarks"){
+        if(expectedRevision!==undefined&&expectedRevision!==0)throw new ResourceReadError("STALE_READ","书签授权状态已变更，请从第一页重新读取",{reason:"AUTH_CHANGED"});
+        return {revision:0,snippet:false};
+      }
       let enabled = true;
       if(sources.includes("articles")){
         const saved=(await readExtensionStorage("logicweaver_installed_dock_modules")).logicweaver_installed_dock_modules;
@@ -20,8 +25,9 @@ export function createLocalResourceReadDeps(): ResourceReadDeps {
         enabled=!saved?.includes("disabled:backpack");
       }
       const gate=await validateResourceAccess({destination:"unknown",operation:"send",...(sources.includes("articles")?{module:"article" as const}:{}),expectedAuthRevision:expectedRevision,isModuleEnabled:()=>enabled});
-      if(!gate.allowed)throw new ResourceReadError("AI_AUTH_REQUIRED",gate.reason||"本地资料未授权发送给 AI");
-      if(!gate.policy.scopes.title || (body&&!gate.policy.scopes.body))throw new ResourceReadError("AI_SCOPE_REQUIRED","当前资料授权不包含所需的标题或正文；未读取来源");
+      if(!gate.allowed)throw new ResourceReadError("AI_AUTH_REQUIRED",gate.reason||"本地资料未授权发送给 AI",{reason:gate.reasonCode||"RETRIEVAL_DISABLED",...(gate.reasonCode==="REMOTE_SEND_DISABLED"?{requiredScopes:["sendToRemoteProvider"]}:{})});
+      if(!gate.policy.scopes.title)throw new ResourceReadError("AI_SCOPE_REQUIRED","尚未允许标题读取；未读取来源",{reason:"TITLE_SCOPE_REQUIRED",requiredScopes:["title"]});
+      if(body&&!gate.policy.scopes.body)throw new ResourceReadError("AI_SCOPE_REQUIRED","尚未允许正文读取；未读取来源",{reason:"BODY_SCOPE_REQUIRED",requiredScopes:["body"]});
       return {revision:gate.authRevision,snippet:gate.policy.scopes.snippet};
     },
     async read(key){
@@ -34,10 +40,10 @@ export function createLocalResourceReadDeps(): ResourceReadDeps {
       return value;
     },
     async bookmarks(action,value){
-      if(!await chrome.permissions.contains({permissions:["bookmarks"]}))throw new ResourceReadError("NEED_PERMISSION","请由用户在插件中授予书签读取权限；未自动申请");
+      if(!await chrome.permissions.contains({permissions:["bookmarks"]}))throw new ResourceReadError("NEED_PERMISSION","请由用户在插件中授予书签读取权限；未自动申请",{reason:"BOOKMARK_PERMISSION_REQUIRED"});
       if(!["search","get","getChildren"].includes(action))throw new ResourceReadError("FORBIDDEN","只允许书签只读操作");
       const result=await chrome.bookmarks[action](value);
-      if(!await chrome.permissions.contains({permissions:["bookmarks"]}))throw new ResourceReadError("NEED_PERMISSION","读取期间书签权限已撤销");
+      if(!await chrome.permissions.contains({permissions:["bookmarks"]}))throw new ResourceReadError("NEED_PERMISSION","读取期间书签权限已撤销",{reason:"BOOKMARK_PERMISSION_REQUIRED"});
       if(new TextEncoder().encode(JSON.stringify(result)).length>2*1024*1024)throw new ResourceReadError("READ_LIMIT","书签结果超过 2 MiB；请指定文件夹缩小范围");
       return result;
     },
@@ -45,7 +51,7 @@ export function createLocalResourceReadDeps(): ResourceReadDeps {
       const url=new URL(address);
       if(!["https:","http:"].includes(url.protocol)||url.username||url.password||url.port||!publicFeedHost(url.hostname))throw new ResourceReadError("FORBIDDEN","仅读取已保存的公共 HTTP(S) RSS 地址，不连接本机、IP地址或自定义端口");
       const origin=url.origin+"/*";
-      if(!await chrome.permissions.contains({origins:[origin]}))throw new ResourceReadError("NEED_PERMISSION","缺少该已保存 RSS 站点权限；请由用户在原订阅设置授权，未联网请求");
+      if(!await chrome.permissions.contains({origins:[origin]}))throw new ResourceReadError("NEED_PERMISSION","缺少该已保存 RSS 站点权限；请由用户在原订阅设置授权，未联网请求",{reason:"RSS_PERMISSION_REQUIRED"});
       signal.throwIfAborted();
       const response=await fetch(url.href,{method:"GET",credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",headers:{Accept:"application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, text/plain;q=0.5"},signal});
       if(!response.ok){await response.body?.cancel();throw new ResourceReadError(response.status===429?"RATE_LIMITED":"UPSTREAM_ERROR","RSS 站点未成功返回订阅；没有重试或改读其他频道");}
@@ -56,7 +62,7 @@ export function createLocalResourceReadDeps(): ResourceReadDeps {
         while(true){signal.throwIfAborted();const part=await reader.read();if(part.done)break;bytes+=part.value.byteLength;if(bytes>1024*1024)throw new ResourceReadError("READ_LIMIT","RSS 超过 1 MiB 流式上限");xml+=decoder.decode(part.value,{stream:true});}
         xml+=decoder.decode();
       } finally {await reader.cancel().catch(()=>{});}
-      if(!await chrome.permissions.contains({origins:[origin]}))throw new ResourceReadError("NEED_PERMISSION","读取期间 RSS 站点权限已撤销，未返回内容");
+      if(!await chrome.permissions.contains({origins:[origin]}))throw new ResourceReadError("NEED_PERMISSION","读取期间 RSS 站点权限已撤销，未返回内容",{reason:"RSS_PERMISSION_REQUIRED"});
       signal.throwIfAborted();return xml;
     }
   };

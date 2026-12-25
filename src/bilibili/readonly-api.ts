@@ -189,7 +189,7 @@ export function createBilibiliReadOnlyApi(deps: BiliReadOnlyDeps) {
         return { ok: true, untrustedContent: true, videos, page, limit, totalResults: Number(data.numResults || 0), searchScope: "returned-page" };
       });
     },
-    getTranscript(input: unknown) {
+    getTranscript(input: unknown, outer?: AbortSignal) {
       return bounded(input, ["target", "query", "author", "title", "language", "part", "format", "offset", "maxChars", "maxCues"], async (args, signal) => {
         const language = text(args.language, "language", 32);
         if (language && !/^[a-zA-Z][a-zA-Z0-9-]*$/.test(language)) throw new InputError("language 必须是语言代码，如 zh 或 en");
@@ -207,7 +207,8 @@ export function createBilibiliReadOnlyApi(deps: BiliReadOnlyDeps) {
         part ??= resolved.part;
         const sub = await deps.transcript(bvid, { language, part }, signal);
         if (!sub.ok) return failure(sub.reasonCode || "SUBTITLES_UNAVAILABLE", "未能取得所需字幕；可能是轨道缺失或当前会话无权读取", { availableLanguages: sub.availableLanguages || [] });
-        const body = sub.bodyText ?? sub.cues.map(c => c.content).join("\n");
+        const rawBody = sub.bodyText ?? sub.cues.map(c => c.content).join(" ");
+        const body = rawBody.replace(/\r?\n+/g, " ").replace(/[ \t]+/g, " ").trim();
         const total = format === "text" ? body.length : sub.cues.length;
         if (offset > total) throw new InputError("offset 超出内容范围");
         const end = Math.min(total, offset + (format === "text" ? maxChars : maxCues));
@@ -221,7 +222,7 @@ export function createBilibiliReadOnlyApi(deps: BiliReadOnlyDeps) {
           complete: end === total, nextOffset: end < total ? end : null,
           ...(format === "text" ? { text: body.slice(offset, end) } : { cues: sub.cues.slice(offset, end).map(c => ({ from: c.from, to: c.to, content: c.content })) })
         };
-      });
+      }, outer);
     },
     getVideo(input: unknown) {
       return bounded(input, ["target", "query", "author", "title"], async (args, signal) => {

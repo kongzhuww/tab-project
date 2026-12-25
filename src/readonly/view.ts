@@ -5,15 +5,15 @@ export const READ_VIEWS = READONLY_VIEWS as readonly ReadView[];
 
 const controls = new Set([
   "ok", "error", "code", "message", "untrustedContent", "personalData", "complete", "hasMore", "nextPage", "nextCursor", "nextOffset",
-  "pageLimitReached", "scope", "searchScope", "stopReason", "requestsUsed", "maxRequests", "maxPagesPerFolder", "maxResults", "limit", "page", "offset",
+  "pageLimitReached", "scope", "searchScope", "stopReason", "requestsUsed", "folderRequestsUsed", "videoRequestsUsed", "folderCacheHit", "maxRequests", "maxPages", "maxPagesPerFolder", "maxResults", "limit", "page", "offset",
   "totalCount", "totalResults", "totalMatches", "totalCharacters", "lineCount", "returnedResourceCount", "omittedResourceCount", "omittedFolderCount",
   "matchingFolderCount", "candidatesTruncated", "resultsTruncated", "resultTruncated", "pagesSearched", "pagesScanned", "retryAfterMs",
   "searchedFolderIds", "unsearchedFolderIds", "failedFolderIds", "status", "state", "completed", "unread", "marksRead", "hasAttachment",
   "contentComplete", "descriptionComplete", "bodyComplete", "nameComplete", "messageComplete", "labelsComplete", "partsComplete", "contentTruncated",
-  "viewTruncated", "viewTruncatedFields", "starred", "stage", "pagesRead", "nativeApiAvailable", "connected", "enabled", "permission", "protocol", "hostVersion", "codeVersion", "methodsCompatible", "methodCount", "errorCode", "contractId", "outputComplete", "authRevision", "legacy", "linkOmitted", "titleComplete", "snippetComplete", "summaryComplete"
+  "viewTruncated", "viewTruncatedFields", "starred", "stage", "pagesRead", "nativeApiAvailable", "connected", "enabled", "permission", "protocol", "hostVersion", "codeVersion", "methodsCompatible", "methodCount", "errorCode", "contractId", "outputComplete", "authRevision", "requiredScopes", "isFolder", "recursive", "selectionComplete", "subtitleReadAttempted", "budgetScope", "legacy", "linkOmitted", "queryOmitted", "titleComplete", "snippetComplete", "summaryComplete"
 ]);
-const containers = new Set(["results", "channels", "articles", "context", "nextAction", "appliedBudget", "coverage", "resolvedScope", "continuation", "item", "items", "task", "video", "folder", "release", "subject", "repository", "repositories", "tasks", "projects", "sections", "labels", "comments", "videos", "replies", "releases", "commits", "notifications", "candidates", "folders", "cues", "parts"]);
-const identity = new Set(["id", "bvid", "fullName", "name", "title", "folderId", "projectId", "sectionId", "parentId", "number", "rootId", "tagName", "shortSha", "path", "ref", "cursor", "filter", "lang", "url", "linkTarget", "action", "instruction", "maxItems", "maxChars", "timeoutMs", "revision", "source", "sources", "channelId", "categoryId", "bookmarkFolderId", "query", "searchIn", "includeExcerpt"]);
+const containers = new Set(["results", "channels", "articles", "context", "nextAction", "appliedBudget", "coverage", "resolvedScope", "selection", "params", "continuation", "item", "items", "task", "video", "folder", "release", "subject", "repository", "repositories", "tasks", "projects", "sections", "labels", "comments", "videos", "replies", "releases", "commits", "notifications", "candidates", "folders", "cues", "parts"]);
+const identity = new Set(["id", "bvid", "fullName", "name", "title", "folderId", "projectId", "sectionId", "parentId", "number", "rootId", "tagName", "shortSha", "path", "ref", "cursor", "filter", "lang", "url", "linkTarget", "action", "instruction", "maxItems", "maxChars", "timeoutMs", "revision", "source", "sources", "channelId", "categoryId", "bookmarkFolderId", "query", "searchIn", "includeExcerpt", "domain", "settingsPath", "settingsUrl", "settingsLabel", "reason", "method", "target", "format", "part", "language", "maxCues"]);
 const summary = new Set(["url", "author", "language", "languageLabel", "availableLanguages", "durationSeconds", "priority", "due", "date", "datetime", "timezone", "deadline", "isRecurring", "hasDescription", "isInbox", "isArchived", "visibility", "privateRepository", "kind", "commentType", "path", "line", "originalLine", "side", "inReplyToId", "body", "description", "markdown", "text", "content", "subject", "message", "period", "sourceLabel", "snippet", "summary", "published", "reason", "index", "from", "to"]);
 
 /** 仅作结构化投影，不调用模型生成摘要；分页和安全/歧义标记不会被 view 吞掉。 */
@@ -38,8 +38,11 @@ export function projectReadResult(raw: any, method: string, view: ReadView = "su
       const field = `${path}/${key}`;
       if (typeof item === "string" && ["body", "description", "markdown", "text", "content", "message", "snippet", "summary"].includes(key)) {
         const max = Math.min(maxTextChars, taskTitle ? 500 : (key === "text" || (key === "content" && method === "library.getItem")) ? 4000 : key === "markdown" ? 1500 : key === "description" || key === "summary" ? 800 : key === "snippet" ? 300 : 500);
-        output[key] = item.slice(0, max);
-        if (item.length > max && truncated.length < 50) truncated.push(field);
+        const normalized = view === "summary" && !taskTitle
+          ? item.replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n")
+          : item;
+        output[key] = normalized.slice(0, max);
+        if (normalized.length > max && truncated.length < 50) truncated.push(field);
       } else output[key] = visit(item, field);
     }
     return output;

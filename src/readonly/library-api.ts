@@ -1,7 +1,7 @@
 import { ARTICLES_STORAGE_KEY } from "../backpack/storage-keys";
 import { importLegacySiteRemarks, readSiteAssets, siteAssetKey, indexSiteAssets } from "../bookmarks/site-assets";
 import type { BookmarkBooksStoreData } from "../bookmarks/bookmark-books";
-import { ResourceReadError, object, integer, text, nameKey, digest, safeResourceUrl, cleanText, checkedArray, createResourceBoundary, pageArgs, checkRevision, type ResourceReadDeps } from "./resource-common";
+import { ResourceReadError, object, integer, text, nameKey, digest, formatResourceUrl, publicFeedHost, cleanText, checkedArray, createResourceBoundary, pageArgs, checkRevision, type ResourceReadDeps } from "./resource-common";
 
 type Source = "bookmarks" | "notes" | "articles";
 type Entry = { id: string; source: Source; title: string; body: string; url?: string; parentId?: string; categoryId?: string; legacy?: boolean };
@@ -12,12 +12,37 @@ function source(value: unknown): Source {
   if (typeof value !== "string" || !SOURCES.includes(value as Source)) throw new ResourceReadError("BAD_INPUT", "source 必须是 bookmarks/notes/articles");
   return value as Source;
 }
+function normalizeDomain(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  const domain = text(value, "domain", 253).toLowerCase();
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(domain)) {
+    throw new ResourceReadError("BAD_INPUT", "domain 必须是主机名（如 bilibili.com），不接受 URL、端口或路径");
+  }
+  return domain;
+}
+function matchesDomain(rawUrl: string | undefined, domain: string): boolean {
+  if (!rawUrl) return false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === domain || host.endsWith("." + domain);
+  } catch { return false; }
+}
 function metadata(entry: Entry) {
-  const url = safeResourceUrl(entry.url);
+  const formatted = formatResourceUrl(entry.url);
   const title = cleanText(entry.title);
   return { id: entry.id, source: entry.source, title: title.slice(0, 300), titleComplete: title.length <= 300,
-    ...(url ? { url, linkTarget: "original" } : entry.url ? { linkOmitted: true } : {}),
+    ...(formatted ? { url: formatted.url, linkTarget: "original", ...(formatted.queryOmitted ? { queryOmitted: true } : {}) } : entry.url ? { linkOmitted: true } : {}),
     ...(entry.parentId ? { parentId: entry.parentId } : {}), ...(entry.categoryId ? { categoryId: entry.categoryId } : {}), ...(entry.legacy ? { legacy: true } : {}) };
+}
+function bookmarkSearchTarget(rawUrl: string | undefined): string {
+  if (!rawUrl) return "";
+  const formatted = formatResourceUrl(rawUrl);
+  if (formatted) return formatted.url;
+  try {
+    const parsed = new URL(rawUrl);
+    if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) return "";
+    return publicFeedHost(parsed.hostname) ? parsed.hostname : "";
+  } catch { return ""; }
 }
 function validEntry(raw: any) {
   if (!object(raw) || typeof raw.id !== "string" || !raw.id || typeof raw.title !== "string") throw new ResourceReadError("SOURCE_INVALID", "资料缺少有效 ID 或标题；未静默忽略");
@@ -100,19 +125,53 @@ export function createLibraryReadOnlyApi(deps: ResourceReadDeps) {
     }
     return result;
   }
+  function bookmarkPage(input: unknown, foldersOnly: boolean, outer?: AbortSignal) {
+    return bounded(input, [foldersOnly ? "parentId" : "folderId", "limit", "offset", "revision", ...(!foldersOnly ? ["query", "domain"] : [])], outer, async (args, signal) => {
+      const parentId = bookmarkId(foldersOnly ? args.parentId ?? "0" : args.folderId);
+      const query = args.query === undefined ? undefined : nameKey(text(args.query, "query"));
+      const domain = normalizeDomain(args.domain);
+      const { limit, offset } = pageArgs(args);
+      const auth = await deps.authorize(false, ["bookmarks"]); signal.throwIfAborted();
+      const raw = checkedArray(await deps.bookmarks("getChildren", parentId)); signal.throwIfAborted();
+      const ids = new Set<string>();
+      for (const item of raw) {
+        validEntry(item);
+        if (ids.has(item.id) || (item.url !== undefined && typeof item.url !== "string")) throw new ResourceReadError("SOURCE_INVALID", "书签目录 ID 重复或网址格式无效");
+        ids.add(item.id);
+      }
+      const matched = raw.filter(item => foldersOnly ? item.url === undefined : typeof item.url === "string")
+        .filter(item => !query || nameKey(item.title).includes(query))
+        .filter(item => !domain || matchesDomain(item.url, domain))
+        .map(item => foldersOnly ? { id:item.id, source:"bookmarks", title:cleanText(item.title).slice(0,300), titleComplete:item.title.length<=300, parentId, isFolder:true }
+          : metadata({ id:item.id, source:"bookmarks", title:item.title, body:"", url:item.url, parentId }));
+      const conditions = { [foldersOnly ? "parentId" : "folderId"]:parentId, ...(!foldersOnly && args.query !== undefined ? { query:args.query } : {}), ...(domain ? { domain } : {}) };
+      const revision = await digest([auth.revision, foldersOnly, conditions, limit, matched]); checkRevision(args.revision, revision);
+      if (offset > matched.length) throw new ResourceReadError("BAD_INPUT", "offset 超出指定文件夹范围");
+      await deps.authorize(false,["bookmarks"],auth.revision); signal.throwIfAborted();
+      const hasMore = offset+limit < matched.length;
+      return success({ ...conditions, ...(foldersOnly ? { folders:matched.slice(offset,offset+limit) } : { results:matched.slice(offset,offset+limit) }),
+        limit, offset, totalMatches:matched.length, hasMore, complete:!hasMore, nextOffset:hasMore?offset+limit:null, revision, authRevision:auth.revision,
+        coverage:[{source:"bookmarks",parentId,recursive:false,complete:true}],
+        ...(hasMore?{continuation:{...conditions,limit,offset:offset+limit,revision}}:{}) });
+    });
+  }
   return Object.freeze({
-    search: (input: unknown, signal?: AbortSignal) => bounded(input, ["query", "sources", "bookmarkFolderId", "categoryId", "includeExcerpt", "searchIn", "limit", "offset", "revision"], signal, async (args, local) => {
+    listBookmarkFolders: (input: unknown, signal?: AbortSignal) => bookmarkPage(input, true, signal),
+    listBookmarks: (input: unknown, signal?: AbortSignal) => bookmarkPage(input, false, signal),
+    search: (input: unknown, signal?: AbortSignal) => bounded(input, ["query", "sources", "bookmarkFolderId", "domain", "categoryId", "includeExcerpt", "searchIn", "limit", "offset", "revision"], signal, async (args, local) => {
       const query = text(args.query, "query"), normalized = nameKey(query);
       if (!Array.isArray(args.sources) || args.sources.length < 1 || args.sources.length > 3 || new Set(args.sources).size !== args.sources.length) throw new ResourceReadError("BAD_INPUT", "sources 必须明确指定 1–3 个不同来源，不默认全库");
       const sources = args.sources.map(source).sort();
       if (args.bookmarkFolderId !== undefined) { bookmarkId(args.bookmarkFolderId); if (!sources.includes("bookmarks")) throw new ResourceReadError("BAD_INPUT", "bookmarkFolderId 需要 bookmarks 来源"); }
+      const domain = normalizeDomain(args.domain);
+      if (domain && !sources.includes("bookmarks")) throw new ResourceReadError("BAD_INPUT", "domain 需要 bookmarks 来源");
       if (args.categoryId !== undefined) { text(args.categoryId, "categoryId", 128); if (!sources.includes("articles")) throw new ResourceReadError("BAD_INPUT", "categoryId 需要 articles 来源"); }
       if (args.includeExcerpt !== undefined && typeof args.includeExcerpt !== "boolean") throw new ResourceReadError("BAD_INPUT", "includeExcerpt 必须是布尔值");
       if (args.searchIn !== undefined && !["title", "content"].includes(args.searchIn)) throw new ResourceReadError("BAD_INPUT", "searchIn 必须是 title/content");
       const {limit, offset} = pageArgs(args);
       const body = args.searchIn === "content" || args.includeExcerpt === true;
       const auth = await deps.authorize(body, sources); local.throwIfAborted();
-      if (args.includeExcerpt && !auth.snippet) throw new ResourceReadError("AI_SCOPE_REQUIRED", "未授权摘要输出；不要改用 full 绕过");
+      if (args.includeExcerpt && !auth.snippet) throw new ResourceReadError("AI_SCOPE_REQUIRED", "未授权摘要输出；不要改用 full 绕过", {reason:"SNIPPET_SCOPE_REQUIRED",requiredScopes:["snippet"]});
       const all: Entry[] = [];
       for (const src of sources) {
         await deps.authorize(body, sources, auth.revision); local.throwIfAborted();
@@ -121,14 +180,19 @@ export function createLibraryReadOnlyApi(deps: ResourceReadDeps) {
       }
       const ids = new Set<string>();
       for (const entry of all) { const key = entry.source + ":" + entry.id; if (ids.has(key)) throw new ResourceReadError("SOURCE_INVALID", "来源内存在重复 ID，无法安全定位"); ids.add(key); }
-      const matched = all.filter(entry => (!args.categoryId || entry.source !== "articles" || entry.categoryId === args.categoryId) && nameKey(entry.title + (args.searchIn === "content" ? "\n" + entry.body : "")).includes(normalized)).sort((a,b) => (a.source+":"+a.id).localeCompare(b.source+":"+b.id));
-      const revision = await digest([auth.revision, query, sources, args.bookmarkFolderId || null, args.categoryId || null, args.searchIn || "title", !!args.includeExcerpt, limit, body ? matched : matched.map(metadata)]);
+      const matched = all.filter(entry => {
+        if (args.categoryId && entry.source === "articles" && entry.categoryId !== args.categoryId) return false;
+        if (domain && entry.source === "bookmarks" && !matchesDomain(entry.url, domain)) return false;
+        const urlTarget = entry.source === "bookmarks" ? bookmarkSearchTarget(entry.url) : "";
+        return nameKey(entry.title + (urlTarget ? "\n" + urlTarget : "") + (args.searchIn === "content" ? "\n" + entry.body : "")).includes(normalized);
+      }).sort((a,b) => (a.source+":"+a.id).localeCompare(b.source+":"+b.id));
+      const revision = await digest([auth.revision, query, sources, args.bookmarkFolderId || null, domain || null, args.categoryId || null, args.searchIn || "title", !!args.includeExcerpt, limit, body ? matched : matched.map(metadata)]);
       checkRevision(args.revision, revision);
       if (offset > matched.length) throw new ResourceReadError("BAD_INPUT", "offset 超出当前查询范围");
       const results = matched.slice(offset, offset+limit).map(entry => ({ ...metadata(entry), ...(args.includeExcerpt ? { snippet: cleanText(entry.body).slice(0,300), snippetComplete: entry.body.length <= 300 } : {}) }));
       await deps.authorize(body, sources, auth.revision); local.throwIfAborted();
       const hasMore = offset+limit < matched.length;
-      const conditions = { query, sources, ...(args.bookmarkFolderId ? { bookmarkFolderId:args.bookmarkFolderId } : {}), ...(args.categoryId ? { categoryId:args.categoryId } : {}), ...(args.searchIn ? { searchIn:args.searchIn } : {}), ...(args.includeExcerpt ? { includeExcerpt:true } : {}) };
+      const conditions = { query, sources, ...(args.bookmarkFolderId ? { bookmarkFolderId:args.bookmarkFolderId } : {}), ...(domain ? { domain } : {}), ...(args.categoryId ? { categoryId:args.categoryId } : {}), ...(args.searchIn ? { searchIn:args.searchIn } : {}), ...(args.includeExcerpt ? { includeExcerpt:true } : {}) };
       return success({ results, limit, totalMatches:matched.length, hasMore, complete:!hasMore, revision, authRevision:auth.revision,
         nextOffset:hasMore?offset+limit:null, coverage:sources.map(src=>({source:src,complete:true})),
         ...(hasMore ? {continuation:{...conditions,limit,offset:offset+limit,revision}} : {}) });

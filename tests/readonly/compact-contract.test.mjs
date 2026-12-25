@@ -119,3 +119,11 @@ test('Host and CLI carry budget without inventing a platform parameter',()=>{
  assert.equal(validReadOnlyRequest(r),true);
  assert.equal(validReadOnlyRequest({...r,command:'unexpected'}),false);
 });
+
+test('summary view normalizes CRLF, trailing spaces and excess blank lines while full preserves raw text',()=>{
+ const raw={ok:true,markdown:'line 1   \r\n\r\n\r\nline 2\t \r\nline 3'};
+ const summary=projectReadResult(raw,'github.getReadme','summary');
+ assert.equal(summary.markdown,'line 1\n\nline 2\nline 3');
+ const full=projectReadResult(raw,'github.getReadme','full');
+ assert.equal(full.markdown,raw.markdown);
+});

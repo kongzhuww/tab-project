@@ -10,3 +10,13 @@ export function safeResourceUrl(value: unknown): string | undefined {
     return url.href;
   } catch { return; }
 }
+/** 对资料链接保留 origin + pathname，剥离 query/hash 并显式标记 queryOmitted；RSS 仍走严格的 safeResourceUrl。 */
+export function formatResourceUrl(value: unknown): { url: string; queryOmitted: boolean } | undefined {
+  if (typeof value !== "string" || value.length > 2048) return;
+  try {
+    const url = new URL(value);
+    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.port || !publicFeedHost(url.hostname)) return;
+    if (!url.search && !url.hash) return { url: url.href, queryOmitted: false };
+    return { url: `${url.origin}${url.pathname}`, queryOmitted: true };
+  } catch { return; }
+}

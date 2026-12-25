@@ -32,7 +32,8 @@ async function getFavoritesApi() {
       import("../bilibili/readonly-favorites"),
       import("../services/bilibili.service")
     ]).then(([{ createBiliFavoritesReadOnlyApi }, { bilibiliService }]) => createBiliFavoritesReadOnlyApi({
-      json: (path, signal) => bilibiliService.api(`https://api.bilibili.com${path}`, { method: "GET", redirect: "error", signal })
+      json: (path, signal) => bilibiliService.api(`https://api.bilibili.com${path}`, { method: "GET", redirect: "error", signal }),
+      transcript: (params, signal) => bilibiliVideos.getTranscript(params, signal)
     }));
   }
   return favoritesApiPromise;

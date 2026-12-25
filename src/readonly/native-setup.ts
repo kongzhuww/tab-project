@@ -11,7 +11,7 @@ export function mountNativeReadSetup() {
   const description = document.createElement("p");
   description.textContent = "安装一次 Host 后，Pi 可通过本地 IPC 读取 B站、GitHub、Todoist及明确授权的书签、备注、剪藏、RSS，无需打开页面。通道仅接受只读白名单，不提供终端命令或平台写操作。";
   const hint = document.createElement("p");
-  hint.textContent = "首次安装或代码更新：先在扩展管理页重新加载开发安装，再回此页授权。当前自动安装支持 Windows；安装会绑定当前扩展 ID。";
+  hint.textContent = "首次安装或代码更新：先在扩展管理页重新加载开发安装，再回此页授权。支持 Windows、macOS / Linux；安装会绑定当前扩展 ID。macOS / Linux 更新时保留已有只读连接配置。";
   const status = document.createElement("p"); status.setAttribute("role", "status"); status.textContent = "尚未连接";
   const versions = document.createElement("dl"); versions.setAttribute("aria-label", "组件版本与连接状态");
   let statusGeneration = 0;
@@ -31,8 +31,8 @@ export function mountNativeReadSetup() {
   }
   const install = document.createElement("button"); install.textContent = "下载只读 Host 安装器";
   install.onclick = async () => {
-    try { const { triggerInstallerDownload } = await import("../native-bridge/download"); await triggerInstallerDownload(chrome.runtime.id, undefined, true); status.textContent = "请运行下载的安装器，然后授权并启用。"; }
-    catch { status.textContent = "下载安装器失败；只读自动安装当前仅支持 Windows。"; }
+    try { const { triggerInstallerDownload } = await import("../native-bridge/download"); const result = await triggerInstallerDownload(chrome.runtime.id, undefined, true); status.textContent = `请运行安装器：${result.runHint}；完成后授权并启用。`; }
+    catch { status.textContent = "下载安装器失败；请检查下载权限与当前构建，未修改本机配置。"; }
   };
   const enable = document.createElement("button"); enable.textContent = "授权并启用 / 重新连接";
   enable.onclick = async () => {

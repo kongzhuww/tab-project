@@ -23,11 +23,10 @@ export function generateInstallerDownload(extensionId: string, platform: Install
       runHint: `双击下载的 ${filename} 即可自动安装`,
     };
   }
-  if (readOnly) throw new Error('本机只读 IPC 的自动安装当前仅支持 Windows；未修改其他平台配置。');
-  const filename = 'tab-project-install.sh';
+  const filename = readOnly ? 'tab-project-readonly-install.sh' : 'tab-project-install.sh';
   return {
     filename,
-    content: buildMacLinuxInstaller(extensionId, nativeHostSource),
+    content: buildMacLinuxInstaller(extensionId, nativeHostSource, readOnly),
     mimeType: 'text/x-shellscript;charset=utf-8',
     runHint: `sh ~/Downloads/${filename}`,
   };

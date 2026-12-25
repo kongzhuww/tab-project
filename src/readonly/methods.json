@@ -153,6 +153,7 @@
         "folderId"
       ],
       "optional": [
+        "query",
         "page",
         "limit",
         "order",
@@ -170,7 +171,7 @@
         "view",
         "pubtime"
       ],
-      "notes": "Explicit personal-data read of one specified folder; folderId is a positive integer string. Only ordinary BV videos are returned; omittedResourceCount accounts for unsupported/missing-BV/duplicate resources. No automatic folder scan. Use returned bvid as getTranscript target.",
+      "notes": "Explicit personal-data read of one specified folder; folderId is a positive integer string. Optional query runs server-side keyword search inside that folder only (folder.videoCount and totalMatches become null). Only ordinary BV videos are returned; omittedResourceCount accounts for unsupported/missing-BV/duplicate resources. No automatic folder scan. Use returned bvid as getTranscript target.",
       "output": {
         "collection": "videos"
       }
@@ -198,10 +199,18 @@
         "view",
         "pubtime"
       ],
-      "notes": "Server-side keyword search inside the explicitly selected folder only; no implicit cross-folder scan. folder.videoCount is the folder total, not a match count; totalMatches is unknown (null). Follow hasMore/nextPage; pageLimitReached marks the client cap. Never auto-select a video or retrieve its transcript.",
+      "notes": "Server-side keyword search inside the explicitly selected folder only; no implicit cross-folder scan. folder.videoCount and totalMatches are unknown (null): filtered responses may reuse media_count, which is not treated as a trustworthy whole-folder or match count. Follow hasMore/nextPage; pageLimitReached marks the client cap. Never auto-select a video or retrieve its transcript.",
       "output": {
         "collection": "videos"
       }
+    },
+    "bilibili.getFavoriteTranscript": {
+      "oneOf": ["folderId: explicit favorite folder ID", "folderName: exact normalized created-folder name"],
+      "required": ["query"],
+      "optional": ["bvid", "limit", "maxPages", "maxRequests", "language", "part", "format", "offset", "maxChars", "maxCues", "timeoutMs"],
+      "defaults": {"limit": 20, "maxLimit": 20, "maxPages": 2, "maxRequests": 8, "hardMaxRequests": 10, "format": "text", "maxChars": 12000},
+      "notes": "Explicit personal-data task: resolve one folder, server-search query only inside it, then read ONE existing subtitle. folderName must be unique across completely scanned created-folder metadata; duplicates return candidates. Without bvid, video query must be complete with exactly one candidate and no omitted resources. Multiple videos return AMBIGUOUS_MATCH; partial search returns INCOMPLETE_SEARCH, no subtitle read. Explicit bvid must occur in the specified folder query before subtitle read. maxRequests/selection.requestsUsed bound ONLY favorite-directory and video-list API reads (budgetScope=favorite-selection), with folderRequestsUsed and videoRequestsUsed broken out; the one existing subtitle operation may internally read video metadata/track endpoints, bounded by the same overall timeout. No all-folders scan, audio download, transcription or retries. Continuation returns method=bilibili.getTranscript plus params, pinning BV/part/language without rerunning folder selection. selection.complete is selection coverage; top-level complete/nextOffset refer to the subtitle page.",
+      "output": {"collection": "video"}
     },
     "bilibili.resolveFavoriteFolder": {
       "required": [
@@ -780,11 +789,24 @@
         "collection": "repositories"
       }
     },
+    "library.listBookmarkFolders": {
+      "optional": ["parentId", "limit", "offset", "revision", "timeoutMs"],
+      "defaults": {"parentId": "0", "limit": 10, "maxLimit": 20},
+      "notes": "Explicit bookmark directory metadata read. Lists direct child folders of parentId (root 0 by default), never getTree, recursion, writes or network. Requires Native IPC pairing and browser bookmarks permission only (no AI/MCP consent switch). Select returned id for the next directory or listBookmarks. Revision-bound pagination; totalMatches counts only direct child folders, not descendant bookmarks.",
+      "output": {"collection": "folders"}
+    },
+    "library.listBookmarks": {
+      "required": ["folderId"],
+      "optional": ["query", "domain", "limit", "offset", "revision", "timeoutMs"],
+      "defaults": {"limit": 10, "maxLimit": 20},
+      "notes": "Explicit folderId only; lists direct child bookmarks without reading child folders. query matches normalized titles; domain is a hostname (e.g. bilibili.com), matching that host and its subdomains. Combined filters use AND. totalMatches is the exact count within this one direct-child scope, NOT a whole-tree count. No mutation, network or implicit recursion. Requires Native IPC pairing and browser bookmarks permission only (no AI/MCP consent switch). Pagination binds folder, filters, limit, data and revision.",
+      "output": {"collection": "results"}
+    },
     "library.search": {
       "required": ["query", "sources"],
-      "optional": ["bookmarkFolderId", "categoryId", "searchIn", "includeExcerpt", "limit", "offset", "revision", "timeoutMs"],
+      "optional": ["bookmarkFolderId", "domain", "categoryId", "searchIn", "includeExcerpt", "limit", "offset", "revision", "timeoutMs"],
       "defaults": {"limit": 10, "maxLimit": 20, "searchIn": "title"},
-      "notes": "Explicit sources: bookmarks/notes/articles (1-3 unique). Native bookmarkFolderId means direct children only. Content matching/excerpts require body consent; snippets also require snippet consent. No index rebuild, writes or network. Continuation preserves all conditions, limit and revision; changes fail STALE_READ. Requires existing AI retrieval and remote-send consent."
+      "notes": "Explicit sources: bookmarks/notes/articles (1-3 unique). Native bookmarkFolderId means direct children only; optional domain requires bookmarks and filters by exact hostname boundary (host or subdomain). Bookmark URLs with query/hash keep origin+pathname with queryOmitted=true. Content matching/excerpts require body consent; snippets also require snippet consent. No index rebuild, writes or network. Continuation preserves all conditions, limit and revision; changes fail STALE_READ. Bookmarks-only requires Native IPC pairing and browser bookmarks permission; notes/articles/mixed still require AI retrieval and remote-send consent."
     },
     "library.getItem": {
       "required": ["source", "id"],

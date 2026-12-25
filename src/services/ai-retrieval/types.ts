@@ -90,4 +90,5 @@ export interface ResourceAccessValidationResult {
   readonly authRevision: number;
   readonly reason?: string;
   readonly blockedByModuleDisabled?: boolean;
+  readonly reasonCode?: 'RETRIEVAL_DISABLED' | 'AUTH_CHANGED' | 'CANCELLED' | 'MODULE_DISABLED' | 'MODULE_CHANGED' | 'OFFICE_SCOPE_REQUIRED' | 'REMOTE_SEND_DISABLED';
 }

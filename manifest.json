@@ -4,7 +4,7 @@
   "default_locale": "zh_CN",
   "name": "__MSG_extName__",
   "version": "1.0.39",
-  "version_name": "1.0.39-rc.3",
+  "version_name": "1.0.39-rc.4",
   "description": "__MSG_extDescription__",
   "chrome_url_overrides": {
     "newtab": "newtab-bootstrap.html"

@@ -10,12 +10,22 @@
 4. 部署前备份当前 Pi 扩展的 index。用 `tools/pi-readonly/deployment.mjs` 的纯函数 `preparePiReadOnlyDeployment(indexSource, clientSource)` 生成部署内容：将返回的 clientSource 按 clientFilename（内容哈希 `.mjs`）写入目标子目录，将 indexSource 写为该目录的 `index.ts`。只在部署时改 import，不改维护源；保留旧哈希文件供已加载会话/回退使用。Pi `/reload` 后加载。不要只覆盖固定名称 native-client.mjs：Node 原生 ESM 依赖可能在 Pi reload 后仍复用旧缓存，导致工具 schema 已更新但执行代码仍旧。
 5. CLI 后备用 `node tools/readonly-client/tab.mjs capabilities`，可自建 `tab-read` shim（不改 PATH）。
 
-只读自动安装目前仅实现 Windows；Unix IPC 代码及权限检查不等于 macOS/Linux 已完成安装验收。
+## macOS / Linux 部署
+
+1. 构建并重新加载开发扩展，打开 `readonly-setup.html`，下载只读 Host 安装器。按页面给出的 `sh '下载路径'` 命令运行；需要 Node.js >= 20，不需要 sudo，不创建监听端口或常驻服务。
+2. 安装器将 Host 和转交浏览器 origin 参数的 runner 写入 `~/.tab-project-native-host/`，注册到已有的 Chromium 浏览器目录（含 ego lite）。只读配置位于 `readonly/connection.json`，目录 `0700`、文件 `0600`，socket 为同目录的 `read.sock`；密钥不打印。Host runner 使用 `umask 077`。
+3. 同一扩展更新保留现有 endpoint / 密钥；发现其他扩展绑定、符号链接、错误归属、不安全权限或过长 socket 路径会拒绝，不自动换绑或放宽权限。请在浏览器关闭或断开只读连接后更新；安装完成再点击「授权并启用 / 重新连接」。
+4. Pi 部署与上面的 Windows 第 4 步相同，使用内容寻址依赖；`/reload` 或新会话后运行 `diagnostics`。CLI 后备用 `node tools/readonly-client/tab.mjs diagnostics`。
+
+macOS 支持实际安装和端到端验收；Linux 共用 POSIX 安装器，但须在目标 Linux 浏览器单独验收，不能由 Mac 结果推定。浏览器与扩展仍须运行；工具不自动启动浏览器，不在失败后重放平台请求。
 
 ## 用法与输出
 
 ```json
 {"method":"diagnostics"}
+{"method":"library.listBookmarkFolders","params":{"parentId":"0"},"view":"titles"}
+{"method":"library.listBookmarks","params":{"folderId":"用户选中的文件夹ID","domain":"bilibili.com"},"view":"titles"}
+{"method":"bilibili.getFavoriteTranscript","params":{"folderName":"用户指定的收藏夹名称","query":"用户指定的视频关键词"},"view":"full"}
 {"method":"todoist.queryTasks","params":{"projectName":"工作","sectionName":"等待"},"view":"titles"}
 {"method":"github.checkStarred","params":{"repo":"owner/name"},"view":"status"}
 {"method":"capabilities","params":{"namespace":"todoist"}}
@@ -43,6 +53,8 @@
 - Host 连接时协商协议、方法清单与合同指纹 `contractId`；扩展新增方法后须更新 Host，再重新加载扩展。更新已有安装只需替换 Host 脚本，保留 IPC 配置/密钥及已授予权限；不要为了代码更新无谓轮换连接密钥。旧 Host 不兼容时 `HOST_UPDATE_REQUIRED`，不发送平台查询。
 - 设置页 HTML 显式引用 multi-entry 构建提取的 `generated/readonly-setup.css`；仅 TS import CSS 不足以让此静态页面加载样式。页面主题仅使用既有 tokens；检查应包含真实计算样式和截图，不能以合成 DOM 冒充视觉验收。
 - 设置页统一显示扩展版本、页面/后台代码与合同、已连接 Host 的版本与合同、协议、权限/启用状态，以及最近观察到的客户端自报版本和时间；“最近观察”不代表仍在线。加载、显式操作和切回页面时读取本地状态，不轮询平台。页面/后台不匹配引导重开/重载；Host 过期只引导更新 Host，不要求重新登录账号。
+- 资料授权错误保留原 `error.code`，并以 `error.reason` 区分检索未启用、远程发送未允许、标题/摘要/正文范围不足、组件停用、浏览器书签/站点权限及授权版本变化。`nextAction` 给最小处理步骤和可用设置入口；AI 设置深链仅打开既有 MCP 授权面板，不自动授权。`diagnostics` 不检查或导出个人资料。
+- `bilibili.getFavoriteTranscript` 将“指定收藏夹→找视频→读一份现有字幕”合为一次任务。`folderId` / `folderName` 二选一，必须给 `query`；名称需唯一，视频有多个候选时要求用户明确 `bvid`，不能取第一项。视频查询未查完、目录重名、权限/限流失败都停止，不自动读其他收藏夹、字幕或转录。`maxRequests` 仅限目录与视频选择 API 请求，`selection.requestsUsed` 明示计数；字幕是一次既有读取操作，内部可能访问元数据/轨道接口，受同一个总超时控制，不能把该预算误作字幕底层 GET 次数。字幕续读按返回 `continuation.method/params` 调用 `bilibili.getTranscript`，固定 BV、分P和语言，不重跑收藏夹选择。`selection.complete` 是定位覆盖，顶层 `complete/nextOffset` 是字幕本页完整性。
 - 平台错误附 `nextAction`；重名要求选候选，目录未查完要求缩小范围，限流停止自动重试。本机错误区分配置/连接问题，不混淆平台 Token 和 IPC 认证。
 - 直达链接只保留受信任站点的 HTTPS 页面地址，不返回凭据、签名下载或附件 URL。Todoist 分区回退项目页并标 `linkTarget:project`，评论回退所属任务/项目并标明目标。B站时间轴可带视频分P与秒级时间。
 - IPC 配置缺失为 `NEED_SETUP`，配置损坏/不安全为 `CONFIG_INVALID`，系统访问拒绝为 `LOCAL_ACCESS_DENIED`；均不启动浏览器或另选账号。
@@ -58,6 +70,7 @@
 {"method":"rss.getArticles","params":{"channelId":"从目录取得的ID","limit":5},"view":"summary"}
 ```
 
+- 书签保留浏览器现有文件夹，不移动或重新分类。`library.listBookmarkFolders` 列 `parentId` 的直接子文件夹（默认根 `0`），用户选定目录后用 `library.listBookmarks(folderId)` 列直接书签。可选 `query` 匹配标题、`domain` 匹配该域名及子域名，二者为 AND。`totalMatches` 是这个文件夹直接子项的准确匹配数，不冒充全树统计；不递归，也不读取子文件夹内容。分页同样绑定范围、资料与授权 revision。
 - `library.search` 必须明确 `sources`（1–3 个不同来源），默认只匹配规范化标题；`searchIn:content` 或 `includeExcerpt:true` 才会按正文搜索/返回摘要，且需要正文授权，摘要另需 snippet 授权。书签走原生 search/get/getChildren，不读历史或网页正文。`bookmarkFolderId` 只指该文件夹的直接子项，不隐式递归；`categoryId` 只约束文章来源。多个结果保留来源和 ID，不猜唯一，跨来源关联由 AI 在用户指定范围内完成。
 - `notes` 仅指网站/书籍共享备注（含只读历史冲突备注），不是全平台所有备注。复用 site-assets 的完整网址身份、显式空值删除标记与旧备注冲突规则；不复活已清空备注。`articles` 只读已保存的剪藏文章，不读取提示词、Office、图片库或附件，不自动抓取原网页。
 - 既有 AI 跨模块授权、标题/摘要/正文范围、远程发送限制与会话授权继续生效。Native IPC 不等于本地模型，目的地按 unknown 处理；缺授权返回 `AI_AUTH_REQUIRED/AI_SCOPE_REQUIRED`，用户在原 AI 设置处理，不由工具开启。文章组件被禁用也会阻止读取。读取前后重复核对，撤销会取消在途读取并拒绝发送旧结果。
@@ -76,4 +89,4 @@ Native Host IPC 有独立方法白名单，扩展 dispatcher 再验证一次；�
 
 随机 IPC 密钥只保存在当前用户受保护配置，不传给平台；平台 Token 留在扩展，按方法显式读取。同一 OS 用户下的恶意进程若能读取配置，仍可使用只读通道；这不是隔离同用户恶意程序的沙箱。Windows 命名管道本身使用 Node 默认权限，访问控制由不公开的随机端点/配置 ACL 与密钥双重约束，不声称有未实现的管道专用 DACL。
 
-浏览器关闭、权限缺失、ID 不匹配、Host 退出均返回错误；不自动启动浏览器、不改账号、不退回 ego、不轮询重试。扩展/Host 更新后重新加载扩展并手动连接。关闭连接用设置页按钮；卸载本机 Host 可用安装器 `-Uninstall`（会同时移除该 Host 的其他原生桥功能，先确认是否仍使用）。Pi 回退可删除本机部署的该扩展目录后 `/reload`；旧 ego 只读入口仍保留。
+浏览器关闭、权限缺失、ID 不匹配、Host 退出均返回错误；不自动启动浏览器、不改账号、不退回 ego、不轮询重试。扩展/Host 更新后重新加载扩展并手动连接。关闭连接用设置页按钮；卸载本机 Host 可用 Windows 安装器 `-Uninstall` 或 POSIX 安装器 `--uninstall`（会同时移除该 Host 的其他原生桥功能，先确认是否仍使用）。Pi 回退可删除本机部署的该扩展目录后 `/reload`；旧 ego 只读入口仍保留。

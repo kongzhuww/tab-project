@@ -78,7 +78,7 @@ export function createRssReadOnlyApi(deps:ResourceReadDeps){
      const channelId=text(args.channelId,"channelId",64);
      if(!/^[a-f0-9]{64}$/.test(channelId))throw new ResourceReadError("BAD_INPUT","channelId 必须来自已保存订阅目录，不接受 URL");
      const {limit,offset}=pageArgs(args),auth=await deps.authorize(false,["rss"]);local.throwIfAborted();
-     if(!auth.snippet)throw new ResourceReadError("AI_SCOPE_REQUIRED","未授权摘要输出，未联网读取 RSS");
+     if(!auth.snippet)throw new ResourceReadError("AI_SCOPE_REQUIRED","未授权摘要输出，未联网读取 RSS",{reason:"SNIPPET_SCOPE_REQUIRED",requiredScopes:["snippet"]});
      const all=await channels(local),channel=all.find(ch=>ch.id===channelId);
      if(!channel)throw new ResourceReadError("NOT_FOUND","指定的已保存频道不存在，未读取其他频道");
      const catalogRevision=await digest(all);

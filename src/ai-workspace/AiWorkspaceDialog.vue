@@ -12,6 +12,7 @@ import { useNativeAgent } from './use-native-agent';
 import { buildAcpMcpServersPayload, loadMcpServers, type McpServerConfig } from '../services/mcp-hub.service';
 import { inferModelCapabilities } from '../services/model-capabilities';
 import type { AiSettingsTab } from './AiSettings.vue';
+import { readAiSettingsLink } from './settings-link';
 import ConversationSidebar from './ConversationSidebar.vue';
 import ComposerTools from "./ComposerTools.vue";
 import ClawdMascot from "./ClawdMascot.vue";
@@ -156,6 +157,12 @@ const settingsOpen = ref(false), settingsBusy = ref(false);
 // Default to the unified model providers tab ('providers'); inline hints can jump directly to 'providers', 'mcp', or 'native'.
 const settingsTab = ref<AiSettingsTab>('providers');
 function openSettings(tab: AiSettingsTab = 'providers') { settingsTab.value = tab; settingsOpen.value = true; }
+let settingsLinkHandled = false;
+watch(workspaceVisible, visible => {
+  if (!visible || settingsLinkHandled || typeof location === 'undefined') return;
+  const requested = readAiSettingsLink(location.href);
+  if (requested) { settingsLinkHandled = true; openSettings(requested); }
+}, { immediate: true });
 const activePanel = ref<'aihot' | 'bilibili' | 'github' | 'todoist' | null>(null);
 const todoistPanelOpened = ref(false);
 watch(activePanel, panel => { if (panel === 'todoist') todoistPanelOpened.value = true; });

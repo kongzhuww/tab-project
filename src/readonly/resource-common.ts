@@ -1,7 +1,8 @@
 import { deadlineSignal } from "../core/http-timeout";
+import { addReadGuidance } from "./guidance";
 
 export class ResourceReadError extends Error {
-  constructor(public code: string, message: string) { super(message); }
+  constructor(public code: string, message: string, public details?: { reason: string; requiredScopes?: string[] }) { super(message); }
 }
 export const object = (value: any): value is Record<string, any> => !!value && typeof value === "object" && !Array.isArray(value);
 export function integer(value: unknown, fallback: number, max: number, name: string, min = 0) {
@@ -19,7 +20,7 @@ export async function digest(value: unknown) {
   const hash = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
 }
-export { safeResourceUrl, publicFeedHost } from "./resource-url";
+export { safeResourceUrl, formatResourceUrl, publicFeedHost } from "./resource-url";
 export const cleanText = (value: unknown) => typeof value === "string" ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ") : "";
 export function checkedArray(value: unknown, max = 5000): any[] {
   if (value === undefined) return [];
@@ -58,7 +59,7 @@ export function createResourceBoundary(deps: ResourceReadDeps) {
       return result;
     } catch (error) {
       const e = error as any;
-      return { ok: false, personalData: true, untrustedContent: true, error: { code: e instanceof ResourceReadError ? e.code : deadline?.signal.aborted ? "TIMEOUT" : controller.signal.aborted ? "CANCELLED" : "SOURCE_UNAVAILABLE", message: e instanceof ResourceReadError ? e.message : "资料读取未完成；未读取其他来源、重试或执行写入" } };
+      return addReadGuidance({ ok: false, personalData: true, untrustedContent: true, error: { code: e instanceof ResourceReadError ? e.code : deadline?.signal.aborted ? "TIMEOUT" : controller.signal.aborted ? "CANCELLED" : "SOURCE_UNAVAILABLE", message: e instanceof ResourceReadError ? e.message : "资料读取未完成；未读取其他来源、重试或执行写入", ...(e instanceof ResourceReadError ? e.details : {}) } });
     } finally {
       deps.deactivate?.(controller); outer?.removeEventListener("abort", abort);
       deadline?.signal.removeEventListener("abort", timeout); deadline?.dispose();

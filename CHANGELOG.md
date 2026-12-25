@@ -2,6 +2,14 @@
 
 > 本日志保留近期主要版本记录；更早历史版本演进请直接查阅 Git 提交记录（`git log`）。
 
+## v1.0.39-rc.4（测试版）
+
+- **macOS / Linux 只读 Host 安装与同步**：补齐 POSIX 安装器的只读 IPC 配置生成、`origin` 参数转交与更新保留密钥能力，新增 `scripts/sync-readonly-host.mjs`（`npm run sync:host` / `sync:host:check`）自动备份并原子同步 Host。修复 macOS 临时 socket 路径超限与背包测试全选快捷键。
+- **书签授权解绑与目录检索增强**：纯书签只读（`library.listBookmarkFolders`、`library.listBookmarks`、`library.search` 仅 `bookmarks`）只认 Native IPC 配对与浏览器 `bookmarks` 权限，不再受 AI/MCP 跨模块检索开关限制；备注、剪藏、混合来源与 RSS 仍保留原有授权边界。`library.search` 支持同时匹配安全 URL/主机名并复用精确 `domain` 主机名过滤；带 `query`/`hash` 的资料链接改为保留 `origin + pathname` 并标记 `queryOmitted: true`（RSS 订阅地址仍严格省略）。
+- **授权引导与 B站收藏任务优化**：细分 `AI_AUTH_REQUIRED` / `AI_SCOPE_REQUIRED` 原因码并附设置页直达链接（不自动开权限）。新增 `bilibili.getFavoriteTranscript`（默认 `maxRequests` 调至 `8`，拆分 `folderRequestsUsed` / `videoRequestsUsed`，按 `mid` 缓存目录分页 30s）；`bilibili.listFavoriteVideos` 支持可选 `query`；字幕出口归一化为单个空格，`summary` 视图折叠冗余空白与换行。
+- **验证状态**：离线全量 **1260 项测试**与构建检查通过；macOS Native IPC 端到端实测（含字幕空格归一化、目录缓存、书签解绑与域名检索）通过。Windows 专用安装逻辑未改，待真机回归；Linux 浏览器待另行验收。
+- **发布范围**：仅 GitHub Pre-release 与安装包，不提交 Chrome 或 Edge 商店。
+
 ## v1.0.39-rc.3（测试版）
 
 - **Native Host 升至 `1.4.0` 与本机直连只读入口**：扩展数字版本保持 `1.0.39`，`version_name` 标为 `1.0.39-rc.3`。新增认证本地 IPC 只读通道与极简 Pi 工具（`tools/pi-readonly/` 的 `tab_read` / `tab_batch`），支持 `summary` / `titles` / `status` / `full` 四种视图，保留分页、不完整、歧义与错误标记。

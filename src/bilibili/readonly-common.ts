@@ -37,21 +37,22 @@ function mapError(error: unknown) {
   return failure("UPSTREAM_ERROR", "平台读取失败，请稍后重试或确认访问权限");
 }
 
-export async function bounded(input: unknown, keys: string[], run: (args: Record<string, unknown>, signal: AbortSignal) => Promise<any>) {
+export async function bounded(input: unknown, keys: string[], run: (args: Record<string, unknown>, signal: AbortSignal) => Promise<any>, outer?: AbortSignal) {
   let deadline: ReturnType<typeof deadlineSignal> | undefined;
   let onAbort: (() => void) | undefined;
   try {
     const args = object(input, [...keys, "timeoutMs"]);
     const timeout = integer(args.timeoutMs, 15000, 30000, "timeoutMs", 100);
-    deadline = deadlineSignal(timeout, { abortOnDispose: true });
+    deadline = deadlineSignal(timeout, { parent: outer, abortOnDispose: true });
     const signal = deadline.signal;
+    signal.throwIfAborted();
     const aborted = new Promise<never>((_, reject) => {
       onAbort = () => reject(signal.reason);
       signal.addEventListener("abort", onAbort, { once: true });
     });
     return await Promise.race([run(args, signal), aborted]);
   } catch (error) {
-    return mapError(error);
+    return deadline?.wasExternallyAborted() ? failure("CANCELLED", "读取已取消，未自动重放") : mapError(error);
   } finally {
     if (onAbort) deadline?.signal.removeEventListener("abort", onAbort);
     deadline?.dispose();

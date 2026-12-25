@@ -8,7 +8,8 @@ import {fileURLToPath} from 'node:url';
 import {encodeNativeMessage,createMessageDecoder,READONLY_METHODS} from '../../native-host/tab-project-native-host.mjs';
 
 for(const validOrigin of [true,false])test(`real native stdio handshake ${validOrigin?'negotiates methods':'rejects origin mismatch'}`,{timeout:10000},async t=>{
- const root=await mkdtemp(path.join(os.tmpdir(),'tab-native-stdio-'));
+ // Darwin 默认临时目录过长会超过 Unix socket 的 104 字节路径上限。
+ const root=await mkdtemp(path.join(process.platform==='darwin'?'/tmp':os.tmpdir(),'tab-native-stdio-'));
  const id='a'.repeat(32);
  const dir=process.platform==='win32'?path.join(root,'tab-project-native-host','readonly'):path.join(root,'.tab-project-native-host','readonly');
  await mkdir(dir,{recursive:true,mode:0o700});
