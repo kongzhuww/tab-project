@@ -2,11 +2,20 @@ import { deadlineSignal } from "../core/http-timeout";
 import type { GitHubJsonResult, GitHubReadOptions, GitHubReadMetadata } from "./api-client";
 import { decodeReadme } from "./detail-read";
 
+export interface ReadOnlyGitHubTab {
+  url?: string;
+  title?: string;
+  active?: boolean;
+  lastAccessed?: number;
+}
+
 export interface GitHubReadOnlyDeps {
   headers: (signal: AbortSignal) => Promise<Record<string, string>>;
   json: (path: string, options: GitHubReadOptions) => Promise<GitHubJsonResult<any>>;
   status?: (path: string, options: GitHubReadOptions) => Promise<GitHubReadMetadata>;
   trending?: (options: { topN?: number; since?: "daily" | "weekly" | "monthly"; signal?: AbortSignal }) => Promise<{ repos: any[]; sourceLabel: string }>;
+  queryTabs?: (queryInfo: { active?: boolean; lastFocusedWindow?: boolean; url?: string }) => Promise<ReadOnlyGitHubTab[]>;
+  readUiContext?: () => Promise<{ repo: string; kind: "repo" | "issue" | "pr" | "file"; number?: number; path?: string; ref?: string; title?: string; updatedAt: number } | null>;
 }
 
 class InputError extends Error {}
@@ -295,6 +304,29 @@ function normalizeNotification(raw: any) {
   };
 }
 
+const RESERVED_GITHUB_OWNERS = new Set(["settings", "explore", "notifications", "marketplace", "topics", "login", "signup", "orgs", "users", "search", "features", "pricing", "enterprise", "about", "sponsors"]);
+function parseGitHubTab(tab: ReadOnlyGitHubTab) {
+  if (typeof tab?.url !== "string") return null;
+  let parsed: URL;
+  try { parsed = new URL(tab.url); } catch { return null; }
+  if (!["https:", "http:"].includes(parsed.protocol) || parsed.hostname.toLowerCase() !== "github.com") return null;
+  const parts = parsed.pathname.split("/").filter(Boolean);
+  if (parts.length < 2) return null;
+  const [owner, rawRepo, section, fourth, ...rest] = parts;
+  const repo = rawRepo.replace(/\.git$/i, "");
+  if (RESERVED_GITHUB_OWNERS.has(owner.toLowerCase()) || !/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo)) return null;
+  const fullName = `${owner}/${repo}`;
+  const baseUrl = `https://github.com/${owner}/${repo}`;
+  if ((section === "issues" || section === "pull") && fourth && /^[1-9]\d{0,8}$/.test(fourth)) {
+    const kind = section === "issues" ? "issue" : "pr";
+    return { kind, repo: fullName, number: Number(fourth), title: clean(tab.title), active: Boolean(tab.active), url: `${baseUrl}/${section}/${fourth}` };
+  }
+  if (section === "blob" && fourth && rest.length >= 1) {
+    return { kind: "file", repo: fullName, ref: decodeURIComponent(fourth), path: rest.map(decodeURIComponent).join("/"), title: clean(tab.title), active: Boolean(tab.active), url: `${baseUrl}/blob/${fourth}/${rest.join("/")}` };
+  }
+  return { kind: "repo", repo: fullName, title: clean(tab.title), active: Boolean(tab.active), url: baseUrl };
+}
+
 export function createGitHubReadOnlyApi(deps: GitHubReadOnlyDeps) {
   async function read(path: string, signal: AbortSignal, maxBytes?: number, requireAuth = false) {
     const headers = await deps.headers(signal);
@@ -335,7 +367,7 @@ export function createGitHubReadOnlyApi(deps: GitHubReadOnlyDeps) {
     }
   }
 
-  return Object.freeze({
+  const api = {
     searchRepositories(input: unknown) {
       return bounded(input, ["query", "page", "limit", "sort", "order"], async (args, signal) => {
         const query = text(args.query, "query", 256);
@@ -647,6 +679,115 @@ export function createGitHubReadOnlyApi(deps: GitHubReadOnlyDeps) {
           }))
         };
       });
+    },
+    getCurrentPage(input: unknown) {
+      return bounded(input, ["origin", "include", "maxChars", "offset", "commentsLimit"], async (args) => {
+        const originFilter = args.origin === undefined ? undefined : String(args.origin);
+        if (originFilter !== undefined && originFilter !== "browser-tab" && originFilter !== "tab-project") {
+          throw new InputError("origin 必须是 browser-tab 或 tab-project");
+        }
+        const allowedInclude = new Set(["repo", "readme", "issue", "pr", "comments", "file"]);
+        const rawInclude = args.include;
+        if (rawInclude !== undefined && (!Array.isArray(rawInclude) || rawInclude.length < 1 || rawInclude.length > 6 || rawInclude.some((x: unknown) => typeof x !== "string" || !allowedInclude.has(x)))) {
+          throw new InputError("include 必须是 repo/readme/issue/pr/comments/file 的非空数组");
+        }
+        const maxChars = integer(args.maxChars, 12000, 1, 50000, "maxChars");
+        const offset = integer(args.offset, 0, 0, 10000000, "offset");
+        const commentsLimit = integer(args.commentsLimit, 10, 1, 20, "commentsLimit");
+        const canQueryTabs = typeof deps.queryTabs === "function";
+        const canReadUi = typeof deps.readUiContext === "function";
+        if (!canQueryTabs && !canReadUi) return failure("NEED_SETUP", "当前运行环境不支持读取浏览器标签页或 TabProject 页面状态");
+
+        type GitHubCandidate = { origin: "browser-tab" | "tab-project"; kind: string; repo: string; number?: number; path?: string; ref?: string; url: string; active: boolean };
+        const candidates: GitHubCandidate[] = [];
+        const seenUrls = new Set<string>();
+
+        if (originFilter !== "tab-project" && canQueryTabs) {
+          const [activeTabs, ghTabs] = await Promise.all([
+            deps.queryTabs!({ active: true, lastFocusedWindow: true }).catch(() => []),
+            deps.queryTabs!({ url: "*://github.com/*" }).catch(() => [])
+          ]);
+          const orderedTabs = [
+            ...activeTabs,
+            ...[...ghTabs].sort((a, b) => Number(b.lastAccessed || 0) - Number(a.lastAccessed || 0))
+          ];
+          for (const tab of orderedTabs) {
+            const parsed = parseGitHubTab(tab);
+            if (!parsed || seenUrls.has(parsed.url)) continue;
+            seenUrls.add(parsed.url);
+            if (candidates.length < 10) candidates.push({ origin: "browser-tab", ...parsed });
+          }
+        }
+
+        if (originFilter !== "browser-tab" && canReadUi) {
+          const ui = await deps.readUiContext!().catch(() => null);
+          if (ui && ui.repo) {
+            const url = ui.kind === "issue" && ui.number ? `https://github.com/${ui.repo}/issues/${ui.number}`
+              : ui.kind === "pr" && ui.number ? `https://github.com/${ui.repo}/pull/${ui.number}`
+              : `https://github.com/${ui.repo}`;
+            if (!seenUrls.has(url)) {
+              seenUrls.add(url);
+              candidates.push({
+                origin: "tab-project",
+                kind: ui.kind,
+                repo: ui.repo,
+                ...(ui.number ? { number: ui.number } : {}),
+                ...(ui.path ? { path: ui.path } : {}),
+                ...(ui.ref ? { ref: ui.ref } : {}),
+                url,
+                active: false
+              });
+            }
+          }
+        }
+
+        if (!candidates.length) {
+          return failure("NOT_FOUND", originFilter === "tab-project" ? "TabProject 内部当前没有打开中的 GitHub 仓库" : "当前没有打开中的 GitHub 仓库/Issue/PR/文件标签页", { searchScope: originFilter || "all-open-sources" });
+        }
+        if (candidates.length > 1) {
+          return {
+            ok: true, apiVersion: 1, source: "github-current-page", untrustedContent: true,
+            needsConfirmation: true,
+            candidates: candidates.map(({ origin, kind, repo, number, path, url }) => ({ origin, kind, repo, ...(number ? { number } : {}), ...(path ? { path } : {}), url })),
+            message: "检测到多个打开中的 GitHub 页面，未自动拉取 README 或评论；请向用户确认或指定 origin。"
+          };
+        }
+        const selected = candidates[0];
+        const selectionScope = selected.origin;
+
+        const defaultInclude = selected.kind === "issue" ? ["issue", "comments"]
+          : selected.kind === "pr" ? ["pr", "comments"]
+          : selected.kind === "file" ? ["file"]
+          : ["repo", "readme"];
+        const include = new Set<string>((rawInclude as string[] | undefined) ?? defaultInclude);
+        const timeoutMs = args.timeoutMs;
+        const opt = timeoutMs !== undefined ? { timeoutMs } : {};
+
+        const [repoRes, readmeRes, issueRes, prRes, commentsRes, fileRes] = await Promise.all([
+          include.has("repo") ? api.getRepository({ repo: selected.repo, ...opt }).catch(() => failure("UPSTREAM_ERROR", "仓库信息读取失败")) : Promise.resolve(undefined),
+          include.has("readme") ? api.getReadme({ repo: selected.repo, offset, maxChars, ...opt }).catch(() => failure("UPSTREAM_ERROR", "README 读取失败")) : Promise.resolve(undefined),
+          include.has("issue") && selected.number ? api.getIssueOrPull({ repo: selected.repo, number: selected.number, ...opt }).catch(() => failure("UPSTREAM_ERROR", "Issue 读取失败")) : Promise.resolve(undefined),
+          include.has("pr") && selected.number ? api.getIssueOrPull({ repo: selected.repo, number: selected.number, ...opt }).catch(() => failure("UPSTREAM_ERROR", "PR 读取失败")) : Promise.resolve(undefined),
+          include.has("comments") && selected.number ? api.listComments({ repo: selected.repo, number: selected.number, limit: commentsLimit, ...opt }).catch(() => failure("UPSTREAM_ERROR", "评论读取失败")) : Promise.resolve(undefined),
+          include.has("file") && selected.path ? api.getFile({ repo: selected.repo, path: selected.path, ...(selected.ref ? { ref: selected.ref } : {}), offset, maxChars, ...opt }).catch(() => failure("UPSTREAM_ERROR", "文件读取失败")) : Promise.resolve(undefined)
+        ]);
+
+        const output: Record<string, any> = {
+          ok: true, apiVersion: 1, source: "github-current-page", untrustedContent: true,
+          origin: selected.origin, searchScope: selectionScope, tabActive: selected.active, kind: selected.kind,
+          repository: selected.repo, url: selected.url,
+          ...(selected.number ? { number: selected.number } : {}),
+          ...(selected.path ? { path: selected.path, ref: selected.ref } : {})
+        };
+        if (repoRes) { if (repoRes.ok) output.item = repoRes.repository; else output.repoError = repoRes.error; }
+        if (readmeRes) { if (readmeRes.ok) output.markdown = readmeRes.markdown; else output.readmeError = readmeRes.error; }
+        if (issueRes) { if (issueRes.ok) output.item = issueRes.item; else output.issueError = issueRes.error; }
+        if (prRes) { if (prRes.ok) output.item = prRes.item; else output.prError = prRes.error; }
+        if (commentsRes) { if (commentsRes.ok) output.comments = commentsRes.comments; else output.commentsError = commentsRes.error; }
+        if (fileRes) { if (fileRes.ok) output.markdown = fileRes.content; else output.fileError = fileRes.error; }
+        return output;
+      });
     }
-  });
+  };
+  return Object.freeze(api);
 }

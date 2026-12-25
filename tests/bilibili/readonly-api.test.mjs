@@ -44,7 +44,7 @@ test('normalizes wrapped and already-unwrapped search data, preserving empty suc
 test('exports only frozen read methods and does not perform work on creation', () => {
   const { api, calls } = fixture();
   assert(Object.isFrozen(api));
-  assert.deepEqual(Object.keys(api), ['searchVideos', 'getTranscript', 'getVideo', 'getComments', 'getReplies']);
+  assert.deepEqual(Object.keys(api), ['searchVideos', 'getTranscript', 'getVideo', 'getComments', 'getReplies', 'getCurrentVideo']);
   assert.deepEqual(calls, []);
 });
 
@@ -298,7 +298,91 @@ test('the stable entry exposes capabilities without loading services or fetching
   assert.equal(readOnlyApi.apiVersion, 1);
   assert(Object.isFrozen(readOnlyApi));
   assert.equal(Object.getOwnPropertyDescriptor(window, 'TabProjectReadOnly').writable, false);
-  assert.deepEqual(Object.keys(readOnlyApi.bilibili).sort(), ['searchVideos', 'getTranscript', 'getVideo', 'getComments', 'getReplies', 'listFavoriteFolders', 'listFavoriteVideos', 'searchFavoriteVideos', 'resolveFavoriteFolder', 'searchFavoriteFolders', 'getFavoriteTranscript'].sort());
+  assert.deepEqual(Object.keys(readOnlyApi.bilibili).sort(), ['searchVideos', 'getTranscript', 'getVideo', 'getComments', 'getReplies', 'getCurrentVideo', 'listFavoriteFolders', 'listFavoriteVideos', 'searchFavoriteVideos', 'resolveFavoriteFolder', 'searchFavoriteFolders', 'getFavoriteTranscript', 'getHistory', 'getWatchLater', 'listUpVideos', 'getAiSummary'].sort());
   assert(Object.isFrozen(readOnlyApi.bilibili));
   assert.equal(readOnlyApi.capabilities().methods['bilibili.searchFavoriteVideos'].required[0], 'folderId');
+});
+
+test('getCurrentVideo reads active Bilibili tab and fetches video + transcript concurrently', async () => {
+  const { api, calls } = fixture({
+    queryTabs: async q => q.active ? [{ url: `https://www.bilibili.com/video/${B}?p=2&spm_id_from=test`, title: 'Example _哔哩哔哩_bilibili', active: true }] : []
+  });
+  const result = await api.getCurrentVideo({});
+  assert.equal(result.ok, true);
+  assert.equal(result.searchScope, 'browser-tab');
+  assert.equal(result.tabActive, true);
+  assert.equal(result.video.bvid, B);
+  assert.equal(result.transcript.lineCount, 2);
+  assert.equal(result.transcript.text, cues.map(c => c.content).join(' '));
+  assert.equal(calls.filter(c => c[0] === 'details').length, 1);
+  assert.equal(calls.filter(c => c[0] === 'transcript').length, 1);
+  assert.equal(calls.find(c => c[0] === 'transcript')[2].part, 2);
+});
+
+test('getCurrentVideo never leaks non-Bilibili tabs and handles 0 / multiple open Bilibili tabs', async () => {
+  const empty = fixture({
+    queryTabs: async q => q.active ? [{ url: 'https://private.example/secret', title: 'SECRET_TAB', active: true }] : []
+  });
+  const notFound = await empty.api.getCurrentVideo({});
+  assert.equal(notFound.error.code, 'NOT_FOUND');
+  assert(!JSON.stringify(notFound).includes('SECRET_TAB'));
+
+  const multi = fixture({
+    queryTabs: async q => q.active
+      ? [{ url: 'https://private.example/secret', title: 'SECRET_TAB', active: true }]
+      : [
+          { url: `https://www.bilibili.com/video/${A}`, title: 'Video A_哔哩哔哩_bilibili', lastAccessed: 100 },
+          { url: `https://www.bilibili.com/video/${B}`, title: 'Video B_哔哩哔哩_bilibili', lastAccessed: 200 }
+        ]
+  });
+  const ambiguous = await multi.api.getCurrentVideo({});
+  assert.equal(ambiguous.ok, true);
+  assert.equal(ambiguous.needsConfirmation, true);
+  assert.deepEqual(ambiguous.candidates.map(c => c.bvid), [B, A]);
+  assert(!JSON.stringify(ambiguous).includes('SECRET_TAB'));
+});
+
+test('getCurrentVideo keeps video metadata when transcript is unavailable and validates include', async () => {
+  const { api } = fixture({
+    queryTabs: async q => q.active ? [{ url: `https://www.bilibili.com/video/${B}`, title: 'Demo', active: true }] : [],
+    transcript: async () => ({ ok: false, reasonCode: 'SUBTITLES_UNAVAILABLE', availableLanguages: [], cues: [] })
+  });
+  const result = await api.getCurrentVideo({});
+  assert.equal(result.ok, true);
+  assert.equal(result.video.bvid, B);
+  assert.equal(result.transcriptError.code, 'SUBTITLES_UNAVAILABLE');
+  assert.equal((await api.getCurrentVideo({ include: ['invalid'] })).error.code, 'BAD_INPUT');
+});
+
+test('getCurrentVideo supports selective include subsets and playback without redundant reads', async () => {
+  const playbackOnly = fixture({
+    queryTabs: async q => q.active ? [{ id: 42, url: `https://www.bilibili.com/video/${B}`, title: 'Demo', active: true }] : [],
+    readPlayback: async tabId => { assert.equal(tabId, 42); return { currentTime: 83.5, duration: 221, paused: false }; }
+  });
+  const p = await playbackOnly.api.getCurrentVideo({ include: ['playback'] });
+  assert.equal(p.ok, true);
+  assert.deepEqual(p.playback, { currentTime: 83.5, duration: 221, paused: false });
+  assert.equal(p.transcript, undefined);
+  assert.equal(p.comments, undefined);
+  assert.equal(playbackOnly.calls.length, 0);
+
+  const commentsOnly = fixture({
+    queryTabs: async q => q.active ? [{ id: 42, url: `https://www.bilibili.com/video/${B}`, title: 'Demo', active: true }] : [],
+    readPlayback: async () => { throw new Error('Must not read playback'); }
+  });
+  const c = await commentsOnly.api.getCurrentVideo({ include: ['comments'], commentsLimit: 1 });
+  assert.equal(c.ok, true);
+  assert.equal(c.comments.length, 1);
+  assert.equal(c.transcript, undefined);
+  assert.equal(c.playback, undefined);
+  assert.equal(commentsOnly.calls.filter(x => x[0] === 'transcript').length, 0);
+
+  const missingPlayer = fixture({
+    queryTabs: async q => q.active ? [{ id: 42, url: `https://www.bilibili.com/video/${B}`, title: 'Demo', active: true }] : [],
+    readPlayback: async () => null
+  });
+  const mp = await missingPlayer.api.getCurrentVideo({ include: ['video', 'playback'] });
+  assert.equal(mp.ok, true);
+  assert.equal(mp.video.bvid, B);
+  assert.equal(mp.playbackError.code, 'PLAYBACK_UNAVAILABLE');
 });

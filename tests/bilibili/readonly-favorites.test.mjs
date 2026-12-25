@@ -23,7 +23,7 @@ function params(call) { return new URL(call.path, 'https://api.bilibili.com').se
 test('favorites factory is lazy, frozen and exposes only declared read methods', () => {
   const { api, calls } = fixture();
   assert(Object.isFrozen(api));
-  assert.deepEqual(Object.keys(api), ['listFavoriteFolders', 'listFavoriteVideos', 'searchFavoriteVideos', 'resolveFavoriteFolder', 'getFavoriteTranscript', 'searchFavoriteFolders']);
+  assert.deepEqual(Object.keys(api), ['listFavoriteFolders', 'listFavoriteVideos', 'searchFavoriteVideos', 'resolveFavoriteFolder', 'getFavoriteTranscript', 'searchFavoriteFolders', 'getHistory', 'getWatchLater', 'listUpVideos', 'getAiSummary']);
   assert.deepEqual(calls, []);
 });
 

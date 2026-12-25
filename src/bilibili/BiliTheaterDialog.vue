@@ -75,6 +75,10 @@
             :src="state.videoSrc || undefined"
             :poster="state.cover || undefined"
             :hidden="state.useIframe"
+            @timeupdate="syncTheaterPlayback(false)"
+            @play="syncTheaterPlayback(true)"
+            @pause="syncTheaterPlayback(true)"
+            @seeked="syncTheaterPlayback(true)"
           ></video>
           <BiliVideoBoostHud v-if="state.isOpen && !state.useIframe && state.videoSrc" :hud="holdSpeedHud" />
           <iframe
@@ -293,12 +297,22 @@ import { images } from "../sdk/images";
 import BiliRichText from "./BiliRichText.vue";
 import BiliCommentActionsBar from "./BiliCommentActionsBar.vue";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
+import { updateReadOnlyUiBilibiliPlayback } from "../readonly/ui-context";
 
 // B站剧场响应式状态
 const state = biliTheaterController.state;
 onMounted(() => { void ensureBilibiliTheaterStyles(); });
 const dialogRef = ref<HTMLElement | null>(null);
 const videoRef = ref<HTMLVideoElement | null>(null);
+function syncTheaterPlayback(force: boolean) {
+  const el = videoRef.value;
+  if (!el || !state.bvid) return;
+  updateReadOnlyUiBilibiliPlayback(state.bvid, {
+    currentTime: el.currentTime,
+    duration: Number.isFinite(el.duration) ? el.duration : null,
+    paused: Boolean(el.paused)
+  }, force);
+}
 useVideoFailover(state, videoRef, () => biliTheaterController.playbackFailed());
 const { hud: holdSpeedHud } = useVideoHoldSpeed({
   videoRef,

@@ -140,7 +140,7 @@ const tabs = computed<{ id: SettingsSection; icon: IconName; name: string; desc:
   { id: "shortcuts", icon: "zap", name: t("settings.tab.shortcuts"), desc: t("settings.shortcuts.desc") },
   { id: "wallpaper", icon: "sun", name: t("settings.tab.appearance"), desc: t("theme.sectionDesc") },
   { id: "sync", icon: "cloud", name: t("settings.tab.sync"), desc: "通过 WebDAV 在多台设备间同步配置，也可导出或恢复本地快照。" },
-  { id: "accounts", icon: "user-check", name: "账号与连接", desc: "集中管理 GitHub 与 Todoist 账号凭据，全部仅保存于本地浏览器。" },
+  { id: "accounts", icon: "user-check", name: "账号与连接", desc: "集中管理 GitHub、Todoist 及自备 ASR API 凭据，全部仅保存于本地浏览器。" },
   { id: "about", icon: "book-open", name: t("settings.about.title"), desc: t("settings.about.desc") },
 ]);
 

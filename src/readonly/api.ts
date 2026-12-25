@@ -1,5 +1,6 @@
 import { createBilibiliReadOnlyApi } from "../bilibili/readonly-api";
 import { bindReadNamespace, READONLY_METHOD_DEFINITIONS, READONLY_PROTOCOL, READONLY_CONTRACT_ID } from "./catalog";
+import { readReadOnlyUiContext } from "./ui-context";
 
 // 只在显式调用时加载站点服务；本入口不挂载工作区、不读取本地个人资料。
 let githubApiPromise: Promise<ReturnType<typeof import("../github/readonly-api").createGitHubReadOnlyApi>> | undefined;
@@ -16,7 +17,13 @@ async function getGithubApi() {
         trending: async options => {
           const { fetchGitHubTrendingTopRepos } = await import("../github/trending-digest");
           return fetchGitHubTrendingTopRepos(options);
-        }
+        },
+        queryTabs: async queryInfo => {
+          const tabsApi = (globalThis as any).chrome?.tabs;
+          if (typeof tabsApi?.query !== "function") return [];
+          return tabsApi.query(queryInfo);
+        },
+        readUiContext: async () => (await readReadOnlyUiContext()).github
       })
     );
   }
@@ -64,6 +71,38 @@ const bilibiliVideos = createBilibiliReadOnlyApi({
     const { bilibiliService } = await import("../services/bilibili.service");
     signal.throwIfAborted();
     return bilibiliService.getSubReplies(aid, rootId, page, limit, signal);
+  },
+  async queryTabs(queryInfo) {
+    const tabsApi = (globalThis as any).chrome?.tabs;
+    if (typeof tabsApi?.query !== "function") return [];
+    return tabsApi.query(queryInfo);
+  },
+  async readUiContext() {
+    return (await readReadOnlyUiContext()).bilibili;
+  },
+  async aiSummary(params, signal) {
+    const favoritesApi = await getFavoritesApi();
+    signal.throwIfAborted();
+    return favoritesApi.getAiSummary(params, signal);
+  },
+  async readPlayback(tabId, signal) {
+    signal.throwIfAborted();
+    const scriptingApi = (globalThis as any).chrome?.scripting;
+    if (typeof scriptingApi?.executeScript !== "function") return null;
+    const [res] = await scriptingApi.executeScript({
+      target: { tabId },
+      func: () => {
+        const video = document.querySelector("video");
+        if (!video) return null;
+        return {
+          currentTime: Number.isFinite(video.currentTime) ? Math.round(video.currentTime * 10) / 10 : null,
+          duration: Number.isFinite(video.duration) ? Math.round(video.duration * 10) / 10 : null,
+          paused: typeof video.paused === "boolean" ? video.paused : null
+        };
+      }
+    });
+    signal.throwIfAborted();
+    return res?.result ?? null;
   }
 });
 

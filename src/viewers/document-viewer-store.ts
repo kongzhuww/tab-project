@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import { setReadOnlyUiGitHub } from "../readonly/ui-context";
 
 export type DocumentKind = "prompt" | "article" | "aihot" | "github";
 export type DocumentMode = "edit" | "preview" | "variables";
@@ -394,6 +395,7 @@ export const documentViewerController = {
         notice: opts.notice ?? ""
       }
     };
+    if (activate) setReadOnlyUiGitHub({ repo: opts.fullName, kind: "repo", title: opts.fullName });
     return upsertTab(nextTab, activate);
   },
 
@@ -401,6 +403,8 @@ export const documentViewerController = {
     if (documentViewerState.tabs.some((t) => t.id === tabId)) {
       documentViewerState.activeTabId = tabId;
       documentViewerState.isOpen = true;
+      const tab = documentViewerState.tabs.find((t) => t.id === tabId);
+      setReadOnlyUiGitHub(tab?.kind === "github" && tab.github ? { repo: tab.github.fullName, kind: "repo", title: tab.title } : null);
     }
   },
 
@@ -411,11 +415,13 @@ export const documentViewerController = {
     if (documentViewerState.tabs.length === 0) {
       documentViewerState.activeTabId = null;
       documentViewerState.isOpen = false;
+      setReadOnlyUiGitHub(null);
       return;
     }
     if (documentViewerState.activeTabId === tabId) {
       const next = documentViewerState.tabs[Math.min(idx, documentViewerState.tabs.length - 1)];
       documentViewerState.activeTabId = next?.id || null;
+      setReadOnlyUiGitHub(next?.kind === "github" && next.github ? { repo: next.github.fullName, kind: "repo", title: next.title } : null);
     }
   },
 
@@ -423,6 +429,7 @@ export const documentViewerController = {
     documentViewerState.isOpen = false;
     documentViewerState.tabs = [];
     documentViewerState.activeTabId = null;
+    setReadOnlyUiGitHub(null);
   },
 
   setFontSize(size: number): void {

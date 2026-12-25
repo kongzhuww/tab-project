@@ -1,5 +1,6 @@
 import { InputError, text, integer, failure, bounded } from "./readonly-common";
 import { normalizeFavResourceItem } from "./bili-api-guards";
+import { calculateWbiSign } from "./wbi-and-subtitles";
 
 export interface BiliFavoritesReadOnlyDeps {
   json: (path: string, signal: AbortSignal) => Promise<any>;
@@ -356,6 +357,167 @@ export function createBiliFavoritesReadOnlyApi(deps: BiliFavoritesReadOnlyDeps) 
         }
         return { ...result, ...crossSummary(progress), complete: false, stopReason: result.error?.code === "TIMEOUT" ? "timeout" : "upstream_error" };
       });
+    },
+    getHistory(input: unknown, outer?: AbortSignal) {
+      return bounded(input, ["limit", "cursor", "max", "viewAt"], async (args, signal) => {
+        const limit = integer(args.limit, 10, 20, "limit");
+        const params = new URLSearchParams({ ps: String(limit), type: "archive" });
+        if (args.cursor !== undefined) {
+          if (typeof args.cursor !== "string") throw new InputError("cursor 必须是 \"max:viewAt\" 格式字符串");
+          const match = args.cursor.trim().match(/^([1-9][0-9]{0,19}):([0-9]{1,10})$/);
+          if (!match) throw new InputError("cursor 必须是 \"max:viewAt\" 格式字符串");
+          params.set("max", match[1]);
+          params.set("view_at", match[2]);
+        } else {
+          if (args.max !== undefined) {
+            const max = identifier(String(args.max), "max");
+            params.set("max", max!);
+          }
+          if (args.viewAt !== undefined) {
+            const viewAt = integer(args.viewAt, 0, 9999999999, "viewAt", 0);
+            params.set("view_at", String(viewAt));
+          }
+        }
+        const data = await deps.json(`/x/web-interface/history/cursor?${params}`, signal);
+        signal.throwIfAborted();
+        if (!data || (data.list != null && !Array.isArray(data.list))) throw new Error("Invalid history response");
+        const raw = (data.list || []).slice(0, limit);
+        const videos = raw.map((item: any) => {
+          const bvid = String(item?.history?.bvid || "");
+          if (!/^BV[0-9A-Za-z]{10}$/.test(bvid)) return null;
+          const viewed = Number(item?.view_at);
+          return {
+            bvid, title: clean(item?.title, 300), author: clean(item?.author_name, 100),
+            durationSeconds: count(item?.duration), progressSeconds: count(item?.progress),
+            url: `https://www.bilibili.com/video/${bvid}`,
+            viewedAt: Number.isFinite(viewed) && viewed > 0 ? new Date(viewed * 1000).toISOString() : null
+          };
+        }).filter(Boolean);
+        const nextMax = responseId(data?.cursor?.max);
+        const nextViewAt = count(data?.cursor?.view_at);
+        const hasMore = Boolean(nextMax && nextViewAt !== null && nextViewAt > 0 && raw.length >= limit);
+        const nextCursor = hasMore ? `${nextMax}:${nextViewAt}` : null;
+        return {
+          ok: true, apiVersion: 1, source: "bilibili-history", untrustedContent: true, personalData: true,
+          limit, videos, returnedResourceCount: raw.length, omittedResourceCount: raw.length - videos.length,
+          hasMore, nextCursor,
+          ...(hasMore ? { continuation: { cursor: nextCursor, limit } } : {})
+        };
+      }, outer);
+    },
+    getWatchLater(input: unknown, outer?: AbortSignal) {
+      return bounded(input, ["page", "limit"], async (args, signal) => {
+        const page = integer(args.page, 1, 100, "page"), limit = integer(args.limit, 10, 20, "limit");
+        const data = await deps.json("/x/v2/history/toview/web", signal);
+        signal.throwIfAborted();
+        if (!data || (data.list != null && !Array.isArray(data.list))) throw new Error("Invalid watch-later response");
+        const all = (data.list || []).map((item: any) => {
+          const bvid = String(item?.bvid || "");
+          if (!/^BV[0-9A-Za-z]{10}$/.test(bvid)) return null;
+          const added = Number(item?.add_at);
+          return {
+            bvid, title: clean(item?.title, 300), author: clean(item?.owner?.name, 100),
+            durationSeconds: count(item?.duration), progressSeconds: count(item?.progress),
+            url: `https://www.bilibili.com/video/${bvid}`,
+            favoritedAt: Number.isFinite(added) && added > 0 ? new Date(added * 1000).toISOString() : null
+          };
+        }).filter(Boolean);
+        const totalCount = count(data.count) ?? all.length;
+        const start = (page - 1) * limit;
+        const videos = all.slice(start, start + limit);
+        const hasMore = start + limit < all.length;
+        return {
+          ok: true, apiVersion: 1, source: "bilibili-watch-later", untrustedContent: true, personalData: true,
+          page, limit, totalCount, videos, hasMore, nextPage: hasMore ? page + 1 : null
+        };
+      }, outer);
+    },
+    listUpVideos(input: unknown, outer?: AbortSignal) {
+      return bounded(input, ["mid", "page", "limit", "order", "query"], async (args, signal) => {
+        const mid = identifier(args.mid, "mid")!;
+        const page = integer(args.page, 1, 100, "page"), limit = integer(args.limit, 10, 20, "limit");
+        const order = args.order ?? "pubdate";
+        if (typeof order !== "string" || !["pubdate", "click", "stow"].includes(order)) throw new InputError("order 必须是 pubdate、click 或 stow");
+        const query = text(args.query, "query");
+        const nav = await deps.json("/x/web-interface/nav", signal);
+        signal.throwIfAborted();
+        const imgUrl = String(nav?.wbi_img?.img_url || ""), subUrl = String(nav?.wbi_img?.sub_url || "");
+        const ik = imgUrl.split("/").pop()?.replace(/\.[^.]+$/, "") || "";
+        const sk = subUrl.split("/").pop()?.replace(/\.[^.]+$/, "") || "";
+        if (!ik || !sk) throw new Error("WBI keys unavailable");
+        const params: Record<string, string | number> = { mid, pn: page, ps: limit, order };
+        if (query) params.keyword = query;
+        const { signedQuery } = calculateWbiSign(params, ik, sk);
+        const data = await deps.json(`/x/space/wbi/arc/search?${signedQuery}`, signal);
+        signal.throwIfAborted();
+        const vlist = Array.isArray(data?.list?.vlist) ? data.list.vlist : [];
+        const videos = vlist.slice(0, limit).map((item: any) => {
+          const bvid = String(item?.bvid || "");
+          if (!/^BV[0-9A-Za-z]{10}$/.test(bvid)) return null;
+          const length = String(item?.length || "");
+          const durationSeconds = /^\d+(?::\d+){1,2}$/.test(length)
+            ? length.split(":").reduce((n: number, part: string) => n * 60 + Number(part), 0)
+            : count(item?.length);
+          const created = Number(item?.created);
+          return {
+            bvid, title: clean(item?.title, 300), author: clean(item?.author, 100),
+            durationSeconds, url: `https://www.bilibili.com/video/${bvid}`,
+            publishedAt: Number.isFinite(created) && created > 0 ? new Date(created * 1000).toISOString() : null
+          };
+        }).filter(Boolean);
+        const totalCount = count(data?.page?.count);
+        const hasMore = totalCount !== null ? page * limit < totalCount : vlist.length >= limit;
+        return {
+          ok: true, apiVersion: 1, source: "bilibili-up-videos", untrustedContent: true,
+          mid, page, limit, order, ...(query ? { query } : {}),
+          totalCount, videos, ...pagination(hasMore, page)
+        };
+      }, outer);
+    },
+    getAiSummary(input: unknown, outer?: AbortSignal) {
+      return bounded(input, ["bvid", "target"], async (args, signal) => {
+        const raw = text(args.bvid ?? args.target, "bvid", 300);
+        if (!raw) throw new InputError("必须提供 bvid 或 B站视频链接 target");
+        const match = raw.match(/(BV[0-9A-Za-z]{10})/);
+        if (!match) throw new InputError("bvid 或 target 中未找到有效 BV 号");
+        const bvid = match[1];
+        const [view, nav] = await Promise.all([
+          deps.json(`/x/web-interface/view?bvid=${encodeURIComponent(bvid)}`, signal),
+          deps.json("/x/web-interface/nav", signal)
+        ]);
+        signal.throwIfAborted();
+        if (!nav?.isLogin) return failure("NEED_LOGIN", "B站官方 AI 总结需要登录态");
+        const cid = responseId(view?.cid);
+        const upMid = responseId(view?.owner?.mid);
+        if (!cid || !upMid) return failure("NOT_FOUND", "未能获取视频 cid 或 UP 主 ID");
+        const imgUrl = String(nav?.wbi_img?.img_url || ""), subUrl = String(nav?.wbi_img?.sub_url || "");
+        const ik = imgUrl.split("/").pop()?.replace(/\.[^.]+$/, "") || "";
+        const sk = subUrl.split("/").pop()?.replace(/\.[^.]+$/, "") || "";
+        if (!ik || !sk) throw new Error("WBI keys unavailable");
+        const { signedQuery } = calculateWbiSign({ bvid, cid, up_mid: upMid }, ik, sk);
+        const data = await deps.json(`/x/web-interface/view/conclusion/get?${signedQuery}`, signal);
+        signal.throwIfAborted();
+        const modelResult = data?.model_result;
+        const summary = clean(modelResult?.summary, 4000);
+        const rawOutline = Array.isArray(modelResult?.outline) ? modelResult.outline : [];
+        const outline = rawOutline.slice(0, 30).map((sec: any) => ({
+          title: clean(sec?.title, 200),
+          timestamp: count(sec?.timestamp),
+          partSummaries: Array.isArray(sec?.part_outline)
+            ? sec.part_outline.slice(0, 20).map((p: any) => ({ content: clean(p?.content, 500), timestamp: count(p?.timestamp) }))
+            : []
+        }));
+        if (!summary && !outline.length) {
+          return failure("AI_SUMMARY_UNAVAILABLE", "该视频暂无 B站官方 AI 总结；可改用 getTranscript 读取现有字幕", {
+            video: { bvid, title: clean(view?.title, 300), author: clean(view?.owner?.name, 100), url: `https://www.bilibili.com/video/${bvid}` }
+          });
+        }
+        return {
+          ok: true, apiVersion: 1, source: "bilibili-ai-summary", untrustedContent: true,
+          video: { bvid, title: clean(view?.title, 300), author: clean(view?.owner?.name, 100), durationSeconds: count(view?.duration), url: `https://www.bilibili.com/video/${bvid}` },
+          summary, outline
+        };
+      }, outer);
     }
   };
   return Object.freeze(api);

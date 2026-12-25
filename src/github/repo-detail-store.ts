@@ -2,6 +2,7 @@
  * GitHub 仓库 README 详情抽屉状态与逻辑控制器
  */
 import { reactive, readonly } from "vue";
+import { setReadOnlyUiGitHub } from "../readonly/ui-context";
 import { ReadSessionSlot } from "../core/read-session";
 import { markdownAstEngine } from "../utils/markdown-ast";
 import { GitHubDetailReadError, readRepositoryDocument, readRepositorySpecificDocument } from "./detail-read";
@@ -229,6 +230,7 @@ class GitHubRepoDetailController {
       readmeMarkdown: "", readmeHtml: "", headings: [], isZh: false,
       hasReadme: false, notice: "", error: null
     });
+    setReadOnlyUiGitHub({ repo: fullName, kind: "repo", title: fullName });
     const cached = this.documentCache.get(fullName.toLowerCase());
     if (cached && Date.now() - cached.savedAt < 5 * 60 * 1000) {
       Object.assign(state, cached.snapshot, { isOpen: true, revision: state.revision, isLoading: false, error: null });
@@ -250,6 +252,7 @@ class GitHubRepoDetailController {
   public close(): void {
     if (githubTaskCreation.saving) return;
     this.stopReading(); ++state.revision; state.isOpen = false;
+    setReadOnlyUiGitHub(null);
     // Keep the singleton account listener so closed-detail caches also invalidate.
   }
 

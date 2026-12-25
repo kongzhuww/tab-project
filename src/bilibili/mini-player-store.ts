@@ -4,6 +4,7 @@ import { biliOverlayState } from "./overlay-state";
 import { afterMediaPlaybackStarts, PlaybackSession } from "./playback-request";
 import { notifyBili } from "./bili-notify";
 import { openCommentReplyDialog, toggleCommentReaction } from "./comment-actions";
+import { setReadOnlyUiBilibili } from "../readonly/ui-context";
 import {
   bilibiliService,
   getBiliQualityShortLabel,
@@ -572,6 +573,7 @@ export const biliMiniPlayerController = {
 
       s.pages = streamResult.pages || [];
       s.currentPageIndex = Math.max(0, streamResult.currentPage - 1);
+      if (s.bvid) setReadOnlyUiBilibili({ bvid: s.bvid, part: s.currentPageIndex + 1, title: s.title });
 
       if (streamResult.acceptQuality?.length) {
         s.qualities = streamResult.acceptQuality.map((qn, idx) => ({
@@ -818,6 +820,12 @@ export const biliMiniPlayerController = {
       biliActiveMiniPlayerId.value = nextActive?.id || "";
     }
     syncLegacyActiveProxy();
+    const activeRt = runtimes.get(biliActiveMiniPlayerId.value);
+    if (activeRt?.state.bvid) {
+      setReadOnlyUiBilibili({ bvid: activeRt.state.bvid, part: activeRt.state.currentPageIndex + 1, title: activeRt.state.title });
+    } else {
+      setReadOnlyUiBilibili(null);
+    }
   },
 
   /**

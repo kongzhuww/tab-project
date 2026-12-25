@@ -23,12 +23,30 @@ export interface ReadOnlyComment {
   isTop?: boolean;
 }
 
+export interface ReadOnlyTab {
+  id?: number;
+  url?: string;
+  title?: string;
+  active?: boolean;
+  lastAccessed?: number;
+}
+
+export interface ReadOnlyPlayback {
+  currentTime: number | null;
+  duration: number | null;
+  paused: boolean | null;
+}
+
 export interface BiliReadOnlyDeps {
   search: (query: string, page: number, limit: number, signal: AbortSignal) => Promise<unknown>;
   transcript: (bvid: string, options: { language?: string; part?: number }, signal: AbortSignal) => Promise<BiliSubtitleDetailResult>;
   details: (bvid: string, signal: AbortSignal) => Promise<any>;
   comments: (aid: number | string, page: number, limit: number, sort: number, signal: AbortSignal) => Promise<{ comments: BiliCommentItem[]; total: number; hasMore: boolean }>;
   replies: (aid: number | string, rootId: string, page: number, limit: number, signal: AbortSignal) => Promise<{ replies: BiliCommentItem[]; total: number; hasMore: boolean }>;
+  queryTabs?: (queryInfo: { active?: boolean; lastFocusedWindow?: boolean; url?: string }) => Promise<ReadOnlyTab[]>;
+  readUiContext?: () => Promise<{ bvid: string; part?: number; title?: string; playback?: ReadOnlyPlayback; updatedAt: number } | null>;
+  readPlayback?: (tabId: number, signal: AbortSignal) => Promise<ReadOnlyPlayback | null>;
+  aiSummary?: (params: { target: string }, signal: AbortSignal) => Promise<any>;
 }
 
 const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\p{P}\p{Z}\s]/gu, "");
@@ -175,7 +193,23 @@ export function createBilibiliReadOnlyApi(deps: BiliReadOnlyDeps) {
     return raw;
   }
 
-  return Object.freeze({
+  function parseTabVideo(tab: ReadOnlyTab) {
+    if (typeof tab?.url !== "string") return null;
+    let parsed: URL;
+    try { parsed = new URL(tab.url); } catch { return null; }
+    if (!["https:", "http:"].includes(parsed.protocol) || !/^(?:www\.|m\.)?bilibili\.com$/i.test(parsed.hostname)) return null;
+    const match = parsed.pathname.match(/^\/video\/(BV[0-9A-Za-z]{10})(?:\/|$)/);
+    if (!match) return null;
+    const rawPart = parsed.searchParams.get("p");
+    const part = rawPart && /^[1-9]\d{0,3}$/.test(rawPart) ? Math.min(1000, Number(rawPart)) : 1;
+    const cleanTitle = plainText(tab.title).replace(/\s*[_-]\s*哔哩哔哩\s*[_-]\s*bilibili\s*$/i, "").slice(0, 200);
+    return {
+      tabId: typeof tab.id === "number" && Number.isSafeInteger(tab.id) ? tab.id : undefined,
+      bvid: match[1], part, title: cleanTitle, active: Boolean(tab.active),
+      url: `https://www.bilibili.com/video/${match[1]}${part > 1 ? `?p=${part}` : ""}`
+    };
+  }
+  const api = {
     searchVideos(input: unknown) {
       return bounded(input, ["query", "author", "page", "limit"], async (args, signal) => {
         const query = text(args.query, "query");
@@ -269,6 +303,167 @@ export function createBilibiliReadOnlyApi(deps: BiliReadOnlyDeps) {
           replies: result.replies.map(normalizeComment), scope: "returned-page"
         };
       });
+    },
+    getCurrentVideo(input: unknown, outer?: AbortSignal) {
+      return bounded(input, ["origin", "include", "language", "offset", "maxChars", "commentsLimit"], async (args, signal) => {
+        const originFilter = args.origin === undefined ? undefined : String(args.origin);
+        if (originFilter !== undefined && originFilter !== "browser-tab" && originFilter !== "tab-project") {
+          throw new InputError("origin 必须是 browser-tab 或 tab-project");
+        }
+        const allowedInclude = new Set(["video", "transcript", "comments", "playback", "aiSummary"]);
+        const rawInclude = args.include === undefined ? ["video", "transcript"] : args.include;
+        if (!Array.isArray(rawInclude) || rawInclude.length < 1 || rawInclude.length > 5 || rawInclude.some((x: unknown) => typeof x !== "string" || !allowedInclude.has(x))) {
+          throw new InputError("include 必须是 video/transcript/comments/playback/aiSummary 的非空数组");
+        }
+        const include = new Set<string>(rawInclude);
+        const language = text(args.language, "language", 32);
+        if (language && !/^[a-zA-Z][a-zA-Z0-9-]*$/.test(language)) throw new InputError("language 必须是语言代码，如 zh 或 en");
+        const offset = integer(args.offset, 0, 10000000, "offset", 0);
+        const maxChars = integer(args.maxChars, 12000, 60000, "maxChars");
+        const commentsLimit = integer(args.commentsLimit, 10, 20, "commentsLimit");
+        const canQueryTabs = typeof deps.queryTabs === "function";
+        const canReadUi = typeof deps.readUiContext === "function";
+        if (!canQueryTabs && !canReadUi) return failure("NEED_SETUP", "当前运行环境不支持读取浏览器标签页或 TabProject 页面状态");
+
+        type VideoCandidate = { origin: "browser-tab" | "tab-project"; tabId?: number; bvid: string; part: number; title: string; active: boolean; url: string; playback?: ReadOnlyPlayback };
+        const candidates: VideoCandidate[] = [];
+        const seenKeys = new Set<string>();
+
+        // 1. 收集外部 B站视频标签页（不依赖焦点，优先保留活跃标签页）
+        if (originFilter !== "tab-project" && canQueryTabs) {
+          const [activeTabs, biliTabs] = await Promise.all([
+            deps.queryTabs!({ active: true, lastFocusedWindow: true }).catch(() => []),
+            deps.queryTabs!({ url: "*://*.bilibili.com/video/*" }).catch(() => [])
+          ]);
+          signal.throwIfAborted();
+          const orderedTabs = [
+            ...activeTabs,
+            ...[...biliTabs].sort((a, b) => Number(b.lastAccessed || 0) - Number(a.lastAccessed || 0))
+          ];
+          for (const tab of orderedTabs) {
+            const parsed = parseTabVideo(tab);
+            if (!parsed) continue;
+            const key = `${parsed.bvid}:${parsed.part}`;
+            if (seenKeys.has(key)) continue;
+            seenKeys.add(key);
+            if (candidates.length < 10) candidates.push({ origin: "browser-tab", ...parsed });
+          }
+        }
+
+        // 2. 收集 TabProject 内部正在打开的视频（不依赖焦点）
+        if (originFilter !== "browser-tab" && canReadUi) {
+          const ui = await deps.readUiContext!().catch(() => null);
+          signal.throwIfAborted();
+          if (ui && /^BV[0-9A-Za-z]{10}$/.test(ui.bvid)) {
+            const part = ui.part && Number.isSafeInteger(ui.part) && ui.part >= 1 ? ui.part : 1;
+            const key = `${ui.bvid}:${part}`;
+            if (!seenKeys.has(key)) {
+              seenKeys.add(key);
+              candidates.push({
+                origin: "tab-project",
+                bvid: ui.bvid,
+                part,
+                title: ui.title || ui.bvid,
+                active: false,
+                url: `https://www.bilibili.com/video/${ui.bvid}${part > 1 ? `?p=${part}` : ""}`,
+                ...(ui.playback ? { playback: ui.playback } : {})
+              });
+            }
+          }
+        }
+
+        if (!candidates.length) {
+          return failure("NOT_FOUND", originFilter === "tab-project" ? "TabProject 内部当前没有打开中的 B站视频" : "当前没有打开中的 B站视频标签页或 TabProject 视频", { searchScope: originFilter || "all-open-sources" });
+        }
+        if (candidates.length > 1) {
+          return {
+            ok: true, apiVersion: 1, source: "bilibili-current-video", untrustedContent: true,
+            needsConfirmation: true,
+            candidates: candidates.map(({ origin, bvid, part, title, url }) => ({ origin, bvid, part, title, url })),
+            message: "检测到多个打开中的 B站视频，未自动拉取字幕或评论；请向用户确认或指定 origin。"
+          };
+        }
+        const selected = candidates[0];
+        const selectionScope = selected.origin;
+
+        const target = selected.url;
+        const timeoutMs = args.timeoutMs;
+        const readPlayback = () => {
+          if (!include.has("playback")) return Promise.resolve(undefined);
+          if (selected.origin === "tab-project") {
+            return Promise.resolve(selected.playback ? { ok: true as const, playback: selected.playback } : failure("PLAYBACK_UNAVAILABLE", "TabProject 内部播放器暂未上报播放进度"));
+          }
+          if (typeof deps.readPlayback !== "function" || selected.tabId === undefined) return Promise.resolve(failure("PLAYBACK_UNAVAILABLE", "当前环境无法读取播放进度"));
+          return deps.readPlayback(selected.tabId, signal)
+            .then(data => data ? { ok: true as const, playback: data } : failure("PLAYBACK_UNAVAILABLE", "未找到正在播放的视频元素"))
+            .catch(() => failure("PLAYBACK_UNAVAILABLE", "读取播放进度失败"));
+        };
+        const readAiSummary = () => {
+          if (!include.has("aiSummary")) return Promise.resolve(undefined);
+          if (typeof deps.aiSummary !== "function") return Promise.resolve(failure("AI_SUMMARY_UNAVAILABLE", "当前环境未接入官方 AI 总结"));
+          return deps.aiSummary({ target }, signal).catch(() => failure("UPSTREAM_ERROR", "AI 总结读取失败"));
+        };
+        const [videoRes, initialTranscriptRes, commentsRes, playbackRes, aiSummaryRes] = await Promise.all([
+          include.has("video") ? api.getVideo({ target, ...(timeoutMs !== undefined ? { timeoutMs } : {}) }).catch(() => failure("UPSTREAM_ERROR", "视频详情读取失败")) : Promise.resolve(undefined),
+          include.has("transcript") ? api.getTranscript({ target, offset, maxChars, ...(language ? { language } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) }, signal).catch(() => failure("UPSTREAM_ERROR", "字幕读取失败")) : Promise.resolve(undefined),
+          include.has("comments") ? api.getComments({ target, limit: commentsLimit, sort: "hot", ...(timeoutMs !== undefined ? { timeoutMs } : {}) }).catch(() => failure("UPSTREAM_ERROR", "评论读取失败")) : Promise.resolve(undefined),
+          readPlayback(),
+          readAiSummary()
+        ]);
+        signal.throwIfAborted();
+
+        // 若请求了 aiSummary 但官方总结不可用，且未同时请求 transcript，自动回退一次字幕读取以减少调用轮次。
+        let transcriptRes = initialTranscriptRes;
+        let aiSummaryFallback: string | undefined;
+        if (aiSummaryRes && !aiSummaryRes.ok && !include.has("transcript")) {
+          aiSummaryFallback = "transcript";
+          transcriptRes = await api.getTranscript({ target, offset, maxChars, ...(language ? { language } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) }, signal).catch(() => failure("UPSTREAM_ERROR", "字幕读取失败"));
+          signal.throwIfAborted();
+        }
+
+        const output: Record<string, any> = {
+          ok: true, apiVersion: 1, source: "bilibili-current-video", untrustedContent: true,
+          origin: selected.origin, searchScope: selectionScope, tabActive: selected.active,
+          video: videoRes?.ok ? videoRes.video : { bvid: selected.bvid, part: selected.part, title: selected.title, url: selected.url }
+        };
+        if (videoRes && !videoRes.ok) output.videoError = videoRes.error;
+        if (aiSummaryRes) {
+          if (aiSummaryRes.ok) {
+            output.aiSummary = { summary: aiSummaryRes.summary, outline: aiSummaryRes.outline };
+          } else {
+            output.aiSummaryError = aiSummaryRes.error;
+            if (aiSummaryFallback) output.aiSummaryFallback = aiSummaryFallback;
+          }
+        }
+        if (playbackRes) {
+          if (playbackRes.ok) output.playback = playbackRes.playback;
+          else output.playbackError = playbackRes.error;
+        }
+        if (transcriptRes) {
+          if (transcriptRes.ok) {
+            output.transcript = {
+              language: transcriptRes.language, languageLabel: transcriptRes.languageLabel,
+              availableLanguages: transcriptRes.availableLanguages, lineCount: transcriptRes.lineCount,
+              totalCharacters: transcriptRes.totalCharacters, offset: transcriptRes.offset,
+              complete: transcriptRes.complete, nextOffset: transcriptRes.nextOffset, text: transcriptRes.text
+            };
+            if (transcriptRes.nextOffset !== null) {
+              output.continuation = {
+                method: "bilibili.getTranscript",
+                params: { target: selected.bvid, part: selected.part, ...(transcriptRes.language ? { language: transcriptRes.language } : {}), offset: transcriptRes.nextOffset, maxChars }
+              };
+            }
+          } else {
+            output.transcriptError = transcriptRes.error;
+          }
+        }
+        if (commentsRes) {
+          if (commentsRes.ok) output.comments = commentsRes.comments;
+          else output.commentsError = commentsRes.error;
+        }
+        return output;
+      }, outer);
     }
-  });
+  };
+  return Object.freeze(api);
 }

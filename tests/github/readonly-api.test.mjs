@@ -293,7 +293,7 @@ test('GitHub entry exposes only declared read-only methods and capabilities', as
   t.after(() => { globalThis.window = oldWindow; });
   const { readOnlyApi } = await loadTsModule('src/readonly/main.ts');
   assert(Object.isFrozen(readOnlyApi.github));
-  assert.deepEqual(Object.keys(readOnlyApi.github).sort(), ['searchRepositories', 'getRepository', 'getReadme', 'listIssues', 'getIssueOrPull', 'listComments', 'searchIssues', 'listReleases', 'getLatestRelease', 'listCommits', 'getFile', 'getTrending', 'listMyRepositories', 'listMyStars', 'checkStarred', 'listNotifications', 'listReviewComments'].sort());
+  assert.deepEqual(Object.keys(readOnlyApi.github).sort(), ['searchRepositories', 'getRepository', 'getReadme', 'listIssues', 'getIssueOrPull', 'listComments', 'searchIssues', 'listReleases', 'getLatestRelease', 'listCommits', 'getFile', 'getTrending', 'listMyRepositories', 'listMyStars', 'checkStarred', 'listNotifications', 'listReviewComments', 'getCurrentPage'].sort());
   assert(Object.hasOwn(readOnlyApi.capabilities().methods, 'github.searchRepositories'));
   assert(Object.hasOwn(readOnlyApi.capabilities().methods, 'github.listComments'));
   assert(Object.hasOwn(readOnlyApi.capabilities().methods, 'github.getFile'));

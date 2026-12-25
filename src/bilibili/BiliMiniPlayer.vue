@@ -22,6 +22,7 @@ import { useVideoHoldSpeed } from "./video-hold-speed";
 import BiliVideoBoostHud from "./BiliVideoBoostHud.vue";
 import { biliTheaterController } from "./theater-store";
 import { windowManagerController } from "../core/window-manager.store";
+import { updateReadOnlyUiBilibiliPlayback } from "../readonly/ui-context";
 import { t } from "../i18n";
 
 const props = defineProps<{ session?: BiliMiniPlayerState }>();
@@ -740,6 +741,11 @@ function onTimeUpdate() {
       state.duration = videoRef.value.duration || 0;
     }
     updateFlyingDanmakus();
+    updateReadOnlyUiBilibiliPlayback(state.bvid, {
+      currentTime: videoRef.value.currentTime,
+      duration: Number.isFinite(videoRef.value.duration) ? videoRef.value.duration : null,
+      paused: Boolean(videoRef.value.paused)
+    });
   }
 }
 
@@ -752,6 +758,13 @@ function onPlay() {
     });
   }
   controller.play();
+  if (videoRef.value) {
+    updateReadOnlyUiBilibiliPlayback(state.bvid, {
+      currentTime: videoRef.value.currentTime,
+      duration: Number.isFinite(videoRef.value.duration) ? videoRef.value.duration : null,
+      paused: false
+    }, true);
+  }
   if (videoRef.value && state.bvid) {
     void attachBiliPlaybackSync({ bvid: state.bvid, title: state.title, cover: state.cover }, videoRef.value);
   }
@@ -759,6 +772,13 @@ function onPlay() {
 
 function onPause() {
   controller.pause();
+  if (videoRef.value) {
+    updateReadOnlyUiBilibiliPlayback(state.bvid, {
+      currentTime: videoRef.value.currentTime,
+      duration: Number.isFinite(videoRef.value.duration) ? videoRef.value.duration : null,
+      paused: true
+    }, true);
+  }
 }
 
 function onVolumeChange() {

@@ -1,4 +1,5 @@
 import { computed, reactive } from "vue";
+import { setReadOnlyUiBilibili } from "../readonly/ui-context";
 import { biliOverlayState } from "./overlay-state";
 import { notifyBili } from "./bili-notify";
 import { openCommentReplyDialog, toggleCommentReaction } from "./comment-actions";
@@ -215,6 +216,7 @@ export const biliTheaterController = {
     state.rawSubtitleText = "";
 
     this.dispatch("open", video);
+    if (bvid) setReadOnlyUiBilibili({ bvid, part: preferredPage, title: state.title });
 
     // 1. 尝试解析 HTML5 直链视频流（拿到直链立即起播，不再等待评论与字幕）
     try {
@@ -305,6 +307,7 @@ export const biliTheaterController = {
       }
     }
     this.dispatch("close");
+    setReadOnlyUiBilibili(null);
   },
 
   playbackFailed() {

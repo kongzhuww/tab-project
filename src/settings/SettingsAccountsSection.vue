@@ -155,6 +155,106 @@
 
       <p v-if="todoMessage" class="account-save-msg" role="status">{{ todoMessage }}</p>
     </div>
+
+    <!-- 自备语音转写 (ASR) API -->
+    <div class="settings-subgroup">
+      <div class="settings-subgroup-title">
+        <span>语音转写 (ASR) API</span>
+      </div>
+
+      <p class="hint" style="margin: 0 0 12px;">
+        仅在你显式触发转写、且视频既无字幕也无 B站官方 AI 总结时作为兜底调用；默认关闭，绝不自动运行或消耗额度，凭据仅保存于本地浏览器。
+      </p>
+
+      <div v-if="!asrReady" class="gh-settings-retry-row">
+        <button type="button" class="btn-secondary" :disabled="asrLoading || !active" @click="readAsrSettings">
+          {{ asrLoading ? "正在读取设置…" : "重试读取设置" }}
+        </button>
+      </div>
+
+      <div class="fields-grid">
+        <div class="field full-width">
+          <label class="asr-enable-row" for="settings-asr-enabled">
+            <input
+              id="settings-asr-enabled"
+              v-model="asrForm.enabled"
+              type="checkbox"
+              :disabled="!asrReady || asrSaving"
+            />
+            <span>允许在手动触发时调用自备 ASR 接口转写无字幕视频</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label for="settings-asr-endpoint">接口地址（兼容 OpenAI 转写格式）</label>
+          <input
+            id="settings-asr-endpoint"
+            v-model="asrForm.endpoint"
+            type="url"
+            placeholder="例如：https://api.openai.com/v1/audio/transcriptions"
+            autocomplete="off"
+            :disabled="!asrReady || asrSaving"
+          />
+        </div>
+
+        <div class="field">
+          <label for="settings-asr-model">模型名称</label>
+          <input
+            id="settings-asr-model"
+            v-model="asrForm.model"
+            type="text"
+            placeholder="whisper-1"
+            autocomplete="off"
+            :disabled="!asrReady || asrSaving"
+          />
+        </div>
+
+        <div class="field full-width">
+          <label for="settings-asr-key">API Key</label>
+          <div class="token-input-wrap">
+            <input
+              id="settings-asr-key"
+              v-model="asrForm.apiKey"
+              :type="showAsrKey ? 'text' : 'password'"
+              placeholder="sk-...（仅保存于本地浏览器，不会通过只读 IPC 暴露）"
+              autocomplete="off"
+              :disabled="!asrReady || asrSaving"
+            />
+            <button
+              type="button"
+              class="token-toggle-btn"
+              :aria-label="showAsrKey ? '隐藏 ASR API Key' : '显示 ASR API Key'"
+              :aria-pressed="showAsrKey"
+              :disabled="!asrReady || asrSaving"
+              @click="showAsrKey = !showAsrKey"
+            >
+              {{ showAsrKey ? "隐藏" : "显示" }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="account-actions-row">
+        <button
+          type="button"
+          class="btn-secondary"
+          :disabled="!asrReady || asrSaving"
+          @click="resetAsr"
+        >
+          清除配置
+        </button>
+        <button
+          type="button"
+          class="btn-save-green"
+          :disabled="!asrReady || asrSaving"
+          @click="saveAsr"
+        >
+          {{ asrSaving ? "保存中…" : "保存 ASR 设置" }}
+        </button>
+      </div>
+
+      <p v-if="asrMessage" class="account-save-msg" role="status">{{ asrMessage }}</p>
+    </div>
   </section>
 </template>
 
@@ -162,6 +262,7 @@
 import { onBeforeUnmount, reactive, ref, watch } from "vue";
 import { gitHubService } from "../services/github.service";
 import { todoistService } from "../services/todoist.service";
+import { clearAsrConfig, DEFAULT_ASR_CONFIG, loadAsrConfig, saveAsrConfig } from "../services/asr-config";
 
 const props = withDefaults(defineProps<{ active?: boolean }>(), { active: false });
 
@@ -195,6 +296,15 @@ const todoMessage = ref("");
 const todoToken = ref("");
 let todoInitial = "";
 let todoReadVersion = 0;
+
+// ---------------- ASR API State ----------------
+const showAsrKey = ref(false);
+const asrReady = ref(false);
+const asrLoading = ref(false);
+const asrSaving = ref(false);
+const asrMessage = ref("");
+const asrForm = reactive({ ...DEFAULT_ASR_CONFIG });
+let asrReadVersion = 0;
 
 async function readGitHubSettings() {
   if (disposed || !props.active || ghLoading.value || ghSaving.value) return;
@@ -256,14 +366,18 @@ watch(
     if (visible) {
       void readGitHubSettings();
       void readTodoistSettings();
+      void readAsrSettings();
     } else {
       ++ghReadVersion;
       ++todoReadVersion;
+      ++asrReadVersion;
       ghLoading.value = false;
       todoLoading.value = false;
+      asrLoading.value = false;
       pauseTests();
       showGhToken.value = false;
       showTodoToken.value = false;
+      showAsrKey.value = false;
     }
   },
   { immediate: true, flush: "sync" }
@@ -369,11 +483,71 @@ async function saveTodoist() {
     todoSaving.value = false;
   }
 }
+
+async function readAsrSettings() {
+  if (disposed || !props.active || asrLoading.value || asrSaving.value) return;
+  const version = ++asrReadVersion;
+  asrLoading.value = true;
+  try {
+    const cfg = await loadAsrConfig();
+    if (disposed || !props.active || version !== asrReadVersion) return;
+    Object.assign(asrForm, cfg);
+    asrReady.value = true;
+    asrMessage.value = "";
+  } catch {
+    if (!disposed && props.active && version === asrReadVersion) {
+      asrReady.value = false;
+      asrMessage.value = "读取 ASR 设置失败，请重试读取。";
+    }
+  } finally {
+    if (version === asrReadVersion) asrLoading.value = false;
+  }
+}
+
+async function saveAsr() {
+  if (disposed || !props.active || !asrReady.value || asrSaving.value) return;
+  asrSaving.value = true;
+  asrMessage.value = "";
+  try {
+    const saved = await saveAsrConfig({ ...asrForm });
+    Object.assign(asrForm, saved);
+    asrMessage.value = "ASR 设置已保存于本地浏览器。";
+  } catch (error: any) {
+    asrMessage.value = error?.message || "保存失败，请检查输入的接口地址。";
+  } finally {
+    asrSaving.value = false;
+  }
+}
+
+async function resetAsr() {
+  if (disposed || !props.active || !asrReady.value || asrSaving.value) return;
+  asrSaving.value = true;
+  asrMessage.value = "";
+  try {
+    await clearAsrConfig();
+    Object.assign(asrForm, DEFAULT_ASR_CONFIG);
+    showAsrKey.value = false;
+    asrMessage.value = "已清除本地 ASR 配置。";
+  } catch {
+    asrMessage.value = "清除失败，请重试。";
+  } finally {
+    asrSaving.value = false;
+  }
+}
 </script>
 
 <style scoped>
 .gh-settings-retry-row {
   margin-bottom: 12px;
+}
+
+.asr-enable-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 500;
 }
 
 .token-input-wrap {

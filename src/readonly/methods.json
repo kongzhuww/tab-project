@@ -44,6 +44,26 @@
         "collection": "video"
       }
     },
+    "bilibili.getCurrentVideo": {
+      "optional": [
+        "origin",
+        "include",
+        "language",
+        "offset",
+        "maxChars",
+        "commentsLimit",
+        "timeoutMs"
+      ],
+      "defaults": {
+        "include": ["video", "transcript"],
+        "maxChars": 12000,
+        "commentsLimit": 10
+      },
+      "notes": "Detects open Bilibili videos from both browser tabs and TabProject UI (focus-independent). If both exist and differ (and origin is omitted), returns needsConfirmation:true with lightweight candidates without reading transcript/comments. Pass origin (browser-tab or tab-project) to pick one. Pass any subset in include (video/transcript/comments/playback; default [video, transcript]).",
+      "output": {
+        "collection": "video"
+      }
+    },
     "bilibili.getTranscript": {
       "oneOf": [
         "target: BV id or full bilibili.com/video/ link",
@@ -212,6 +232,32 @@
       "notes": "Explicit personal-data task: resolve one folder, server-search query only inside it, then read ONE existing subtitle. folderName must be unique across completely scanned created-folder metadata; duplicates return candidates. Without bvid, video query must be complete with exactly one candidate and no omitted resources. Multiple videos return AMBIGUOUS_MATCH; partial search returns INCOMPLETE_SEARCH, no subtitle read. Explicit bvid must occur in the specified folder query before subtitle read. maxRequests/selection.requestsUsed bound ONLY favorite-directory and video-list API reads (budgetScope=favorite-selection), with folderRequestsUsed and videoRequestsUsed broken out; the one existing subtitle operation may internally read video metadata/track endpoints, bounded by the same overall timeout. No all-folders scan, audio download, transcription or retries. Continuation returns method=bilibili.getTranscript plus params, pinning BV/part/language without rerunning folder selection. selection.complete is selection coverage; top-level complete/nextOffset refer to the subtitle page.",
       "output": {"collection": "video"}
     },
+    "bilibili.getHistory": {
+      "optional": ["limit", "cursor", "max", "viewAt", "timeoutMs"],
+      "defaults": {"limit": 10, "maxLimit": 20},
+      "notes": "Explicit personal-data read of one cursor page of Bilibili video watch history. Pass continuation.cursor (or nextCursor) to page further; legacy max and viewAt remain supported. No retries or writes.",
+      "output": {"collection": "videos"}
+    },
+    "bilibili.getWatchLater": {
+      "optional": ["page", "limit", "timeoutMs"],
+      "defaults": {"page": 1, "limit": 10, "maxLimit": 20},
+      "notes": "Explicit personal-data read of the logged-in user's Bilibili watch-later list, paginated locally from one API call. No retries or writes.",
+      "output": {"collection": "videos"}
+    },
+    "bilibili.listUpVideos": {
+      "required": ["mid"],
+      "optional": ["page", "limit", "order", "query", "timeoutMs"],
+      "defaults": {"page": 1, "limit": 10, "maxLimit": 20, "order": "pubdate"},
+      "orders": ["pubdate", "click", "stow"],
+      "notes": "Lists uploaded videos for one explicit Bilibili UP mid using WBI-signed arc/search. Optional query filters by keyword server-side.",
+      "output": {"collection": "videos"}
+    },
+    "bilibili.getAiSummary": {
+      "oneOf": ["bvid: BV video id", "target: Bilibili video link"],
+      "optional": ["timeoutMs"],
+      "notes": "Reads Bilibili's official pre-generated AI video summary via WBI-signed conclusion/get (requires login). Not all videos have summaries; returns AI_SUMMARY_UNAVAILABLE when absent instead of retrying or triggering generation. Fall back to bilibili.getTranscript if needed.",
+      "output": {"collection": "video"}
+    },
     "bilibili.resolveFavoriteFolder": {
       "required": [
         "name"
@@ -295,6 +341,12 @@
       "output": {
         "collection": "repositories"
       }
+    },
+    "github.getCurrentPage": {
+      "optional": ["origin", "include", "maxChars", "offset", "commentsLimit", "timeoutMs"],
+      "defaults": {"maxChars": 12000, "commentsLimit": 10},
+      "notes": "Detects open GitHub repo/issue/PR/file pages from both browser tabs and TabProject UI (focus-independent). If both exist and differ (and origin is omitted), returns needsConfirmation:true with lightweight candidates without reading README/comments. Pass origin (browser-tab or tab-project) to pick one. Pass any subset in include (repo/readme/issue/pr/comments/file); defaults by page kind.",
+      "output": {"collection": "item"}
     },
     "github.getRepository": {
       "required": [

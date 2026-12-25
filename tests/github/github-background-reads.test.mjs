@@ -34,7 +34,7 @@ test('discovery read survives view detach and returns without duplicate fetch', 
 async function details() {
   const pending = [];
   const ctx = sandbox({ document: { hidden: false }, githubTaskCreation: { saving: false },
-    GitHubDetailReadError: Error, prepareReadmeHtml: html => html, markdownAstEngine: { renderMarkdown: () => '<p>fixture</p>' },
+    GitHubDetailReadError: Error, prepareReadmeHtml: html => html, markdownAstEngine: { renderMarkdown: () => '<p>fixture</p>' }, setReadOnlyUiGitHub: () => {},
     readRepositoryDocument: async () => { const task = deferred(); pending.push(task); return task.promise; } });
   vm.runInContext(slot + '\n' + await source('src/github/repo-detail-store.ts') + '\nglobalThis.api = githubRepoDetailController; globalThis.state = githubRepoDetailState;', ctx);
   return { ctx, pending };
