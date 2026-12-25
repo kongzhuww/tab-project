@@ -146,7 +146,7 @@ echo "现在回到浏览器标签页，几秒内会自动变为「已连接」�
 }
 
 /** Generate a self-contained Windows PowerShell installation script for the Native Messaging host. */
-export function buildWindowsInstaller(extensionId: string, hostSource: string): string {
+export function buildWindowsInstaller(extensionId: string, hostSource: string, readOnly = false): string {
   const id = validateExtensionId(extensionId);
   if (/^'@/m.test(hostSource)) throw new Error('Host source contains unsafe PowerShell terminator.');
   const manifestTemplate = buildManifestJson(id, '__HOST_RUNNER_PATH__');
@@ -217,6 +217,32 @@ foreach ($reg in $RegPaths) {
   Set-ItemProperty -Path $reg -Name '(Default)' -Value $ManifestFile
 }
 
+if (${readOnly ? '$true' : '$false'}) {
+  $ReadOnlyDir = Join-Path $InstallDir 'readonly'
+  New-Item -ItemType Directory -Force -Path $ReadOnlyDir | Out-Null
+  $Sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+  $SystemSid = New-Object Security.Principal.SecurityIdentifier('S-1-5-18')
+  $Acl = New-Object Security.AccessControl.DirectorySecurity
+  $Acl.SetAccessRuleProtection($true, $false)
+  $Acl.SetOwner($Sid)
+  foreach ($Principal in @($Sid, $SystemSid)) {
+    $Rule = New-Object Security.AccessControl.FileSystemAccessRule($Principal, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+    $Acl.AddAccessRule($Rule)
+  }
+  Set-Acl -LiteralPath $ReadOnlyDir -AclObject $Acl
+  $Random = New-Object byte[] 32
+  $Rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+  try { $Rng.GetBytes($Random) } finally { $Rng.Dispose() }
+  $Secret = -join ($Random | ForEach-Object { $_.ToString('x2') })
+  $PipeUser = $Sid.Value.Replace('-', '_')
+  $Connection = @{ protocol = 1; extensionId = $ExtensionId; endpoint = "\\\\.\\pipe\\tab-project-readonly-$PipeUser-$ExtensionId"; secret = $Secret }
+  $ConfigFile = Join-Path $ReadOnlyDir 'connection.json'
+  $Temporary = Join-Path $ReadOnlyDir ([guid]::NewGuid().ToString() + '.json')
+  [System.IO.File]::WriteAllText($Temporary, ($Connection | ConvertTo-Json -Compress), $Utf8NoBom)
+  Move-Item -LiteralPath $Temporary -Destination $ConfigFile -Force
+  Write-Host 'Installed authenticated read-only IPC; secret is not printed.'
+}
+
 Write-Host "Installed $HostName for extension $ExtensionId using $NodeBin."
 Write-Host "Return to the browser tab; it will connect automatically."
 `;
@@ -229,8 +255,8 @@ const CMD_PS1_MARKER = ':::__TAB_PROJECT_PS1_PAYLOAD__:::';
  * Extracts the embedded UTF-8 PowerShell payload after CMD_PS1_MARKER into %TEMP% and runs it via `-File`
  * so every command line stays well below cmd.exe's 8,191-character limit regardless of host script size.
  */
-export function buildWindowsCmdInstaller(extensionId: string, hostSource: string): string {
-  const ps1 = buildWindowsInstaller(extensionId, hostSource).replace(/\r?\n/g, '\r\n');
+export function buildWindowsCmdInstaller(extensionId: string, hostSource: string, readOnly = false): string {
+  const ps1 = buildWindowsInstaller(extensionId, hostSource, readOnly).replace(/\r?\n/g, '\r\n');
   const bootstrap = [
     '@echo off',
     'chcp 65001 >nul',

@@ -97,12 +97,12 @@ export function applySiteAssetPatch(data: BookmarkBooksStoreData, target: SiteAs
   return next;
 }
 /** Old preview notes are imported only when no shared decision exists. Conflicts are retained read-only. */
-export function importLegacySiteRemarks(data: BookmarkBooksStoreData, remarks: Record<string, unknown>): BookmarkBooksStoreData {
+export function importLegacySiteRemarks(data: BookmarkBooksStoreData, remarks: Record<string, unknown>, index?: ReturnType<typeof indexSiteAssets>): BookmarkBooksStoreData {
   const next = { ...data, notes: { ...data.notes } };
   for (const [url, value] of Object.entries(remarks)) {
     const key = siteAssetKey(url);
     if (!key || typeof value !== 'string' || !value.trim()) continue;
-    const current = readSiteAssets(next, { url }).note;
+    const current = readSiteAssets(next, { url }, undefined, index).note;
     if (!Object.hasOwn(next.notes, key)) next.notes[key] = current.trim() ? current : value;
     const archive = `legacy-${key}`;
     if (next.notes[key] !== value && !Object.hasOwn(next.notes, archive)) next.notes[archive] = value;

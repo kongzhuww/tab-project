@@ -1,5 +1,7 @@
 import type { TodoistTaskItem } from "./task-list-store";
 import { createTaskStartDateReader } from "./task-date-helper";
+import { isTodoistTaskCompleted } from "./task-status";
+export { isTodoistTaskCompleted } from "./task-status";
 
 export interface TodoistRawTask {
   id: string;
@@ -18,11 +20,6 @@ export interface TodoistRawTask {
   section_id?: string;
   url?: string;
   [key: string]: any;
-}
-
-/** Unified API v1 uses checked; legacy REST responses used is_completed. */
-export function isTodoistTaskCompleted(task: { checked?: unknown; is_completed?: unknown }): boolean {
-  return typeof task.checked === "boolean" ? task.checked : task.is_completed === true;
 }
 
 export interface TodoistRawProject {

@@ -10,6 +10,7 @@
 - `aiCrossModuleRetrievalEnabled`、`aiCrossModuleRetrievalPolicyV1` 与 `aiCrossModuleRetrievalAuthRevV1` 默认关闭（`false`），用于跨标签页分权控制 AI 助手是否允许检索标题、摘要、正文、Office 或发送至远程服务商；选择“仅本次会话”时授权策略写入 `chrome.storage.session` 下的 `aiCrossModuleRetrievalSessionPolicyV1`（关闭浏览器即自动过期，不持久化到 `local`）。撤销授权会立即中止在途检索并清空待发送上下文，始终隔离 `Secure` 层凭据。
 - `tab_project_shared_task_v1:*`（写入 `chrome.storage.session`）为多标签页共享任务冷却结果与元数据，按条目上限（40 条）、总大小上限（1 MiB）与 TTL 自动淘汰，退出登录或切账号时按前缀清理，不进同步。
 - `diagnosticsPrefsV1` 为已退役诊断模块的历史本机键，不创建遥测上报或同步至云端。
+- Native 只读资料入口不新增持久化键或另建索引：只读取明确来源的原生书签、`bookmarkBooksV1`/兼容旧备注、已保存文章与 RSS 订阅。仍复用上面的 AI 授权与撤销，Native IPC 的模型目的地按 unknown 处理，不能以本地连接绕过远程发送/正文限制。RSS 文章仅显式读取指定已保存频道，不写缓存、不自动续读或订阅；不改变现有同步分类。多来源读取不是跨 Chrome API/storage 的原子事务，revision 用于核验续页条件与所读快照，变更即拒绝旧续页。
 
 ## 文件生命周期与附件隔离
 

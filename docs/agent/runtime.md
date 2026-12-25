@@ -7,7 +7,7 @@
   - 覆盖式侧栏：`sidepanel.html` / `src/sidepanel/SidePanelApp.vue` / `InPageSideDrawer.vue`（`src/background/web-side-drawer.ts` 按需注入，无浏览器原生 `sidePanel` 权限）
   - 注册中心：内置模块与全屏卡片以 `src/modules/builtins.ts` 为准；B 站 (`bilibili.html`) / GitHub (`github.html`) 独立标签页为既有产品功能，不强行合并或关闭。
 - **本机 AI 与退役链路**：
-  - 现行 `manifest.json` 在 `optional_permissions` 中包含 `nativeMessaging`，`src/native-bridge/` 与 `native-host/`（`HOST_VERSION 1.3.1`）支持可选本机 AI CLI/ACP 与本机 `stdio` MCP 工具宿主；`debugger` 为 `optional_permissions` 按需申请。
+  - 现行 `manifest.json` 在 `optional_permissions` 中包含 `nativeMessaging`，`src/native-bridge/` 与 `native-host/`（`HOST_VERSION 1.4.0`）支持可选本机 AI CLI/ACP 与本机 `stdio` MCP 工具宿主；`debugger` 为 `optional_permissions` 按需申请。
   - 已彻底物理移除并严禁恢复：**海狸聊天室 (`chat`)、笔记本/Obsidian (`obsidian`)、QQ (`qq`)、YouTube (`youtube`)、模型评测 (`model`)、ArkPets/桌宠、原「常用网站 (`FavoriteSites`)」、经典皮肤 (`src/legacy-home/`)、独立同步/日历/频道模块、旧调试 CLI / Broker (`lw-cli`)**。
 - **四层正向依赖与服务契约**：
   - `View (Vue SFC / src/toolkit/)` → `Store & Controller (reactive + useCardActivity)` → `Domain Service (Zero DOM + AbortSignal)` → `Infrastructure (chrome.storage.local / IndexedDB / OPFS / DNR)`。

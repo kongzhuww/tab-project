@@ -32,6 +32,8 @@ import { listContextStickerFolders, saveContextSticker } from "./context-sticker
 import { LIBRARY_CHANGE_KEY } from "../stickers/library-index";
 import { createRuntimeMessageRouter, sendRuntimeMessage } from "../core/runtime-protocol";
 import { NATIVE_HOST_NAME } from "../native-bridge/installer";
+import { initReadOnlyNativeBridge } from "./readonly-native";
+initReadOnlyNativeBridge();
 
 export function isTrustedExtensionSender(sender: any): boolean {
   if (!sender || typeof chrome === "undefined" || !chrome.runtime?.id) return false;

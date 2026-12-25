@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { accessSync, constants, mkdirSync, statSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, statSync, readFileSync, lstatSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const HOST_VERSION = '1.3.1';
+export const HOST_VERSION = '1.4.0';
 export const PROTOCOL_VERSION = 1;
 export const MAX_INCOMING_BYTES = 1024 * 1024;
 export const MAX_OUTGOING_BYTES = 960 * 1024;
@@ -1463,14 +1465,176 @@ export async function handleNativeRequest(request) {
   return { ok: false, id, error: `Unsupported action: ${action || '(empty)'}` };
 }
 
+// BEGIN GENERATED READONLY CONTRACT
+export const READONLY_CONTRACT_ID = "2353a42846f0e6b7";
+const READONLY_CALL_KEYS = Object.freeze(["method","params","view","budget"]);
+const READONLY_VIEWS = Object.freeze(["summary","titles","status","full"]);
+export const READONLY_METHODS = Object.freeze([
+  "capabilities",
+  "help",
+  "diagnostics",
+  "bilibili.searchVideos",
+  "bilibili.getVideo",
+  "bilibili.getTranscript",
+  "bilibili.getComments",
+  "bilibili.getReplies",
+  "bilibili.listFavoriteFolders",
+  "bilibili.listFavoriteVideos",
+  "bilibili.searchFavoriteVideos",
+  "bilibili.resolveFavoriteFolder",
+  "bilibili.searchFavoriteFolders",
+  "github.searchRepositories",
+  "github.getRepository",
+  "github.getReadme",
+  "github.listIssues",
+  "github.getIssueOrPull",
+  "github.listComments",
+  "github.searchIssues",
+  "github.listReleases",
+  "github.getLatestRelease",
+  "github.listCommits",
+  "github.getFile",
+  "github.listMyRepositories",
+  "github.checkStarred",
+  "github.listMyStars",
+  "github.listNotifications",
+  "github.listReviewComments",
+  "todoist.listProjects",
+  "todoist.listSections",
+  "todoist.queryTasks",
+  "todoist.listTasks",
+  "todoist.getTask",
+  "todoist.listLabels",
+  "todoist.listComments",
+  "github.getTrending",
+  "library.search",
+  "library.getItem",
+  "rss.listChannels",
+  "rss.getArticles"
+]);
+// END GENERATED READONLY CONTRACT
+const readonlyFailure = (code, message) => ({ ok: false, error: { code, message } });
+export function validReadOnlyRequest(request) {
+  const object = value => value && typeof value === 'object' && !Array.isArray(value);
+  const validCall = value => object(value) && Object.keys(value).every(k => READONLY_CALL_KEYS.includes(k)) &&
+    READONLY_METHODS.includes(value.method) && (value.params === undefined || object(value.params)) && (value.budget === undefined || object(value.budget)) &&
+    (value.view === undefined || READONLY_VIEWS.includes(value.view));
+  return object(request) && (Object.hasOwn(request, 'calls')
+    ? Object.keys(request).length === 1 && Array.isArray(request.calls) && request.calls.length > 0 && request.calls.length <= 10 && request.calls.every(validCall)
+    : validCall(request));
+}
+
+function loadReadOnlyConfig(extensionId) {
+  const directory = process.platform === 'win32'
+    ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'tab-project-native-host', 'readonly')
+    : path.join(os.homedir(), '.tab-project-native-host', 'readonly');
+  const filename = path.join(directory, 'connection.json');
+  const dir = lstatSync(directory), file = lstatSync(filename);
+  if (!dir.isDirectory() || dir.isSymbolicLink() || !file.isFile() || file.isSymbolicLink()) throw new Error('Unsafe IPC configuration');
+  if (process.platform !== 'win32' && (dir.uid !== process.getuid() || file.uid !== process.getuid() || (dir.mode & 0o077) || (file.mode & 0o077))) throw new Error('Unsafe IPC permissions');
+  const config = JSON.parse(readFileSync(filename, 'utf8').replace(/^\uFEFF/, ''));
+  if (config.protocol !== 1 || config.extensionId !== extensionId || !/^[a-f0-9]{64}$/.test(config.secret || '')) throw new Error('IPC configuration mismatch');
+  if (process.platform === 'win32') {
+    if (!config.endpoint.startsWith('\\\\.\\pipe\\tab-project-readonly-') || !config.endpoint.endsWith('-' + extensionId) || /[\r\n]/.test(config.endpoint)) throw new Error('Invalid pipe');
+  } else if (config.endpoint !== path.join(directory, 'read.sock')) throw new Error('Invalid socket');
+  return config;
+}
+
+/** Read-only IPC never calls handleNativeRequest, spawn, MCP or exec. */
+export async function startReadOnlyIpc({ config, send, timeoutMs = 35000 }) {
+  if (!/^[a-f0-9]{64}$/.test(config.secret || '')) throw new Error('Invalid IPC secret');
+  const sockets = new Set(), pending = new Map();
+  const expected = Buffer.from(config.secret, 'ascii');
+  const emit = (socket, id, result) => {
+    if (socket.destroyed) return;
+    let wire = JSON.stringify({ id, result });
+    if (Buffer.byteLength(wire) > 900 * 1024) wire = JSON.stringify({ id, result: readonlyFailure('OUTPUT_LIMIT', 'IPC output exceeds limit') });
+    socket.write(wire + '\n');
+  };
+  const server = createServer(socket => {
+    if (sockets.size >= 8) { socket.destroy(); return; }
+    sockets.add(socket);
+    socket.setTimeout(45000, () => socket.destroy());
+    let buffer = Buffer.alloc(0);
+    socket.on('error', () => {});
+    socket.on('data', chunk => {
+      buffer = Buffer.concat([buffer, chunk]);
+      let newline;
+      while ((newline = buffer.indexOf(10)) >= 0) {
+        const line = buffer.subarray(0, newline); buffer = buffer.subarray(newline + 1);
+        if (line.length > 64 * 1024) { socket.destroy(); return; }
+        let message;
+        try { message = JSON.parse(line.toString('utf8')); } catch { socket.destroy(); return; }
+        const token = typeof message?.token === 'string' && /^[a-f0-9]{64}$/.test(message.token) ? Buffer.from(message.token, 'ascii') : Buffer.alloc(0);
+        if (token.length !== expected.length || !timingSafeEqual(token, expected)) { emit(socket, null, readonlyFailure('FORBIDDEN', 'IPC authentication failed')); socket.end(); return; }
+        const id = message.id;
+        if (message.cancel === true && typeof id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(id) && Object.keys(message).every(k => ['id','token','cancel'].includes(k))) {
+          for (const [nativeId, item] of pending) if (item.socket === socket && item.id === id) {
+            clearTimeout(item.timer); pending.delete(nativeId); send({ action: 'readonly_cancel', id: nativeId });
+          }
+          emit(socket, id, readonlyFailure('CANCELLED', 'Read-only request cancelled'));
+          continue;
+        }
+        if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(id) || Object.keys(message).some(k => !['id','token','request','clientVersion'].includes(k)) || (message.clientVersion !== undefined && (typeof message.clientVersion !== 'string' || !/^[A-Za-z0-9._-]{1,80}$/.test(message.clientVersion))) || !validReadOnlyRequest(message.request)) {
+          emit(socket, typeof id === 'string' ? id.slice(0,100) : null, readonlyFailure('BAD_INPUT', 'Only whitelisted read-only calls are accepted')); continue;
+        }
+        if (pending.size >= 8 || [...pending.values()].some(p => p.socket === socket && p.id === id) || [...pending.values()].filter(p => p.socket === socket).length >= 4) { emit(socket, id, readonlyFailure('BUSY', 'Read-only queue is full')); continue; }
+        const nativeId = randomUUID();
+        const timer = setTimeout(() => {
+          pending.delete(nativeId);
+          emit(socket, id, readonlyFailure('TIMEOUT', 'Read-only request timed out; no automatic retry'));
+          send({ action: 'readonly_cancel', id: nativeId });
+        }, timeoutMs);
+        pending.set(nativeId, { socket, id, timer });
+        send({ action: 'readonly_request', id: nativeId, request: message.request, ...(message.clientVersion ? { clientVersion: message.clientVersion } : {}) });
+      }
+      if (buffer.length > 64 * 1024) socket.destroy();
+    });
+    socket.on('close', () => {
+      sockets.delete(socket);
+      for (const [id, item] of pending) if (item.socket === socket) {
+        clearTimeout(item.timer); pending.delete(id); send({ action: 'readonly_cancel', id });
+      }
+    });
+  });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(config.endpoint, resolve); });
+  server.on('error', () => {});
+  return {
+    accept(message) {
+      const item = pending.get(message?.id);
+      if (!item || message.action !== 'readonly_result') return;
+      clearTimeout(item.timer); pending.delete(message.id);
+      emit(item.socket, item.id, message.result && typeof message.result === 'object' ? message.result : readonlyFailure('UPSTREAM_ERROR', 'Invalid browser reply'));
+    },
+    close() {
+      for (const item of pending.values()) clearTimeout(item.timer);
+      pending.clear();
+      for (const socket of sockets) socket.destroy();
+      return new Promise(resolve => server.close(resolve));
+    }
+  };
+}
+
+
 function startStdioLoop() {
   const writeMessage = (payload) => {
     try { process.stdout.write(encodeNativeMessage(payload)); } catch {}
   };
 
   let chain = Promise.resolve();
+  let readonlyIpc, attaching;
   const decode = createMessageDecoder(
     (msg) => {
+      if (msg?.action === 'readonly_result') { readonlyIpc?.accept(msg); return; }
+      if (msg?.action === 'readonly_attach') {
+        if (!attaching) attaching = (async () => {
+          const origin = process.argv.find(arg => /^chrome-extension:\/\//.test(arg));
+          if (!/^[a-p]{32}$/.test(msg.extensionId || '') || origin !== `chrome-extension://${msg.extensionId}/`) throw new Error('Origin mismatch');
+          readonlyIpc = await startReadOnlyIpc({ config: loadReadOnlyConfig(msg.extensionId), send: writeMessage });
+        })();
+        void attaching.then(() => writeMessage({ action: 'readonly_attached', ok: true, protocol: PROTOCOL_VERSION, hostVersion: HOST_VERSION, contractId: READONLY_CONTRACT_ID, methods: READONLY_METHODS }), () => writeMessage({ action: 'readonly_attached', ok: false }));
+        return;
+      }
       chain = chain
         .then(() => handleNativeRequest(msg))
         .then(writeMessage)
@@ -1481,6 +1645,7 @@ function startStdioLoop() {
 
   process.stdin.on('data', decode);
   process.stdin.on('end', () => {
+    void readonlyIpc?.close();
     killActiveChildren();
     setTimeout(() => process.exit(0), 500).unref();
     chain.finally(() => process.exit(0));

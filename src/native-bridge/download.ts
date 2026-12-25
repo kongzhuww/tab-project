@@ -8,21 +8,22 @@ import {
 
 declare const chrome: any;
 
-export function generateInstallerDownload(extensionId: string, platform: InstallerPlatform = detectInstallerPlatform()): {
+export function generateInstallerDownload(extensionId: string, platform: InstallerPlatform = detectInstallerPlatform(), readOnly = false): {
   filename: string;
   content: string;
   mimeType: string;
   runHint: string;
 } {
   if (platform === 'windows') {
-    const filename = 'tab-project-install.cmd';
+    const filename = readOnly ? 'tab-project-readonly-install.cmd' : 'tab-project-install.cmd';
     return {
       filename,
-      content: buildWindowsCmdInstaller(extensionId, nativeHostSource),
+      content: buildWindowsCmdInstaller(extensionId, nativeHostSource, readOnly),
       mimeType: 'text/plain;charset=utf-8',
       runHint: `双击下载的 ${filename} 即可自动安装`,
     };
   }
+  if (readOnly) throw new Error('本机只读 IPC 的自动安装当前仅支持 Windows；未修改其他平台配置。');
   const filename = 'tab-project-install.sh';
   return {
     filename,
@@ -50,13 +51,14 @@ async function waitForDownloadPath(downloadId: number, fallbackFilename: string)
 
 export async function triggerInstallerDownload(
   extensionId: string,
-  platform: InstallerPlatform = detectInstallerPlatform()
+  platform: InstallerPlatform = detectInstallerPlatform(),
+  readOnly = false
 ): Promise<{
   filename: string;
   runHint: string;
   downloadId?: number;
 }> {
-  const { filename, content, mimeType, runHint } = generateInstallerDownload(extensionId, platform);
+  const { filename, content, mimeType, runHint } = generateInstallerDownload(extensionId, platform, readOnly);
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
 

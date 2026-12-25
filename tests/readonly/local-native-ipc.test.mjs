@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,rm,chmod} from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import {randomBytes} from 'node:crypto';
+import {startReadOnlyIpc} from '../../native-host/tab-project-native-host.mjs';
+import {createNativeReadClient} from '../../tools/readonly-client/native-client.mjs';
+import {loadTsModule} from '../helpers/load-ts.mjs';
+const {dispatchReadOnly}=await loadTsModule('src/readonly/dispatcher.ts');
+const {createLibraryReadOnlyApi}=await loadTsModule('src/readonly/library-api.ts');
+
+test('real authenticated IPC routes explicit local search through dispatcher budgets and titles without a browser',async t=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'tab-local-ipc-'));
+ const extensionId='a'.repeat(32),secret=randomBytes(32).toString('hex');
+ const endpoint=process.platform==='win32'?`\\\\.\\pipe\\tab-project-readonly-local-${process.pid}-${path.basename(dir)}-${extensionId}`:path.join(dir,'read.sock');
+ const config={protocol:1,extensionId,secret,endpoint},configPath=path.join(dir,'connection.json');
+ await writeFile(configPath,JSON.stringify(config),{mode:0o600});if(process.platform!=='win32')await chmod(dir,0o700);
+ let reads=0,deny=false;
+ const library=createLibraryReadOnlyApi({authorize:async()=>{if(deny)throw new Error('Revoked');return {revision:10,snippet:true};},read:async key=>{assert.equal(key,'logicweaver_saved_articles_v1');reads++;return [{id:'one',title:'Synthetic saved article',content:'Not returned in titles',url:'https://example.com/article'}];},bookmarks(){throw new Error('No bookmark scan');},fetchFeed(){throw new Error('No network');}});
+ const registry={capabilities:()=>({methods:{'library.search':{optional:['limit','offset','revision','timeoutMs'],defaults:{limit:10}}}}),library};
+ let host;
+ host=await startReadOnlyIpc({config,send:message=>{if(message.action==='readonly_request')void dispatchReadOnly(message.request,undefined,registry).then(result=>host.accept({action:'readonly_result',id:message.id,result}));}});
+ const client=createNativeReadClient({configPath,clientVersion:'synthetic-pi'});
+ t.after(async()=>{client.close();await host.close();await rm(dir,{recursive:true,force:true});});
+ const result=await client.request({method:'library.search',params:{query:'saved',sources:['articles']},view:'titles',budget:{maxItems:1,maxChars:2000}});
+ assert.equal(result.ok,true);assert.equal(result.results[0].title,'Synthetic saved article');assert.equal(result.results[0].url,'https://example.com/article');assert.equal(result.results[0].source,'articles');assert.equal(result.limit,1);assert.equal(reads,1);
+ assert(!JSON.stringify(result).includes('Not returned in titles'));assert(!JSON.stringify(result).includes(secret));
+ deny=true;const blocked=await client.request({method:'library.search',params:{query:'saved',sources:['articles']}});assert.equal(blocked.ok,false);assert.equal(blocked.results,undefined);assert.equal(reads,1);
+});

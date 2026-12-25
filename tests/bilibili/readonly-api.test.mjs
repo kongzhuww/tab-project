@@ -287,5 +287,7 @@ test('the stable entry exposes capabilities without loading services or fetching
   assert.equal(readOnlyApi.apiVersion, 1);
   assert(Object.isFrozen(readOnlyApi));
   assert.equal(Object.getOwnPropertyDescriptor(window, 'TabProjectReadOnly').writable, false);
-  assert.deepEqual(Object.keys(readOnlyApi.bilibili), ['searchVideos', 'getTranscript', 'getVideo', 'getComments', 'getReplies']);
+  assert.deepEqual(Object.keys(readOnlyApi.bilibili).sort(), ['searchVideos', 'getTranscript', 'getVideo', 'getComments', 'getReplies', 'listFavoriteFolders', 'listFavoriteVideos', 'searchFavoriteVideos', 'resolveFavoriteFolder', 'searchFavoriteFolders'].sort());
+  assert(Object.isFrozen(readOnlyApi.bilibili));
+  assert.equal(readOnlyApi.capabilities().methods['bilibili.searchFavoriteVideos'].required[0], 'folderId');
 });

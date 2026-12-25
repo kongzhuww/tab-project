@@ -3,7 +3,7 @@ import type { PromptCategory, PromptItem, SavedArticleItem } from "./types";
 export const BACKPACK_STORAGE_KEY = "logicweaver_prompt_backpack_v1";
 export const BACKPACK_CATEGORIES_KEY = "logicweaver_prompt_backpack_categories_v1";
 
-export const ARTICLES_STORAGE_KEY = "logicweaver_saved_articles_v1";
+export { ARTICLES_STORAGE_KEY } from "./storage-keys";
 export const ARTICLE_CATEGORIES_KEY = "logicweaver_saved_article_categories_v1";
 
 export const DEFAULT_PROMPT_CATEGORIES: PromptCategory[] = [

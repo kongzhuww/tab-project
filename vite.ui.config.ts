@@ -137,6 +137,7 @@ export default defineConfig({
         "options-ui": resolve(projectRoot, "src/settings/options-main.ts"),
         "bilibili-ui": resolve(projectRoot, "src/bilibili/standalone-main.ts"),
         "readonly-api": resolve(projectRoot, "src/readonly/main.ts"),
+        "readonly-setup": resolve(projectRoot, "src/readonly/setup-main.ts"),
         "search-ui": resolve(projectRoot, "src/search/main.ts"),
         "sidepanel-ui": resolve(projectRoot, "src/sidepanel/index.ts"),
         "bootstrap-ui": resolve(projectRoot, "src/bootstrap/main.ts"),

@@ -33,7 +33,7 @@
 | `clipboardWrite` | 复制链接、字幕、图片、内容等 | 保留 |
 | `offscreen` | 离线音频播放宿主（`offscreen-audio.html`） | 保留 |
 | `search` | 新标签页通用网页搜索统一调用 `chrome.search.query()`，遵循用户默认搜索引擎 | 保留 |
-| `nativeMessaging`（可选权限） | `optional_permissions`；本机 AI CLI 桥接（`src/services/native-bridge.service.ts`、`native-host/tab-project-native-host.mjs`） | 保留按需授权 |
+| `nativeMessaging`（可选权限） | 本机 AI CLI 桥接，以及显式开启的 `src/background/readonly-native.ts` → Host 只读 IPC。只读协议独立白名单，不调用 Host 的 exec/MCP/agent_run；平台凭据留在扩展 | 保留按需授权；此权限仍覆盖既有原生桥能力，不是只读沙箱 |
 | `debugger`（可选权限） | `optional_permissions`；侧栏 AI 助手按需 CDP 网页操控 | 保留按需授权 |
 
 ## 主机访问说明

@@ -1,5 +1,5 @@
 import { BACKPACK_STORAGE_KEY } from '../../backpack/constants';
-import { PROMPT_REVISION_KEY } from '../../backpack/revision-guard';
+import { PROMPT_REVISION_KEY } from '../../backpack/storage-keys';
 import type { ResourceProvider, ResourceProviderContent, ResourceProviderMetadata } from '../../sdk/resource-provider';
 import {
   computeContentAwareFallbackSignature,

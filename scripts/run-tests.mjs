@@ -20,16 +20,25 @@ function collectTestFiles(dir) {
   return results;
 }
 
-const extraArgs = process.argv.slice(2);
-const testFiles = collectTestFiles(testsRoot).sort();
-if (!testFiles.length) {
-  console.error("No *.test.mjs files found under tests/");
-  process.exit(1);
+export function resolveTestArgs(args) {
+  const verbose = args.includes("--verbose");
+  const forwarded = args.filter(arg => arg !== "--verbose");
+  const explicitReporter = forwarded.some(arg => arg === "--test-reporter" || arg.startsWith("--test-reporter="));
+  return explicitReporter ? forwarded : ["--test-reporter=" + (verbose ? "spec" : "./scripts/test-reporter.mjs"), ...forwarded];
 }
 
-const res = spawnSync(process.execPath, ["--test", ...extraArgs, ...testFiles], {
-  cwd: root,
-  stdio: "inherit",
-});
+function main() {
+  const testFiles = collectTestFiles(testsRoot).sort();
+  if (!testFiles.length) {
+    console.error("No *.test.mjs files found under tests/");
+    return 1;
+  }
+  const res = spawnSync(process.execPath, ["--test", ...resolveTestArgs(process.argv.slice(2)), ...testFiles], {
+    cwd: root,
+    stdio: "inherit",
+  });
+  if (res.error) console.error(res.error.message);
+  return res.status ?? 1;
+}
 
-process.exit(res.status ?? 1);
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(main());

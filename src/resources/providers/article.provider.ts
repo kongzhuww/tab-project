@@ -1,5 +1,4 @@
-import { ARTICLES_STORAGE_KEY } from '../../backpack/constants';
-import { ARTICLE_REVISION_KEY } from '../../backpack/revision-guard';
+import { ARTICLES_STORAGE_KEY, ARTICLE_REVISION_KEY } from '../../backpack/storage-keys';
 import type { ResourceProvider, ResourceProviderContent, ResourceProviderMetadata } from '../../sdk/resource-provider';
 import {
   computeContentAwareFallbackSignature,

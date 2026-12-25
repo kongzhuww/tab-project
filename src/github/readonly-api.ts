@@ -1,10 +1,11 @@
 import { deadlineSignal } from "../core/http-timeout";
-import type { GitHubJsonResult, GitHubReadOptions } from "./api-client";
+import type { GitHubJsonResult, GitHubReadOptions, GitHubReadMetadata } from "./api-client";
 import { decodeReadme } from "./detail-read";
 
 export interface GitHubReadOnlyDeps {
   headers: (signal: AbortSignal) => Promise<Record<string, string>>;
   json: (path: string, options: GitHubReadOptions) => Promise<GitHubJsonResult<any>>;
+  status?: (path: string, options: GitHubReadOptions) => Promise<GitHubReadMetadata>;
   trending?: (options: { topN?: number; since?: "daily" | "weekly" | "monthly"; signal?: AbortSignal }) => Promise<{ repos: any[]; sourceLabel: string }>;
 }
 
@@ -47,6 +48,7 @@ function mapError(error: unknown) {
   if (e?.kind === "not-found" || e?.status === 404) return failure("NOT_FOUND", "GitHub 未找到该资源，或当前 Token 没有访问权限");
   if (e?.kind === "size") return failure("LIMIT_EXCEEDED", e.message || "GitHub 响应超过读取上限");
   if (e?.kind === "file-format") return failure("UNSUPPORTED_CONTENT", e.message || "目标内容不是可读取的 UTF-8 文本");
+  if (e?.kind === "setup") return failure("NEED_SETUP", "此查询需要扩展中已配置的 GitHub Token；未发送匿名账号请求");
   if (e?.kind === "account") return failure("NEED_SETUP", "GitHub 账号设置读取失败，未改用匿名请求");
   return failure("UPSTREAM_ERROR", "GitHub 读取失败，请稍后重试或确认访问权限");
 }
@@ -255,11 +257,61 @@ function normalizeComment(raw: any) {
   };
 }
 
+function normalizeReviewComment(raw: any) {
+  const comment = normalizeComment(raw);
+  return {
+    ...comment,
+    path: clean(raw?.path).slice(0, 500),
+    line: Number.isSafeInteger(raw?.line) && raw.line > 0 ? raw.line : null,
+    originalLine: Number.isSafeInteger(raw?.original_line) && raw.original_line > 0 ? raw.original_line : null,
+    side: ["LEFT", "RIGHT"].includes(raw?.side) ? raw.side : null,
+    inReplyToId: raw?.in_reply_to_id ? clean(raw.in_reply_to_id) : null,
+    commitSha: raw?.commit_id ? clean(raw.commit_id) : null
+  };
+}
+
+function normalizeNotification(raw: any) {
+  const name = clean(raw?.repository?.full_name);
+  const validRepo = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(name) && !name.split("/").some(p => p === "." || p === "..");
+  const repository = validRepo ? name : null;
+  const subjectPath = repository ? `/repos/${repository}/` : "";
+  let number: number | null = null;
+  let url: string | null = null;
+  try {
+    const subject = new URL(raw?.subject?.url);
+    if (repository && subject.origin === "https://api.github.com" && !subject.username && !subject.password && !subject.search && !subject.hash && subject.pathname.startsWith(subjectPath)) {
+      const match = /^(issues|pulls|discussions)\/([1-9][0-9]*)$/.exec(subject.pathname.slice(subjectPath.length));
+      if (match && Number.isSafeInteger(Number(match[2]))) {
+        number = Number(match[2]);
+        url = `https://github.com/${repository}/${match[1] === "pulls" ? "pull" : match[1]}/${number}`;
+      }
+    }
+  } catch { /* 没有可验证的站内链接时只返回标题，不转发任意 API URL。 */ }
+  return {
+    id: clean(raw?.id), repository, privateRepository: Boolean(raw?.repository?.private),
+    reason: clean(raw?.reason).slice(0, 100), unread: Boolean(raw?.unread),
+    updatedAt: raw?.updated_at || null, lastReadAt: raw?.last_read_at || null,
+    subject: { title: clean(raw?.subject?.title).slice(0, 300), type: clean(raw?.subject?.type).slice(0, 50), number, url }
+  };
+}
+
 export function createGitHubReadOnlyApi(deps: GitHubReadOnlyDeps) {
-  async function read(path: string, signal: AbortSignal, maxBytes?: number) {
+  async function read(path: string, signal: AbortSignal, maxBytes?: number, requireAuth = false) {
     const headers = await deps.headers(signal);
     signal.throwIfAborted();
+    if (requireAuth && !new Headers(headers).get("authorization")) throw Object.assign(new Error("Token required"), { kind: "setup" });
     return deps.json(path, { headers, signal, ...(maxBytes ? { maxBytes } : {}) });
+  }
+
+  function pageMeta(link: string, page: number) {
+    const hasMore = nextLink(link);
+    return { hasMore, nextPage: hasMore && page < 100 ? page + 1 : null, pageLimitReached: hasMore && page === 100 };
+  }
+
+  function boolean(value: unknown, fallback: boolean, name: string): boolean {
+    if (value === undefined) return fallback;
+    if (typeof value !== "boolean") throw new InputError(`${name} 必须是布尔值`);
+    return value;
   }
 
   async function bounded(input: unknown, keys: string[], run: (args: Record<string, unknown>, signal: AbortSignal) => Promise<any>) {
@@ -489,6 +541,91 @@ export function createGitHubReadOnlyApi(deps: GitHubReadOnlyDeps) {
           content: textContent.slice(offset, end), offset, maxChars,
           complete: end === textContent.length, nextOffset: end < textContent.length ? end : null,
           ...rateMeta(result)
+        };
+      });
+    },
+    listMyRepositories(input: unknown) {
+      return bounded(input, ["page", "limit", "visibility", "affiliation", "sort", "order"], async (args, signal) => {
+        const page = integer(args.page, 1, 1, 100, "page"), limit = integer(args.limit, 10, 1, 20, "limit");
+        const visibility = args.visibility ?? "all", affiliation = args.affiliation ?? "owner";
+        const sort = args.sort ?? "updated", order = args.order ?? "desc";
+        if (typeof visibility !== "string" || !["all", "public", "private"].includes(visibility)) throw new InputError("visibility 必须是 all、public 或 private");
+        if (typeof affiliation !== "string" || !["owner", "collaborator", "organization_member", "all"].includes(affiliation)) throw new InputError("affiliation 必须是 owner、collaborator、organization_member 或 all");
+        if (typeof sort !== "string" || !["created", "updated", "pushed", "full_name"].includes(sort)) throw new InputError("sort 必须是 created、updated、pushed 或 full_name");
+        if (order !== "asc" && order !== "desc") throw new InputError("order 必须是 asc 或 desc");
+        const params = new URLSearchParams({ per_page: String(limit), page: String(page), visibility: String(visibility), affiliation: affiliation === "all" ? "owner,collaborator,organization_member" : String(affiliation), sort: String(sort), direction: order });
+        const result = await read(`/user/repos?${params}`, signal, undefined, true);
+        if (!Array.isArray(result.data)) throw new Error("Invalid user repositories response");
+        return {
+          ok: true, apiVersion: 1, source: "github-my-repositories", untrustedContent: true, personalData: true,
+          scope: "authenticated-user", page, limit, visibility, affiliation, sort, order,
+          repositories: result.data.slice(0, limit).map(normalizeRepository),
+          ...pageMeta(result.link, page), ...rateMeta(result)
+        };
+      });
+    },
+    checkStarred(input: unknown) {
+      return bounded(input, ["repo"], async (args, signal) => {
+        const ref = repositoryRef(args.repo);
+        const headers = await deps.headers(signal);
+        signal.throwIfAborted();
+        if (!new Headers(headers).get("authorization")) throw Object.assign(new Error("Token required"), { kind: "setup" });
+        if (!deps.status) throw new Error("Status reader unavailable");
+        const result = await deps.status(`/user/starred/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`, { headers, signal, acceptedStatuses: [404] });
+        signal.throwIfAborted();
+        if (result.status !== 204 && result.status !== 404) throw new Error("Unexpected star status");
+        return {
+          ok: true, apiVersion: 1, source: "github-star-status", untrustedContent: true, personalData: true,
+          repository: ref.fullName, starred: result.status === 204, scope: "current-token-visible", ...rateMeta(result)
+        };
+      });
+    },
+    listMyStars(input: unknown) {
+      return bounded(input, ["page", "limit", "sort", "order"], async (args, signal) => {
+        const page = integer(args.page, 1, 1, 100, "page"), limit = integer(args.limit, 10, 1, 20, "limit");
+        const sort = args.sort ?? "created", order = args.order ?? "desc";
+        if (typeof sort !== "string" || !["created", "updated"].includes(sort)) throw new InputError("sort 必须是 created 或 updated");
+        if (order !== "asc" && order !== "desc") throw new InputError("order 必须是 asc 或 desc");
+        const params = new URLSearchParams({ per_page: String(limit), page: String(page), sort: String(sort), direction: order });
+        const result = await read(`/user/starred?${params}`, signal, undefined, true);
+        if (!Array.isArray(result.data)) throw new Error("Invalid starred repositories response");
+        return {
+          ok: true, apiVersion: 1, source: "github-my-stars", untrustedContent: true, personalData: true,
+          scope: "authenticated-user", page, limit, sort, order, repositories: result.data.slice(0, limit).map(normalizeRepository),
+          ...pageMeta(result.link, page), ...rateMeta(result)
+        };
+      });
+    },
+    listNotifications(input: unknown) {
+      return bounded(input, ["page", "limit", "unreadOnly", "participating"], async (args, signal) => {
+        const page = integer(args.page, 1, 1, 100, "page"), limit = integer(args.limit, 10, 1, 20, "limit");
+        const unreadOnly = boolean(args.unreadOnly, true, "unreadOnly"), participating = boolean(args.participating, false, "participating");
+        const params = new URLSearchParams({ per_page: String(limit), page: String(page), all: String(!unreadOnly), participating: String(participating) });
+        const result = await read(`/notifications?${params}`, signal, undefined, true);
+        if (!Array.isArray(result.data)) throw new Error("Invalid notifications response");
+        return {
+          ok: true, apiVersion: 1, source: "github-notifications", untrustedContent: true, personalData: true,
+          page, limit, unreadOnly, participating, marksRead: false,
+          notifications: result.data.slice(0, limit).map(normalizeNotification),
+          ...pageMeta(result.link, page), ...rateMeta(result)
+        };
+      });
+    },
+    listReviewComments(input: unknown) {
+      return bounded(input, ["repo", "number", "page", "limit", "sort", "order"], async (args, signal) => {
+        const ref = repositoryRef(args.repo), n = issueNumber(args.number);
+        const page = integer(args.page, 1, 1, 100, "page"), limit = integer(args.limit, 10, 1, 20, "limit");
+        const sort = args.sort ?? "created", order = args.order ?? "asc";
+        if (typeof sort !== "string" || !["created", "updated"].includes(sort)) throw new InputError("sort 必须是 created 或 updated");
+        if (order !== "asc" && order !== "desc") throw new InputError("order 必须是 asc 或 desc");
+        const params = new URLSearchParams({ per_page: String(limit), page: String(page), sort: String(sort), direction: order });
+        const result = await read(`/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/pulls/${n}/comments?${params}`, signal);
+        if (!Array.isArray(result.data)) throw new Error("Invalid review comments response");
+        return {
+          ok: true, apiVersion: 1, source: "github-review-comments", untrustedContent: true,
+          repository: ref.fullName, number: n, commentType: "inline-review", page, limit, sort, order,
+          comments: result.data.slice(0, limit).map(normalizeReviewComment),
+          ...pageMeta(result.link, page), ...rateMeta(result)
         };
       });
     },

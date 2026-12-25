@@ -10,6 +10,7 @@ import type {
 } from "../todoist/task-list-store";
 import { createTodoistChangeChannel } from "../todoist/change-channel";
 import { TodoistApiError, todoistHttpError } from "../todoist/api-error";
+import { TODOIST_TOKEN_KEY } from "../todoist/settings-keys";
 import { storageCache } from "./storage-cache.service";
 import {
   formatDueText,
@@ -97,7 +98,7 @@ export interface TodoistWorkspaceData {
 }
 
 export { TODOIST_TIMED_TASKS_KEY, TODOIST_TIMER_DURATION_KEY, TODOIST_WORKSPACE_CACHE_KEY };
-export const TODOIST_TOKEN_KEY = "todoistToken";
+export { TODOIST_TOKEN_KEY } from "../todoist/settings-keys";
 export const TODOIST_ACTIVE_PROJECT_ID_KEY = "todoistActiveProjectIdV1";
 
 export class TodoistService {

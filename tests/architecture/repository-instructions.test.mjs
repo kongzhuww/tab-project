@@ -6,14 +6,17 @@ import { existsSync } from 'node:fs';
 const read = path => readFile(new URL(`../../${path}`, import.meta.url), 'utf8');
 
 test('repository instructions stay consolidated, accurate, and aligned with runtime capabilities', async () => {
-  const [agents, moduleIndex, modulesDoc, readme, readmeEn, manifest] = await Promise.all([
+  const [agents, moduleIndex, modulesDoc, readme, readmeEn, manifest, nativeHost] = await Promise.all([
     read('AGENTS.md'),
     read('docs/MODULE_INDEX.md'),
     read('docs/agent/modules.md'),
     read('README.md'),
     read('README.en.md'),
     read('manifest.json'),
+    read('native-host/tab-project-native-host.mjs'),
   ]);
+  const hostVersion = nativeHost.match(/export const HOST_VERSION = '([^']+)'/)?.[1];
+  assert.ok(hostVersion, 'Missing HOST_VERSION in native-host/tab-project-native-host.mjs');
 
   assert.ok(Buffer.byteLength(agents) <= 3072, 'Move task-specific guidance to docs/agent/');
   for (const name of ['runtime', 'ui', 'sdk', 'modules']) {
@@ -31,9 +34,9 @@ test('repository instructions stay consolidated, accurate, and aligned with runt
   assert.match(moduleIndex, /AI 工作区[\s\S]*AiWorkspaceDialog\.vue/);
   assert.equal(existsSync(new URL('../../src/ai-workspace/AiWorkspaceDialog.vue', import.meta.url)), true);
   assert.match(agents, /--window-focus-color.*仅用于.*聚焦边框/);
-  assert.match(agents, /HOST_VERSION 1\.3\.1/);
+  assert.ok(agents.includes(`HOST_VERSION ${hostVersion}`), `AGENTS.md should match HOST_VERSION ${hostVersion}`);
   assert.doesNotMatch(agents, /禁止模块内放置「刷新」按钮/);
-  assert.match(moduleIndex, /HOST_VERSION|v1\.3\.1/);
+  assert.ok(moduleIndex.includes(`v${hostVersion}`), `docs/MODULE_INDEX.md should match native-host v${hostVersion}`);
 
   for (const stalePath of ['.cursorrules', '.cursorignore', 'ARCHITECTURE.md', 'PROJECT_CONVENTIONS.md', 'docs/history', 'docs/images', 'store-assets']) {
     assert.equal(existsSync(new URL(`../../${stalePath}`, import.meta.url)), false, `${stalePath} should stay deleted`);

@@ -14,7 +14,7 @@
 | 书签、GitHub、B站、音乐、壁纸 | `bookmarks/`、`github/`、`bilibili/`、`music/`、`wallpaper/` | `modules` |
 | WebDAV、备份、恢复、权限 | `sync/`、`storage/`、`security/`；旧表格兼容看 `architecture/office-documents.test.mjs` | 不以性能检查代替数据验证 |
 | 侧栏、快捷键、并发、多标签 | `runtime/`；共用控件看 `sdk/` | `races`、`multitabs` |
-| AI、AI HOT、Todoist、首页 | `architecture/` 中搜 ai、model、todoist、dock、hero、widget；侧栏另查 `runtime/` | `modules`、`memory` |
+| AI、AI HOT、Todoist、首页 | `architecture/` 中搜 ai、model、todoist、dock、hero、widget；Todoist 只读入口看 `todoist/`；侧栏另查 `runtime/` | `modules`、`memory` |
 | 构建、发布、国际化 | `architecture/` 中搜 generated、release、i18n | `generated`、`delivery` |
 
 ```powershell
@@ -26,12 +26,15 @@ node --test "tests/backpack/*.test.mjs"
 node tools/toolbox/run.mjs generated
 ```
 
+- `npm test` 默认静默成功用例和日志，只回一行 `OK (N tests)`；失败才输出用例位置、断言及失败文件的日志上下文，失败/取消仍返回非零。需要完整过程用 `npm test -- --verbose`，显式 `--test-reporter=tap` / `junit` 等保持原样（Toolbox 的结构化消费不受影响）。跳过与 TODO 数量会在摘要注明，零匹配不会报 OK。
 - 定向用 `node --test`；`npm test` 会追加全量文件。交付前仍按 AGENTS.md 跑完整检查，只回传计数和失败摘要。
 - 构建产物或浏览器检查先跑 `npm run check`。Toolbox 的前置条件、隔离方式与参数见 [工具箱说明](../tools/toolbox/README.md)；默认命令不包含所有专项。
 - 新测试按主要职责归类，行为写进测试标题。仅特殊前置条件、真实服务边界或跨模块流程需要补文档，不维护逐文件清单。
 
 ## 性能与跨模块验收
 
+- 插件资料只读：`node --test tests/readonly/local-resources.test.mjs tests/readonly/resource-runtime.test.mjs tests/readonly/local-native-ipc.test.mjs`。仅合成资料/临时IPC，覆盖明确来源、共享备注清空/历史冲突、AI范围/远程发送/组件禁用/撤销、书签与RSS站点权限、revision续页拒绝、流式/XML限制和无写入。运行中不读取真实资料，不把本机IPC误当仅本机模型。
+- 只读任务入口：`node --test tests/readonly/*.test.mjs`。`compact-contract.test.mjs` 验证单一方法源/实际工厂/Host 生成物一致、titles 瘦身、链接去敏、预算预检和错误引导；`version-state.test.mjs` 用合成 DOM/权限与 Native 帧验证状态页和版本诊断，不接管真实浏览器或读取个人账号。`native-ipc` / `native-stdio-handshake` 使用临时配置验证真实进程/IPC，不读取既有 IPC 密钥。DOM 测试与静态主题检查不等于浏览器视觉验收。
 - `npm run check` 后执行 `npm run audit:startup`，或 `npm run audit:startup -- --json` 查看各入口最大的静态依赖。发布构建会校验实际扩展目录的 HTML、同步 ES 导入、入口样式及 KiB 预算。预算不等于实测耗时或内存，动态导入、运行时请求、媒体和内联脚本不计入。
 - `node --test tests/runtime/runtime-races.test.mjs` 验证书签失效、播放队列补全及按前缀读取的一致性。
 

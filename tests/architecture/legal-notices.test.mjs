@@ -16,9 +16,17 @@ test('legal documents and local viewer are included in release inputs', async ()
   for (const key of ['licenses', 'services', 'privacy']) assert.ok(settings.includes(`legal.html?doc=${key}`));
 });
 
-test('viewer loads local notices and turns license references into links', async () => {
+test('viewer loads local notices and turns license references into links', { timeout: 5000 }, async () => {
   const children = [];
-  const output = { textContent: '', append: (node) => children.push(node), replaceChildren: () => { children.length = 0; } };
+  let renderStarted;
+  const rendered = new Promise(resolve => { renderStarted = resolve; });
+  // showDocument 的追加循环是同步的；观察真实 DOM 写入，恢复测试时循环已结束。
+  // 错误文案写入也结束等待，让下面的链接断言正常报错，而不是误判为超时。
+  const output = {
+    set textContent(value) { renderStarted(); },
+    append(node) { children.push(node); renderStarted(); },
+    replaceChildren() { children.length = 0; }
+  };
   const document = {
     getElementById: () => output,
     createTextNode: (text) => ({ text }),
@@ -29,7 +37,7 @@ test('viewer loads local notices and turns license references into links', async
     document, location, URL, URLSearchParams,
     fetch: async (file) => ({ ok: true, text: () => read(file) })
   });
-  await new Promise(resolve => setTimeout(resolve, 30));
+  await rendered;
   assert.ok(children.some(node => node.href?.endsWith('/third_party/vue/LICENSE')));
   assert.ok(children.some(node => node.href?.endsWith('/legal.html?doc=services')));
 });

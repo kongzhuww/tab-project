@@ -2,6 +2,15 @@
 
 > 本日志保留近期主要版本记录；更早历史版本演进请直接查阅 Git 提交记录（`git log`）。
 
+## v1.0.39-rc.3（测试版）
+
+- **Native Host 升至 `1.4.0` 与本机直连只读入口**：扩展数字版本保持 `1.0.39`，`version_name` 标为 `1.0.39-rc.3`。新增认证本地 IPC 只读通道与极简 Pi 工具（`tools/pi-readonly/` 的 `tab_read` / `tab_batch`），支持 `summary` / `titles` / `status` / `full` 四种视图，保留分页、不完整、歧义与错误标记。
+- **任务式查询与体验优化**：新增 `github.checkStarred`、`todoist.queryTasks`、`diagnostics`；补齐 B站收藏夹与 Todoist 只读接口。`titles` 瘦身并合并公共作用域，返回安全站内直达链接，新增 `budget` 显式预算控制与 `nextAction` 错误引导。
+- **单一方法定义源与统一版本状态页**：只读方法收拢至 `src/readonly/methods.json`，构建自动生成 Host 名单与合同指纹（当前 38 个方法）。`readonly-setup.html` 统一显示页面、后台、Host 与最近观察到的客户端版本。
+- **插件自有资料只读入口（实验性）**：新增 `library.search` / `library.getItem`（仅书签、网站/书籍共享备注与剪藏）以及 `rss.listChannels` / `rss.getArticles`（仅已保存频道及已有站点权限）。保留既有 AI 授权边界与版本绑定分页，不自动扩权或写入。
+- **验证状态**：离线回归与无资料联通验收通过；**真实个人资料与真实 RSS 内容尚未验收**。
+- **发布范围**：仅 GitHub Pre-release 与安装包，不提交 Chrome 或 Edge 商店。
+
 ## v1.0.39-rc.2（测试版）
 
 - **B站只读补全**：稳定入口新增视频详情、评论和评论回复，保留显式分页、内容截断、超时与平台错误分类，不修改评论或收藏。

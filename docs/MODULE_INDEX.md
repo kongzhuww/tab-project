@@ -90,7 +90,7 @@
 
 ### 6.2 核心数据服务 (`src/services/`)
 * **`byok.service.ts`（`byok-presets.ts` / `byok-streaming.ts`） / `model-capabilities.ts`**：多提供商模型注册表（`byokConfigV1.providers`）、厂商预设与 URL 校验、模型拉取合并、连通性测试、JSON 导入、SSE 流式对话、Tool Turn 与模型能力/上下文窗口推断（凭据仅存本机）。
-* **`mcp-hub.service.ts`（`mcp-schema.ts` / `mcp-transport.ts`） / `native-bridge.service.ts`**：双传输 MCP 中心（远程 `StreamableHTTP`/`SSE` + `native-host` v1.3.1 `stdio`）、标准 `mcpServers` JSON 导入导出、工具 Schema 编译、`allow/ask/deny` 权限管理与本机 AI CLI/ACP 桥接客户端。
+* **`mcp-hub.service.ts`（`mcp-schema.ts` / `mcp-transport.ts`） / `native-bridge.service.ts`**：双传输 MCP 中心（远程 `StreamableHTTP`/`SSE` + `native-host` v1.4.0 `stdio`）、标准 `mcpServers` JSON 导入导出、工具 Schema 编译、`allow/ask/deny` 权限管理与本机 AI CLI/ACP 桥接客户端。
 * **`bilibili.service.ts`（`bilibili-playback.ts`） / `bilibili-channel.service.ts`**：B站 API 门面、WBI 鉴权、DASH 纯音频/视频流解析、字幕轨道与频道/关注流读取。
 * **`todoist.service.ts` / `todoist-core.ts`（`todoist-timers.ts` / `todoist-workspace-loader.ts`）**：Todoist REST API 封装、离线快照与在线多视图聚合、番茄钟计时状态、结构化错误与限流冷却重试控制。
 * **`github.service.ts`（`github-star-ops.ts`） / `my-repos-store.ts`**：GitHub Star 仓库分页读取与乐观取消/回滚、分类缓存、个人仓库读取与 GitHub Topics 远端实时同步更新。

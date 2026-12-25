@@ -14,7 +14,7 @@
 
 ## 按任务选读（只查相关条目，不顺序通读）
 - 功能、交互与默认值 → [产品判断](docs/agent/product.md)。默认做减法，沿用已有交互；未经要求不加界面或框架。开发工具不进产品；常驻入口、跨模块自动写入须确认。
-- 入口、权限、原生桥、模块增删 → [运行边界](docs/agent/runtime.md)。现行 `manifest.json` 在 `optional_permissions` 中包含 `nativeMessaging`（HOST_VERSION 1.3.1）。
+- 入口、权限、原生桥、模块增删 → [运行边界](docs/agent/runtime.md)。现行 `manifest.json` 在 `optional_permissions` 中包含 `nativeMessaging`（HOST_VERSION 1.4.0）。
 - 业务定位 → 在 [模块映射](docs/agent/modules.md) 和 [专题索引](docs/MODULE_INDEX.md) 中只查目标模块。B站订阅不预置 UP 主；AI 工作区入口 `AiWorkspaceDialog.vue`。实验模块默认关闭，逐项启用。
 - 新功能或重构 → [共享 SDK](docs/agent/sdk.md)，优先复用；视图 → 控制器 → 无 DOM 服务 → 存储。异步提交前复核活动状态与权限。
 - 界面、图标 → [交互规范](docs/agent/ui.md)（必读七条规则，迁移时删旧覆盖）。`--window-focus-color` 仅用于窗口聚焦边框和拖放落点。

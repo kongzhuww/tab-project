@@ -1,7 +1,6 @@
 /** Optimistic concurrency for backpack writes. All participating writers must
  * use the same lock and update the revision in the same storage transaction. */
-export const PROMPT_REVISION_KEY = 'logicweaver_prompt_backpack_revision_v1';
-export const ARTICLE_REVISION_KEY = 'logicweaver_saved_articles_revision_v1';
+export { PROMPT_REVISION_KEY, ARTICLE_REVISION_KEY } from './storage-keys';
 export interface RevisionStorage {
   get(keys: string | string[]): Promise<Record<string, unknown>>;
   set(values: Record<string, unknown>): Promise<void>;
