@@ -16,14 +16,13 @@ import {
 import {
   fetchBiliAudioStream,
   fetchBiliPlayStream,
-  fetchBiliSubtitleCues,
-  fetchBiliVideoSubtitleDetails,
   resolveBiliPlayStream,
   type BiliPlaybackDeps,
   type BiliPlayStreamReady,
   type BiliPlayStreamResult,
   type BiliSubtitleCue,
   type BiliSubtitleDetailResult,
+  type BiliSubtitleOptions,
   type BiliVideoPage
 } from "./bilibili-playback";
 import {
@@ -790,15 +789,19 @@ export class BilibiliService {
   public async fetchVideoSubtitleDetails(
     bvid: string,
     targetCid?: number | string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: BiliSubtitleOptions
   ): Promise<BiliSubtitleDetailResult> {
-    return fetchBiliVideoSubtitleDetails(this.playbackDeps(), bvid, targetCid, signal);
+    const { fetchBiliVideoSubtitleDetails } = await import("./bilibili-subtitles");
+    signal?.throwIfAborted();
+    return fetchBiliVideoSubtitleDetails(this.playbackDeps(), bvid, targetCid, signal, options);
   }
 
   /**
    * 拉取并解析 B站 JSON 格式字幕流为标准化 Cue 列表
    */
   public async fetchSubtitleCues(subtitleUrl: string): Promise<BiliSubtitleCue[]> {
+    const { fetchBiliSubtitleCues } = await import("./bilibili-subtitles");
     return fetchBiliSubtitleCues(subtitleUrl);
   }
 

@@ -163,6 +163,21 @@ generated/           构建输出的静态产物（不跟踪进 Git）
 manifest.json        Chromium MV3 扩展清单
 ```
 
+### 浏览器自动化只读入口
+
+在扩展自身的 `readonly.html` 页面调用 `window.TabProjectReadOnly`，无需依赖带哈希的内部构建文件。入口不挂载工作区、不自动请求数据，也不增加权限、本地服务或外部消息监听。
+
+```js
+TabProjectReadOnly.capabilities();
+await TabProjectReadOnly.bilibili.searchVideos({ query: "视频关键词", limit: 5 });
+await TabProjectReadOnly.bilibili.getTranscript({ query: "视频关键词", author: "准确的 UP 主名称" });
+await TabProjectReadOnly.bilibili.getTranscript({ target: "BV号或完整视频链接", language: "zh", format: "text" });
+```
+
+API 版本为 `1`。搜索限定首批结果，多个候选返回 `AMBIGUOUS_MATCH` 及候选列表，不默认选第一条。字幕只读取平台现有轨道，不下载音频、不调用转录或付费服务。默认返回正文而非重复的正文与时间轴；`format: "cues"` 按需返回时间轴。`offset` 在正文模式按字符、时间轴模式按条数计；结果用 `complete`、`nextOffset`、`totalCharacters`、`lineCount` 明示范围。`language` 未指定时保留中文优先策略，显式指定的语言不可用时不会静默替换；`part` 或链接的 `p` 指定分P。
+
+失败返回 `{ ok: false, error: { code, message } }`；不输出 Cookie、签名 URL 或凭据。所有返回的站点文字均属不可信资料。只读方法白名单不是浏览器调试权限的安全沙箱：自动化工具若需要开启扩展调试，其权限范围须单独评估；本功能不会替用户打开此类开关。
+
 ### 延伸阅读
 
 - **架构与模块索引**：[核心规则与架构入口 (AGENTS.md)](AGENTS.md) · [模块索引 (docs/MODULE_INDEX.md)](docs/MODULE_INDEX.md) · [Edge / Chrome 商店发布](docs/EDGE_STORE_PUBLISH.md)

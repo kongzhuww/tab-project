@@ -8,13 +8,18 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const script = fileURLToPath(new URL('../../scripts/audit-startup.mjs', import.meta.url));
-const pages = ['newtab', 'newtab-bootstrap', 'newtab-search', 'sidepanel', 'todoist-embedded', 'options', 'bilibili'];
+const pages = ['newtab', 'newtab-bootstrap', 'newtab-search', 'sidepanel', 'todoist-embedded', 'options', 'bilibili', 'readonly'];
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'tab-startup-audit-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'generated'));
   for (const page of pages) {
+    if (page === 'readonly') {
+      await writeFile(join(root, 'readonly.html'), '<script type="module" src="generated/readonly-api.js"></script>');
+      await writeFile(join(root, 'generated', 'readonly-api.js'), 'export const readOnly = true;');
+      continue;
+    }
     await writeFile(join(root, `${page}.html`), `<script type="module" src="generated/${page}-ui.js"></script><link rel="stylesheet" href="generated/${page}-ui.css">`);
     await writeFile(join(root, 'generated', `${page}-ui.js`), 'console.log("synthetic fixture");');
     await writeFile(join(root, 'generated', `${page}-ui.css`), 'body { margin: 0; }');

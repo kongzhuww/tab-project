@@ -3,7 +3,8 @@
  * 负责正在关注流、关注分组管理、个性推荐流、AI 字幕订阅频道，以及高级搜索与收藏夹桥接。
  */
 
-import { bilibiliService, calculateWbiSign } from "./bilibili.service";
+import { bilibiliService } from "./bilibili.service";
+import { searchBiliVideos } from "./bilibili-search";
 import { biliFavoritesController } from "../bilibili/bili-favorites-store";
 import { notifyBili as notifyToast } from "../bilibili/bili-notify";
 import { biliTheaterController } from "../bilibili/theater-store";
@@ -320,15 +321,7 @@ export class BilibiliChannelService {
   // ---------- 4. 搜索与动作接口 (LogicWeaverBiliSearchActions) ----------
 
   public readonly searchActions = {
-    search: async (keyword: string, page = 1, pageSize = 12) => {
-      const { ik, sk } = await bilibiliService.getWbiKeys();
-      const { signedQuery } = calculateWbiSign(
-        { search_type: "video", keyword, page, page_size: pageSize },
-        ik,
-        sk
-      );
-      return bilibiliService.api(`https://api.bilibili.com/x/web-interface/wbi/search/type?${signedQuery}`);
-    },
+    search: searchBiliVideos,
     favorite: (video: any) => this.saveBiliVideoToDefaultFavorite({ ...video }),
     cache: async (video: any) => {
       const { cacheBiliVideo } = await import("../bilibili/cache.service");

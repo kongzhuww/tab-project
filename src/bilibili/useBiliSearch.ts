@@ -1,5 +1,6 @@
 import { computed, ref, type Ref } from "vue";
 import { bilibiliChannelService } from "../services/bilibili-channel.service";
+import { normalizeBiliSearchData } from "./search-result";
 import { biliMiniPlayerController } from "./mini-player-store";
 import type { BiliOrganizerVideoView } from "./bili-favorites-store";
 import { t } from "../i18n";
@@ -117,7 +118,7 @@ export function useBiliSearch(
       let data: any = null;
       if ((window as any).LogicWeaverBiliSearchActions?.search) {
         try {
-          data = await (window as any).LogicWeaverBiliSearchActions.search(keyword);
+          data = { code: 0, data: normalizeBiliSearchData(await (window as any).LogicWeaverBiliSearchActions.search(keyword)) };
         } catch {}
       }
       if (!data || data.code !== 0) {
@@ -211,7 +212,7 @@ export function useBiliSearch(
     try {
       let data: any;
       try {
-        data = await bilibiliChannelService.searchActions.search(keyword, page, 20);
+        data = { code: 0, data: normalizeBiliSearchData(await bilibiliChannelService.searchActions.search(keyword, page, 20)) };
       } catch {}
       if (!data || data.code !== 0) {
         const params = new URLSearchParams({ search_type: "video", keyword, page: String(page), page_size: "20" });
