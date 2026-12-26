@@ -251,12 +251,36 @@ function normalizeCommit(raw: any) {
   };
 }
 
+const DISCUSSION_TYPES = ["conversation", "review-summary", "inline-review"] as const;
+type DiscussionType = typeof DISCUSSION_TYPES[number];
+
+function selection(value: unknown, allowed: readonly string[], name: string, fallback: readonly string[]): string[] {
+  if (value === undefined) return [...fallback];
+  if (!Array.isArray(value) || !value.length || value.length > allowed.length || value.some(v => typeof v !== "string" || !allowed.includes(v)) || new Set(value).size !== value.length) {
+    throw new InputError(`${name} 必须是无重复的非空列表：${allowed.join("、")}`);
+  }
+  return [...value];
+}
+
+function timestamp(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(value)) throw new InputError("since 必须是 UTC ISO 时间");
+  const time = new Date(value);
+  if (!Number.isFinite(time.getTime()) || time.toISOString().replace(".000Z", "Z") !== value.replace(".000Z", "Z")) throw new InputError("since 不是有效日期");
+  return value;
+}
+
+function commentCoverage(type: DiscussionType) {
+  return { scope: "returned-page", includedTypes: [type], excludedTypes: DISCUSSION_TYPES.filter(t => t !== type) };
+}
+
 function normalizeComment(raw: any) {
   const body = boundedText(raw?.body, 4000);
   return {
     id: clean(raw?.id),
     author: raw?.user?.login ? clean(raw.user.login) : null,
     authorAssociation: raw?.author_association ? clean(raw.author_association) : null,
+    authorType: raw?.user?.type ? clean(raw.user.type) : null,
     body: body.value,
     bodyComplete: body.complete,
     ...(body.characters !== undefined ? { bodyCharacters: body.characters } : {}),
@@ -275,8 +299,14 @@ function normalizeReviewComment(raw: any) {
     originalLine: Number.isSafeInteger(raw?.original_line) && raw.original_line > 0 ? raw.original_line : null,
     side: ["LEFT", "RIGHT"].includes(raw?.side) ? raw.side : null,
     inReplyToId: raw?.in_reply_to_id ? clean(raw.in_reply_to_id) : null,
-    commitSha: raw?.commit_id ? clean(raw.commit_id) : null
+    commitSha: raw?.commit_id ? clean(raw.commit_id) : null,
+    reviewId: raw?.pull_request_review_id ? clean(raw.pull_request_review_id) : null
   };
+}
+
+function normalizeReview(raw: any) {
+  const { createdAt: _createdAt, updatedAt: _updatedAt, ...comment } = normalizeComment(raw);
+  return { ...comment, state: clean(raw?.state), submittedAt: raw?.submitted_at || null, commitSha: raw?.commit_id ? clean(raw.commit_id) : null };
 }
 
 function normalizeNotification(raw: any) {
@@ -328,8 +358,8 @@ function parseGitHubTab(tab: ReadOnlyGitHubTab) {
 }
 
 export function createGitHubReadOnlyApi(deps: GitHubReadOnlyDeps) {
-  async function read(path: string, signal: AbortSignal, maxBytes?: number, requireAuth = false) {
-    const headers = await deps.headers(signal);
+  async function read(path: string, signal: AbortSignal, maxBytes?: number, requireAuth = false, snapshot?: Record<string, string>) {
+    const headers = snapshot ?? await deps.headers(signal);
     signal.throwIfAborted();
     if (requireAuth && !new Headers(headers).get("authorization")) throw Object.assign(new Error("Token required"), { kind: "setup" });
     return deps.json(path, { headers, signal, ...(maxBytes ? { maxBytes } : {}) });
@@ -365,6 +395,14 @@ export function createGitHubReadOnlyApi(deps: GitHubReadOnlyDeps) {
       if (onAbort) deadline?.signal.removeEventListener("abort", onAbort);
       deadline?.dispose();
     }
+  }
+
+  async function discussionPage(type: DiscussionType, ref: ReturnType<typeof repositoryRef>, n: number, page: number, limit: number, signal: AbortSignal, headers?: Record<string, string>) {
+    const base = `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`;
+    const path = type === "conversation" ? `/issues/${n}/comments` : `/pulls/${n}/${type === "review-summary" ? "reviews" : "comments"}`;
+    const result = await read(`${base}${path}?per_page=${limit}&page=${page}`, signal, undefined, false, headers);
+    if (!Array.isArray(result.data) || result.data.length > limit || result.data.some(row => !row || typeof row !== "object" || Array.isArray(row) || !clean(row.id))) throw new Error("Invalid GitHub feedback response");
+    return { result, pagination: pageMeta(result.link, page) };
   }
 
   const api = {
@@ -472,12 +510,11 @@ export function createGitHubReadOnlyApi(deps: GitHubReadOnlyDeps) {
         const limit = integer(args.limit, 10, 1, 20, "limit");
         const result = await read(`/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/issues/${n}/comments?per_page=${limit}&page=${page}`, signal);
         if (!Array.isArray(result.data)) throw new Error("Invalid GitHub comments response");
-        const hasMore = nextLink(result.link);
         return {
           ok: true, apiVersion: 1, source: "github-comments", untrustedContent: true,
           repository: ref.fullName, number: n, commentType: "conversation", page, limit,
           comments: result.data.slice(0, limit).map(normalizeComment),
-          hasMore, nextPage: hasMore ? page + 1 : null, scope: "returned-page",
+          ...pageMeta(result.link, page), scope: "returned-page", coverage: commentCoverage("conversation"),
           ...rateMeta(result)
         };
       });
@@ -629,17 +666,91 @@ export function createGitHubReadOnlyApi(deps: GitHubReadOnlyDeps) {
       });
     },
     listNotifications(input: unknown) {
-      return bounded(input, ["page", "limit", "unreadOnly", "participating"], async (args, signal) => {
+      return bounded(input, ["page", "limit", "unreadOnly", "participating", "subjectTypes", "excludeReasons", "since"], async (args, signal) => {
         const page = integer(args.page, 1, 1, 100, "page"), limit = integer(args.limit, 10, 1, 20, "limit");
         const unreadOnly = boolean(args.unreadOnly, true, "unreadOnly"), participating = boolean(args.participating, false, "participating");
+        const subjectTypes = selection(args.subjectTypes, ["Issue", "PullRequest", "Discussion", "CheckSuite", "Commit", "Release", "RepositoryVulnerabilityAlert"], "subjectTypes", []);
+        const excludeReasons = selection(args.excludeReasons, ["assign", "author", "ci_activity", "comment", "invitation", "manual", "mention", "review_requested", "security_alert", "state_change", "subscribed", "team_mention"], "excludeReasons", []);
+        const since = timestamp(args.since);
         const params = new URLSearchParams({ per_page: String(limit), page: String(page), all: String(!unreadOnly), participating: String(participating) });
+        if (since) params.set("since", since);
         const result = await read(`/notifications?${params}`, signal, undefined, true);
-        if (!Array.isArray(result.data)) throw new Error("Invalid notifications response");
+        if (!Array.isArray(result.data) || result.data.length > limit) throw new Error("Invalid notifications response");
+        const notifications = result.data.map(normalizeNotification).filter(row => (!subjectTypes.length || subjectTypes.includes(row.subject.type)) && !excludeReasons.includes(row.reason));
         return {
           ok: true, apiVersion: 1, source: "github-notifications", untrustedContent: true, personalData: true,
-          page, limit, unreadOnly, participating, marksRead: false,
-          notifications: result.data.slice(0, limit).map(normalizeNotification),
+          page, limit, unreadOnly, participating, marksRead: false, replyContentRead: false,
+          filterScope: "returned-page", scannedCount: result.data.length, filteredCount: result.data.length - notifications.length,
+          filters: { subjectTypes, excludeReasons, ...(since ? { since } : {}) }, notifications,
           ...pageMeta(result.link, page), ...rateMeta(result)
+        };
+      });
+    },
+    listReviews(input: unknown) {
+      return bounded(input, ["repo", "number", "page", "limit"], async (args, signal) => {
+        const ref = repositoryRef(args.repo), n = issueNumber(args.number);
+        const page = integer(args.page, 1, 1, 100, "page"), limit = integer(args.limit, 10, 1, 20, "limit");
+        const { result, pagination } = await discussionPage("review-summary", ref, n, page, limit, signal);
+        return {
+          ok: true, apiVersion: 1, source: "github-reviews", untrustedContent: true,
+          repository: ref.fullName, number: n, commentType: "review-summary", page, limit, order: "asc",
+          reviews: result.data.map(normalizeReview), coverage: commentCoverage("review-summary"),
+          ...pagination, ...rateMeta(result)
+        };
+      });
+    },
+    getDiscussion(input: unknown) {
+      return bounded(input, ["repo", "number", "kind", "include", "pages", "limit", "maxRequests", "excludeBots", "excludeAuthor", "bodyMaxChars"], async (args, signal) => {
+        const ref = repositoryRef(args.repo), n = issueNumber(args.number);
+        const kind = args.kind;
+        if (kind !== "issue" && kind !== "pull_request") throw new InputError("kind 必须是 issue 或 pull_request；不猜测目标类型");
+        const include = selection(args.include, kind === "issue" ? ["conversation"] : DISCUSSION_TYPES, "include", kind === "issue" ? ["conversation"] : DISCUSSION_TYPES) as DiscussionType[];
+        const limit = integer(args.limit, 5, 1, 20, "limit"), maxRequests = integer(args.maxRequests, 3, 1, 3, "maxRequests");
+        const bodyMaxChars = integer(args.bodyMaxChars, 1200, 1, 4000, "bodyMaxChars");
+        const excludeBots = boolean(args.excludeBots, true, "excludeBots");
+        const excludeAuthor = text(args.excludeAuthor, "excludeAuthor", 100);
+        if (excludeAuthor && !/^[A-Za-z0-9][A-Za-z0-9-]*(\[bot\])?$/.test(excludeAuthor)) throw new InputError("excludeAuthor 必须是 GitHub login");
+        const requestedPages = args.pages === undefined ? {} : object(args.pages, include);
+        const pages = Object.fromEntries(include.map(type => [type, integer(requestedPages[type], 1, 1, 100, `pages.${type}`)]));
+        // 三种来源固定同一账号快照，避免读取期间切换设置混合账号或重复读存储。
+        const headers = { ...await deps.headers(signal) };
+        signal.throwIfAborted();
+        const coverage: any[] = [], events: any[] = [];
+        let requestsUsed = 0, stopReason = "requested-pages-read", stopped = false;
+        let firstError: ReturnType<typeof mapError> | undefined;
+        for (const type of include) {
+          const page = pages[type];
+          if (stopped || requestsUsed >= maxRequests) {
+            coverage.push({ commentType: type, page, limit, status: "not-read", complete: false });
+            if (!stopped) stopReason = "request-budget";
+            continue;
+          }
+          requestsUsed++;
+          try {
+            const { result, pagination } = await discussionPage(type, ref, n, page, limit, signal, headers);
+            const raw = result.data.filter((row: any) => !(excludeBots && (row.user?.type === "Bot" || /\[bot\]$/i.test(clean(row.user?.login)))) && !(excludeAuthor && clean(row.user?.login).toLowerCase() === excludeAuthor.toLowerCase()));
+            for (const row of raw) {
+              const event = type === "review-summary" ? normalizeReview(row) : type === "inline-review" ? normalizeReviewComment(row) : normalizeComment(row);
+              const body = boundedText(row.body, bodyMaxChars);
+              events.push({ ...event, body: body.value, bodyComplete: body.complete, ...(body.characters !== undefined ? { bodyCharacters: body.characters } : {}), commentType: type });
+            }
+            coverage.push({ commentType: type, page, limit, status: "read", ...pagination, complete: page === 1 && !pagination.hasMore, scannedCount: result.data.length, filteredCount: result.data.length - raw.length });
+          } catch (error) {
+            const mapped = mapError(error);
+            firstError ??= mapped;
+            stopReason = "source-error";
+            coverage.push({ commentType: type, page, limit, status: "error", complete: false, error: mapped.error });
+            if (["RATE_LIMITED", "NEED_LOGIN", "NEED_SETUP", "FORBIDDEN", "TIMEOUT"].includes(mapped.error.code)) { firstError = mapped; stopped = true; stopReason = mapped.error.code; }
+          }
+        }
+        // 排序仅作用于已读的各来源页面，不把它描述为整个 PR 的最新回复。
+        events.sort((a, b) => String(b.submittedAt || b.createdAt || "").localeCompare(String(a.submittedAt || a.createdAt || "")));
+        return {
+          ok: !firstError, ...(firstError ? { error: firstError.error } : {}), apiVersion: 1, source: "github-discussion", untrustedContent: true,
+          repository: ref.fullName, number: n, kind, url: `https://github.com/${ref.fullName}/${kind === "issue" ? "issues" : "pull"}/${n}`,
+          scope: "returned-source-pages", includedTypes: include, excludedTypes: DISCUSSION_TYPES.filter(type => !include.includes(type)),
+          limit, maxRequests, requestsUsed, stopReason, filters: { excludeBots, ...(excludeAuthor ? { excludeAuthor } : {}) },
+          complete: coverage.every(source => source.complete), coverage, events
         };
       });
     },
@@ -656,7 +767,7 @@ export function createGitHubReadOnlyApi(deps: GitHubReadOnlyDeps) {
         return {
           ok: true, apiVersion: 1, source: "github-review-comments", untrustedContent: true,
           repository: ref.fullName, number: n, commentType: "inline-review", page, limit, sort, order,
-          comments: result.data.slice(0, limit).map(normalizeReviewComment),
+          comments: result.data.slice(0, limit).map(normalizeReviewComment), coverage: commentCoverage("inline-review"),
           ...pageMeta(result.link, page), ...rateMeta(result)
         };
       });

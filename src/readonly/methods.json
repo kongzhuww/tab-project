@@ -438,7 +438,7 @@
         "limit": 10,
         "maxLimit": 20
       },
-      "notes": "Reads Issue/PR conversation comments, not inline pull-request review comments. One bounded page per call.",
+      "notes": "Ordinary Issue/PR conversation comments only, not PR review summaries or inline review comments. Empty results do not establish that nobody replied. Use getDiscussion for all three feedback types on a selected PR; listReviews for review summaries. Pagination/coverage applies only to this source and page.",
       "output": {
         "collection": "comments"
       }
@@ -625,6 +625,9 @@
         "limit",
         "unreadOnly",
         "participating",
+        "subjectTypes",
+        "excludeReasons",
+        "since",
         "timeoutMs"
       ],
       "defaults": {
@@ -635,10 +638,30 @@
         "unreadOnly": true,
         "participating": false
       },
-      "notes": "Explicit personal-data GET; never marks notifications read or follows subject API links. GitHub requires a classic PAT with notifications or repo scope; fine-grained PATs are not supported by this endpoint. Never request broader permissions automatically.",
+      "subjectTypes": ["Issue", "PullRequest", "Discussion", "CheckSuite", "Commit", "Release", "RepositoryVulnerabilityAlert"],
+      "excludeReasons": ["assign", "author", "ci_activity", "comment", "invitation", "manual", "mention", "review_requested", "security_alert", "state_change", "subscribed", "team_mention"],
+      "examples": [{"unreadOnly": false, "participating": true, "subjectTypes": ["PullRequest", "Issue"], "excludeReasons": ["ci_activity"]}],
+      "notes": "Explicit personal-data GET, one upstream page. For recent replies include read notifications (unreadOnly:false), participating:true and filter subjectTypes/excludeReasons. Filters apply only to the returned page; preserve filters, since and limit when continuing nextPage, including after an empty filtered page. Notifications are discovery hints, not proof of human replies; no author/bot classification is possible here. since is an inclusive upstream UTC ISO timestamp filter. Never marks read or follows subject API links. Requires a classic PAT with notifications or repo scope, not fine-grained PATs; never expand permissions automatically.",
       "output": {
         "collection": "notifications"
       }
+    },
+    "github.listReviews": {
+      "required": ["repo", "number"],
+      "optional": ["page", "limit", "timeoutMs"],
+      "defaults": {"page": 1, "limit": 10, "maxLimit": 20, "maxPage": 100, "order": "asc"},
+      "notes": "Reads PR review summaries, including approvals with empty bodies, from /pulls/{number}/reviews. GitHub returns chronological ascending pages; no sort/direction parameter or latest-review guarantee. Distinct from ordinary comments and inline review comments. State and submittedAt are retained in compact views. Coverage describes one page, not the entire conversation.",
+      "output": {"collection": "reviews"}
+    },
+    "github.getDiscussion": {
+      "required": ["repo", "number", "kind"],
+      "optional": ["include", "pages", "limit", "maxRequests", "excludeBots", "excludeAuthor", "bodyMaxChars", "timeoutMs"],
+      "defaults": {"limit": 5, "maxLimit": 20, "maxPage": 100, "maxRequests": 3, "hardMaxRequests": 3, "excludeBots": true, "bodyMaxChars": 1200},
+      "kinds": ["issue", "pull_request"],
+      "types": ["conversation", "review-summary", "inline-review"],
+      "examples": [{"repo": "owner/name", "number": 42, "kind": "pull_request"}, {"repo": "owner/name", "number": 42, "kind": "pull_request", "include": ["review-summary"], "pages": {"review-summary": 2}, "limit": 5}],
+      "notes": "Task-oriented feedback read for an explicitly selected Issue/PR. Issue defaults to conversation only; PR defaults to all three types, one ascending page each. limit is PER SOURCE (up to three times limit events), not a global event cap; maxRequests bounds shared sequential requests under one timeout. No issue body, account lookup, notification follow-up, write or retry. include selects types; pages maps selected types to explicit page numbers. Continue only unfinished coverage entries with include/pages, preserving limit and filters. An empty source/page does not mean no feedback elsewhere. events are sorted newest-first ONLY within fetched pages, not latest across the PR. complete means all requested types were read from page 1 through their end, before author/bot filtering; it does not certify full body text (bodyComplete/viewTruncated) or excluded types. excludeBots uses API user.type=Bot or [bot] login suffix, not AI-text inference; unknown authors are kept. excludeAuthor requires explicit login and does not discover the current user. Partial failures retain earlier events and per-source errors; rate/auth/permission/timeout failures stop subsequent requests. Whole-call timeout may return TIMEOUT without partial data. GitHub Discussions are not supported.",
+      "output": {"collection": "events"}
     },
     "github.listReviewComments": {
       "required": [

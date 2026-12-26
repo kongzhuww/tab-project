@@ -1466,7 +1466,7 @@ export async function handleNativeRequest(request) {
 }
 
 // BEGIN GENERATED READONLY CONTRACT
-export const READONLY_CONTRACT_ID = "f90df355d0d10d8b";
+export const READONLY_CONTRACT_ID = "95977bd1100f16f3";
 const READONLY_CALL_KEYS = Object.freeze(["method","params","view","budget"]);
 const READONLY_VIEWS = Object.freeze(["summary","titles","status","full"]);
 export const READONLY_METHODS = Object.freeze([
@@ -1505,6 +1505,8 @@ export const READONLY_METHODS = Object.freeze([
   "github.checkStarred",
   "github.listMyStars",
   "github.listNotifications",
+  "github.listReviews",
+  "github.getDiscussion",
   "github.listReviewComments",
   "todoist.listProjects",
   "todoist.listSections",

@@ -197,6 +197,8 @@ await TabProjectReadOnly.github.listCommits({ repo: "owner/name", ref: "main", p
 await TabProjectReadOnly.github.getFile({ repo: "owner/name", path: "README.md", ref: "main" });
 await TabProjectReadOnly.github.getTrending({ period: "daily", limit: 10 });
 await TabProjectReadOnly.github.listReviewComments({ repo: "owner/name", number: 42, limit: 10 });
+await TabProjectReadOnly.github.listReviews({ repo: "owner/name", number: 42, limit: 5 });
+await TabProjectReadOnly.github.getDiscussion({ repo: "owner/name", number: 42, kind: "pull_request" });
 // 仅在用户明确要求对应账号数据时调用；需要扩展中配置的 Token：
 await TabProjectReadOnly.github.listMyRepositories({ affiliation: "owner", visibility: "all" });
 await TabProjectReadOnly.github.listMyStars({ limit: 10 });
@@ -230,6 +232,8 @@ Todoist 只读入口仅在显式调用时读取已保存 Token，不导入现有
 常用任务优先用 `github.checkStarred({repo:"owner/name"})` 定点判断，而不是翻 Star 列表；204/404 分别表示当前 Token 可见范围内已星标/未报告星标，鉴权或网络错误不算未星标。`todoist.queryTasks` 在一次工具调用中完成精确名称定位与一页任务读取，支持项目/分区名称或对应 ID；总请求默认 5 次、最多 8 次，整个调用固定同一 Token 快照。分区重名返回候选 ID 与项目上下文，预算不足返回 `INCOMPLETE_SEARCH`，均不会读取候选任务或退回全库。分页用返回的 ID 化 `continuation` 原样续读，不能携带名称重做定位。
 
 **本机直连工具（实验性）**：[`tools/pi-readonly/`](tools/pi-readonly/README.md) 提供极简 Pi `tab_read` / `tab_batch`，通过 Native Messaging Host 的认证本地 IPC 直达扩展后台，不起 shell、不操作 ego 页面。默认 `summary`，可选 `titles` / `status` / `full`，完整性、歧义、分页与错误不裁掉。用户在 `readonly-setup.html` 安装并显式启用，提供 Windows 与 macOS / Linux 的安装器（Linux 浏览器须另行验收）；浏览器与扩展仍须运行。未连接不自动启动浏览器，已启动平台请求由原方法超时收尾。安全边界及回退详见工具说明。
+
+GitHub 回复优先分两步：用 `listNotifications({unreadOnly:false,participating:true,subjectTypes:["PullRequest","Issue"],excludeReasons:["ci_activity"]})` 的 `titles` 结果定位，再用 `getDiscussion` 读取选定 PR 的普通评论、review 总评和行内评论。通知过滤只覆盖当前页，不自动补页；空评论页不代表没人回复。聚合结果保留逐来源分页、未读取/失败状态和过滤计数，不声称是整个 PR 最新回复；只需总评时用 `listReviews`。参数与省输出建议见 [GitHub 回复读取](tools/pi-readonly/README.md#github-回复先定位再读内容)。
 
 第一批体验优化沿用上述两个工具：`titles` 合并任务公共作用域并保留直达链接，`budget` 显式控制条数/输出/超时，错误附 `nextAction`，既有连接页统一显示页面、后台、Host 与最近客户端版本。方法定义收拢至 `src/readonly/methods.json`，构建生成 Host 合同并核对兼容性，详见 [Pi 工具说明](tools/pi-readonly/README.md)。
 
