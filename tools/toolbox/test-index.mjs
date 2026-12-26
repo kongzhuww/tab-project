@@ -1,29 +1,25 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { root } from './fixture.mjs';
-
-// Match scripts/run-tests.mjs without importing (and executing) the runner.
-const excluded = new Set(['generated', 'helpers', 'fixtures']);
-function discover(dir = 'tests') {
-  return readdirSync(join(root, dir), { withFileTypes: true }).flatMap(entry => {
-    const path = dir + '/' + entry.name;
-    if (entry.isDirectory() && !excluded.has(entry.name)) return discover(path);
-    return entry.isFile() && entry.name.endsWith('.test.mjs') ? [path] : [];
-  });
-}
+import { discoverTestFiles } from '../../scripts/test-discovery.mjs';
 
 const topics = {
   ai: /^(ai-|byok|conversation-|digital-employees|model-registry|unified-ai|token-hud)/,
   aihot: /^aihot-/,
   todoist: /^todoist-/,
-  home: /^(dock-|hero-|home-|newtab-|widget-)/,
+  home: /^(dock-|hero-|home-|newtab-|widget-|launcher-aihot)/,
+  launcher: /^(dock-|newtab-|launcher-|hero-|home-)/,
+  settings: /^(home-settings|i18n|system-theme|plugin-market|legal-notices|custom-select)/,
+  css: /^(css-|ui-parity|system-theme|widget-skins|toolkit-glass-surface|stage-manager|aihot-layout)/,
+  i18n: /^i18n\.test\.mjs$/,
+  reporter: /^test-reporter\.test\.mjs$/,
   build: /^(audit-generated|clean-generated|release-)/,
   virtual: /^virtual-/
 };
 
 export function indexTests() {
-  const files = discover().sort();
+  const files = discoverTestFiles(root, { posix: true });
   if (!files.length) throw Error('No tests discovered');
   const groups = {};
   for (const path of files) {
@@ -62,12 +58,24 @@ export function changes() {
 
 const rules = [
   [/^src\/sdk\/virtual\//, 'virtual backpack stickers', 'interaction virtual batch'],
+  [/^src\/sdk\/ui\//, 'sdk css'],
   [/^src\/(?:backpack|stickers)\//, 'virtual backpack stickers', 'interaction virtual batch'],
   [/^src\/(?:github|bilibili|music|wallpaper|bookmarks)\//, null, 'modules'],
   [/^src\/(?:sync\/|services\/(?:webdav|sync))/, 'sync storage security'],
   [/^src\/(?:todoist|aihot|ai-workspace)\//, 'todoist aihot ai runtime', 'modules races'],
   [/^src\/(?:sidepanel\/|core\/tab-coordinator|background\/weather-sync)/, 'runtime', 'races multitabs'],
+  [/^src\/readonly\//, 'readonly', 'delivery'],
+  [/^native-host\//, 'readonly security'],
+  [/^src\/i18n\//, 'i18n settings'],
+  [/^src\/styles\//, 'css home'],
+  [/^src\/(?:clock|weather)\//, 'home runtime'],
+  [/^src\/launcher\//, 'launcher aihot home'],
+  [/^src\/settings\//, 'settings i18n'],
+  [/^src\/dock\//, 'home launcher'],
   [/^scripts\/(?:clean-generated|audit-generated|build-release)\.mjs$/, 'build', 'generated'],
+  [/^scripts\/build-bg\.mjs$/, 'build security'],
+  [/^scripts\/(?:generate-readonly-contract|sync-readonly-host)\.mjs$/, 'readonly'],
+  [/^scripts\/(?:run-tests|test-reporter)\.mjs$/, 'reporter'],
 ];
 
 export function recommend(index, paths) {

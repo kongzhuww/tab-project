@@ -1,12 +1,31 @@
 import { spawnSync } from 'node:child_process';
-import { closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { root } from './fixture.mjs';
 
-const folder = 'tools/toolbox/reports/' + Date.now() + '-' + process.pid;
+const reportsDir = 'tools/toolbox/reports';
+const folder = reportsDir + '/' + Date.now() + '-' + process.pid;
+const REPORT_RETENTION = 10;
+
+export function pruneReports(keep = REPORT_RETENTION, dir = join(root, reportsDir)) {
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); }
+  catch { return 0; }
+  const runs = entries
+    .filter(entry => entry.isDirectory() && /^\d+-\d+$/.test(entry.name))
+    .map(entry => entry.name)
+    .sort((a, b) => Number(b.split('-')[0]) - Number(a.split('-')[0]));
+  let removed = 0;
+  for (const name of runs.slice(keep)) {
+    rmSync(join(dir, name), { recursive: true, force: true });
+    removed++;
+  }
+  return removed;
+}
 
 export function execute(name, cmd, args, kind = 'test') {
   mkdirSync(join(root, folder), { recursive: true });
+  pruneReports();
   const log = folder + '/' + name + '.log';
   const fd = openSync(join(root, log), 'w', 0o600);
   let child;
@@ -20,12 +39,24 @@ export function execute(name, cmd, args, kind = 'test') {
   const result = { name, ok: child.status === 0, log };
   if (child.error || child.signal) result.error = child.error?.message ?? child.signal;
   if (kind === 'test') {
-    const count = key => Number(output.match(new RegExp('^# ' + key + ' (\\d+)', 'm'))?.[1]);
-    result.total = count('tests');
-    result.passed = count('pass');
-    result.skipped = count('skipped');
-    result.ok &&= result.total > 0 && Number.isFinite(result.passed);
-    result.review = result.skipped > 0 || result.passed < result.total;
+    const quiet = output.match(/^(OK|FAIL) \((?:(\d+) failed, (\d+) cancelled; )?(\d+) tests(?:; skipped (\d+))?(?:; todo (\d+))?\)/m);
+    if (quiet) {
+      const failed = Number(quiet[2] ?? 0);
+      const cancelled = Number(quiet[3] ?? 0);
+      result.total = Number(quiet[4]);
+      result.skipped = Number(quiet[5] ?? 0);
+      const todo = Number(quiet[6] ?? 0);
+      result.passed = Math.max(0, result.total - failed - cancelled - result.skipped - todo);
+      result.ok &&= quiet[1] === 'OK' && result.total > 0 && failed === 0 && cancelled === 0;
+      result.review = result.skipped > 0 || todo > 0 || result.passed < result.total;
+    } else {
+      const count = key => Number(output.match(new RegExp('^# ' + key + ' (\\d+)', 'm'))?.[1]);
+      result.total = count('tests');
+      result.passed = count('pass');
+      result.skipped = count('skipped');
+      result.ok &&= result.total > 0 && Number.isFinite(result.passed);
+      result.review = result.skipped > 0 || result.passed < result.total;
+    }
   }
   if (kind === 'tool') {
     const counts = output.match(/^(\d+)\/(\d+) passed(?:; (\d+) need review)?/m);
@@ -56,7 +87,7 @@ export function verify({ brief, json }) {
     return result.ok;
   }
   const built = step('check', 'npm', ['run', 'check'], 'exit');
-  step('test', 'npm', ['test', '--', '--test-reporter=tap']);
+  step('test', 'npm', ['test']);
   for (const suite of ['all', 'races', 'generated', 'delivery']) {
     if (!built && suite === 'generated') {
       results.push({ name: suite, ok: false, summary: 'SKIP: build failed' });
