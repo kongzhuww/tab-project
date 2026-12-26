@@ -163,7 +163,7 @@
       </div>
 
       <p class="hint" style="margin: 0 0 12px;">
-        仅在你显式触发转写、且视频既无字幕也无 B站官方 AI 总结时作为兜底调用；默认关闭，绝不自动运行或消耗额度，凭据仅保存于本地浏览器。
+        仅在手动触发、且视频无字幕也无 B站官方 AI 总结时调用；默认关闭，凭据仅存于本地浏览器。
       </p>
 
       <div v-if="!asrReady" class="gh-settings-retry-row">
@@ -172,18 +172,19 @@
         </button>
       </div>
 
+      <SettingsRow
+        class="asr-switch-row"
+        title="启用自备 ASR 转写兜底"
+        description="开启后仍需手动触发，不会自动运行或消耗额度。"
+      >
+        <AppSwitch
+          v-model="asrForm.enabled"
+          aria-label="启用自备 ASR 转写兜底"
+          :disabled="!asrReady || asrSaving"
+        />
+      </SettingsRow>
+
       <div class="fields-grid">
-        <div class="field full-width">
-          <label class="asr-enable-row" for="settings-asr-enabled">
-            <input
-              id="settings-asr-enabled"
-              v-model="asrForm.enabled"
-              type="checkbox"
-              :disabled="!asrReady || asrSaving"
-            />
-            <span>允许在手动触发时调用自备 ASR 接口转写无字幕视频</span>
-          </label>
-        </div>
 
         <div class="field">
           <label for="settings-asr-endpoint">接口地址（兼容 OpenAI 转写格式）</label>
@@ -263,6 +264,8 @@ import { onBeforeUnmount, reactive, ref, watch } from "vue";
 import { gitHubService } from "../services/github.service";
 import { todoistService } from "../services/todoist.service";
 import { clearAsrConfig, DEFAULT_ASR_CONFIG, loadAsrConfig, saveAsrConfig } from "../services/asr-config";
+import { AppSwitch } from "../sdk/ui";
+import SettingsRow from "./SettingsRow.vue";
 
 const props = withDefaults(defineProps<{ active?: boolean }>(), { active: false });
 
@@ -541,13 +544,8 @@ async function resetAsr() {
   margin-bottom: 12px;
 }
 
-.asr-enable-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  color: var(--text);
-  font-weight: 500;
+.asr-switch-row {
+  margin-bottom: 14px;
 }
 
 .token-input-wrap {

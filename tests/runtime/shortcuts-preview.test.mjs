@@ -37,8 +37,9 @@ test('shortcuts settings expand inline feature previews when clicking row blank 
   assert.doesNotMatch(previewSrc, /\/bm\b|\/sites\b|toolId === 'bookmarks'/);
   assert.doesNotMatch(previewSrc, /triggerToolShortcut|试触发|立即试/);
 
-  assert.match(cssSrc, /\.shortcuts-grid\s*\{[^}]*align-items:\s*start;/s);
-  assert.match(cssSrc, /\.fixed-shortcuts-grid\s*\{[^}]*align-items:\s*start;/s);
-  assert.match(cssSrc, /\.shortcut-row\.is-expanded/);
+  assert.match(sectionSrc, /\.shortcuts-grid\s*\{[^}]*align-items:\s*start;/s);
+  assert.match(sectionSrc, /\.fixed-shortcuts-grid\s*\{[^}]*align-items:\s*start;/s);
+  assert.match(sectionSrc, /\.shortcut-row\.is-expanded/);
+  assert.doesNotMatch(sectionSrc, /#a855f7|#c084fc/i);
   assert.doesNotMatch(cssSrc, /#a855f7|#c084fc/i);
 });

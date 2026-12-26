@@ -20,6 +20,7 @@
      - 主题与共享样式/变量：`src/theme/`（含 `theme-init.ts`、`focus-color.ts`）与 `src/styles/base.css`、`src/styles/newtab-themes.css` 等共享样式；修改前须先评估影响面并经设计确认。
      - 图标资源：`src/icons/svg/`，增删后执行 `npm run icons:build`。
      - 业务局部样式：留在对应模块样式文件或组件 scoped 样式内，不回写全局覆盖。
+     - 设置页表单原语：布尔开关统一复用 `<AppSwitch>`（建议搭配 `src/settings/SettingsRow.vue`），禁止将裸 `<input type="checkbox">` / `<input type="radio">` 直接包在 `.field > label` 中（避免误命中全局标题行规则导致两端撕裂）；子页专有样式优先放在组件 `<style scoped>` 中，不再堆入 `settings-view.css`。
    - **迁移时删旧覆盖**：将界面迁移到现有/扩展后的公共组件或主题变量时，同步删除已被替代的旧样式、硬编码颜色和局部 `!important` / 全局覆盖，避免并存两套实现。
    - **验收说明**：
      - 确认改动落在对应归属范围，未擅自修改全局 CSS、主题变量或共享视觉规范（若确需修改，注明设计确认结果与影响范围）。
