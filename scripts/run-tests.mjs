@@ -1,24 +1,9 @@
-import { readdirSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { discoverTestFiles } from "./test-discovery.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const testsRoot = path.join(root, "tests");
-const skipDirs = new Set(["generated", "helpers", "fixtures"]);
-
-function collectTestFiles(dir) {
-  const results = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      if (skipDirs.has(entry.name)) continue;
-      results.push(...collectTestFiles(path.join(dir, entry.name)));
-    } else if (entry.isFile() && entry.name.endsWith(".test.mjs")) {
-      results.push(path.relative(root, path.join(dir, entry.name)));
-    }
-  }
-  return results;
-}
 
 export function resolveTestArgs(args) {
   const verbose = args.includes("--verbose");
@@ -28,7 +13,7 @@ export function resolveTestArgs(args) {
 }
 
 function main() {
-  const testFiles = collectTestFiles(testsRoot).sort();
+  const testFiles = discoverTestFiles(root);
   if (!testFiles.length) {
     console.error("No *.test.mjs files found under tests/");
     return 1;

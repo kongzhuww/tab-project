@@ -23,10 +23,11 @@ const next=host.replace(marker,block);
 const tsPath=path.join(root,'src/readonly/contract.generated.ts');
 const check=process.argv.includes('--check');
 let current='';try{current=await readFile(tsPath,'utf8');}catch{}
+const norm = (text) => text.replaceAll('\r\n', '\n');
 if(check){
- if(currentPublic!==publicGenerated||current!==generated||next.replaceAll('\r\n','\n')!==host.replaceAll('\r\n','\n'))throw new Error('Read-only contract artifacts stale; run node scripts/generate-readonly-contract.mjs');
+ if(norm(currentPublic)!==norm(publicGenerated)||norm(current)!==norm(generated)||norm(next)!==norm(host))throw new Error('Read-only contract artifacts stale; run node scripts/generate-readonly-contract.mjs');
 }else{
- if(currentPublic!==publicGenerated)await writeFile(publicPath,publicGenerated);
- if(current!==generated)await writeFile(tsPath,generated);
- if(next!==host)await writeFile(hostPath,next);
+ if(norm(currentPublic)!==norm(publicGenerated))await writeFile(publicPath,publicGenerated);
+ if(norm(current)!==norm(generated))await writeFile(tsPath,generated);
+ if(norm(next)!==norm(host))await writeFile(hostPath,next);
 }

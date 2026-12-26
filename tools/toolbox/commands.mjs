@@ -22,7 +22,7 @@ export function command(name, args) {
   }
   const plan = recommend(index, changes());
   if (values.run && plan.files.length) {
-    plan.run = execute('affected', process.execPath, ['--test', '--test-reporter=tap', ...plan.files]);
+    plan.run = execute('affected', process.execPath, ['--test', '--test-reporter=./scripts/test-reporter.mjs', ...plan.files]);
     if (!plan.run.ok) process.exitCode = 1;
   }
   if (values.json) return console.log(JSON.stringify(plan));
