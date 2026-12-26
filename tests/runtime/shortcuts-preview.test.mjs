@@ -37,9 +37,9 @@ test('shortcuts settings expand inline feature previews when clicking row blank 
   assert.doesNotMatch(previewSrc, /\/bm\b|\/sites\b|toolId === 'bookmarks'/);
   assert.doesNotMatch(previewSrc, /triggerToolShortcut|试触发|立即试/);
 
-  assert.match(sectionSrc, /\.shortcuts-grid\s*\{[^}]*align-items:\s*start;/s);
-  assert.match(sectionSrc, /\.fixed-shortcuts-grid\s*\{[^}]*align-items:\s*start;/s);
-  assert.match(sectionSrc, /\.shortcut-row\.is-expanded/);
-  assert.doesNotMatch(sectionSrc, /#a855f7|#c084fc/i);
-  assert.doesNotMatch(cssSrc, /#a855f7|#c084fc/i);
+  assert.ok(/\.shortcuts-grid\s*\{[^}]*align-items:\s*start;/s.test(sectionSrc), '.shortcuts-grid must keep align-items: start');
+  assert.ok(/\.fixed-shortcuts-grid\s*\{[^}]*align-items:\s*start;/s.test(sectionSrc), '.fixed-shortcuts-grid must keep align-items: start');
+  assert.ok(/\.shortcut-row\.is-expanded/.test(sectionSrc), 'SettingsShortcutsSection.vue must style .shortcut-row.is-expanded');
+  assert.ok(!/#a855f7|#c084fc/i.test(sectionSrc), 'SettingsShortcutsSection.vue must not use legacy purple hex');
+  assert.ok(!/#a855f7|#c084fc/i.test(cssSrc), 'settings-view.css must not use legacy purple hex');
 });

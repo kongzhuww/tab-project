@@ -158,8 +158,43 @@
 
     <!-- 自备语音转写 (ASR) API -->
     <div class="settings-subgroup">
-      <div class="settings-subgroup-title">
+      <div class="settings-subgroup-title asr-title-row">
         <span>语音转写 (ASR) API</span>
+        <div ref="asrHelpRef" class="asr-help-anchor">
+          <button
+            type="button"
+            class="asr-help-btn"
+            aria-label="查看常用 ASR 服务商与模型"
+            :aria-expanded="showAsrHelp"
+            title="常用 ASR 服务商与模型"
+            @click="showAsrHelp = !showAsrHelp"
+          >
+            ?
+          </button>
+          <div v-if="showAsrHelp" class="asr-help-popover" role="region" aria-label="常用 ASR 模型与接口">
+            <div class="asr-help-head">
+              <strong>常用兼容 OpenAI 格式的 ASR 服务</strong>
+              <span class="asr-help-note">点链接申请 Key，点「填入」自动填好地址与模型</span>
+            </div>
+            <div v-for="preset in ASR_PRESETS" :key="preset.id" class="asr-preset-item">
+              <div class="asr-preset-info">
+                <a :href="preset.url" target="_blank" rel="noopener noreferrer" class="account-ext-link">
+                  {{ preset.name }} ↗
+                </a>
+                <small>{{ preset.model }} · {{ preset.note }}</small>
+              </div>
+              <button
+                type="button"
+                class="btn-secondary asr-preset-apply"
+                :disabled="!asrReady || asrSaving"
+                @click="applyAsrPreset(preset)"
+              >
+                填入
+              </button>
+            </div>
+            <p class="asr-help-foot">也可填写本机 <code>mlx-whisper</code> / <code>whisper.cpp</code> 兼容端点。</p>
+          </div>
+        </div>
       </div>
 
       <p class="hint" style="margin: 0 0 12px;">
@@ -260,7 +295,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, reactive, ref, watch } from "vue";
+import { onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { gitHubService } from "../services/github.service";
 import { todoistService } from "../services/todoist.service";
 import { clearAsrConfig, DEFAULT_ASR_CONFIG, loadAsrConfig, saveAsrConfig } from "../services/asr-config";
@@ -302,12 +337,71 @@ let todoReadVersion = 0;
 
 // ---------------- ASR API State ----------------
 const showAsrKey = ref(false);
+const showAsrHelp = ref(false);
+const asrHelpRef = ref<HTMLElement | null>(null);
 const asrReady = ref(false);
 const asrLoading = ref(false);
 const asrSaving = ref(false);
 const asrMessage = ref("");
 const asrForm = reactive({ ...DEFAULT_ASR_CONFIG });
 let asrReadVersion = 0;
+
+interface AsrPreset {
+  id: string;
+  name: string;
+  url: string;
+  endpoint: string;
+  model: string;
+  note: string;
+}
+
+const ASR_PRESETS: AsrPreset[] = [
+  {
+    id: "siliconflow",
+    name: "硅基流动 SiliconFlow",
+    url: "https://cloud.siliconflow.cn/account/ak",
+    endpoint: "https://api.siliconflow.cn/v1/audio/transcriptions",
+    model: "FunAudioLLM/SenseVoiceSmall",
+    note: "国内直连，中文效果好"
+  },
+  {
+    id: "groq",
+    name: "Groq",
+    url: "https://console.groq.com/keys",
+    endpoint: "https://api.groq.com/openai/v1/audio/transcriptions",
+    model: "whisper-large-v3-turbo",
+    note: "速度快，常有免费额度"
+  },
+  {
+    id: "openai",
+    name: "OpenAI",
+    url: "https://platform.openai.com/api-keys",
+    endpoint: "https://api.openai.com/v1/audio/transcriptions",
+    model: "whisper-1",
+    note: "官方标准接口"
+  }
+];
+
+function applyAsrPreset(preset: AsrPreset) {
+  asrForm.endpoint = preset.endpoint;
+  asrForm.model = preset.model;
+  showAsrHelp.value = false;
+  asrMessage.value = `已填入 ${preset.name} 预设，填写 API Key 后保存即可。`;
+}
+
+function handleAsrHelpOutside(event: MouseEvent) {
+  if (!showAsrHelp.value) return;
+  const target = event.target as Node | null;
+  if (asrHelpRef.value && target && !asrHelpRef.value.contains(target)) {
+    showAsrHelp.value = false;
+  }
+}
+
+function handleAsrHelpEsc(event: KeyboardEvent) {
+  if (event.key === "Escape" && showAsrHelp.value) {
+    showAsrHelp.value = false;
+  }
+}
 
 async function readGitHubSettings() {
   if (disposed || !props.active || ghLoading.value || ghSaving.value) return;
@@ -381,15 +475,24 @@ watch(
       showGhToken.value = false;
       showTodoToken.value = false;
       showAsrKey.value = false;
+      showAsrHelp.value = false;
     }
   },
   { immediate: true, flush: "sync" }
 );
 
+onMounted(() => {
+  document.addEventListener("mousedown", handleAsrHelpOutside);
+  document.addEventListener("keydown", handleAsrHelpEsc);
+});
+
 onBeforeUnmount(() => {
   disposed = true;
   ++ghReadVersion;
   ++todoReadVersion;
+  ++asrReadVersion;
+  document.removeEventListener("mousedown", handleAsrHelpOutside);
+  document.removeEventListener("keydown", handleAsrHelpEsc);
   pauseTests();
 });
 
@@ -546,6 +649,106 @@ async function resetAsr() {
 
 .asr-switch-row {
   margin-bottom: 14px;
+}
+
+.asr-title-row {
+  align-items: center;
+}
+
+.asr-help-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.asr-help-btn {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.asr-help-btn:hover,
+.asr-help-btn[aria-expanded="true"] {
+  color: var(--brand-accent);
+  border-color: var(--brand-accent);
+}
+
+.asr-help-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  width: min(360px, 78vw);
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.asr-help-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.asr-help-head strong {
+  font-size: 12.5px;
+  color: var(--heading);
+}
+
+.asr-help-note,
+.asr-help-foot {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.asr-preset-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+
+.asr-preset-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.asr-preset-info small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.asr-preset-apply {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
 }
 
 .token-input-wrap {

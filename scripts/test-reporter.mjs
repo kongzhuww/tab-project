@@ -21,9 +21,10 @@ export default async function* quietReporter(events) {
       yield `FAIL ${data.name}\n  ${file}${data.line ? `:${data.line}:${data.column || 1}` : ''}\n`;
       const error = data.details?.error;
       if (error) {
-        const detail = inspect(error, { colors: false, depth: 5, maxArrayLength: 20, maxStringLength: 4000 })
+        const detail = inspect(error, { colors: false, depth: 4, maxArrayLength: 10, maxStringLength: 400 })
           .replace(/data:(?:text|application)\/[^,\s()]*,[^\s)]+/g, value => `[in-memory test bundle]${value.match(/:\d+:\d+$/)?.[0] || ''}`);
-        yield detail.slice(0, logLimit) + (detail.length > logLimit ? '\n[error details truncated]' : '') + '\n';
+        const detailLimit = 1500;
+        yield detail.slice(0, detailLimit) + (detail.length > detailLimit ? '\n[error details truncated; rerun with --verbose for full output]' : '') + '\n';
       }
       if (!failedFiles.has(key)) {
         const output = logs.get(key);
