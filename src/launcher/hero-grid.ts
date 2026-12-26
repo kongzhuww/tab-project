@@ -22,6 +22,7 @@ export const WIDGET_MARKET_TO_HERO_ID: Readonly<Record<string, HeroComponentId>>
   "home-search": "search",
   "home-weather": "weather",
   "home-player": "player",
+  "home-siren": "siren",
   "home-sites": "sites",
   "home-github": "github",
   "home-aihot": "media",
@@ -34,6 +35,7 @@ export const HERO_ID_TO_WIDGET_MARKET: Readonly<Partial<Record<HeroComponentId, 
   search: "home-search",
   weather: "home-weather",
   player: "home-player",
+  siren: "home-siren",
   sites: "home-sites",
   github: "home-github",
   media: "home-aihot",
@@ -43,6 +45,7 @@ export const HERO_ID_TO_WIDGET_MARKET: Readonly<Partial<Record<HeroComponentId, 
 const ALL_COMPONENT_IDS: readonly HeroComponentId[] = [
   "motto",
   "player",
+  "siren",
   "clock",
   "weather",
   "search",
@@ -53,7 +56,7 @@ const ALL_COMPONENT_IDS: readonly HeroComponentId[] = [
 ];
 
 function isTopWidget(id: HeroComponentId): id is HeroTopWidgetId {
-  return id === "motto" || id === "clock" || id === "search" || id === "player" || id === "weather";
+  return id === "motto" || id === "clock" || id === "search" || id === "player" || id === "siren" || id === "weather";
 }
 
 export function resolveComponentSpan(

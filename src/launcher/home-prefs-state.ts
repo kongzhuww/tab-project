@@ -1,7 +1,7 @@
 import { reactive } from "vue";
 
 export type HomeBottomModuleId = "sites" | "github" | "media" | "todo";
-export type HeroTopWidgetId = "motto" | "clock" | "search" | "player" | "weather";
+export type HeroTopWidgetId = "motto" | "clock" | "search" | "player" | "siren" | "weather";
 export type HeroComponentId = HomeBottomModuleId | HeroTopWidgetId;
 export type HomeSkinId = "transparent" | "glass" | "liquid" | "solid";
 export type HeroPresetMatrixSizeId = "4x2" | "6x2" | "8x2" | "12x2" | "6x3" | "12x3";
@@ -99,6 +99,7 @@ export const HERO_TOP_WIDGET_SIZES: Readonly<Record<HeroTopWidgetId, HeroMatrixS
   clock: { id: "4x1", label: "4×1 · 核心时钟", shortLabel: "4×1", cols: 4, rows: 1 },
   search: { id: "4x1", label: "4×1 · 居中搜索栏", shortLabel: "4×1", cols: 4, rows: 1 },
   player: { id: "2x1", label: "2×1 · 黑胶播放器", shortLabel: "2×1", cols: 2, rows: 1 },
+  siren: { id: "2x2", label: "2×2 · 莱茵唱片", shortLabel: "2×2", cols: 2, rows: 2 },
   weather: { id: "3x1", label: "3×1 · 实时天气", shortLabel: "3×1", cols: 3, rows: 1 },
 };
 
@@ -107,6 +108,7 @@ const HERO_TOP_PRESET_IDS: Readonly<Record<HeroTopWidgetId, readonly HeroMatrixS
   clock: ["3x1", "4x1", "5x1", "6x1", "4x2", "6x2"],
   search: ["4x1", "6x1", "8x1", "10x1", "12x1", "6x2"],
   player: ["2x1", "2x2", "3x2", "4x2", "6x2", "3x3", "4x3"],
+  siren: ["2x2", "3x2", "3x3", "4x3"],
   weather: ["3x1", "2x2", "3x2", "4x2", "6x2", "3x3", "4x3"],
 };
 
@@ -118,6 +120,8 @@ export function getHeroComponentMinSpan(id: HeroComponentId): { cols: number; ro
     case "player":
     case "weather":
       return { cols: 2, rows: 1 };
+    case "siren":
+      return { cols: 2, rows: 2 };
     case "search":
       return { cols: 3, rows: 1 };
     default:
@@ -171,6 +175,13 @@ export const HERO_COMPONENT_SPECS: Readonly<Record<HeroComponentId, HeroComponen
     allowedSizes: [HERO_TOP_WIDGET_SIZES.player],
     defaultSize: HERO_TOP_WIDGET_SIZES.player,
   },
+  siren: {
+    id: "siren",
+    label: "莱茵唱片",
+    region: "hero",
+    allowedSizes: [HERO_TOP_WIDGET_SIZES.siren],
+    defaultSize: HERO_TOP_WIDGET_SIZES.siren,
+  },
   weather: {
     id: "weather",
     label: "天气",
@@ -218,6 +229,7 @@ export const DEFAULT_HERO_MATRIX_SIZES: Readonly<HeroBottomMatrixSizes> = {
 export const HERO_GRID_DEFAULT_PLACEMENTS: Readonly<HeroGridPlacementsMap> = {
   motto: { col: 6, row: 1, cols: HERO_TOP_WIDGET_SIZES.motto.cols, rows: HERO_TOP_WIDGET_SIZES.motto.rows },
   player: { col: 3, row: 2, cols: HERO_TOP_WIDGET_SIZES.player.cols, rows: HERO_TOP_WIDGET_SIZES.player.rows },
+  siren: { col: 1, row: 2, cols: HERO_TOP_WIDGET_SIZES.siren.cols, rows: HERO_TOP_WIDGET_SIZES.siren.rows },
   clock: { col: 5, row: 2, cols: HERO_TOP_WIDGET_SIZES.clock.cols, rows: HERO_TOP_WIDGET_SIZES.clock.rows },
   weather: { col: 9, row: 2, cols: HERO_TOP_WIDGET_SIZES.weather.cols, rows: HERO_TOP_WIDGET_SIZES.weather.rows },
   search: { col: 5, row: 3, cols: HERO_TOP_WIDGET_SIZES.search.cols, rows: HERO_TOP_WIDGET_SIZES.search.rows },
@@ -231,6 +243,7 @@ export function cloneDefaultHeroGridPlacements(): HeroGridPlacementsMap {
   return {
     motto: { ...HERO_GRID_DEFAULT_PLACEMENTS.motto },
     player: { ...HERO_GRID_DEFAULT_PLACEMENTS.player },
+    siren: { ...HERO_GRID_DEFAULT_PLACEMENTS.siren },
     clock: { ...HERO_GRID_DEFAULT_PLACEMENTS.clock },
     weather: { ...HERO_GRID_DEFAULT_PLACEMENTS.weather },
     search: { ...HERO_GRID_DEFAULT_PLACEMENTS.search },
@@ -319,6 +332,7 @@ export const homePrefsState = reactive({
   allowSitesGithubOverlap: false,
   showHomeNews: true,
   showHomePlayer: true,
+  showHomeSiren: false,
   showBili: true,
   showTodo: false,
   showBookmarkPanel: true,

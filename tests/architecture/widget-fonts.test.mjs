@@ -18,7 +18,7 @@ test("widget fonts are isolated, validated, load from storage and stay readable"
     localStorage: {getItem: () => null},
     hasExtensionLocalStorage: () => true,
     readExtensionStorage: () => new Promise(resolve => { resolveStorage = resolve; }),
-    watchLocalStorageKeys: (keys, handler) => { assert.equal(keys.length,8); watcher=handler; },
+    watchLocalStorageKeys: (keys, handler) => { assert.equal(keys.length,9); watcher=handler; },
     syncMirroredValue: async (key, val) => { writes.push([key,val]); }
   };
   vm.createContext(globals);

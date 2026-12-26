@@ -5,6 +5,7 @@ import HeroMotto from "../clock/HeroMotto.vue";
 import HeroClock from "../clock/HeroClock.vue";
 import SearchBox from "../search/SearchBox.vue";
 import HomeMusicCard from "../music/HomeMusicCard.vue";
+import RhineMusicWidget from "../music/RhineMusicWidget.vue";
 import HomeBookmarksSection from "../bookmarks/HomeBookmarksSection.vue";
 import HeroGridOverlay from "../launcher/HeroGridOverlay.vue";
 import HeroLongPressRing from "../launcher/HeroLongPressRing.vue";
@@ -106,6 +107,17 @@ onUnmounted(() => {
                   :data-matrix-rows="getHeroComponentSpan('player').rows"
                 >
                   <HomeMusicCard v-if="homePrefsState.showHomePlayer" />
+                </div>
+                <div
+                  v-if="homePrefsState.showHomeSiren"
+                  id="hero-siren-home"
+                  class="hero-siren-slot"
+                  :style="getHeroComponentGridStyle('siren')"
+                  data-hero-widget="siren"
+                  :data-matrix-cols="getHeroComponentSpan('siren').cols"
+                  :data-matrix-rows="getHeroComponentSpan('siren').rows"
+                >
+                  <RhineMusicWidget />
                 </div>
                 <HeroClock
                   v-if="homePrefsState.showClock"

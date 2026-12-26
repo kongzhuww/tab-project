@@ -40,6 +40,7 @@ export const defaultForm: SettingsConfig = {
   allowSitesGithubOverlap: false,
   showHomeNews: true,
   showHomePlayer: true,
+  showHomeSiren: false,
   showQuickSearchWallpaper: true,
   sitesTransparency: 6,
   githubTransparency: 6,
