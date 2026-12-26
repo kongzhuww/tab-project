@@ -377,7 +377,14 @@
 .fo-bili-group-label { display:grid;grid-template-columns:10px 18px minmax(0,1fr) auto;align-items:center;gap:8px;margin-top:7px;padding:9px 9px 6px calc(9px + var(--fo-depth,0) * 12px);border-radius:7px;color:var(--heading);font-size:12px;font-weight:700;cursor:pointer;user-select:none; }
 .fo-bili-group-label:hover { background:var(--surface-hover); }
 .fo-bili-group-label:focus-visible { outline:2px solid rgba(0,174,236,.45);outline-offset:-2px; }
-.fo-group-caret { color:var(--dim);font-size:15px;font-style:normal;line-height:1;text-align:center;transition:transform .15s; }
+.fo-group-caret { display:inline-block;color:var(--dim);font-size:15px;font-style:normal;line-height:1;text-align:center;transform:rotate(0deg);transition:transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+.fo-group-caret.is-open { transform:rotate(90deg); }
+.fo-folder-tree-enter-active,
+.fo-folder-tree-leave-active { transition:opacity 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
+.fo-folder-tree-enter-from,
+.fo-folder-tree-leave-to { opacity:0;transform:translateY(-6px); }
+.fo-folder-tree-move { transition:transform 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
+.fo-bili-folder-list.is-folder-dragging .fo-folder-tree-move { transition:none; }
 .fo-bili-group-label small { color:var(--dim);font-size:9px;font-weight:500; }
 .fo-bili-group-label .fo-folder-icon { color:#8f96a3; }
 .fo-bili-folder.dragging,.fo-bili-group-label.dragging { opacity:.36; }

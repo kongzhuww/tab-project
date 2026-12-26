@@ -812,6 +812,58 @@ function togglePlay() {
   }
 }
 
+const isBuffering = ref(false);
+let bufferingTimer: number | null = null;
+
+function clearBufferingTimer() {
+  if (bufferingTimer !== null) {
+    window.clearTimeout(bufferingTimer);
+    bufferingTimer = null;
+  }
+}
+
+function scheduleBuffering() {
+  if (isBuffering.value || bufferingTimer !== null) return;
+  bufferingTimer = window.setTimeout(() => {
+    bufferingTimer = null;
+    const video = videoRef.value;
+    if (video && !video.paused && !video.ended && video.readyState < 3) {
+      isBuffering.value = true;
+    }
+  }, 180);
+}
+
+function clearBuffering() {
+  clearBufferingTimer();
+  isBuffering.value = false;
+}
+
+function onVideoWaiting() {
+  scheduleBuffering();
+}
+
+function onVideoStalled() {
+  const video = videoRef.value;
+  if (video && !video.paused && !video.ended) {
+    scheduleBuffering();
+  }
+}
+
+function onLoadedMetadata() {
+  const video = videoRef.value;
+  if (!video) return;
+  if (Number.isFinite(state.playbackRate) && state.playbackRate > 0) {
+    video.playbackRate = state.playbackRate;
+  }
+  const target = state.currentTime;
+  if (Number.isFinite(target) && target > 1 && video.currentTime < 1) {
+    const maxSeek = Number.isFinite(video.duration) && video.duration > 1 ? video.duration - 0.5 : target;
+    try {
+      video.currentTime = Math.min(target, maxSeek);
+    } catch {}
+  }
+}
+
 function onTimeUpdate() {
   if (videoRef.value) {
     if (state.id) {
@@ -852,6 +904,7 @@ function onPlay() {
 
 function onPause() {
   controller.pause();
+  clearBuffering();
   if (videoRef.value) {
     updateReadOnlyUiBilibiliPlayback(state.bvid, {
       currentTime: videoRef.value.currentTime,
@@ -875,8 +928,17 @@ watch(() => state.isMuted, (muted) => {
   }
 });
 
+watch(() => state.videoSrc, () => {
+  clearBuffering();
+});
+
+onUnmounted(() => {
+  clearBuffering();
+});
+
 function onEnded() {
   // 自动连播下一P
+  clearBuffering();
   if (state.currentPageIndex < state.pages.length - 1) {
     void controller.switchEpisode(state.currentPageIndex + 1);
   }
@@ -1259,8 +1321,14 @@ onUnmounted(() => {
               style="width: 100%; height: 100%; object-fit: contain; background: #000; display: block;"
               @click="onVideoClick"
               @dblclick="onVideoDblClick"
+              @loadedmetadata="onLoadedMetadata"
               @timeupdate="onTimeUpdate"
               @play="onPlay"
+              @playing="clearBuffering"
+              @canplay="clearBuffering"
+              @waiting="onVideoWaiting"
+              @stalled="onVideoStalled"
+              @error="clearBuffering"
               @pause="onPause"
               @volumechange="onVolumeChange"
               @ended="onEnded"
@@ -1311,6 +1379,10 @@ onUnmounted(() => {
             />
             <div v-if="state.isLoading" class="bili-mini-status">
               <span>正在取得原生视频流…</span>
+            </div>
+            <div v-else-if="isBuffering && !state.errorMsg && !state.useIframe && state.videoSrc" class="bili-mini-buffering" role="status" aria-label="视频缓冲中">
+              <i class="bili-mini-buffering-spinner" aria-hidden="true"></i>
+              <span>缓冲中…</span>
             </div>
             <div v-else-if="state.errorMsg" class="bili-mini-status error" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; text-align: center;">
               <span>{{ state.errorMsg }}</span>
@@ -1631,5 +1703,36 @@ onUnmounted(() => {
   border-radius: 8px;
   padding: 8px 8px 10px 8px;
   border: 1px dashed rgba(245, 158, 11, 0.3);
+}
+
+.bili-mini-buffering {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.bili-mini-buffering-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.32);
+  border-top-color: #00aeec;
+  animation: biliMiniBufferingSpin 0.75s linear infinite;
+}
+
+@keyframes biliMiniBufferingSpin {
+  to { transform: rotate(360deg); }
 }
 </style>

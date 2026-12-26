@@ -13,7 +13,7 @@ import { githubBatchBarController, githubBatchBarState } from "./batch-bar";
 import GitHubStarsRepoCard from "./GitHubStarsRepoCard.vue";
 import GitHubStarsContextMenus from "./GitHubStarsContextMenus.vue";
 import PaginationBar from "../sdk/ui/PaginationBar.vue";
-import { AppIcon, BatchActionBar, EmptyState, useViewportGridPageSize } from "../sdk/ui";
+import { AppIcon, BatchActionBar, EmptyState, revealLocated, useViewportGridPageSize } from "../sdk/ui";
 import { notifications } from "../sdk/notifications";
 import { BOOK_CREATE_NODE_ID, addExternalLinkToBook, createBookFromExternalLink } from "../bookmarks/bookmark-books";
 import { parseFolderHierarchy } from "./github-stars-helpers";
@@ -381,8 +381,7 @@ async function focusMovedCard(_targetList: string, fullName: string): Promise<vo
   const root = isUngroupedView.value ? ungroupedGridRef.value : groupedGridRef.value;
   if (!root || typeof CSS === "undefined") return;
   const escapedRepo = CSS.escape(fullName);
-  const cardEl = root.querySelector<HTMLElement>(`[data-repo-full-name="${escapedRepo}"]`);
-  cardEl?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  void revealLocated(() => root.querySelector<HTMLElement>(`[data-repo-full-name="${escapedRepo}"]`));
 }
 
 async function handleMoveToDefault(): Promise<void> {

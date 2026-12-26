@@ -303,29 +303,3 @@ body.has-card-fullscreen.dock-auto-hide .card.card-fullscreen {
 
 /* 隐藏 Dock 横向滚动条 */
 .mac-dock-shelf::-webkit-scrollbar { display: none; }
-
-/* 🌟 常用网站搜索定位橙色呼吸光标动画（渐进渐出） */
-@keyframes launcherLocatePulse {
-  0% {
-    transform: scale(1);
-  }
-  18% {
-    transform: scale(1.08);
-  }
-  45% {
-    transform: scale(1.03);
-  }
-  70% {
-    transform: scale(1.05);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-
-.launcher-locate-highlight {
-  animation: launcherLocatePulse 2.8s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
-  z-index: 100 !important;
-  position: relative !important;
-  border-radius: 12px !important;
-}

@@ -36,3 +36,5 @@ export { repositoryGridOptions } from "./ui/repository-grid";
 export { default as MessageCenterNav } from "./ui/MessageCenterNav.vue";
 export { useContentSwitchMotion } from "./ui/useContentSwitchMotion";
 export type { ContentSwitchMotionOptions } from "./ui/useContentSwitchMotion";
+export { revealLocated } from "./ui/locate-feedback";
+export type { RevealLocatedOptions } from "./ui/locate-feedback";

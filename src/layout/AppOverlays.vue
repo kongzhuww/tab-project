@@ -53,7 +53,18 @@ const mountBiliMessagePanel = useRetainedMount(() => biliOverlayState.messagePan
 const mountCommandPalette = useRetainedMount(() => commandPaletteState.isOpen);
 const mountSideDrawer = useRetainedMount(() => sideDrawerState.isOpen);
 let unbindSideDrawer: (() => void) | undefined;
-onMounted(() => { unbindSideDrawer = bindSideDrawerMessages(); });
+onMounted(() => {
+  unbindSideDrawer = bindSideDrawerMessages();
+  // 仅在本地确有待恢复的视频快照时按需加载 mini-player-store，零启动开销
+  try {
+    const raw = localStorage.getItem("lw_bili_mini_player_sessions_v1");
+    if (raw && raw !== "[]") {
+      void import("../bilibili/mini-player-store").then(({ biliMiniPlayerController }) => {
+        biliMiniPlayerController.restoreSessions();
+      });
+    }
+  } catch {}
+});
 onUnmounted(() => { unbindSideDrawer?.(); });
 const mountBookmarkNoteMenu = useRetainedMount(() => bookmarkMenuController.state.isOpen);
 const mountWebSitePreview = useRetainedMount(() => webSitePreviewState.isOpen);

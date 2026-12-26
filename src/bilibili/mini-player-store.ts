@@ -347,6 +347,81 @@ function isBiliStreamExpired(url?: string): boolean {
   }
 }
 
+export const BILI_MINI_PLAYER_RESTORE_KEY = "lw_bili_mini_player_sessions_v1";
+
+interface PersistedMiniPlayerSession {
+  bvid: string;
+  aid: string;
+  cid: number | string;
+  title: string;
+  cover: string;
+  author: string;
+  authorFace: string;
+  currentTime: number;
+  playbackRate: number;
+  currentQuality: number;
+  isMuted: boolean;
+  collapsed: boolean;
+  x: number;
+  y: number;
+  baseWidth: number;
+  height: number;
+  currentPageIndex: number;
+  useIframe: boolean;
+}
+
+let lastPersistAt = 0;
+let unloadBound = false;
+let hasRestoredSessions = false;
+
+function buildPersistedSessions(): PersistedMiniPlayerSession[] {
+  return biliMiniPlayerSessions
+    .filter((s) => s.isOpen && (s.bvid || s.aid))
+    .map((s) => ({
+      bvid: s.bvid,
+      aid: s.aid,
+      cid: s.cid,
+      title: s.title,
+      cover: s.cover,
+      author: s.author,
+      authorFace: s.authorFace,
+      currentTime: Number.isFinite(s.currentTime) ? Math.max(0, s.currentTime) : 0,
+      playbackRate: Number.isFinite(s.playbackRate) ? s.playbackRate : 1,
+      currentQuality: Number(s.currentQuality || 64),
+      isMuted: Boolean(s.isMuted),
+      collapsed: Boolean(s.collapsed),
+      x: Math.round(s.x || 0),
+      y: Math.round(s.y || 0),
+      baseWidth: Math.round(s.baseWidth || 0),
+      height: Math.round(s.height || 0),
+      currentPageIndex: Math.max(0, s.currentPageIndex || 0),
+      useIframe: Boolean(s.useIframe),
+    }));
+}
+
+function persistSessions(force = false): void {
+  if (typeof window === "undefined" || typeof localStorage === "undefined") return;
+  const now = Date.now();
+  if (!force && now - lastPersistAt < 900) return;
+  lastPersistAt = now;
+  try {
+    const list = buildPersistedSessions();
+    if (!list.length) {
+      localStorage.removeItem(BILI_MINI_PLAYER_RESTORE_KEY);
+    } else {
+      localStorage.setItem(BILI_MINI_PLAYER_RESTORE_KEY, JSON.stringify(list));
+    }
+  } catch {}
+}
+
+function ensureUnloadListeners(): void {
+  if (unloadBound || typeof window === "undefined") return;
+  const flush = () => persistSessions(true);
+  window.addEventListener("pagehide", flush);
+  window.addEventListener("beforeunload", flush);
+  unloadBound = true;
+}
+
 export const biliMiniPlayerController = {
   get state() {
     return resolveRuntime()?.state || biliMiniPlayerState;
@@ -438,6 +513,7 @@ export const biliMiniPlayerController = {
         biliMiniPlayerState.duration = duration;
       }
     }
+    persistSessions(false);
   },
 
   /**
@@ -454,7 +530,10 @@ export const biliMiniPlayerController = {
     cid?: number | string;
     url?: string;
     cachedSourceUrl?: string;
+    initialTime?: number;
+    restoreMeta?: Partial<PersistedMiniPlayerSession>;
   }) {
+    ensureUnloadListeners();
     const bvid = videoPayload.bvid || "";
     const aid = videoPayload.aid ? String(videoPayload.aid) : "";
     if (!bvid && !aid) {
@@ -498,10 +577,28 @@ export const biliMiniPlayerController = {
     s.videoSrc = "";
     s.sourceUrls = [];
     s.iframeSrc = "";
-    s.useIframe = false;
-    s.currentTime = 0;
+    s.useIframe = Boolean(videoPayload.restoreMeta?.useIframe);
+    s.currentTime = Number.isFinite(videoPayload.initialTime) && (videoPayload.initialTime || 0) > 0
+      ? Number(videoPayload.initialTime)
+      : 0;
+    if (videoPayload.restoreMeta) {
+      const m = videoPayload.restoreMeta;
+      if (typeof m.playbackRate === "number" && Number.isFinite(m.playbackRate) && m.playbackRate > 0) {
+        s.playbackRate = m.playbackRate;
+      }
+      if (typeof m.currentQuality === "number" && m.currentQuality > 0) {
+        s.currentQuality = m.currentQuality;
+      }
+      if (typeof m.isMuted === "boolean") s.isMuted = m.isMuted;
+      if (typeof m.collapsed === "boolean") s.collapsed = m.collapsed;
+      if (typeof m.x === "number" && m.x > 0) s.x = m.x;
+      if (typeof m.y === "number" && m.y > 0) s.y = m.y;
+      if (typeof m.baseWidth === "number" && m.baseWidth >= 320) s.baseWidth = m.baseWidth;
+      if (typeof m.height === "number" && m.height >= 200) s.height = m.height;
+    }
     s.pages = [];
-    s.currentPageIndex = 0;
+    s.currentPageIndex = Math.max(0, videoPayload.restoreMeta?.currentPageIndex || 0);
+    persistSessions(true);
     s.comments = [];
     s.commentsPage = 1;
     s.hasMoreComments = false;
@@ -784,12 +881,14 @@ export const biliMiniPlayerController = {
     const rt = resolveRuntime(sessionId);
     if (!rt) return;
     rt.machine.send({ type: "TOGGLE_COLLAPSE", collapsed });
+    persistSessions(true);
   },
 
   toggleMute(sessionId?: string, muted?: boolean) {
     const rt = resolveRuntime(sessionId);
     if (!rt) return;
     rt.state.isMuted = typeof muted === "boolean" ? muted : !rt.state.isMuted;
+    persistSessions(true);
   },
 
   /**
@@ -829,6 +928,36 @@ export const biliMiniPlayerController = {
     } else {
       setReadOnlyUiBilibili(null);
     }
+    persistSessions(true);
+  },
+
+  /**
+   * 刷新后自动恢复之前打开的 B 站视频小窗与播放位置
+   */
+  restoreSessions() {
+    if (hasRestoredSessions || typeof window === "undefined" || typeof localStorage === "undefined") return;
+    hasRestoredSessions = true;
+    ensureUnloadListeners();
+    try {
+      const raw = localStorage.getItem(BILI_MINI_PLAYER_RESTORE_KEY);
+      if (!raw) return;
+      const list = JSON.parse(raw);
+      if (!Array.isArray(list) || !list.length) return;
+      for (const item of list as PersistedMiniPlayerSession[]) {
+        if (!item || (!item.bvid && !item.aid)) continue;
+        void this.openVideo({
+          bvid: item.bvid,
+          aid: item.aid,
+          cid: item.cid,
+          title: item.title,
+          cover: item.cover,
+          author: item.author,
+          authorFace: item.authorFace,
+          initialTime: item.currentTime,
+          restoreMeta: item,
+        });
+      }
+    } catch {}
   },
 
   /**

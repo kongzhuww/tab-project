@@ -27,8 +27,10 @@
       </button>
     </div>
 
-    <nav
+    <TransitionGroup
       ref="folderListRef"
+      tag="nav"
+      name="fo-folder-tree"
       class="fo-bili-folder-list"
       :class="{ 'is-folder-dragging': Boolean(draggingFolderId) }"
       aria-label="B站收藏夹"
@@ -97,11 +99,11 @@
           @keydown.space.prevent="selectFolder(folder)"
           @pointerdown="onFolderPointerDown($event, folder)"
         >
-          <i class="fo-group-caret" aria-hidden="true">{{ folder.collapsed ? '›' : '⌄' }}</i><i class="fo-folder-icon" aria-hidden="true"></i><span>{{ folder.title }}</span><small>{{ folder.count }}</small>
+          <i class="fo-group-caret" :class="{ 'is-open': !folder.collapsed }" aria-hidden="true">›</i><i class="fo-folder-icon" aria-hidden="true"></i><span>{{ folder.title }}</span><small>{{ folder.count }}</small>
         </div>
       </template>
-      <p v-if="!organizer.loading && !organizer.error && !organizer.folders.length" class="muted small">暂无可用收藏夹。</p>
-    </nav>
+      <p v-if="!organizer.loading && !organizer.error && !organizer.folders.length" key="__empty__" class="muted small">暂无可用收藏夹。</p>
+    </TransitionGroup>
     <Teleport to="body">
       <div
         v-if="draggingFolderId"
@@ -155,7 +157,7 @@ function selectFolder(folder: BiliOrganizerFolderView): void {
   dispatch(folder.group ? "toggle-folder-group" : "select-folder", { id: folder.id, kind: folder.kind });
 }
 
-const folderListRef = ref<HTMLElement | null>(null);
+const folderListRef = ref<{ $el?: HTMLElement } | HTMLElement | null>(null);
 const draggingFolderId = ref<string>("");
 const draggingFolderTitle = ref<string>("");
 const dragOverFolderId = ref<string>("");
@@ -190,8 +192,15 @@ function stopAutoScroll(): void {
   restoreScrollBehavior();
 }
 
+function getFolderListEl(): HTMLElement | null {
+  const raw = folderListRef.value;
+  if (!raw) return null;
+  if (raw instanceof HTMLElement) return raw;
+  return raw.$el instanceof HTMLElement ? raw.$el : null;
+}
+
 function resolveScrollContainer(): HTMLElement | null {
-  const list = folderListRef.value;
+  const list = getFolderListEl();
   if (list && list.scrollHeight > list.clientHeight + 1) {
     return list;
   }

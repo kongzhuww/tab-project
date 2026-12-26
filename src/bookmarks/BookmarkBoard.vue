@@ -44,6 +44,7 @@ import { BOOKMARK_BINDINGS, readBindings } from '../services/bookmark-identities
 import { readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from '../core/storage-repo';
 import { ACTIVE_BOOKMARK_SECTION } from './section-state';
 import { pendingBookmarkLocate } from "./bookmark-locate";
+import { revealLocated } from "../sdk/ui";
 import { navWheelRuntime } from "../nav-wheel/runtime";
 
 const BookmarkBoardMenu = defineAsyncComponent(() => import("./BookmarkBoardMenu.vue"));
@@ -624,13 +625,8 @@ async function locateBookmark(targetNodeId?: string, targetUrl?: string): Promis
       }
     }
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
-      el.classList.remove("launcher-locate-highlight");
-      void el.offsetWidth;
-      el.classList.add("launcher-locate-highlight");
-      setTimeout(() => {
-        el?.classList.remove("launcher-locate-highlight");
-      }, 3200);
+      const targetEl = el;
+      void revealLocated(() => targetEl);
     }
   }, 140);
 

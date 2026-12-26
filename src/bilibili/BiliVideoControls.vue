@@ -226,21 +226,43 @@ function syncFullscreenState() {
   isFullscreen.value = Boolean(fsEl && (fsEl === props.container || props.container?.contains(fsEl)));
 }
 
+function isTopmostMiniPlayer(playerRoot: HTMLElement | null): boolean {
+  if (!playerRoot || typeof document === "undefined") return false;
+  const all = Array.from(document.querySelectorAll<HTMLElement>(".bili-mini-player"));
+  if (all.length <= 1) return all[0] === playerRoot;
+  let topEl: HTMLElement | null = null;
+  let maxZ = -Infinity;
+  for (const el of all) {
+    const z = Number.parseInt(window.getComputedStyle(el).zIndex || "0", 10) || 0;
+    if (z >= maxZ) {
+      maxZ = z;
+      topEl = el;
+    }
+  }
+  return topEl === playerRoot;
+}
+
 function onKeyDown(event: KeyboardEvent) {
   const el = props.video;
   if (!el || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.isComposing || event.keyCode === 229) return;
   const target = event.target as HTMLElement | null;
   if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) {
     return;
   }
-  const activeInContainer = Boolean(
+  const playerRoot = props.container?.closest(".bili-mini-player") as HTMLElement | null;
+  const targetInRoot = Boolean(
     isFullscreen.value ||
-      (target && props.container?.contains(target))
+      (target && props.container?.contains(target)) ||
+      (target && playerRoot?.contains(target))
   );
+  const targetOnPageRoot = !target || target === document.body || target === document.documentElement;
+  const activeInContainer = targetInRoot || (targetOnPageRoot && isTopmostMiniPlayer(playerRoot));
   if (!activeInContainer) return;
 
   const key = event.key.toLowerCase();
-  if (key === "k" || (event.code === "Space" && !(target?.tagName === "BUTTON" || target?.tagName === "A"))) {
+  const isSpace = event.code === "Space" || event.key === " ";
+  if (key === "k" || (isSpace && target?.tagName !== "A")) {
     event.preventDefault();
     emit("togglePlay");
   } else if (key === "m") {
