@@ -324,7 +324,7 @@ function handleExternalOpen() {
   border-radius: 6px;
   cursor: pointer;
   text-align: left;
-  transition: all 0.12s;
+  transition: background-color .12s, color .12s;
   font-size: 13px;
 }
 .dock-menu-item:hover:not(:disabled) {
@@ -361,5 +361,19 @@ function handleExternalOpen() {
 .dock-menu-item.item-danger:hover:not(:disabled) .dock-menu-symbol,
 .dock-menu-item.item-danger:hover:not(:disabled) small {
   color: var(--tp-surface-danger);
+}
+
+html[data-theme^="astra-"] .dock-context-menu {
+  animation-timing-function: var(--astra-ease-out);
+  .dock-menu-item { border-radius: var(--astra-radius-sm); }
+  .dock-menu-item:not(.item-danger, :disabled):is(:hover, :focus-visible) {
+    background: var(--astra-menu-active);
+    color: var(--astra-menu-active-text);
+    .dock-menu-symbol, small { color: inherit; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    .dock-menu-item { transition: none; }
+  }
 }
 </style>

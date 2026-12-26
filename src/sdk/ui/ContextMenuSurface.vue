@@ -140,4 +140,12 @@ defineExpose({
     transform: translateY(0) scale(1);
   }
 }
+
+html[data-theme^="astra-"] .lw-context-menu {
+  background: var(--astra-popover);
+  border-radius: var(--astra-radius-md);
+  box-shadow: var(--astra-menu-shadow);
+  animation-timing-function: var(--astra-ease-out);
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
 </style>

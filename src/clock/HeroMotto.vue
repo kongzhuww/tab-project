@@ -11,6 +11,7 @@ import { t } from "../i18n";
 
 const isEditingMotto = ref(false);
 const editingInput = ref("");
+const editingInitialText = ref("");
 const mottoInputRef = ref<HTMLInputElement | null>(null);
 
 const GREETING_TRANSLATION_MAP: Record<string, string> = {
@@ -40,7 +41,9 @@ const currentGreetingText = computed(() => {
 
 function startEditMotto() {
   mottoController.closeMenu();
-  editingInput.value = mottoState.customText || clockState.greetingText;
+  const initial = mottoState.customText || clockState.greetingText;
+  editingInitialText.value = initial.trim();
+  editingInput.value = initial;
   isEditingMotto.value = true;
   void nextTick(() => {
     mottoInputRef.value?.focus();
@@ -52,6 +55,8 @@ function saveMotto() {
   if (!isEditingMotto.value) return;
   isEditingMotto.value = false;
   const val = editingInput.value.trim();
+  if (val === editingInitialText.value) return;
+  if (!val && !mottoState.customText) return;
   mottoController.setCustomMotto(val);
   if (val) {
     notificationController.fetch(t("motto.appName"), t("motto.updated", { text: val }));
@@ -161,6 +166,8 @@ onMounted(() => {
 
 .hero-motto-wrapper:hover .hero-motto-text {
   opacity: 1;
+}
+.hero-motto-wrapper:hover .hero-motto-text:not([data-widget-skin="transparent"]) {
   background: var(--surface-hover);
   border-color: var(--border);
 }
@@ -176,20 +183,32 @@ onMounted(() => {
 }
 
 .hero-motto-input {
-  font-size: 14px;
+  font-family: inherit;
+  font-size: 14.5px;
   font-weight: 500;
+  letter-spacing: 0.5px;
+  line-height: inherit;
   text-align: center;
-  color: var(--text);
-  background: var(--surface);
+  color: var(--heading);
+  background: var(--panel);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
-  padding: 3px 12px;
+  padding: 3px 10px;
   outline: none;
   field-sizing: content;
   min-inline-size: 3em;
   max-inline-size: 100%;
   box-sizing: border-box;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.hero-motto-input::selection {
+  background: color-mix(in srgb, var(--tp-control-accent, #0ea5e9) 22%, transparent);
+  color: var(--heading);
+}
+:global(html[data-theme^="astra-"]) .hero-motto-input::selection {
+  background: color-mix(in srgb, var(--astra-accent) 22%, transparent);
+  color: var(--heading);
 }
 
 .reset-btn {

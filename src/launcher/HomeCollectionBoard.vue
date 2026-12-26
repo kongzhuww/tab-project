@@ -266,6 +266,57 @@ function showMoreFolderItems(folderId: string) {
   folderLimits.value = { ...folderLimits.value, [folderId]: getFolderLimit(folderId) + 60 };
 }
 
+function onRootScroll(event: Event) {
+  const el = event.currentTarget as HTMLElement | null;
+  if (!el || displayedRootItems.value.length <= limit.value) return;
+  if (el.scrollHeight - el.scrollTop - el.clientHeight <= 120) {
+    limit.value += 60;
+  }
+}
+
+function onFolderScroll(folderId: string, event: Event) {
+  const el = event.currentTarget as HTMLElement | null;
+  const folder = dialogFolders.value.find((item) => item.id === folderId);
+  if (!el || !folder) return;
+  const scrollTarget = el.scrollHeight > el.clientHeight ? el : el.parentElement;
+  if (!scrollTarget) return;
+  if (getFolderItems(folder).length <= getFolderLimit(folderId)) return;
+  if (scrollTarget.scrollHeight - scrollTarget.scrollTop - scrollTarget.clientHeight <= 120) {
+    showMoreFolderItems(folderId);
+  }
+}
+
+let autoLoadObserver: IntersectionObserver | null = null;
+function bindSentinel(el: Element | null) {
+  if (!el || typeof IntersectionObserver === "undefined") return;
+  if (!autoLoadObserver) {
+    autoLoadObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const target = entry.target as HTMLElement;
+          const folderId = target.dataset.sentinelFolder;
+          if (folderId) {
+            const folder = dialogFolders.value.find((item) => item.id === folderId);
+            if (folder && getFolderItems(folder).length > getFolderLimit(folderId)) {
+              showMoreFolderItems(folderId);
+            }
+          } else if (displayedRootItems.value.length > limit.value) {
+            limit.value += 60;
+          }
+        }
+      },
+      { rootMargin: "160px" }
+    );
+  }
+  autoLoadObserver.observe(el);
+}
+
+onUnmounted(() => {
+  autoLoadObserver?.disconnect();
+  autoLoadObserver = null;
+});
+
 function openCreateSectionMenu(event: MouseEvent) {
   if (!props.createSection || props.busy || props.writeBlocked) return;
   if (props.beforeInteraction && !props.beforeInteraction()) return;
@@ -501,6 +552,7 @@ defineExpose({
       :data-board-drop="rootDropId"
       :aria-busy="loading || busy"
       @contextmenu="handleBlankContextMenu(rootDropId, $event)"
+      @scroll.passive="onRootScroll"
     >
       <div v-if="loading && !hasData" class="bookmark-board-progress-center" role="status" aria-live="polite">
         <slot name="loading">
@@ -531,14 +583,12 @@ defineExpose({
           @activate="activate"
           @menu="(item, e) => emit('tileMenu', item, e)"
         />
-        <button
+        <div
           v-if="displayedRootItems.length > limit"
-          class="bookmark-board-more"
-          type="button"
-          @click="limit += 60"
-        >
-          显示更多（剩余 {{ displayedRootItems.length - limit }}）
-        </button>
+          :ref="(el) => bindSentinel(el as Element | null)"
+          class="bookmark-board-sentinel"
+          aria-hidden="true"
+        />
         <p v-if="!loading && !displayedRootItems.length" class="bookmark-board-empty">
           {{ emptyText }}
         </p>
@@ -569,6 +619,7 @@ defineExpose({
           class="bookmark-folder-drop-area"
           :data-board-drop="df.id"
           @contextmenu="handleBlankContextMenu(df.id, $event)"
+          @scroll.passive="onFolderScroll(df.id, $event)"
         >
           <BoardTiles
             :items="getFolderItems(df).slice(0, getFolderLimit(df.id))"
@@ -585,14 +636,13 @@ defineExpose({
             @activate="activate"
             @menu="(item, e) => emit('tileMenu', item, e)"
           />
-          <button
+          <div
             v-if="getFolderItems(df).length > getFolderLimit(df.id)"
-            class="bookmark-board-more"
-            type="button"
-            @click="showMoreFolderItems(df.id)"
-          >
-            显示更多
-          </button>
+            :ref="(el) => bindSentinel(el as Element | null)"
+            :data-sentinel-folder="df.id"
+            class="bookmark-board-sentinel"
+            aria-hidden="true"
+          />
           <p v-if="!getFolderItems(df).length" class="bookmark-board-empty">
             {{ folderEmptyText }}
           </p>
@@ -711,8 +761,7 @@ defineExpose({
   align-items: center;
   gap: 5px;
 }
-.bookmark-board-tools button,
-.bookmark-board-more {
+.bookmark-board-tools button {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 5px 9px;
@@ -777,8 +826,10 @@ defineExpose({
   flex: 1;
   min-height: 100%;
 }
-.bookmark-board-more {
-  margin-top: 10px;
+.bookmark-board-sentinel {
+  height: 1px;
+  flex: none;
+  pointer-events: none;
 }
 .bookmark-board-empty {
   color: var(--muted);

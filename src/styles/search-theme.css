@@ -29,8 +29,26 @@ html[data-theme="lonetrail"] #search-suggestions {
 }
 
 html[data-theme^="astra-"] #search:focus-within { outline: 2px solid var(--astra-accent); }
-html[data-theme^="astra-"] #search-suggestions { background: var(--astra-popover); border-radius: 14px; }
-
-html[data-theme="astra-starfield"] .search-suggestion.active { background: var(--astra-selected); color: var(--heading); border-color: var(--astra-accent); }
+html[data-theme^="astra-"] #search-suggestions {
+  transform-origin: top center;
+}
+html[data-theme^="astra-"] #search-suggestions .search-suggestion {
+  border-radius: var(--astra-radius-sm);
+}
+html[data-theme^="astra-"] #search-suggestions .search-suggestion:is(.is-selected, :focus-visible) {
+  background: var(--astra-menu-active);
+  color: var(--astra-menu-active-text);
+}
+html[data-theme^="astra-"] .search-suggestion:is(.is-selected, :focus-visible) :is(.search-suggestion-meta, mark) {
+  color: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme^="astra-"] #search-suggestions:not([hidden]) {
+    animation: astra-search-reveal 180ms var(--astra-ease-out);
+  }
+}
+@keyframes astra-search-reveal {
+  from { opacity: 0; transform: translateY(-5px) scale(.98); }
+}
 
 html[data-theme^="astra-"] .search-mode-badge { border-radius: 10px; }

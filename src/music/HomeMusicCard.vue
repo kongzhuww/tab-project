@@ -114,7 +114,7 @@ function onCoverError() {
     id="home-music-player-view"
     class="hero-music-card"
     :data-widget-skin="getWidgetSkin('home-player')"
-    :class="[...musicGlass.class, { 'is-degraded': isPartyOrConsoleActive }]"
+    :class="[...musicGlass.class, { 'is-degraded': isPartyOrConsoleActive, 'is-playing': homeMusicState.playing }]"
     :style="musicTypographyStyle"
   >
     <!-- 1. 降级极简模式：当工作区/调音台打开或一起听时呈现 -->

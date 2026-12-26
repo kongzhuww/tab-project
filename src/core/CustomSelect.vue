@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, onUnmounted } from "vue";
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { attachNestedWheelScroll, getGlassSurfaceProps } from "../toolkit";
 import { groupSelectOptions, parseSelectMemory, restoredScrollTop } from "./select-memory";
@@ -200,13 +200,16 @@ function handleKeydown(e: KeyboardEvent) {
 }
 
 onMounted(() => {
-  document.addEventListener("pointerdown", handlePointerDown, true);
-  window.addEventListener("keydown", handleKeydown);
-});
-
-onUnmounted(() => {
-  document.removeEventListener("pointerdown", handlePointerDown, true);
-  window.removeEventListener("keydown", handleKeydown);
+  // 设置页会同时挂载多个选择器，只有展开的实例需要监听全局事件。
+  watch(isOpen, (open, _, onCleanup) => {
+    if (!open) return;
+    document.addEventListener("pointerdown", handlePointerDown, true);
+    window.addEventListener("keydown", handleKeydown);
+    onCleanup(() => {
+      document.removeEventListener("pointerdown", handlePointerDown, true);
+      window.removeEventListener("keydown", handleKeydown);
+    });
+  });
 });
 </script>
 
@@ -230,42 +233,44 @@ onUnmounted(() => {
       <AppIcon name="chevron-down" :size="13" class="lw-select-chevron" />
     </button>
 
-    <div v-if="isOpen" class="lw-select-dropdown" :class="[dropdownGlass.class, { 'is-grouped': grouped }]" :style="dropdownGlass.style">
-      <div v-if="groups.length" class="lw-select-groups" role="group" aria-label="按厂商浏览">
-        <button type="button" :aria-pressed="!activeGroup" @click="selectGroup('')">全部 · {{ normalizedOptions.length }}</button>
-        <button v-for="group in groups" :key="group.name" type="button"
-          :aria-pressed="activeGroup === group.name" @click="selectGroup(group.name)">
-          {{ group.name }} · {{ group.count }}
+    <Transition name="select-pop">
+      <div v-if="isOpen" class="lw-select-dropdown" :class="[dropdownGlass.class, { 'is-grouped': grouped }]" :style="dropdownGlass.style">
+        <div v-if="groups.length" class="lw-select-groups" role="group" aria-label="按厂商浏览">
+          <button type="button" :aria-pressed="!activeGroup" @click="selectGroup('')">全部 · {{ normalizedOptions.length }}</button>
+          <button v-for="group in groups" :key="group.name" type="button"
+            :aria-pressed="activeGroup === group.name" @click="selectGroup(group.name)">
+            {{ group.name }} · {{ group.count }}
+          </button>
+        </div>
+        <div ref="listRef" class="lw-select-list" role="listbox" @scroll.passive="rememberPosition()">
+        <div v-if="!visibleOptions.length" class="lw-select-empty">
+          暂无可用选项
+        </div>
+        <button
+          v-for="opt in visibleOptions"
+          :key="String(opt.value)"
+          type="button"
+          class="lw-select-item"
+          :class="{
+            'is-active': String(opt.value) === String(modelValue),
+            'is-disabled': opt.disabled
+          }"
+          :disabled="opt.disabled"
+          :data-select-value="String(opt.value)"
+          :title="opt.label"
+          role="option"
+          :aria-selected="String(opt.value) === String(modelValue)"
+          @click="selectOption(opt)"
+        >
+          <span class="lw-item-content">
+            <span v-if="opt.icon" class="lw-item-icon">{{ opt.icon }}</span>
+            <span class="lw-item-text">{{ opt.label }}</span>
+          </span>
+          <AppIcon v-if="String(opt.value) === String(modelValue)" name="check" :size="13" class="lw-item-check" />
         </button>
+        </div>
       </div>
-      <div ref="listRef" class="lw-select-list" role="listbox" @scroll.passive="rememberPosition()">
-      <div v-if="!visibleOptions.length" class="lw-select-empty">
-        暂无可用选项
-      </div>
-      <button
-        v-for="opt in visibleOptions"
-        :key="String(opt.value)"
-        type="button"
-        class="lw-select-item"
-        :class="{
-          'is-active': String(opt.value) === String(modelValue),
-          'is-disabled': opt.disabled
-        }"
-        :disabled="opt.disabled"
-        :data-select-value="String(opt.value)"
-        :title="opt.label"
-        role="option"
-        :aria-selected="String(opt.value) === String(modelValue)"
-        @click="selectOption(opt)"
-      >
-        <span class="lw-item-content">
-          <span v-if="opt.icon" class="lw-item-icon">{{ opt.icon }}</span>
-          <span class="lw-item-text">{{ opt.label }}</span>
-        </span>
-        <AppIcon v-if="String(opt.value) === String(modelValue)" name="check" :size="13" class="lw-item-check" />
-      </button>
-      </div>
-    </div>
+    </Transition>
   </div>
 </template>
 
@@ -292,7 +297,7 @@ onUnmounted(() => {
   cursor: pointer;
   outline: none;
   font-family: inherit;
-  transition: all 0.15s ease;
+  transition: border-color .15s ease, box-shadow .15s ease;
   user-select: none;
   text-align: left;
 }
@@ -359,6 +364,8 @@ onUnmounted(() => {
 
 /* 弹出菜单本体：融入统一毛玻璃与三主题配色 */
 .lw-select-dropdown {
+  /* 不继承玻璃表面的淡出时长，避免无动画主题收起时等待。 */
+  transition: none;
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
@@ -483,5 +490,47 @@ onUnmounted(() => {
   font-size: 11px;
   font-weight: bold;
   color: var(--brand-accent);
+}
+
+html[data-theme^="astra-"] .lw-custom-select {
+  .lw-select-trigger, .lw-select-item { border-radius: var(--astra-radius-sm); }
+  .lw-select-trigger:is(:hover:not(:disabled), :focus-visible, [aria-expanded="true"]) {
+    border-color: var(--astra-accent);
+    box-shadow: 0 0 0 3px var(--brand-accent-soft);
+  }
+  .lw-select-dropdown {
+    padding: 6px;
+    transform-origin: top center;
+  }
+  .lw-select-groups button { border-radius: var(--astra-radius-pill); }
+  /* 六行完整选项，避免在列表末端露出半行。 */
+  .lw-select-list { max-height: min(202px, 45vh); }
+  .lw-select-item { padding: 8px 10px; line-height: 16px; color: var(--astra-menu-ink); }
+  .lw-select-item:not(.is-active):is(:hover:not(:disabled), :focus-visible) { background: var(--astra-sky); }
+  .lw-select-item.is-active, .lw-select-groups button[aria-pressed="true"] {
+    background: var(--astra-menu-active);
+    color: var(--astra-menu-active-text);
+    border-color: transparent;
+  }
+  .lw-select-item:focus-visible { outline: 2px solid var(--astra-accent); outline-offset: -2px; }
+  .lw-item-check { color: currentColor; }
+  @media (prefers-reduced-motion: no-preference) {
+    .select-pop-enter-active {
+      transition: opacity 130ms ease-out, transform 190ms var(--astra-ease-out);
+    }
+    .select-pop-leave-active {
+      pointer-events: none;
+      transition: opacity 90ms ease-in, transform 100ms ease-in;
+    }
+    .select-pop-enter-from, .select-pop-leave-to {
+      opacity: 0;
+      transform: translateY(-5px) scale(.98);
+    }
+    .lw-item-content { transition: transform 160ms var(--astra-ease-out); }
+    .lw-select-item:is(:hover:not(:disabled), :focus-visible) .lw-item-content { transform: translateX(2px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lw-select-chevron, .lw-select-trigger, .lw-select-item { transition: none; }
+  }
 }
 </style>

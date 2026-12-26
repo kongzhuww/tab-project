@@ -298,7 +298,8 @@ onUnmounted(() => {
       alt=""
       style="width:19px;height:19px;display:block;"
     />
-    <span v-else aria-hidden="true">{{ searchState.modeIconText || "⌕" }}</span>
+    <AppIcon v-else-if="!searchState.modeIconText || searchState.modeIconText === '⌕'" name="search" :size="16" />
+    <span v-else class="s-icon-glyph" aria-hidden="true">{{ searchState.modeIconText }}</span>
   </button>
   <input
     id="search-input"

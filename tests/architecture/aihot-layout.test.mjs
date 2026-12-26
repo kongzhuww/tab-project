@@ -9,6 +9,8 @@ test('Hero AI Hot widget exposes window switcher, RSS channels, pagination and c
   assert.match(component, /<CustomSelect\b[\s\S]*?channelSelectOptions/);
   assert.match(component, /<AiHotArticleContextMenu\b/);
   assert.match(component, /aihot-home-pager/);
+  assert.doesNotMatch(component, /aihot-home-icon-btn|handleRefresh|name="refresh"/);
+  assert.match(component, /v-if="rssNeedsPermission"[\s\S]*?@click="refreshRss\(true\)"/);
 });
 
 test('Bilibili and GitHub render the same SDK shortcut navigation', async () => {

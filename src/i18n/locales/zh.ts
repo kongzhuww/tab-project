@@ -22,8 +22,6 @@ export default {
   "sidepanel.otherWeb": "其它网页",
 
   "aihot.card.title": "AI HOT 资讯",
-  "aihot.card.refreshBtn": "换一批 ↻",
-  "aihot.card.refreshBtnTip": "换一批最新资讯",
   "aihot.card.hotlistBtn": "热榜 ↗",
   "aihot.card.hotlistBtnTip": "查看完整 AI HOT 榜单",
   "aihot.card.loading": "正在加载精选资讯…",
@@ -264,7 +262,8 @@ export default {
   "rss.channels": "资讯频道",
   "rss.add": "添加 RSS",
   "rss.remove": "移除频道",
-  "rss.refresh": "刷新",
+  "rss.permissionRequired": "读取此订阅需要站点访问权限。",
+  "rss.grantAccess": "授权访问本站",
   "rss.name": "频道名称（可选）",
   "rss.url": "RSS 或 Atom 订阅地址",
   "rss.save": "添加",

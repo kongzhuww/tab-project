@@ -1,5 +1,4 @@
-@import "./orbital.css";
-@import "./orbital-stage.css";
+@import "../theme/packs/astra/index.css";
 
 /* ============ 米色主题（纯配色，不含特殊装饰/字体/形状覆盖） ============
    保留历史 ID `lonetrail` 以兼容已有用户存储。 */

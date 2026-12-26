@@ -1,0 +1,10 @@
+/**
+ * 孤星（Astra）主题包统一入口。
+ * 包含背景基座、动态场景、仪表盘外观、内容板与统一动效曲线/关键帧。
+ */
+@import "./base.css";
+@import "./motion.css";
+@import "./stage.css";
+@import "./instruments.css";
+@import "./scene.css";
+@import "./boards.css";

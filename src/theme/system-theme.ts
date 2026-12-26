@@ -1,11 +1,8 @@
 /** Normalize legacy and unknown appearance themes without affecting startup animations. */
-export type SystemTheme = 'light' | 'dark' | 'lonetrail' | 'astra-lunar' | 'astra-starfield';
+import { normalizeSystemTheme, type SystemTheme } from "./registry";
 
-export function normalizeSystemTheme(value: unknown): SystemTheme {
-  if (value === 'astra-lunar' || value === 'astra-starfield') return value;
-  if (value === 'lonetrail') return 'lonetrail';
-  return value === 'dark' || value === 'endfield' ? 'dark' : 'light';
-}
+export type { SystemTheme };
+export { normalizeSystemTheme };
 
 let switchingTo: SystemTheme | undefined;
 

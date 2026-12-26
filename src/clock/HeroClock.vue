@@ -135,7 +135,7 @@ onUnmounted(() => {
           <span class="clock-time-slot">
             <span class="clock-sizer" aria-hidden="true">88:88</span>
             <span class="clock-value">{{ clockState.timeText }}</span>
-          </span><span id="secs">
+          </span><span id="secs" :style="{ '--clock-second': Number(clockState.secsText.slice(1)) || 0 }">
             <span class="clock-sizer" aria-hidden="true">:88</span>
             <span class="clock-secs-value">{{ clockState.secsText }}</span>
           </span>

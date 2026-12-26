@@ -190,11 +190,12 @@ test('Orbital surfaces exclude both optics and yield their stage to imported wal
   const css = read('src/toolkit/glass-surface.css');
   for (const flag of ['data-lg-rim','data-lg-refract'])
     assert.ok(css.includes('[' + flag + ']:not([data-theme^="astra-"])'));
-  const stage = read('src/styles/orbital-stage.css');
+  const stage = read('src/theme/packs/astra/stage.css');
   assert.match(stage, /:not\(:has\(#hero-background-media/);
   assert.match(stage, /prefers-reduced-motion: no-preference/);
+  const stageMarkup = read('src/theme/packs/astra/OrbitalStage.vue');
   for (const [, name] of stage.matchAll(/stage\/([\w-]+)\.svg/g)) {
-    assert.ok(read('src/layout/AppLauncher.vue').includes('class="' + name + '"'));
-    assert.match(read('src/styles/stage/' + name + '.svg'), /<svg/);
+    assert.ok(stageMarkup.includes('class="' + name + '"'));
+    assert.match(read('src/theme/packs/astra/stage/' + name + '.svg'), /<svg/);
   }
 });

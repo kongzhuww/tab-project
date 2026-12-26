@@ -88,14 +88,14 @@ function applyFontToTarget(target: HomeStyleTarget, fontId: string): void {
   clockController.applyModuleConfig(target, { fontFamily: item.font });
 }
 
-type ThemeBucket = import("../theme/system-theme").SystemTheme;
+import { normalizeSystemTheme, type SystemTheme } from "../theme/registry";
+
+type ThemeBucket = SystemTheme;
 
 function getActiveTheme(): ThemeBucket {
   if (typeof document === "undefined") return "dark";
-  const theme = document.documentElement.dataset.theme;
-  if (theme === "astra-lunar" || theme === "astra-starfield") return theme;
-  if (theme === "light" || theme === "lonetrail") return theme;
-  return "dark";
+  const raw = document.documentElement.dataset.theme;
+  return raw ? normalizeSystemTheme(raw) : "dark";
 }
 
 function themedColorKey(target: HomeStyleTarget, theme = getActiveTheme()): string {

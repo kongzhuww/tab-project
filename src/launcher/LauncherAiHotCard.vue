@@ -7,7 +7,7 @@ import { getWidgetSkin } from "../modules/widget-skin-store";
 import { getGlassSurfaceProps } from "../toolkit";
 import { withDeadlineSignal } from "../core/http-timeout";
 import { t, currentLanguage } from "../i18n";
-import { AppIcon, CustomSelect, SegmentedTabs } from "../sdk/ui";
+import { CustomSelect, SegmentedTabs } from "../sdk/ui";
 import { parseRss, rssUrl, type RssArticle } from "../aihot/rss";
 import AiHotArticleContextMenu from "../aihot/AiHotArticleContextMenu.vue";
 import { ensureOriginPermission } from "../core/origin-permissions";
@@ -97,6 +97,7 @@ const selectedRssUrl = ref(readSelectedRss(rssChannels.value));
 const rssArticles = ref<RssArticle[]>([]);
 const rssLoading = ref(false);
 const rssError = ref("");
+const rssNeedsPermission = ref(false);
 const currentRssChannel = computed(() => rssChannels.value.find((ch) => ch.url === selectedRssUrl.value) || null);
 const isRssMode = computed(() => Boolean(currentRssChannel.value));
 
@@ -445,19 +446,20 @@ async function refreshRss(requestPermission = false): Promise<void> {
   const channel = currentRssChannel.value;
   if (!alive || !channel || isDocumentHidden()) return;
   const targetUrl = channel.url;
-  const granted = await ensureOriginPermission(targetUrl, { request: requestPermission, label: "RSS 订阅地址" });
-  if (!alive) return;
-  if (!granted) {
-    rssError.value = "缺少该 RSS 站点访问权限，请点击刷新并允许访问该站点";
-    return;
-  }
   const controller = new AbortController();
   rssController = controller;
   rssLoading.value = true;
+  rssNeedsPermission.value = false;
   rssError.value = "";
   rssArticles.value = [];
   pageOffset.value = 0;
   try {
+    const granted = await ensureOriginPermission(targetUrl, { request: requestPermission, label: "RSS 订阅地址" });
+    if (!alive || controller.signal.aborted || currentRssChannel.value?.url !== targetUrl) return;
+    if (!granted) {
+      rssNeedsPermission.value = true;
+      return;
+    }
     const response = await fetch(targetUrl, { signal: controller.signal, credentials: "omit" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const parsed = parseRss(await response.text(), response.url || targetUrl);
@@ -501,14 +503,6 @@ function handleSelectChannel(url: string | number) {
   } else {
     cancelRssRequest();
     void fetchNews(false);
-  }
-}
-
-function handleRefresh() {
-  if (isRssMode.value) {
-    void refreshRss(true);
-  } else {
-    void fetchNews(true);
   }
 }
 
@@ -714,24 +708,18 @@ onBeforeUnmount(() => {
           aria-label="资讯时间窗口"
           @change="handleSelectWindow"
         />
-        <button
-          type="button"
-          class="aihot-home-icon-btn"
-          :disabled="isRssMode ? rssLoading : isLoading"
-          :title="t('rss.refresh')"
-          :aria-label="t('rss.refresh')"
-          @click="handleRefresh"
-        >
-          <AppIcon name="refresh" :size="12" :spin="isRssMode ? rssLoading : isLoading" />
-        </button>
       </div>
     </header>
 
     <div class="aihot-home-body" id="aihot-home-body">
       <template v-if="isRssMode && currentRssChannel">
-        <p v-if="rssError" class="notice small" role="alert">{{ rssError }}</p>
-        <p v-if="rssLoading && !rssArticles.length" class="muted small">{{ t('rss.loading') }}</p>
-        <p v-else-if="!rssArticles.length && !rssError" class="muted small aihot-home-empty">{{ t('rss.empty') }}</p>
+        <p v-if="rssNeedsPermission" class="notice small" role="status">
+          {{ t('rss.permissionRequired') }}
+          <button type="button" class="btn-secondary" @click="refreshRss(true)">{{ t('rss.grantAccess') }}</button>
+        </p>
+        <p v-else-if="rssError" class="notice small" role="alert">{{ rssError }}</p>
+        <p v-else-if="rssLoading && !rssArticles.length" class="muted small">{{ t('rss.loading') }}</p>
+        <p v-else-if="!rssArticles.length" class="muted small aihot-home-empty">{{ t('rss.empty') }}</p>
         <div v-else class="aihot-home-rich-list">
           <a
             v-for="(article, idx) in pagedRssItems"
@@ -842,28 +830,6 @@ onBeforeUnmount(() => {
 }
 .aihot-home-channel-select {
   max-width: 112px;
-}
-.aihot-home-icon-btn {
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: 7px;
-  border: 1px solid var(--hero-card-chip-border);
-  background: var(--hero-card-chip-bg);
-  color: var(--hero-card-fg);
-  cursor: pointer;
-  flex: none;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-.aihot-home-icon-btn:hover:not(:disabled) {
-  border-color: rgba(16, 185, 129, 0.55);
-  background: var(--hero-card-hover-bg);
-}
-.aihot-home-icon-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 .aihot-home-rich-list {
   display: flex;
@@ -1028,5 +994,61 @@ onBeforeUnmount(() => {
 .aihot-home-pager-info {
   font-variant-numeric: tabular-nums;
   color: var(--hero-card-dim);
+}
+
+/* 孤星资讯板：在组件内处理简报排版，不影响其他页面的分段控件。 */
+html[data-theme^="astra-"] #launcher .launcher-aihot {
+  .aihot-home-head { border-bottom: none; }
+  .aihot-home-head :deep(:is(.lw-segmented, .lw-segmented-item)) {
+    border-radius: var(--astra-radius-pill);
+    box-shadow: none;
+  }
+  .aihot-home-head .bar {
+    flex: 0 0 12px;
+    width: 12px;
+    height: 12px;
+    background: conic-gradient(var(--astra-accent) 75%, var(--astra-amber) 0);
+    border-radius: 50%;
+  }
+  .aihot-home-window-tabs { background: var(--hero-card-chip-bg); }
+  .aihot-home-window-tabs :deep(.lw-segmented-item) { color: var(--hero-card-text); }
+  .aihot-home-window-tabs :deep(.lw-segmented-item.is-active) {
+    background: var(--hero-card-fg);
+    color: var(--panel);
+  }
+  .aihot-home-rich-list { gap: 3px; }
+  .aihot-home-rich-card {
+    gap: 12px;
+    padding: 12px 10px;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    border-radius: var(--astra-radius-md);
+  }
+  .aihot-home-rich-card:nth-child(odd) { background: var(--astra-minor); }
+  .aihot-home-rich-card:is(:hover, :focus-visible) {
+    background: var(--hero-card-hover-bg);
+    transform: none;
+  }
+  .aihot-home-rich-rank {
+    width: 30px;
+    height: auto;
+    background: none;
+    box-shadow: none;
+    color: var(--hero-card-dim);
+    font: 500 24px/1 AstraDisplay, ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .aihot-home-rich-rank { transition: transform 200ms var(--astra-ease-out); }
+    .aihot-home-rich-card:is(:hover, :focus-visible) .aihot-home-rich-rank { transform: translateX(2px) scale(1.08); }
+  }
+  .aihot-home-rich-rank.top { color: var(--astra-accent); }
+  .aihot-home-rich-title { line-height: 1.5; }
+  .aihot-home-rich-tag {
+    border-radius: var(--astra-radius-pill);
+    background: var(--astra-sky);
+    color: var(--hero-card-fg);
+  }
 }
 </style>

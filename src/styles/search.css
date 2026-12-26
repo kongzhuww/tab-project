@@ -16,7 +16,8 @@
   border-color: rgba(59, 130, 246, 0.72);
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22), 0 16px 38px rgba(0, 0, 0, 0.22);
 }
-.search .s-icon { display:grid;width:31px;height:31px;flex:none;place-items:center;padding:0;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--hero-card-muted);font-size:21px;cursor:pointer;transition:transform .15s; }
+.search .s-icon { display:inline-flex;align-items:center;justify-content:center;width:31px;height:31px;flex:none;padding:0;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--hero-card-muted);font-size:18px;line-height:1;cursor:pointer;transition:transform .15s; }
+.search .s-icon-glyph { display:inline-flex;align-items:center;justify-content:center;line-height:1; }
 .search .s-icon:hover,.search .s-icon:focus-visible { border-color:var(--hero-card-chip-border);background:var(--hero-card-hover-bg);color:var(--hero-card-fg);outline:0; }
 .search .s-icon img { width:19px;height:19px;display:block; }
 .search-mode-badge { color:var(--tp-status-success-fg);font-size:8px;font-weight:850;letter-spacing:.08em;white-space:nowrap; }

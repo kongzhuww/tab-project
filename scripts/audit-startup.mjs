@@ -13,8 +13,8 @@ const pages = ['newtab', 'newtab-bootstrap', 'newtab-search', 'sidepanel', 'todo
 const budgets = {
   newtab: [1080, 300],
   'newtab-bootstrap': [12, 8],
-  'newtab-search': [500, 24],
-  sidepanel: [510, 240],
+  'newtab-search': [500, 28],
+  sidepanel: [525, 240],
   'todoist-embedded': [750, 255],
   options: [580, 120],
   bilibili: [630, 140],

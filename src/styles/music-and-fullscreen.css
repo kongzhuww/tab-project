@@ -63,8 +63,7 @@
 #daily-bilibili.card-fullscreen #bili-up-group-manager-top,
 #daily-aihot.card-fullscreen .bar,
 #daily-aihot.card-fullscreen #aihot-title,
-#daily-aihot.card-fullscreen .aihot-tabs,
-#daily-aihot.card-fullscreen #aihot-refresh {
+#daily-aihot.card-fullscreen .aihot-tabs {
   flex-shrink: 0 !important;
 }
 

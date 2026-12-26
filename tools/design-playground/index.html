@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="astra-lunar">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>tab-project · Design Playground (Dev Only)</title>
+  <link rel="stylesheet" href="../../src/design/tokens/index.css" />
+  <link rel="stylesheet" href="../../src/styles/themes.css" />
+  <link rel="stylesheet" href="../../src/toolkit/glass-surface.css" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px;
+      min-height: 100vh;
+      font-family: var(--tp-font-body, system-ui, sans-serif);
+      color: var(--text);
+      background: var(--background);
+    }
+    .pg-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .pg-title { margin: 0; font-size: 20px; color: var(--heading); }
+    .pg-sub { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+    .pg-themes { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pg-btn {
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 13px;
+      transition: transform 180ms var(--astra-ease-spring, cubic-bezier(.34,1.38,.64,1)), background-color 140ms ease;
+    }
+    .pg-btn:hover { background: var(--surface-hover); transform: translateY(-1px); }
+    .pg-btn:active { transform: scale(.95); }
+    .pg-btn[aria-pressed="true"] {
+      background: var(--heading);
+      border-color: var(--heading);
+      color: var(--panel);
+    }
+    .pg-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px;
+    }
+    .pg-card {
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: var(--astra-radius-lg, 14px);
+      background: var(--panel);
+    }
+    .pg-card h2 {
+      margin: 0 0 12px;
+      font-size: 13px;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      color: var(--heading);
+    }
+    .pg-swatches {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .pg-swatch {
+      padding: 10px 8px;
+      border-radius: var(--astra-radius-sm, 8px);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      font-family: ui-monospace, monospace;
+      color: var(--heading);
+    }
+    .pg-menu {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 6px;
+      border-radius: var(--astra-radius-md, 12px);
+      border: 1px solid var(--border);
+      background: var(--astra-popover, var(--panel));
+    }
+    .pg-menu-item {
+      padding: 8px 12px;
+      border-radius: var(--astra-radius-sm, 8px);
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .pg-menu-item.is-active {
+      background: var(--astra-menu-active, var(--heading));
+      color: var(--astra-menu-active-text, var(--panel));
+    }
+    .pg-motion-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .pg-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--astra-accent, #c6412d);
+      animation: os-pulse 2.4s ease-in-out infinite;
+    }
+    .pg-pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pg-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--heading);
+    }
+  </style>
+</head>
+<body>
+  <header class="pg-header">
+    <div>
+      <h1 class="pg-title">tab-project · Design Playground</h1>
+      <p class="pg-sub">仅用于本地开发预览（tools/design-playground，不会打入扩展安装包）。</p>
+    </div>
+    <div class="pg-themes" id="theme-buttons"></div>
+  </header>
+
+  <main class="pg-grid">
+    <section class="pg-card card">
+      <h2>Design Tokens · 颜色</h2>
+      <div class="pg-swatches">
+        <div class="pg-swatch" style="background: var(--background)">background</div>
+        <div class="pg-swatch" style="background: var(--panel)">panel</div>
+        <div class="pg-swatch" style="background: var(--surface-hover)">hover</div>
+        <div class="pg-swatch" style="background: var(--astra-teal, #82b5a8)">teal</div>
+        <div class="pg-swatch" style="background: var(--astra-amber, #e5b24d)">amber</div>
+        <div class="pg-swatch" style="background: var(--astra-accent, #c6412d)">accent</div>
+      </div>
+    </section>
+
+    <section class="pg-card lw-glass-menu">
+      <h2>Dropdown Menu · 下拉菜单</h2>
+      <div class="pg-menu">
+        <div class="pg-menu-item"><span>默认选项 A</span><span>⌥1</span></div>
+        <div class="pg-menu-item is-active" aria-selected="true"><span>当前选中项 B</span><span>✓</span></div>
+        <div class="pg-menu-item"><span>次级选项 C</span><span>⌥3</span></div>
+      </div>
+    </section>
+
+    <section class="pg-card card">
+      <h2>Radius &amp; Controls · 圆角与交互</h2>
+      <div class="pg-pill-row">
+        <span class="pg-pill">胶囊标签</span>
+        <span class="pg-pill">RX-01</span>
+        <span class="pg-pill">ENV-02</span>
+      </div>
+      <div class="pg-motion-row">
+        <span class="pg-dot" aria-hidden="true"></span>
+        <span>呼吸指示灯（复用 <code>os-pulse</code>）</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const themes = [
+      { id: "light", label: "浅色 · light" },
+      { id: "dark", label: "深色 · dark" },
+      { id: "astra-lunar", label: "孤星 · 月面" },
+      { id: "astra-starfield", label: "孤星 · 星野" },
+      { id: "lonetrail", label: "米色 · lonetrail" },
+    ];
+    const root = document.documentElement;
+    const container = document.getElementById("theme-buttons");
+    function setTheme(id) {
+      root.dataset.theme = id;
+      for (const btn of container.querySelectorAll("button")) {
+        btn.setAttribute("aria-pressed", String(btn.dataset.id === id));
+      }
+    }
+    for (const item of themes) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pg-btn";
+      btn.dataset.id = item.id;
+      btn.textContent = item.label;
+      btn.addEventListener("click", () => setTheme(item.id));
+      container.appendChild(btn);
+    }
+    setTheme(root.dataset.theme || "astra-lunar");
+  </script>
+</body>
+</html>

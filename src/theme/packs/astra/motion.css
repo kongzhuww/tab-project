@@ -1,0 +1,29 @@
+/**
+ * 孤星（Astra）主题动效关键帧集合。
+ * 统一管理背景漂移、轨道绕行与仪器入场动画，避免散落在多个组件样式中。
+ */
+@keyframes os-transit {
+  to { transform: scaleY(calc(28 / 160)) rotate(495deg) translateX(50%) rotate(-495deg) scaleY(calc(160 / 28)); }
+}
+
+@keyframes orbital-turn {
+  to { transform: rotate(1turn); }
+}
+
+@keyframes os-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+
+@keyframes os-drift {
+  from { transform: translate(-30px, 12px); }
+  to { transform: translate(30px, -12px); }
+}
+
+@keyframes os-clouds {
+  to { transform: translateX(-8%); }
+}
+
+@keyframes astra-readout {
+  from { opacity: .25; transform: translateY(7px); }
+}

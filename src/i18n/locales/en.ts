@@ -24,8 +24,6 @@ const en: Record<TranslationKey, string> = {
   "sidepanel.otherWeb": "Other Sites",
 
   "aihot.card.title": "AI HOT News",
-  "aihot.card.refreshBtn": "Refresh ↻",
-  "aihot.card.refreshBtnTip": "Refresh Latest Highlights",
   "aihot.card.hotlistBtn": "Rankings ↗",
   "aihot.card.hotlistBtnTip": "View Full AI HOT Rankings",
   "aihot.card.loading": "Loading Highlights…",
@@ -266,7 +264,8 @@ const en: Record<TranslationKey, string> = {
   "rss.channels": "News channel",
   "rss.add": "Add RSS",
   "rss.remove": "Remove channel",
-  "rss.refresh": "Refresh",
+  "rss.permissionRequired": "This feed requires site access.",
+  "rss.grantAccess": "Allow access to this site",
   "rss.name": "Channel name (optional)",
   "rss.url": "RSS or Atom feed URL",
   "rss.save": "Add",

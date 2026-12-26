@@ -45,7 +45,22 @@ html[data-theme^="astra-"] #hero-clock :is(.clock, #secs, #greeting) {
   text-shadow: none;
   transition: none;
 }
+html[data-theme^="astra-"] #hero-clock #secs {
+  position: relative;
+  color: var(--astra-accent);
+}
+/* 读秒标尺收在秒数上方的空位，直接跟随时钟，不另启计时器。 */
+html[data-theme^="astra-"] #hero-clock #secs::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 calc(100% + .35em);
+  height: .42em;
+  background: linear-gradient(currentColor 0 0) left bottom / calc(var(--clock-second) * 100% / 59) 2px no-repeat,
+    repeating-linear-gradient(90deg, var(--muted) 0 1px, transparent 1px 10%) left top / 100% 55% no-repeat;
+  pointer-events: none;
+}
 html[data-theme^="astra-"] #hero-clock .date {
+  letter-spacing: .08em;
   color: var(--text);
   text-shadow: none;
   transition: none;

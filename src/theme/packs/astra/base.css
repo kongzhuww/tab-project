@@ -2,6 +2,10 @@ html[data-theme^="astra-"] {
   --astra-stripe: linear-gradient(90deg, var(--astra-teal) 33%, var(--astra-amber) 33% 66%, var(--astra-accent) 66%);
   --astra-tick: linear-gradient(var(--muted) 0 0);
 }
+html[data-theme^="astra-"] ::selection {
+  background: color-mix(in srgb, var(--astra-accent) 22%, transparent);
+  color: var(--heading);
+}
 html[data-theme^="astra-"] :is(.launcher, body.sub-newtab, #vue-options-root) {
   background-image:
     radial-gradient(ellipse at top right, var(--astra-sky), transparent 55%),

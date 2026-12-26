@@ -115,7 +115,7 @@
       <div class="field full-width">
         <label>右键菜单字体</label>
         <p class="field-hint">仅影响 TabProject 菜单，不会改变网页或时钟字体。</p>
-        <CustomSelect :model-value="menuFont" :options="fontOptions" @update:model-value="chooseMenuFont" />
+        <CustomSelect class="menu-font-select" :model-value="menuFont" :options="fontOptions" @update:model-value="chooseMenuFont" />
         <p :style="{ fontFamily: menuFontFamily(menuFont) }">菜单预览：移动到分组 · 重命名</p>
         <button v-if="menuFont !== 'system'" type="button" class="btn-secondary" @click="chooseMenuFont('system')">恢复默认</button>
       </div>
@@ -132,6 +132,7 @@ import { CustomSelect } from "../sdk/ui";
 import { menuFontFamily, menuFontOptions } from "../sdk/ui/font-presets";
 import { menuFontChanged, readMenuFont, setMenuFont } from "../theme/menu-font";
 import { t, currentLanguage, setLanguage, SUPPORTED_LANGUAGES } from "../i18n";
+import { THEME_MANIFEST } from "../theme/registry";
 import { switchTheme, normalizeSystemTheme } from "../theme/system-theme";
 import {
   DEFAULT_WINDOW_FOCUS_COLOR,
@@ -155,13 +156,14 @@ onMounted(() => window.addEventListener(menuFontChanged, syncMenuFont));
 onUnmounted(() => window.removeEventListener(menuFontChanged, syncMenuFont));
 const { form, saveImmediate } = useSettingsSession();
 
-const SYSTEM_THEMES = computed(() => [
-  { id: "light", icon: "☀️", name: t("theme.light"), desc: t("theme.lightDesc") },
-  { id: "dark", icon: "🌙", name: t("theme.dark"), desc: t("theme.darkDesc") },
-  { id: "astra-lunar", icon: "01", name: t("theme.lunar"), desc: "RL-01 // TRIMOUNT" },
-  { id: "astra-starfield", icon: "02", name: t("theme.starfield"), desc: "RL-02 // AD ASTRA" },
-  { id: "lonetrail", icon: "📄", name: t("theme.lonetrail"), desc: t("theme.lonetrailDesc") },
-]);
+const SYSTEM_THEMES = computed(() =>
+  THEME_MANIFEST.map((item) => ({
+    id: item.id,
+    icon: item.icon,
+    name: t(item.nameKey),
+    desc: "descKey" in item && item.descKey ? t(item.descKey) : item.desc,
+  }))
+);
 
 const activeThemeId = ref<string>(normalizeSystemTheme(
   (typeof document !== "undefined" && document.documentElement.dataset.theme) ||
@@ -543,5 +545,8 @@ onMounted(() => {
   font-size: 11px;
   color: var(--muted);
   line-height: 1.45;
+}
+html[data-theme^="astra-"] .menu-font-select {
+  max-width: 360px;
 }
 </style>

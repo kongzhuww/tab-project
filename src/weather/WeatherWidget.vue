@@ -273,7 +273,7 @@ function handleCloseModal(): void {
         <div ref="topRowRef" class="weather-hero-top-row">
           <div class="weather-hero-summary">
             <div class="weather-hero-top">
-              <span class="weather-hero-icon">
+              <span class="weather-hero-icon" :style="{ '--wx-temperature': Number.parseFloat(String(weatherState.data.currentTemp)) || 0 }">
                 <AppIcon :name="resolveIconName(weatherState.data.currentEmoji, 'sun')!" :size="30" />
               </span>
               <div class="weather-hero-main">

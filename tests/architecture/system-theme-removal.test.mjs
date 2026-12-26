@@ -50,11 +50,14 @@ test('removed Endfield UI selectors remain absent while Warm Paper styles are re
 
 test('settings and side panel only expose or render supported system themes', async () => {
   const settings = await readFile('src/settings/SettingsAppearanceSection.vue','utf8');
+  const registry = await readFile('src/theme/registry.ts','utf8');
   const sidepanel = await readFile('src/sidepanel/SidePanelApp.vue','utf8');
-  const systemThemes = settings.split('const SYSTEM_THEMES =')[1].split('const activeThemeId')[0];
-  assert.match(systemThemes, /id: "light"/); assert.match(systemThemes, /id: "dark"/);
-  assert.match(systemThemes, /id: "lonetrail"/);
-  assert.doesNotMatch(systemThemes, /id: "endfield"/);
+  const manifestBlock = registry.split('export const THEME_MANIFEST =')[1].split('] as const')[0];
+  assert.match(settings, /THEME_MANIFEST\.map/);
+  assert.match(manifestBlock, /id: "light"/); assert.match(manifestBlock, /id: "dark"/);
+  assert.match(manifestBlock, /id: "lonetrail"/);
+  assert.match(manifestBlock, /id: "astra-lunar"/); assert.match(manifestBlock, /id: "astra-starfield"/);
+  assert.doesNotMatch(manifestBlock, /id: "endfield"/);
   assert.match(await readFile('src/i18n/locales/zh.ts','utf8'), /"theme\.lonetrail": "米色"/);
   assert.match(sidepanel, /normalizeSystemTheme\(data\.theme\)/);
   assert.match(sidepanel, /normalizeSystemTheme\(changes\.theme\.newValue\)/);

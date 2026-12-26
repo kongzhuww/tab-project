@@ -1,0 +1,39 @@
+/* 收藏板以档案标签和点阵区分可切换分区与快捷方式。 */
+html[data-theme^="astra-"] #launcher {
+  .launcher-sites-head {
+    border-bottom: none;
+  }
+  .launcher-sites-head :is(.launcher-page-tab, .launcher-page-add, .launcher-page-launch, .launcher-page-help, .launcher-page-switch) {
+    border-radius: var(--astra-radius-pill);
+    box-shadow: none;
+  }
+  .launcher-sites-head .launcher-page-tab.active {
+    background: var(--heading);
+    border-color: var(--heading);
+    color: var(--panel);
+  }
+  .launcher-sites-head .launcher-page-tab.active::before {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-inline-end: 6px;
+    background: var(--astra-amber);
+    border-radius: 50%;
+    vertical-align: middle;
+  }
+  .launcher-sites:not([data-widget-skin="transparent"]) .bookmark-board-content {
+    border-radius: var(--astra-radius-md);
+    background: radial-gradient(circle, var(--astra-major) 1px, transparent 1.2px) center / 16px 16px,
+      radial-gradient(ellipse at right bottom, var(--astra-sky), transparent 66%);
+  }
+  .launcher-sites .launcher-favicon {
+    border-radius: 32%;
+    border-color: var(--hero-card-border);
+    box-shadow: 0 3px 0 var(--astra-minor);
+  }
+  .launcher-sites .launcher-link:hover .launcher-favicon {
+    background: var(--surface-hover);
+    border-color: var(--astra-teal);
+  }
+}

@@ -2,7 +2,7 @@
 @import "../design/tokens/core.css" layer(base);
 @import "../design/tokens/surfaces.css" layer(base);
 @import "./search.css" layer(base);
-@import "./orbital.css" layer(themes);
+@import "../theme/packs/astra/base.css" layer(themes);
 @import "./hero-theme.css" layer(themes);
 @import "./search-theme.css" layer(themes);
 @import "../toolkit/glass-surface.css" layer(utilities);

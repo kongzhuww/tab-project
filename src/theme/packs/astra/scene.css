@@ -1,0 +1,63 @@
+/* 跟随原有 orbital-stage 的壁纸开关。远景缓慢偏移，近景只让云层移动。 */
+.orbital-stage .os-starfield {
+  position: absolute;
+  inset: 28px 0 0;
+  overflow: hidden;
+  color: var(--muted);
+  opacity: .38;
+  mask-image: linear-gradient(120deg, currentColor, transparent 51%, currentColor);
+}
+html[data-theme="astra-starfield"] .os-starfield {
+  color: var(--astra-ink);
+  opacity: .86;
+  background: radial-gradient(ellipse at 10% 23%, var(--astra-sky), transparent 38%);
+}
+.os-starfield::before, .os-starfield::after {
+  content: "";
+  position: absolute;
+  inset: -36px;
+  background:
+    radial-gradient(circle, currentColor .7px, transparent 1.2px) 7px 13px / 113px 89px,
+    radial-gradient(circle, currentColor .5px, transparent 1px) 31px 82px / 79px 163px,
+    radial-gradient(circle, var(--astra-teal) 1px, transparent 1.6px) 95px 3px / 251px 139px;
+}
+.os-starfield::after {
+  background:
+    radial-gradient(ellipse 1px 5px, currentColor, transparent) 25px 19px / 371px 283px,
+    radial-gradient(ellipse 5px 1px, currentColor, transparent) 25px 19px / 371px 283px,
+    radial-gradient(circle, currentColor 1px, transparent 2px) 44px 80px / 297px 193px;
+}
+
+/* 从画面左下角升起的近地弧面，边缘的光晕与右上方的卫星呼应。 */
+.orbital-stage .os-horizon {
+  position: absolute;
+  width: min(105vw, 1580px);
+  aspect-ratio: 1;
+  left: 24%;
+  top: clamp(245px, 35vh, 410px);
+  transform: translateX(-72%) rotate(19deg);
+  border-radius: 50%;
+  overflow: hidden;
+  opacity: .62;
+  background: radial-gradient(circle at 38% 48%, var(--panel) 44%, var(--astra-sky) 62%, var(--astra-teal) 74%);
+  box-shadow: inset -10px 22px 44px var(--astra-ink), 0 -18px 64px var(--astra-sky), 0 -4px 16px var(--astra-sky);
+}
+html[data-theme="astra-starfield"] .os-horizon {
+  opacity: .92;
+  background: radial-gradient(circle at 40% 56%, var(--astra-chrome) 50%, var(--astra-recessed) 60%, var(--astra-teal) 72%);
+  box-shadow: inset -2px 4px 10px var(--astra-teal), inset -18px 34px 60px var(--astra-sky), 0 -8px 40px var(--astra-sky);
+}
+.os-horizon::before {
+  content: "";
+  position: absolute;
+  inset: 0 -10% 65%;
+  background:
+    radial-gradient(ellipse 21% 8% at 50% 12%, var(--astra-sky), transparent),
+    radial-gradient(ellipse 27% 7% at 60% 25%, var(--astra-horizon), transparent),
+    radial-gradient(ellipse 18% 10% at 62% 18%, var(--astra-sky), transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .os-starfield::before { animation: os-drift 68s linear infinite alternate; }
+  .os-starfield::after { animation: os-drift 26s ease-in-out infinite alternate-reverse; }
+  .os-horizon::before { animation: os-clouds 42s ease-in-out infinite alternate; }
+}

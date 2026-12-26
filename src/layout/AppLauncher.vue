@@ -8,6 +8,7 @@ import HomeMusicCard from "../music/HomeMusicCard.vue";
 import HomeBookmarksSection from "../bookmarks/HomeBookmarksSection.vue";
 import HeroGridOverlay from "../launcher/HeroGridOverlay.vue";
 import HeroLongPressRing from "../launcher/HeroLongPressRing.vue";
+import OrbitalStage from "../theme/packs/astra/OrbitalStage.vue";
 import { useHeroLayoutLongPress } from "../launcher/useHeroLayoutLongPress";
 import { homePrefsReady, homePrefsState } from "../launcher/home-prefs.store";
 import { getHeroComponentGridStyle, getHeroComponentSpan, heroPlacementState } from "../launcher/hero-placement-store";
@@ -69,98 +70,8 @@ onUnmounted(() => {
   }">
     <div id="hero-background-media" class="hero-background-media" aria-hidden="true"></div>
 
-    <div class="orbital-stage" aria-hidden="true">
-      <i class="orbital-compass"></i>
-      <i class="orbital-ripples"></i>
-      <i class="orbital-horizon"></i>
-      <i class="orbital-station"></i>
-      <i class="relay-satellite"></i>
-      <i class="vernier-scale"></i>
-      <i class="corner-registration"></i>
-      <div class="os-topbar">
-        <span class="os-badge">OP. LONE TRAIL // RL-OS 3.6</span>
-        <span class="os-link"><em class="os-dot"></em><span class="os-dome-name"></span> // LINK NOMINAL</span>
-        <span class="os-coords">31°14'N · 121°28'E · ALT 35,786 KM</span>
-        <span class="os-quad"></span>
-        <span class="os-phase-code"></span>
-        <span class="os-mem">MEM 64K // BUS SYNC</span>
-      </div>
-      <div class="os-margin-left"><span>SEC-01</span><span>ARC-09</span></div>
-      <div class="os-margin-right"><span>TRM-04</span><span>ORB-12</span></div>
-      <div class="os-plate-mark">RHINE LAB · TRM-01 // ORBITAL PLATE</div>
-      <div class="os-survey-mark">SELENE // SURVEY GRID</div>
-      <div class="os-cli-stream">
-        <div class="os-cli-cmd"><span class="os-cli-ps"></span> status --telemetry --all</div>
-        <div class="os-cli-sec">
-          <div class="os-cli-head">[ORBITAL TELEMETRY]</div>
-          <div>SECTOR      : <span class="os-cli-sector"></span></div>
-          <div>ALTITUDE    : 35,786.4 KM <span class="os-cli-teal">[GEO-SYNC]</span></div>
-          <div>VELOCITY    : 3.0747 KM/S · Δv +0.000</div>
-          <div>INCLINATION : 0.042° · <span class="os-cli-ok">LINK NOMINAL</span></div>
-        </div>
-        <div class="os-cli-sec">
-          <div class="os-cli-head">[LIFE SUPPORT // ENV-04]</div>
-          <div>O2 PARTIAL  : 21.0 kPa [<span class="os-bar-track"><em class="os-bar-fill os-bar-o2"></em></span>] <span class="os-cli-tag">NOM</span></div>
-          <div>CO2 SCRUB   : 0.038%   [<span class="os-bar-track"><em class="os-bar-fill os-bar-co2"></em></span>] <span class="os-cli-tag">ACT</span></div>
-          <div>CABIN PRESS : 101.3 kPa · TEMP 21.4°C</div>
-          <div>RAD SHIELD  : <span class="os-cli-teal">NOMINAL</span>  [<span class="os-bar-track"><em class="os-bar-fill os-bar-rad"></em></span>] <span class="os-cli-tag">MAX</span></div>
-        </div>
-        <div class="os-cli-sec">
-          <div class="os-cli-head">[POWER &amp; BUS // REACTOR-B]</div>
-          <div>SOLAR ARRAY : 48.2 kW  [<span class="os-bar-track"><em class="os-bar-fill os-bar-sol"></em></span>] <span class="os-cli-tag">CHG</span></div>
-          <div>CAP BANK    : 94.6%    [<span class="os-bar-track"><em class="os-bar-fill os-bar-cap"></em></span>] <span class="os-cli-tag">SYNC</span></div>
-          <div>THERMAL     : -14.2°C · LOOP A/B SYNC</div>
-        </div>
-        <div class="os-cli-sec">
-          <div class="os-cli-head">[DIRECTIVE QUEUE]</div>
-          <div>&gt; uplink --verify rhine-01 ... <span class="os-cli-teal">OK (12ms)</span></div>
-          <div>&gt; optics.calib --stage=orbital ... LOCKED</div>
-          <div>&gt; awaiting operator input <span class="os-cli-cursor">_</span></div>
-        </div>
-      </div>
-      <div class="os-corner-stamp"></div>
-    </div>
+    <OrbitalStage />
     <div class="launcher-inner">
-      <div class="orbital-identity" aria-hidden="true">
-        <div class="os-id-left">
-          <div class="os-id-row">
-            <span class="os-brand">RHINE OS</span>
-            <svg class="os-infinity" viewBox="0 0 40 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 18c-3.3 0-6-2.7-6-6s2.7-6 6-6c4.2 0 7.2 4.2 10 6 2.8 1.8 5.8 6 10 6 3.3 0 6-2.7 6-6s-2.7-6-6-6c-4.2 0-7.2 4.2-10 6-2.8 1.8-5.8 6-10 6z"/>
-              <line x1="7.5" y1="12" x2="12.5" y2="12" stroke-width="1.6"/>
-              <line x1="10" y1="9.5" x2="10" y2="14.5" stroke-width="1.6"/>
-              <line x1="27.5" y1="12" x2="32.5" y2="12" stroke-width="1.6"/>
-            </svg>
-            <span class="os-group">RHINE LAB // LONE TRAIL WORKING GROUP</span>
-          </div>
-          <div class="os-id-sub">莱茵生命 · 孤星工作组 // 终端权限已核验</div>
-        </div>
-        <div class="os-id-right">
-          <div class="os-id-code"></div>
-          <div class="os-id-clearance">
-            <span class="os-clearance-text"></span>
-            <svg class="os-barcode" viewBox="0 0 48 12" fill="currentColor">
-              <rect x="0" y="0" width="2" height="12"/><rect x="4" y="0" width="1" height="12"/>
-              <rect x="7" y="0" width="3" height="12"/><rect x="12" y="0" width="1" height="12"/>
-              <rect x="15" y="0" width="2" height="12"/><rect x="19" y="0" width="1" height="12"/>
-              <rect x="22" y="0" width="2" height="12"/><rect x="26" y="0" width="3" height="12"/>
-              <rect x="31" y="0" width="1" height="12"/><rect x="34" y="0" width="2" height="12"/>
-              <rect x="38" y="0" width="1" height="12"/><rect x="41" y="0" width="2" height="12"/>
-              <rect x="45" y="0" width="3" height="12"/>
-            </svg>
-          </div>
-        </div>
-      </div>
-      <div class="orbital-directive" aria-hidden="true">
-        <div class="os-dir-top">
-          <span class="os-prompt"></span>
-          <span class="os-live"><em class="os-dot"></em>SESSION LIVE</span>
-        </div>
-        <div class="os-dir-meta">
-          <span>AUTH: VERIFIED</span><i>/</i><span>OPTICS: ACTIVE</span><i>/</i><span>CHANNEL: RHINE-01</span><i>/</i><span class="os-mode-val"></span>
-        </div>
-        <div class="os-epigraph"><em class="os-diamond"></em><span class="os-epigraph-text"></span><em class="os-diamond"></em></div>
-      </div>
       <div v-if="heroPlacementState.editing" id="hero-widget-shelf-host" class="hero-widget-shelf-host"></div>
       <div
         v-if="homePrefsReady && widgetSkinsReady"
@@ -255,10 +166,7 @@ onUnmounted(() => {
 
         <HeroGridOverlay v-if="heroPlacementState.editing" :initial-pointer="longPressPointer" />
       </div>
-      <div class="orbital-cmd-hints" aria-hidden="true">
-        <span>[ENTER] TRANSMIT · [@] REFERENCE · [/] COMMANDS</span>
-        <span>RHINE LAB ARCHIVE TERMINAL</span>
-      </div>
+
     </div>
 
     <div
@@ -455,12 +363,9 @@ onUnmounted(() => {
   box-shadow: 0 3px 12px rgba(15, 23, 42, 0.12);
 }
 
-#launcher .hero-matrix-canvas :deep([data-widget-skin="transparent"]:not(
-  .hero-music-card:hover, .hero-clock-card:hover,
-  .weather-hero-card.is-expanded, .weather-hero-card.is-forecast-open,
-  .hero-motto-wrapper:hover .hero-motto-text
-)) {
+#launcher .hero-matrix-canvas :deep([data-widget-skin="transparent"]) {
   background: transparent;
+  background-color: transparent;
   border-color: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -484,6 +389,6 @@ onUnmounted(() => {
   --panel: var(--hero-search-bg);
   border-color: var(--hero-search-border);
   color: var(--hero-card-fg);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: var(--hero-search-shadow, 0 12px 30px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.08));
 }
 </style>
