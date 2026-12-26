@@ -240,6 +240,13 @@ export class BilibiliFavoritesTreeManager {
     const foldersById = new Map<string, any>((allFolders || []).map((f) => [String(f.id || f.fid), f]));
     const flattened: BiliOrganizerFolderView[] = [];
     const treeFavIds = new Set<string>();
+    const collectAllTreeFavIds = (node: BiliFavTreeNode) => {
+      for (const child of node.children || []) {
+        if (child.type === "fav") treeFavIds.add(String(child.id));
+        else collectAllTreeFavIds(child);
+      }
+    };
+    collectAllTreeFavIds(tree);
 
     const countTreeFavorites = (node: BiliFavTreeNode): number =>
       (node.children || []).reduce(
@@ -252,7 +259,6 @@ export class BilibiliFavoritesTreeManager {
         const childId = String(child.id);
         const folder = foldersById.get(childId);
         const isGroup = child.type === "folder";
-        if (!isGroup) treeFavIds.add(childId);
 
         const isCollapsed = isGroup && collapsedGroups.has(childId);
         const isSelected = !isGroup && childId === String(activeFolderId);
@@ -279,8 +285,8 @@ export class BilibiliFavoritesTreeManager {
 
     for (const f of allFolders || []) {
       const fId = String(f.id || f.fid);
+      if (treeFavIds.has(fId)) continue;
       if (flattened.some((item) => !item.group && item.id === fId)) continue;
-      if (!f.isCollected && !f.isOther && treeFavIds.has(fId)) continue;
 
       flattened.push({
         id: fId,

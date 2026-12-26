@@ -54,16 +54,24 @@ const placeholderText = computed(() => {
 const windowHeight = 192;
 const emoteExpandedHeight = 468;
 
+function captureCompactHeight() {
+  const panel = modalRef.value?.panelRef as HTMLElement | null | undefined;
+  if (!panel || savedCompactHeight !== null) return;
+  const inlineH = parseFloat(panel.style.height);
+  const measured = Number.isFinite(inlineH) && inlineH > 0
+    ? inlineH
+    : panel.getBoundingClientRect().height;
+  savedCompactHeight = Math.round(measured) || windowHeight;
+}
+
 function syncShellHeightForEmotes(open: boolean) {
   const panel = modalRef.value?.panelRef as HTMLElement | null | undefined;
   if (!panel) return;
   if (open) {
+    captureCompactHeight();
     const rect = panel.getBoundingClientRect();
-    if (savedCompactHeight === null) {
-      savedCompactHeight = Math.round(rect.height) || windowHeight;
-    }
     const maxAllowed = Math.max(windowHeight, window.innerHeight - 24);
-    const targetHeight = Math.min(Math.max(emoteExpandedHeight, savedCompactHeight), maxAllowed);
+    const targetHeight = Math.min(Math.max(emoteExpandedHeight, savedCompactHeight ?? windowHeight), maxAllowed);
     panel.style.height = `${targetHeight}px`;
     if (rect.top + targetHeight > window.innerHeight - 16) {
       panel.style.top = `${Math.max(12, window.innerHeight - targetHeight - 16)}px`;
@@ -155,8 +163,10 @@ function handleEditorPaste(event: ClipboardEvent) {
 }
 
 async function toggleEmotes() {
-  showEmotePicker.value = !showEmotePicker.value;
-  if (!showEmotePicker.value) return;
+  const nextOpen = !showEmotePicker.value;
+  if (nextOpen) captureCompactHeight();
+  showEmotePicker.value = nextOpen;
+  if (!nextOpen) return;
   if (emotePackages.value.length || loadingEmotes.value) return;
   loadingEmotes.value = true;
   try {
@@ -417,6 +427,11 @@ function handleEditorKeydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+/* 防止 AppModalShell / useWindowDraggable 重绘时将展开的表情面板压回默认紧凑高度 */
+:global(.bili-reply-win-shell.is-emote-open) {
+  min-height: min(468px, calc(100vh - 24px));
+}
+
 :global(.bili-reply-win-shell .bili-reply-win-head) {
   padding: 10px 18px;
 }
