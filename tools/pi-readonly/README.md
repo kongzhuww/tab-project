@@ -34,7 +34,7 @@ macOS 支持实际安装和端到端验收；Linux 共用 POSIX 安装器，但�
 {"calls":[{"method":"todoist.listTasks","params":{"filter":"today"},"view":"titles"},{"method":"github.getRepository","params":{"repo":"octocat/Hello-World"},"view":"summary"}]}
 ```
 
-- 默认 `summary`：保留相关内容、身份、必要状态/截止日期，不返回常规元数据/时间戳。
+- 默认 `summary`：保留相关内容、身份、必要状态/截止日期，不返回常规元数据。GitHub 回复保留作者、类型及创建/提交时间，通知保留更新时间，以免无法区分回复来源与先后。
 - `titles`：保留标题、定位 ID 与安全直达链接。同页任务的公共项目/分区 ID 提到 `context`（已有 `resolvedScope` 时复用），单项不重复。移除空值、任务标签和重复的 `*Complete:true`；`*Complete:false`、父任务关系、重名候选 ID、续读条件仍保留。
 - `status`：保留定位 ID、状态和完整性标记，去掉标题/正文。
 - `full`：返回既有只读 API 的完整**已归一化**结果，不是原始平台响应，也不包含 Token。
@@ -58,6 +58,26 @@ macOS 支持实际安装和端到端验收；Linux 共用 POSIX 安装器，但�
 - 平台错误附 `nextAction`；重名要求选候选，目录未查完要求缩小范围，限流停止自动重试。本机错误区分配置/连接问题，不混淆平台 Token 和 IPC 认证。
 - 直达链接只保留受信任站点的 HTTPS 页面地址，不返回凭据、签名下载或附件 URL。Todoist 分区回退项目页并标 `linkTarget:project`，评论回退所属任务/项目并标明目标。B站时间轴可带视频分P与秒级时间。
 - IPC 配置缺失为 `NEED_SETUP`，配置损坏/不安全为 `CONFIG_INVALID`，系统访问拒绝为 `LOCAL_ACCESS_DENIED`；均不启动浏览器或另选账号。
+
+## GitHub 回复：先定位，再读内容
+
+不要把“通知”“普通评论”“review 总评”和“行内评论”混为一种数据：通知只是定位线索，不保证对应真人回复；空的普通评论列表也不能说明没人回复。
+
+```json
+{"method":"github.listNotifications","params":{"unreadOnly":false,"participating":true,"subjectTypes":["PullRequest","Issue"],"excludeReasons":["ci_activity"],"limit":10},"view":"titles"}
+{"method":"github.getDiscussion","params":{"repo":"owner/name","number":42,"kind":"pull_request"},"view":"summary"}
+{"method":"github.listReviews","params":{"repo":"owner/name","number":42,"limit":5},"view":"full"}
+```
+
+- 先用 `titles` 读少量通知，确认具体 Issue/PR 后再读内容；候选不明确先询问，不把每个仓库讨论都展开。不只看未读：用户可能已经在网页看过回复。
+- 通知的 `subjectTypes` / `excludeReasons` 只过滤**当前上游页**，不会为凑满条数自动翻页。`scannedCount` / `filteredCount` 说明过滤量；即便 `notifications:[]`，也要检查 `hasMore/nextPage`。续页保持过滤条件与 limit；可选 `since` 使用 UTC ISO 时间，交给 GitHub 按更新时间筛选。不能据通知识别作者或过滤机器人，不跟随 subject API URL、不标记已读。
+- `getDiscussion` 必须明确 `kind:issue|pull_request`。PR 默认读取 `conversation`（普通评论）、`review-summary`（总评）、`inline-review`（行内评论）各一页；Issue 只读普通评论。共享一次账号快照和总超时，不额外查账号或读取 PR 正文；每来源按时间正序取页，结果只在**已取页面内**按时间倒序排列，不冒充整个 PR 的最新回复。
+- 默认每来源 `limit:5`，最多可能返回 15 条事件；`budget.maxItems` 约束的是**每来源页长**，不是合并后的全局上限。`maxRequests` 默认/最多 3，逐来源顺序读取；缩紧预算会保留 `status:not-read`，不会把未读来源当作空。仅需总评时用 `include:["review-summary"]` 或 `listReviews`，只发一次请求。
+- `coverage` 分来源保留页码、下一页、状态、过滤量及错误；用 `include` 只选未完成来源，再以 `pages:{"review-summary":2}` 指定续页，保持 limit 和过滤条件。不自动扫描所有历史；第 2 页起不声称包含之前的页。
+- `complete` 只说明本次所选类型都从第 1 页读到末页，**在机器人/作者过滤之前**的分页覆盖；不证明正文未裁剪，也不覆盖 `excludedTypes`。正文看 `bodyComplete/bodyCharacters` 和 `viewTruncated`，需要全文选 `full`；`getDiscussion.bodyMaxChars` 默认 1200、最多 4000，summary 还会投影到每条最多 500 字符。超过已有归一化上限的正文暂不支持完整续读，不声称 full 一定是全文。
+- 默认按 API `user.type=Bot` 或 login 的 `[bot]` 后缀过滤机器人，保留未知作者；不靠措辞猜测是否 AI。`excludeBots:false` 可保留机器人；`excludeAuthor` 必须明确 login，不自动查询“我是谁”。
+- review 总评独立保留 `state/submittedAt`，空正文的批准仍是有效事件；行内评论保留文件、行号、所属 review 和回复关系。紧凑视图去正文，但不丢作者、类型、时间、覆盖范围或错误。普通评论与行内评论接口也明确标注未覆盖总评。
+- 部分来源失败保留已取得内容及逐来源错误；限流、鉴权、权限或超时后不启动后续来源，不自动重试。整项总超时可能只返回 TIMEOUT，不保证部分内容交付。GitHub Discussions 暂不在聚合读取范围，不能对其套用 Issue/PR 接口。
 
 ## 插件自有资料（第二批）
 
