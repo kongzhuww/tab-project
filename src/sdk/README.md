@@ -11,7 +11,8 @@
 | 子路径 | 能力 | 唯一实现 / 试点 |
 | --- | --- | --- |
 | `sdk/images` | `images.open({ source, title })` | `viewers/image-viewer-store.ts` + 原 `FloatingImageViewer.vue`；github插件README图片已接入 |
-| `sdk/ui` | `AppWindowFrame`、`AppModalShell`、`WindowControls`、`CustomSelect`、`AppIcon`、`AppPromptModal`、`AccountSetupGuide`、`ModuleSettingsPanel`、`PaginationBar`（含 `compact`，统一 `.sdk-pagination` / `.sdk-page-*` 样式）、`BatchActionBar`、`ContextMenuSurface`、`SearchInput`、`EmptyState`、`SegmentedTabs`、`AppButton`、`AppSwitch`、`useWindowDraggable`、`useViewportGridPageSize` | 统一主窗口骨架、非模态次级浮窗壳、右上角 `-`/`□`/`×` 控制按钮、下拉选择、图标、模态输入、账号引导、设置面板、分页栏、批量操作栏、右键菜单壳、搜索框、空状态/加载态、分段切换胶囊、标准按钮、标准开关与视口自适应分页计算 |
+| `sdk/ui` | `AppWindowFrame`、`AppModalShell`、`WindowControls`、`CustomSelect`、`AppIcon`、`AppPromptModal`、`AccountSetupGuide`、`ModuleSettingsPanel`、`PaginationBar`（含 `compact`，统一 `.sdk-pagination` / `.sdk-page-*` 样式）、`BatchActionBar`、`ContextMenuSurface`、`SearchInput`、`EmptyState`、`SegmentedTabs`、`AppButton`、`AppSwitch`、`useWindowDraggable`、`useViewportGridPageSize`、`useContentSwitchMotion` | 统一主窗口骨架、非模态次级浮窗壳、右上角 `-`/`□`/`×` 控制按钮、下拉选择、图标、模态输入、账号引导、设置面板、分页栏、批量操作栏、右键菜单壳、搜索框、空状态/加载态、分段切换胶囊、标准按钮、标准开关与视口自适应分页计算 |
+| `sdk/motion` | `MOTION`、`createMotionController` | 统一短动效时序、可打断的 `play` / `enter` / `settle`，自动响应减少动态效果；Hero 落位已接入，不包含业务状态或 Vue |
 | `sdk/collections` | `CancellableWriteQueue`、`ShortTtlTombstoneMap`、`PrefetchBuffer`、`runOptimisticUndoableRemoval` | 统一分页缓冲池预取、短时防闪回墓碑、可中止限频写队列与 0ms 乐观移出/补位/撤销回滚协调器（纯 TS，不含接口或鉴权逻辑） |
 | `sdk/modules` | `registerDockModule`、元数据查询、`DockModuleDefinition`、`createModuleCapabilityBroker`、`createScopedModuleStorage`、`createModuleLifecycleController` | 原 `modules/registry.ts`；builtins通过此入口登记，无第二个注册表 |
 | `sdk/notifications` | `notifications.show` / `fetch`，返回可关闭通知的句柄 | 原通知队列；没有重复队列或计时器 |
@@ -32,6 +33,22 @@ preview?.close();
 - 打开仅改变内存与显示，不保存、复制或下载；复制和打开原图仍由用户点击。
 - 关闭/替换/宿主卸载会清理查看器自建 URL；迟到图片加载和复制反馈不能覆盖新预览。已提交的剪贴板写入不能撤销。
 - 图片画布平移、自适应窗口、缩放、标题栏拖动和主题均沿用现有界面，不换皮。
+
+## 轻量动效
+
+Vue 分区切换通过 `sdk/ui` 的 `useContentSwitchMotion` 接入，书签、首页 GitHub 看板和 AI HOT 的时间窗口共用此实现：
+
+```ts
+import { useContentSwitchMotion } from "../sdk/ui";
+const { panelRef, stop } = useContentSwitchMotion(() => selectedSection.value);
+// 内容根元素绑定 ref="panelRef"；@pointerdown.capture="stop" 让拖拽立即接管。
+```
+
+- 业务状态和内容立即切换；只给最终内容根元素做 180ms 淡入/小位移，不等待旧内容退出，不克隆列表、不让每个图标播放动画。
+- 可选 `direction(next, previous)` 返回 `-1 / 0 / 1`；`suspended()` 为 true 时停止过渡。首次挂载、同分区刷新和排序不重播，连续切换替换旧动画，卸载自动清理。
+- 非 Vue 的调用方可用 `createMotionController()`：`enter(element, direction?)`、`settle(element, previousRect)` 或 `play(element, keyframes, { duration, easing, onStop })`；结束时必须调用 `dispose()`。`onStop` 在完成、取消和跳过时释放临时样式。
+- `MOTION` 的菜单/控件/进入/退出时长分别为 80/120/180/120ms；系统 `prefers-reduced-motion` 实时生效。只有视觉被补间，输入、选择、拖动和调整尺寸不靠动画追赶操作。
+- 拖动热路径不得把坐标写进响应式列表，也不要每帧更新可继承的 CSS 变量。跟手使用直接 `translate`，命中检测每帧合并；SDK 不是逐帧重排整张看板的理由。
 
 ## 能力盘点与边界
 

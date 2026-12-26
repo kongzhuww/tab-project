@@ -130,12 +130,11 @@ function handleTokenClick(event: MouseEvent, tok: BiliRichToken) {
 
 .bili-comment-emote {
   display: inline-block;
-  vertical-align: middle;
+  vertical-align: -0.15em;
   width: auto;
-  min-width: 18px;
-  height: 24px;
-  max-width: 64px;
+  height: 1em;
+  max-width: 3em;
   object-fit: contain;
-  margin: 0 2px;
+  margin: 0 1px;
 }
 </style>

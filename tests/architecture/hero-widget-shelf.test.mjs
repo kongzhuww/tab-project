@@ -64,7 +64,7 @@ test('component shelf is edit-only and accepts only its own drag entries',async(
   const launcher=await text('src/layout/AppLauncher.vue');
   const overlay=await text('src/launcher/HeroGridOverlay.vue');
   const shelf=await text('src/launcher/HeroWidgetShelf.vue');
-  assert.match(launcher,/v-if="heroPlacementState.editing" id="hero-widget-shelf-host"/);
+  assert.match(launcher,/v-show="heroPlacementState.editing" id="hero-widget-shelf-host"[^>]*:inert="!heroPlacementState.editing"/);
   assert.match(launcher,/\.hero-widget-shelf-host \{\s*position: absolute;\s*z-index: 90;/);
   assert.doesNotMatch(launcher,/has-widget-shelf/);
   assert.match(overlay,/<Teleport to="#hero-widget-shelf-host">/);

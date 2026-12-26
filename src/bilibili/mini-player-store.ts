@@ -4,6 +4,7 @@ import { biliOverlayState } from "./overlay-state";
 import { afterMediaPlaybackStarts, PlaybackSession } from "./playback-request";
 import { notifyBili } from "./bili-notify";
 import { openCommentReplyDialog, toggleCommentReaction } from "./comment-actions";
+import { biliCommentReplyController } from "./comment-reply-store";
 import { setReadOnlyUiBilibili } from "../readonly/ui-context";
 import {
   bilibiliService,
@@ -389,6 +390,8 @@ export const biliMiniPlayerController = {
       expandSubReplies: (rootRpid: string | number) => this.expandSubReplies(rootRpid, sessionId),
       collapseSubReplies: (rootRpid: string | number) => this.collapseSubReplies(rootRpid, sessionId),
       loadMoreComments: () => this.loadMoreComments(sessionId),
+      openCommentComposer: (anchorEl?: HTMLElement | null) =>
+        this.openCommentComposer(anchorEl, sessionId),
       reactComment: (rootRpid: string | number, kind: "like" | "hate", subRpid?: string | number) =>
         this.reactComment(rootRpid, kind, subRpid, sessionId),
       replyToComment: (rootRpid: string | number, subRpid?: string | number, anchorEl?: HTMLElement | null) =>
@@ -1131,6 +1134,38 @@ export const biliMiniPlayerController = {
       ? root.replies?.find((r) => String(r.id) === String(subRpid))
       : root;
     await toggleCommentReaction(target, s.aid, kind, (msg) => notifyToast(msg, true, s));
+  },
+
+  openCommentComposer(anchorEl?: HTMLElement | null, sessionId?: string) {
+    const rt = resolveRuntime(sessionId);
+    if (!rt) return;
+    const s = rt.state;
+    biliCommentReplyController.open({
+      aid: s.aid,
+      bvid: s.bvid,
+      anchorEl,
+      onSuccess: ({ reply, message }) => {
+        const nextId = reply?.rpid ? String(reply.rpid) : `local_${Date.now()}`;
+        if (!s.comments.some((item) => String(item.id) === nextId)) {
+          const entry: BiliMiniPlayerComment = {
+            id: nextId,
+            uname: reply?.uname || biliCommentReplyController.state.userName || "我",
+            avatar: reply?.avatar || biliCommentReplyController.state.userAvatar || "assets/default-avatar.svg",
+            message: reply?.message || message,
+            timeStr: reply?.timeText || "刚刚",
+            likeCount: reply?.like || 0,
+            likeAction: reply?.action || 0,
+            replyCount: 0,
+            emotes: reply?.emotes,
+            mentions: reply?.mentions,
+            pictures: reply?.pictures || [],
+            replies: []
+          };
+          s.comments = [entry, ...s.comments];
+        }
+        s.totalComments = Math.max(0, Number(s.totalComments || 0)) + 1;
+      }
+    });
   },
 
   replyToComment(

@@ -73,7 +73,9 @@ onUnmounted(() => {
 
     <OrbitalStage />
     <div class="launcher-inner">
-      <div v-if="heroPlacementState.editing" id="hero-widget-shelf-host" class="hero-widget-shelf-host"></div>
+      <Transition name="hero-shelf">
+        <div v-show="heroPlacementState.editing" id="hero-widget-shelf-host" class="hero-widget-shelf-host" :inert="!heroPlacementState.editing" :aria-hidden="!heroPlacementState.editing"></div>
+      </Transition>
       <div
         v-if="homePrefsReady && widgetSkinsReady"
         class="hero-matrix-canvas"
@@ -176,7 +178,9 @@ onUnmounted(() => {
           <HomeBookmarksSection />
         </div>
 
-        <HeroGridOverlay v-if="heroPlacementState.editing" :initial-pointer="longPressPointer" />
+        <Transition name="hero-editor">
+          <HeroGridOverlay v-if="heroPlacementState.editing" :initial-pointer="longPressPointer" />
+        </Transition>
       </div>
 
     </div>
@@ -321,11 +325,32 @@ onUnmounted(() => {
   }
 }
 
+.hero-matrix-canvas :deep([data-hero-widget].is-hero-settling),
 .hero-matrix-canvas.is-editing :deep([data-hero-widget].is-hero-dragging) {
   z-index: 39 !important;
-  translate: var(--hero-drag-x, 0px) var(--hero-drag-y, 0px);
-  transition: none !important;
   will-change: translate;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-editor-enter-active,
+  .hero-shelf-enter-active {
+    transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), translate 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .hero-editor-leave-active,
+  .hero-shelf-leave-active {
+    transition: opacity 120ms linear, translate 120ms ease-in;
+    pointer-events: none;
+  }
+  .hero-editor-enter-from,
+  .hero-editor-leave-to,
+  .hero-shelf-enter-from,
+  .hero-shelf-leave-to { opacity: 0; }
+  .hero-shelf-enter-from,
+  .hero-shelf-leave-to { translate: 0 4px; }
+}
+
+.hero-matrix-canvas.is-editing :deep([data-hero-widget].is-hero-dragging) {
+  transition: none !important;
 }
 
 @media (max-width: 859px) {

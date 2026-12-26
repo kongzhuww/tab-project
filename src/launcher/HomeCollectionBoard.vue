@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { revealLocated } from "../sdk/ui/locate-feedback";
+import { useContentSwitchMotion } from "../sdk/ui/useContentSwitchMotion";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
 import { useSectionTabDrag, type SectionMoveCommit } from "../bookmarks/section-tab-drag";
@@ -246,13 +247,33 @@ const draggedId = drag.activeId;
 const overFolder = drag.overFolder;
 const overBookSlot = drag.overBookSlot;
 const ghost = drag.ghost;
+// 跟手位移完全由拖拽控制器写入，避免父组件刷新时被 Vue 的 style 补丁覆盖。
+const ghostStyle = computed(() => ghost.value ? {
+  width: ghost.value.width + 'px',
+  height: ghost.value.height + 'px',
+} : undefined);
 const previews = drag.previews;
 const tabDragId = tabDrag.activeId;
+const { panelRef: sectionPanelRef, stop: stopSectionMotion } = useContentSwitchMotion(
+  () => props.activeSectionId,
+  {
+    suspended: () => Boolean(draggedId.value || tabDragId.value),
+    direction: (next, previous) => {
+      const from = props.sections.findIndex(item => item.id === previous);
+      const to = props.sections.findIndex(item => item.id === next);
+      return from < 0 || to < 0 || from === to ? 0 : to > from ? 1 : -1;
+    },
+  },
+);
 
 const displayedSections = computed(() => tabDrag.previews.value || props.sections);
 const displayedRootItems = computed(
   () => previews.value[props.rootDropId] || props.rootItems
 );
+const visibleRootItems = computed(() => displayedRootItems.value.slice(0, limit.value));
+const visibleFolderItems = computed(() => new Map(
+  dialogFolders.value.map(folder => [folder.id, getFolderItems(folder).slice(0, getFolderLimit(folder.id))]),
+));
 
 function getFolderItems(folder: BoardFolderItem): BoardNodeItem[] {
   return previews.value[folder.id] || folder.items;
@@ -547,10 +568,12 @@ defineExpose({
 
     <div
       id="bookmark-section-panel"
+      ref="sectionPanelRef"
       class="launcher-page-panel bookmark-board-content"
       role="tabpanel"
       :data-board-drop="rootDropId"
       :aria-busy="loading || busy"
+      @pointerdown.capture="stopSectionMotion"
       @contextmenu="handleBlankContextMenu(rootDropId, $event)"
       @scroll.passive="onRootScroll"
     >
@@ -569,7 +592,7 @@ defineExpose({
       <template v-else>
         <BoardTiles
           v-if="displayedRootItems.length"
-          :items="displayedRootItems.slice(0, limit)"
+          :items="visibleRootItems"
           :folder-id="rootDropId"
           :busy="busy"
           :dragged-id="draggedId"
@@ -622,7 +645,7 @@ defineExpose({
           @scroll.passive="onFolderScroll(df.id, $event)"
         >
           <BoardTiles
-            :items="getFolderItems(df).slice(0, getFolderLimit(df.id))"
+            :items="visibleFolderItems.get(df.id) || []"
             :folder-id="df.id"
             :busy="busy"
             :dragged-id="draggedId"
@@ -682,13 +705,9 @@ defineExpose({
     <Teleport to="body">
       <div
         v-if="ghost"
+        :ref="el => drag.setGhostElement(el as HTMLElement | null)"
         class="launcher-drag-ghost bookmark-drag-ghost"
-        :style="{
-          left: ghost.x + 'px',
-          top: ghost.y + 'px',
-          width: ghost.width + 'px',
-          height: ghost.height + 'px',
-        }"
+        :style="ghostStyle"
         aria-hidden="true"
       >
         <div
@@ -836,9 +855,13 @@ defineExpose({
   font-size: 12px;
 }
 .bookmark-drag-ghost {
+  left: 0;
+  top: 0;
+  contain: layout style;
   filter: none;
   transition: none;
   pointer-events: none;
+  will-change: translate;
 }
 .bookmark-drag-ghost .launcher-link {
   width: 100%;

@@ -308,7 +308,7 @@ onMounted(() => {
   box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.28);
 }
 
-:global(html[data-theme="astra-starfield"]) .theme-preset-card.is-active {
+:global(html[data-theme="astra-starfield"] .theme-preset-card.is-active) {
   background: var(--astra-selected);
   color: var(--heading);
   border-color: var(--astra-accent);

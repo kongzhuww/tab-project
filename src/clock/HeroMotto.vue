@@ -206,7 +206,7 @@ onMounted(() => {
   background: color-mix(in srgb, var(--tp-control-accent, #0ea5e9) 22%, transparent);
   color: var(--heading);
 }
-:global(html[data-theme^="astra-"]) .hero-motto-input::selection {
+:global(html[data-theme^="astra-"] .hero-motto-input::selection) {
   background: color-mix(in srgb, var(--astra-accent) 22%, transparent);
   color: var(--heading);
 }

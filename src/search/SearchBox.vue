@@ -575,8 +575,4 @@ button.search-meta-pill:focus-visible {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
 
-.search-suggestion.is-selected {
-  background: var(--surface-hover) !important;
-  border-color: rgba(249, 115, 22, 0.4) !important;
-}
 </style>

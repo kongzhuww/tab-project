@@ -21,38 +21,42 @@ const emit = defineEmits<{
         <AppIcon name="chevron-down" class="shelf-toggle-icon" :size="13" />
       </button>
     </header>
-    <p v-if="!props.collapsed && props.items.length" class="shelf-hint">拖到首页，或点选后放置。</p>
-    <p v-else-if="!props.collapsed" class="shelf-hint">所有组件都已放到首页。</p>
-    <div v-if="!props.collapsed && props.items.length" class="shelf-cards">
-      <button
-        v-for="item in props.items"
-        :key="item.id"
-        type="button"
-        class="shelf-card"
-        :data-shelf-widget="item.id"
-        :aria-pressed="props.selected === item.id"
-        :disabled="props.blocked"
-        draggable="false"
-        :title="item.title + '：拖到网格，或点选后放置'"
-        @click="emit('select', item.id, $event)"
-        @pointerdown="emit('press', item.id, $event)"
-        @dragstart.prevent
-      >
-        <span class="shelf-preview" aria-hidden="true">
-          <span v-if="item.id === 'home-clock'" class="preview-clock">12:45</span>
-          <span v-else-if="item.id === 'home-weather'" class="preview-weather">☀ 22°</span>
-          <span v-else-if="item.id === 'home-motto'" class="preview-motto">你好，今天</span>
-          <span v-else-if="item.id === 'home-search'" class="preview-search"><AppIcon name="search" :size="11" /><i /></span>
-          <span v-else-if="item.id === 'home-player'" class="preview-player"><i /> <span>Ⅱ</span></span>
-          <span v-else-if="item.id === 'home-siren'" class="preview-siren"><i /><span /></span>
-          <span v-else class="preview-board"><i /><i /><i /></span>
-          <span class="shelf-app-icon">
-            <img v-if="item.icon" :src="item.icon" alt="" draggable="false" />
-            <span v-else>{{ item.emoji }}</span>
-          </span>
-        </span>
-        <span class="shelf-name">{{ item.title }}</span>
-      </button>
+    <div class="shelf-body" :inert="props.collapsed" :aria-hidden="props.collapsed">
+      <div class="shelf-body-inner">
+        <p v-if="props.items.length" class="shelf-hint">拖到首页，或点选后放置。</p>
+        <p v-else class="shelf-hint">所有组件都已放到首页。</p>
+        <div v-if="props.items.length" class="shelf-cards">
+          <button
+            v-for="item in props.items"
+            :key="item.id"
+            type="button"
+            class="shelf-card"
+            :data-shelf-widget="item.id"
+            :aria-pressed="props.selected === item.id"
+            :disabled="props.blocked"
+            draggable="false"
+            :title="item.title + '：拖到网格，或点选后放置'"
+            @click="emit('select', item.id, $event)"
+            @pointerdown="emit('press', item.id, $event)"
+            @dragstart.prevent
+          >
+            <span class="shelf-preview" aria-hidden="true">
+              <span v-if="item.id === 'home-clock'" class="preview-clock">12:45</span>
+              <span v-else-if="item.id === 'home-weather'" class="preview-weather">☀ 22°</span>
+              <span v-else-if="item.id === 'home-motto'" class="preview-motto">你好，今天</span>
+              <span v-else-if="item.id === 'home-search'" class="preview-search"><AppIcon name="search" :size="11" /><i /></span>
+              <span v-else-if="item.id === 'home-player'" class="preview-player"><i /> <span>Ⅱ</span></span>
+              <span v-else-if="item.id === 'home-siren'" class="preview-siren"><i /><span /></span>
+              <span v-else class="preview-board"><i /><i /><i /></span>
+              <span class="shelf-app-icon">
+                <img v-if="item.icon" :src="item.icon" alt="" draggable="false" />
+                <span v-else>{{ item.emoji }}</span>
+              </span>
+            </span>
+            <span class="shelf-name">{{ item.title }}</span>
+          </button>
+        </div>
+      </div>
     </div>
   </aside>
 </template>
@@ -66,7 +70,7 @@ const emit = defineEmits<{
   transition: opacity .16s ease;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 0;
   padding: 10px;
   box-sizing: border-box;
   overflow: hidden;
@@ -76,6 +80,10 @@ const emit = defineEmits<{
   border-radius: 15px;
   box-shadow: 0 8px 24px rgb(15 23 42 / 14%);
 }
+.shelf-body { display: grid; grid-template-rows: 1fr; min-height: 0; visibility: visible; }
+.shelf-body-inner { display: flex; flex-direction: column; gap: 7px; min-height: 0; overflow: hidden; }
+.shelf-body-inner > .shelf-hint { margin-top: 7px; }
+.is-collapsed .shelf-body { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
 .hero-widget-shelf.is-dragging-card { opacity: .23; pointer-events: none; }
 .shelf-toggle { display:grid; place-items:center; flex:0 0 21px; width:21px; height:21px; padding:0; border:0; border-radius:5px; background:transparent; color:var(--muted); cursor:pointer; }
 .shelf-toggle[aria-expanded="true"] .shelf-toggle-icon { transform: rotate(180deg); }
@@ -136,6 +144,16 @@ const emit = defineEmits<{
 .preview-siren span { width: 20px; height: 3px; border-radius: 999px; background: var(--muted); opacity: .55; }
 .preview-board { display: flex; gap: 3px; }
 .preview-board i { width: 13px; height: 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  .shelf-body {
+    transition: grid-template-rows 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms linear, visibility 0s;
+  }
+  .is-collapsed .shelf-body { transition-delay: 0s, 0s, 180ms; }
+  .shelf-toggle-icon { transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-widget-shelf { transition: none; }
+}
 @media (max-width: 1040px) {
   .hero-widget-shelf { padding: 7px; }
   .shelf-hint { display: none; }

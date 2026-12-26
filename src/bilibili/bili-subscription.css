@@ -367,7 +367,7 @@
 .bili-sub-emote-item img { max-width:29px;max-height:29px;object-fit:contain; }
 .bili-sub-emote-group > .bili-sub-text-emotes { display:flex;flex-wrap:wrap;gap:5px; }
 .bili-sub-text-emotes .bili-sub-emote-item { display:inline-flex;width:auto;min-width:46px;max-width:100%;padding:4px 8px;color:var(--text);font:inherit;font-size:12px;white-space:nowrap; }
-.bili-comment-emote { display:inline-block;width:auto;height:28px;max-width:72px;margin:0 2px;vertical-align:middle;object-fit:contain; }
+.bili-comment-emote { display:inline-block;width:auto;height:1em;max-width:3em;margin:0 1px;vertical-align:-0.15em;object-fit:contain; }
 .bili-sub-comment-send-btn { padding:7px 16px;border-radius:8px;border:none;background:#00aeec;color:#fff;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;flex-shrink:0; }
 .bili-sub-comment-send-btn:hover { background:#009ad4;box-shadow:0 2px 8px rgba(0,174,236,.32); }
 .bili-sub-comment-send-btn:disabled { opacity:.5;cursor:not-allowed; }

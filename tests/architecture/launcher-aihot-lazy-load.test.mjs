@@ -105,7 +105,7 @@ export const __test = { newsPool, isLoading, errorMessage, pageOffset, fetchNews
             loader: 'js',
           }));
           b.onLoad({ filter: /^sdk-ui$/, namespace: 'mock' }, () => ({
-            contents: `export const AppIcon = {}; export const CustomSelect = {}; export const SegmentedTabs = {};`,
+            contents: `export const AppIcon = {}; export const CustomSelect = {}; export const SegmentedTabs = {}; export const useContentSwitchMotion = () => ({ panelRef: { value: null }, stop() {} });`,
             loader: 'js',
           }));
           b.onLoad({ filter: /^aihot-rss$/, namespace: 'mock' }, () => ({

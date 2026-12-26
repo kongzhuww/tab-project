@@ -34,3 +34,5 @@ export { default as WorkspaceChannels } from "./ui/WorkspaceChannels.vue";
 export type { WorkspaceChannelItem } from "./ui/workspace-channels";
 export { repositoryGridOptions } from "./ui/repository-grid";
 export { default as MessageCenterNav } from "./ui/MessageCenterNav.vue";
+export { useContentSwitchMotion } from "./ui/useContentSwitchMotion";
+export type { ContentSwitchMotionOptions } from "./ui/useContentSwitchMotion";

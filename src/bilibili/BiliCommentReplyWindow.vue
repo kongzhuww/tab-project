@@ -10,14 +10,24 @@ import {
   serializeBiliReplyNodes
 } from "./comment-reply-store";
 
+const modalRef = ref<InstanceType<typeof AppModalShell> | null>(null);
 const editorRef = ref<HTMLElement | null>(null);
 const emoteTabsScrollRef = ref<HTMLElement | null>(null);
 let savedRange: Range | null = null;
+let savedCompactHeight: number | null = null;
 
 const showEmotePicker = ref(false);
 const loadingEmotes = ref(false);
 const emotePackages = ref<CommentEmotePackage[]>([]);
 const activeEmotePackIndex = ref(0);
+
+const isTopLevelComment = computed(() =>
+  !String(state.parentRpid || "").trim() && !String(state.rootRpid || "").trim() && !state.replyToUser.trim()
+);
+
+const headerTitle = computed(() =>
+  isTopLevelComment.value ? "发表评论" : `回复 @${state.replyToUser || "评论"}`
+);
 
 const activeEmotePack = computed(() => {
   if (!emotePackages.value.length) return null;
@@ -42,12 +52,38 @@ const placeholderText = computed(() => {
 });
 
 const windowHeight = 192;
+const emoteExpandedHeight = 468;
+
+function syncShellHeightForEmotes(open: boolean) {
+  const panel = modalRef.value?.panelRef as HTMLElement | null | undefined;
+  if (!panel) return;
+  if (open) {
+    const rect = panel.getBoundingClientRect();
+    if (savedCompactHeight === null) {
+      savedCompactHeight = Math.round(rect.height) || windowHeight;
+    }
+    const maxAllowed = Math.max(windowHeight, window.innerHeight - 24);
+    const targetHeight = Math.min(Math.max(emoteExpandedHeight, savedCompactHeight), maxAllowed);
+    panel.style.height = `${targetHeight}px`;
+    if (rect.top + targetHeight > window.innerHeight - 16) {
+      panel.style.top = `${Math.max(12, window.innerHeight - targetHeight - 16)}px`;
+    }
+  } else {
+    panel.style.height = `${savedCompactHeight ?? windowHeight}px`;
+    savedCompactHeight = null;
+  }
+}
+
+watch(showEmotePicker, (open) => {
+  void nextTick(() => syncShellHeightForEmotes(open));
+});
 
 watch(
   () => [state.isOpen, state.openSeq] as const,
   async ([isOpen]) => {
     if (!isOpen) {
       showEmotePicker.value = false;
+      savedCompactHeight = null;
       savedRange = null;
       return;
     }
@@ -204,9 +240,10 @@ function handleEditorKeydown(event: KeyboardEvent) {
 
 <template>
   <AppModalShell
+    ref="modalRef"
     :open="state.isOpen"
     :window-id="COMMENT_REPLY_WINDOW_ID"
-    :aria-label="`回复 @${state.replyToUser || '评论'}`"
+    :aria-label="headerTitle"
     :default-width="480"
     :default-height="windowHeight"
     :default-left="state.defaultLeft"
@@ -226,7 +263,7 @@ function handleEditorKeydown(event: KeyboardEvent) {
   >
     <template #header-left>
       <div class="bili-reply-win-header-info">
-        <strong class="bili-reply-win-header-title">回复 @{{ state.replyToUser || '评论' }}</strong>
+        <strong class="bili-reply-win-header-title">{{ headerTitle }}</strong>
         <p
           v-if="state.replyToMessage"
           class="bili-reply-win-header-quote"
@@ -237,7 +274,7 @@ function handleEditorKeydown(event: KeyboardEvent) {
       </div>
     </template>
 
-    <div class="bili-reply-win-content">
+    <div class="bili-reply-win-content" :class="{ 'is-emote-open': showEmotePicker }">
       <div class="bili-reply-win-composer">
         <div class="bili-reply-win-avatar-wrap">
           <img
@@ -380,10 +417,6 @@ function handleEditorKeydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
-:global(.bili-reply-win-shell.is-emote-open) {
-  min-height: 430px;
-}
-
 :global(.bili-reply-win-shell .bili-reply-win-head) {
   padding: 10px 18px;
 }
@@ -447,7 +480,7 @@ function handleEditorKeydown(event: KeyboardEvent) {
   min-height: 0;
 }
 
-:global(.bili-reply-win-shell.is-emote-open) .bili-reply-win-composer {
+.bili-reply-win-content.is-emote-open .bili-reply-win-composer {
   flex: 0 0 auto;
 }
 
@@ -525,7 +558,7 @@ function handleEditorKeydown(event: KeyboardEvent) {
   user-select: all;
 }
 
-:global(.bili-reply-win-shell.is-emote-open) .bili-reply-win-textarea {
+.bili-reply-win-content.is-emote-open .bili-reply-win-textarea {
   flex: 0 0 auto;
   height: 72px;
 }
@@ -634,28 +667,30 @@ function handleEditorKeydown(event: KeyboardEvent) {
 
 .bili-reply-emote-grid-wrap {
   flex: 1 1 0;
-  min-height: 0;
+  min-height: 156px;
   overflow-y: auto;
-  padding: 4px 10px 8px;
+  scrollbar-gutter: stable;
+  padding: 8px 12px 12px;
 }
 
 .bili-reply-emote-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 8px;
 }
 
 .bili-reply-emote-grid.is-large-grid {
-  grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+  gap: 10px 8px;
 }
 
 .bili-reply-emote-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 32px;
-  height: 32px;
-  padding: 3px;
+  min-width: 36px;
+  height: 36px;
+  padding: 4px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
@@ -669,18 +704,18 @@ function handleEditorKeydown(event: KeyboardEvent) {
 }
 
 .bili-reply-emote-btn img {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   object-fit: contain;
 }
 
 .bili-reply-emote-btn.is-large {
-  height: 52px;
+  height: 60px;
 }
 
 .bili-reply-emote-btn.is-large img {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
 }
 
 .bili-reply-emote-btn.is-text-only {
@@ -697,15 +732,15 @@ function handleEditorKeydown(event: KeyboardEvent) {
   justify-content: space-between;
   border-top: 1px solid var(--border);
   background: var(--panel);
-  padding: 4px 6px;
-  gap: 6px;
+  padding: 6px 8px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .bili-reply-emote-tabs-list {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   overflow-x: auto;
   scrollbar-width: none;
   flex: 1 1 0;
@@ -716,15 +751,15 @@ function handleEditorKeydown(event: KeyboardEvent) {
 }
 
 .bili-reply-emote-tab {
-  width: 28px;
-  height: 26px;
-  padding: 2px;
+  width: 34px;
+  height: 32px;
+  padding: 3px;
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
   font-size: 10.5px;
@@ -741,26 +776,28 @@ function handleEditorKeydown(event: KeyboardEvent) {
 }
 
 .bili-reply-emote-tab img {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   object-fit: contain;
 }
 
 .bili-reply-emote-arrows {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
+  padding-left: 4px;
+  border-left: 1px solid var(--border);
   flex-shrink: 0;
 }
 
 .bili-reply-emote-arrow {
-  width: 22px;
-  height: 24px;
+  width: 26px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 4px;
+  border-radius: 5px;
   background: transparent;
   color: var(--muted);
   cursor: pointer;

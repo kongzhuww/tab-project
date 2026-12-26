@@ -20,13 +20,17 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
   const overFolder = ref('');
   const overBookSlot = ref<{ parentId: string; slot: number } | null>(null);
   const previews = shallowRef<Record<string, T[]>>({});
-  const ghost = shallowRef<{ item: T; x: number; y: number; width: number; height: number } | null>(null);
+  const ghost = shallowRef<{ item: T; width: number; height: number } | null>(null);
+  let ghostElement: HTMLElement | null = null;
+  let animationFrame = 0, clientX = 0, clientY = 0;
   let source: T | null = null, pointer: number | null = null;
   let startX = 0, startY = 0, offsetX = 0, offsetY = 0, width = 0, height = 0;
   let moved = false, suppressedUntil = 0, lastKey = '', lastTime = 0;
   let destination: string | null = null, containerDrop = false;
   let captured: HTMLElement | null = null;
   function detach() {
+    cancelAnimationFrame(animationFrame);
+    animationFrame = 0;
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', finish);
     window.removeEventListener('pointercancel', cancel);
@@ -73,21 +77,41 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
     if (!source || event.pointerId !== pointer) return;
     if (!options.enabled()) { cancel(); return; }
     if (!moved && Math.hypot(event.clientX - startX, event.clientY - startY) <= TILE_DRAG_THRESHOLD) return;
-    if (!moved && captured) {
-      try { captured.setPointerCapture(event.pointerId); } catch {}
+    if (!moved) {
+      if (captured) { try { captured.setPointerCapture(event.pointerId); } catch {} }
+      moved = true;
+      activeId.value = source.id;
+      // 只在拿起时发布内容；坐标不进入响应式状态，避免触发整个看板的 TransitionGroup。
+      ghost.value = { item: source, width, height };
     }
-    event.preventDefault(); moved = true; activeId.value = source.id;
-    ghost.value = { item: source, x: event.clientX - offsetX, y: event.clientY - offsetY, width, height };
+    event.preventDefault();
+    clientX = event.clientX; clientY = event.clientY;
+    if (!animationFrame) animationFrame = requestAnimationFrame(() => {
+      animationFrame = 0;
+      update({ clientX, clientY });
+    });
+  }
+  function setGhostElement(element: HTMLElement | null) {
+    ghostElement = element;
+    if (element && moved) element.style.translate = `${clientX - offsetX}px ${clientY - offsetY}px`;
+  }
+  function update(event: Pick<PointerEvent, 'clientX' | 'clientY'>) {
+    if (!source || !moved) return;
+    if (!options.enabled()) { cancel(); return; }
+    // 每帧先命中/测量，再写浮动图标位移，避免读写交错导致同步布局。
     const hit = options.hit(event.clientX, event.clientY);
-    if (!hit) { destination = null; overFolder.value = ''; overBookSlot.value = null; return; }
-    const rect = hit.element.getBoundingClientRect();
+    const rect = hit?.element.getBoundingClientRect();
+    if (ghostElement) ghostElement.style.translate = `${event.clientX - offsetX}px ${event.clientY - offsetY}px`;
+    if (!hit || !rect) { destination = null; overFolder.value = ''; overBookSlot.value = null; return; }
     const hasOpenDialog = Boolean(options.hasOpenedContainer?.());
     const sourceParent = options.parentOf(source);
     if (hit.openedDialog && hit.bookSlot !== undefined && !options.isFolder(source) && options.accepts(source, hit.parentId)) {
       destination = hit.parentId;
       containerDrop = sourceParent !== hit.parentId;
       overFolder.value = sourceParent !== hit.parentId ? hit.parentId : '';
-      overBookSlot.value = { parentId: hit.parentId, slot: hit.bookSlot };
+      if (overBookSlot.value?.parentId !== hit.parentId || overBookSlot.value.slot !== hit.bookSlot) {
+        overBookSlot.value = { parentId: hit.parentId, slot: hit.bookSlot };
+      }
       if (Object.keys(previews.value).length) previews.value = {};
       return;
     }
@@ -121,7 +145,8 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
     if (!options.accepts(source, hit.parentId)) { destination = null; overFolder.value = ''; return; }
     overFolder.value = ''; destination = hit.parentId; containerDrop = false;
     const parent = options.parentOf(source);
-    const current = [...(previews.value[hit.parentId] || options.items(hit.parentId))];
+    const current = previews.value[hit.parentId] || options.items(hit.parentId);
+    let next: T[];
     const from = current.findIndex(item => item.id === source!.id);
     const to = hit.item ? current.findIndex(item => item.id === hit.item!.id) : -1;
     if (hit.item && hit.item.id !== source.id) {
@@ -129,11 +154,12 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
       const key = hit.parentId + ':' + hit.item.id, now = Date.now();
       if (key === lastKey && now - lastTime < TILE_SWAP_COOLDOWN) return;
       if (to < 0 || from === to) return;
-      if (from >= 0) current.splice(from, 1);
-      current.splice(to, 0, source);
+      next = [...current];
+      if (from >= 0) next.splice(from, 1);
+      next.splice(to, 0, source);
       lastKey = key; lastTime = now;
     } else if (from < 0) {
-      current.push(source);
+      next = [...current, source];
     } else if (!hit.item && from >= 0 && from < current.length - 1) {
       // 拖到同目录末尾空白区域时自动补位到最后，无需精确对齐最后一个图标中心
       const dropHost = hit.element.closest<HTMLElement>('[data-board-grid], [data-board-drop], [data-bookmark-grid], [data-bookmark-drop]') || hit.element;
@@ -143,17 +169,20 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
       const lastRect = lastEl.getBoundingClientRect();
       const pastTrailing = event.clientY > lastRect.bottom || (event.clientY >= lastRect.top && event.clientX > lastRect.right);
       if (!pastTrailing) return;
-      current.splice(from, 1);
-      current.push(source);
+      next = [...current];
+      next.splice(from, 1);
+      next.push(source);
     } else return;
     previews.value = {
       ...(parent === hit.parentId ? {} : { [parent]: options.items(parent).filter(item => item.id !== source!.id) }),
-      [hit.parentId]: current
+      [hit.parentId]: next
     };
   }
   async function finish(event: PointerEvent) {
     if (event.pointerId !== pointer) return;
-    if (moved) move(event); // Recheck the real release position; outside/invalid drops never commit.
+    cancelAnimationFrame(animationFrame);
+    animationFrame = 0;
+    if (moved) update(event); // 松手必须同步复核真实位置，不能使用上一帧的缓存目标。
     const item = source, target = destination, shouldWrite = moved && !!item && !!target && options.enabled();
     const preview = target && !containerDrop ? previews.value[target] : undefined;
     const nextIndex = item && preview ? preview.findIndex(node => node.id === item.id) + 1 : 0;
@@ -174,5 +203,5 @@ export function useLauncherPointerDrag<T extends { id: string }>(options: {
   }
   function suppressClick() { return moved || Date.now() < suppressedUntil; }
   onBeforeUnmount(cancel);
-  return { start, cancel, activeId, overFolder, overBookSlot, previews, ghost, suppressClick };
+  return { start, cancel, activeId, overFolder, overBookSlot, previews, ghost, setGhostElement, suppressClick };
 }

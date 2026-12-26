@@ -51,6 +51,8 @@ const controller = {
   loadMoreComments: () => biliMiniPlayerController.loadMoreComments(state.id),
   reactComment: (rootRpid: string | number, kind: "like" | "hate", subRpid?: string | number) =>
     biliMiniPlayerController.reactComment(rootRpid, kind, subRpid, state.id),
+  openCommentComposer: (anchorEl?: HTMLElement | null) =>
+    biliMiniPlayerController.openCommentComposer(anchorEl, state.id),
   replyToComment: (rootRpid: string | number, subRpid?: string | number, anchorEl?: HTMLElement | null) =>
     biliMiniPlayerController.replyToComment(rootRpid, subRpid, anchorEl, state.id),
   retryCurrentVideo: () => biliMiniPlayerController.retryCurrentVideo(state.id),
@@ -1508,14 +1510,13 @@ onUnmounted(() => {
             暂无评论
           </p>
         </div>
-        <div v-if="state.hasMoreComments" class="bili-mini-comments-foot">
+        <div class="bili-mini-comments-foot">
           <button
             type="button"
             class="bili-mini-comments-more-btn"
-            :disabled="state.commentsLoading"
-            @click.stop="controller.loadMoreComments()"
+            @click.stop="controller.openCommentComposer($event.currentTarget as HTMLElement)"
           >
-            {{ state.commentsLoading ? "加载中…" : "加载更多评论" }}
+            评论
           </button>
         </div>
       </div>
@@ -1559,9 +1560,10 @@ onUnmounted(() => {
 
 .bili-comment-emote {
   display: inline-block;
-  vertical-align: text-bottom;
-  width: 22px;
-  height: 22px;
+  vertical-align: -0.15em;
+  width: auto;
+  height: 1em;
+  max-width: 3em;
   object-fit: contain;
   margin: 0 1px;
 }

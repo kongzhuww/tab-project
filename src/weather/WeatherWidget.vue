@@ -547,9 +547,9 @@ function handleCloseModal(): void {
   clip-path: inset(0 0 0 0 round 18px);
 }
 
-:global(html[data-theme="light"]) .weather-hero-card,
-:global(html[data-theme="lonetrail"]) .weather-hero-card,
-:global(html[data-theme="astra-lunar"]) .weather-hero-card {
+:global(html[data-theme="light"] .weather-hero-card),
+:global(html[data-theme="lonetrail"] .weather-hero-card),
+:global(html[data-theme="astra-lunar"] .weather-hero-card) {
   --lw-wx-cloud: #ffffff;
   --lw-wx-cloud-stroke: var(--muted);
   --lw-wx-rain: #1d4ed8;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { AppIcon } from '../sdk/ui';
 import { PLUGIN_CATALOG, pluginMarketController } from '../modules/market-store';
 import HeroWidgetShelf from './HeroWidgetShelf.vue';
@@ -369,16 +369,11 @@ function startResize(id: HeroComponentId, edge: HeroResizeEdge, event: PointerEv
 
 function handleLayerMove(event: PointerEvent) {
   hoverShelfSelection(event);
-  if (resize.move(event)) return;
-  drag.move(event);
+  resize.move(event);
 }
 
 function handleLayerDrop(event: PointerEvent) {
-  if (isResizing.value) {
-    void resize.drop(event);
-    return;
-  }
-  void drag.drop(event);
+  if (isResizing.value) void resize.drop(event);
 }
 
 function handleLayerCancel(event: PointerEvent) {
@@ -391,6 +386,16 @@ function cancelActivePointers() {
   resize.cancel();
   drag.cancel();
 }
+
+// 退出动画只保留画面，立即结束拖拽与指针捕获。
+watch(() => heroPlacementState.editing, editing => {
+  // v-if 离场时 Vue 可能不再刷新子树，不能只依赖模板上的 inert 绑定。
+  if (layer.value) {
+    layer.value.inert = !editing;
+    layer.value.setAttribute('aria-hidden', String(!editing));
+  }
+  if (!editing) cancelActivePointers();
+}, { flush: 'sync' });
 
 function onKeyDown(e: KeyboardEvent) {
   if (!heroPlacementState.editing || e.defaultPrevented || activeWidgetSettingsId.value) return;
@@ -424,21 +429,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Teleport to="#hero-widget-shelf-host">
-    <HeroWidgetShelf
-      :items="shelfItems"
-      :selected="heroPlacementState.placingMarketId"
-      :collapsed="shelfCollapsed"
-      :dragging="Boolean(shelfDragId)"
-      @toggle="shelfCollapsed = !shelfCollapsed"
-      :blocked="savingRemovals || shelfSaving || isDragging || isResizing"
-      @select="selectShelfWidget"
-      @press="startShelfPointer"
-    />
-  </Teleport>
   <div
     ref="layer"
     class="hero-grid-editor-layer"
+    :inert="!heroPlacementState.editing"
+    :aria-hidden="!heroPlacementState.editing"
     :class="{ 'is-holding': isAdding || isDragging || isResizing, 'is-adding': isAdding, 'is-dragging': isDragging, 'is-resizing': isResizing }"
     :style="{ gridRow: `1 / span ${totalRows}` }"
     @mouseleave="isAdding && !shelfDragId && setHeroPlacementHoverCell(null)"
@@ -448,6 +443,18 @@ onUnmounted(() => {
     @lostpointercapture="handleLayerCancel"
     @click.self="clickCenteredShelfCell"
   >
+    <Teleport to="#hero-widget-shelf-host">
+      <HeroWidgetShelf
+        :items="shelfItems"
+        :selected="heroPlacementState.placingMarketId"
+        :collapsed="shelfCollapsed"
+        :dragging="Boolean(shelfDragId)"
+        @toggle="shelfCollapsed = !shelfCollapsed"
+        :blocked="savingRemovals || shelfSaving || isDragging || isResizing"
+        @select="selectShelfWidget"
+        @press="startShelfPointer"
+      />
+    </Teleport>
     <div
       v-for="cell in gridCells"
       :key="cell.key"

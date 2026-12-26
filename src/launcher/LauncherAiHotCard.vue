@@ -7,7 +7,7 @@ import { getWidgetSkin } from "../modules/widget-skin-store";
 import { getGlassSurfaceProps } from "../toolkit";
 import { withDeadlineSignal } from "../core/http-timeout";
 import { t, currentLanguage } from "../i18n";
-import { CustomSelect, SegmentedTabs } from "../sdk/ui";
+import { CustomSelect, SegmentedTabs, useContentSwitchMotion } from "../sdk/ui";
 import { parseRss, rssUrl, type RssArticle } from "../aihot/rss";
 import AiHotArticleContextMenu from "../aihot/AiHotArticleContextMenu.vue";
 import { ensureOriginPermission } from "../core/origin-permissions";
@@ -100,6 +100,13 @@ const rssError = ref("");
 const rssNeedsPermission = ref(false);
 const currentRssChannel = computed(() => rssChannels.value.find((ch) => ch.url === selectedRssUrl.value) || null);
 const isRssMode = computed(() => Boolean(currentRssChannel.value));
+const { panelRef: feedPanelRef, stop: stopFeedMotion } = useContentSwitchMotion(
+  () => feedWindow.value,
+  {
+    direction: next => next === "7d" ? 1 : -1,
+    suspended: () => isRssMode.value,
+  },
+);
 
 const channelSelectOptions = computed(() => [
   { value: "", label: "AI HOT" },
@@ -711,7 +718,7 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <div class="aihot-home-body" id="aihot-home-body">
+    <div ref="feedPanelRef" class="aihot-home-body" id="aihot-home-body" @pointerdown.capture="stopFeedMotion">
       <template v-if="isRssMode && currentRssChannel">
         <p v-if="rssNeedsPermission" class="notice small" role="status">
           {{ t('rss.permissionRequired') }}

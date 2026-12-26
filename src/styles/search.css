@@ -93,18 +93,14 @@
   box-shadow: 0 18px 46px -18px rgba(0,0,0,.48);
   text-align: left;
 }
-html[data-theme="dark"] .search-suggestions {
-  background: rgba(10, 18, 28, 0.96);
-  border-color: var(--border);
-  backdrop-filter: blur(18px);
-}
 .search-suggestions[hidden] { display: none; }
 .search-suggestion { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--heading); text-align: left; cursor: pointer; transition: none; box-sizing: border-box; }
-.search-suggestion:hover, .search-suggestion:focus-visible { outline: 0; background: var(--surface-hover); }
+.search-suggestion:is(:hover, :focus-visible, .is-selected) { outline: 0; background: var(--surface-hover); color: var(--heading); }
 .search-suggestion img { width: 28px; height: 28px; border-radius: 6px; object-fit: contain; background: var(--surface); flex-shrink: 0; }
 .search-suggestion-main { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
 .search-suggestion-title { display: block; overflow: hidden; font-size: 14px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; width: 100%; }
-.search-suggestion-meta { display: block; overflow: hidden; margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; width: 100%; }
+.search-suggestion-meta { display: block; overflow: hidden; margin-top: 2px; color: var(--text); font-size: 11px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; width: 100%; }
+.search-suggestion:is(.is-selected, :focus-visible) .search-suggestion-meta { color: inherit; }
 .search-suggestion mark { padding: 0; background: transparent; color: #dc4c3e; font-weight: 700; }
 html[data-theme="dark"] .search-suggestion mark { color: #fb7185; }
 .search-suggestion-badge {

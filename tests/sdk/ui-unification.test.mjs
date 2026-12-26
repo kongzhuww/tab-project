@@ -141,8 +141,8 @@ test("dark theme adapts main search suggestions, Bilibili search dropdown, GitHu
     read("src/design/tokens/core.css"),
   ]);
 
-  assert.ok(stylesBundle.includes('html[data-theme="dark"] .search-suggestions'));
-  assert.match(stylesBundle, /background:\s*var\(--panel\)/);
+  assert.match(stylesBundle, /\.search-suggestions\s*\{[^}]*background:\s*var\(--panel\)/);
+  assert.doesNotMatch(stylesBundle, /html\[data-theme="dark"\] \.search-suggestions\s*\{[^}]*background:\s*rgba\(/);
   assert.ok(stylesBundle.includes('html[data-theme="dark"] .card-fullscreen-bili-suggestions'));
   assert.match(ghBundle, /background:\s*var\(--panel\)/);
   assert.ok(!ghBundle.includes('var(--bg,'));

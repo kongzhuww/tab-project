@@ -44,7 +44,7 @@ export interface BiliCommentReplyOpenOptions {
   bvid?: string;
   rootRpid?: string | number;
   parentRpid?: string | number;
-  replyToUser: string;
+  replyToUser?: string;
   replyToMessage?: string;
   isSubReply?: boolean;
   anchorEl?: HTMLElement | null;
@@ -168,6 +168,10 @@ export const biliCommentReplyController = {
       try {
         localStorage.removeItem(WINDOW_POS_STORAGE_KEY);
       } catch {}
+      try {
+        const chromeAny = (globalThis as any).chrome;
+        chromeAny?.storage?.local?.remove?.([WINDOW_POS_STORAGE_KEY]);
+      } catch {}
       const pos = computeRightDockPosition(options.anchorEl);
       biliCommentReplyState.defaultLeft = pos.left;
       biliCommentReplyState.defaultTop = pos.top;
@@ -175,6 +179,7 @@ export const biliCommentReplyController = {
 
     const targetParent = options.parentRpid ?? options.rootRpid ?? "";
     const targetRoot = options.rootRpid ?? targetParent;
+    const isTopLevel = !String(targetParent).trim() && !String(targetRoot).trim();
     const isSameTarget =
       biliCommentReplyState.isOpen &&
       String(biliCommentReplyState.aid) === aid &&
@@ -184,7 +189,9 @@ export const biliCommentReplyController = {
     biliCommentReplyState.bvid = String(options.bvid || "");
     biliCommentReplyState.rootRpid = targetRoot;
     biliCommentReplyState.parentRpid = targetParent;
-    biliCommentReplyState.replyToUser = String(options.replyToUser || "B站用户");
+    biliCommentReplyState.replyToUser = isTopLevel
+      ? String(options.replyToUser || "").trim()
+      : String(options.replyToUser || "B站用户");
     biliCommentReplyState.replyToMessage = String(options.replyToMessage || "");
     biliCommentReplyState.isSubReply = Boolean(options.isSubReply);
     biliCommentReplyState.error = "";
@@ -261,7 +268,8 @@ export const biliCommentReplyController = {
         rootRpid,
         parentRpid
       });
-      notifyBili("评论回复已发布");
+      const isTopLevel = !String(rootRpid || "").trim() && !String(parentRpid || "").trim();
+      notifyBili(isTopLevel ? "评论已发布" : "评论回复已发布");
       return true;
     } catch (err: any) {
       if (current()) biliCommentReplyState.error = err?.message || "网络异常，发送失败";
