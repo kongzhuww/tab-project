@@ -22,6 +22,7 @@ export type HomeWidgetPrefKey =
   | "showSearch"
   | "showWeather"
   | "showHomePlayer"
+  | "showHomeSiren"
   | "showSites"
   | "showHomeGitHub"
   | "showHomeNews"
@@ -33,6 +34,7 @@ export const HOME_WIDGET_PREF_MAP: Readonly<Record<string, HomeWidgetPrefKey>> =
   "home-search": "showSearch",
   "home-weather": "showWeather",
   "home-player": "showHomePlayer",
+  "home-siren": "showHomeSiren",
   "home-sites": "showSites",
   "home-github": "showHomeGitHub",
   "home-aihot": "showHomeNews",
@@ -233,6 +235,20 @@ export const PLUGIN_CATALOG: readonly PluginMarketItem[] = [
     desc: "显示在首页时钟左侧的黑胶唱片播放卡片，支持切歌、暂停与专辑封面律动展示。",
     author: "tab-project Lab",
     tags: ["小组件", "黑胶音乐", "时钟挂件"],
+    builtIn: true
+  },
+  {
+    id: "home-siren",
+    title: "莱茵唱片",
+    version: "v1.0.0",
+    kind: "widget",
+    category: "media",
+    categoryLabel: "小组件 · 主页网格",
+    icon: moduleIcons.siren,
+    emoji: "💿",
+    desc: "精简版莱茵唱片小组件，上方展示当前音乐封面，下方一键切换曲目与播放/暂停。",
+    author: "tab-project Lab",
+    tags: ["小组件", "莱茵唱片", "音乐封面"],
     builtIn: true
   },
   {

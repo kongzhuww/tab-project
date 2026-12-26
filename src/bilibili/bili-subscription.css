@@ -184,72 +184,8 @@
   100% { opacity: 0; }
 }
 
-/* 下方原版弹幕控制开关浮条 (位于时间与原生控制条上方) */
-.bili-danmaku-bar-bottom {
-  position: absolute;
-  left: 14px;
-  bottom: 48px;
-  z-index: 15;
-  display: flex;
-  align-items: center;
-  pointer-events: auto;
-  opacity: 0.9;
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-
-.bili-mini-screen:hover .bili-danmaku-bar-bottom {
-  opacity: 1;
-}
-
-.bili-danmaku-toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(15, 23, 42, 0.86);
-  color: #e2e8f0;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.18s ease;
-  user-select: none;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-}
-
-.bili-danmaku-toggle-btn:hover {
-  background: rgba(0, 0, 0, 0.85);
-  border-color: rgba(255, 255, 255, 0.45);
-  transform: scale(1.04);
-}
-
-.bili-danmaku-toggle-btn.active {
-  background: rgba(0, 174, 236, 0.9);
-  border-color: #00aeec;
-  color: #ffffff;
-  box-shadow: 0 2px 10px rgba(0, 174, 236, 0.45);
-}
-
-.bili-danmaku-toggle-btn.active:hover {
-  background: #00aeec;
-}
-
-.bili-dm-btn-icon {
-  font-size: 12px;
-  line-height: 1;
-}
-
-.bili-dm-btn-label {
-  letter-spacing: 0.5px;
-}
-
-.bili-dm-btn-state {
-  font-size: 9.5px;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.25);
-  line-height: 1;
+.bili-mini-screen.is-controls-hidden {
+  cursor: none;
 }
 
 .bili-mini-comments-foot{ padding:6px 12px;border-top:1px solid var(--border);text-align:center;flex-shrink:0;background:var(--surface); }

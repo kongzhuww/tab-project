@@ -44,6 +44,7 @@ const emit = defineEmits<{
           <span v-else-if="item.id === 'home-motto'" class="preview-motto">你好，今天</span>
           <span v-else-if="item.id === 'home-search'" class="preview-search"><AppIcon name="search" :size="11" /><i /></span>
           <span v-else-if="item.id === 'home-player'" class="preview-player"><i /> <span>Ⅱ</span></span>
+          <span v-else-if="item.id === 'home-siren'" class="preview-siren"><i /><span /></span>
           <span v-else class="preview-board"><i /><i /><i /></span>
           <span class="shelf-app-icon">
             <img v-if="item.icon" :src="item.icon" alt="" draggable="false" />
@@ -130,6 +131,9 @@ const emit = defineEmits<{
 .preview-search i, .preview-board i { display: block; width: 20px; height: 3px; background: var(--muted); opacity: .42; border-radius: 3px; }
 .preview-player { display: flex; gap: 5px; align-items: center; font-size: 13px; }
 .preview-player i { width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle,var(--tp-status-warning) 18%,#172232 19% 42%,#39475a 43% 50%,#172232 51%); }
+.preview-siren { display: grid; justify-items: center; gap: 3px; }
+.preview-siren i { width: 22px; height: 22px; border-radius: 5px; background: linear-gradient(135deg, color-mix(in srgb, var(--brand-accent) 75%, var(--panel)), color-mix(in srgb, var(--tp-status-warning) 65%, var(--surface))); box-shadow: inset 0 0 0 1px var(--border); }
+.preview-siren span { width: 20px; height: 3px; border-radius: 999px; background: var(--muted); opacity: .55; }
 .preview-board { display: flex; gap: 3px; }
 .preview-board i { width: 13px; height: 12px; }
 @media (max-width: 1040px) {

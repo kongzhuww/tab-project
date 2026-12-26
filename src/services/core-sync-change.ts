@@ -13,7 +13,7 @@ const orderKey = 'logicweaver_dock_custom_order';
 const installed = 'logicweaver_installed_dock_modules';
 const tools = new Map(AVAILABLE_SHORTCUT_TOOLS.map(t => [t.id, t.label]));
 const labels = new Map([...tools, ['github', 'GitHub'], ['bilibili', 'B 站'], ['bookmarks', '书签'], ['aihot', 'AI HOT'], ['ai', 'AI 助手']]);
-const switches = new Set(['dockAutoHide','showClock','showSearch','showWeather','showMotto','showHomePlayer','showHomeNews','showSites','showHomeGitHub','showQuickSearchWallpaper','showLeftNavigation','showNavBall','showBookmarkPanel','showBookmarkFoldersTop','showStartupAnimation','showHomeMusicVisualizer','enableQuickSearch','autoOpenSideDrawerOnAiNav','showBili','showTodo']);
+const switches = new Set(['dockAutoHide','showClock','showSearch','showWeather','showMotto','showHomePlayer','showHomeSiren','showHomeNews','showSites','showHomeGitHub','showQuickSearchWallpaper','showLeftNavigation','showNavBall','showBookmarkPanel','showBookmarkFoldersTop','showStartupAnimation','showHomeMusicVisualizer','enableQuickSearch','autoOpenSideDrawerOnAiNav','showBili','showTodo']);
 const choices: Record<string, Record<string,string>> = {
   theme: { light:'浅色', dark:'深色', lonetrail:'暖纸色', auto:'跟随系统', obsidian:'深邃黑' },
   app_language: { zh:'简体中文', en:'English' }, dockPosition: { left:'左侧', right:'右侧', bottom:'底部', top:'顶部' },

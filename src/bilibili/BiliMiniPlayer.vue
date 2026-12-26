@@ -20,6 +20,7 @@ import { AppIcon } from "../sdk/ui";
 import { useVideoFailover } from "./use-video-failover";
 import { useVideoHoldSpeed } from "./video-hold-speed";
 import BiliVideoBoostHud from "./BiliVideoBoostHud.vue";
+import BiliVideoControls from "./BiliVideoControls.vue";
 import { biliTheaterController } from "./theater-store";
 import { windowManagerController } from "../core/window-manager.store";
 import { updateReadOnlyUiBilibiliPlayback } from "../readonly/ui-context";
@@ -57,6 +58,83 @@ const controller = {
 };
 
 const videoRef = ref<HTMLVideoElement | null>(null);
+const screenRef = ref<HTMLElement | null>(null);
+const videoControlsRef = ref<{ toggleFullscreen: () => void } | null>(null);
+const controlsVisible = ref(false);
+const controlsInteracting = ref(false);
+let controlsHideTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearControlsHideTimer() {
+  if (controlsHideTimer != null) {
+    clearTimeout(controlsHideTimer);
+    controlsHideTimer = null;
+  }
+}
+
+function scheduleControlsHide() {
+  clearControlsHideTimer();
+  if (!state.isPlaying || controlsInteracting.value) return;
+  controlsHideTimer = setTimeout(() => {
+    if (state.isPlaying && !controlsInteracting.value) {
+      controlsVisible.value = false;
+    }
+    controlsHideTimer = null;
+  }, 2200);
+}
+
+function onScreenPointerEnter() {
+  controlsVisible.value = true;
+  scheduleControlsHide();
+}
+
+function onScreenPointerMove() {
+  controlsVisible.value = true;
+  scheduleControlsHide();
+}
+
+function onScreenPointerLeave() {
+  clearControlsHideTimer();
+  if (!controlsInteracting.value) {
+    controlsVisible.value = false;
+  }
+}
+
+function onScreenFocusOut(event: FocusEvent) {
+  const next = event.relatedTarget as Node | null;
+  if (!next || !screenRef.value?.contains(next)) {
+    if (!controlsInteracting.value && state.isPlaying) {
+      controlsVisible.value = false;
+    }
+  }
+}
+
+function onControlsInteractingChange(interacting: boolean) {
+  controlsInteracting.value = interacting;
+  if (interacting) {
+    clearControlsHideTimer();
+    controlsVisible.value = true;
+  } else {
+    scheduleControlsHide();
+  }
+}
+
+function togglePlayPause() {
+  const el = videoRef.value;
+  if (!el) return;
+  if (el.paused) {
+    void el.play().catch(() => {});
+  } else {
+    el.pause();
+  }
+}
+
+function onVideoClick() {
+  togglePlayPause();
+}
+
+function onVideoDblClick() {
+  videoControlsRef.value?.toggleFullscreen();
+}
 useVideoFailover(state, videoRef, () => {
   state.errorMsg = t("bili.player.loadError");
   state.isPlaying = false;
@@ -915,6 +993,7 @@ onUnmounted(() => {
     detachBiliPlaybackSync(videoRef.value);
   }
   window.removeEventListener("click", handleOutsideClick);
+  clearControlsHideTimer();
   windowManagerController.unregister(registeredWindowId, () => playerRef.value);
   finishDrag?.();
   finishResize?.();
@@ -1140,7 +1219,19 @@ onUnmounted(() => {
             </button>
           </header>
 
-          <div class="bili-mini-screen">
+          <div
+            ref="screenRef"
+            class="bili-mini-screen"
+            :class="{
+              'is-controls-hidden':
+                !state.useIframe && state.videoSrc && state.isPlaying && !controlsVisible && !controlsInteracting
+            }"
+            @pointerenter="onScreenPointerEnter"
+            @pointermove="onScreenPointerMove"
+            @pointerleave="onScreenPointerLeave"
+            @focusin="controlsVisible = true"
+            @focusout="onScreenFocusOut"
+          >
             <iframe
               v-if="state.useIframe && state.iframeSrc"
               :src="state.iframeSrc"
@@ -1157,7 +1248,6 @@ onUnmounted(() => {
               :src="state.videoSrc"
               :poster="state.cover || undefined"
               :muted="state.isMuted"
-              controls
               disablePictureInPicture
               controlslist="nodownload noremoteplayback"
               autoplay
@@ -1165,6 +1255,8 @@ onUnmounted(() => {
               preload="auto"
               referrerpolicy="no-referrer"
               style="width: 100%; height: 100%; object-fit: contain; background: #000; display: block;"
+              @click="onVideoClick"
+              @dblclick="onVideoDblClick"
               @timeupdate="onTimeUpdate"
               @play="onPlay"
               @pause="onPause"
@@ -1195,20 +1287,26 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- 下方原版弹幕控制开关 (半透明发光胶囊，点击就开，再点击就关) -->
-            <div v-if="state.videoSrc" class="bili-danmaku-bar-bottom" @click.stop>
-              <button
-                type="button"
-                class="bili-danmaku-toggle-btn"
-                :class="{ active: state.danmakuEnabled }"
-                :title="state.danmakuEnabled ? '点击关闭弹幕' : '点击开启弹幕'"
-                @click.stop="controller.toggleDanmakuEnabled()"
-              >
-                <span class="bili-dm-btn-icon">{{ state.danmakuEnabled ? '💬' : '🔲' }}</span>
-                <span class="bili-dm-btn-label">弹幕</span>
-                <span class="bili-dm-btn-state">{{ state.danmakuEnabled ? '开' : '关' }}</span>
-              </button>
-            </div>
+            <BiliVideoControls
+              v-if="!state.useIframe && state.videoSrc"
+              ref="videoControlsRef"
+              :video="videoRef"
+              :container="screenRef"
+              :is-playing="state.isPlaying"
+              :is-muted="state.isMuted"
+              :playback-rate="state.playbackRate"
+              :danmaku-enabled="state.danmakuEnabled"
+              :speed-menu-open="state.speedMenuOpen"
+              :visible="controlsVisible"
+              :is-boosting="Boolean(holdSpeedHud?.boosting)"
+              @toggle-play="togglePlayPause"
+              @toggle-mute="controller.toggleMute"
+              @set-playback-rate="controller.setPlaybackRate"
+              @toggle-speed-menu="toggleSpeedMenu"
+              @toggle-danmaku="controller.toggleDanmakuEnabled()"
+              @open-subtitles="openSubtitleWindow"
+              @interacting-change="onControlsInteractingChange"
+            />
             <div v-if="state.isLoading" class="bili-mini-status">
               <span>正在取得原生视频流…</span>
             </div>
@@ -1218,36 +1316,12 @@ onUnmounted(() => {
             </div>
           </div>
           <div class="bili-mini-bottom-bar">
-            <!-- 最左下：倍速切换 -->
-            <div class="bili-mini-speed-wrap">
-              <button
-                class="bili-mini-speed-btn"
-                :class="{ active: state.speedMenuOpen }"
-                type="button"
-                title="点击切换播放倍速"
-                @click.stop="toggleSpeedMenu"
-              >
-                {{ state.playbackRate }}x
-              </button>
-              <div v-if="state.speedMenuOpen" class="bili-mini-speed-menu">
-                <button
-                  v-for="s in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]"
-                  :key="s"
-                  type="button"
-                  class="bili-mini-speed-item"
-                  :class="{ active: s === state.playbackRate }"
-                  @click.stop="controller.setPlaybackRate(s)"
-                >
-                  <span>{{ s }}x</span>
-                </button>
-              </div>
-            </div>
-
             <!-- 中间：实时字幕台词 -->
             <div class="bili-mini-lyric" :title="biliFavoritesState.organizer.heroLyricText">{{ biliFavoritesState.organizer.heroLyricText || '暂无台词' }}</div>
 
-            <!-- 最右下：字幕纯文本提取按钮 -->
+            <!-- 仅 iframe 回退模式保留底部字幕入口（原生播放模式已整合进自研控制条） -->
             <button
+              v-if="state.useIframe"
               class="bili-mini-speed-btn bili-mini-sub-btn"
               type="button"
               title="提取当前视频全部字幕 TXT"

@@ -67,6 +67,7 @@ export function getActiveHeroComponentIds(): HeroComponentId[] {
   if (homePrefsState.showClock) active.push('clock');
   if (homePrefsState.showSearch) active.push('search');
   if (homePrefsState.showHomePlayer) active.push('player');
+  if (homePrefsState.showHomeSiren) active.push('siren');
   if (homePrefsState.showWeather) active.push('weather');
   if (homePrefsState.showSites) active.push('sites');
   const githubOverlapped = homePrefsState.showSites && homePrefsState.allowSitesGithubOverlap;

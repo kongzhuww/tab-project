@@ -3,7 +3,7 @@ import { clockFonts, widgetFontFamily } from "../sdk/ui/font-presets";
 import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, watchLocalStorageKeys } from "../core/storage-repo";
 
 export const HOME_WIDGET_FONT_IDS = [
-  "home-motto", "home-search", "home-weather", "home-player",
+  "home-motto", "home-search", "home-weather", "home-player", "home-siren",
   "home-sites", "home-github", "home-aihot", "home-todo",
 ] as const;
 export type HomeWidgetFontId = typeof HOME_WIDGET_FONT_IDS[number];

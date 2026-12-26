@@ -61,7 +61,7 @@ export const SENSITIVE_SYNC_KEYS = new Set<string>([
 ]);
 
 export const BASE_SYNC_KEYS = [
-  "displaySize", "city", "showMotto", "showClock", "showSearch", "showWeather", "showSites", "showHomeGitHub", "allowSitesGithubOverlap", "showHomeNews", "showHomePlayer", "showQuickSearchWallpaper", "showBili",
+  "displaySize", "city", "showMotto", "showClock", "showSearch", "showWeather", "showSites", "showHomeGitHub", "allowSitesGithubOverlap", "showHomeNews", "showHomePlayer", "showHomeSiren", "showQuickSearchWallpaper", "showBili",
   "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
   "showBookmarkFoldersTop", "showStartupAnimation", "startupAnimationStyle",
   "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer",
@@ -287,6 +287,7 @@ export const SYNC_DIFF_SETTING_LABELS: Record<string, string> = {
   allowSitesGithubOverlap: "允许书签与星标重叠切换",
   showHomeNews: "AI HOT 资讯",
   showHomePlayer: "音乐播放器",
+  showHomeSiren: "莱茵唱片小组件",
   showBili: "B站卡片",
   showTodo: "待办卡片",
   showBookmarkPanel: "书签栏",

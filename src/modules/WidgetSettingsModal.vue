@@ -70,6 +70,12 @@ const WIDGET_META: Record<
     transparencyKey: "playerTransparency",
     supportsVisualizer: true,
   },
+  "home-siren": {
+    title: "莱茵唱片",
+    subtitle: "精简封面与切歌小组件",
+    icon: "music",
+    transparencyKey: "playerTransparency",
+  },
   "home-sites": {
     title: "书签看板",
     subtitle: "设置书签看板的显示样式",
