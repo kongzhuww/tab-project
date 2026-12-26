@@ -53,7 +53,6 @@
   "src/core/AppWindowFrame.vue": 6,
   "src/core/StageManagerRail.vue": 1,
   "src/github/GitHubDashboard.vue": 8,
-  "src/github/GitHubMyRepos.vue": 7,
   "src/github/GitHubNotificationDetailDrawer.vue": 4,
   "src/github/GitHubNotificationPanel.vue": 1,
   "src/github/GitHubSidebarFolders.vue": 17,

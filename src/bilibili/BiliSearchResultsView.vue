@@ -3,9 +3,9 @@
     <div class="fo-bili-sort"><span class="fo-vue-feed-label">搜索结果：{{ searchPageKeyword }}</span></div>
     <div class="fo-bili-actions"><button type="button" @click="closeSearchPage">返回个性推荐</button></div>
   </div>
-  <div v-if="searchPageLoading" class="fo-bili-loading" role="status"><i></i><span>正在搜索 B站视频…</span></div>
+  <div v-if="searchPageLoading && !searchPageResults.length" class="fo-bili-loading" role="status"><i></i><span>正在搜索 B站视频…</span></div>
   <EmptyState
-    v-else-if="searchPageError"
+    v-else-if="searchPageError && !searchPageResults.length"
     class="fo-bili-empty"
     variant="error"
     compact
@@ -14,6 +14,16 @@
     @action="loadSearchPage(searchPageKeyword, searchPageNumber)"
   />
   <template v-else>
+    <div v-if="searchPageLoading" class="fo-bili-loading" role="status"><i></i><span>正在刷新搜索结果…</span></div>
+    <EmptyState
+      v-else-if="searchPageError"
+      class="fo-bili-empty"
+      variant="error"
+      compact
+      :description="searchPageError"
+      action-label="重试"
+      @action="loadSearchPage(searchPageKeyword, searchPageNumber)"
+    />
     <div class="fo-bili-grid">
       <EmptyState
         v-if="!searchPageResults.length"

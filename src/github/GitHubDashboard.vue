@@ -9,39 +9,20 @@ import { loadConfig, loadConversations } from "../services/byok.service";
 import { loadNativeBridgeConfig } from "../services/native-bridge.service";
 import { requestAiConversation, requestAiDraft, type AiDraftTarget } from "../ai-workspace/workspace-bridge";
 import { openRegisteredCard } from "../core/fullscreen-card-state";
-import { loadOwnRepositorySnapshot } from "../ai-workspace/github-resources";
-import type { MyRepoItem } from "./my-repos-store";
+import { usePromptRepositoryPicker } from "./usePromptRepositoryPicker";
 import type { ResourceAttachment } from "../ai-workspace/resource-content";
 
 const props = defineProps<{ active: boolean; accountRevision: number; showResults?: boolean }>();
-const emit = defineEmits<{ channel: [name: "stars" | "repos" | "trending"]; settings: [anchor: HTMLElement]; notifications: [] }>();
+const emit = defineEmits<{ channel: [name: "stars" | "trending"]; settings: [anchor: HTMLElement]; notifications: [] }>();
 type Repo = { full_name: string; description?: string; language?: string; stargazers_count?: number; forks_count?: number; updated_at?: string };
 type Pull = { number: number; title: string; html_url: string; updated_at?: string; comments?: number; repository_url?: string };
 type Session = { kind: "deepseek"; id: string; title: string; updated: number; model: string };
 const username = ref("");
 const input = ref("");
-const repoPickerOpen = ref(false), repoPickerLoading = ref(false), repoPickerError = ref(""), repoPickerWarning = ref("");
-const ownRepos = ref<MyRepoItem[]>([]), selectedRepo = ref<MyRepoItem | null>(null), repoQuery = ref("");
-const filteredOwnRepos = computed(() => { const q = repoQuery.value.trim().toLowerCase(); return q ? ownRepos.value.filter(repo => repo.fullName.toLowerCase().includes(q)) : ownRepos.value; });
-let pickerRequest: AbortController | undefined;
-async function loadOwnRepos(): Promise<void> {
-  pickerRequest?.abort();
-  const request = new AbortController(); pickerRequest = request;
-  repoPickerLoading.value = true; repoPickerError.value = ""; repoPickerWarning.value = "";
-  try {
-    const snapshot = await loadOwnRepositorySnapshot(request.signal);
-    if (pickerRequest !== request || request.signal.aborted) return;
-    ownRepos.value = snapshot.repos; repoPickerWarning.value = snapshot.warning;
-  } catch (error) {
-    if (pickerRequest === request && !request.signal.aborted) repoPickerError.value = error instanceof Error ? error.message : "仓库读取失败。";
-  } finally { if (pickerRequest === request) repoPickerLoading.value = false; }
-}
-function toggleRepoPicker(): void {
-  repoPickerOpen.value = !repoPickerOpen.value;
-  if (repoPickerOpen.value && !ownRepos.value.length && !repoPickerLoading.value) void loadOwnRepos();
-}
-function chooseRepo(repo: MyRepoItem): void { selectedRepo.value = repo; repoPickerOpen.value = false; repoQuery.value = ""; }
-watch(() => props.accountRevision, () => { pickerRequest?.abort(); pickerRequest = undefined; ownRepos.value = []; selectedRepo.value = null; repoPickerLoading.value = false; repoPickerOpen.value = false; });
+const {
+  repoPickerOpen, selectedRepo, repoQuery, repoPickerLoading, repoPickerError, repoPickerWarning,
+  repoPickerPhase, filteredChoices, loadChoices, toggleRepoPicker, chooseRepo
+} = usePromptRepositoryPicker(() => props.accountRevision);
 const repos = ref<Repo[]>([]), pulls = ref<Pull[]>([]), sessions = ref<Session[]>([]);
 const githubLoading = ref(false), sessionLoading = ref(false);
 const accountError = ref(""), reposError = ref(""), pullsError = ref(""), sessionsError = ref("");
@@ -272,7 +253,6 @@ watch(() => [props.active, props.accountRevision] as const, ([active, rev]) => {
 onBeforeUnmount(() => {
   ++version;
   controller?.abort();
-  pickerRequest?.abort();
 });
 function openDraft(): void {
   if (!input.value.trim()) return;
@@ -383,21 +363,21 @@ function languageColor(language?: string): string {
                     <span>{{ selectedRepo ? selectedRepo.fullName : '选择仓库' }}</span>
                     <span class="caret">▾</span>
                   </button>
-                  <div v-if="repoPickerOpen" class="repo-picker">
+                  <div v-if="repoPickerOpen" class="repo-picker" :aria-busy="repoPickerLoading" :data-read-state="repoPickerPhase">
                     <div class="repo-picker-head">
-                      <strong>选择我的仓库</strong>
-                      <button type="button" title="刷新仓库" :disabled="repoPickerLoading" @click="loadOwnRepos"><AppIcon name="refresh" :size="12" :spin="repoPickerLoading" /></button>
+                      <strong>选择仓库</strong>
+                      <button type="button" title="刷新仓库" :disabled="repoPickerLoading" @click="loadChoices"><AppIcon name="refresh" :size="12" :spin="repoPickerLoading" /></button>
                     </div>
-                    <input v-model="repoQuery" placeholder="搜索仓库名称…" aria-label="搜索我的仓库" />
+                    <input v-model="repoQuery" placeholder="搜索仓库名称…" aria-label="搜索仓库" />
                     <p v-if="repoPickerLoading" class="repo-picker-hint">正在读取仓库…</p>
-                    <p v-else-if="repoPickerError" class="repo-picker-hint" role="alert">{{ repoPickerError }} <button type="button" @click="loadOwnRepos">重试</button></p>
+                    <p v-else-if="repoPickerError" class="repo-picker-hint" role="alert">{{ repoPickerError }} <button type="button" @click="loadChoices">重试</button></p>
                     <p v-if="repoPickerWarning" class="repo-picker-hint">{{ repoPickerWarning }}</p>
                     <div class="repo-picker-list">
-                      <button v-for="repo in filteredOwnRepos" :key="repo.fullName" type="button" @click="chooseRepo(repo)">
+                      <button v-for="repo in filteredChoices" :key="repo.fullName" type="button" @click="chooseRepo(repo)">
                         <span>{{ repo.fullName }}</span>
                         <small>{{ repo.isPrivate ? '私有' : '公开' }}</small>
                       </button>
-                      <p v-if="!repoPickerLoading && !repoPickerError && !filteredOwnRepos.length" class="repo-picker-hint">没有找到仓库。</p>
+                      <p v-if="!repoPickerLoading && !repoPickerError && !filteredChoices.length" class="repo-picker-hint">没有找到仓库。</p>
                     </div>
                     <button v-if="selectedRepo" type="button" class="repo-picker-clear" @click="selectedRepo = null; repoPickerOpen = false">不选择仓库</button>
                     <p class="repo-picker-hint">仅附带仓库链接与简介；发送时会共享所选信息，README 需手动读取。</p>
@@ -518,7 +498,6 @@ function languageColor(language?: string): string {
               <h3>最近更新的仓库</h3>
               <small>GitHub 公开仓库</small>
             </div>
-            <button type="button" @click="emit('channel','repos')">全部 →</button>
           </div>
           <div v-if="githubLoading" class="skeleton-list compact" aria-hidden="true">
             <div class="skeleton-row"><i class="sk-dot sm" /><div class="sk-lines"><span class="sk-line w-70" /><span class="sk-line w-45" /></div></div>

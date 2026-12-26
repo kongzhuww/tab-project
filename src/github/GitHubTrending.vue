@@ -90,13 +90,14 @@ function formatStars(count?: number): string {
       </div>
     </header>
 
-    <div id="trend-body" class="gh-trend-body">
+    <div id="trend-body" class="gh-trend-body" :aria-busy="state.isLoading" :data-read-state="state.phase">
       <p v-if="state.hasLoaded" class="gh-trend-source">{{ state.sourceText }} 本页读取时间：{{ fetchedText }}（不是源数据更新时间）。</p>
-      <p class="notice" v-if="state.errorMessage">
+      <p class="notice" v-if="state.errorMessage" role="alert">
         {{ state.errorMessage }}
+        <button type="button" class="gh-trend-refresh-btn" @click="gitHubTrendingController.refresh()">刷新重试</button>
       </p>
 
-      <div class="gh-trend-loading" v-if="state.isLoading && !state.repos.length">
+      <div class="gh-trend-loading" v-if="state.phase === 'loading'">
         <i></i>
         <span>正在读取公开仓库数据…</span>
       </div>

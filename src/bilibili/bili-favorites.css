@@ -400,7 +400,7 @@
 .fo-bili-main { min-width:0;padding:16px 18px 115px; }
 .fo-bili-hero { display:flex;align-items:center;justify-content:flex-start;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--border); }
 .fo-bili-cover { display:grid;width:72px;height:55px;place-items:center;border-radius:10px;background:var(--surface, var(--panel));border:1px solid var(--border);box-shadow:0 3px 10px rgba(0,0,0,.05); }
-.fo-bili-cover .fo-folder-icon { width:36px;height:28px;border:none !important; }
+.fo-bili-cover .fo-folder-icon { width:36px;height:28px; }
 .fo-bili-cover .fo-folder-icon::before,.fo-bili-cover .fo-folder-icon::after { content:none !important;display:none !important; }
 .fo-bili-heading { min-width:0; }
 .fo-bili-heading h3 { margin:0;color:var(--heading);font-size:18px;line-height:1.3; }

@@ -71,9 +71,10 @@ const report = {
 if (args.includes('--json')) {
   console.log(JSON.stringify(report, null, 2));
 } else {
-  console.log(
+  if (args.includes('--verbose')) console.log(
     `Generated: ${generated}\nEntries: ${entries.length}; chunks: ${files.length}; reachable: ${reachable.size}; candidates: ${candidates.length} (${(candidateBytes / 1048576).toFixed(1)} MiB); missing references: ${missing.size}.`
   );
+  if (!args.includes('--verbose') && !hasCandidateWarning && !hasFailure) console.log('OK');
   if (hasCandidateWarning) {
     console.warn(`[WARN] Historical dev candidates retained (${candidates.length} chunks, ${(candidateBytes / 1048576).toFixed(1)} MiB); clean release audits enforce 0.`);
   }

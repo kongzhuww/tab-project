@@ -133,13 +133,13 @@ test("GitHub workspace child panels reuse parent active state without extra visi
   assert.match(workspace, /<GitHubSidebarFolders\b[^>]*:active="active"/);
   assert.match(workspace, /<GitHubDashboard\b[^>]*:active="active"/);
   assert.match(workspace, /<GitHubStarsBoard\b[^>]*:active="active && activeChannel === 'stars'"/);
-  assert.match(workspace, /<GitHubMyRepos\b[^>]*:active="active && activeChannel === 'repos'"/);
+  assert.doesNotMatch(workspace, /GitHubMyRepos|gh-owned-folders|activeChannel === 'repos'/);
+  assert.match(workspace, /if \(saved === "repos"\) return "stars";/);
 
   const files = [
     "src/github/GitHubDashboard.vue",
     "src/github/GitHubSidebarFolders.vue",
     "src/github/GitHubStarsBoard.vue",
-    "src/github/GitHubMyRepos.vue",
     "src/github/GitHubNotificationPanel.vue",
     "src/github/GitHubNotificationDetailDrawer.vue",
   ];
@@ -169,7 +169,4 @@ test("GitHub workspace child panels reuse parent active state without extra visi
   assert.match(starsBoardBlock, /onDragEnd\(\)/);
   assert.doesNotMatch(starsBoardBlock, /RESET_IDLE/);
   assert.match(starsBoard, /onUnmounted\([\s\S]*?RESET_IDLE/);
-
-  const myRepos = await read("src/github/GitHubMyRepos.vue");
-  assert.match(myRepos, /withDefaults\(defineProps<\{[\s\S]*?active\?: boolean;[\s\S]*?\}>\(\),\s*\{[\s\S]*?active:\s*true,?\s*\}\)/);
 });

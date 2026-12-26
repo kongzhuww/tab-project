@@ -17,8 +17,13 @@ node tools/toolbox/run.mjs verify --brief
 
 - **tests** 只读取文件，不执行测试。统计的是文件数，不是用例数。按目录及文件名前缀分组，ai、aihot、todoist、home、build、virtual 等主题可与目录重叠。指定模块时展示文件路径和首个可识别的用例标题样例，非覆盖承诺。
 - **affected** 合并暂存、未暂存和未跟踪的非忽略路径；按路径规则推荐，不分析完整调用链。未识别的改动（包括删除的旧测试）回退全量。没有本地变更时不会比较上一次提交。加 `--run` 仅执行选中的 Node 测试，Toolbox 建议仍需手动执行。仅文档或工具箱修改可能没有 Node 测试，不能代替交付验收。
-- **verify --brief** 会在当前工作区运行 npm run check（重建 generated）、npm test、默认 Toolbox、races、generated、delivery 和两种 git diff --check。构建失败跳过 generated。不会自动安装、暂存、提交或启动浏览器。省略 --brief 显示各日志路径。
-- **日志**：verify 与 affected --run 的运行输出保存在已忽略的 tools/toolbox/reports/ 下，按时间和进程分目录。仅保留在本地，按需清理。REVIEW 需人工复核但不改变退出码；检查失败返回 1，参数错误返回 2。未跟踪文件不在 git diff --check 范围内。
+- **explain <目录名或 Dock ID>**：静态读取 builtins 注册、loadView、模块内部同步导入和测试索引。按路径归类服务与状态，按组推荐测试，不执行模块。用 `--verbose` / `--json` 展开。
+- **architecture**：扫描 src 的 TS、Vue、CSS。新增静态环边、SDK 指向 Dock 业务目录、同名组件、文件内 interval 创建多于清理、疑似未使用的命名导出、CSS 固定动效时长和超千行文件增长只报 WARN。按文件计数可能抵消；不追踪动态导入或跨文件清理，不据此自动删代码。基线 `tests/architecture/structure-baseline.json` 仅人工审查后修改，`--json` 含 metrics、details、warnings。已有核心隔离断言仍为硬约束。
+- **verify --only=名称**：`check`、`build`、`typecheck`、`test`、`css`、`architecture`（含架构断言）、`dependencies`（npm ls --all --offline，非联网漏洞审计）、`chunks`（产物引用）、`bundle`（同步体积）。后两者需要已构建产物。
+- **显式隔离浏览器**：先按下文设置 OFFICE_CHROMIUM_BIN，再运行 `verify --only=browser`（背包快捷键及 runtime 回归）、`verify --only=modules [--module=backpack] [--runs=5]` 或 `verify --only=startup [--runs=5]`。原始工具 JSON 在日志中；直接运行 `modules`、`startup` 等加 `--verbose` 看表格或 `--json` 取指标。
+- **verify --brief** 会在当前工作区离线检查依赖和构建后产物引用，运行 npm run check（重建 generated）、npm test、默认 Toolbox、races、generated、bundle、delivery 和两种 git diff --check。构建失败跳过 generated、bundle 和 chunks。不会自动安装、暂存、提交或启动浏览器。`verify`、`verify --brief` 和 `affected --run` 无告警成功只打印 `OK`，`WARN` 不阻塞，失败列摘要和日志路径；`OK` 代表没有失败，不代表无跳过或 REVIEW。`--verbose` 显示各日志路径与 REVIEW，`--json` 保留统计。
+- **交接验证**：`npm run --silent verify:all` 同样采用精简回执，保留 `.ai/` 交接文件；传 `-- --json` 或 `-- --verbose` 详查。此命令额外构建隔离发布目录，不上传；设置 OFFICE_CHROMIUM_BIN 或传 --with-browser 会请求浏览器验证。
+- **日志**：verify、verify:all 与 affected --run 的运行输出保存在已忽略的 tools/toolbox/reports/ 下，按时间和进程分目录。仅保留在本地，按需清理。REVIEW 需人工复核但不改变退出码；检查失败返回 1，参数错误返回 2。未跟踪文件不在 git diff --check 范围内。
 
 ## 提交与构建验收
 
@@ -53,14 +58,14 @@ npm run check
 node tools/toolbox/run.mjs bundle
 $env:OFFICE_CHROMIUM_BIN = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 node tools/toolbox/run.mjs browser
-node tools/toolbox/run.mjs startup --runs=5
+node tools/toolbox/run.mjs startup --runs=5 --verbose
 ```
 
 按实际安装位置指定支持加载未打包扩展的 Chromium。仅使用仓库的隔离无头浏览器工具和临时配置，不附加到日常浏览器。构建过期会导致这些检查反映旧代码。
 
-- **bundle**：复用 `scripts/audit-startup.mjs`，校验各入口首屏资源预算，输出字节数，不代表加载耗时。
-- **browser**：独立临时 MV3 扩展中放入 3 条合成提示词，启动首页并打开背包。搜索命中 2 条后用 CDP 发送鼠标和按键，检查输入框文字全选和结果条目全选。只覆盖背包，不代表表情图库浏览器验收。
-- **startup**：复用 `scripts/benchmark-startup.mjs`；默认 5 轮，允许 1–20 轮。DCL、FCP 等为页面指标，不是模块可交互时间。单轮仅用于验证工具可运行，正式比较建议同机同版本串行运行 20 轮。
+- **bundle**：复用 `scripts/audit-startup.mjs`，超预算仅告警，`--verbose` 输出字节数，不代表加载耗时。
+- **browser**：独立临时 MV3 扩展中放入 3 条合成提示词，启动首页并打开背包。搜索命中 2 条后用 CDP 发送鼠标和按键，检查输入框文字全选和结果条目全选。另用临时 GitHub 页验证旧 repos 会话回到 Star、保留新建收藏夹入口和首页选仓库入口；不代表真实账号或表情图库验收。
+- **startup**：计时和瀑布图共用 `scripts/lib/startup-pages.mjs` 的 6 个实际页面；GitHub 和 AI HOT 改由 modules 检查。`npm run --silent benchmark:startup -- --json` 或 `npm run --silent profile:startup -- --verbose` 查看原始指标。复用 `scripts/benchmark-startup.mjs`；默认 5 轮，允许 1–20 轮。DCL、FCP 等为页面指标，不是模块可交互时间。单轮仅用于验证工具可运行，正式比较建议同机同版本串行运行 20 轮。
 
 ## 模块交互测速与内存复验
 
@@ -73,7 +78,7 @@ node tools/toolbox/run.mjs memory
 node tools/toolbox/run.mjs memory --module=backpack --runs=50 --json
 ```
 
-模块 ID：`backpack`、`todoist`、`music`、`siren`、`multica`、`daily-aihot`、`daily-bilibili`、`card-github`、`settings`、`stickers`。图库通过资料库侧栏进入，其他入口在 Dock。覆盖这些工作区，不覆盖所有首页小组件。每个模块使用同一临时浏览器内的新标签页，共享临时存储和资源缓存。模块失败会单独报告并继续下一项。未连接第三方账号、真实图库、外部 API 或音频设备。
+模块 ID：`backpack`、`todoist`、`music`、`siren`、`multica`、`home-aihot`、`daily-bilibili`、`card-github`、`settings`、`stickers`。图库通过资料库侧栏进入；AI HOT 在首页卡片切换 24h → 7d → 24h（兼容旧参数 daily-aihot，切换耗时不可与原全屏打开耗时比较）；其他入口在 Dock。覆盖这些工作区，不覆盖所有首页小组件。每个模块使用同一临时浏览器内的新标签页，共享临时存储和资源缓存。模块失败会单独报告并继续下一项。未连接第三方账号、真实图库、外部 API 或音频设备。
 
 - **modules**：页面初始化后触发入口 click，按动画帧等待目标控件有布局、可见、未禁用、中心可命中且能够获得焦点。检测窗口渲染错误。窗口用关闭按钮，卡片返回主页，图库切回提示词。首开 `firstMs` 是本页首次打开，并非进程冷启动；其后重开 1–20 次（默认 5），输出中位数，至少 5 次时输出 P95。不是远程内容完成时间，不代表所有控件均可用。页面预热、关闭和冷却不计入打开时间。小于一帧的差异不宜解读为改进。
 - **memory**：每页先预热 3 次，然后再开关 2–100 次（默认 10）。在预热结束、进行一半和结束时，等待后台清理并通过 CDP 请求 GC，采集整页 JS 堆、节点、事件监听器、文档、当前 DOM 元素，以及存活的 IndexedDB 数据库与打开请求 JS 对象数。对象计数不等于未关闭连接数；检查后释放调试句柄。不读取记录。表格显示增量，JSON 含原始三点。

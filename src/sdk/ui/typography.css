@@ -20,16 +20,22 @@
   html, html * { scrollbar-width: none !important; }
   html::-webkit-scrollbar, html *::-webkit-scrollbar {
     display: none !important;
-    width: 0 !important;
-    height: 0 !important;
   }
 }
 
 /* TabProject shared menu typography, restricted to extension-owned surfaces. */
-html[data-context-menu-font] :is(.lw-context-menu,.folder-menu,.folder-submenu,.move-tree-panel,.dock-context-menu,.win-context-menu,.win-popover-menu,.gh-sf-context-menu,.myrepo-group-menu,.fo-cover-context-menu,.fo-context-menu,.fo-card-menu,.bili-comment-img-menu,.todoist-section-menu,.todoist-task-context-menu,.dl-dropdown-menu,.bili-mini-speed-menu){font-family:var(--tp-context-font)!important;font-size:13px;line-height:1.4;}
-html[data-context-menu-font] :is(.lw-context-menu,.folder-menu,.folder-submenu,.move-tree-panel,.dock-context-menu,.win-context-menu,.win-popover-menu,.gh-sf-context-menu,.myrepo-group-menu,.fo-cover-context-menu,.fo-context-menu,.fo-card-menu,.bili-comment-img-menu,.todoist-section-menu,.todoist-task-context-menu,.dl-dropdown-menu,.bili-mini-speed-menu) :is(button,a,input,textarea,select,label,span,strong,small,p,h1,h2,h3,h4):not([aria-hidden="true"]):not([class*="icon"]):not([class*="-ico"]):not([class*="symbol"]){font-family:var(--tp-context-font)!important;}
-html[data-context-menu-font] :is(.lw-context-menu,.folder-menu,.folder-submenu,.move-tree-panel,.dock-context-menu,.win-context-menu,.win-popover-menu,.gh-sf-context-menu,.myrepo-group-menu,.fo-cover-context-menu,.fo-context-menu,.fo-card-menu,.bili-comment-img-menu,.todoist-section-menu,.todoist-task-context-menu,.dl-dropdown-menu,.bili-mini-speed-menu) :is(button,a,[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"]):not([aria-hidden="true"]):not([class*="icon-only"]){font-size:13px!important;line-height:1.4;font-weight:500;}
-html[data-context-menu-font] :is(.lw-context-menu,.folder-menu,.folder-submenu,.move-tree-panel,.dock-context-menu,.win-context-menu,.win-popover-menu,.gh-sf-context-menu,.myrepo-group-menu,.fo-cover-context-menu,.fo-context-menu,.fo-card-menu,.bili-comment-img-menu,.todoist-section-menu,.todoist-task-context-menu,.dl-dropdown-menu,.bili-mini-speed-menu) :is(.move-tree-text,.ctx-move-label,.dock-menu-text,.todoist-menu-text,.section-menu-text,.bili-comment-img-menu-label,.gh-sf-menu-item > span,.fo-cover-menu-item > span){font-size:13px!important;line-height:inherit;}
+html[data-context-menu-font] :is(.lw-context-menu,.folder-menu,.folder-submenu,.move-tree-panel,.dock-context-menu,.win-context-menu,.win-popover-menu,.gh-sf-context-menu,.fo-cover-context-menu,.fo-context-menu,.fo-card-menu,.bili-comment-img-menu,.todoist-section-menu,.todoist-task-context-menu,.dl-dropdown-menu,.bili-mini-speed-menu) {
+  font-size: 13px;
+  line-height: 1.4;
+  &, & :is(button,a,input,textarea,select,label,span,strong,small,p,h1,h2,h3,h4):not([aria-hidden="true"]):not([class*="icon"]):not([class*="-ico"]):not([class*="symbol"]) {
+    font-family: var(--tp-context-font) !important;
+  }
+  & :is(button,a,[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"]):not([aria-hidden="true"]):not([class*="icon-only"]), & :is(.move-tree-text,.ctx-move-label,.dock-menu-text,.todoist-menu-text,.section-menu-text,.bili-comment-img-menu-label,.gh-sf-menu-item > span,.fo-cover-menu-item > span) {
+    font-size: 13px !important;
+  }
+  & :is(button,a,[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"]):not([aria-hidden="true"]):not([class*="icon-only"]) { line-height: 1.4; font-weight: 500; }
+  & :is(.move-tree-text,.ctx-move-label,.dock-menu-text,.todoist-menu-text,.section-menu-text,.bili-comment-img-menu-label,.gh-sf-menu-item > span,.fo-cover-menu-item > span) { line-height: inherit; }
+}
 
 @keyframes tpLocatePulse {
   0% { transform: scale(1); }

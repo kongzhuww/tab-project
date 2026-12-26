@@ -12,6 +12,7 @@
 | --- | --- | --- |
 | `sdk/images` | `images.open({ source, title })` | `viewers/image-viewer-store.ts` + 原 `FloatingImageViewer.vue`；github插件README图片已接入 |
 | `sdk/ui` | `AppWindowFrame`、`AppModalShell`、`WindowControls`、`CustomSelect`、`AppIcon`、`AppPromptModal`、`AccountSetupGuide`、`ModuleSettingsPanel`、`PaginationBar`（含 `compact`，统一 `.sdk-pagination` / `.sdk-page-*` 样式）、`BatchActionBar`、`ContextMenuSurface`、`SearchInput`、`EmptyState`、`SegmentedTabs`、`AppButton`、`AppSwitch`、`useWindowDraggable`、`useViewportGridPageSize`、`useContentSwitchMotion` | 统一主窗口骨架、非模态次级浮窗壳、右上角 `-`/`□`/`×` 控制按钮、下拉选择、图标、模态输入、账号引导、设置面板、分页栏、批量操作栏、右键菜单壳、搜索框、空状态/加载态、分段切换胶囊、标准按钮、标准开关与视口自适应分页计算 |
+| `sdk/data/read-resource` | `createReadResource` | 单实例、单查询的 Vue 只读快照；取消与超时复用 ReadSessionSlot，不做持久化或自动重试 |
 | `sdk/motion` | `MOTION`、`createMotionController` | 统一短动效时序、可打断的 `play` / `enter` / `settle`，自动响应减少动态效果；Hero 落位已接入，不包含业务状态或 Vue |
 | `sdk/collections` | `CancellableWriteQueue`、`ShortTtlTombstoneMap`、`PrefetchBuffer`、`runOptimisticUndoableRemoval` | 统一分页缓冲池预取、短时防闪回墓碑、可中止限频写队列与 0ms 乐观移出/补位/撤销回滚协调器（纯 TS，不含接口或鉴权逻辑） |
 | `sdk/modules` | `registerDockModule`、元数据查询、`DockModuleDefinition`、`createModuleCapabilityBroker`、`createScopedModuleStorage`、`createModuleLifecycleController` | 原 `modules/registry.ts`；builtins通过此入口登记，无第二个注册表 |
@@ -33,6 +34,14 @@ preview?.close();
 - 打开仅改变内存与显示，不保存、复制或下载；复制和打开原图仍由用户点击。
 - 关闭/替换/宿主卸载会清理查看器自建 URL；迟到图片加载和复制反馈不能覆盖新预览。已提交的剪贴板写入不能撤销。
 - 图片画布平移、自适应窗口、缩放、标题栏拖动和主题均沿用现有界面，不换皮。
+
+## 只读资源与模块分工
+
+- 优先保留现有 `module.ts` 注册和懒加载；`.vue` 负责显示，`useXxx.ts` 负责编排与卸载，跨视图状态留在模块 store，平台访问归 service。纯模型、类型和公共入口有复用时才拆；不建空目录，不用聚合导出把业务代码拉进首屏。
+- `createReadResource({ load, classify, failure, timeoutMs, staleTime })` 创建一个独立读通道。调用 `read(scope, key)`，手动刷新用 `read(scope, key, true)`。同一请求共享 Promise；staleTime 单位毫秒，默认 0。只保留一份浅响应快照，按值替换，切换查询不显示旧页。不自动翻页、重试、跨实例共享或持久化。
+- 每个账号和授权代次用新的本地 Symbol；查询键包含筛选和分页条件，不传凭据。切账号、撤权或销毁时同步 `reset()`。权限拒绝必须由业务适配器标记 `unauthorized: true`，清空快照；普通失败保留同范围结果。初始数据只接受已核实同范围的数据，不计为新鲜请求。
+- `state.phase`：idle、loading、refreshing、ready、empty、partial、error、unauthorized。错误与数据可共存，刷新时保留正文。SDK 不决定业务文案、权限判定或视图隐藏策略。
+- 示例：GitHub 公开发现 `github/trending-store.ts` + `trending-service.ts`，切范围取消，视图暂离允许完成；AI 工作区 `ai-workspace/useAiHotArticles.ts` + `services/aihot.service.ts`，关闭即取消，不把原始响应带入草稿。
 
 ## 轻量动效
 

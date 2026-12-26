@@ -130,7 +130,7 @@ defineExpose({
 </template>
 
 <style>
-/* Zero-specificity default width so caller classes (e.g. .fo-bili-search-bar, .myrepos-search-input) always win without !important */
+/* Zero-specificity default width so caller classes (e.g. .fo-bili-search-bar) always win without !important */
 :where(.lw-search-input) {
   width: 100%;
 }

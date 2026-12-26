@@ -2,9 +2,14 @@ import { inspect } from 'node:util';
 import path from 'node:path';
 
 // 不改变测试执行、失败退出码或断言；仅收敛默认回执。
-export default async function* quietReporter(events) {
+export default async function* reporter(events) {
+  yield* quietReporter(events, process.env.TAB_TEST_COUNTS === '1');
+}
+
+export async function* quietReporter(events, includeCounts = false) {
   const logs = new Map(), failedFiles = new Set();
   const diagnosticCounts = {};
+  const warnings = new Set();
   let summary, failures = 0;
   const logLimit = 8192;
   for await (const { type, data } of events) {
@@ -34,6 +39,8 @@ export default async function* quietReporter(events) {
       }
     } else if (type === 'test:summary' && !data.file && !data.entryFile) {
       summary = data;
+    } else if (type === 'test:diagnostic' && data.message?.startsWith('WARN ')) {
+      warnings.add(data.message.replace(/[\r\n]+/g, ' '));
     } else if (type === 'test:diagnostic' && data.nesting === 0) {
       // Node 22 与较新版本的全局统计字段有差异，保留根级计数兜底。
       const match = /^(tests|pass|fail|cancelled|skipped|todo) (\d+)$/.exec(data.message || '');
@@ -41,6 +48,7 @@ export default async function* quietReporter(events) {
       else if (data.level === 'error') yield `ERROR ${data.message}\n`;
     }
   }
+  for (const warning of warnings) yield warning + '\n';
   const counts = summary?.counts || {};
   const total = diagnosticCounts.tests ?? counts.tests;
   const failed = diagnosticCounts.fail ?? counts.failed ?? failures;
@@ -51,5 +59,6 @@ export default async function* quietReporter(events) {
   if (failed || cancelled || summary?.success === false) yield `FAIL (${failed} failed, ${cancelled} cancelled; ${total ?? '?'} tests${notes})\n`;
   else if (total === 0) yield `NO TESTS (0 matched${notes})\n`;
   else if (total === undefined) yield 'ERROR test run ended without a summary\n';
-  else yield `OK (${total} tests${notes})\n`;
+  else if (skipped + todo >= total) yield `NO TESTS RUN (${total} tests${notes})\n`;
+  else if (includeCounts || !warnings.size) yield includeCounts ? `OK (${total} tests${notes})\n` : 'OK\n';
 }

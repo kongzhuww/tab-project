@@ -1,36 +1,50 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { AppIcon, EmptyState, PaginationBar, SearchInput, WindowControls } from '../sdk/ui';
-import { ReadSessionSlot } from '../core/read-session';
-import { watchLocalStorageKeys } from '../core/storage-repo';
+import { useRepositorySnapshot } from '../github/useRepositorySnapshot';
+import { loadStarRepositorySnapshot } from '../github/repository-picker';
 import { toHttpsUrl } from '../core/url-utils';
 import type { BiliFolderData, BiliVideoData } from '../services/bilibili.service';
-import type { MyRepoItem } from '../github/my-repos-store';
-import type { GitHubRawRepo } from '../services/github.service';
-import type { GitHubUserList } from '../github/lists-client';
-import { repositoriesInBoard, repositoryGroups } from './board-filters';
 import type { ResourceAttachment } from './resource-content';
 const props = defineProps<{ kind:'bilibili'|'github'; selectedResources:ResourceAttachment[]; disabled?:boolean }>();
 const emit = defineEmits<{ close:[]; select:[resource:ResourceAttachment]; dragStart:[resource:ResourceAttachment]; dragEnd:[] }>();
 const ready=ref(false),loading=ref(false),error=ref(''),warning=ref('');
-const reposLoading=ref(false),reposError=ref(''),reposWarning=ref('');
-const starsLoading=ref(false),starsError=ref(''),starsWarning=ref(''),starsLoaded=ref(false);
 const selectedId=ref(''),folders=ref<BiliFolderData[]>([]),videos=ref<BiliVideoData[]>([]),total=ref(0),page=ref(1),hasMore=ref(false),query=ref('');
 const pageSize=18;
 const totalPages=computed(()=>Math.max(1,page.value+(hasMore.value?1:0),Math.ceil(total.value/pageSize)));
-const repoData=shallowRef<() => {repos:MyRepoItem[];customGroups:string[];repoGroupsMap:Record<string,string[]>;loading:boolean}>(()=>({repos:[],customGroups:[],repoGroupsMap:{},loading:false}));
-const starData=shallowRef<() => {repos:GitHubRawRepo[];lists:GitHubUserList[];repoListNames:Map<string,string[]>;loading:boolean}>(()=>({repos:[],lists:[],repoListNames:new Map(),loading:false}));
 let generation=0,alive=true;
-const repoReadSlot=new ReadSessionSlot(),starReadSlot=new ReadSessionSlot();
-let unwatchAccountStorage:(() => void)|undefined;
+const stars = props.kind === 'github' ? useRepositorySnapshot(
+  loadStarRepositorySnapshot,
+  () => {
+    query.value = '';
+    selectedId.value = 'star-all';
+    void stars?.refresh();
+  }
+) : null;
+const starData = computed(() => stars?.data.value);
+const starsLoading = computed(() => stars?.loading.value ?? false);
+const starsError = computed(() => stars?.error.value);
 function folderKey(folder:BiliFolderData){return folder.isSeason?`season:${folder.id}`:String(folder.id||folder.fid);}
-const options=computed(()=>props.kind==='bilibili'?folders.value.map(folder=>({id:folderKey(folder),label:folder.title,count:folder.media_count,group:folder.isOther?'其他收藏':folder.isCollected?'收藏的合集 / 收藏夹':'我创建的收藏夹'})):[{id:'all',label:'我的全部仓库',count:repoData.value().repos.length,group:'我的仓库'},{id:'ungrouped',label:'未分类',group:'我的仓库'},...repoData.value().customGroups.map(name=>({id:`group:${name}`,label:name,group:'我的仓库分组'})),{id:'star-all',label:'全部 Star 收藏',count:starData.value().repos.length,group:'Star 收藏'},...starData.value().lists.map(list=>({id:`star-group:${list.name}`,label:list.name,group:'Star 收藏'}))]);
+const options = computed(() => props.kind === 'bilibili'
+  ? folders.value.map(folder => ({
+      id: folderKey(folder), label: folder.title, count: folder.media_count,
+      group: folder.isOther ? '其他收藏' : folder.isCollected ? '收藏的合集 / 收藏夹' : '我创建的收藏夹'
+    }))
+  : [
+      { id: 'star-all', label: '全部 Star 收藏', count: starData.value?.repos.length ?? 0, group: 'Star 收藏' },
+      ...(starData.value?.lists ?? []).map(list => ({ id: 'star-group:' + list.name, label: list.name, group: 'Star 收藏' }))
+    ]);
 const groups=computed(()=>[...new Set(options.value.map(item=>item.group||''))]);
 const selected=computed(()=>options.value.find(item=>item.id===selectedId.value));
-const isStarBoard=computed(()=>selectedId.value==='star-all'||selectedId.value.startsWith('star-group:'));
-const displayedRepos=computed(()=>{
- const data=isStarBoard.value?starData.value().repos.filter(repo=>selectedId.value==='star-all'||(starData.value().repoListNames.get(repo.full_name.toLowerCase())||[]).includes(selectedId.value.slice('star-group:'.length))).map(repo=>({id:repo.id,fullName:repo.full_name,description:repo.description,language:repo.language,stargazersCount:repo.stargazers_count,badge:'Star',avatar:repo.owner?.avatar_url||'',updatedAt:repo.updated_at,groups:starData.value().repoListNames.get(repo.full_name.toLowerCase())||[],visibility:((repo as GitHubRawRepo & {private?:boolean}).private===true?'private':(repo as GitHubRawRepo & {private?:boolean}).private===false?'public':'unknown') as 'private'|'public'|'unknown'})):repositoriesInBoard(repoData.value().repos,repoData.value().repoGroupsMap,selectedId.value).map(repo=>({id:repo.id,fullName:repo.fullName,description:repo.description,language:repo.language,stargazersCount:repo.stargazersCount,badge:repo.isPrivate?'私有':'公开',avatar:'',updatedAt:repo.updatedAt,groups:repositoryGroups(repo,repoData.value().repoGroupsMap),visibility:(repo.isPrivate?'private':'public') as 'private'|'public'}));
- const q=query.value.trim().toLowerCase();return q?data.filter(repo=>repo.fullName.toLowerCase().includes(q)||(repo.description||'').toLowerCase().includes(q)):data;
+const displayedRepos = computed(() => {
+  const data = starData.value;
+  if (!data) return [];
+  const q = query.value.trim().toLowerCase();
+  const group = selectedId.value.slice('star-group:'.length);
+  return data.repos.filter(repo =>
+    (selectedId.value === 'star-all' || repo.groups.includes(group)) &&
+    (!q || repo.fullName.toLowerCase().includes(q) || repo.description.toLowerCase().includes(q))
+  );
 });
 const displayedVideos=computed(()=>{const q=query.value.trim().toLowerCase();return q?videos.value.filter(video=>video.title.toLowerCase().includes(q)):videos.value;});
 function isSelected(kind:ResourceAttachment['kind'],id:string){return props.selectedResources.some(item=>item.kind===kind&&item.id.toLowerCase()===id.toLowerCase());}
@@ -54,20 +68,33 @@ async function loadFolders(){
  const [created,collected]=await Promise.allSettled([bilibiliService.getCreatedFolders(user.mid),collectAll()]);if(!alive||seq!==generation)return;if(created.status==='rejected'&&collected.status==='rejected')throw new Error('收藏夹读取失败，请检查网络后重试。');if(created.status==='rejected'||collected.status==='rejected'||(collected.status==='fulfilled'&&collected.value.partial))warning.value='部分收藏夹读取失败或数量超过上限，可刷新重试。';folders.value=[...(created.status==='fulfilled'?created.value:[]),...(collected.status==='fulfilled'?collected.value.list:[]),...bilibiliService.getOtherFolders()];const first=folders.value.find(folder=>!folder.isOther)||folders.value[0];if(first){await loadFolder(folderKey(first));return;}}
  catch(e){if(alive&&seq===generation)error.value=e instanceof Error?e.message:'收藏夹读取失败';}finally{if(alive&&seq===generation)loading.value=false;}
 }
-async function loadOwnRepos(){const session=repoReadSlot.begin({isCurrent:()=>alive});reposLoading.value=true;reposError.value='';reposWarning.value='';try{const {loadOwnRepositorySnapshot}=await import('./github-resources');const result=await loadOwnRepositorySnapshot(session.signal);if(session.current()){repoData.value=()=>({...result,loading:false});reposWarning.value=result.warning;}}catch(e){if(session.current())reposError.value=e instanceof Error?e.message:'仓库读取失败';}finally{if(session.finish())reposLoading.value=false;}}
-async function loadStars(){const session=starReadSlot.begin({isCurrent:()=>alive});starsLoading.value=true;starsError.value='';starsWarning.value='';try{const {loadStarRepositorySnapshot}=await import('./github-resources');const result=await loadStarRepositorySnapshot(session.signal);if(session.current()){starData.value=()=>result;starsWarning.value=result.warning;starsLoaded.value=true;}}catch(e){if(session.current())starsError.value=e instanceof Error?e.message:'Star 收藏读取失败';}finally{if(session.finish())starsLoading.value=false;}}
-function selectBoard(id:string){query.value='';if(props.kind==='bilibili')void loadFolder(id);else{selectedId.value=id;if((id==='star-all'||id.startsWith('star-group:'))&&!starsLoaded.value&&!starsLoading.value)void loadStars();}}
-function onAccountChange(){repoReadSlot.cancel();starReadSlot.cancel();repoData.value=()=>({repos:[],customGroups:[],repoGroupsMap:{},loading:false});starData.value=()=>({repos:[],lists:[],repoListNames:new Map(),loading:false});starsLoaded.value=false;starsError.value='';selectedId.value='all';void loadOwnRepos();}
-onMounted(()=>{if(props.kind==='bilibili'){ready.value=true;void loadFolders();return;}selectedId.value='all';ready.value=true;unwatchAccountStorage=watchLocalStorageKeys(['ghUser','ghToken'],onAccountChange);void loadOwnRepos();});
-onBeforeUnmount(()=>{alive=false;generation++;repoReadSlot.cancel();starReadSlot.cancel();unwatchAccountStorage?.();unwatchAccountStorage=undefined;emit('dragEnd');});
+function selectBoard(id: string) {
+  query.value = '';
+  if (props.kind === 'bilibili') void loadFolder(id);
+  else selectedId.value = id;
+}
+onMounted(() => {
+  ready.value = true;
+  if (stars) {
+    selectedId.value = 'star-all';
+    void stars.refresh();
+  } else void loadFolders();
+});
+onBeforeUnmount(() => { alive = false; generation++; emit('dragEnd'); });
 </script>
 <template>
   <section class="resource-browser" :aria-label="kind==='bilibili'?'B站收藏夹':'GitHub 仓库'">
-    <header class="browser-header"><div><strong>{{ kind==='bilibili'?'B 站收藏夹':'GitHub 仓库' }}</strong><small>点击添加或拖到上方输入框 · 不会自动发送</small></div><div class="browser-header-actions"><button type="button" :disabled="loading||reposLoading||starsLoading" @click="kind==='bilibili'?loadFolders():isStarBoard?loadStars():loadOwnRepos()"><AppIcon name="refresh" :size="12" :spin="loading||reposLoading||starsLoading" /><span>刷新</span></button><WindowControls :show-minimize="false" size="sm" close-label="关闭资源浏览" @close="emit('close')" /></div></header>
+    <header class="browser-header"><div><strong>{{ kind==='bilibili'?'B 站收藏夹':'GitHub Star 收藏' }}</strong><small>点击添加或拖到上方输入框 · 不会自动发送</small></div><div class="browser-header-actions"><button type="button" :disabled="loading||starsLoading" @click="kind==='bilibili'?loadFolders():stars?.refresh()"><AppIcon name="refresh" :size="12" :spin="loading||starsLoading" /><span>刷新</span></button><WindowControls :show-minimize="false" size="sm" close-label="关闭资源浏览" @close="emit('close')" /></div></header>
     <div class="browser-layout"><nav class="browser-folders" aria-label="资源分组"><div v-for="group in groups" :key="group" class="folder-group"><small>{{ group }}</small><button v-for="option in options.filter(item=>item.group===group)" :key="option.id" type="button" :class="{selected:selectedId===option.id}" @click="selectBoard(option.id)"><span class="folder-label">{{ kind==='bilibili'?'▰':'▸' }} &nbsp;{{ option.label }}</span><span v-if="'count' in option && option.count!=null" class="folder-count">{{ option.count }}</span></button></div><p v-if="!options.length && !loading" class="hint">暂无可用分组</p></nav>
-      <div class="browser-content"><div class="browser-toolbar"><strong>{{ selected?.label||'选择分组' }}</strong><div class="browser-search-wrap"><SearchInput v-model="query" size="xs" :placeholder="kind==='bilibili'?'搜索当前页视频':'搜索仓库'" aria-label="筛选已加载资源" /></div></div><EmptyState v-if="!ready || (loading && !videos.length) || (kind==='github' && (isStarBoard?starsLoading:reposLoading) && !displayedRepos.length)" compact variant="loading" description="正在读取…" /><EmptyState v-if="error" compact variant="error" :description="error" action-label="重试" @action="loadFolders" /><p v-if="warning" class="hint">{{ warning }}</p><EmptyState v-if="kind==='github' && !isStarBoard && reposError" compact variant="error" :description="reposError" action-label="重试" @action="loadOwnRepos" /><p v-if="kind==='github' && !isStarBoard && reposWarning" class="hint">{{ reposWarning }}</p><EmptyState v-if="kind==='github' && isStarBoard && starsError" compact variant="error" :description="starsError" action-label="重试" @action="loadStars" /><p v-if="kind==='github' && isStarBoard && starsWarning" class="hint">{{ starsWarning }}</p>
+      <div class="browser-content" :aria-busy="loading || starsLoading" :data-read-state="stars?.phase.value"><div class="browser-toolbar"><strong>{{ selected?.label||'选择分组' }}</strong><div class="browser-search-wrap"><SearchInput v-model="query" size="xs" :placeholder="kind==='bilibili'?'搜索当前页视频':'搜索仓库'" aria-label="筛选已加载资源" /></div></div>
+        <EmptyState v-if="!ready || (loading && !videos.length) || stars?.phase.value === 'loading'" compact variant="loading" description="正在读取…" />
+        <EmptyState v-if="error" compact variant="error" :description="error" action-label="重试" @action="loadFolders" />
+        <p v-if="warning" class="hint">{{ warning }}</p>
+        <EmptyState v-if="starsError && !starData" compact variant="error" :description="starsError" action-label="重试" @action="stars?.refresh()" />
+        <p v-else-if="starsError" class="hint" role="alert">{{ starsError }} 当前显示已有收藏。</p>
+        <p v-if="starData?.warning" class="hint">{{ starData.warning }}</p>
         <template v-if="ready && kind==='bilibili'"><EmptyState v-if="!loading&&!error&&!displayedVideos.length" compact icon="📺" :description="query?'当前页没有匹配视频。':'该收藏夹暂无视频。'" /><div class="video-grid"><article v-for="video in displayedVideos" :key="`${video.bvid}-${video.id}`" class="video-card" :draggable="!disabled && Boolean(videoResource(video))" @dragstart="drag($event,videoResource(video))" @dragend="emit('dragEnd')"><button type="button" class="cover" :disabled="disabled || !videoResource(video)" :aria-label="`${isSelected('bilibili',video.bvid)?'移除':'添加'} ${video.title}`" :aria-pressed="isSelected('bilibili',video.bvid)" @click="select(videoResource(video))"><img v-if="video.cover" :src="toHttpsUrl(video.cover)" alt="" loading="lazy" referrerpolicy="no-referrer" /><span v-else class="cover-placeholder">▶</span><span class="cover-action" :class="{ selected:isSelected('bilibili',video.bvid) }">{{ isSelected('bilibili',video.bvid)?'✓ 已添加':'＋ 添加' }}</span><span v-if="duration(video.duration)" class="duration">{{ duration(video.duration) }}</span></button><strong>{{ video.title }}</strong><small>{{ video.upper?.name||'UP 主未知' }} · ▶ {{ count(video.cnt_info?.play) }}</small></article></div><div v-if="page>1 || hasMore" class="resource-pager"><PaginationBar compact :current-page="page" :total-pages="totalPages" :has-next="hasMore" :loading="loading" :summary-text="`${page} / ${totalPages}`" @page="(p) => loadFolder(selectedId, p)" /></div></template>
-        <template v-else-if="ready && kind==='github'"><EmptyState v-if="isStarBoard&&starsLoaded&&!starsLoading&&!starsError&&!displayedRepos.length" compact icon="📦" :description="starData().repos.length ? '该分组暂无匹配仓库。' : '暂无 Star 收藏。'" /><EmptyState v-else-if="!isStarBoard&&!reposLoading&&!reposError&&!displayedRepos.length" compact icon="📦" description="该分组暂无匹配仓库。" /><div class="repo-grid"><button v-for="repo in displayedRepos" :key="repo.id" type="button" class="repo-card" :class="{ 'is-selected':isSelected('github',repo.fullName) }" :disabled="disabled || !repoResource(repo)" :aria-pressed="isSelected('github',repo.fullName)" :aria-label="`${isSelected('github',repo.fullName)?'移除':'添加'} ${repo.fullName}`" :draggable="!disabled && Boolean(repoResource(repo))" @click="select(repoResource(repo))" @dragstart="drag($event,repoResource(repo))" @dragend="emit('dragEnd')"><div class="repo-title"><img v-if="repo.avatar" class="repo-avatar" :src="repo.avatar" alt="" loading="lazy" referrerpolicy="no-referrer" /><span v-else class="repo-avatar repo-avatar-fallback">{{ repo.fullName.charAt(0).toUpperCase() }}</span><strong><span>{{ repo.fullName.split('/')[0] }}/</span>{{ repo.fullName.split('/').slice(1).join('/') }}</strong><span class="repo-add">{{ isSelected('github',repo.fullName)?'✓':'＋' }}</span></div><div class="repo-badges"><span v-for="group in repo.groups.slice(0,2)" :key="group" class="repo-group">▣ {{ group }}</span><span v-if="!repo.groups.length" class="repo-visibility">{{ repo.badge }}</span><span v-if="repo.groups.length>2" class="repo-visibility">+{{ repo.groups.length-2 }}</span></div><p>{{ repo.description||'暂无描述' }}</p><div class="repo-meta"><span>★ {{ repo.stargazersCount }}</span><span v-if="repo.language">{{ repo.language }}</span><span v-if="updatedDate(repo.updatedAt)">更新 {{ updatedDate(repo.updatedAt) }}</span></div></button></div></template>
+        <template v-else-if="ready && kind==='github'"><EmptyState v-if="starData && !starsLoading && !starsError&&!displayedRepos.length" compact icon="📦" :description="starData.repos.length ? '该分组暂无匹配仓库。' : '暂无 Star 收藏。'" /><div class="repo-grid"><button v-for="repo in displayedRepos" :key="repo.id" type="button" class="repo-card" :class="{ 'is-selected':isSelected('github',repo.fullName) }" :disabled="disabled || !repoResource(repo)" :aria-pressed="isSelected('github',repo.fullName)" :aria-label="`${isSelected('github',repo.fullName)?'移除':'添加'} ${repo.fullName}`" :draggable="!disabled && Boolean(repoResource(repo))" @click="select(repoResource(repo))" @dragstart="drag($event,repoResource(repo))" @dragend="emit('dragEnd')"><div class="repo-title"><img v-if="repo.avatar" class="repo-avatar" :src="repo.avatar" alt="" loading="lazy" referrerpolicy="no-referrer" /><span v-else class="repo-avatar repo-avatar-fallback">{{ repo.fullName.charAt(0).toUpperCase() }}</span><strong><span>{{ repo.fullName.split('/')[0] }}/</span>{{ repo.fullName.split('/').slice(1).join('/') }}</strong><span class="repo-add">{{ isSelected('github',repo.fullName)?'✓':'＋' }}</span></div><div class="repo-badges"><span v-for="group in repo.groups.slice(0,2)" :key="group" class="repo-group">▣ {{ group }}</span><span v-if="!repo.groups.length" class="repo-visibility">Star</span><span v-if="repo.groups.length>2" class="repo-visibility">+{{ repo.groups.length-2 }}</span></div><p>{{ repo.description||'暂无描述' }}</p><div class="repo-meta"><span>★ {{ repo.stargazersCount }}</span><span v-if="repo.language">{{ repo.language }}</span><span v-if="updatedDate(repo.updatedAt)">更新 {{ updatedDate(repo.updatedAt) }}</span></div></button></div></template>
       </div>
     </div><footer>添加后仅放入草稿；视频字幕或仓库 README 需手动读取并确认附带。</footer>
   </section>

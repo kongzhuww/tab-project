@@ -11,15 +11,7 @@ const runsArg = process.argv.find((a) => a.startsWith('--runs='));
 const runs = Math.max(1, Math.min(20, Number(runsArg ? runsArg.split('=')[1] : '1') || 1));
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const copyItems = [
-  'generated',
-  'assets',
-  'newtab.html',
-  'newtab-search.html',
-  'options.html',
-  'bilibili.html',
-  'sidepanel.html',
-];
+import { pages, copyItems } from './lib/startup-pages.mjs';
 
 function nearestRank(sorted, p) {
   if (!sorted.length) return 0;
@@ -50,14 +42,6 @@ const browser = await launchIsolatedChromium({
 
 try {
   const versionInfo = await browser.command('Browser.getVersion', {}, false).catch(() => ({}));
-  const pages = [
-    { name: 'newtab', ready: "Boolean(document.querySelector('#mac-dock'))" },
-    { name: 'options', ready: "document.body.innerText.includes('保存') || document.body.innerText.includes('模块')" },
-    { name: 'github', ready: "Boolean(document.querySelector('#card-github'))" },
-    { name: 'bilibili', ready: "Boolean(document.querySelector('#daily-bilibili'))" },
-    { name: 'aihot', ready: "Boolean(document.querySelector('#vue-aihot-root'))" },
-    { name: 'newtab-search', ready: "Boolean(document.querySelector('#vue-search-launcher-root'))" },
-  ];
 
   const samplesByPage = new Map(pages.map((p) => [p.name, []]));
 
@@ -123,8 +107,9 @@ try {
     };
   });
 
-  console.table(summary);
-  console.log(
+  if (process.argv.includes('--verbose') && !process.argv.includes('--json')) console.table(summary);
+  if (!process.argv.includes('--json') && !process.argv.includes('--verbose')) console.log('OK');
+  else console.log(
     JSON.stringify(
       {
         ok: true,

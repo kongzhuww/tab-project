@@ -55,7 +55,6 @@ test("zero native <select> elements remain across src/ Vue components", async ()
     "src/stickers/StickerBoard.vue",
     "src/backpack/BackpackDialog.vue",
     "src/github/GitHubStarsContextMenus.vue",
-    "src/github/GitHubMyRepos.vue",
     "src/todoist/TodoistTaskContextMenu.vue",
     "src/bilibili/BiliCommentImageContextMenu.vue",
     "src/bilibili/BiliUpGroupManager.vue",
@@ -122,7 +121,6 @@ test("SDK ContextMenuSurface wraps glass menu role and unifies high-frequency ri
     "src/bookmarks/BookmarkContextMenu.vue",
     "src/github/GitHubStarsContextMenus.vue",
     "src/github/GitHubSidebarFolders.vue",
-    "src/github/GitHubMyRepos.vue",
     "src/bilibili/BilibiliWorkspace.vue",
     "src/bilibili/BiliCommentImageContextMenu.vue",
     "src/todoist/TodoistTaskContextMenu.vue",
@@ -163,7 +161,6 @@ test("SDK SearchInput provides IME-safe search with clear button and replaces sc
     "src/bilibili/BiliUpGroupManager.vue",
     "src/bilibili/BiliFavoritesPane.vue",
     "src/github/GitHubGlobalSearch.vue",
-    "src/github/GitHubMyRepos.vue",
     "src/settings/SettingsWallpaperLibrary.vue",
     "src/todoist/TodoistInspectorBody.vue",
     "src/todoist/TaskRepositoryLinks.vue",
@@ -233,7 +230,6 @@ test("SDK EmptyState standardizes empty, loading, and retry states across module
     "src/backpack/components/ExplorerList.vue",
     "src/backpack/components/ExplorerGrid.vue",
     "src/github/GitHubStarsBoard.vue",
-    "src/github/GitHubMyRepos.vue",
     "src/github/GitHubLocalSearch.vue",
     "src/github/HomeGitHubStarsBoard.vue",
     "src/bilibili/BiliFavoritesPane.vue",
@@ -365,7 +361,7 @@ test("zero native window.confirm() calls remain across src/ and duplicate confir
   assert.doesNotMatch(biliDialogs, /fo-custom-confirm-overlay/);
 });
 
-test("secondary dialogs respect dark/light theme tokens, MyRepos omits #topic chips, and zero undefined legacy CSS variables remain", async () => {
+test("secondary dialogs respect dark/light theme tokens, and zero undefined legacy CSS variables remain", async () => {
   for (const relPath of [
     "src/bilibili/BiliSubtitleModal.vue",
     "src/bilibili/BiliUpPreview.vue",
@@ -379,9 +375,6 @@ test("secondary dialogs respect dark/light theme tokens, MyRepos omits #topic ch
     );
   }
 
-  const myRepos = await read("src/github/GitHubMyRepos.vue");
-  assert.doesNotMatch(myRepos, /myrepo-topic-chip/);
-  assert.match(myRepos, /myrepo-group-label/);
 
   const allStyles = await readModuleBundle("src", [".vue", ".css"]);
   assert.doesNotMatch(
@@ -419,7 +412,6 @@ test("AppIcon sprite includes more-vertical and migrated menus, cards, modals, a
     "src/github/GitHubSidebarFolders.vue",
     "src/github/GitHubStarsBoard.vue",
     "src/github/GitHubStarsRepoCard.vue",
-    "src/github/GitHubMyRepos.vue",
     "src/github/GitHubDashboard.vue",
     "src/todoist/TodoistSectionMenu.vue",
     "src/todoist/TodoistTaskContextMenu.vue",

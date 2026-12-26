@@ -144,7 +144,7 @@ export const BACKUP_MODULES: readonly BackupModuleDefinition[] = [
   {
     id: "github",
     label: "GitHub 分组与备注",
-    description: "Star 仓库本地分组、排序布局、仓库备注、我的仓库分组与 Archify Webhook",
+    description: "Star 仓库本地分组、排序布局、仓库备注、历史仓库分组与 Archify Webhook",
     keys: [
       "ghRepoRemarksV1", "ghLocalStarGroupsV1",
       "gh_my_repo_groups_v2", "gh_my_repo_groups_map_v2",
@@ -343,8 +343,8 @@ export const SYNC_ALL_FIELD_LABELS: Record<string, string> = {
   fileReferencesV1: '跨模块文件引用关系',
   ghRepoRemarksV1: "GitHub 仓库备注",
   ghLocalStarGroupsV1: "GitHub Star 本地分组",
-  gh_my_repo_groups_v2: "我的仓库分组",
-  gh_my_repo_groups_map_v2: "我的仓库归属",
+  gh_my_repo_groups_v2: "历史仓库分组",
+  gh_my_repo_groups_map_v2: "历史仓库归属",
   ghSidebarTileOrderV1: "GitHub 侧栏排序",
   ghFolderRepoOrderV1: "GitHub 分组仓库排序",
   ghFolderSizesV1: "GitHub 分组卡片大小",

@@ -567,8 +567,6 @@ test('stars board supports sidebar folder tree selection and card-grid aggregati
   assert.doesNotMatch(repoCardSrc, /gh-badge-topic-chip|repo\.topics/);
   assert.match(repoCardSrc, /gh-badge-folder-label/);
 
-  const myReposSrc = await read('src/github/GitHubMyRepos.vue');
-  assert.match(myReposSrc, /useViewportGridPageSize/);
-  assert.match(myReposSrc, /<PaginationBar/);
-  assert.match(myReposSrc, /fo-folder-icon/);
+  assert.match(boardSrc, /useViewportGridPageSize/);
+  assert.match(boardSrc, /<PaginationBar/);
 });

@@ -1,12 +1,71 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp,writeFile,rm,chmod } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { startReadOnlyIpc,validReadOnlyRequest } from '../../native-host/tab-project-native-host.mjs';
 import { createNativeReadClient } from '../../tools/readonly-client/native-client.mjs';
-import { parseTabArgs } from '../../tools/readonly-client/tab.mjs';
+import { PROTOCOL_VERSION, READONLY_CONTRACT_ID } from '../../native-host/tab-project-native-host.mjs';
+import { parseTabArgs, runTab } from '../../tools/readonly-client/tab.mjs';
+
+test('batch accepts inline JSON, UTF-8 files and stdin without shell quoting',async t=>{
+  const dir=await mkdtemp(path.join(os.tmpdir(),'tab-batch-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'批查 input.json');
+  const calls=[{method:'help',params:{method:'中文 "quoted"'}}];
+  const json=JSON.stringify(calls);
+  await writeFile(file,'\uFEFF'+json);
+  assert.deepEqual(parseTabArgs(['batch',json]),{calls});
+  assert.deepEqual(parseTabArgs(['batch','--file',file]),{calls});
+  const script=`import {parseTabArgs} from '${new URL('../../tools/readonly-client/tab.mjs',import.meta.url).href}';
+    console.log(JSON.stringify(parseTabArgs(['batch','-'])));`;
+  const child=spawnSync(process.execPath,['--input-type=module','-e',script],{input:json+'\r\n',encoding:'utf8'});
+  assert.equal(child.status,0,child.stderr);
+  assert.deepEqual(JSON.parse(child.stdout),{calls});
+  for(const args of [[],['--file'],['--file',file,'-'],['{}'],['['],['-',file]]) {
+    assert.throws(()=>parseTabArgs(['batch',...args]));
+  }
+});
+
+test('offline CLI validates envelopes and budgets without creating a client',async t=>{
+  const dir=await mkdtemp(path.join(os.tmpdir(),'tab-cli-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'参数 input.json');
+  await writeFile(file,'\uFEFF{"query":"中文","limit":1}');
+  assert.deepEqual(parseTabArgs(['read','bilibili.searchVideos','--params-file',file,'--limit','2']).params,{query:'中文',limit:2});
+  const offline=()=>assert.fail('must not connect');
+  const validate=calls=>runTab(['batch','--validate',JSON.stringify(calls)],offline);
+  const call={method:'bilibili.searchVideos',params:{query:'demo'},budget:{maxItems:2}};
+  assert.deepEqual(await validate([call]),{ok:true});
+  for(const calls of [[],Array(11).fill(call),[null],[{method:'exec'}],[{...call,view:'bad'}],
+    [{...call,params:{}}],[{...call,budget:{maxItems:0}}],[{calls:[call]}]]) {
+    assert.equal((await validate(calls)).error.code,'BAD_INPUT');
+  }
+  await writeFile(file,JSON.stringify([call]));
+  assert.deepEqual(await runTab(['batch','--file',file,'--validate'],offline),{ok:true});
+  const bad=await runTab(['batch','--validate','[private-value'],offline);
+  assert.equal(bad.error.code,'INVALID_JSON');
+  assert.ok(!JSON.stringify(bad).includes('private-value'));
+  assert.equal((await runTab(['help','--params-file',file+'-missing'],offline)).error.code,'INPUT_READ_ERROR');
+});
+
+test('doctor checks both contracts, closes IPC and never returns arbitrary metadata',async()=>{
+  const state={ok:true,protocol:PROTOCOL_VERSION,contractId:READONLY_CONTRACT_ID,
+    hostContractId:READONLY_CONTRACT_ID,methodsCompatible:true,hostVersion:'test',extra:'private'};
+  let closed=0;
+  const check=()=>runTab(['doctor'],()=>({
+    request(request){assert.deepEqual(request,{method:'diagnostics'});return state;},
+    close(){closed++;}
+  }));
+  const result=await check();
+  assert.equal(result.hostVersion,'test');
+  assert.equal(result.extra,undefined);
+  state.hostContractId='old';
+  assert.equal((await check()).error.code,'VERSION_MISMATCH');
+  assert.equal(closed,2);
+});
 
 async function fixture(t,{respond=true,timeoutMs=1000}={}) {
   const dir=await mkdtemp(path.join(os.tmpdir(),'tab-read-'));

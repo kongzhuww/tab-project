@@ -132,12 +132,11 @@ test('background hardening, modeless dialogs, SDK PaginationBar, CSS ownership, 
     bgDnr,
     bgDrawer,
     workerSrc,
-    myRepos,
+    repoPicker,
     ghNotifs,
     backpack,
     searchSlots,
     ghStars,
-    ghMyReposView,
     baseCss,
     tokensCoreCss,
     dockCss,
@@ -156,12 +155,11 @@ test('background hardening, modeless dialogs, SDK PaginationBar, CSS ownership, 
     readFile(new URL('../../src/background/dnr.ts', import.meta.url), 'utf8'),
     readFile(new URL('../../src/background/web-side-drawer.ts', import.meta.url), 'utf8'),
     readFile(new URL('../../src/background/employee-worker.ts', import.meta.url), 'utf8'),
-    readFile(new URL('../../src/github/my-repos-store.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/github/repository-picker.ts', import.meta.url), 'utf8'),
     readFile(new URL('../../src/github/github-notifications-store.ts', import.meta.url), 'utf8'),
     readFile(new URL('../../src/backpack/BackpackDialog.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/settings/SettingsSearchSlots.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/github/GitHubStarsBoard.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../../src/github/GitHubMyRepos.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/styles/base.css', import.meta.url), 'utf8'),
     readFile(new URL('../../src/design/tokens/core.css', import.meta.url), 'utf8'),
     readFile(new URL('../../src/styles/dock.css', import.meta.url), 'utf8'),
@@ -187,21 +185,20 @@ test('background hardening, modeless dialogs, SDK PaginationBar, CSS ownership, 
 
   // 2. Zero native alert()/confirm() and unified GitHub read client
   for (const [name, src] of [
-    ['my-repos-store.ts', myRepos],
+    ['repository-picker.ts', repoPicker],
     ['BackpackDialog.vue', backpack],
     ['SettingsSearchSlots.vue', searchSlots],
   ]) {
     assert.doesNotMatch(src, /(?<![.\w])(?:window\.)?(?:alert|confirm)\s*\(/, `${name} must not call native alert/confirm`);
   }
-  assert.match(myRepos, /readGitHubJson/);
-  assert.doesNotMatch(myRepos, /fetch\(`https:\/\/api\.github\.com\/user\/repos/);
+  assert.match(repoPicker, /readGitHubJson/);
+  assert.doesNotMatch(repoPicker, /fetch\(`https:\/\/api\.github\.com\/user\/repos/);
   assert.match(ghNotifs, /readGitHubJson/);
   assert.doesNotMatch(ghNotifs, /fetch\("https:\/\/api\.github\.com\/notifications/);
 
   // 3. SDK PaginationBar decoupling & CSS ownership
   for (const [name, src] of [
     ['GitHubStarsBoard.vue', ghStars],
-    ['GitHubMyRepos.vue', ghMyReposView],
   ]) {
     assert.match(src, /\.\.\/sdk\/ui(?:\/PaginationBar\.vue)?["']/, `${name} should import SDK PaginationBar`);
     assert.match(src, /\bPaginationBar\b/, `${name} should reference SDK PaginationBar`);

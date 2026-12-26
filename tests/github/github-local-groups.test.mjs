@@ -302,9 +302,9 @@ test('active classification paths contain no GitHub Lists mutation/query calls',
   assert.match(hero, /controller\.toggleBatch\(\)/);
   const workspace = await read('src/github/GitHubWorkspaceCard.vue');
   assert.match(workspace, /gh-header-msg-center-btn/);
-  assert.match(workspace, /gh-collection-switch-btn" title="切换到 Star 收藏"[^>]*><AppIcon name="repeat"/);
+  assert.doesNotMatch(workspace, /switch-to-my-repos|gh-collection-switch-btn/);
   const sidebar = await read('src/github/GitHubSidebarFolders.vue');
-  assert.match(sidebar, /gh-collection-switch-btn" title="切换到我的仓库"[^>]*><AppIcon name="repeat"/);
+  assert.doesNotMatch(sidebar, /switch-to-my-repos|切换到我的仓库/);
   assert.match(sidebar, /id="gh-folder-add-btn"[\s\S]*?gitHubService\.promptCreateFolder\(\)/);
   const book = await read('src/launcher/LauncherBookGuideDialog.vue');
   assert.match(book, /props.spreads/); assert.match(book, /bookCaseRef.value/);

@@ -67,7 +67,7 @@ export interface AiHotFeedState {
 }
 
 // Empty until this card is activated; do not present bundled samples as current news.
-export const aihotFeedState = shallowReactive<AiHotFeedState>({
+const aihotFeedState = shallowReactive<AiHotFeedState>({
   currentView: "feed",
   leaderboard: [], leaderboardSearch: "", leaderboardProvider: "",
   feedArticles: [], feedCategory: "", feedWindow: "24h",

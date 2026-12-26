@@ -26,7 +26,7 @@ node --test "tests/backpack/*.test.mjs"
 node tools/toolbox/run.mjs generated
 ```
 
-- `npm test` 默认静默成功用例和日志，只回一行 `OK (N tests)`；失败才输出用例位置、断言及失败文件的日志上下文，失败/取消仍返回非零。需要完整过程用 `npm test -- --verbose`，显式 `--test-reporter=tap` / `junit` 等保持原样（Toolbox 的结构化消费不受影响）。跳过与 TODO 数量会在摘要注明，零匹配不会报 OK。
+- `npm test` 默认静默成功用例和日志，无警告时只回一行 `OK`（`npm test --silent` 可省去 npm 标题）；失败才输出用例位置、断言及失败文件的日志上下文，失败/取消仍返回非零。需要完整过程用 `npm test -- --verbose`，显式 `--test-reporter=tap` / `junit` 等保持原样（Toolbox 的结构化消费不受影响）。需要跳过与 TODO 统计时设置 `TAB_TEST_COUNTS=1`；零匹配或全部跳过不报 OK。
 - 定向用 `node --test`；`npm test` 会追加全量文件。交付前仍按 AGENTS.md 跑完整检查，只回传计数和失败摘要。
 - 构建产物或浏览器检查先跑 `npm run check`。Toolbox 的前置条件、隔离方式与参数见 [工具箱说明](../tools/toolbox/README.md)；默认命令不包含所有专项。
 - 新测试按主要职责归类，行为写进测试标题。仅特殊前置条件、真实服务边界或跨模块流程需要补文档，不维护逐文件清单。
@@ -37,6 +37,7 @@ node tools/toolbox/run.mjs generated
 - 插件资料只读：`node --test tests/readonly/local-resources.test.mjs tests/readonly/resource-runtime.test.mjs tests/readonly/local-native-ipc.test.mjs`。仅合成资料/临时IPC，覆盖明确来源、共享备注清空/历史冲突、AI范围/远程发送/组件禁用/撤销、书签与RSS站点权限、revision续页拒绝、流式/XML限制和无写入。运行中不读取真实资料，不把本机IPC误当仅本机模型。
 - POSIX 只读安装：`node --test tests/readonly/posix-install.test.mjs`，仅在隔离 HOME 中执行生成的安装器；覆盖配置权限、更新保留密钥、绑定冲突/符号链接/长 socket 路径拒绝、runner 参数与路径转义、真实 Host 握手和重连，不读取真实账号。Mac 临时 socket 测试使用短路径以避开系统默认临时目录的长度限制；Linux 浏览器须另行实测。
 - 只读任务入口：`node --test tests/readonly/*.test.mjs`。`compact-contract.test.mjs` 验证单一方法源/实际工厂/Host 生成物一致、titles 瘦身、链接去敏、预算预检和错误引导；`version-state.test.mjs` 用合成 DOM/权限与 Native 帧验证状态页和版本诊断，不接管真实浏览器或读取个人账号。`native-ipc` / `native-stdio-handshake` 使用临时配置验证真实进程/IPC，不读取既有 IPC 密钥。DOM 测试与静态主题检查不等于浏览器视觉验收。
+- `WARN` 不阻塞 CI：CSS 的 !important、裸色值、首屏 KiB 预算及结构增量线索。语法、缺失资源、禁用依赖、既有隔离规则和测试断言仍阻塞。用 `node tools/toolbox/run.mjs architecture --json` 查结构差异；`verify --verbose` 查分项日志。
 - `npm run check` 后执行 `npm run audit:startup`，或 `npm run audit:startup -- --json` 查看各入口最大的静态依赖。发布构建会校验实际扩展目录的 HTML、同步 ES 导入、入口样式及 KiB 预算。预算不等于实测耗时或内存，动态导入、运行时请求、媒体和内联脚本不计入。
 - `node --test tests/runtime/runtime-races.test.mjs` 验证书签失效、播放队列补全及按前缀读取的一致性。
 

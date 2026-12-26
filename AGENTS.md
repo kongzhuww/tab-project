@@ -10,6 +10,7 @@
 - 仅在获准委派 Pi 时，AI 按需用 `tools/pi-profiles/route`（见同目录 README），不要求用户选预设，不递归委派。
 
 ## 测试捷径
+- `node tools/toolbox/run.mjs explain github` 查 Dock 模块；`architecture` 看新增风险。WARN 不阻塞。
 - `node tools/toolbox/run.mjs affected [--run]` 定向测；交付用 `verify --brief`（REVIEW 需复核）。开发看效果跑 `npm run ui:build:dev`（或 `ui:watch`）。
 
 ## 按任务选读（只查相关条目，不顺序通读）

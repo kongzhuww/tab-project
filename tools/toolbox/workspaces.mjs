@@ -17,7 +17,13 @@ export const modules = {
   music: dialog('music', '#music-workspace', 'input.lw-search-field'),
   siren: dialog('siren', '#siren-workspace', 'input.lw-search-field'),
   multica: card('multica', '.nav-item.new-button'),
-  'daily-aihot': card('daily-aihot', '#aihot-sidebar-feed-btn'),
+  // AI HOT 已迁到首页。测 24h → 7d → 24h，不等待远端数据。
+  'home-aihot': {
+    open: '.aihot-home-window-tabs [role=tab]:last-of-type',
+    panel: '.aihot-home-window-tabs:has([role=tab]:last-of-type[aria-selected=true])',
+    control: '[role=tab]:last-of-type', close: '.aihot-home-window-tabs [role=tab]:first-of-type',
+    scroll: true
+  },
   'daily-bilibili': card('daily-bilibili', '#fo-sidebar-recommend-btn'),
   'card-github': card('card-github', '#gh-sidebar-stars-btn'),
   settings: {
@@ -51,12 +57,16 @@ async function transition(spec, opening) {
     const el = document.querySelector(selector);
     return visible(el) && !el.disabled && el;
   }, selector);
+  if (spec.scroll) {
+    trigger.scrollIntoView({ block: 'center', behavior: 'instant' });
+    await frame();
+  }
   if (opening && visible(panel())) throw Error('already open: ' + spec.panel);
   const start = performance.now();
   trigger.click();
   await frame();
   if (!opening) {
-    await wait(() => !visible(panel()), 'close ' + spec.panel);
+    await wait(() => !visible(panel()) && (!spec.scroll || trigger.getAttribute('aria-selected') === 'true'), 'close ' + spec.panel);
     await frame();
     return;
   }

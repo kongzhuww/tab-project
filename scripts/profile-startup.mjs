@@ -9,15 +9,7 @@ import { launchIsolatedChromium } from './lib/isolated-chromium.mjs';
 const binary = process.env.OFFICE_CHROMIUM_BIN;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const copyItems = [
-  'generated',
-  'assets',
-  'newtab.html',
-  'newtab-search.html',
-  'options.html',
-  'bilibili.html',
-  'sidepanel.html',
-];
+import { pages, copyItems } from './lib/startup-pages.mjs';
 
 function classifyRequest(item) {
   const url = item.url || '';
@@ -41,14 +33,6 @@ const browser = await launchIsolatedChromium({
 });
 
 try {
-  const pages = [
-    { name: 'newtab', ready: "Boolean(document.querySelector('#mac-dock'))" },
-    { name: 'options', ready: "document.body.innerText.includes('保存') || document.body.innerText.includes('模块')" },
-    { name: 'github', ready: "Boolean(document.querySelector('#card-github'))" },
-    { name: 'bilibili', ready: "Boolean(document.querySelector('#daily-bilibili'))" },
-    { name: 'aihot', ready: "Boolean(document.querySelector('#vue-aihot-root'))" },
-    { name: 'newtab-search', ready: "Boolean(document.querySelector('#vue-search-launcher-root'))" },
-  ];
 
   const report = [];
 
@@ -110,7 +94,7 @@ try {
 
   assert.equal(browser.exceptions.length, 0, browser.exceptions.join('\n'));
 
-  console.table(
+  if (process.argv.includes('--verbose') && !process.argv.includes('--json')) console.table(
     report.map((r) => ({
       page: r.page,
       requests: r.totalRequests,
@@ -124,7 +108,8 @@ try {
       longTasks: r.longTaskCount,
     }))
   );
-  console.log(JSON.stringify({ ok: true, report }, null, 2));
+  if (!process.argv.includes('--json') && !process.argv.includes('--verbose')) console.log('OK');
+  else console.log(JSON.stringify({ ok: true, report }, null, 2));
 } finally {
   await browser.close({ removeTemp: true });
 }

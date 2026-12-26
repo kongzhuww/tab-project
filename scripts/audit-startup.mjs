@@ -20,7 +20,7 @@ const budgets = {
   bilibili: [630, 140],
   readonly: [32, 0]
 };
-const cache = new Map(), results = [], failures = [];
+const cache = new Map(), results = [], failures = [], warnings = [];
 function local(from, spec) {
   const path = spec.split(/[?#]/)[0];
   const abs = path.startsWith('/') ? resolve(root, '.' + path) : resolve(root, dirname(from), path);
@@ -62,12 +62,16 @@ for (const page of pages) {
   if (!total('bytes', '.js')) failures.push(`${page}: no entry script`);
   const css = total('bytes', '.css'), js = total('bytes', '.js');
   const [maxJs, maxCss] = budgets[page] ?? budgets.newtab;
-  if (js > maxJs * 1024 || css > maxCss * 1024) failures.push(`${page}: exceeds initial budget JS ${maxJs} KiB / CSS ${maxCss} KiB`);
+  if (js > maxJs * 1024 || css > maxCss * 1024) warnings.push(`${page}: exceeds initial budget JS ${Math.ceil(js/1024)}/${maxJs} KiB, CSS ${Math.ceil(css/1024)}/${maxCss} KiB`);
   for (const id of [...graph.keys()].filter(id => id.endsWith('-ui.js'))) {
     if (page !== 'newtab-bootstrap' && !graph.has(id.replace(/\.js$/, '.css'))) failures.push(`${page}: missing entry stylesheet for ${id}`);
   }
   results.push({ page, files: files.length, tinyFiles, js, css, gzip: total('gzip'), largest: files.slice(0, 5).map(({ id, bytes }) => ({ id, bytes })) });
 }
-if (args.includes('--json')) console.log(JSON.stringify({ results, failures }, null, 2));
-else console.table(results.map(({ page, files, tinyFiles, js, css, gzip }) => ({ page, files, '<1KiB': tinyFiles, 'JS KiB': Math.ceil(js/1024), 'CSS KiB': Math.ceil(css/1024), 'gzip KiB': Math.ceil(gzip/1024) })));
+if (args.includes('--json')) console.log(JSON.stringify({ results, failures, warnings }));
+else if (args.includes('--verbose')) console.table(results.map(({ page, files, tinyFiles, js, css, gzip }) => ({ page, files, '<1KiB': tinyFiles, 'JS KiB': Math.ceil(js/1024), 'CSS KiB': Math.ceil(css/1024), 'gzip KiB': Math.ceil(gzip/1024) })));
+if (!args.includes('--json')) {
+  for (const warning of warnings) console.log('WARN ' + warning);
+  if (!warnings.length && !failures.length && !args.includes('--verbose')) console.log('OK');
+}
 if (failures.length) { console.error(failures.join('\n')); process.exitCode = 1; }

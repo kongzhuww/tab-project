@@ -3,6 +3,33 @@ import { launchIsolatedChromium } from '../../scripts/lib/isolated-chromium.mjs'
 import { root } from './fixture.mjs';
 
 export function browser(check) {
+  check('github.retired-channel.isolated', async () => {
+    const instance = await launchIsolatedChromium({
+      binary: process.env.OFFICE_CHROMIUM_BIN, rootDir: root,
+      copyItems: ['generated', 'assets', 'newtab.html'],
+      extraFiles: { 'seed.html': '<!doctype html><body>fixture</body>' }
+    });
+    try {
+      const base = 'chrome-extension://' + instance.id + '/';
+      const seed = await instance.openFreshPageSession(base + 'seed.html');
+      await seed.wait('!!globalThis.chrome?.storage?.local');
+      await seed.evaluate("chrome.storage.local.set({logicweaver_installed_dock_modules:['bookmarks','card-github']})");
+      const tab = await instance.openFreshPageSession(base + 'newtab.html');
+      const dock = `document.querySelector('#mac-dock [data-dock-target="card-github"]')`;
+      await tab.wait(dock);
+      await tab.evaluate(`sessionStorage.setItem('lw-github-active-channel','repos'); ${dock}.click()`);
+      await tab.wait(`document.querySelector('#gh-sidebar-stars-btn[aria-current="true"]') && document.querySelector('#gh-global-top-search-input')`);
+      assert.ok(await tab.evaluate("!!document.querySelector('#gh-folder-add-btn')"));
+      assert.equal(await tab.evaluate("!!document.querySelector('#gh-owned-folders,.gh-collection-switch-btn')"), false);
+      await tab.evaluate("document.querySelector('#gh-sidebar-dashboard-btn').click()");
+      await tab.wait("document.querySelector('.gh-dashboard .repo-picker-anchor')");
+      assert.equal(await tab.evaluate("document.querySelector('.gh-dashboard').innerText.includes('我的仓库')"), false);
+      await tab.evaluate("document.querySelector('#gh-sidebar-stars-btn').click()");
+      await tab.wait("sessionStorage.getItem('lw-github-active-channel') === 'stars'");
+      assert.equal(instance.exceptions.length, 0);
+    } finally { await instance.close({ removeTemp: true }); }
+  });
+
   check('backpack.ctrl-a.isolated', async () => {
     const instance = await launchIsolatedChromium({
       binary: process.env.OFFICE_CHROMIUM_BIN, rootDir: root,

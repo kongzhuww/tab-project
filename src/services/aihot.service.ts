@@ -241,6 +241,29 @@ export class AiHotService {
     return fetchAiHotQuickSelectedItems(limit, signal, DEFAULT_AIHOT_API);
   }
 
+  /** 工作区只拿可选文章元信息，不把来源 raw、正文或未声明字段带入草稿。 */
+  private articlePreview(item: AiHotFeedArticle): AiHotFeedArticle {
+    const text = (value: unknown) => typeof value === "string" ? value : "";
+    const { id, title, summary, sourceName, published, category, url } = item;
+    return {
+      id: typeof id === "number" ? id : text(id),
+      title: text(title) || "无标题", summary: text(summary),
+      sourceName: text(sourceName) || "AI 资讯", published: text(published),
+      category: text(category), url: url === "#" ? "" : text(url)
+    };
+  }
+
+  public selectedFeedSnapshot(): AiHotFeedArticle[] {
+    const state = aihotFeedController.state;
+    if (state.feedWindow !== "24h" || state.feedCategory || this.displayed.get("feed") !== "aihot_feed_articles__24h") return [];
+    return state.feedArticles.slice(0, 30).map(item => this.articlePreview(item));
+  }
+
+  public async fetchSelectedArticles(signal: AbortSignal): Promise<AiHotFeedArticle[]> {
+    const { items } = await this.fetchFeedPage({ window: "24h", limit: 30 }, signal);
+    return this.mapFeedItems(items.filter(item => item && typeof item === "object")).map(item => this.articlePreview(item));
+  }
+
   public async fetchFeedPage(
     options: { window?: "24h" | "7d"; limit?: number; cursor?: string; category?: string } = {},
     signal?: AbortSignal
@@ -254,7 +277,7 @@ export class AiHotService {
       headers: { Accept: "application/json" },
       signal
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
     const data = await res.json();
     const list = Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : null;
     if (!list) throw new Error("资讯响应格式不匹配");

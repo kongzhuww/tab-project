@@ -14,7 +14,7 @@ import { races } from './races.mjs';
 import { modules, registerWorkspaces } from './workspaces.mjs';
 
 const suites = { interaction, virtual, batch, bundle, startup, browser, races, delivery, generated };
-const usage = 'node tools/toolbox/run.mjs [all|interaction|virtual|batch|bundle|startup|browser|modules|memory|multitabs|soak|races|delivery|generated|tests|affected|verify] [--tabs=5] [--seconds=5] [--module=backpack] [--json] [--save|--compare] [--runs=5]';
+const usage = 'node tools/toolbox/run.mjs [all|interaction|virtual|batch|bundle|startup|browser|modules|memory|multitabs|soak|races|delivery|generated|tests|affected|verify|explain|architecture] [--verbose] [--tabs=5] [--seconds=5] [--module=backpack] [--json] [--save|--compare] [--runs=5]';
 
 function script(file, args) {
   const run = spawnSync(process.execPath, ['scripts/' + file, ...args], {
@@ -22,7 +22,6 @@ function script(file, args) {
   });
   if (run.error) throw run.error;
   if (run.status !== 0) throw Error(file + ': ' + (run.stderr.trim() || 'exit ' + run.status).slice(0, 600));
-  // benchmark-startup prints a table before the final JSON; audit-startup is JSON only.
   const start = run.stdout.search(/^\{\s*"/m);
   if (start < 0) throw Error(file + ': missing JSON');
   return JSON.parse(run.stdout.slice(start));
@@ -32,15 +31,15 @@ function bundle(check) {
   check('bundle.initial-bytes', () => {
     const data = script('audit-startup.mjs', ['--json']);
     if (!data.results.length || data.failures.length) throw Error('Invalid startup audit');
-    return Object.fromEntries(data.results.flatMap(({ page, js, css, gzip }) =>
-      Object.entries({ js, css, gzip }).map(([key, n]) => [page + '.' + key, n])));
+    return { warnings: data.warnings, ...Object.fromEntries(data.results.flatMap(({ page, js, css, gzip }) =>
+      Object.entries({ js, css, gzip }).map(([key, n]) => [page + '.' + key, n]))) };
   });
 }
 
 function startup(check, runs) {
   check('startup.isolated', () => {
     if (!process.env.OFFICE_CHROMIUM_BIN) throw Error('Set OFFICE_CHROMIUM_BIN to an isolated-test Chromium executable');
-    const data = script('benchmark-startup.mjs', ['--runs=' + runs]);
+    const data = script('benchmark-startup.mjs', ['--runs=' + runs, '--json']);
     if (!data.ok || !data.summary.length || data.runs !== runs) throw Error('Incomplete benchmark');
     const metrics = { browser: data.browser, runs };
     for (const { page, ...row } of data.summary) {
@@ -74,17 +73,35 @@ function compare(report, baseline) {
 
 async function main() {
   const [name, ...args] = process.argv.slice(2);
+  if (name === 'architecture') {
+    const { values } = parseArgs({ args, options: { json: { type: 'boolean' }, verbose: { type: 'boolean' }, help: { type: 'boolean' } } });
+    if (values.help) return console.log('architecture [--json|--verbose]');
+    const { auditArchitecture } = await import('./architecture.mjs');
+    const report = auditArchitecture();
+    if (values.json) return console.log(JSON.stringify({ ok: true, ...report }));
+    if (values.verbose) console.table(report.metrics);
+    return console.log(report.warnings.map(w => 'WARN ' + w).join('\n') || 'OK');
+  }
+  if (name === 'explain') {
+    const { values, positionals } = parseArgs({ args, allowPositionals: true,
+      options: { json: { type: 'boolean' }, verbose: { type: 'boolean' }, help: { type: 'boolean' } } });
+    if (values.help) return console.log('explain <module> [--json|--verbose]');
+    if (positionals.length !== 1) throw Error('explain <module> [--json|--verbose]');
+    const { explain, formatExplain } = await import('./explain.mjs');
+    const info = explain(positionals[0]);
+    return console.log(values.json ? JSON.stringify(info) : formatExplain(info, values.verbose));
+  }
   if (['tests', 'affected', 'verify'].includes(name)) {
     const { command } = await import('./commands.mjs');
     return command(name, args);
   }
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { json: { type: 'boolean' }, save: { type: 'boolean' }, compare: { type: 'boolean' },
+    options: { json: { type: 'boolean' }, verbose: { type: 'boolean' }, save: { type: 'boolean' }, compare: { type: 'boolean' },
       tabs: { type: 'string' }, seconds: { type: 'string' },
       module: { type: 'string' }, help: { type: 'boolean' }, runs: { type: 'string' } }
   });
-  if (values.help) return console.log(usage + '\ntests [--module=github] | affected [--run] | verify [--brief] (command first; all accept --json)\n--module: ' + Object.keys(modules).join(', ')
+  if (values.help) return console.log(usage + '\ntests [--module=github] | affected [--run] | verify [--brief|--verbose] | explain github | architecture (command first; all accept --json)\n--module: ' + Object.keys(modules).join(', ')
     + '\n--runs: startup/modules 1-20 (default 5); memory 2-100 (default 10)'
     + '\nmultitabs: --tabs 1, 5 or 15 (default: all), --seconds 1-3600 (default 5)'
     + '\nsoak: --module (default backpack), --seconds 10-21600 (default 60)');
@@ -100,6 +117,7 @@ async function main() {
   const repeated = suite === 'memory';
   const runs = Number(values.runs ?? (repeated ? 10 : 5));
   const workspace = suite === 'modules' || repeated || timed;
+  if (workspace && values.module === 'daily-aihot') values.module = 'home-aihot';
   if (positionals.length > 1 || (!multi && !workspace && suite !== 'all' && !Object.hasOwn(suites, suite))
       || (values.module !== undefined && (!workspace || !Object.hasOwn(modules, values.module)))
       || (values.save && values.compare) || !Number.isInteger(runs) || runs < (repeated ? 2 : 1) || runs > (repeated ? 100 : 20)
@@ -120,7 +138,7 @@ async function main() {
     }
   } finally { await cleanup?.(); }
   const passed = results.filter(r => r.ok).length;
-  const report = { schema: 1, suite, date: new Date().toISOString(), ok: passed === results.length, passed, total: results.length, results };
+  const report = { schema: 1, suite, date: new Date().toISOString(), ok: results.length > 0 && passed === results.length, passed, total: results.length, results };
   const dir = fileURLToPath(new URL('./reports/', import.meta.url));
   const baseline = dir + [suite, values.module, tabs].filter(Boolean).join('.') + '.baseline.json';
   if (values.compare) report.changes = compare(report, JSON.parse(readFileSync(baseline, 'utf8')));
@@ -128,8 +146,15 @@ async function main() {
     mkdirSync(dir, { recursive: true });
     writeFileSync(baseline, JSON.stringify(report, null, 2) + '\n');
   }
-  if (values.json) console.log(JSON.stringify(report, null, 2));
-  else {
+  report.warnings = results.flatMap(r => r.metrics?.warnings ??
+    (r.metrics?.review && suite !== 'delivery' ? [r.name + ': review metrics (--verbose)'] : []));
+  if (!results.length) throw Error('No checks executed');
+  if (values.json) console.log(JSON.stringify(report));
+  else if (!values.verbose && !values.save && !values.compare) {
+    for (const row of results) if (!row.ok) console.log('FAIL', row.name, row.error);
+    if (report.ok) console.log(report.warnings.map(message => 'WARN ' + message).join('\n') || 'OK');
+  } else {
+    for (const message of report.warnings) console.log('WARN ' + message);
     if (workspace || multi) {
       console.table(results.map(({ name, ok, metrics, error }) => {
         if (!ok) return { name, status: 'FAIL', error: error.split('\n')[0] };

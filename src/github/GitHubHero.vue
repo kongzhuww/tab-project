@@ -11,9 +11,6 @@ import { t } from "../i18n";
 
 const props = defineProps<{
   hasCollection: boolean;
-  titleOverride?: string;
-  batchDisabled?: boolean;
-  batchDisabledTitle?: string;
 }>();
 
 const isUngroupedView = computed(() => starBoardState.selectedFolder === UNGROUPED_FOLDER_KEY);
@@ -21,7 +18,6 @@ const isUngroupedView = computed(() => starBoardState.selectedFolder === UNGROUP
 const defaultFolderName = computed(() => starBoardData.defaultFolderName || "默认");
 
 const displayHeroTitle = computed(() => {
-  if (props.titleOverride) return props.titleOverride;
   if (isUngroupedView.value) return defaultFolderName.value;
   if (starBoardState.selectedFolder) return starBoardState.selectedFolder;
   return defaultFolderName.value;
@@ -72,13 +68,12 @@ watch(
       id="gh-batch-toggle-btn"
       type="button"
       class="gh-batch-toggle-btn"
-      :class="{ active: !props.batchDisabled && githubBatchBarState.active }"
-      :aria-pressed="!props.batchDisabled && githubBatchBarState.active"
-      :disabled="props.batchDisabled"
-      :title="props.batchDisabled ? (props.batchDisabledTitle || '当前视图暂不支持批量操作') : t('github.hero.batchToggle')"
-      @click="!props.batchDisabled && controller.toggleBatch()"
+      :class="{ active: githubBatchBarState.active }"
+      :aria-pressed="githubBatchBarState.active"
+      :title="t('github.hero.batchToggle')"
+      @click="controller.toggleBatch()"
     >
-      <span class="gh-batch-btn-text">{{ !props.batchDisabled && githubBatchBarState.active ? t('github.hero.batchBack') : t('github.hero.batch') }}</span>
+      <span class="gh-batch-btn-text">{{ githubBatchBarState.active ? t('github.hero.batchBack') : t('github.hero.batch') }}</span>
     </button>
   </div>
 </template>

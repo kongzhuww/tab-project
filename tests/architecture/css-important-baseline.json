@@ -17,7 +17,6 @@
   "src/bookmarks/BookmarkBoardSection.vue": 6,
   "src/core/AppWindowFrame.vue": 5,
   "src/core/StageManagerRail.vue": 5,
-  "src/github/GitHubMyRepos.vue": 5,
   "src/github/GitHubNotificationDetailDrawer.vue": 5,
   "src/github/GitHubSidebarFolders.vue": 3,
   "src/github/GitHubStarsRepoCard.vue": 8,

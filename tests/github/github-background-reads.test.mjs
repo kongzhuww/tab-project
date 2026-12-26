@@ -11,14 +11,15 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 function sandbox(extra = {}) {
   return vm.createContext({ AbortController, DOMException, URL, setTimeout, clearTimeout,
-    reactive: x => x, readonly: x => x, ...extra });
+    reactive: x => x, readonly: x => x, shallowRef: value => ({ value }), ...extra });
 }
 
 test('discovery read survives view detach and returns without duplicate fetch', async () => {
   const pending = deferred(); let calls = 0;
   const ctx = sandbox({ loadGitHubReadHeaders: async () => ({}),
     readGitHubJson: async () => { calls++; return pending.promise; }, GitHubReadError: Error });
-  vm.runInContext(slot + '\n' + await source('src/github/trending-store.ts') + '\nglobalThis.api = gitHubTrendingController;', ctx);
+  vm.runInContext([slot, await source('src/sdk/data/read-resource.ts'), await source('src/github/trending-service.ts'),
+    await source('src/github/trending-store.ts'), 'globalThis.api = gitHubTrendingController;'].join('\n'), ctx);
   const first = new AbortController();
   const detach = ctx.api.attachView(first.signal);
   await flush(); first.abort(); detach();
@@ -29,6 +30,33 @@ test('discovery read survives view detach and returns without duplicate fetch', 
   assert.equal(calls, 1);
   assert.equal(ctx.api.state.hasLoaded, true);
   assert.equal(ctx.api.state.errorMessage, '');
+});
+
+test('discovery drops stale ranges and reports partial and empty results separately', async () => {
+  const calls = [];
+  const ctx = sandbox({ loadGitHubReadHeaders: async () => ({}), GitHubReadError: Error,
+    readGitHubJson: async (_path, { signal }) => {
+      const task = deferred(); calls.push({ task, signal }); return task.promise;
+    } });
+  vm.runInContext([slot, await source('src/sdk/data/read-resource.ts'), await source('src/github/trending-service.ts'),
+    await source('src/github/trending-store.ts'), 'globalThis.api = gitHubTrendingController;'].join('\n'), ctx);
+  ctx.api.attachView(new AbortController().signal);
+  await flush();
+  const next = ctx.api.switchRange(30);
+  await flush();
+  assert.equal(calls[0].signal.aborted, true);
+  calls[1].task.resolve({ data: { items: [{ full_name: 'test/new' }], incomplete_results: true } });
+  await next;
+  calls[0].task.resolve({ data: { items: [{ full_name: 'test/old' }] } });
+  await flush();
+  assert.equal(ctx.api.state.phase, 'partial');
+  assert.equal(ctx.api.state.repos[0].full_name, 'test/new');
+  const refresh = ctx.api.refresh();
+  assert.equal(ctx.api.state.phase, 'refreshing');
+  await flush();
+  calls[2].task.resolve({ data: { items: [] } });
+  await refresh;
+  assert.equal(ctx.api.state.phase, 'empty');
 });
 
 async function details() {

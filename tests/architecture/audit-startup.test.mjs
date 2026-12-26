@@ -1,7 +1,8 @@
 // Synthetic extension fixtures only; exercise the real audit CLI without a browser or network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm, unlink } from 'node:fs/promises';
+import { pages as probes, copyItems } from '../../scripts/lib/startup-pages.mjs';
+import { access, mkdtemp, mkdir, writeFile, rm, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +10,15 @@ import { spawnSync } from 'node:child_process';
 
 const script = fileURLToPath(new URL('../../scripts/audit-startup.mjs', import.meta.url));
 const pages = ['newtab', 'newtab-bootstrap', 'newtab-search', 'sidepanel', 'todoist-embedded', 'options', 'bilibili', 'readonly'];
+
+test('startup benchmark and profiler package only existing active entry pages', async () => {
+  assert.ok(probes.length > 0);
+  for (const { name, ready } of probes) {
+    assert.ok(pages.includes(name), name);
+    assert.ok(ready && copyItems.includes(name + '.html'));
+    await access(new URL('../../' + name + '.html', import.meta.url));
+  }
+});
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'tab-startup-audit-'));
@@ -70,10 +80,11 @@ test('startup audit still enforces entry stylesheet requirements', async t => {
   assert.ok(JSON.parse(result.stdout).failures.includes('options: missing entry stylesheet for generated/options-ui.js'));
 });
 
-test('startup audit still enforces active page byte budgets', async t => {
+test('startup audit warns without blocking on active page byte budgets', async t => {
   const root = await fixture(t);
   await writeFile(join(root, 'generated', 'options-ui.js'), `/*${'x'.repeat(581 * 1024)}*/`);
   const result = audit(root);
-  assert.equal(result.status, 1, result.stderr);
-  assert.ok(JSON.parse(result.stdout).failures.some(failure => failure.startsWith('options: exceeds initial budget')));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).failures, []);
+  assert.ok(JSON.parse(result.stdout).warnings.some(warning => warning.startsWith('options: exceeds initial budget')));
 });

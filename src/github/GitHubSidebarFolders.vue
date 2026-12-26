@@ -18,7 +18,6 @@ const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true }
 
 const emit = defineEmits<{
   "ensure-stars-channel": [];
-  "switch-to-my-repos": [];
 }>();
 
 const FOLDER_DRAG_TYPE = "application/x-gh-sidebar-folder-id";
@@ -394,7 +393,6 @@ useActiveListeners(
     >
       <span class="gh-sf-section-title">Star 分组</span>
       <div class="gh-sf-head-actions">
-        <button type="button" class="gh-collection-icon-btn gh-collection-switch-btn" title="切换到我的仓库" aria-label="切换到我的仓库" @click.stop="emit('switch-to-my-repos')"><AppIcon name="repeat" :size="12" /></button>
         <button
           id="gh-folder-add-btn"
           type="button"

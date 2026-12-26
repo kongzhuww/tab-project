@@ -13,8 +13,9 @@ const topics = {
   settings: /^(home-settings|i18n|system-theme|plugin-market|legal-notices|custom-select)/,
   css: /^(css-|ui-parity|system-theme|widget-skins|toolkit-glass-surface|stage-manager|aihot-layout)/,
   i18n: /^i18n\.test\.mjs$/,
+  toolbox: /^toolbox-/,
   reporter: /^test-reporter\.test\.mjs$/,
-  build: /^(audit-generated|clean-generated|release-)/,
+  build: /^(audit-startup|audit-generated|clean-generated|release-)/,
   virtual: /^virtual-/
 };
 
@@ -59,6 +60,9 @@ export function changes() {
 const rules = [
   [/^src\/sdk\/virtual\//, 'virtual backpack stickers', 'interaction virtual batch'],
   [/^src\/sdk\/ui\//, 'sdk css'],
+  [/^src\/sdk\/data\//, 'sdk github ai aihot', 'races'],
+  [/^src\/github\/(?:repository-picker|useRepositorySnapshot|usePromptRepositoryPicker)\.ts$/, 'github ai sdk', 'modules'],
+  [/^src\/services\/aihot\.service\.ts$/, 'ai aihot sdk'],
   [/^src\/(?:backpack|stickers)\//, 'virtual backpack stickers', 'interaction virtual batch'],
   [/^src\/(?:github|bilibili|music|wallpaper|bookmarks)\//, null, 'modules'],
   [/^src\/(?:sync\/|services\/(?:webdav|sync))/, 'sync storage security'],
@@ -72,7 +76,8 @@ const rules = [
   [/^src\/launcher\//, 'launcher aihot home'],
   [/^src\/settings\//, 'settings i18n'],
   [/^src\/dock\//, 'home launcher'],
-  [/^scripts\/(?:clean-generated|audit-generated|build-release)\.mjs$/, 'build', 'generated'],
+  [/^scripts\/(?:clean-generated|audit-startup|audit-generated|build-release)\.mjs$/, 'build', 'generated'],
+  [/^scripts\/(?:benchmark-startup|profile-startup|lib\/startup-pages)\.mjs$/, 'build', 'startup'],
   [/^scripts\/build-bg\.mjs$/, 'build security'],
   [/^scripts\/(?:generate-readonly-contract|sync-readonly-host)\.mjs$/, 'readonly'],
   [/^scripts\/(?:run-tests|test-reporter)\.mjs$/, 'reporter'],
@@ -86,6 +91,7 @@ export function recommend(index, paths) {
     if (known.has(path)) { selected.add(path); continue; }
     if (path.endsWith('.md')) { tools.add('delivery'); continue; }
     if (path.startsWith('tools/toolbox/')) {
+      for (const test of index.groups.toolbox ?? []) selected.add(test);
       for (const job of ['all', 'delivery', 'generated', 'races']) tools.add(job);
       continue;
     }

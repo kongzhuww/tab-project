@@ -55,7 +55,7 @@
 | :--- | :--- | :--- |
 | **AI 工作区** | `src/ai-workspace/AiWorkspaceDialog.vue`<br>`AiSettings.vue` / `ModelProvidersPanel.vue` / `McpSettingsPanel.vue`<br>`McpMountPopover.vue` / `ProviderPicker.vue` / `NativeSettings.vue`<br>`AiSchedulePanel.vue` / `src/agents/EmployeesPanel.vue`<br>`src/agents/github-organizer.ts` / `GitHubOrganizerModal.vue` | 统一多提供商模型中心与搜索选择器、双传输 MCP 工具中心（远程 HTTP/SSE + 本机 Stdio 与 `allow/ask/deny` 内联审批）、本机 CLI/ACP 代理（Pi / Claude Code / Codex / OpenCode / ACP）、定时任务看板与极简数字员工（含 GitHub 仓库分类专员；模块 ID 保持 `multica` 以兼容已有存储）。 |
 | **b站插件** | `src/bilibili/BilibiliWorkspace.vue`<br>`src/bilibili/rich-text.ts` / `BiliRichText.vue`<br>`src/bilibili/bili-notify.ts` | B站双栏收藏夹整理（接入 `sdk/collections` 预取缓冲池与 0ms 乐观删除/补位、`sdk/ui` `PaginationBar` 与 `BatchActionBar`）、AI 字幕提取、评论区 `@提及` 本地 UP 预览、刹那观察室订阅视频、小窗播放与电台系列管理。电台优先抓取 DASH 纯音频流（M4A，~3MB），防盗链与 8 秒卡顿自动切备用 CDN 源。 |
-| **github插件** | `src/github/GitHubWorkspaceCard.vue`<br>`src/github/GitHubStarsBoard.vue` / `GitHubSidebarFolders.vue`<br>`src/github/GitHubMyRepos.vue` / `src/sdk/ui/useViewportGridPageSize.ts` | GitHub 工作区：Star 仓库与**「我的仓库」**免滚轮按屏自适应 4 列分页（`src/sdk/ui` `PaginationBar`）、0ms 乐观取消 Star 与预取缓冲补位（`sdk/collections`）、B 站风格金黄文件夹树与拖拽归类、开阔式 Markdown README 阅读与一键创建关联待办，以及远端 GitHub Topics 实时同步。 |
+| **github插件** | `src/github/GitHubWorkspaceCard.vue`<br>`src/github/GitHubStarsBoard.vue` / `GitHubSidebarFolders.vue`<br>`src/sdk/ui/useViewportGridPageSize.ts` | GitHub 工作区：Star 收藏免滚轮按屏自适应 4 列分页（`src/sdk/ui` `PaginationBar`）、0ms 乐观取消 Star 与预取缓冲补位（`sdk/collections`）、B 站风格金黄文件夹树与拖拽归类、开阔式 Markdown README 阅读与一键创建关联待办。 |
 
 > **已退役**：`daily-aihot` 全屏插件及独立页 `aihot.html` 已退场；相关能力（24h/7d 时间窗口、自定义 RSS 频道切换、分页加载、刷新与右键加入书籍/阅读器）已迁入 Hero 小组件 `src/launcher/LauncherAiHotCard.vue`（阅读器仍由 `src/viewers/FloatingDocumentViewer.vue` 提供）。
 
@@ -93,7 +93,7 @@
 * **`mcp-hub.service.ts`（`mcp-schema.ts` / `mcp-transport.ts`） / `native-bridge.service.ts`**：双传输 MCP 中心（远程 `StreamableHTTP`/`SSE` + `native-host` v1.4.0 `stdio`）、标准 `mcpServers` JSON 导入导出、工具 Schema 编译、`allow/ask/deny` 权限管理与本机 AI CLI/ACP 桥接客户端。
 * **`bilibili.service.ts`（`bilibili-playback.ts`） / `bilibili-channel.service.ts`**：B站 API 门面、WBI 鉴权、DASH 纯音频/视频流解析、字幕轨道与频道/关注流读取。
 * **`todoist.service.ts` / `todoist-core.ts`（`todoist-timers.ts` / `todoist-workspace-loader.ts`）**：Todoist REST API 封装、离线快照与在线多视图聚合、番茄钟计时状态、结构化错误与限流冷却重试控制。
-* **`github.service.ts`（`github-star-ops.ts`） / `my-repos-store.ts`**：GitHub Star 仓库分页读取与乐观取消/回滚、分类缓存、个人仓库读取与 GitHub Topics 远端实时同步更新。
+* **`github.service.ts`（`github-star-ops.ts`）**：GitHub Star 仓库分页读取与乐观取消/回滚、分类缓存。开源发现读取见 `src/github/trending-service.ts`。
 * **`src/services/webdav.service.ts`（`webdav-shard-sync.ts`） / `sync.service.ts` / `sync-schema.ts`**：WebDAV 协议客户端、v3 多分域增量三方合并同步、统一同步 Schema / 连接组事实源与本地数据快照序列化。
 * **`src/core/storage-repo.ts`**：Promise 化扩展存储适配器（`readExtensionStorage` / `writeExtensionStorage` / `removeExtensionStorage` / `watchLocalStorageKeys`，统一 `chrome.storage.local` 权威读写、变更监听与 `localStorage` 回退）。
 * **`src/core/http-timeout.ts` & `src/core/read-session.ts` & `src/core/url-utils.ts`**：统一请求超时截止控制（`deadlineSignal` / `fetchWithTimeout`）、读取会话排他控制（`ReadSessionSlot`）与 HTTPS 图片/资源 URL 规范化工具（`toHttpsUrl`）。

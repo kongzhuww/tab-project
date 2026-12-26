@@ -1,3 +1,22 @@
+# tab-read（仓库内 CLI）
+
+- `tab-read read bilibili.searchVideos --params-file "params.json"`：文件为 UTF-8 JSON 对象（如 `{"query":"示例"}`）；按命令行顺序合并参数，后值覆盖前值。
+- `tab-read batch --validate --file calls.json` 或 `tab-read batch --validate -`：离线检查 1–10 项、48 KiB、只读方法、结构、声明的必填键和预算范围。依赖仓库内 Host 和方法目录，不连接 IPC；不验证业务值、组合条件、账号或授权。
+- `tab-read doctor`：仅请求 diagnostics，核对 IPC、Host 与扩展的协议和契约；加 `--verbose` 查看 Node、Host、扩展版本。启动 CLI 本身需要可用的 Node。
+- 校验和诊断成功只输出 `OK`；正常查询和详细诊断输出 JSON。CLI 失败返回退出码 1，stdout 为单行 `{"ok":false,"error":{"code":"…","message":"…"}}`，保留服务端的 nextAction。批查逐项错误仍查看原始结果。
+
+## 批查（本机 IPC）
+
+输入为 UTF-8 JSON 数组（可带 BOM），例如 `[{"method":"capabilities"},{"method":"help","params":{"method":"todoist.listTasks"}}]`。PowerShell 和 cmd 均可用 `tab-read batch --file ".\batch input.json"`，相对路径从当前目录解析。
+
+PowerShell 7 可直接管道输入（Windows PowerShell 5.1 含中文时优先用文件）：
+
+```powershell
+'[{"method":"capabilities"}]' | tab-read batch -
+```
+
+cmd 可用 `tab-read batch - < "batch input.json"`。脚本也可直接向 stdin 写入 JSON 后关闭输入。原有内联 JSON 形式仍可用。
+
 # ego 只读客户端
 
 这里是 `client.mjs` / `discovery.mjs` 的维护源。部署到本机技能时复制这两个文件；本机可选 `extension-id.txt` 不提交。工具不进入扩展安装 ZIP，不依赖 Agent Reach。
