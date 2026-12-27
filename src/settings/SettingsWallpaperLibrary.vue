@@ -10,7 +10,7 @@
         style="background: linear-gradient(135deg, var(--brand-accent), var(--brand-accent-hover)); border: none; font-weight: 600;"
         @click="handleConnectSteamWorkshop"
       >
-        ⚡ 关联 wallpaper 文件夹
+        {{ t('settings.wallpaper.connectFolder') }}
       </button>
       <button type="button" class="btn-primary" @click="handleImportWallpaperImage">
         {{ t('settings.wallpaper.importImage') }}
@@ -52,13 +52,13 @@
   <!-- 2. Steam 创意工坊本地壁纸库 -->
   <div class="field full-width">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-      <label style="margin-bottom: 0;">Steam 创意工坊壁纸 <span style="font-weight: 500; color: var(--muted);">({{ settingsWorkshopItems.length }})</span></label>
+      <label style="margin-bottom: 0;">{{ t('settings.wallpaper.workshopTitle') }} <span style="font-weight: 500; color: var(--muted);">({{ settingsWorkshopItems.length }})</span></label>
       <div v-if="settingsWorkshopItems.length" style="display: flex; gap: 8px; align-items: center;">
         <SearchInput
           v-model="settingsWorkshopSearchQuery"
           size="xs"
-          placeholder="搜索工坊壁纸..."
-          aria-label="搜索工坊壁纸"
+          :placeholder="t('settings.wallpaper.workshopSearchPlaceholder')"
+          :aria-label="t('settings.wallpaper.workshopSearchPlaceholder')"
           style="width: 170px;"
         />
         <button
@@ -69,7 +69,7 @@
           @click="handleRescanSteamWorkshop"
         >
           <AppIcon name="refresh" :size="11" :spin="isScanningWorkshopSettings" />
-          <span>{{ isScanningWorkshopSettings ? '扫描中...' : '重新扫描' }}</span>
+          <span>{{ isScanningWorkshopSettings ? t('settings.wallpaper.scanning') : t('settings.wallpaper.rescan') }}</span>
         </button>
       </div>
     </div>
@@ -79,13 +79,13 @@
       style="padding: 24px; text-align: center; border: 1px dashed var(--border); border-radius: 10px; margin-top: 6px; color: var(--muted); font-size: 12px; background: rgba(56, 189, 248, 0.03);"
     >
       <div style="font-size: 24px; margin-bottom: 6px;">🎮</div>
-      <div style="color: var(--text); font-weight: 600; margin-bottom: 4px;">未关联 Steam 创意工坊目录</div>
+      <div style="color: var(--text); font-weight: 600; margin-bottom: 4px;">{{ t('settings.wallpaper.workshopEmptyTitle') }}</div>
       <div style="line-height: 1.6; max-width: 580px; margin: 0 auto 10px;">
-        点击上方「⚡ 关联 Steam 工坊 (431960)」选择电脑中的壁纸文件夹：<br>
-        <span style="color: var(--text);">• macOS (WallpaperMachine):</span> <code>~/Library/Application Support/WallpaperMachine/Library</code>（Finder 按 <code>Cmd+Shift+G</code> 粘贴直达）<br>
-        <span style="color: var(--text);">• Windows Steam 默认:</span> <code>Steam/steamapps/workshop/content/431960</code><br>
-        <span style="color: var(--text);">• macOS Steam 默认:</span> <code>~/Library/Application Support/Steam/steamapps/workshop/content/431960</code><br>
-        <span style="color: var(--text);">• 自定义壁纸包:</span> 也可直接选择存放壁纸的任意文件夹或单个壁纸目录。
+        {{ t('settings.wallpaper.workshopEmptyIntro') }}<br>
+        <span style="color: var(--text);">• macOS (WallpaperMachine):</span> <code>~/Library/Application Support/WallpaperMachine/Library</code>{{ t('settings.wallpaper.workshopEmptyMacHint') }} <code>Cmd+Shift+G</code> {{ t('settings.wallpaper.workshopEmptyMacHintEnd') }}<br>
+        <span style="color: var(--text);">• Windows Steam:</span> <code>Steam/steamapps/workshop/content/431960</code><br>
+        <span style="color: var(--text);">• macOS Steam:</span> <code>~/Library/Application Support/Steam/steamapps/workshop/content/431960</code><br>
+        <span style="color: var(--text);">• {{ t('settings.wallpaper.workshopEmptyCustomLabel') }}</span> {{ t('settings.wallpaper.workshopEmptyCustomDesc') }}
       </div>
     </div>
 
@@ -111,13 +111,13 @@
           </div>
 
           <span class="wallpaper-card-badge" :style="{ background: item.type === 'video' ? '#8b5cf6' : 'var(--brand-accent)' }">
-            {{ item.type === 'video' ? '4K 视频' : (item.type === 'web' ? 'Web 交互' : t('settings.wallpaper.scenePreview')) }}
+            {{ item.type === 'video' ? t('settings.wallpaper.badge.video4k') : (item.type === 'web' ? t('settings.wallpaper.badge.web') : t('settings.wallpaper.scenePreview')) }}
           </span>
           <span v-if="currentWallpaperValue?.workshopId === item.id" class="wallpaper-card-active-pill">
             ✓ {{ t('common.inUse') }}
           </span>
           <span v-else-if="applyingWorkshopSettingsId === item.id" class="wallpaper-card-active-pill" style="background: #eab308;">
-            ⏳ 写入中...
+            {{ t('settings.wallpaper.applying') }}
           </span>
         </div>
 
@@ -156,7 +156,7 @@
     </div>
 
     <div v-if="wallpaperHistory.length === 0" style="padding: 24px; text-align: center; border: 1px dashed var(--border); border-radius: 10px; margin-top: 10px; color: var(--muted); font-size: 12px;">
-      暂无导入的自定义壁纸，点击上方「＋ 导入本地图片」或「▶ 导入动态视频」添加你喜爱的桌面壁纸！
+      {{ t('settings.wallpaper.emptyHistory') }}
     </div>
 
     <div v-else class="wallpaper-library-grid">
@@ -190,13 +190,13 @@
             {{ item.kind === '视频' ? '▶' : '🖼️' }}
           </div>
 
-          <span class="wallpaper-card-badge">{{ item.kind || '本地' }}</span>
-          <span v-if="isWallpaperActive(item)" class="wallpaper-card-active-pill">✓ 使用中</span>
+          <span class="wallpaper-card-badge">{{ formatWallpaperKind(item.kind) }}</span>
+          <span v-if="isWallpaperActive(item)" class="wallpaper-card-active-pill">✓ {{ t('common.inUse') }}</span>
 
           <button
             type="button"
             class="wallpaper-card-delete-btn"
-            :title="confirmingWallpaperDelete === item.id ? '再次点击确认删除' : '删除该壁纸'"
+            :title="confirmingWallpaperDelete === item.id ? t('settings.wallpaper.deleteConfirm') : t('settings.wallpaper.deleteTitle')"
             @click.stop="handleDeleteWallpaper(item)"
           >
             <AppIcon :name="confirmingWallpaperDelete === item.id ? 'check' : 'close'" :size="11" />
@@ -212,12 +212,12 @@
               @keydown="onImeEnter($event, () => saveRenameWallpaper(item))"
               @keydown.esc="cancelRenameWallpaper"
             />
-            <button type="button" class="wallpaper-card-edit-btn" title="保存" @click="saveRenameWallpaper(item)"><AppIcon name="check" :size="12" /></button>
-            <button type="button" class="wallpaper-card-edit-btn" title="取消" @click="cancelRenameWallpaper"><AppIcon name="close" :size="12" /></button>
+            <button type="button" class="wallpaper-card-edit-btn" :title="t('common.save')" @click="saveRenameWallpaper(item)"><AppIcon name="check" :size="12" /></button>
+            <button type="button" class="wallpaper-card-edit-btn" :title="t('common.cancel')" @click="cancelRenameWallpaper"><AppIcon name="close" :size="12" /></button>
           </template>
           <template v-else>
-            <span class="wallpaper-card-title" :title="item.title">{{ item.title || '自定义壁纸' }}</span>
-            <button type="button" class="wallpaper-card-edit-btn" title="重命名" @click="startRenameWallpaper(item)"><AppIcon name="edit" :size="12" /></button>
+            <span class="wallpaper-card-title" :title="item.title">{{ item.title || t('settings.wallpaper.kind.custom') }}</span>
+            <button type="button" class="wallpaper-card-edit-btn" :title="t('common.rename')" @click="startRenameWallpaper(item)"><AppIcon name="edit" :size="12" /></button>
           </template>
         </div>
       </div>
@@ -246,7 +246,7 @@ import { useSettingsSession } from "./settings-session";
 
 const { isAlive, isCurrentTab, notify } = useSettingsSession();
 
-const BUILTIN_WALLPAPERS: Array<{
+const BUILTIN_WALLPAPERS = computed<Array<{
   id: string;
   title: string;
   kind: string;
@@ -254,16 +254,23 @@ const BUILTIN_WALLPAPERS: Array<{
   thumb?: string;
   style?: string;
   isBuiltin?: boolean;
-}> = [
+}>>(() => [
   {
     id: "builtin-mountain",
-    title: "默认山景 (Mountains)",
-    kind: "内置",
+    title: t("settings.wallpaper.builtinMountainTitle"),
+    kind: t("settings.wallpaper.kind.builtin"),
     value: DEFAULT_MOUNTAIN_VALUE,
     thumb: "assets/newtab-mountains.avif",
     isBuiltin: true,
   },
-];
+]);
+
+function formatWallpaperKind(kind?: string): string {
+  if (kind === "视频") return t("settings.wallpaper.frame.video");
+  if (kind === "内置") return t("settings.wallpaper.kind.builtin");
+  if (!kind || kind === "本地") return t("settings.wallpaper.kind.local");
+  return kind;
+}
 
 const wallpaperHistory = ref<WallpaperHistoryItem[]>([]);
 const currentWallpaperValue = ref<any>(null);
@@ -318,9 +325,9 @@ async function handleConnectSteamWorkshop() {
     connectedWorkshopFolder.value = handle.name;
     const items = await scanWorkshopDirectory(handle);
     settingsWorkshopItems.value = items;
-    notify(`成功连接并加载 ${items.length} 款本地 Steam 壁纸！`);
+    notify(t("settings.wallpaper.notify.workshopConnected", { count: items.length }));
   } catch (e: any) {
-    if (e?.name !== "AbortError") notify(`关联工坊失败: ${e.message}`, true);
+    if (e?.name !== "AbortError") notify(t("settings.wallpaper.notify.workshopConnectFailed", { error: e.message }), true);
   } finally {
     isScanningWorkshopSettings.value = false;
   }
@@ -342,9 +349,9 @@ async function handleRescanSteamWorkshop() {
     connectedWorkshopFolder.value = handle.name;
     const items = await scanWorkshopDirectory(handle);
     settingsWorkshopItems.value = items;
-    notify(`重新扫描完成，共 ${items.length} 款工坊壁纸`);
+    notify(t("settings.wallpaper.notify.workshopRescanned", { count: items.length }));
   } catch (e: any) {
-    notify(`扫描工坊失败: ${e.message}`, true);
+    notify(t("settings.wallpaper.notify.workshopScanFailed", { error: e.message }), true);
   } finally {
     isScanningWorkshopSettings.value = false;
   }
@@ -356,9 +363,9 @@ async function handleApplyWorkshopFromSettings(item: WorkshopItemInfo) {
   try {
     await applyWorkshopWallpaper(item);
     await loadWallpaperData();
-    notify(item.type === "scene" ? t("settings.wallpaper.scenePreview") + " · " + item.title : `已应用壁纸「${item.title}」`);
+    notify(item.type === "scene" ? t("settings.wallpaper.scenePreview") + " · " + item.title : t("settings.wallpaper.notify.appliedQuoted", { title: item.title }));
   } catch (e: any) {
-    notify(e.message === "UNSUPPORTED_WE_SCENE" ? t("settings.wallpaper.sceneError") : `应用工坊壁纸失败: ${e.message}`, true);
+    notify(e.message === "UNSUPPORTED_WE_SCENE" ? t("settings.wallpaper.sceneError") : t("settings.wallpaper.notify.applyWorkshopFailed", { error: e.message }), true);
   } finally {
     applyingWorkshopSettingsId.value = null;
   }
@@ -402,7 +409,7 @@ async function loadWallpaperData() {
       }
     });
   } catch (e: any) {
-    wallpaperStatusMsg.value = `壁纸库读取失败: ${e.message || "未知错误"}`;
+    wallpaperStatusMsg.value = t("settings.wallpaper.notify.readFailed", { error: e.message || t("settings.wallpaper.unknownError") });
   } finally {
     wallpaperLoading.value = false;
   }
@@ -469,10 +476,10 @@ async function handleSelectWallpaper(item: any) {
       await WallpaperService.setWallpaper(item.value);
       currentWallpaperValue.value = item.value;
     }
-    notify(`已应用壁纸: ${item.title || "自定义壁纸"}`);
-    wallpaperStatusMsg.value = `✓ 已成功应用壁纸「${item.title || "壁纸"}」`;
+    notify(t("settings.wallpaper.notify.applied", { title: item.title || t("settings.wallpaper.kind.custom") }));
+    wallpaperStatusMsg.value = t("settings.wallpaper.status.applied", { title: item.title || t("settings.wallpaper.kind.default") });
   } catch (e: any) {
-    notify(e.message === "UNSUPPORTED_WE_SCENE" ? t("settings.wallpaper.sceneError") : `应用失败: ${e.message}`, true);
+    notify(e.message === "UNSUPPORTED_WE_SCENE" ? t("settings.wallpaper.sceneError") : t("settings.wallpaper.notify.applyFailed", { error: e.message }), true);
   }
 }
 
@@ -484,9 +491,9 @@ async function handleImportWallpaperImage() {
       await WallpaperService.importBackgroundFile(files[i], { apply: i === files.length - 1 });
     }
     await loadWallpaperData();
-    notify("本地图片壁纸已成功导入并应用！");
+    notify(t("settings.wallpaper.notify.imageImported"));
   } catch (e: any) {
-    if (e?.name !== "AbortError") notify(`导入图片失败: ${e.message}`, true);
+    if (e?.name !== "AbortError") notify(t("settings.wallpaper.notify.imageImportFailed", { error: e.message }), true);
   }
 }
 
@@ -498,9 +505,9 @@ async function handleImportWallpaperVideo() {
       await WallpaperService.importBackgroundFile(files[i], { apply: i === files.length - 1 });
     }
     await loadWallpaperData();
-    notify("动态视频壁纸已成功导入并应用！");
+    notify(t("settings.wallpaper.notify.videoImported"));
   } catch (e: any) {
-    if (e?.name !== "AbortError") notify(`导入视频失败: ${e.message}`, true);
+    if (e?.name !== "AbortError") notify(t("settings.wallpaper.notify.videoImportFailed", { error: e.message }), true);
   }
 }
 
@@ -517,9 +524,9 @@ async function handleDeleteWallpaper(item: WallpaperHistoryItem) {
       delete wallpaperPreviewMap[item.id];
     }
     await loadWallpaperData();
-    notify("壁纸已从历史库中删除");
+    notify(t("settings.wallpaper.notify.deleted"));
   } catch (e: any) {
-    notify(`删除失败: ${e.message}`, true);
+    notify(t("settings.wallpaper.notify.deleteFailed", { error: e.message }), true);
   }
 }
 
@@ -536,9 +543,9 @@ async function saveRenameWallpaper(item: WallpaperHistoryItem) {
     await WallpaperService.updateHistoryTitle(item.id, title);
     item.title = title;
     editingWallpaperId.value = null;
-    notify("壁纸名称已更新");
+    notify(t("settings.wallpaper.notify.renamed"));
   } catch (e: any) {
-    notify(`更新名称失败: ${e.message}`, true);
+    notify(t("settings.wallpaper.notify.renameFailed", { error: e.message }), true);
   }
 }
 

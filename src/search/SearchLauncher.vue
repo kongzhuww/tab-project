@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { currentLanguage, t } from "../i18n";
 import SearchBox from "./SearchBox.vue";
 import { searchController } from "./store";
 import { bindSideDrawerMessages, sideDrawerController, sideDrawerState } from "../sidepanel/drawer-store";
@@ -30,12 +31,25 @@ watch(showWallpaper, show => { if (mounted) void updateWallpaper(show); });
 
 const greeting = computed(() => {
   const h = now.value.getHours();
-  return h >= 5 && h < 9 ? "早上好" : h >= 9 && h < 12 ? "上午好" : h >= 12 && h < 14 ? "中午好"
-    : h >= 14 && h < 18 ? "下午好" : h >= 18 && h < 23 ? "晚上好" : h >= 23 || h < 5 ? "夜深了" : "你好";
+  if (h >= 5 && h < 9) return t("clock.greeting.morning");
+  if (h >= 9 && h < 12) return t("clock.greeting.forenoon");
+  if (h >= 12 && h < 14) return t("clock.greeting.noon");
+  if (h >= 14 && h < 18) return t("clock.greeting.afternoon");
+  if (h >= 18 && h < 23) return t("clock.greeting.evening");
+  if (h >= 23 || h < 5) return t("clock.greeting.lateNight");
+  return t("clock.greeting.hello");
 });
 const clock = computed(() => `${String(now.value.getHours()).padStart(2, "0")}:${String(now.value.getMinutes()).padStart(2, "0")}`);
 const seconds = computed(() => `:${String(now.value.getSeconds()).padStart(2, "0")}`);
-const dateText = computed(() => `${now.value.getFullYear()}年${now.value.getMonth() + 1}月${now.value.getDate()}日 · ${["周日", "周一", "周二", "周三", "周四", "周五", "周六"][now.value.getDay()]}`);
+const dateText = computed(() => {
+  const locale = currentLanguage.value === "en" ? "en-US" : "zh-CN";
+  if (locale === "en-US") {
+    const datePart = new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" }).format(now.value);
+    const weekPart = new Intl.DateTimeFormat(locale, { weekday: "short" }).format(now.value);
+    return `${datePart} · ${weekPart}`;
+  }
+  return `${now.value.getFullYear()}年${now.value.getMonth() + 1}月${now.value.getDate()}日 · ${["周日", "周一", "周二", "周三", "周四", "周五", "周六"][now.value.getDay()]}`;
+});
 
 function tick(): void {
   now.value = new Date();

@@ -3,35 +3,35 @@
     <!-- GitHub 账号与访问令牌 -->
     <div class="settings-subgroup">
       <div class="settings-subgroup-title">
-        <span>GitHub 账号</span>
+        <span>{{ t('settings.accounts.github.title') }}</span>
       </div>
 
       <p class="hint" style="margin: 0 0 12px;">
-        用于读取 Star 收藏、通知及提高 API 请求额度；本地分组分类无需 Lists 写权限。
+        {{ t('settings.accounts.github.desc') }}
       </p>
 
       <div v-if="!ghReady" class="gh-settings-retry-row">
         <button type="button" class="btn-secondary" :disabled="ghLoading || !active" @click="readGitHubSettings">
-          {{ ghLoading ? "正在读取设置…" : "重试读取设置" }}
+          {{ ghLoading ? t('settings.accounts.common.loading') : t('settings.accounts.common.retry') }}
         </button>
       </div>
 
       <div class="fields-grid">
         <div class="field">
-          <label for="settings-gh-user">用户名</label>
+          <label for="settings-gh-user">{{ t('settings.accounts.github.userLabel') }}</label>
           <input
             id="settings-gh-user"
             v-model="ghForm.ghUser"
             type="text"
-            placeholder="例如：octocat（Token 可单独使用）"
+            :placeholder="t('settings.accounts.github.userPlaceholder')"
             autocomplete="off"
             :disabled="!ghReady || ghSaving || ghTesting"
           />
-          <p class="hint">仅填写用户名可公开读取 Star；配合 Token 可获得更高额度及通知读取权限。</p>
+          <p class="hint">{{ t('settings.accounts.github.userHint') }}</p>
         </div>
 
         <div class="field">
-          <label for="settings-gh-token">个人访问令牌</label>
+          <label for="settings-gh-token">{{ t('settings.accounts.github.tokenLabel') }}</label>
           <div class="token-input-wrap">
             <input
               id="settings-gh-token"
@@ -44,17 +44,17 @@
             <button
               type="button"
               class="token-toggle-btn"
-              :aria-label="showGhToken ? '隐藏 GitHub 令牌' : '显示 GitHub 令牌'"
+              :aria-label="showGhToken ? t('settings.accounts.github.hideToken') : t('settings.accounts.github.showToken')"
               :aria-pressed="showGhToken"
               :disabled="!ghReady || ghSaving || ghTesting"
               @click="showGhToken = !showGhToken"
             >
-              {{ showGhToken ? "隐藏" : "显示" }}
+              {{ showGhToken ? t('settings.accounts.common.hide') : t('settings.accounts.common.show') }}
             </button>
           </div>
           <p class="hint">
             <a href="https://github.com/settings/tokens" target="_blank" rel="noopener noreferrer" class="account-ext-link">
-              前往 GitHub 管理 Token ↗
+              {{ t('settings.accounts.github.manageToken') }}
             </a>
           </p>
         </div>
@@ -67,7 +67,7 @@
           :disabled="!ghReady || ghSaving || ghTesting"
           @click="testConnection"
         >
-          {{ ghTesting ? "验证连接中…" : "测试连接" }}
+          {{ ghTesting ? t('settings.accounts.github.testing') : t('settings.accounts.github.test') }}
         </button>
 
         <button
@@ -76,14 +76,14 @@
           :disabled="!ghReady || ghSaving || ghTesting"
           @click="saveGitHub"
         >
-          {{ ghSaving ? "保存中…" : "保存 GitHub 凭据" }}
+          {{ ghSaving ? t('settings.accounts.common.saving') : t('settings.accounts.github.save') }}
         </button>
       </div>
 
       <div v-if="ghTestResult" class="account-feedback" :class="ghTestResult.success ? 'is-success' : 'is-error'" role="status">
         <span>{{ ghTestResult.message }}</span>
         <span v-if="ghTestResult.rateLimit" class="account-rate">
-          （剩余额度 {{ ghTestResult.rateLimit.remaining }}/{{ ghTestResult.rateLimit.limit }}）
+          {{ t('settings.accounts.github.rateLimit', { remaining: ghTestResult.rateLimit.remaining, limit: ghTestResult.rateLimit.limit }) }}
         </span>
       </div>
 
@@ -93,16 +93,16 @@
     <!-- Todoist API Token -->
     <div class="settings-subgroup">
       <div class="settings-subgroup-title">
-        <span>Todoist 账号</span>
+        <span>{{ t('settings.accounts.todoist.title') }}</span>
       </div>
 
       <p class="hint" style="margin: 0 0 12px;">
-        配置保存于本地浏览器；连接 Todoist 服务同步任务时，必要的请求凭据会发送给 Todoist 官方接口。
+        {{ t('settings.accounts.todoist.desc') }}
       </p>
 
       <div v-if="!todoReady" class="gh-settings-retry-row">
         <button type="button" class="btn-secondary" :disabled="todoLoading || !active" @click="readTodoistSettings">
-          {{ todoLoading ? "正在读取设置…" : "重试读取设置" }}
+          {{ todoLoading ? t('settings.accounts.common.loading') : t('settings.accounts.common.retry') }}
         </button>
       </div>
 
@@ -114,19 +114,19 @@
               id="settings-todoist-token"
               v-model="todoToken"
               :type="showTodoToken ? 'text' : 'password'"
-              placeholder="粘贴 Todoist 开发者集成 API Token..."
+              :placeholder="t('settings.accounts.todoist.tokenPlaceholder')"
               autocomplete="off"
               :disabled="!todoReady || todoSaving"
             />
             <button
               type="button"
               class="token-toggle-btn"
-              :aria-label="showTodoToken ? '隐藏 Todoist 令牌' : '显示 Todoist 令牌'"
+              :aria-label="showTodoToken ? t('settings.accounts.todoist.hideToken') : t('settings.accounts.todoist.showToken')"
               :aria-pressed="showTodoToken"
               :disabled="!todoReady || todoSaving"
               @click="showTodoToken = !showTodoToken"
             >
-              {{ showTodoToken ? "隐藏" : "显示" }}
+              {{ showTodoToken ? t('settings.accounts.common.hide') : t('settings.accounts.common.show') }}
             </button>
           </div>
           <p class="hint">
@@ -136,7 +136,7 @@
               rel="noopener noreferrer"
               class="account-ext-link"
             >
-              前往获取 Todoist Token ↗
+              {{ t('settings.accounts.todoist.getToken') }}
             </a>
           </p>
         </div>
@@ -149,7 +149,7 @@
           :disabled="!todoReady || todoSaving"
           @click="saveTodoist"
         >
-          {{ todoSaving ? "保存中…" : "保存 Todoist 凭据" }}
+          {{ todoSaving ? t('settings.accounts.common.saving') : t('settings.accounts.todoist.save') }}
         </button>
       </div>
 
@@ -159,22 +159,22 @@
     <!-- 自备语音转写 (ASR) API -->
     <div class="settings-subgroup">
       <div class="settings-subgroup-title asr-title-row">
-        <span>语音转写 (ASR) API</span>
+        <span>{{ t('settings.accounts.asr.title') }}</span>
         <div ref="asrHelpRef" class="asr-help-anchor">
           <button
             type="button"
             class="asr-help-btn"
-            aria-label="查看常用 ASR 服务商与模型"
+            :aria-label="t('settings.accounts.asr.helpAria')"
             :aria-expanded="showAsrHelp"
-            title="常用 ASR 服务商与模型"
+            :title="t('settings.accounts.asr.helpTitle')"
             @click="showAsrHelp = !showAsrHelp"
           >
             ?
           </button>
-          <div v-if="showAsrHelp" class="asr-help-popover" role="region" aria-label="常用 ASR 模型与接口">
+          <div v-if="showAsrHelp" class="asr-help-popover" role="region" :aria-label="t('settings.accounts.asr.helpRegionAria')">
             <div class="asr-help-head">
-              <strong>常用兼容 OpenAI 格式的 ASR 服务</strong>
-              <span class="asr-help-note">点链接申请 Key，点「填入」自动填好地址与模型</span>
+              <strong>{{ t('settings.accounts.asr.helpHead') }}</strong>
+              <span class="asr-help-note">{{ t('settings.accounts.asr.helpNote') }}</span>
             </div>
             <div v-for="preset in ASR_PRESETS" :key="preset.id" class="asr-preset-item">
               <div class="asr-preset-info">
@@ -189,32 +189,32 @@
                 :disabled="!asrReady || asrSaving"
                 @click="applyAsrPreset(preset)"
               >
-                填入
+                {{ t('settings.accounts.asr.apply') }}
               </button>
             </div>
-            <p class="asr-help-foot">也可填写本机 <code>mlx-whisper</code> / <code>whisper.cpp</code> 兼容端点。</p>
+            <p class="asr-help-foot">{{ t('settings.accounts.asr.helpFootPrefix') }} <code>mlx-whisper</code> / <code>whisper.cpp</code> {{ t('settings.accounts.asr.helpFootSuffix') }}</p>
           </div>
         </div>
       </div>
 
       <p class="hint" style="margin: 0 0 12px;">
-        仅在手动触发、且视频无字幕也无 B站官方 AI 总结时调用；默认关闭，凭据仅存于本地浏览器。
+        {{ t('settings.accounts.asr.desc') }}
       </p>
 
       <div v-if="!asrReady" class="gh-settings-retry-row">
         <button type="button" class="btn-secondary" :disabled="asrLoading || !active" @click="readAsrSettings">
-          {{ asrLoading ? "正在读取设置…" : "重试读取设置" }}
+          {{ asrLoading ? t('settings.accounts.common.loading') : t('settings.accounts.common.retry') }}
         </button>
       </div>
 
       <SettingsRow
         class="asr-switch-row"
-        title="启用自备 ASR 转写兜底"
-        description="开启后仍需手动触发，不会自动运行或消耗额度。"
+        :title="t('settings.accounts.asr.enableTitle')"
+        :description="t('settings.accounts.asr.enableDesc')"
       >
         <AppSwitch
           v-model="asrForm.enabled"
-          aria-label="启用自备 ASR 转写兜底"
+          :aria-label="t('settings.accounts.asr.enableTitle')"
           :disabled="!asrReady || asrSaving"
         />
       </SettingsRow>
@@ -222,19 +222,19 @@
       <div class="fields-grid">
 
         <div class="field">
-          <label for="settings-asr-endpoint">接口地址（兼容 OpenAI 转写格式）</label>
+          <label for="settings-asr-endpoint">{{ t('settings.accounts.asr.endpointLabel') }}</label>
           <input
             id="settings-asr-endpoint"
             v-model="asrForm.endpoint"
             type="url"
-            placeholder="例如：https://api.openai.com/v1/audio/transcriptions"
+            :placeholder="t('settings.accounts.asr.endpointPlaceholder')"
             autocomplete="off"
             :disabled="!asrReady || asrSaving"
           />
         </div>
 
         <div class="field">
-          <label for="settings-asr-model">模型名称</label>
+          <label for="settings-asr-model">{{ t('settings.accounts.asr.modelLabel') }}</label>
           <input
             id="settings-asr-model"
             v-model="asrForm.model"
@@ -252,19 +252,19 @@
               id="settings-asr-key"
               v-model="asrForm.apiKey"
               :type="showAsrKey ? 'text' : 'password'"
-              placeholder="sk-...（仅保存于本地浏览器，不会通过只读 IPC 暴露）"
+              :placeholder="t('settings.accounts.asr.keyPlaceholder')"
               autocomplete="off"
               :disabled="!asrReady || asrSaving"
             />
             <button
               type="button"
               class="token-toggle-btn"
-              :aria-label="showAsrKey ? '隐藏 ASR API Key' : '显示 ASR API Key'"
+              :aria-label="showAsrKey ? t('settings.accounts.asr.hideKey') : t('settings.accounts.asr.showKey')"
               :aria-pressed="showAsrKey"
               :disabled="!asrReady || asrSaving"
               @click="showAsrKey = !showAsrKey"
             >
-              {{ showAsrKey ? "隐藏" : "显示" }}
+              {{ showAsrKey ? t('settings.accounts.common.hide') : t('settings.accounts.common.show') }}
             </button>
           </div>
         </div>
@@ -277,7 +277,7 @@
           :disabled="!asrReady || asrSaving"
           @click="resetAsr"
         >
-          清除配置
+          {{ t('settings.accounts.asr.clear') }}
         </button>
         <button
           type="button"
@@ -285,7 +285,7 @@
           :disabled="!asrReady || asrSaving"
           @click="saveAsr"
         >
-          {{ asrSaving ? "保存中…" : "保存 ASR 设置" }}
+          {{ asrSaving ? t('settings.accounts.common.saving') : t('settings.accounts.asr.save') }}
         </button>
       </div>
 
@@ -295,7 +295,8 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { t } from "../i18n";
 import { gitHubService } from "../services/github.service";
 import { todoistService } from "../services/todoist.service";
 import { clearAsrConfig, DEFAULT_ASR_CONFIG, loadAsrConfig, saveAsrConfig } from "../services/asr-config";
@@ -355,14 +356,14 @@ interface AsrPreset {
   note: string;
 }
 
-const ASR_PRESETS: AsrPreset[] = [
+const ASR_PRESETS = computed<AsrPreset[]>(() => [
   {
     id: "siliconflow",
-    name: "硅基流动 SiliconFlow",
+    name: t("settings.accounts.asr.preset.siliconflow.name"),
     url: "https://cloud.siliconflow.cn/account/ak",
     endpoint: "https://api.siliconflow.cn/v1/audio/transcriptions",
     model: "FunAudioLLM/SenseVoiceSmall",
-    note: "国内直连，中文效果好"
+    note: t("settings.accounts.asr.preset.siliconflow.note")
   },
   {
     id: "groq",
@@ -370,7 +371,7 @@ const ASR_PRESETS: AsrPreset[] = [
     url: "https://console.groq.com/keys",
     endpoint: "https://api.groq.com/openai/v1/audio/transcriptions",
     model: "whisper-large-v3-turbo",
-    note: "速度快，常有免费额度"
+    note: t("settings.accounts.asr.preset.groq.note")
   },
   {
     id: "openai",
@@ -378,15 +379,15 @@ const ASR_PRESETS: AsrPreset[] = [
     url: "https://platform.openai.com/api-keys",
     endpoint: "https://api.openai.com/v1/audio/transcriptions",
     model: "whisper-1",
-    note: "官方标准接口"
+    note: t("settings.accounts.asr.preset.openai.note")
   }
-];
+]);
 
 function applyAsrPreset(preset: AsrPreset) {
   asrForm.endpoint = preset.endpoint;
   asrForm.model = preset.model;
   showAsrHelp.value = false;
-  asrMessage.value = `已填入 ${preset.name} 预设，填写 API Key 后保存即可。`;
+  asrMessage.value = t("settings.accounts.asr.presetApplied", { name: preset.name });
 }
 
 function handleAsrHelpOutside(event: MouseEvent) {
@@ -418,7 +419,7 @@ async function readGitHubSettings() {
   } catch {
     if (!disposed && props.active && version === ghReadVersion) {
       ghReady.value = false;
-      ghMessage.value = "读取 GitHub 设置失败，已禁止保存；请重试读取。";
+      ghMessage.value = t("settings.accounts.github.readFailed");
     }
   } finally {
     if (version === ghReadVersion) ghLoading.value = false;
@@ -439,7 +440,7 @@ async function readTodoistSettings() {
   } catch {
     if (!disposed && props.active && version === todoReadVersion) {
       todoReady.value = false;
-      todoMessage.value = "读取 Todoist Token 失败，请重试读取。";
+      todoMessage.value = t("settings.accounts.todoist.readFailed");
     }
   } finally {
     if (version === todoReadVersion) todoLoading.value = false;
@@ -453,7 +454,7 @@ function pauseTests() {
   testRequest = undefined;
   if (ghTesting.value) {
     ghTesting.value = false;
-    ghTestResult.value = { success: false, message: "已取消验证。" };
+    ghTestResult.value = { success: false, message: t("settings.accounts.github.testCancelled") };
   }
 }
 
@@ -501,7 +502,7 @@ async function testConnection() {
   const user = ghForm.ghUser.trim();
   const token = ghForm.ghToken.trim();
   if (!user && !token) {
-    ghMessage.value = "请填写用户名或 Token。";
+    ghMessage.value = t("settings.accounts.github.missingInput");
     return;
   }
   ghTesting.value = true;
@@ -516,7 +517,7 @@ async function testConnection() {
     if (disposed || !props.active || testRequest !== request) return;
     ghTestResult.value = {
       success: true,
-      message: `连接成功：@${result.login}`,
+      message: t("settings.accounts.github.connectOk", { login: result.login }),
       rateLimit: result.rateLimit
         ? { remaining: result.rateLimit.remaining ?? 0, limit: result.rateLimit.limit ?? 0 }
         : undefined,
@@ -528,7 +529,7 @@ async function testConnection() {
     if (!disposed && props.active && testRequest === request) {
       ghTestResult.value = {
         success: false,
-        message: error instanceof Error && error.message ? error.message : "连接已取消或超时，请重试。",
+        message: error instanceof Error && error.message ? error.message : t("settings.accounts.github.connectFailed"),
       };
     }
   } finally {
@@ -545,7 +546,7 @@ async function saveGitHub() {
   if (disposed || !props.active || !ghReady.value || !ghInitial || ghSaving.value || ghTesting.value) return;
   const accountEdited = ghForm.ghUser !== ghInitial.ghUser || ghForm.ghToken !== ghInitial.ghToken;
   if (accountEdited && !ghForm.ghUser.trim() && !ghForm.ghToken.trim()) {
-    ghMessage.value = "请至少填写用户名或 Token；如需清除请留空旧配置后再试。";
+    ghMessage.value = t("settings.accounts.github.saveEmpty");
     return;
   }
   ghSaving.value = true;
@@ -559,12 +560,12 @@ async function saveGitHub() {
     ghForm.ghUser = result.credentials.ghUser;
     ghForm.ghToken = result.credentials.ghToken;
     ghMessage.value = result.accountChanged
-      ? "GitHub 账号设置已保存并同步刷新。"
-      : "GitHub 账号设置已保存。";
+      ? t("settings.accounts.github.savedSynced")
+      : t("settings.accounts.github.saved");
   } catch (error) {
     ghMessage.value = error instanceof Error && error.message
       ? error.message
-      : "保存失败，请重试。";
+      : t("settings.accounts.github.saveFailed");
   } finally {
     ghSaving.value = false;
   }
@@ -579,12 +580,12 @@ async function saveTodoist() {
       await todoistService.saveAccountToken(todoToken.value);
       todoInitial = todoToken.value.trim();
       todoToken.value = todoInitial;
-      todoMessage.value = "Todoist 凭据已保存并同步刷新。";
+      todoMessage.value = t("settings.accounts.todoist.savedSynced");
     } else {
-      todoMessage.value = "Todoist Token 未变动。";
+      todoMessage.value = t("settings.accounts.todoist.unchanged");
     }
   } catch (error: any) {
-    todoMessage.value = error?.message || "保存失败，请检查输入的 Token。";
+    todoMessage.value = error?.message || t("settings.accounts.todoist.saveFailed");
   } finally {
     todoSaving.value = false;
   }
@@ -603,7 +604,7 @@ async function readAsrSettings() {
   } catch {
     if (!disposed && props.active && version === asrReadVersion) {
       asrReady.value = false;
-      asrMessage.value = "读取 ASR 设置失败，请重试读取。";
+      asrMessage.value = t("settings.accounts.asr.readFailed");
     }
   } finally {
     if (version === asrReadVersion) asrLoading.value = false;
@@ -617,9 +618,9 @@ async function saveAsr() {
   try {
     const saved = await saveAsrConfig({ ...asrForm });
     Object.assign(asrForm, saved);
-    asrMessage.value = "ASR 设置已保存于本地浏览器。";
+    asrMessage.value = t("settings.accounts.asr.saved");
   } catch (error: any) {
-    asrMessage.value = error?.message || "保存失败，请检查输入的接口地址。";
+    asrMessage.value = error?.message || t("settings.accounts.asr.saveFailed");
   } finally {
     asrSaving.value = false;
   }
@@ -633,9 +634,9 @@ async function resetAsr() {
     await clearAsrConfig();
     Object.assign(asrForm, DEFAULT_ASR_CONFIG);
     showAsrKey.value = false;
-    asrMessage.value = "已清除本地 ASR 配置。";
+    asrMessage.value = t("settings.accounts.asr.cleared");
   } catch {
-    asrMessage.value = "清除失败，请重试。";
+    asrMessage.value = t("settings.accounts.asr.clearFailed");
   } finally {
     asrSaving.value = false;
   }

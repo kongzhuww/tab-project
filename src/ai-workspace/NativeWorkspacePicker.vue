@@ -58,18 +58,23 @@ onBeforeUnmount(() => close());
     <AppIcon name="folder" :size="14" /><span>{{ cwd ? workspaceName(cwd) : '工作目录' }}</span><span aria-hidden="true">⌄</span>
   </button>
   <section v-if="open" ref="panel" class="cwd-panel" :class="{ above }" :style="{ maxHeight: `${height}px` }" aria-label="本机工作区" @keydown.esc.stop.prevent="close(true)">
-    <header><strong>工作目录</strong><AppButton v-if="picker" size="xs" :disabled="busy" @click="choose()">选择文件夹…</AppButton></header>
+    <header>
+      <strong>{{ cwd ? '当前工作目录' : '工作目录' }}</strong>
+      <button v-if="picker" type="button" class="browse" :disabled="busy" @click="choose()">
+        <AppIcon name="folder" :size="14" />选择文件夹
+      </button>
+    </header>
     <div v-if="cwd" class="path-row current">
-      <span>{{ cwd }}</span>
+      <span class="location">{{ cwd }}</span>
       <button type="button" class="pin" :aria-pressed="isPinned(cwd)" :disabled="busy" @click="togglePin(cwd)">{{ isPinned(cwd) ? '取消固定' : '固定' }}</button>
     </div>
     <form @submit.prevent="choose(input)">
-      <input v-model="input" aria-label="工作目录绝对路径" placeholder="粘贴绝对路径" autocomplete="off" spellcheck="false" :disabled="busy" />
+      <input v-model="input" aria-label="工作目录绝对路径" placeholder="输入或粘贴文件夹绝对路径" autocomplete="off" spellcheck="false" :disabled="busy" />
       <AppButton type="submit" size="xs" variant="primary" :disabled="busy || !input.trim()">切换</AppButton>
     </form>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="busy" role="status">正在等待本机确认…</p>
-    <p v-else>切换目录会新开对话，原会话保留在侧栏。</p>
+    <p v-else>切换后会新开对话，原对话保留在侧栏。</p>
     <button v-if="defaultCwd && pathKey(defaultCwd) !== pathKey(cwd)" class="path" type="button" :disabled="busy" :title="defaultCwd" @click="choose(defaultCwd)">返回默认目录 · {{ workspaceName(defaultCwd) }}</button>
     <template v-for="section in sections" :key="section.title">
       <h4 v-if="section.paths.length">{{ section.title }}</h4>
@@ -84,21 +89,29 @@ onBeforeUnmount(() => close());
 </template>
 
 <style scoped>
-.cwd-trigger,.path,.pin { background:none; border:0; border-radius:6px; padding:5px 7px; color:var(--text); font:inherit; font-size:12px; text-align:left; cursor:pointer; }
+.cwd-trigger,.path,.pin,.browse { background:none; border:0; border-radius:6px; padding:5px 7px; color:var(--text); font:inherit; font-size:12px; text-align:left; cursor:pointer; }
 .cwd-trigger { display:flex; align-items:center; gap:5px; max-width:155px; min-width:66px; color:var(--muted); }
 .cwd-trigger span:first-of-type,.path,.path small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.cwd-trigger:hover,.cwd-trigger[aria-expanded=true],.path-row:hover,.path:hover,.pin:hover { background:var(--surface); }
+.cwd-trigger:hover,.cwd-trigger[aria-expanded=true],.path-row:not(.current):hover,.path:hover,.pin:hover,.browse:hover { background:var(--surface); }
 .cwd-panel { position:absolute; z-index:5; left:8px; top:calc(100% + 6px); width:min(365px,calc(100% - 16px)); box-sizing:border-box; overflow:auto; overscroll-behavior:contain; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--panel); color:var(--text); box-shadow:0 8px 30px color-mix(in srgb,var(--text) 12%,transparent); font-size:13px; }
 .cwd-panel.above { top:auto; bottom:calc(100% + 6px); }
 header,form,.path-row { display:flex; align-items:center; gap:7px; justify-content:space-between; }
 .path-row { border-radius:7px; }
-.current { margin:6px 0; font:12px/1.5 ui-monospace,monospace; overflow-wrap:anywhere; }
-input { flex:1; min-width:0; border:1px solid var(--border); padding:7px; border-radius:7px; background:var(--panel); color:var(--text); }
+header { min-height:24px; }
+.browse { display:inline-flex; align-items:center; gap:5px; margin-right:-5px; color:var(--text); }
+.current { margin:4px 0 12px; }
+.location { min-width:0; line-height:1.5; overflow-wrap:anywhere; user-select:text; }
+form { padding-top:12px; border-top:1px solid var(--border); }
+input { flex:1; min-width:0; box-sizing:border-box; height:32px; padding:0 10px; border:1px solid var(--border); border-radius:8px; font:inherit; font-size:12px; background:var(--surface); color:var(--text); }
+input:focus { outline:2px solid color-mix(in srgb,var(--text) 12%,transparent); border-color:color-mix(in srgb,var(--text) 40%,var(--border)); }
+input::placeholder { color:var(--muted); }
 h4,p,.path small { color:var(--muted); font-size:11px; margin:6px 0; overflow-wrap:anywhere; }
 h4 { margin-top:12px; }
 .path { flex:1; min-width:0; max-width:100%; }
 .path small { display:block; margin:2px 0 0; }
-.pin,.chosen { color:var(--brand-accent); }
-.pin { flex:none; font-size:11px; }
+.pin { flex:none; font-size:12px; color:var(--muted); }
+.pin:hover,.pin[aria-pressed=true],.chosen { color:var(--text); font-weight:600; }
+p { margin:9px 0 0; line-height:1.5; }
+button:disabled { cursor:default; opacity:.55; }
 p[role=alert] { color:var(--tp-control-danger-fg); }
 </style>

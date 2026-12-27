@@ -6,5 +6,17 @@
   "extDescription": {
     "message": "A productivity new tab with search, bookmarks, GitHub, Todoist, Bilibili, music, themes and a modeless sidebar.",
     "description": "Short extension description shown in Web Store and extension manager"
+  },
+  "actionDefaultTitle": {
+    "message": "Open TabProject Sidebar",
+    "description": "Tooltip shown when hovering over the extension toolbar icon"
+  },
+  "commandOpenSidePanel": {
+    "message": "Toggle the overlay sidebar without resizing the page",
+    "description": "Keyboard shortcut description for toggling the overlay sidebar"
+  },
+  "commandFocusNewtab": {
+    "message": "Return to the TabProject new tab",
+    "description": "Keyboard shortcut description for returning to the new tab page"
   }
 }

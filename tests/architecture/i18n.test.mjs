@@ -65,6 +65,24 @@ test("manifest validation rejects overlong localized descriptions and missing de
   assert.doesNotThrow(() => validateManifestLocales(manifest, messages(132)));
   assert.throws(() => validateManifestLocales(manifest, messages(133)), /description/);
   assert.throws(() => validateManifestLocales(manifest, {}), /default locale/);
+  const fullManifest = {
+    ...manifest,
+    action: { default_title: "__MSG_actionDefaultTitle__" },
+    commands: { "open-side-panel": { description: "__MSG_commandOpenSidePanel__" } }
+  };
+  const withCommands = {
+    en: {
+      ...messages(10).en,
+      actionDefaultTitle: { message: "Open" },
+      commandOpenSidePanel: { message: "Toggle" }
+    }
+  };
+  assert.doesNotThrow(() => validateManifestLocales(fullManifest, withCommands));
+  assert.throws(() => validateManifestLocales(fullManifest, { en: { ...messages(10).en } }), /action\.default_title/);
+  assert.throws(
+    () => validateManifestLocales(fullManifest, { en: { ...messages(10).en, actionDefaultTitle: { message: "Open" } } }),
+    /commands\.open-side-panel\.description/
+  );
 });
 
 test("every plugin catalog entry has localized display fields", async () => {

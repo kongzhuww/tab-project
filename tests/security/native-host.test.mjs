@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { mkdtempSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -103,6 +103,28 @@ test('native host handles ping, check_dir, exec, and invalid inputs', async () =
   assert.match(badAction.error, /Unsupported action/);
 });
 
+function gitShellPaths(execPath) {
+  // Git for Windows: <root>/<runtime>/libexec/git-core. Bare bash may launch WSL.
+  assert.ok(path.win32.isAbsolute(execPath), 'Expected an absolute git --exec-path');
+  return ['sh.exe', 'bash.exe'].map(name => path.win32.join(execPath, '..', '..', '..', 'bin', name));
+}
+
+function installerShells() {
+  if (process.platform !== 'win32') return ['sh', 'bash'];
+  const shells = gitShellPaths(execFileSync('git.exe', ['--exec-path'], { encoding: 'utf8' }).trim());
+  assert.ok(shells.every(file => existsSync(file)), 'Installer syntax checks require sh.exe and bash.exe from Git for Windows');
+  return shells;
+}
+
+test('Windows installer checks resolve both shells inside Git rather than searching PATH', () => {
+  for (const runtime of ['mingw64', 'ucrt64']) {
+    assert.deepEqual(gitShellPaths(`C:/Program Files/Git/${runtime}/libexec/git-core`), [
+      'C:\\Program Files\\Git\\bin\\sh.exe',
+      'C:\\Program Files\\Git\\bin\\bash.exe',
+    ]);
+  }
+});
+
 test('installer generators validate extension ID and produce valid scripts', async () => {
   const hostSource = await readFile(new URL('../../native-host/tab-project-native-host.mjs', import.meta.url), 'utf8');
   const fakeExtId = 'abcdefghijklmnopabcdefghijklmnop';
@@ -114,9 +136,9 @@ test('installer generators validate extension ID and produce valid scripts', asy
   assert.match(sh, /Citro Labs\/ego lite\/NativeMessagingHosts/);
   assert.match(sh, /--uninstall/);
   assert.ok(sh.includes('export async function handleNativeRequest'));
-  // Syntax check generated POSIX sh script with both sh -n and bash -n.
-  execFileSync('sh', ['-n'], { input: sh, encoding: 'utf8' });
-  execFileSync('bash', ['-n'], { input: sh, encoding: 'utf8' });
+  for (const shell of installerShells()) {
+    execFileSync(shell, ['-n'], { input: sh, encoding: 'utf8' });
+  }
 
   const ps1 = installer.buildWindowsInstaller(fakeExtId, hostSource);
   assert.match(ps1, new RegExp(`chrome-extension://${fakeExtId}/`));

@@ -20,8 +20,8 @@
               v-if="state.type !== 'alert'"
               type="button"
               class="app-dialog-close"
-              title="关闭 (Esc)"
-              aria-label="关闭"
+              :title="t('common.closeEsc')"
+              :aria-label="t('common.close')"
               :disabled="state.busy"
               @click="cancel"
             >
@@ -38,7 +38,7 @@
                 v-model="state.value"
                 :type="state.inputType"
                 class="app-dialog-input"
-                :placeholder="state.placeholder || '请输入…'"
+                :placeholder="state.placeholder || t('common.inputPlaceholder')"
                 :aria-label="state.placeholder || state.title"
                 :aria-invalid="state.error || undefined"
                 :maxlength="state.maxLength"
@@ -58,7 +58,7 @@
               :disabled="state.busy"
               @click="cancel"
             >
-              {{ state.cancelText || '取消' }}
+              {{ state.cancelText || t('common.cancel') }}
             </button>
             <button
               type="button"
@@ -67,7 +67,7 @@
               :disabled="state.busy"
               @click="confirm"
             >
-              {{ state.confirmText || '确定' }}
+              {{ state.confirmText || t('common.confirm') }}
             </button>
           </footer>
         </div>
@@ -79,6 +79,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from "vue";
 import AppIcon from "../../components/AppIcon.vue";
+import { t } from "../../i18n";
 import { onImeEnter } from "../../core/ime-keyboard";
 import { appDialog, appDialogState, type AppDialogState } from "../../core/app-dialog.store";
 import type { CreationPromptState } from "./creation-prompt";

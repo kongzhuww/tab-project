@@ -409,7 +409,13 @@ test('multi-WebDAV profiles migrate legacy single config, sync active keys, stay
   const cardSrc = await readFile(new URL('../../src/sync/WebDavSyncCard.vue', import.meta.url), 'utf8');
   assert.match(cardSrc, /webdav-flip-card/);
   assert.match(cardSrc, /toggleCardFlip/);
-  assert.match(cardSrc, /新增 WebDAV/);
-  assert.match(cardSrc, /切换使用/);
-  assert.match(cardSrc, /背面配置/);
+  const { default: zh } = await loadTsModule('src/i18n/locales/zh.ts');
+  for (const [key, label] of Object.entries({
+    'sync.webdav.addProfile': '新增 WebDAV',
+    'sync.webdav.action.switch': '切换使用',
+    'sync.webdav.action.configure': '背面配置',
+  })) {
+    assert.ok(cardSrc.includes(`<span>{{ t('${key}') }}</span>`), key);
+    assert.equal(zh[key], label);
+  }
 });

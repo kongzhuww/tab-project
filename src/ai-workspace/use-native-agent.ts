@@ -184,10 +184,18 @@ export function useNativeAgent(visible: () => boolean = () => false, centerVisib
   const toolMode = computed(() => {
     if (isAcp.value) return piToolsEnabled.value ? '请求时审批' : '拒绝请求';
     if (activeAgentId.value === 'opencode') return 'CLI 自管';
+    if (activeAgentId.value === 'pi') return piToolsEnabled.value ? '可改文件、执行命令' : '内置工具已关';
     if (!piToolsEnabled.value) return activeAgentId.value === 'codex' ? '只读沙箱' : '禁用工具';
     if (activeAgentId.value === 'claude') return '自动编辑';
     if (activeAgentId.value === 'codex') return '自动执行';
-    return '工具开启';
+    return '允许调用工具';
+  });
+  const toolHint = computed(() => {
+    if (isAcp.value) return '仅处理 ACP 主动发出的权限请求，不代表所有工具都会询问';
+    if (activeAgentId.value === 'pi') return piToolsEnabled.value
+      ? 'Pi 可读写本机文件、执行命令，浏览器不会逐次询问。点击关闭内置工具。'
+      : 'Pi 的内置工具已关闭。点击允许读写本机文件和执行命令，浏览器不会逐次询问。';
+    return '工具行为由当前 CLI 决定，不支持浏览器逐次审批';
   });
   const sessionHint = computed(() => {
     if (isAcp.value && current.value?.canResume === false) return '此 ACP 不支持恢复 · 每轮独立';
@@ -678,6 +686,7 @@ export function useNativeAgent(visible: () => boolean = () => false, centerVisib
     activeModel,
     modelMode,
     toolMode,
+    toolHint,
     isAcp,
     sessionHint,
     activeThinking,

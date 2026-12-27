@@ -1,17 +1,19 @@
 <template>
-  <div class="lw-batch-bar" :class="{ 'is-compact': compact }" role="toolbar" aria-label="批量操作栏">
-    <span class="lw-batch-count">已选择 {{ selectedCount }} 项</span>
+  <div class="lw-batch-bar" :class="{ 'is-compact': compact }" role="toolbar" :aria-label="t('batch.ariaLabel')">
+    <span class="lw-batch-count">{{ t('batch.selectedCount', { count: selectedCount }) }}</span>
     <button type="button" class="lw-batch-btn" @click="$emit('toggle-select-all')">
-      {{ allSelected ? cancelSelectAllLabel : selectAllLabel }}
+      {{ allSelected ? (cancelSelectAllLabel ?? t('batch.cancelSelectAll')) : (selectAllLabel ?? t('batch.selectAll')) }}
     </button>
     <slot />
     <button v-if="showExit" type="button" class="lw-batch-btn" @click="$emit('exit')">
-      {{ exitLabel }}
+      {{ exitLabel ?? t('batch.exit') }}
     </button>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from "../../i18n";
+
 withDefaults(
   defineProps<{
     selectedCount: number;
@@ -24,10 +26,10 @@ withDefaults(
   }>(),
   {
     allSelected: false,
-    selectAllLabel: "全选/取消全选",
-    cancelSelectAllLabel: "取消全选",
+    selectAllLabel: undefined,
+    cancelSelectAllLabel: undefined,
     showExit: false,
-    exitLabel: "退出批量",
+    exitLabel: undefined,
     compact: false
   }
 );

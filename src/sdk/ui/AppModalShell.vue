@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useWindowDraggable } from "../../core/useWindowDraggable";
+import { t } from "../../i18n";
 import { attachNestedWheelScroll, getGlassSurfaceProps, type GlassSurfaceBindings } from "../../toolkit";
 import WindowControls from "./WindowControls.vue";
 
@@ -59,8 +60,8 @@ const props = withDefaults(
     closeOnOutside: false,
     outsideIgnoreSelector: "",
     closeDisabled: false,
-    closeTitle: "关闭 (Esc)",
-    closeLabel: "关闭",
+    closeTitle: undefined,
+    closeLabel: undefined,
     glass: undefined,
     shellClass: undefined,
     headerClass: "",
@@ -234,8 +235,8 @@ defineExpose({
           <WindowControls
             :show-close="true"
             :disabled="closeDisabled"
-            :close-title="closeTitle"
-            :close-label="closeLabel"
+            :close-title="closeTitle ?? t('common.closeEsc')"
+            :close-label="closeLabel ?? t('common.close')"
             @close="requestClose"
           />
         </div>

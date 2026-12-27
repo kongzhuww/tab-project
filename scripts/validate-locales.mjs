@@ -2,15 +2,34 @@ import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
+function resolveMessage(raw, messages, fallbackMessages) {
+  const key = /^__MSG_(.+)__$/.exec(raw || "")?.[1];
+  return key ? (messages[key] ?? fallbackMessages[key])?.message : raw;
+}
+
 export function validateManifestLocales(manifest, locales) {
-  if (!locales[manifest.default_locale]) throw new Error("Missing default locale");
+  const fallbackMessages = locales[manifest.default_locale];
+  if (!fallbackMessages) throw new Error("Missing default locale");
   for (const [locale, messages] of Object.entries(locales)) {
     for (const [field, limit] of [["name", 75], ["description", 132]]) {
-      const raw = manifest[field];
-      const key = /^__MSG_(.+)__$/.exec(raw || "")?.[1];
-      const value = key ? (messages[key] ?? locales[manifest.default_locale][key])?.message : raw;
+      const value = resolveMessage(manifest[field], messages, fallbackMessages);
       if (typeof value !== "string" || !value.trim() || value.length > limit) {
         throw new Error(`${locale}: manifest ${field} must contain 1-${limit} characters`);
+      }
+    }
+    const extraFields = [];
+    if (manifest.action?.default_title !== undefined) {
+      extraFields.push(["action.default_title", manifest.action.default_title]);
+    }
+    for (const [cmd, def] of Object.entries(manifest.commands ?? {})) {
+      if (def?.description !== undefined) {
+        extraFields.push([`commands.${cmd}.description`, def.description]);
+      }
+    }
+    for (const [label, raw] of extraFields) {
+      const value = resolveMessage(raw, messages, fallbackMessages);
+      if (typeof value !== "string" || !value.trim()) {
+        throw new Error(`${locale}: manifest ${label} must be non-empty`);
       }
     }
   }

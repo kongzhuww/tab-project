@@ -419,13 +419,17 @@ test('WebDavSyncCard exposes simplified primary upload/download, force-overwrite
   assert.doesNotMatch(enc, /口令|type="password"/);
   assert.match(enc, /同步 API 凭据/);
   assert.match(enc, /同步浏览器书签与文件夹/);
-  assert.match(card, /<span>合并两端<\/span>/);
+  const { default: zh } = await loadTsModule('src/i18n/locales/zh.ts');
+  assert.ok(card.includes("<span>{{ t('sync.webdav.console.mergeBoth') }}</span>"));
+  assert.equal(zh['sync.webdav.console.mergeBoth'], '合并两端');
   assert.doesNotMatch(card, /<span>智能合并<\/span>|<span>留本机<\/span>|<span>用云端<\/span>|<span>保留本机<\/span>|<span>采用云端<\/span>|智能合并导入/);
-  assert.match(card, /合并导入/);
+  assert.ok(card.includes("{{ t('sync.webdav.local.mergeImport') }}"));
+  assert.equal(zh['sync.webdav.local.mergeImport'], '合并导入');
   assert.match(card, /pluginMarketController\.isInstalled\("office"\)/);
   assert.match(card, /excludeShards/);
   assert.match(card, /onProgress: primaryDirection\.value \? reportProgress/);
-  assert.match(card, /同步阶段进度/);
+  assert.ok(card.includes(`:aria-label="t('sync.webdav.console.progressAria')"`));
+  assert.equal(zh['sync.webdav.console.progressAria'], '同步阶段进度');
 });
 
 test('P0 & P1: download skips unchanged shards via baseline hash, limits concurrency to <=3, and reuses inspection shard cache during syncSharded', async (t) => {

@@ -4,7 +4,7 @@
   "default_locale": "zh_CN",
   "name": "__MSG_extName__",
   "version": "1.0.39",
-  "version_name": "1.0.39-rc.4",
+  "version_name": "1.0.39-rc.14",
   "description": "__MSG_extDescription__",
   "chrome_url_overrides": {
     "newtab": "newtab-bootstrap.html"
@@ -85,7 +85,7 @@
     ]
   },
   "action": {
-    "default_title": "打开 TabProject 侧边栏",
+    "default_title": "__MSG_actionDefaultTitle__",
     "default_icon": {
       "16": "assets/icon-16.png",
       "32": "assets/icon-32.png",
@@ -96,14 +96,14 @@
   "commands": {
     "open-side-panel": {
       "suggested_key": { "default": "Alt+W", "mac": "Alt+W" },
-      "description": "展开或收起覆盖式侧栏（不挤压网页）"
+      "description": "__MSG_commandOpenSidePanel__"
     },
     "focus-newtab": {
       "suggested_key": {
         "default": "Alt+H",
         "mac": "Alt+H"
       },
-      "description": "立即回到 TabProject 新标签页"
+      "description": "__MSG_commandFocusNewtab__"
     }
   },
   "background": {

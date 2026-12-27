@@ -15,7 +15,7 @@
       id="mac-dock"
       class="mac-dock"
       :class="['dock-' + dockState.position, { 'is-auto-hidden': isDockAutoHidden }]"
-      aria-label="快捷应用栏"
+      :aria-label="t('dock.ariaLabel')"
       @pointerenter="onDockPointerEnter"
       @pointerleave="onDockPointerLeave"
     >
@@ -26,8 +26,8 @@
       type="button"
       class="mac-dock-peek-handle"
       :class="'dock-' + dockState.position"
-      aria-label="点击显示 Dock 栏"
-      title="点击显示 Dock 栏"
+      :aria-label="t('dock.showHint')"
+      :title="t('dock.showHint')"
       @click.stop="revealDock(4000)"
     >
       <span class="mac-dock-peek-pill" aria-hidden="true" />
@@ -41,6 +41,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { t } from "./i18n";
 import { sendRuntimeMessage } from "./core/runtime-protocol";
 import AppLauncher from "./layout/AppLauncher.vue";
 import AppWorkspaces from "./layout/AppWorkspaces.vue";

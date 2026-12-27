@@ -362,7 +362,7 @@ watch(
       </button>
     </TransitionGroup>
 
-    <button class="mac-dock-item" type="button" title="设置" aria-label="设置" @click.stop="settingsController.toggle()">
+    <button class="mac-dock-item" type="button" :title="t('common.settings')" :aria-label="t('common.settings')" @click.stop="settingsController.toggle()">
       <span class="mac-dock-emoji" aria-hidden="true">⚙️</span>
     </button>
   </div>

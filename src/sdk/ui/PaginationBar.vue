@@ -7,7 +7,7 @@
         class="sdk-page-btn sdk-page-nav"
         :disabled="loading"
         @click="$emit('page', currentPage - 1)"
-      >上一页</button>
+      >{{ t('pagination.prev') }}</button>
       <template v-for="(item, idx) in paginationItems" :key="`${item}-${idx}`">
         <span
           v-if="item === 'ellipsis-left' || item === 'ellipsis-right'"
@@ -30,20 +30,20 @@
         class="sdk-page-btn sdk-page-nav"
         :disabled="loading"
         @click="$emit('page', currentPage + 1)"
-      >下一页</button>
+      >{{ t('pagination.next') }}</button>
     </div>
     <div v-if="showJumper" class="sdk-page-jumper">
-      <span>{{ jumperPrefix }}</span>
+      <span>{{ jumperPrefix ?? t('pagination.jumpPrefix') }}</span>
       <input
         v-model="jumpInput"
         type="text"
         inputmode="numeric"
         class="sdk-page-input"
         :disabled="loading"
-        :aria-label="jumperAriaLabel"
+        :aria-label="jumperAriaLabel ?? t('pagination.jumpAriaLabel')"
         @keydown="onImeEnter($event, submitJumpPage)"
       />
-      <span>{{ jumperSuffix }}</span>
+      <span>{{ jumperSuffix ?? t('pagination.jumpSuffix') }}</span>
     </div>
     <div v-else-if="summaryText" class="sdk-page-jumper">
       <span>{{ summaryText }}</span>
@@ -53,6 +53,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { t } from "../../i18n";
 import { onImeEnter } from "../../core/ime-keyboard";
 import { buildPaginationItems, parseJumpPage } from "./pagination";
 
@@ -75,9 +76,9 @@ const props = withDefaults(
     hasNext: null,
     showJumper: false,
     maxJumpPage: 0,
-    jumperPrefix: "跳至",
-    jumperSuffix: "页",
-    jumperAriaLabel: "跳转页码",
+    jumperPrefix: undefined,
+    jumperSuffix: undefined,
+    jumperAriaLabel: undefined,
     summaryText: "",
     compact: false,
   }

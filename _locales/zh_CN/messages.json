@@ -6,5 +6,17 @@
   "extDescription": {
     "message": "聚合搜索与书签管理，整合 GitHub、Todoist、B站、音乐和 AI 资讯，支持多主题与覆盖式侧栏。",
     "description": "扩展在商店和扩展管理中的简要描述"
+  },
+  "actionDefaultTitle": {
+    "message": "打开 TabProject 侧边栏",
+    "description": "扩展工具栏图标悬停提示"
+  },
+  "commandOpenSidePanel": {
+    "message": "展开或收起覆盖式侧栏（不挤压网页）",
+    "description": "切换覆盖式侧栏的快捷键说明"
+  },
+  "commandFocusNewtab": {
+    "message": "立即回到 TabProject 新标签页",
+    "description": "返回新标签页的快捷键说明"
   }
 }

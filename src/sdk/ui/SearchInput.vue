@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import AppIcon from "../../components/AppIcon.vue";
+import { t } from "../../i18n";
 import { onImeEnter } from "../../core/ime-keyboard";
 
 const props = withDefaults(
@@ -17,7 +18,7 @@ const props = withDefaults(
     submitLabel?: string;
   }>(),
   {
-    placeholder: "搜索…",
+    placeholder: undefined,
     ariaLabel: undefined,
     size: "sm",
     pill: false,
@@ -103,8 +104,8 @@ defineExpose({
       class="lw-search-field"
       type="search"
       :value="modelValue"
-      :placeholder="placeholder"
-      :aria-label="ariaLabel || placeholder"
+      :placeholder="placeholder ?? t('common.searchPlaceholder')"
+      :aria-label="ariaLabel || placeholder || t('common.searchPlaceholder')"
       :disabled="disabled"
       autocomplete="off"
       spellcheck="false"
@@ -117,8 +118,8 @@ defineExpose({
       v-if="clearable && modelValue && !disabled"
       type="button"
       class="lw-search-clear"
-      title="清除搜索"
-      aria-label="清除搜索"
+      :title="t('common.clearSearch')"
+      :aria-label="t('common.clearSearch')"
       @click.prevent.stop="handleClear"
     >
       <AppIcon name="close" :size="11" />

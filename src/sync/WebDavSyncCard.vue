@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, toRaw } from "vue";
+import { t } from "../i18n";
 import AppIcon from "../components/AppIcon.vue";
 import { AppSwitch } from "../sdk/ui";
 import { appDialog } from "../core/app-dialog.store";
@@ -76,15 +77,15 @@ function reportProgress(percent: number, stage: string) {
 }
 function showBookmarkResult(result?: { uploaded: number; downloaded: number; updated?: number; moved?: number; archived?: number }) {
   if (!result) {
-    if (primaryDirection.value) bookmarkStatus.value = '浏览器书签未同步，请检查本机开关和同步提示。';
+    if (primaryDirection.value) bookmarkStatus.value = t("sync.webdav.bookmark.skipped");
     return;
   }
   bookmarkStatus.value = primaryDirection.value === 'upload'
-    ? `书签与文件夹 · 已上传 ${result.uploaded} 项`
-    : `书签与文件夹 · 本机新增 ${result.downloaded} 项` +
-      (result.updated ? `，更新 ${result.updated} 项` : '') +
-      (result.moved ? `，移动或排序 ${result.moved} 项` : '') +
-      (result.archived ? `，移入本机保留 ${result.archived} 项` : '');
+    ? t("sync.webdav.bookmark.uploaded", { count: result.uploaded })
+    : t("sync.webdav.bookmark.downloaded", { count: result.downloaded }) +
+      (result.updated ? t("sync.webdav.bookmark.updated", { count: result.updated }) : '') +
+      (result.moved ? t("sync.webdav.bookmark.moved", { count: result.moved }) : '') +
+      (result.archived ? t("sync.webdav.bookmark.archived", { count: result.archived }) : '');
 }
 const officeSyncEnabled = computed(() => pluginMarketController.isInstalled("office"));
 const visibleExportModules = computed(() =>
@@ -123,7 +124,7 @@ const githubInspection = ref<Omit<GitHubChangeRequest, 'rowId'> | null>(null);
 const shardPreviews = ref<Partial<Record<SyncShardId, ShardSyncPreviewData>>>({});
 const submittingGitHubRow = ref('');
 const githubSubmitUnavailable = computed(() => !githubInspection.value?.fileUrl
-  ? '请重新检查差异后再提交' : '');
+  ? t("sync.webdav.github.recheck") : '');
 
 const showModularExport = ref(false);
 const selectedExportModules = ref<BackupModuleId[]>(
@@ -150,10 +151,10 @@ const visibleRows = computed(() => (showAlignedModules.value ? shardRows.value :
 function formatTimeAgo(dateStr: string): string {
   try {
     const delta = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
-    if (delta < 60) return "刚刚";
-    if (delta < 3600) return `${Math.floor(delta / 60)} 分钟前`;
-    if (delta < 86400) return `${Math.floor(delta / 3600)} 小时前`;
-    return `${Math.floor(delta / 86400)} 天前`;
+    if (delta < 60) return t("sync.webdav.time.justNow");
+    if (delta < 3600) return t("sync.webdav.time.minutesAgo", { count: Math.floor(delta / 60) });
+    if (delta < 86400) return t("sync.webdav.time.hoursAgo", { count: Math.floor(delta / 3600) });
+    return t("sync.webdav.time.daysAgo", { count: Math.floor(delta / 86400) });
   } catch {
     return dateStr;
   }
@@ -204,9 +205,9 @@ function toggleCardFlip(profile: WebDavProfile) {
 
 async function ensureWebDavOrigin(request = true, customUrl?: string): Promise<boolean> {
   const targetUrl = customUrl ? toWebDavConfig({ ...WEBDAV_DEFAULTS, webdavUrl: customUrl }).url : toWebDavConfig(webdavDraft).url;
-  const granted = await ensureOriginPermission(targetUrl, { request, label: "WebDAV 服务器地址" });
+  const granted = await ensureOriginPermission(targetUrl, { request, label: t("sync.webdav.permission.label") });
   if (!granted && request) {
-    webdavStatusMsg.value = "✕ 未授予该 WebDAV 域名的网络访问权限，未发起请求";
+    webdavStatusMsg.value = t("sync.webdav.permission.denied");
   }
   return granted;
 }
@@ -217,7 +218,7 @@ async function handleInspectRemoteSync(silent = false) {
     webdavBusy.value = true;
     progress.value = undefined;
     bookmarkStatus.value = '';
-    webdavStatusMsg.value = "正在检查云端同步状态…";
+    webdavStatusMsg.value = t("sync.webdav.msg.inspecting");
   }
   try {
     if (!(await ensureWebDavOrigin(!silent))) return;
@@ -243,13 +244,13 @@ async function handleInspectRemoteSync(silent = false) {
       const wallpaperKey = remoteSettings.heroBackground?.storageKey;
       const [bookmarkOn, wallpaperOn] = await Promise.all([bookmarksEnabled(), isWallpaperBlobSyncEnabled()]);
       const coverage: string[] = [];
-      if (!bookmarkOn) coverage.push('书签同步已关闭');
+      if (!bookmarkOn) coverage.push(t("sync.webdav.coverage.bookmarkOff"));
       if (typeof wallpaperKey === 'string' && wallpaperKey) {
-        if (!wallpaperOn) coverage.push('自定义壁纸同步已关闭');
-        if (!Object.hasOwn(data.shardedManifest?.wallpaperBlobs || {},wallpaperKey)) coverage.push('当前云端壁纸缺少附件记录，请在原设备上传');
+        if (!wallpaperOn) coverage.push(t("sync.webdav.coverage.wallpaperOff"));
+        if (!Object.hasOwn(data.shardedManifest?.wallpaperBlobs || {},wallpaperKey)) coverage.push(t("sync.webdav.coverage.wallpaperMissingRemote"));
         else {
           const file = await hasLocalWallpaperFile(wallpaperKey).catch(() => false);
-          if (!file) coverage.push('云端壁纸有附件记录，本机缺少原文件');
+          if (!file) coverage.push(t("sync.webdav.coverage.wallpaperMissingLocal"));
         }
       }
       attachmentStatus.value = coverage.join(' · ');
@@ -283,7 +284,7 @@ async function handleInspectRemoteSync(silent = false) {
         deviceName: data.deviceName || (data.clientDevice === "macOS" ? "Mac" : "Windows PC"),
         clientDevice: data.clientDevice || "PC",
         exportedAt: data.exportedAt,
-        timeAgo: data.exportedAt ? formatTimeAgo(data.exportedAt) : "未知时间",
+        timeAgo: data.exportedAt ? formatTimeAgo(data.exportedAt) : t("sync.webdav.time.unknown"),
         isSharded: Boolean(res.isManifest),
         shardCount: res.isManifest && data.shardedManifest?.shards ? Object.keys(data.shardedManifest.shards).length : 0,
         manifestRevision: res.isManifest && data.shardedManifest?.revision ? data.shardedManifest.revision : undefined
@@ -291,18 +292,18 @@ async function handleInspectRemoteSync(silent = false) {
       if (!silent) {
         const pCount = pendingRows.value.length;
         webdavStatusMsg.value = pCount
-          ? `✓ 已检查云端（来自 ${remoteSyncMeta.value.deviceName} · ${remoteSyncMeta.value.timeAgo}）：发现 ${pCount} 个模块有待处理差异`
-          : `✓ 已检查云端（来自 ${remoteSyncMeta.value.deviceName} · ${remoteSyncMeta.value.timeAgo}）：所检查的配置一致`;
+          ? t("sync.webdav.msg.inspectedDiff", { device: remoteSyncMeta.value.deviceName, time: remoteSyncMeta.value.timeAgo, count: pCount })
+          : t("sync.webdav.msg.inspectedAligned", { device: remoteSyncMeta.value.deviceName, time: remoteSyncMeta.value.timeAgo });
       }
     } else if (res.notFound) {
       shardRows.value = [];
       remoteSyncMeta.value = null;
-      if (!silent) webdavStatusMsg.value = "云端尚无备份文件，可直接点击「上传到云端」创建首次备份。";
+      if (!silent) webdavStatusMsg.value = t("sync.webdav.msg.noRemoteBackup");
     } else if (!silent) {
-      webdavStatusMsg.value = `✕ 读取失败: ${res.error || "云端无有效记录"}`;
+      webdavStatusMsg.value = t("sync.webdav.msg.readFailed", { error: res.error || t("sync.webdav.msg.invalidRemote") });
     }
   } catch (e: any) {
-    if (!silent) webdavStatusMsg.value = `✕ 异常: ${e.message}`;
+    if (!silent) webdavStatusMsg.value = t("sync.webdav.msg.exception", { error: e.message });
   } finally {
     if (!silent) webdavBusy.value = false;
   }
@@ -345,10 +346,10 @@ async function handleActivateWebDavProfile(profile: WebDavProfile) {
     activeProfileId.value = saved.activeId;
     applyActiveProfileToDraft(activeProfile.value);
     resetInspectionState();
-    webdavStatusMsg.value = `✓ 已切换到「${activeProfile.value.name}」`;
-    emit("notify", `已切换同步目标至 ${activeProfile.value.name}`);
+    webdavStatusMsg.value = t("sync.webdav.msg.switched", { name: activeProfile.value.name });
+    emit("notify", t("sync.webdav.notify.switched", { name: activeProfile.value.name }));
   } catch (e: any) {
-    webdavStatusMsg.value = `✕ 切换失败: ${e.message || "无法保存配置"}`;
+    webdavStatusMsg.value = t("sync.webdav.msg.switchFailed", { error: e.message || t("sync.webdav.msg.saveConfigFailed") });
     return;
   } finally {
     webdavBusy.value = false;
@@ -377,13 +378,13 @@ async function handleSaveWebDavProfile(profileId: string) {
       resetInspectionState();
     }
     const savedProfile = saved.profiles.find((p) => p.id === profileId);
-    webdavStatusMsg.value = `✓ 「${savedProfile?.name || "WebDAV"}」连接设置已保存`;
-    emit("notify", `${savedProfile?.name || "WebDAV"} 连接设置已保存`);
+    webdavStatusMsg.value = t("sync.webdav.msg.profileSaved", { name: savedProfile?.name || "WebDAV" });
+    emit("notify", t("sync.webdav.notify.profileSaved", { name: savedProfile?.name || "WebDAV" }));
     if (profileId === activeProfileId.value && isProfileConfigured(activeProfile.value)) {
       void handleInspectRemoteSync(true);
     }
   } catch (e: any) {
-    webdavStatusMsg.value = `保存失败: ${e.message || "请检查 URL 或文件名格式"}`;
+    webdavStatusMsg.value = t("sync.webdav.msg.saveProfileFailed", { error: e.message || t("sync.webdav.msg.checkUrlFormat") });
   } finally {
     webdavBusy.value = false;
   }
@@ -392,9 +393,9 @@ async function handleSaveWebDavProfile(profileId: string) {
 async function handleDeleteWebDavProfile(profile: WebDavProfile) {
   if (webdavBusy.value || webdavProfiles.value.length <= 1) return;
   const ok = await appDialog.confirm({
-    title: "删除 WebDAV 配置",
-    message: `确认删除「${profile.name}」的本地连接卡片？不会删除云端网盘里的备份文件。`,
-    confirmText: "删除卡片",
+    title: t("sync.webdav.dialog.deleteProfileTitle"),
+    message: t("sync.webdav.dialog.deleteProfileMsg", { name: profile.name }),
+    confirmText: t("sync.webdav.dialog.deleteProfileConfirm"),
     danger: true,
   });
   if (!ok) return;
@@ -412,9 +413,9 @@ async function handleDeleteWebDavProfile(profile: WebDavProfile) {
     if (wasActive) {
       resetInspectionState();
     }
-    webdavStatusMsg.value = `✓ 已移除「${profile.name}」，当前使用「${activeProfile.value.name}」`;
+    webdavStatusMsg.value = t("sync.webdav.msg.profileRemoved", { name: profile.name, active: activeProfile.value.name });
   } catch (e: any) {
-    webdavStatusMsg.value = `✕ 删除失败: ${e.message || "无法保存配置"}`;
+    webdavStatusMsg.value = t("sync.webdav.msg.deleteFailed", { error: e.message || t("sync.webdav.msg.saveConfigFailed") });
     return;
   } finally {
     webdavBusy.value = false;
@@ -428,19 +429,19 @@ async function handleTestWebDav(target?: WebDavSettings) {
   if (webdavBusy.value) return;
   const settings = target || webdavDraft;
   webdavBusy.value = true;
-  webdavStatusMsg.value = "正在测试 WebDAV 连接…";
+  webdavStatusMsg.value = t("sync.webdav.msg.testing");
   try {
     if (!(await ensureWebDavOrigin(true, settings.webdavUrl))) return;
     const config = toWebDavConfig(settings);
     const res = await webDavService.testConnection(config);
     if (res.ok) {
-      webdavStatusMsg.value = "✓ 连接成功！WebDAV 服务响应正常。";
-      emit("notify", "WebDAV 连通性测试通过！");
+      webdavStatusMsg.value = t("sync.webdav.msg.testOk");
+      emit("notify", t("sync.webdav.notify.testOk"));
     } else {
-      webdavStatusMsg.value = `✕ 连接失败: ${res.message || "请检查服务器地址与密码"}`;
+      webdavStatusMsg.value = t("sync.webdav.msg.testFailed", { error: res.message || t("sync.webdav.msg.checkServerAuth") });
     }
   } catch (e: any) {
-    webdavStatusMsg.value = `✕ 测试异常: ${e.message}`;
+    webdavStatusMsg.value = t("sync.webdav.msg.testException", { error: e.message });
   } finally {
     webdavBusy.value = false;
   }
@@ -451,9 +452,9 @@ async function handlePrimaryUpload() {
   const mirrorBookmarks = forceOverwriteMode.value && await bookmarksEnabled();
   if (forceOverwriteMode.value) {
     const ok = await appDialog.confirm({
-      title: "强制覆盖云端",
-      message: '将用本机配置覆盖云端。' + (mirrorBookmarks ? '云端书签也会替换为本机快照，包含分组、排序和当前选中的分组。' : '书签同步已关闭，本次不上传浏览器书签。'),
-      confirmText: "强制上传覆盖",
+      title: t("sync.webdav.dialog.forceUploadTitle"),
+      message: mirrorBookmarks ? t("sync.webdav.dialog.forceUploadMsgBookmarks") : t("sync.webdav.dialog.forceUploadMsgNoBookmarks"),
+      confirmText: t("sync.webdav.dialog.forceUploadConfirm"),
       danger: true
     });
     if (!ok) return;
@@ -462,25 +463,25 @@ async function handlePrimaryUpload() {
   primaryDirection.value = 'upload';
   bookmarkStatus.value = '';
   syncWarnings.value = [];
-  reportProgress(3, '连接云端');
-  webdavStatusMsg.value = forceOverwriteMode.value ? "正在以本机强制覆盖云端…" : "正在上传本地变更到云端…";
+  reportProgress(3, t("sync.webdav.stage.connect"));
+  webdavStatusMsg.value = forceOverwriteMode.value ? t("sync.webdav.msg.forceUploading") : t("sync.webdav.msg.uploading");
   let shouldRefreshRemote = false;
   try {
     if (!(await ensureWebDavOrigin(true))) return;
     const config = await webDavServiceImpl.openSync(toWebDavConfig(webdavDraft), true);
     const includeCreds = await apiSyncEnabled();
     const probe = await webDavService.probeRemote(config);
-    if (!probe.ok && !probe.notFound) throw new Error(probe.error || '无法读取同步文件');
+    if (!probe.ok && !probe.notFound) throw new Error(probe.error || t("sync.webdav.msg.cannotReadSyncFile"));
     if (forceOverwriteMode.value) {
       const forced = await webDavService.syncSharded(config, { forceOverwrite: 'local', mirrorBookmarks });
       if (forced.ok && forced.warnings?.length) {
-        webdavStatusMsg.value = '✕ 配置已上传，部分数据未完成，请查看下方原因。';
+        webdavStatusMsg.value = t("sync.webdav.msg.uploadedPartial");
       } else if (forced.ok) {
-        webdavStatusMsg.value = "✓ 已用这台电脑的配置覆盖并同步到云端。";
-        emit("notify", "已强制覆盖上传至云端");
+        webdavStatusMsg.value = t("sync.webdav.msg.forceUploaded");
+        emit("notify", t("sync.webdav.notify.forceUploaded"));
         shouldRefreshRemote = true;
       } else {
-        webdavStatusMsg.value = `✕ 覆盖上传失败: ${forced.error || "请检查写入权限"}`;
+        webdavStatusMsg.value = t("sync.webdav.msg.forceUploadFailed", { error: forced.error || t("sync.webdav.msg.checkWritePerm") });
       }
       return;
     }
@@ -494,9 +495,9 @@ async function handlePrimaryUpload() {
       const coreAligned = shardRows.value.some(r => r.shardId === 'core' && r.state === 'aligned');
       if (coreAligned && await isWallpaperBlobSyncEnabled()) target.push('core');
       if (!target.length) {
-        reportProgress(90, '检查浏览器书签');
+        reportProgress(90, t("sync.webdav.stage.bookmarks"));
         if (probe.fileUrl) showBookmarkResult(await webDavServiceImpl.syncBookmarks(config, probe.fileUrl, 'upload'));
-        webdavStatusMsg.value = '✓ 本机配置无需上传。';
+        webdavStatusMsg.value = t("sync.webdav.msg.nothingToUpload");
         return;
       }
       onlyShards = target;
@@ -511,19 +512,19 @@ async function handlePrimaryUpload() {
       const up = res.uploadedShards?.length || 0;
       const down = res.downloadedShards?.length || 0;
       webdavStatusMsg.value = up || down
-        ? `✓ 上传完成（已同步 ${up} 个模块${down ? `，并合并 ${down} 个模块` : ""}）。`
-        : "✓ 配置无需重复上传。";
-      if (syncWarnings.value.length) webdavStatusMsg.value = '配置已处理，但部分数据未完成，请查看下方提示。';
-      else emit("notify", "已同步上传至云端");
+        ? t("sync.webdav.msg.uploadDone", { up, down: down ? t("sync.webdav.msg.uploadDoneMerged", { count: down }) : "" })
+        : t("sync.webdav.msg.uploadNoRepeat");
+      if (syncWarnings.value.length) webdavStatusMsg.value = t("sync.webdav.msg.partialWarnings");
+      else emit("notify", t("sync.webdav.notify.uploaded"));
       shouldRefreshRemote = true;
     } else if (res.conflicts?.length) {
       shouldRefreshRemote = true;
-      webdavStatusMsg.value = '有 ' + res.conflicts.length + ' 处冲突，已暂停。请先核对下方差异。';
+      webdavStatusMsg.value = t("sync.webdav.msg.conflictsPaused", { count: res.conflicts.length });
     } else {
-      webdavStatusMsg.value = `✕ 上传失败: ${res.error || "请检查写入权限"}`;
+      webdavStatusMsg.value = t("sync.webdav.msg.uploadFailed", { error: res.error || t("sync.webdav.msg.checkWritePerm") });
     }
   } catch (e: any) {
-    webdavStatusMsg.value = `✕ 上传异常: ${e.message}`;
+    webdavStatusMsg.value = t("sync.webdav.msg.uploadException", { error: e.message });
   } finally {
     primaryDirection.value = undefined;
     progress.value = undefined;
@@ -540,16 +541,16 @@ async function handlePrimaryDownload() {
   const mirrorBookmarks = forceOverwriteMode.value && await bookmarksEnabled();
   if (forceOverwriteMode.value) {
     const ok = await appDialog.confirm({
-      title: "强制用云端覆盖本机",
-      message: '云端配置会覆盖本机未上传的修改。' + (mirrorBookmarks ? '浏览器书签将按云端分组和顺序恢复，本机独有项移到「其他书签 → tab-project 本机保留书签」，不删除。浏览器自身的同步也可能传播这些移动。' : '书签同步已关闭，本次不恢复浏览器书签。'),
-      confirmText: "强制下载覆盖",
+      title: t("sync.webdav.dialog.forceDownloadTitle"),
+      message: mirrorBookmarks ? t("sync.webdav.dialog.forceDownloadMsgBookmarks") : t("sync.webdav.dialog.forceDownloadMsgNoBookmarks"),
+      confirmText: t("sync.webdav.dialog.forceDownloadConfirm"),
       danger: true
     });
     if (!ok) return;
   }
   webdavBusy.value = true;
-  reportProgress(3, '连接云端');
-  webdavStatusMsg.value = forceOverwriteMode.value ? "正在用云端强制覆盖本机…" : "正在从云端拉取更新…";
+  reportProgress(3, t("sync.webdav.stage.connect"));
+  webdavStatusMsg.value = forceOverwriteMode.value ? t("sync.webdav.msg.forceDownloading") : t("sync.webdav.msg.downloading");
   let shouldRefreshRemote = false;
   try {
     if (!(await ensureWebDavOrigin(true))) return;
@@ -557,20 +558,20 @@ async function handlePrimaryDownload() {
     primaryDirection.value = 'download';
     const probe = await webDavService.probeRemote(config);
     if (!probe.ok) {
-      webdavStatusMsg.value = `✕ 读取失败: ${probe.error || "云端暂无备份"}`;
+      webdavStatusMsg.value = t("sync.webdav.msg.readFailed", { error: probe.error || t("sync.webdav.msg.noRemoteYet") });
       return;
     }
 
     if (forceOverwriteMode.value) {
       const forced = await webDavService.syncSharded(config, { forceOverwrite: 'remote', mirrorBookmarks });
       if (forced.ok && forced.warnings?.length) {
-        webdavStatusMsg.value = '✕ 配置已下载，部分数据未完成，请查看下方原因。';
+        webdavStatusMsg.value = t("sync.webdav.msg.downloadedPartial");
       } else if (forced.ok) {
-        webdavStatusMsg.value = "✓ 已用云端配置覆盖并更新到这台电脑。";
-        emit("notify", "已用云端覆盖本机配置");
+        webdavStatusMsg.value = t("sync.webdav.msg.forceDownloaded");
+        emit("notify", t("sync.webdav.notify.forceDownloaded"));
         shouldRefreshRemote = true;
       } else {
-        webdavStatusMsg.value = `✕ 下载覆盖失败: ${forced.error || "请检查同步目录"}`;
+        webdavStatusMsg.value = t("sync.webdav.msg.forceDownloadFailed", { error: forced.error || t("sync.webdav.msg.checkSyncDir") });
       }
       return;
     }
@@ -582,12 +583,12 @@ async function handlePrimaryDownload() {
         .filter((r) => (r.shardId !== "credentials" || includeCreds) && (r.state === "remote-ahead" || r.state === "both-changed" || r.state === "conflict"))
         .map((r) => r.shardId);
       if (!target.length) {
-        reportProgress(65, '检查浏览器书签');
+        reportProgress(65, t("sync.webdav.stage.bookmarks"));
         if (probe.fileUrl) showBookmarkResult(await webDavServiceImpl.syncBookmarks(config, probe.fileUrl, 'download'));
-        reportProgress(82, '核对壁纸附件');
+        reportProgress(82, t("sync.webdav.stage.wallpapers"));
         syncWarnings.value = await webDavServiceImpl.repairWallpaperFiles(config, probe);
         void handleInspectRemoteSync(true);
-        webdavStatusMsg.value = syncWarnings.value.length ? '配置无需下载，壁纸未完整核对。' : '✓ 云端配置无需下载。';
+        webdavStatusMsg.value = syncWarnings.value.length ? t("sync.webdav.msg.downloadNoNeedWarnings") : t("sync.webdav.msg.nothingToDownload");
         return;
       }
       onlyShards = target;
@@ -600,25 +601,25 @@ async function handlePrimaryDownload() {
 
     if (res.ok) {
       if (onlyShards && !onlyShards.includes('core')) {
-        reportProgress(90, '核对壁纸附件');
+        reportProgress(90, t("sync.webdav.stage.wallpapers"));
         syncWarnings.value.push(...await webDavServiceImpl.repairWallpaperFiles(config, probe));
       }
       const down = res.downloadedShards?.length || 0;
       const up = res.uploadedShards?.length || 0;
       webdavStatusMsg.value = down || up
-        ? `✓ 下载完成（已更新本机 ${down} 个模块${up ? `，并回传 ${up} 个合并模块` : ""}）。`
-        : "✓ 配置无需下载。";
-      if (syncWarnings.value.length) webdavStatusMsg.value = '配置已处理，但部分数据未完成，请查看下方提示。';
-      else emit("notify", "已从云端下载最新配置");
+        ? t("sync.webdav.msg.downloadDone", { down, up: up ? t("sync.webdav.msg.downloadDoneUploaded", { count: up }) : "" })
+        : t("sync.webdav.msg.downloadNoNeed");
+      if (syncWarnings.value.length) webdavStatusMsg.value = t("sync.webdav.msg.partialWarnings");
+      else emit("notify", t("sync.webdav.notify.downloaded"));
       shouldRefreshRemote = true;
     } else if (res.conflicts?.length) {
       shouldRefreshRemote = true;
-      webdavStatusMsg.value = '有 ' + res.conflicts.length + ' 处冲突，已暂停。请先核对下方差异。';
+      webdavStatusMsg.value = t("sync.webdav.msg.conflictsPaused", { count: res.conflicts.length });
     } else {
-      webdavStatusMsg.value = `✕ 下载失败: ${res.error || "请检查同步目录"}`;
+      webdavStatusMsg.value = t("sync.webdav.msg.downloadFailed", { error: res.error || t("sync.webdav.msg.checkSyncDir") });
     }
   } catch (e: any) {
-    webdavStatusMsg.value = `✕ 下载异常: ${e.message}`;
+    webdavStatusMsg.value = t("sync.webdav.msg.downloadException", { error: e.message });
   } finally {
     primaryDirection.value = undefined;
     progress.value = undefined;
@@ -633,18 +634,20 @@ async function handleSyncSingleShard(shardId: SyncShardId, mode: "local" | "remo
   webdavBusy.value = true;
   bookmarkStatus.value = '';
   progress.value = undefined;
-  webdavStatusMsg.value = `正在同步「${label}」…`;
+  webdavStatusMsg.value = t("sync.webdav.msg.syncingShard", { label });
   let shouldRefreshRemote = false;
   try {
     if (!(await ensureWebDavOrigin(true))) return;
     const config = await webDavServiceImpl.openSync(toWebDavConfig(webdavDraft));
     if (mode !== 'merge') {
       const ok = await appDialog.confirm({
-        title: '确认覆盖整个模块',
-        message: '将用' + (mode === 'local' ? '本机覆盖云端' : '云端覆盖本机') + '的整个「' + label + '」模块，不仅是当前显示的差异。未同步的修改可能丢失。',
-        confirmText: '覆盖整个模块', danger: true
+        title: t("sync.webdav.dialog.overwriteShardTitle"),
+        message: mode === 'local'
+          ? t("sync.webdav.dialog.overwriteShardLocal", { label })
+          : t("sync.webdav.dialog.overwriteShardRemote", { label }),
+        confirmText: t("sync.webdav.dialog.overwriteShardConfirm"), danger: true
       });
-      if (!ok) { webdavStatusMsg.value = '已取消，未覆盖模块。'; return; }
+      if (!ok) { webdavStatusMsg.value = t("sync.webdav.msg.overwriteCancelled"); return; }
     }
     const syncOpts = mode === "merge"
       ? { onlyShards: [shardId], prefer: "fail-on-conflict" as const }
@@ -658,16 +661,18 @@ async function handleSyncSingleShard(shardId: SyncShardId, mode: "local" | "remo
     progress.value = undefined;
     if (res.ok) {
       webdavStatusMsg.value = mode === "merge"
-        ? `✓ 「${label}」已合并同步完成。`
-        : `✓ 「${label}」已按${mode === "local" ? "本机" : "云端"}覆盖同步完成。`;
-      if (syncWarnings.value.length) webdavStatusMsg.value = '配置已处理，但部分数据未完成，请查看下方提示。';
-      else emit("notify", `已完成「${label}」同步`);
+        ? t("sync.webdav.msg.shardMerged", { label })
+        : (mode === "local"
+          ? t("sync.webdav.msg.shardOverwrittenLocal", { label })
+          : t("sync.webdav.msg.shardOverwrittenRemote", { label }));
+      if (syncWarnings.value.length) webdavStatusMsg.value = t("sync.webdav.msg.partialWarnings");
+      else emit("notify", t("sync.webdav.notify.shardDone", { label }));
       shouldRefreshRemote = true;
     } else {
-      webdavStatusMsg.value = `✕ 「${label}」同步失败: ${res.error || "请重试"}`;
+      webdavStatusMsg.value = t("sync.webdav.msg.shardFailed", { label, error: res.error || t("sync.webdav.msg.pleaseRetry") });
     }
   } catch (e: any) {
-    webdavStatusMsg.value = `✕ 异常: ${e.message}`;
+    webdavStatusMsg.value = t("sync.webdav.msg.exception", { error: e.message });
   } finally {
     webdavBusy.value = false;
   }
@@ -680,16 +685,16 @@ async function submitEntry(shard: 'github' | 'core', rowId: string) {
   const request = structuredClone({ ...toRaw(inspection), rowId });
   webdavBusy.value = true;
   submittingGitHubRow.value = rowId;
-  webdavStatusMsg.value = '正在提交…';
+  webdavStatusMsg.value = t("sync.webdav.msg.submitting");
   try {
     if (!(await ensureWebDavOrigin(true))) return;
     const config = await webDavServiceImpl.openSync(toWebDavConfig(webdavDraft));
     const result = await webDavServiceImpl.submitEntry(config, request, shard);
-    webdavStatusMsg.value = result.ok ? '✓ 已提交此项，其他差异保持不变。' : `✕ ${result.error || '提交失败，请重新检查'}`;
-    emit('notify', result.ok ? '已提交' : result.error || '提交失败', !result.ok);
+    webdavStatusMsg.value = result.ok ? t("sync.webdav.msg.submitted") : `✕ ${result.error || t("sync.webdav.msg.submitFailed")}`;
+    emit('notify', result.ok ? t("sync.webdav.notify.submitted") : result.error || t("sync.webdav.notify.submitFailed"), !result.ok);
     await handleInspectRemoteSync(true);
   } catch (error) {
-    webdavStatusMsg.value = `✕ ${error instanceof Error ? error.message : '提交失败，请重新检查'}`;
+    webdavStatusMsg.value = `✕ ${error instanceof Error ? error.message : t("sync.webdav.msg.submitFailed")}`;
   } finally {
     submittingGitHubRow.value = '';
     webdavBusy.value = false;
@@ -717,9 +722,9 @@ function triggerJsonDownload(data: unknown, fileName: string) {
 
 async function handleExportLocalJson() {
   const confirmed = await appDialog.confirm({
-    title: "导出完整配置快照",
-    message: "本地 JSON 不加密，可能包含 GitHub、Todoist 等账号凭据；图片库仅导出索引，不包含原图。完整图片备份请使用 WebDAV 图片库同步。请妥善保存，不要分享给他人。",
-    confirmText: "确认导出",
+    title: t("sync.webdav.dialog.exportAllTitle"),
+    message: t("sync.webdav.dialog.exportAllMsg"),
+    confirmText: t("sync.webdav.dialog.exportConfirm"),
     danger: false
   });
   if (!confirmed) return;
@@ -730,11 +735,11 @@ async function handleExportLocalJson() {
     const defaultName = `tab-project-backup-${new Date().toISOString().slice(0, 10)}.json`;
     const fileName = resolveLocalExportFilename(defaultName);
     triggerJsonDownload(backup, fileName);
-    localBackupMsg.value = `✓ 配置与索引已导出（${fileName}；图片库不含原图）`;
-    emit("notify", "本地配置快照已导出");
+    localBackupMsg.value = t("sync.webdav.local.exportedAll", { file: fileName });
+    emit("notify", t("sync.webdav.notify.exportedAll"));
   } catch (e: any) {
     localBackupError.value = true;
-    localBackupMsg.value = `导出失败: ${e.message}`;
+    localBackupMsg.value = t("sync.webdav.local.exportFailed", { error: e.message });
   }
 }
 
@@ -757,14 +762,14 @@ function selectExportPreset(preset: "non-sensitive" | "all" | "none") {
 async function handleExportModularJson() {
   if (!selectedExportModules.value.length) {
     localBackupError.value = true;
-    localBackupMsg.value = "请至少选择一个要导出的模块。";
+    localBackupMsg.value = t("sync.webdav.local.pickOneExport");
     return;
   }
   const includesCredentials = selectedExportModules.value.includes("credentials");
   if (includesCredentials && !(await appDialog.confirm({
-    title: "包含明文凭据导出",
-    message: "已勾选「账号连接与凭据」，导出的文件将包含明文 Token，请勿分享给他人。确认导出吗？",
-    confirmText: "确认导出",
+    title: t("sync.webdav.dialog.exportCredsTitle"),
+    message: t("sync.webdav.dialog.exportCredsMsg"),
+    confirmText: t("sync.webdav.dialog.exportConfirm"),
     danger: true
   }))) {
     return;
@@ -775,18 +780,22 @@ async function handleExportModularJson() {
     const backup = await createSyncBackup(rawSettings, undefined, { modules: selectedExportModules.value });
     if (!Object.keys(backup.settings).length) {
       localBackupError.value = true;
-      localBackupMsg.value = "所选模块当前暂无可导出的数据。";
+      localBackupMsg.value = t("sync.webdav.local.noExportData");
       return;
     }
     const tag = selectedExportModules.value.length === 1 ? selectedExportModules.value[0] : `${selectedExportModules.value.length}modules`;
     const defaultName = `tab-project-${tag}-${new Date().toISOString().slice(0, 10)}.json`;
     const fileName = resolveLocalExportFilename(defaultName);
     triggerJsonDownload(backup, fileName);
-    localBackupMsg.value = `✓ 已导出 ${fileName}（${Object.keys(backup.settings).length} 项）${backup.settings.imageLibraryV1 ? '；图片库仅含索引，原图请使用 WebDAV 同步' : ''}`;
-    emit("notify", "分模块备份已导出");
+    localBackupMsg.value = t("sync.webdav.local.exportedModular", {
+      file: fileName,
+      count: Object.keys(backup.settings).length,
+      note: backup.settings.imageLibraryV1 ? t("sync.webdav.local.imageIndexNote") : ""
+    });
+    emit("notify", t("sync.webdav.notify.exportedModular"));
   } catch (e: any) {
     localBackupError.value = true;
-    localBackupMsg.value = `分模块导出失败: ${e.message}`;
+    localBackupMsg.value = t("sync.webdav.local.exportModularFailed", { error: e.message });
   }
 }
 
@@ -804,7 +813,7 @@ async function handleImportLocalJson(event: Event) {
       ? preview.modules
       : preview.modules.filter((m) => m.id !== "office");
     if (!filteredModules.length) {
-      throw new Error("备份文件中未检测到可识别的模块数据");
+      throw new Error(t("sync.webdav.local.noModulesFound"));
     }
     pendingImport.value = {
       fileName: file.name,
@@ -815,7 +824,7 @@ async function handleImportLocalJson(event: Event) {
   } catch (e: any) {
     pendingImport.value = null;
     localBackupError.value = true;
-    localBackupMsg.value = `预检失败: ${e.message || "文件格式不匹配"}`;
+    localBackupMsg.value = t("sync.webdav.local.previewFailed", { error: e.message || t("sync.webdav.local.invalidFormat") });
   } finally {
     target.value = "";
   }
@@ -834,14 +843,14 @@ async function confirmImportBackup(mergeMode: boolean) {
   if (!pending) return;
   if (!pending.selectedModules.length) {
     localBackupError.value = true;
-    localBackupMsg.value = "请至少勾选一个要恢复的模块。";
+    localBackupMsg.value = t("sync.webdav.local.pickOneRestore");
     return;
   }
   const allowCredentials = pending.selectedModules.includes("credentials");
   if (!mergeMode && !(await appDialog.confirm({
-    title: "确认覆盖所选模块",
-    message: `确定用「${pending.fileName}」覆盖所选 ${pending.selectedModules.length} 个模块吗？`,
-    confirmText: "确认覆盖",
+    title: t("sync.webdav.dialog.overwriteImportTitle"),
+    message: t("sync.webdav.dialog.overwriteImportMsg", { file: pending.fileName, count: pending.selectedModules.length }),
+    confirmText: t("sync.webdav.dialog.overwriteImportConfirm"),
     danger: true
   }))) {
     return;
@@ -854,23 +863,25 @@ async function confirmImportBackup(mergeMode: boolean) {
       allowCredentials,
       modules: pending.selectedModules
     });
-    localBackupMsg.value = `✓ ${mergeMode ? "合并导入" : "覆盖恢复"}成功（${res.restoredCount || 0} 项）。`;
-    emit("notify", `成功导入 ${res.restoredCount || 0} 项配置！`);
+    localBackupMsg.value = mergeMode
+      ? t("sync.webdav.local.restoredMerged", { count: res.restoredCount || 0 })
+      : t("sync.webdav.local.restoredOverwritten", { count: res.restoredCount || 0 });
+    emit("notify", t("sync.webdav.notify.restored", { count: res.restoredCount || 0 }));
     pendingImport.value = null;
   } catch (e: any) {
     localBackupError.value = true;
-    localBackupMsg.value = `恢复失败: ${e.message || "写入失败"}`;
+    localBackupMsg.value = t("sync.webdav.local.restoreFailed", { error: e.message || t("sync.webdav.local.writeFailed") });
   } finally {
     importBusy.value = false;
   }
 }
 
 function stateBadge(state: ShardSyncStatusRow["state"]) {
-  if (state === "aligned") return { text: "已同步", color: "#10b981", bg: "rgba(16, 185, 129, 0.14)" };
-  if (state === "local-ahead") return { text: "待上传", color: "#0ea5e9", bg: "rgba(14, 165, 233, 0.14)" };
-  if (state === "remote-ahead") return { text: "可下载", color: "#10b981", bg: "rgba(16, 185, 129, 0.14)" };
-  if (state === "both-changed") return { text: "可合并", color: "#6366f1", bg: "rgba(99, 102, 241, 0.14)" };
-  return { text: "有冲突", color: "#f59e0b", bg: "rgba(245, 158, 11, 0.16)" };
+  if (state === "aligned") return { text: t("sync.webdav.badge.aligned"), color: "#10b981", bg: "rgba(16, 185, 129, 0.14)" };
+  if (state === "local-ahead") return { text: t("sync.webdav.badge.localAhead"), color: "#0ea5e9", bg: "rgba(14, 165, 233, 0.14)" };
+  if (state === "remote-ahead") return { text: t("sync.webdav.badge.remoteAhead"), color: "#10b981", bg: "rgba(16, 185, 129, 0.14)" };
+  if (state === "both-changed") return { text: t("sync.webdav.badge.bothChanged"), color: "#6366f1", bg: "rgba(99, 102, 241, 0.14)" };
+  return { text: t("sync.webdav.badge.conflict"), color: "#f59e0b", bg: "rgba(245, 158, 11, 0.16)" };
 }
 
 onMounted(() => {
@@ -888,15 +899,15 @@ onMounted(() => {
             <AppIcon name="cloud" :size="16" />
           </span>
           <div class="sync-row-copy">
-            <strong>WebDAV 云端配置</strong>
+            <strong>{{ t('sync.webdav.title') }}</strong>
             <span class="sync-row-sub">
-              支持坚果云、AList、Nextcloud 与私有 NAS · 可添加多张卡片随时切换
+              {{ t('sync.webdav.subtitle') }}
             </span>
           </div>
         </div>
         <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="handleAddWebDavProfile">
           <AppIcon name="plus" :size="13" />
-          <span>新增 WebDAV</span>
+          <span>{{ t('sync.webdav.addProfile') }}</span>
         </button>
       </div>
 
@@ -916,21 +927,21 @@ onMounted(() => {
                   <strong>{{ profile.name }}</strong>
                 </div>
                 <span class="webdav-card-pill" :class="profile.id === activeProfileId ? 'is-active' : ''">
-                  {{ profile.id === activeProfileId ? '当前使用' : isProfileConfigured(profile) ? '备用' : '待配置' }}
+                  {{ profile.id === activeProfileId ? t('sync.webdav.status.active') : isProfileConfigured(profile) ? t('sync.webdav.status.standby') : t('sync.webdav.status.pending') }}
                 </span>
               </div>
 
               <dl class="webdav-card-meta">
                 <div>
-                  <dt>地址</dt>
+                  <dt>{{ t('sync.webdav.meta.url') }}</dt>
                   <dd :title="profile.webdavUrl">{{ formatWebDavEndpointSummary(profile.webdavUrl) }}</dd>
                 </div>
                 <div>
-                  <dt>账号</dt>
-                  <dd>{{ profile.webdavUsername || '未填写' }}</dd>
+                  <dt>{{ t('sync.webdav.meta.user') }}</dt>
+                  <dd>{{ profile.webdavUsername || t('sync.webdav.meta.userEmpty') }}</dd>
                 </div>
                 <div>
-                  <dt>文件</dt>
+                  <dt>{{ t('sync.webdav.meta.file') }}</dt>
                   <dd>{{ profile.webdavFilename || WEBDAV_DEFAULTS.webdavFilename }}</dd>
                 </div>
               </dl>
@@ -944,7 +955,7 @@ onMounted(() => {
                   @click="handleActivateWebDavProfile(profile)"
                 >
                   <AppIcon name="check" :size="12" />
-                  <span>切换使用</span>
+                  <span>{{ t('sync.webdav.action.switch') }}</span>
                 </button>
                 <button
                   v-else
@@ -954,7 +965,7 @@ onMounted(() => {
                   @click="() => handleTestWebDav(profile)"
                 >
                   <AppIcon name="refresh" :size="12" />
-                  <span>测试连接</span>
+                  <span>{{ t('sync.webdav.action.test') }}</span>
                 </button>
                 <button
                   type="button"
@@ -963,7 +974,7 @@ onMounted(() => {
                   @click="toggleCardFlip(profile)"
                 >
                   <AppIcon name="edit" :size="12" />
-                  <span>背面配置</span>
+                  <span>{{ t('sync.webdav.action.configure') }}</span>
                 </button>
               </div>
             </div>
@@ -972,14 +983,14 @@ onMounted(() => {
             <div class="webdav-card-face is-back" :aria-hidden="!isCardFlipped(profile.id)" :inert="!isCardFlipped(profile.id)">
               <div class="webdav-card-head">
                 <div class="webdav-card-title">
-                  <strong>编辑 · {{ profile.name }}</strong>
+                  <strong>{{ t('sync.webdav.editTitle', { name: profile.name }) }}</strong>
                 </div>
                 <div class="webdav-card-head-tools">
                   <button
                     v-if="webdavProfiles.length > 1"
                     type="button"
                     class="sync-text-btn webdav-del-btn"
-                    title="删除此 WebDAV 卡片"
+                    :title="t('sync.webdav.action.deleteTitle')"
                     :disabled="webdavBusy"
                     @click="handleDeleteWebDavProfile(profile)"
                   >
@@ -992,7 +1003,7 @@ onMounted(() => {
                     @click="toggleCardFlip(profile)"
                   >
                     <AppIcon name="refresh" :size="12" />
-                    <span>正面</span>
+                    <span>{{ t('sync.webdav.action.front') }}</span>
                   </button>
                 </div>
               </div>
@@ -1000,17 +1011,17 @@ onMounted(() => {
               <div v-if="cardDrafts[profile.id]" class="webdav-back-fields">
                 <div class="webdav-back-row">
                   <div class="sync-field-item">
-                    <label class="sync-input-label" :for="`webdav-name-${profile.id}`">卡片名称</label>
+                    <label class="sync-input-label" :for="`webdav-name-${profile.id}`">{{ t('sync.webdav.field.name') }}</label>
                     <input
                       :id="`webdav-name-${profile.id}`"
                       v-model="cardDrafts[profile.id].name"
                       type="text"
-                      placeholder="例如：坚果云 / 谷歌云盘"
+                      :placeholder="t('sync.webdav.field.namePlaceholder')"
                       class="sync-input"
                     />
                   </div>
                   <div class="sync-field-item">
-                    <label class="sync-input-label" :for="`webdav-file-${profile.id}`">备份文件名</label>
+                    <label class="sync-input-label" :for="`webdav-file-${profile.id}`">{{ t('sync.webdav.field.filename') }}</label>
                     <input
                       :id="`webdav-file-${profile.id}`"
                       v-model="cardDrafts[profile.id].webdavFilename"
@@ -1021,7 +1032,7 @@ onMounted(() => {
                   </div>
                 </div>
                 <div class="sync-field-item">
-                  <label class="sync-input-label" :for="`webdav-url-${profile.id}`">WebDAV 服务器地址</label>
+                  <label class="sync-input-label" :for="`webdav-url-${profile.id}`">{{ t('sync.webdav.field.url') }}</label>
                   <input
                     :id="`webdav-url-${profile.id}`"
                     v-model="cardDrafts[profile.id].webdavUrl"
@@ -1032,7 +1043,7 @@ onMounted(() => {
                 </div>
                 <div class="webdav-back-row">
                   <div class="sync-field-item">
-                    <label class="sync-input-label" :for="`webdav-user-${profile.id}`">账号 / 邮箱</label>
+                    <label class="sync-input-label" :for="`webdav-user-${profile.id}`">{{ t('sync.webdav.field.user') }}</label>
                     <input
                       :id="`webdav-user-${profile.id}`"
                       v-model="cardDrafts[profile.id].webdavUsername"
@@ -1042,7 +1053,7 @@ onMounted(() => {
                     />
                   </div>
                   <div class="sync-field-item">
-                    <label class="sync-input-label" :for="`webdav-pass-${profile.id}`">应用专用密码</label>
+                    <label class="sync-input-label" :for="`webdav-pass-${profile.id}`">{{ t('sync.webdav.field.password') }}</label>
                     <input
                       :id="`webdav-pass-${profile.id}`"
                       v-model="cardDrafts[profile.id].webdavPassword"
@@ -1062,7 +1073,7 @@ onMounted(() => {
                   @click="handleSaveWebDavProfile(profile.id)"
                 >
                   <AppIcon name="check" :size="12" />
-                  <span>保存并翻回</span>
+                  <span>{{ t('sync.webdav.action.saveFlip') }}</span>
                 </button>
                 <button
                   v-if="cardDrafts[profile.id]"
@@ -1071,7 +1082,7 @@ onMounted(() => {
                   :disabled="webdavBusy"
                   @click="() => handleTestWebDav(cardDrafts[profile.id])"
                 >
-                  <span>测试连接</span>
+                  <span>{{ t('sync.webdav.action.test') }}</span>
                 </button>
               </div>
             </div>
@@ -1088,16 +1099,16 @@ onMounted(() => {
     <section class="sync-card">
       <div class="sync-row">
         <div class="sync-row-copy">
-          <strong>云端同步与差异检查 <span class="webdav-target-badge">{{ activeProfile.name }}</span></strong>
+          <strong>{{ t('sync.webdav.console.title') }} <span class="webdav-target-badge">{{ activeProfile.name }}</span></strong>
           <span class="sync-row-sub" v-if="remoteSyncMeta">
-            云端最新来自 {{ remoteSyncMeta.deviceName }} · {{ remoteSyncMeta.timeAgo }}
-            <template v-if="!remoteSyncMeta.isSharded"> · 旧版单文件格式</template>
+            {{ t('sync.webdav.console.remoteMeta', { device: remoteSyncMeta.deviceName, time: remoteSyncMeta.timeAgo }) }}
+            <template v-if="!remoteSyncMeta.isSharded">{{ t('sync.webdav.console.legacyFormat') }}</template>
           </span>
-          <span class="sync-row-sub" v-else>点击右侧检查云端状态，或直接上传 / 下载配置</span>
+          <span class="sync-row-sub" v-else>{{ t('sync.webdav.console.idleHint') }}</span>
         </div>
         <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleInspectRemoteSync(false)">
           <AppIcon name="refresh" :size="13" :spin="webdavBusy" />
-          <span>检查差异</span>
+          <span>{{ t('sync.webdav.console.inspect') }}</span>
         </button>
       </div>
 
@@ -1106,19 +1117,19 @@ onMounted(() => {
         <div class="sync-primary-buttons">
           <button type="button" class="btn-save-green" :disabled="webdavBusy" @click="handlePrimaryUpload">
             <AppIcon name="upload" :size="14" />
-            <span>上传到云端</span>
+            <span>{{ t('sync.webdav.console.upload') }}</span>
           </button>
           <button type="button" class="btn-primary" :disabled="webdavBusy" @click="handlePrimaryDownload">
             <AppIcon name="download" :size="14" />
-            <span>从云端下载</span>
+            <span>{{ t('sync.webdav.console.download') }}</span>
           </button>
         </div>
 
-        <div class="sync-force-toggle" title="忽略两端差异：上传时直接以本机覆盖云端，下载时直接以云端覆盖本机">
-          <AppSwitch v-model="forceOverwriteMode" size="sm" :disabled="webdavBusy" aria-label="强行覆盖">
+        <div class="sync-force-toggle" :title="t('sync.webdav.console.forceTitle')">
+          <AppSwitch v-model="forceOverwriteMode" size="sm" :disabled="webdavBusy" :aria-label="t('sync.webdav.console.forceLabel')">
             <span class="sync-force-copy">
-              <strong>强行覆盖</strong>
-              <small>忽略冲突直接覆盖对端</small>
+              <strong>{{ t('sync.webdav.console.forceLabel') }}</strong>
+              <small>{{ t('sync.webdav.console.forceDesc') }}</small>
             </span>
           </AppSwitch>
         </div>
@@ -1126,7 +1137,7 @@ onMounted(() => {
 
       <div v-if="progress" class="upload-progress" role="status">
         <span>{{ progress.stage }} · {{ progress.percent }}%</span>
-        <progress aria-label="同步阶段进度" max="100" :value="progress.percent" />
+        <progress :aria-label="t('sync.webdav.console.progressAria')" max="100" :value="progress.percent" />
       </div>
       <div v-if="bookmarkStatus" class="sync-status-line" role="status">{{ bookmarkStatus }}</div>
       <div
@@ -1137,7 +1148,7 @@ onMounted(() => {
         {{ webdavStatusMsg }}
       </div>
       <div v-if="syncWarnings.length" class="sync-status-line" role="status">
-        <strong>部分数据尚未同步：</strong>
+        <strong>{{ t('sync.webdav.console.warningsTitle') }}</strong>
         <ul><li v-for="warning in syncWarnings" :key="warning">{{ warning }}</li></ul>
       </div>
 
@@ -1147,8 +1158,8 @@ onMounted(() => {
         <div class="sync-modules-head">
           <span class="sync-modules-summary">
             <AppIcon v-if="!pendingRows.length" name="check" :size="14" class="sync-ok-icon" />
-            <span v-if="!pendingRows.length">{{ shardRows.length }} 个模块配置一致，不代表书签和附件已同步</span>
-            <span v-else>{{ pendingRows.length }} 个模块存在差异或冲突</span>
+            <span v-if="!pendingRows.length">{{ t('sync.webdav.console.alignedSummary', { count: shardRows.length }) }}</span>
+            <span v-else>{{ t('sync.webdav.console.pendingSummary', { count: pendingRows.length }) }}</span>
           </span>
           <button
             v-if="alignedCount > 0"
@@ -1156,7 +1167,7 @@ onMounted(() => {
             class="sync-text-btn"
             @click="showAlignedModules = !showAlignedModules"
           >
-            {{ showAlignedModules ? `隐藏已同步 (${alignedCount})` : `查看全部模块 (${shardRows.length})` }}
+            {{ showAlignedModules ? t('sync.webdav.console.hideAligned', { count: alignedCount }) : t('sync.webdav.console.showAll', { count: shardRows.length }) }}
           </button>
         </div>
 
@@ -1183,37 +1194,37 @@ onMounted(() => {
                 <template v-if="row.state === 'local-ahead'">
                   <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'local')">
                     <AppIcon name="upload" :size="12" />
-                    <span>上传此项</span>
+                    <span>{{ t('sync.webdav.console.uploadOne') }}</span>
                   </button>
                 </template>
                 <template v-else-if="row.state === 'remote-ahead'">
                   <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'remote')">
                     <AppIcon name="download" :size="12" />
-                    <span>下载云端</span>
+                    <span>{{ t('sync.webdav.console.downloadRemote') }}</span>
                   </button>
                   <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'local')">
                     <AppIcon name="upload" :size="12" />
-                    <span>保留本地</span>
+                    <span>{{ t('sync.webdav.console.keepLocal') }}</span>
                   </button>
                 </template>
                 <template v-else-if="row.state === 'both-changed'">
                   <button type="button" class="btn-primary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'merge')">
                     <AppIcon name="refresh" :size="12" />
-                    <span>合并两端</span>
+                    <span>{{ t('sync.webdav.console.mergeBoth') }}</span>
                   </button>
                   <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'local')">
-                    <span>保留本地</span>
+                    <span>{{ t('sync.webdav.console.keepLocal') }}</span>
                   </button>
                   <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'remote')">
-                    <span>下载云端</span>
+                    <span>{{ t('sync.webdav.console.downloadRemote') }}</span>
                   </button>
                 </template>
                 <template v-else-if="row.state === 'conflict'">
                   <button type="button" class="btn-primary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'local')">
-                    <span>保留本地</span>
+                    <span>{{ t('sync.webdav.console.keepLocal') }}</span>
                   </button>
                   <button type="button" class="btn-secondary sync-sm-btn" :disabled="webdavBusy" @click="() => handleSyncSingleShard(row.shardId, 'remote')">
-                    <span>下载云端</span>
+                    <span>{{ t('sync.webdav.console.downloadRemote') }}</span>
                   </button>
                 </template>
               </div>
@@ -1231,7 +1242,7 @@ onMounted(() => {
                 <li v-for="(c, idx) in row.conflictItems.slice(0, 6)" :key="idx">
                   <strong>{{ c.title }}</strong>：{{ c.detail }}
                 </li>
-                <li v-if="row.conflictItems.length > 6" class="sync-conflict-more">其余 {{ row.conflictItems.length - 6 }} 项已省略…</li>
+                <li v-if="row.conflictItems.length > 6" class="sync-conflict-more">{{ t('sync.webdav.console.conflictMore', { count: row.conflictItems.length - 6 }) }}</li>
               </ul>
             </template>
           </div>
@@ -1242,34 +1253,34 @@ onMounted(() => {
     <!-- 3. 本地 JSON 快照备份与恢复 -->
     <details class="sync-advanced-drawer">
       <summary>
-        <span>本地快照备份与恢复</span>
+        <span>{{ t('sync.webdav.local.title') }}</span>
         <AppIcon name="chevron-down" :size="14" class="sync-drawer-chevron" />
       </summary>
 
       <div class="sync-advanced-body">
         <div class="sync-advanced-section">
           <div class="sync-local-row">
-            <label for="local-export-filename" class="sync-local-label">导出文件名</label>
+            <label for="local-export-filename" class="sync-local-label">{{ t('sync.webdav.local.filename') }}</label>
             <input
               id="local-export-filename"
               v-model="localExportFilename"
               type="text"
-              :placeholder="`留空默认 tab-project-backup-${new Date().toISOString().slice(0, 10)}.json`"
+              :placeholder="t('sync.webdav.local.filenamePlaceholder', { date: new Date().toISOString().slice(0, 10) })"
               class="sync-input sync-local-input"
             />
           </div>
           <div class="sync-advanced-actions">
             <button type="button" class="btn-secondary sync-sm-btn" @click="handleExportLocalJson">
               <AppIcon name="download" :size="13" />
-              <span>导出全部配置</span>
+              <span>{{ t('sync.webdav.local.exportAll') }}</span>
             </button>
             <button type="button" class="btn-secondary sync-sm-btn" @click="showModularExport = !showModularExport">
               <AppIcon name="sliders" :size="13" />
-              <span>{{ showModularExport ? "收起分模块导出" : "按模块导出" }}</span>
+              <span>{{ showModularExport ? t('sync.webdav.local.hideModular') : t('sync.webdav.local.showModular') }}</span>
             </button>
             <label class="btn-secondary sync-sm-btn sync-file-label">
               <AppIcon name="folder" :size="13" />
-              <span>导入 JSON 恢复</span>
+              <span>{{ t('sync.webdav.local.importJson') }}</span>
               <input type="file" accept=".json,application/json" style="display: none;" @change="handleImportLocalJson" />
             </label>
             <span v-if="localBackupMsg" class="sync-local-msg" :class="{ 'is-error': localBackupError }">
@@ -1279,11 +1290,11 @@ onMounted(() => {
 
           <div v-if="showModularExport" class="sync-subpanel">
             <div class="sync-subpanel-head">
-              <strong>选择导出模块（默认不含凭据）</strong>
+              <strong>{{ t('sync.webdav.local.selectModules') }}</strong>
               <div class="sync-subpanel-presets">
-                <button type="button" class="sync-text-btn" @click="selectExportPreset('non-sensitive')">全选非敏感</button>
-                <button type="button" class="sync-text-btn" @click="selectExportPreset('all')">全选含凭据</button>
-                <button type="button" class="sync-text-btn" @click="selectExportPreset('none')">清空</button>
+                <button type="button" class="sync-text-btn" @click="selectExportPreset('non-sensitive')">{{ t('sync.webdav.local.presetNonSensitive') }}</button>
+                <button type="button" class="sync-text-btn" @click="selectExportPreset('all')">{{ t('sync.webdav.local.presetAll') }}</button>
+                <button type="button" class="sync-text-btn" @click="selectExportPreset('none')">{{ t('sync.webdav.local.presetNone') }}</button>
               </div>
             </div>
             <div class="sync-mod-grid">
@@ -1295,20 +1306,20 @@ onMounted(() => {
                 <input type="checkbox" :checked="selectedExportModules.includes(mod.id)" @change="toggleExportModule(mod.id)" />
                 <span>
                   <strong>{{ mod.label }}</strong>
-                  <span v-if="mod.sensitive" class="sync-sensitive-tag">明文</span>
+                  <span v-if="mod.sensitive" class="sync-sensitive-tag">{{ t('sync.webdav.local.plaintext') }}</span>
                 </span>
               </label>
             </div>
             <div>
-              <button type="button" class="btn-primary sync-sm-btn" @click="handleExportModularJson">导出所选（{{ selectedExportModules.length }}）</button>
+              <button type="button" class="btn-primary sync-sm-btn" @click="handleExportModularJson">{{ t('sync.webdav.local.exportSelected', { count: selectedExportModules.length }) }}</button>
             </div>
           </div>
 
           <div v-if="pendingImport" class="sync-subpanel">
             <div class="sync-subpanel-head">
-              <strong>导入预检：{{ pendingImport.fileName }}</strong>
+              <strong>{{ t('sync.webdav.local.importPreview', { file: pendingImport.fileName }) }}</strong>
               <span class="sync-row-sub">
-                {{ pendingImport.preview.totalKeys }} 项（{{ (pendingImport.preview.byteLength / 1024).toFixed(1) }} KB）
+                {{ t('sync.webdav.local.importMeta', { keys: pendingImport.preview.totalKeys, kb: (pendingImport.preview.byteLength / 1024).toFixed(1) }) }}
               </span>
             </div>
             <div class="sync-import-list">
@@ -1321,13 +1332,13 @@ onMounted(() => {
                   <input type="checkbox" :checked="pendingImport.selectedModules.includes(mod.id)" @change="toggleImportModule(mod.id)" />
                   <strong>{{ mod.label }}</strong>
                 </span>
-                <span class="sync-row-sub">包内 {{ mod.itemCount }} / 本机 {{ mod.existingItemCount }}</span>
+                <span class="sync-row-sub">{{ t('sync.webdav.local.importCounts', { incoming: mod.itemCount, existing: mod.existingItemCount }) }}</span>
               </label>
             </div>
             <div class="sync-advanced-actions">
-              <button type="button" class="btn-save-green sync-sm-btn" :disabled="importBusy" @click="confirmImportBackup(true)">合并导入</button>
-              <button type="button" class="btn-secondary sync-sm-btn" :disabled="importBusy" @click="confirmImportBackup(false)">覆盖所选模块</button>
-              <button type="button" class="btn-secondary sync-sm-btn" :disabled="importBusy" @click="pendingImport = null">取消</button>
+              <button type="button" class="btn-save-green sync-sm-btn" :disabled="importBusy" @click="confirmImportBackup(true)">{{ t('sync.webdav.local.mergeImport') }}</button>
+              <button type="button" class="btn-secondary sync-sm-btn" :disabled="importBusy" @click="confirmImportBackup(false)">{{ t('sync.webdav.local.overwriteSelected') }}</button>
+              <button type="button" class="btn-secondary sync-sm-btn" :disabled="importBusy" @click="pendingImport = null">{{ t('common.cancel') }}</button>
             </div>
           </div>
         </div>

@@ -355,8 +355,14 @@ test('WebDAV card attaches generic shard previews for remaining non-aligned modu
   const source = await readFile(new URL('../../src/sync/WebDavSyncCard.vue', import.meta.url), 'utf8');
   assert.match(source, /buildShardSyncPreview\(shardRow\.shardId, localSettings, remoteSettings\)/);
   assert.match(source, /shardPreviews\[row\.shardId\]/);
-  assert.match(source, /<span>下载云端<\/span>/);
-  assert.match(source, /<span>保留本地<\/span>/);
+  const { default: zh } = await loadTsModule('src/i18n/locales/zh.ts');
+  for (const [key, label] of Object.entries({
+    'sync.webdav.console.downloadRemote': '下载云端',
+    'sync.webdav.console.keepLocal': '保留本地',
+  })) {
+    assert.ok(source.includes(`<span>{{ t('${key}') }}</span>`), key);
+    assert.equal(zh[key], label);
+  }
   assert.doesNotMatch(source, /<span>下载此项<\/span>/);
 });
 
