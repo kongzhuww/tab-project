@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import ContextInspector from './ContextInspector.vue';
+import type { ContextPlan } from './context-inspector';
 import AppIcon from '../components/AppIcon.vue';
 import { SegmentedTabs } from '../sdk/ui';
 import { attachNestedWheelScroll, getGlassSurfaceProps } from '../toolkit';
@@ -9,6 +11,7 @@ import { formatCompactK, formatTelemetryReport, type SessionTelemetry } from './
 
 const props = defineProps<{
   telemetry: SessionTelemetry;
+  plan?: ContextPlan;
   canCompact?: boolean;
   service?: 'native' | 'deepseek';
   providerLabel?: string;
@@ -25,13 +28,14 @@ const emit = defineEmits<{
 }>();
 
 const hudGlass = getGlassSurfaceProps({ role: 'menu', active: true, radius: 14 });
-const hudTabOptions = computed(() => [
-  { value: 'breakdown', label: '上下文拆分' },
-  { value: 'turns', label: '对话轮次', count: props.telemetry.turnCount },
-  { value: 'tools', label: '工具/代理', count: props.telemetry.totalToolCalls },
-  { value: 'models', label: '模型窗口' },
-]);
-const tab = ref<'breakdown' | 'turns' | 'tools' | 'models'>('breakdown');
+const hudTabOptions = [
+  ...(props.plan ? [{ value: 'inspect', label: '本次发送' }] : []),
+  { value: 'breakdown', label: '用量' },
+  { value: 'turns', label: '轮次' },
+  { value: 'tools', label: '工具' },
+  { value: 'models', label: '窗口' },
+];
+const tab = ref<'inspect' | 'breakdown' | 'turns' | 'tools' | 'models'>(props.plan && props.align !== 'left' ? 'inspect' : 'breakdown');
 const copied = ref(false);
 const popRef = ref<HTMLElement | null>(null);
 const hudBodyRef = ref<HTMLElement | null>(null);
@@ -41,7 +45,7 @@ const popoverStyle = computed(() => {
   if (typeof window === 'undefined' || !props.anchorRect) return {};
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const width = Math.min(436, vw - 24);
+  const width = Math.min(466, vw - 24);
   const rawLeft = props.align === 'right' ? props.anchorRect.right - width : props.anchorRect.left;
   const left = Math.max(12, Math.min(rawLeft, vw - width - 12));
   const spaceAbove = Math.max(180, props.anchorRect.top - 16);
@@ -164,13 +168,13 @@ onBeforeUnmount(() => {
     <section ref="popRef" class="hud-popover" :class="hudGlass.class" :style="[hudGlass.style, popoverStyle]" role="dialog" aria-label="上下文窗口与 Token 监控">
       <header class="hud-top">
         <div class="hud-title-col">
-          <span class="hud-title">上下文窗口与 Token 监控</span>
+          <span class="hud-title">{{ plan ? '上下文检查器' : '上下文窗口与 Token 监控' }}</span>
           <span class="hud-model-badge" :title="telemetry.modelName">{{ telemetry.modelName }}</span>
         </div>
         <div class="hud-actions">
-          <button v-if="canCompact" type="button" class="hud-btn" title="填入 /compact 压缩上下文" @click="emit('compact')">/compact</button>
-          <button type="button" class="hud-btn" @click="copyReport">{{ copied ? '已复制' : '复制报告' }}</button>
-          <button type="button" class="hud-btn is-icon" title="刷新状态与统计" aria-label="刷新状态与统计" @click="emit('refresh')">
+          <button v-if="canCompact && tab !== 'inspect'" type="button" class="hud-btn" title="填入 /compact 压缩上下文" @click="emit('compact')">/compact</button>
+          <button v-if="tab !== 'inspect'" type="button" class="hud-btn" @click="copyReport">{{ copied ? '已复制' : '复制报告' }}</button>
+          <button v-if="tab !== 'inspect'" type="button" class="hud-btn is-icon" title="刷新状态与统计" aria-label="刷新状态与统计" @click="emit('refresh')">
             <AppIcon name="refresh" :size="14" />
           </button>
           <button type="button" class="hud-btn is-close" aria-label="关闭监控" @click="emit('close')">
@@ -179,14 +183,15 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <div class="hud-hero">
+      <div v-if="tab !== 'inspect'" class="hud-hero">
         <div class="hud-hero-line">
           <span class="hud-rem-main" :style="{ color: telemetry.ringColor }">
-            剩余可用 {{ formatCompactK(telemetry.remainingTokens) }} / {{ formatCompactK(telemetry.maxContext) }} ({{ telemetry.remainingPct.toFixed(1) }}%)
+            参考剩余 {{ formatCompactK(telemetry.remainingTokens) }} / {{ formatCompactK(telemetry.maxContext) }} ({{ telemetry.remainingPct.toFixed(1) }}%)
           </span>
         </div>
         <div class="hud-hero-sub">
-          <span>已用 {{ formatCompactK(telemetry.usedTokens) }} ({{ telemetry.usedPct.toFixed(1) }}%)<template v-if="telemetry.draftTokens > 0"> · 草稿 +{{ formatCompactK(telemetry.draftTokens) }}</template></span>
+          <span v-if="plan">{{ plan.windowSource }} · 非实时上下文</span>
+          <span>估算 {{ formatCompactK(telemetry.usedTokens) }} ({{ telemetry.usedPct.toFixed(1) }}%)<template v-if="telemetry.draftTokens > 0"> · 草稿 +{{ formatCompactK(telemetry.draftTokens) }}</template></span>
           <span v-if="telemetry.hasTelemetry" class="hud-hero-quota">缓存命中 {{ telemetry.cacheHitPct.toFixed(1) }}%</span>
         </div>
         <div class="hud-bar" aria-hidden="true">
@@ -208,10 +213,11 @@ onBeforeUnmount(() => {
       />
 
       <div ref="hudBodyRef" class="hud-body">
-        <template v-if="tab === 'breakdown'">
+        <ContextInspector v-if="plan && tab === 'inspect'" :plan="plan" :telemetry="telemetry" />
+        <template v-else-if="tab === 'breakdown'">
           <div class="kpi-grid">
             <div class="kpi-card">
-              <span class="kpi-k">剩余可用容量</span>
+              <span class="kpi-k">估算剩余容量</span>
               <span class="kpi-v" :style="{ color: telemetry.ringColor }">{{ formatCompactK(telemetry.remainingTokens) }} <small>({{ telemetry.remainingPct.toFixed(1) }}%)</small></span>
               <span class="kpi-sub">已用 {{ formatCompactK(telemetry.usedTokens) }} / {{ formatCompactK(telemetry.maxContext) }}</span>
             </div>
@@ -290,7 +296,7 @@ onBeforeUnmount(() => {
         </template>
 
         <template v-else>
-          <div v-if="!modelRows.length" class="hud-empty">暂无更多模型窗口元数据，当前上限 {{ formatCompactK(telemetry.maxContext) }}。</div>
+          <div v-if="!modelRows.length" class="hud-empty">暂无更多模型窗口元数据。{{ plan?.windowSource || formatCompactK(telemetry.maxContext) }}</div>
           <div v-else class="turns-list">
             <div v-for="m in modelRows" :key="m.id" class="turn-card" :class="{ activeModel: m.active }">
               <div class="turn-top">
@@ -350,7 +356,7 @@ onBeforeUnmount(() => {
 .seg-cache { background: var(--brand-success); }
 .seg-out { background: var(--tp-status-warning); }
 .seg-draft { background: #ec4899; }
-.hud-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 3px; border-radius: 9px; background: var(--surface); border: 1px solid var(--border); flex-shrink: 0; }
+.hud-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; padding: 3px; border-radius: 9px; background: var(--surface); border: 1px solid var(--border); flex-shrink: 0; }
 .hud-tabs button { height: 25px; padding: 0 5px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hud-tabs button.active { background: var(--panel); color: var(--text); font-weight: 650; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
 .hud-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }

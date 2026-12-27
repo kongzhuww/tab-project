@@ -9,6 +9,7 @@ import { formatContextBadge } from '../services/model-capabilities';
 import type { AcpProfile, DiscoveredLocalAgent, PiModelInfo, PiThinkingLevel } from '../services/native-bridge.service';
 import { attachNestedWheelScroll, getGlassSurfaceProps } from '../toolkit';
 import { SearchInput } from '../sdk/ui';
+import { isValidCliModel } from './native-model';
 
 const menuGlass = getGlassSurfaceProps({ role: 'menu', active: true, radius: 14 });
 
@@ -25,6 +26,8 @@ const props = defineProps<{
   acpProfiles?: AcpProfile[];
   nativeAgentId?: string;
   nativeAgentLabel?: string;
+  nativeModelMode?: DiscoveredLocalAgent['modelMode'];
+  sessionModels?: string[];
   nativeConnected?: boolean;
   piAvailable?: boolean;
   piThinking?: PiThinkingLevel;
@@ -50,6 +53,11 @@ const open = ref(false);
 const opensUp = ref(false);
 const menuHeight = ref(380);
 const query = ref('');
+const cliModel = ref('');
+const validModel = computed(() => !cliModel.value.trim() || isValidCliModel(props.nativeAgentId || '', cliModel.value.trim()));
+function applyCliModel() {
+  if (validModel.value && props.nativeAgentId && !props.disabled) selectNative(props.nativeAgentId, cliModel.value.trim());
+}
 const showEffort = ref(false);
 
 const piThinkingLabels: Record<PiThinkingLevel, string> = {
@@ -76,7 +84,8 @@ const triggerLabel = computed(() => {
       if (!props.selectedId || props.selectedId === 'native') return 'Pi · 默认模型';
       return props.selectedId.includes('/') ? props.selectedId.split('/').slice(1).join('/') : props.selectedId;
     }
-    return props.nativeAgentLabel || agentId;
+    const model = props.selectedId && props.selectedId !== 'native' ? ' · ' + props.selectedId : '';
+    return (props.nativeAgentLabel || agentId) + model;
   }
   return props.selectedId || '选择模型';
 });
@@ -168,10 +177,10 @@ const canAdjustEffort = computed(() =>
   (props.service === 'deepseek' && supportsReasoningEffort(props.selectedId))
 );
 
+let returnFocus: HTMLElement | null = null;
 function outside(event: PointerEvent) {
   if (root.value && !root.value.contains(event.target as Node)) {
-    open.value = false;
-    showEffort.value = false;
+    closeMenu();
   }
 }
 
@@ -188,6 +197,7 @@ function updateDirection() {
 function toggle() {
   if (!open.value) {
     updateDirection();
+    cliModel.value = props.selectedId === 'native' ? '' : props.selectedId;
     query.value = '';
     showEffort.value = false;
   }
@@ -197,10 +207,18 @@ function toggle() {
   }
 }
 
+defineExpose({ show: (origin?: HTMLElement | null) => {
+  if (open.value || props.disabled) return;
+  returnFocus = origin ?? null;
+  trigger.value?.focus({ preventScroll:true });
+  toggle();
+} });
+
 function closeMenu(focusTrigger = false) {
   open.value = false;
   showEffort.value = false;
-  if (focusTrigger) trigger.value?.focus();
+  if (focusTrigger) (returnFocus?.isConnected ? returnFocus : trigger.value)?.focus({ preventScroll:true });
+  returnFocus = null;
 }
 
 function selectPoolEntry(entry: ModelPoolEntry) {
@@ -212,7 +230,7 @@ function selectPoolEntry(entry: ModelPoolEntry) {
   closeMenu();
 }
 
-function selectNative(agentId: string, modelId = '') {
+function selectNative(agentId: string, modelId?: string) {
   emit('chooseNative', agentId, modelId);
   closeMenu();
 }
@@ -221,7 +239,7 @@ let detachMenuWheel: (() => void) | null = null;
 watch(open, async (isOpen) => {
   detachMenuWheel?.();
   detachMenuWheel = null;
-  if (!isOpen) return;
+  if (!isOpen) { returnFocus = null; return; }
   await nextTick();
   if (menu.value) detachMenuWheel = attachNestedWheelScroll(menu.value);
 });
@@ -308,6 +326,23 @@ onBeforeUnmount(() => {
       <!-- Main Unified Model Pool + Local Agents -->
       <template v-else>
         <div class="scroll-body">
+          <template v-if="service === 'native' && nativeConnected && nativeAgentId && !query">
+            <template v-if="nativeModelMode === 'manual'">
+              <p class="heading">{{ nativeAgentLabel }} · 模型 ID（留空使用 CLI 默认）</p>
+              <div class="cli-model">
+                <input v-model="cliModel" class="search-input" aria-label="本机模型 ID" maxlength="120" placeholder="模型 ID" @keydown.enter.prevent="!$event.isComposing && applyCliModel()" />
+                <button type="button" class="foot-btn accent" :disabled="!validModel || disabled" @click="applyCliModel">应用</button>
+              </div>
+              <p v-if="!validModel" class="heading">请检查模型 ID 的格式</p>
+            </template>
+            <template v-if="nativeModelMode === 'session'">
+              <p class="heading">{{ nativeAgentLabel }} · {{ sessionModels?.length ? '当前会话可用模型' : '连接后由 ACP 提供模型列表' }}</p>
+              <button v-if="sessionModels?.length" type="button" class="entry" @click="selectNative(nativeAgentId, '')">沿用会话默认</button>
+              <button v-for="id in sessionModels" :key="id" type="button" class="entry" :class="{ selected: selectedId === id }" @click="selectNative(nativeAgentId, id)">
+                <span class="copy"><strong>{{ id }}</strong></span><span v-if="selectedId === id" class="check">✓</span>
+              </button>
+            </template>
+          </template>
           <!-- Cloud / Local OpenAI-Compatible Model Pool -->
           <template v-if="providerGroups.length">
             <div v-for="grp in providerGroups" :key="grp.providerId" class="group-block">
@@ -393,7 +428,7 @@ onBeforeUnmount(() => {
               <span class="icon native">&gt;_</span>
               <span class="copy">
                 <strong>{{ agent.name }}</strong>
-                <small>{{ agent.protocol === 'acp' ? 'ACP (JSON-RPC stdio)' : agent.protocol }}</small>
+                <small>{{ agent.protocol === 'acp' ? 'ACP · 可确认权限请求' : agent.modelMode === 'manual' ? 'CLI · 可指定模型 ID' : agent.protocol }}</small>
               </span>
               <span v-if="service === 'native' && nativeAgentId === agent.id" class="check">✓</span>
             </button>
@@ -456,6 +491,9 @@ onBeforeUnmount(() => {
 .menu{position:absolute;right:0;top:calc(100% + 10px);z-index:30;width:320px;max-width:min(320px,84vw);display:flex;flex-direction:column;overflow:hidden;padding:6px}
 .menu.up{top:auto;bottom:calc(100% + 10px)}
 .search-wrap{padding:2px 4px 6px;flex:none}
+.cli-model{display:flex;align-items:center;gap:6px;padding:2px 6px 8px}
+.cli-model input{min-width:0}
+.cli-model button{flex:none}
 .search-input{width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;padding:6px 9px;background:var(--panel);color:var(--text);font:inherit;font-size:11.5px}
 .search-input:focus{outline:none;border-color:var(--brand-accent)}
 .scroll-body{flex:1;min-height:0;overflow-y:auto;padding-right:2px}

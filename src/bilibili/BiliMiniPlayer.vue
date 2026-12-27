@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import {
   biliMiniPlayerState,
@@ -1240,6 +1241,11 @@ onUnmounted(() => {
             >
               {{ t('bili.player.openInBili') }}
             </button>
+
+            <CollectContextButton v-if="state.bvid" class="bili-mini-desc-toggle"
+              :item="{kind:'video',bvid:state.bvid,title:state.title,url:biliWebUrl}">
+              <AppIcon name="folder" :size="13" />
+            </CollectContextButton>
 
             <!-- 简介抽屉开关 -->
             <button

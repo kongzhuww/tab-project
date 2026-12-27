@@ -66,6 +66,11 @@ test('native host handles ping, check_dir, exec, and invalid inputs', async () =
   const ping = await handleNativeRequest({ id: 'p1', action: 'ping' });
   assert.equal(ping.ok, true);
   assert.equal(ping.id, 'p1');
+  assert.equal(ping.directoryPicker, process.platform === 'win32');
+  assert.equal(ping.gitWorkspace, true);
+  assert.equal(ping.gitTurn, true);
+  assert.equal(ping.projectReferences, true);
+  assert.equal(ping.projectGuidance, true);
   assert.equal(ping.protocolVersion, 1);
   assert.ok(ping.nodeVersion.startsWith('v'));
 

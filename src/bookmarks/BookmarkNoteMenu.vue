@@ -48,6 +48,10 @@
         <b>新建子文件夹</b>
       </button>
 
+      <CollectContextButton v-if="state.item && !state.isFolder" role="menuitem"
+        :item="{kind:'bookmarks',id:state.item.id,title:state.item.title || ''}" @close="bookmarkMenuController.closeMenu()">
+        <b>加入上下文</b>
+      </CollectContextButton>
       <button
         v-if="!state.isFolder"
         id="bookmark-context-create-task"
@@ -162,6 +166,7 @@
 </template>
 
 <script setup lang="ts">
+import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
 import { onImeEnter } from "../core/ime-keyboard";
 import { useContextMenu } from "../sdk/interactions";
 import { bookmarkMenuController, type BookmarkMenuMode } from "./menu-store";

@@ -25,6 +25,35 @@ test('old Host without protocol/method handshake fails before platform queries',
  assert.equal(state.connects(),1);assert.deepEqual(state.messages.map(m=>m.action),['readonly_attach']);
 });
 
+test('the exact previous contract still serves old methods but cannot advertise or dispatch handoff',async t=>{
+ const state=mock(t,{contractId:'95977bd1100f16f3',methods:READONLY_METHODS.filter(name=>name!=='handoff.get')});
+ const {connectReadOnlyNative}=await loadTsModule('src/background/readonly-native.ts');
+ const r=await connectReadOnlyNative();
+ assert.equal(r.ok,true);assert.equal(r.methodsCompatible,false);
+ await state.deliver({action:'readonly_request',id:'cap',request:{method:'capabilities'}});
+ const methods=state.messages.at(-1).result.methods;
+ assert.ok(methods.includes('library.search'));
+ assert.ok(!methods.includes('handoff.get'));
+ await state.deliver({action:'readonly_request',id:'test',request:{method:'handoff.get',params:{code:'bad'}}});
+ assert.equal(state.messages.at(-1).result.error.code,'BAD_INPUT');
+});
+
+test('current paired port alone can retrieve the published session slot and rechecks the local grant',async t=>{
+ const state=mock(t);
+ const code='a'.repeat(32);
+ chrome.storage.session={get:async key=>({[key]:{code,text:'fixture',expires:Date.now()+10000}})};
+ const {connectReadOnlyNative}=await loadTsModule('src/background/readonly-native.ts');
+ assert.equal((await connectReadOnlyNative()).ok,true);
+ const request={method:'handoff.get',params:{code},view:'full'};
+ await state.deliver({action:'readonly_request',id:'read',request});
+ const result=state.messages.at(-1).result;
+ assert.equal(result.text,'fixture');
+ assert.equal(JSON.stringify(result).includes(code),false);
+ chrome.storage.local.get=(key,done)=>done({[key]:false});
+ await state.deliver({action:'readonly_request',id:'after',request});
+ assert.equal(state.messages.at(-1).result.error.code,'HANDOFF_UNAVAILABLE');
+});
+
 test('compatible Host connects using declared whitelist without any account or task reads',async t=>{
  const state=mock(t);
  const {connectReadOnlyNative}=await loadTsModule('src/background/readonly-native.ts');

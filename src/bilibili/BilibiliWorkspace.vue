@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
 import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { biliFavoritesController, biliFavoritesState, type BiliOrganizerVideoView } from "./bili-favorites-store";
 import { fullscreenCardState } from "../core/fullscreen-cards.store";
@@ -306,6 +307,14 @@ function onLayoutWheel(event: WheelEvent): void {
       <button type="button" class="fo-context-item" @click="runContextMenuAction('open')">
         <span class="fo-context-icon"><AppIcon name="external-link" :size="13" /></span> 跳转到 B站
       </button>
+      <CollectContextButton
+        v-if="contextMenu.video.bvid && !contextMenu.video.isBangumi"
+        class="fo-context-item"
+        :item="{kind:'video',bvid:contextMenu.video.bvid,title:contextMenu.video.title,url:contextMenu.video.url}"
+        @close="contextMenu.visible=false"
+      >
+        <span class="fo-context-icon"><AppIcon name="folder" :size="13" /></span> 加入上下文
+      </CollectContextButton>
       <button type="button" class="fo-context-item" @click="runContextMenuAction('copy-link')">
         <span class="fo-context-icon"><AppIcon name="copy" :size="13" /></span> 复制链接
       </button>

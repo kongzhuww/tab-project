@@ -1,7 +1,7 @@
 import definition from "./methods.json";
 import { READONLY_CONTRACT_ID } from "./contract.generated";
 
-export const READONLY_CODE_VERSION = "readonly-local-resources-v1";
+export const READONLY_CODE_VERSION = "readonly-terminal-handoff-v1";
 export const READONLY_PROTOCOL = definition.protocol;
 export const READONLY_VIEWS = Object.freeze(definition.views);
 export const READONLY_CALL_KEYS = Object.freeze(definition.callKeys);

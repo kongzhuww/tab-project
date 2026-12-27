@@ -32,6 +32,7 @@ import { listContextStickerFolders, saveContextSticker } from "./context-sticker
 import { LIBRARY_CHANGE_KEY } from "../stickers/library-index";
 import { createRuntimeMessageRouter, sendRuntimeMessage } from "../core/runtime-protocol";
 import { NATIVE_HOST_NAME } from "../native-bridge/installer";
+import { initAgentRuntime } from './agent-runtime';
 import { initReadOnlyNativeBridge } from "./readonly-native";
 initReadOnlyNativeBridge();
 
@@ -48,6 +49,7 @@ declare const chrome: any;
 // 1. 初始化各领域核心微模块与监听器
 initBilibiliNetRules();
 initNotificationListeners();
+initAgentRuntime(isTrustedExtensionSender);
 initTodoistBackgroundSync();
 initWeatherBackgroundSync();
 initWebDavBackgroundSync();

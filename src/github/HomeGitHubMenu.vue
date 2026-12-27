@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
 import { computed, onMounted, ref, watch } from "vue";
 import BoardContextMenuShell from "../launcher/BoardContextMenuShell.vue";
 import LauncherMoveMenu from "../launcher/LauncherMoveMenu.vue";
@@ -404,6 +405,7 @@ async function handleBookMenuSelect(selectionId: string) {
           @select="handleBookMenuSelect"
         />
         <button type="button" :disabled="actionsBlocked" @click="openDetail">查看仓库详情</button>
+        <CollectContextButton :disabled="actionsBlocked" :item="{kind:'github',repo:target.repo.full_name}" @close="emit('close')" />
         <button
           type="button"
           class="danger"

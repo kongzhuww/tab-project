@@ -166,6 +166,15 @@ export function setReadOnlyUiGitHub(entry: { repo?: string; kind?: "repo" | "iss
   }
 }
 
+/** A user-initiated handoff needs the video identity only, never the GitHub snapshot or player state. */
+export async function readBiliVideoIdentity() {
+  const storage = getSessionStorage();
+  if (!storage) return null;
+  const raw = (await storage.get(READONLY_UI_BILI_KEY))[READONLY_UI_BILI_KEY] as Partial<ReadOnlyUiBiliEntry> | undefined;
+  if (!raw || typeof raw.bvid !== 'string' || !BVID_RE.test(raw.bvid)) return null;
+  return { bvid:raw.bvid, part:raw.part ?? 1, title:cleanTitle(raw.title) };
+}
+
 /** 读取 TabProject 页面内存态快照；读取失败或缺失时返回 null。 */
 export async function readReadOnlyUiContext(): Promise<ReadOnlyUiContext> {
   const storage = getSessionStorage();

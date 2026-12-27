@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
 import { computed, onMounted } from 'vue';
 import { AppIcon, ContextMenuSurface } from '../sdk/ui';
 import type { GitHubRawRepo } from '../services/github.service';
@@ -112,6 +113,8 @@ function handleMoveSelect(targetId: string): void {
         <template #label><span>书籍</span></template>
       </ContextMoveSubmenu>
 
+      <CollectContextButton class="fo-cover-menu-item"
+        :item="{kind:'github',repo:contextMenuState.repo.full_name}" @close="emit('close-context')" />
       <button
         class="fo-cover-menu-item"
         type="button"

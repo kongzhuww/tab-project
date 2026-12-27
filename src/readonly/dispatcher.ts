@@ -64,7 +64,7 @@ async function invoke(call: ReturnType<typeof validateReadCall>, signal: AbortSi
   }
   try {
     const [namespace, action] = call.method.split(".");
-    const api = registry[namespace as "bilibili" | "github" | "todoist" | "library" | "rss"] as Record<string, (args: unknown, signal?: AbortSignal) => Promise<any>>;
+    const api = registry[namespace as "bilibili" | "github" | "todoist" | "library" | "rss" | "handoff"] as Record<string, (args: unknown, signal?: AbortSignal) => Promise<any>>;
     const raw = await api[action](call.params, signal);
     const result = addReadGuidance(projectReadResult(addReadLinks(raw, call.method, call.params), call.method, call.view, Math.min(4000, call.maxChars)));
     if (JSON.stringify(result).length > call.maxChars || bytes(result) > 256 * 1024) return addReadGuidance(fail("OUTPUT_LIMIT", "本项超过输出预算；结果未静默丢弃，请缩小 limit 或显式提高 budget.maxChars"));

@@ -319,6 +319,7 @@ onBeforeUnmount(() => {
   opacity: 1;
 }
 .clawd-mascot.hidden {
+  visibility: hidden;
   opacity: 0 !important;
   pointer-events: none !important;
 }

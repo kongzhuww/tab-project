@@ -321,7 +321,7 @@ async function removeAcpProfile(id: string) {
 
         <div class="toggle-row">
           <AppSwitch v-model="piToolsEnabled" size="sm" :disabled="busy" aria-label="允许本机 Agent 使用工具" @change="saveDefaults">
-            允许本机 Agent 使用工具（读写文件、执行命令）
+            允许工具（CLI 按各自策略执行；工作区收到 ACP 权限请求时逐次确认，关闭则拒绝请求。OpenCode 由 CLI 自管）
           </AppSwitch>
         </div>
       </section>

@@ -1,6 +1,13 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
+import { createNativeRun, useNativeRuns } from './native-runs';
+import { isValidCliModel } from './native-model';
+import { pathKey } from './native-workspaces';
+import type { ChangedFilesSummary } from './token-hud';
+import { appendAgentReply, loadNativeConversations, withHistoryLock, type JobMarker } from './agent-runtime-contract';
+import { useBackgroundAgent } from './background-agent-client';
+import { hasExtensionLocalStorage, writeExtensionStorage } from '../core/storage-repo';
 import {
+  canStreamAgent,
   checkNativeDir,
   execNativeCommand,
   hasNativeMessagingPermission,
@@ -12,6 +19,8 @@ import {
   runLocalAgent,
   saveNativeBridgeConfig,
   type AcpProfile,
+  type AgentActivity,
+  type GitTurn,
   type DiscoveredLocalAgent,
   type NativeExecResult,
   type NativePingResult,
@@ -38,23 +47,30 @@ export interface NativeAgentMessage {
   modelLabel?: string;
   toolSummary?: string;
   toolSteps?: PiToolStep[];
+  activity?: AgentActivity[];
+  changedFiles?: ChangedFilesSummary;
   durationMs?: number;
   createdAt?: number;
   usage?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number; reasoning?: number; totalTokens?: number; cost?: { total?: number } } | null;
   exitCode?: number | null;
   incomplete?: boolean;
+  plainPrompt?: boolean;
 }
 
 export interface NativeConversation extends ConversationAnnotations {
   id: string;
   agentId?: string;
   externalSessionId?: string;
+  canResume?: boolean;
+  sessionModels?: string[];
+  requestedModel?: string;
   title: string;
   cwd: string;
   model?: string;
   thinking?: PiThinkingLevel;
   updatedAt: number;
   messages: NativeAgentMessage[];
+  backgroundTask?: JobMarker;
 }
 
 function formatExecMarkdown(command: string, result: NativeExecResult): string {
@@ -71,51 +87,27 @@ function formatExecMarkdown(command: string, result: NativeExecResult): string {
   return parts.join('\n\n');
 }
 
-function formatToolStepsSummary(steps: PiToolStep[]): string {
-  if (!steps.length) return '';
-  const counts = new Map<string, number>();
-  for (const step of steps) {
-    counts.set(step.name, (counts.get(step.name) || 0) + 1);
-  }
-  const summary = Array.from(counts.entries())
-    .map(([name, count]) => (count > 1 ? `${name} ×${count}` : name))
-    .join(' · ');
-  return `本机工具调用：${summary}`;
-}
-
-async function loadNativeConversations(): Promise<NativeConversation[]> {
-  if (!hasExtensionLocalStorage()) return [];
-  const raw = (await readExtensionStorage(NATIVE_HISTORY_KEY))[NATIVE_HISTORY_KEY];
-  return Array.isArray(raw)
-    ? raw.filter((item: any) => item && typeof item.id === 'string' && Array.isArray(item.messages))
-    : [];
-}
-
 async function saveNativeConversation(conversation: NativeConversation): Promise<void> {
   if (!hasExtensionLocalStorage()) return;
   const run = async () => {
     const list = await loadNativeConversations();
+    const latest = list.find(chat => chat.id === conversation.id);
+    if (latest?.backgroundTask?.state === 'running' || (latest?.backgroundTask && latest.messages.length > conversation.messages.length)) {
+      throw new Error('会话已被后台更新，请重新检查。');
+    }
     await writeExtensionStorage({ [NATIVE_HISTORY_KEY]: upsertConversationWithLifecycle(list, conversation) });
   };
-  // Use a Web Lock to serialize read-modify-write history updates across open extension pages.
-  if (typeof navigator !== 'undefined' && navigator.locks) {
-    await navigator.locks.request('tab-project:native-history', run);
-  } else {
-    await run();
-  }
+  await withHistoryLock(run);
 }
 
 async function updateNativeAnnotations(id: string, patch: Partial<ConversationAnnotations>): Promise<void> {
   if (!hasExtensionLocalStorage()) return;
   const run = async () => {
     const list = await loadNativeConversations();
+    if (list.some(chat => chat.id === id && chat.backgroundTask?.state === 'running')) throw new Error('任务运行中。');
     await writeExtensionStorage({ [NATIVE_HISTORY_KEY]: applyConversationAnnotations(list, id, patch) });
   };
-  if (typeof navigator !== 'undefined' && navigator.locks) {
-    await navigator.locks.request('tab-project:native-history', run);
-  } else {
-    await run();
-  }
+  await withHistoryLock(run);
 }
 
 async function clearUnprotectedNativeConversations(
@@ -125,33 +117,27 @@ async function clearUnprotectedNativeConversations(
   if (!hasExtensionLocalStorage()) return;
   const run = async () => {
     const list = await loadNativeConversations();
+    if (list.some(chat => chat.backgroundTask?.state === 'running')) throw new Error('任务运行中。');
     await writeExtensionStorage({ [NATIVE_HISTORY_KEY]: clearUnprotectedConversations(list, mode, scope) });
   };
-  if (typeof navigator !== 'undefined' && navigator.locks) {
-    await navigator.locks.request('tab-project:native-history', run);
-  } else {
-    await run();
-  }
+  await withHistoryLock(run);
 }
 
 async function deleteNativeConversation(id: string): Promise<void> {
   if (!hasExtensionLocalStorage()) return;
   const run = async () => {
     const list = await loadNativeConversations();
+    if (list.some(chat => chat.id === id && chat.backgroundTask?.state === 'running')) throw new Error('任务运行中。');
     await writeExtensionStorage({ [NATIVE_HISTORY_KEY]: list.filter(c => c.id !== id) });
   };
-  if (typeof navigator !== 'undefined' && navigator.locks) {
-    await navigator.locks.request('tab-project:native-history', run);
-  } else {
-    await run();
-  }
+  await withHistoryLock(run);
 }
 
 /**
  * Manage local Native Messaging agent sessions (Pi / CLI / custom ACP),
  * configuration sync, and direct `!` / `/sh` shell execution.
  */
-export function useNativeAgent() {
+export function useNativeAgent(visible: () => boolean = () => false, centerVisible: () => boolean = () => false) {
   const conversations = ref<NativeConversation[]>([]);
   const currentId = ref('');
   const error = ref('');
@@ -166,11 +152,49 @@ export function useNativeAgent() {
   const piThinking = ref<PiThinkingLevel>('medium');
   const piToolsEnabled = ref(true);
   const defaultCwd = ref('');
-  const sending = ref(false);
+  const selectedCwd = ref('');
+  const trackedDirs = reactive(new Set<string>());
+  const gitTurns = reactive(new Map<string, GitTurn>());
+  const tracking = computed(() => Boolean(hostInfo.value?.gitTurn && trackedDirs.has(activeCwd.value)));
+  function toggleTracking() {
+    const cwd = activeCwd.value;
+    if (!cwd || sending.value || !hostInfo.value?.gitTurn) return;
+    if (trackedDirs.has(cwd)) trackedDirs.delete(cwd);
+    else trackedDirs.add(cwd);
+  }
+  function turnFor(id: string, index: number) { return gitTurns.get(id + ':' + index); }
+  const runs = useNativeRuns(currentId);
+  const background = useBackgroundAgent(runs, conversations, currentId, error, visible, gitTurns, centerVisible);
+  const { sending, preview, activity, toolCount, lastTool, permissions, elapsed, stopping, canStop,
+    runningCommand, pendingPermission, answerPermission, stop } = runs;
+  let historyVersion = 0;
 
   const current = computed(() => conversations.value.find(item => item.id === currentId.value));
+  const activeCwd = computed(() => current.value?.cwd || selectedCwd.value || defaultCwd.value || hostInfo.value?.defaultCwd || '');
   const activeAgentId = computed(() => current.value?.agentId || selectedAgentId.value || 'pi');
-  const activeModel = computed(() => current.value?.model ?? piModel.value);
+  const manualModels = reactive<Record<string, string>>({});
+  const activeAgent = computed(() => discoveredAgents.value.find(a => a.id === activeAgentId.value));
+  const isAcp = computed(() => activeAgentId.value.startsWith('acp:') || activeAgent.value?.protocol === 'acp');
+  const modelMode = computed(() => isAcp.value ? 'session' : activeAgent.value?.modelMode);
+  const activeModel = computed(() => {
+    if (activeAgentId.value === 'pi') return current.value?.model ?? piModel.value;
+    if (current.value) return current.value.requestedModel || '';
+    return manualModels[activeAgentId.value] || '';
+  });
+  const toolMode = computed(() => {
+    if (isAcp.value) return piToolsEnabled.value ? '请求时审批' : '拒绝请求';
+    if (activeAgentId.value === 'opencode') return 'CLI 自管';
+    if (!piToolsEnabled.value) return activeAgentId.value === 'codex' ? '只读沙箱' : '禁用工具';
+    if (activeAgentId.value === 'claude') return '自动编辑';
+    if (activeAgentId.value === 'codex') return '自动执行';
+    return '工具开启';
+  });
+  const sessionHint = computed(() => {
+    if (isAcp.value && current.value?.canResume === false) return '此 ACP 不支持恢复 · 每轮独立';
+    if (current.value?.externalSessionId) return '续接原会话';
+    if (current.value?.messages.some(m => m.role === 'assistant' && !m.command)) return '无可用恢复 ID';
+    return '新会话';
+  });
   const activeThinking = computed(() => current.value?.thinking ?? piThinking.value);
 
   const activeAgentLabel = computed(() => {
@@ -183,10 +207,23 @@ export function useNativeAgent() {
     return id === 'pi' ? 'Pi' : id;
   });
 
+  const runLabel = computed(() => {
+    if (pendingPermission.value) return `等待你确认 · ${permissions.value.length} 项请求`;
+    const label = stopping.value ? '正在停止，等待本机确认'
+      : runningCommand.value ? '正在执行本机命令'
+      : preview.value ? `${activeAgentLabel.value} 正在回复`
+      : `等待 ${activeAgentLabel.value} 回复`;
+    const tools = toolCount.value ? ` · 工具调用 ${toolCount.value} 次${activity.value.length ? '' : ' · 最近：' + (lastTool.value || '工具')}` : '';
+    const legacy = !runningCommand.value && hostInfo.value && !canStreamAgent(hostInfo.value);
+    return `${label} · ${elapsed.value} 秒${tools}${legacy ? ' · 当前连接仅支持完整回复' : ''}`;
+  });
+
   let closed = false;
 
   const onStorageChange = (changes: any, area: string) => {
-    if (area === 'local' && changes[NATIVE_HISTORY_KEY] && !sending.value) {
+    if (area === 'session' && changes.nativePendingTextV1) background.reconnectIfVisible();
+    if (area === 'local' && changes[NATIVE_HISTORY_KEY] && !runs.busy.value) {
+      background.reconnectIfVisible();
       void refreshHistory().catch(() => { if (!closed) error.value = '本机终端会话读取失败。'; });
     }
     if (area === 'local' && changes[NATIVE_BRIDGE_CONFIG_KEY] && !sending.value) {
@@ -205,6 +242,7 @@ export function useNativeAgent() {
   onMounted(() => { if (typeof chrome !== 'undefined') chrome.storage?.onChanged?.addListener(onStorageChange); });
   onBeforeUnmount(() => {
     closed = true;
+    runs.stopAll(true);
     if (typeof chrome !== 'undefined') chrome.storage?.onChanged?.removeListener(onStorageChange);
   });
 
@@ -238,13 +276,6 @@ export function useNativeAgent() {
           ? [{ id: 'pi', name: 'Pi', protocol: 'pi-json', installed: true, path: ping.piPath || null, supportsModels: true }]
           : [];
       }
-      if (
-        !selectedAgentId.value.startsWith('acp:') &&
-        !discoveredAgents.value.some(a => a.id === selectedAgentId.value && a.installed)
-      ) {
-        const firstInstalled = discoveredAgents.value.find(a => a.installed);
-        if (firstInstalled) selectedAgentId.value = firstInstalled.id;
-      }
       if (ping.piAvailable && !piModels.value.length) {
         try { piModels.value = await listPiModels(); } catch { piModels.value = []; }
       }
@@ -256,26 +287,70 @@ export function useNativeAgent() {
   }
 
   async function refreshHistory(): Promise<void> {
+    if (runs.busy.value) return;
+    const version = ++historyVersion;
     const list = await loadNativeConversations();
-    if (!sending.value) conversations.value = list;
+    if (version === historyVersion && !runs.busy.value && !closed) {
+      conversations.value = list;
+      const ids = new Set(list.map(chat => chat.id));
+      runs.recent.value = runs.recent.value.filter(task => ids.has(task.id));
+      for (const key of gitTurns.keys()) if (!ids.has(key.slice(0, key.lastIndexOf(':')))) gitTurns.delete(key);
+    }
   }
 
-  function newChat() {
-    if (sending.value) return;
+  function beginWorkspace(cwd: string) {
+    if (current.value) {
+      selectedAgentId.value = activeAgentId.value;
+      if (activeAgentId.value === 'pi') piModel.value = activeModel.value;
+      else if (modelMode.value === 'manual') manualModels[activeAgentId.value] = activeModel.value;
+    }
+    selectedCwd.value = cwd;
     currentId.value = '';
     error.value = '';
   }
 
+  function newChat() {
+    if (!runs.starting.value) beginWorkspace(activeCwd.value);
+  }
+
+  const handoffTargets = computed(() => {
+    if (!connected.value) return [];
+    const list = discoveredAgents.value.filter(a => a.installed && !a.id.startsWith('acp:'))
+      .map(({id,name}) => ({id,name}));
+    if (hostInfo.value?.agents) {
+      for (const profile of acpProfiles.value) {
+        if (profile.command.trim()) list.push({id:'acp:' + profile.id,name:profile.name + ' (ACP)'});
+      }
+    }
+    return list;
+  });
+
+  // A handoff changes this draft only, not the saved default agent or the source session.
+  function prepareHandoff(id:string) {
+    if (sending.value || !activeCwd.value || !handoffTargets.value.some(item=>item.id===id)) return false;
+    beginWorkspace(activeCwd.value);
+    selectedAgentId.value = id;
+    return true;
+  }
+
+  function switchWorkspace(cwd: string) {
+    if (runs.starting.value || !cwd || pathKey(cwd) === pathKey(activeCwd.value)) return;
+    beginWorkspace(cwd);
+  }
+
   function selectChat(id: string) {
-    if (sending.value) return;
+    if (runs.starting.value || !conversations.value.some(chat => chat.id === id)) return;
     currentId.value = id;
-    error.value = '';
+    if (current.value?.cwd) selectedCwd.value = current.value.cwd;
+    error.value = runs.recent.value.find(task => task.id === id && (task.state === 'failed' || task.state === 'unknown'))?.detail || '';
   }
 
   async function removeChat(id: string) {
-    if (sending.value) return;
+    if (runs.busy.value) return;
     try {
+      if (background.queues.value.some(q=>q.id===id)) { error.value = '请先处理此会话的待发消息。'; return; }
       await deleteNativeConversation(id);
+      for (const key of gitTurns.keys()) if (key.startsWith(id + ':')) gitTurns.delete(key);
       await refreshHistory();
       if (currentId.value === id) currentId.value = '';
     } catch {
@@ -284,7 +359,7 @@ export function useNativeAgent() {
   }
 
   async function updateAnnotations(id: string, patch: Partial<ConversationAnnotations>) {
-    if (sending.value) return;
+    if (runs.busy.value) return;
     try {
       await updateNativeAnnotations(id, patch);
       await refreshHistory();
@@ -308,8 +383,9 @@ export function useNativeAgent() {
   }
 
   async function clearRegular(mode: 'archive' | 'delete' = 'delete', scope: 'active' | 'archived' | 'all' = 'active') {
-    if (sending.value) return;
+    if (runs.busy.value) return;
     try {
+      if (background.queues.value.length) { error.value = '请先处理任务中心的待发消息。'; return; }
       await clearUnprotectedNativeConversations(mode, scope);
       await refreshHistory();
       if (currentId.value && !conversations.value.some(c => c.id === currentId.value && !c.archived)) {
@@ -320,23 +396,33 @@ export function useNativeAgent() {
     }
   }
 
-  async function chooseAgentAndModel(agentId: string, modelId = '') {
+  async function chooseAgentAndModel(agentId: string, modelId?: string) {
     if (sending.value) return;
-    selectedAgentId.value = agentId || 'pi';
-    if (agentId === 'pi') piModel.value = modelId;
-    await saveNativeBridgeConfig({
-      selectedAgentId: selectedAgentId.value,
-      ...(agentId === 'pi' ? { piModel: modelId } : {}),
-    });
-    if (current.value) {
-      const prevAgentId = current.value.agentId || 'pi';
-      current.value.agentId = selectedAgentId.value;
-      // Clear external CLI session ID when switching engines so resume does not hit the wrong backend.
-      if (prevAgentId !== selectedAgentId.value) {
-        current.value.externalSessionId = undefined;
-      }
-      if (agentId === 'pi') current.value.model = modelId;
-      await saveNativeConversation(current.value);
+    const next = agentId || 'pi';
+    const mode = discoveredAgents.value.find(a => a.id === next)?.modelMode;
+    if (mode === 'manual' && modelId && !isValidCliModel(next, modelId)) {
+      error.value = '模型 ID 格式无效，请使用该 CLI 支持的模型 ID。';
+      return;
+    }
+    error.value = '';
+    // 切换引擎不重写旧记录，回到侧栏中的旧会话仍可用原引擎恢复。
+    if (current.value && activeAgentId.value !== next) newChat();
+    selectedAgentId.value = next;
+    if (next === 'pi' && modelId !== undefined) piModel.value = modelId;
+    if (mode === 'manual' && modelId !== undefined) manualModels[next] = modelId;
+    const chat = current.value;
+    if (chat && modelId !== undefined) {
+      if (next === 'pi') chat.model = modelId;
+      else chat.requestedModel = modelId;
+    }
+    try {
+      await saveNativeBridgeConfig({
+        selectedAgentId: next,
+        ...(next === 'pi' ? { piModel: piModel.value } : {}),
+      });
+      if (chat && modelId !== undefined) await saveNativeConversation(chat);
+    } catch {
+      error.value = '已切换本次选择，但保存本机设置失败。';
     }
   }
 
@@ -362,14 +448,6 @@ export function useNativeAgent() {
 
   async function runDirectShell(chat: NativeConversation, rawCommand: string) {
     const cmd = rawCommand.trim();
-    const cdMatch = cmd.match(/^cd(?:\s+(.*))?$/);
-    if (cdMatch) {
-      const target = (cdMatch[1] || '~').trim();
-      const nextCwd = await checkNativeDir(target, chat.cwd || defaultCwd.value || undefined);
-      chat.cwd = nextCwd;
-      chat.messages.push({ role: 'assistant', content: `已切换工作目录到：\`${nextCwd}\`` });
-      return;
-    }
     const result = await execNativeCommand(cmd, { cwd: chat.cwd || defaultCwd.value || undefined });
     chat.cwd = result.cwd;
     chat.messages.push({
@@ -384,37 +462,37 @@ export function useNativeAgent() {
     });
   }
 
-  async function send(prompt: string, content: string, accepted: () => void, mcpServers: Array<Record<string, unknown>> = []) {
+  async function send(prompt: string, content: string, accepted: () => void, mcpServers: Array<Record<string, unknown>> = [], historyContent = content, claim?: import('./queue-contract').QueueClaim & { id:string; token:string }) {
     if (sending.value || !prompt.trim()) return;
-    sending.value = true;
+    runs.starting.value = true;
+    historyVersion++;
     error.value = '';
+    const run = createNativeRun();
+    const { preview, activity, toolCount, lastTool, permissions, elapsed, stopping, runningCommand, finishActivity } = run;
+    let registered = '';
+    let delegated = false;
+    let failure = '';
+    function report(message: string) {
+      failure = message;
+      if (!registered || currentId.value === registered) error.value = message;
+    }
 
+    const sentAt = Date.now();
+    const clock = setInterval(() => { elapsed.value = Math.floor((Date.now() - sentAt) / 1000); }, 1000);
     let chat: NativeConversation | undefined;
+    let gitTurn: GitTurn | undefined;
+    let replyIndex = -1;
+    let completed = false;
     try {
       if (!connected.value) await refreshStatus();
       if (!connected.value) throw new Error(error.value || '请先在「本机终端」设置中一键开启本机桥接。');
 
-      const targetAgentId = current.value?.agentId || selectedAgentId.value || 'pi';
-      const isNew = !current.value;
-      chat = current.value || reactive<NativeConversation>({
-        id: crypto.randomUUID(),
-        agentId: targetAgentId,
-        title: sessionTitle(prompt),
-        cwd: defaultCwd.value || hostInfo.value?.defaultCwd || '',
-        model: targetAgentId === 'pi' ? piModel.value : '',
-        thinking: piThinking.value,
-        updatedAt: Date.now(),
-        messages: [],
-      });
-      chat.messages.push({ role: 'user', content, createdAt: Date.now() });
-      chat.updatedAt = Date.now();
-      await saveNativeConversation(chat);
-      if (isNew) {
-        conversations.value.unshift(chat);
-        currentId.value = chat.id;
+      if (claim && (claim.id !== currentId.value || !background.supported || !canStreamAgent(hostInfo.value) || !activeCwd.value)) {
+        throw Error('当前会话无法接管后台队列。');
       }
-      accepted();
-
+      const targetAgentId = activeAgentId.value;
+      const selectedModel = activeModel.value;
+      const acp = isAcp.value;
       const trimmed = prompt.trim();
       const explicitShell = trimmed.startsWith('!')
         ? trimmed.slice(1).trim()
@@ -422,55 +500,161 @@ export function useNativeAgent() {
           ? trimmed.slice(4).trim()
           : '';
 
-      if (explicitShell) {
-        await runDirectShell(chat, explicitShell);
-      } else if (hostInfo.value && !('agents' in hostInfo.value) && targetAgentId !== 'pi') {
-        throw new Error('本机桥接脚本版本较旧，请到设置页更新安装脚本后再调用其他 Agent / ACP。');
-      } else if (targetAgentId.startsWith('acp:') || discoveredAgents.value.some(a => a.id === targetAgentId && a.installed)) {
-        const customProfile = targetAgentId.startsWith('acp:')
-          ? acpProfiles.value.find(p => `acp:${p.id}` === targetAgentId)
-          : undefined;
-        if (targetAgentId.startsWith('acp:') && !customProfile) {
-          throw new Error('未找到对应的自定义 ACP 配置，请在设置页检查。');
-        }
-        const startedAt = Date.now();
-        const res = await runLocalAgent({
-          agentId: targetAgentId,
-          acpCommand: customProfile?.command,
-          agentName: customProfile?.name,
-          prompt: content,
-          cwd: chat.cwd || defaultCwd.value || undefined,
-          sessionId: chat.id,
-          externalSessionId: chat.externalSessionId,
-          model: targetAgentId === 'pi' ? (chat.model || piModel.value || undefined) : undefined,
-          thinking: chat.thinking || piThinking.value,
-          toolsEnabled: piToolsEnabled.value,
-          ...(mcpServers.length ? { mcpServers } : {}),
-        });
-        chat.cwd = res.cwd || chat.cwd;
-        if (res.externalSessionId) chat.externalSessionId = res.externalSessionId;
-        const modelLabel = [res.provider, res.model].filter(Boolean).join('/');
-        chat.messages.push({
-          role: 'assistant',
-          content: res.text || '（无输出内容）',
-          reasoning: res.thinking || undefined,
-          modelLabel: modelLabel || customProfile?.name || activeAgentLabel.value,
-          toolSummary: formatToolStepsSummary(res.toolSteps) || undefined,
-          toolSteps: res.toolSteps?.length ? res.toolSteps : undefined,
-          durationMs: res.durationMs || (Date.now() - startedAt),
-          createdAt: Date.now(),
-          usage: res.usage || null,
-        });
-      } else {
-        await runDirectShell(chat, trimmed);
+      // 显式 cd 与选择器遵循相同边界，不原地改写旧会话或复用它的外部 ID。
+      const cd = explicitShell.match(/^cd(?:\s+(.*))?$/);
+      if (cd) {
+        const next = await checkNativeDir((cd[1] || '~').trim().replace(/^"(.*)"$/, '$1'), activeCwd.value || undefined);
+        if (closed) return;
+        accepted();
+        if (pathKey(next) !== pathKey(activeCwd.value)) beginWorkspace(next);
+        return;
       }
 
+      // 先确认发送对象，再记录消息和清空草稿。普通聊天不能降级为终端命令。
+      const customProfile = targetAgentId.startsWith('acp:')
+        ? acpProfiles.value.find(p => `acp:${p.id}` === targetAgentId)
+        : undefined;
+      if (!explicitShell) {
+        if (hostInfo.value && !('agents' in hostInfo.value) && targetAgentId !== 'pi') {
+          throw new Error('本机桥接脚本版本较旧，请到设置页更新安装脚本后再调用其他 Agent / ACP。');
+        }
+        if (targetAgentId.startsWith('acp:')) {
+          if (!customProfile) throw new Error('未找到对应的自定义 ACP 配置，请在设置页检查。');
+        } else if (!discoveredAgents.value.some(a => a.id === targetAgentId && a.installed)) {
+          throw new Error(`未检测到本机 ${activeAgentLabel.value}。请在本机终端设置中检查安装，或选择其他 Agent 后重发。`);
+        }
+        if (acp && piToolsEnabled.value && (!hostInfo.value?.agentApproval || !canStreamAgent(hostInfo.value))) {
+          throw new Error('当前连接不支持 ACP 逐次审批。请更新本机 Host 并重载扩展，或先切换为拒绝请求。');
+        }
+      }
+      const conflict = runs.blocked(activeCwd.value);
+      if (conflict) return 'blocked';
+      const agentLabel = activeAgentLabel.value;
+      const targetCwd = activeCwd.value;
+      const trackTurn = tracking.value;
+      const isNew = !current.value;
+      chat = current.value || reactive<NativeConversation>({
+        id: crypto.randomUUID(),
+        agentId: targetAgentId,
+        title: sessionTitle(prompt),
+        cwd: targetCwd,
+        model: targetAgentId === 'pi' ? selectedModel : '',
+        requestedModel: targetAgentId === 'pi' ? undefined : selectedModel,
+        thinking: piThinking.value,
+        updatedAt: Date.now(),
+        messages: [],
+      });
+      const user: NativeAgentMessage = { role: 'user', content: historyContent, createdAt: Date.now(),
+        ...(!explicitShell && prompt === content ? { plainPrompt: true } : {}) };
+      const options = {
+        agentId: targetAgentId,
+        acpCommand: customProfile?.command,
+        agentName: customProfile?.name,
+        prompt: content,
+        cwd: targetCwd || undefined,
+        sessionId: targetAgentId === 'pi' ? (chat.externalSessionId || chat.id) : chat.id,
+        externalSessionId: chat.canResume === false ? undefined : chat.externalSessionId,
+        model: selectedModel || undefined,
+        thinking: targetAgentId === 'pi' ? (chat.thinking || piThinking.value) : undefined,
+        toolsEnabled: piToolsEnabled.value,
+        ...(acp && mcpServers.length ? { mcpServers } : {}),
+      };
+      if (!explicitShell && background.supported && canStreamAgent(hostInfo.value) && targetCwd) {
+        const { messages, backgroundTask: _previousTask, ...metadata } = chat;
+        delegated = true;
+        clearInterval(clock);
+        return await background.start({
+          key:claim?.token || crypto.randomUUID(), claim, chat:metadata, user, previous:messages.length,
+          agent:agentLabel, acp, track:trackTurn, options,
+        }, accepted);
+      }
+      chat.messages.push(user);
       chat.updatedAt = Date.now();
       await saveNativeConversation(chat);
+      if (isNew) {
+        conversations.value.unshift(chat);
+        currentId.value = chat.id;
+      }
+      if (closed) return;
+      registered = chat.id;
+      runs.register({ id: chat.id, cwd: targetCwd, title: chat.title, agent: explicitShell ? '终端' : agentLabel }, run);
+      accepted();
+
+      if (explicitShell) {
+        runningCommand.value = true;
+        await runDirectShell(chat, explicitShell);
+        if (chat.messages.at(-1)?.exitCode !== 0) failure = '命令未成功完成，请查看原会话。';
+      } else {
+        const startedAt = Date.now();
+        const controller = canStreamAgent(hostInfo.value) ? new AbortController() : undefined;
+        run.attach(controller);
+        if (trackTurn) replyIndex = chat.messages.length;
+        const res = await runLocalAgent({
+          onGitTurn: replyIndex < 0 ? undefined : turn => { gitTurn = turn; },
+          ...options,
+        }, controller ? {
+          signal: controller.signal,
+          onPermission(request) {
+            if (closed || stopping.value) return request.answer(false);
+            permissions.value.push(request);
+          },
+          onPermissionEnd(ticket) {
+            permissions.value = permissions.value.filter(item => item.ticket !== ticket);
+          },
+          onProgress(progress) {
+            if (closed || stopping.value) return;
+            if (progress.activity?.length) {
+              // 按开始顺序呈现。并行调用可逆序结束，不为每个分片新增历史消息。
+              const rows = new Map(activity.value.map(row => [row.seq, row]));
+              for (const row of progress.activity) {
+                if (Number.isInteger(row?.seq) && row.seq >= 1 && row.seq <= 128) rows.set(row.seq, row);
+              }
+              activity.value = [...rows.values()].sort((a, b) => a.seq - b.seq);
+            }
+            const prefix = progress.replace ? '' : preview.value;
+            preview.value = (prefix + progress.text).slice(-16384);
+            toolCount.value += progress.toolCount;
+            if (progress.toolName) lastTool.value = progress.toolName;
+          },
+        } : undefined);
+        run.attach();
+        preview.value = '';
+        appendAgentReply(chat, res, acp, agentLabel, startedAt, finishActivity());
+      }
+
+      completed = true;
+      chat.updatedAt = Date.now();
+      await saveNativeConversation(chat);
+      return stopping.value ? 'stopped' : 'done';
     } catch (err) {
-      if (!closed) error.value = err instanceof Error ? err.message : '本机终端执行失败';
+      if (chat && stopping.value && err instanceof DOMException && err.name === 'AbortError') {
+        chat.messages.push({
+          role: 'assistant',
+          content: preview.value ? preview.value + '\n\n（已停止，仅保留末段预览）' : '（已停止）',
+          incomplete: true,
+          activity: finishActivity('stopped'),
+          createdAt: Date.now(),
+        });
+        chat.updatedAt = Date.now();
+        await saveNativeConversation(chat).catch(() => { report('任务已停止，但会话保存失败。'); });
+      } else if (!closed) {
+        report(err instanceof Error ? err.message : '本机终端执行失败');
+        if (chat && (activity.value.length || gitTurn) && chat.messages.at(-1)?.role === 'user') {
+          chat.messages.push({ role: 'assistant', content: '（本轮未完成）', incomplete: true, activity: finishActivity(), createdAt: Date.now() });
+          chat.updatedAt = Date.now();
+          await saveNativeConversation(chat).catch(() => { report(failure + ' 执行记录未能保存。'); });
+        }
+      }
+      return completed ? 'history-error' : stopping.value ? 'stopped' : 'failed';
     } finally {
-      sending.value = false;
+      // 独立于消息，避免历史存储和后续提示词捕获路径或补丁。
+      if (chat && replyIndex >= 0 && chat.messages[replyIndex]?.role === 'assistant') {
+        gitTurns.set(chat.id + ':' + replyIndex, gitTurn || { files: [], notice: '未收到本轮差异。' });
+        if (gitTurns.size > 20) gitTurns.delete(gitTurns.keys().next().value!);
+      }
+      clearInterval(clock);
+      if (registered) runs.finish(registered, failure);
+      else if (!delegated) runs.starting.value = false;
     }
   }
 
@@ -492,9 +676,34 @@ export function useNativeAgent() {
     piThinking,
     piToolsEnabled,
     activeModel,
+    modelMode,
+    toolMode,
+    isAcp,
+    sessionHint,
     activeThinking,
     defaultCwd,
+    selectedCwd,
+    activeCwd,
+    switchWorkspace, handoffTargets, prepareHandoff,
+    starting: runs.starting,
+    hasRunning: runs.busy,
+    tasks: runs.tasks,
+    background,
+    dismissTask: runs.dismiss,
+    blockReason: computed(() => sending.value ? '' : runs.blocked(activeCwd.value)),
+    tracking,
+    toggleTracking,
+    turnFor,
     sending,
+    preview,
+    activity,
+    toolCount,
+    pendingPermission,
+    answerPermission,
+    runLabel,
+    canStop,
+    stopping,
+    stop,
     refreshStatus,
     refreshHistory,
     newChat,

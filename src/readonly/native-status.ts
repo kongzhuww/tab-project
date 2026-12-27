@@ -29,6 +29,7 @@ export function describeNativeStatus(state: any, pageContractId = READONLY_CONTR
   else if (!state.permission) nextAction = "尚未授权 Native Messaging：点击授权并启用；不需要平台 Token。";
   else if (!state.nativeApiAvailable) nextAction = guides.NATIVE_CONTEXT_NOT_READY;
   else if (state.lastError) nextAction = guides[state.lastError.code] || "连接发生错误：检查 Host 后手动重连，不自动重放查询。";
+  else if (state.connected && state.methodsCompatible === false) nextAction = "旧版只读方法已连接。终端交接需更新本机 Host 后重新连接。";
   else if (state.connected) nextAction = "已连接，无需重装。Pi 若仍显示旧工具参数，执行 /reload；diagnostics 不读取账号。";
   else if (state.connecting) nextAction = "正在连接 Host，尚未发送平台查询。";
   else nextAction = "Host 尚未连接：点击重新连接；不会自动启动浏览器或重放查询。";

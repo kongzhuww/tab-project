@@ -26,7 +26,7 @@ test('canonical definitions generate matching Host and lazy registry; stale arti
 
 test('declared methods exactly match all platform implementations, not just generated facades',async()=>{
  const definitions=readOnlyApi.capabilities().methods;
- const factories=[['github','src/github/readonly-api.ts','createGitHubReadOnlyApi'],['todoist','src/todoist/readonly-api.ts','createTodoistReadOnlyApi'],['bilibili','src/bilibili/readonly-api.ts','createBilibiliReadOnlyApi'],['bilibili','src/bilibili/readonly-favorites.ts','createBiliFavoritesReadOnlyApi'],['library','src/readonly/library-api.ts','createLibraryReadOnlyApi'],['rss','src/readonly/rss-api.ts','createRssReadOnlyApi']];
+ const factories=[['handoff','src/readonly/handoff-api.ts','createHandoffReadOnlyApi'],['github','src/github/readonly-api.ts','createGitHubReadOnlyApi'],['todoist','src/todoist/readonly-api.ts','createTodoistReadOnlyApi'],['bilibili','src/bilibili/readonly-api.ts','createBilibiliReadOnlyApi'],['bilibili','src/bilibili/readonly-favorites.ts','createBiliFavoritesReadOnlyApi'],['library','src/readonly/library-api.ts','createLibraryReadOnlyApi'],['rss','src/readonly/rss-api.ts','createRssReadOnlyApi']];
  const implemented=[];
  const deps=new Proxy({}, {get(){return ()=>{throw new Error('Factory must not read account or network');};}});
  for(const [namespace,file,name]of factories){const module=await loadTsModule(file);implemented.push(...Object.keys(module[name](deps)).map(action=>`${namespace}.${action}`));}

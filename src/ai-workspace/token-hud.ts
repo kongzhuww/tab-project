@@ -1,3 +1,10 @@
+export function durationLabel(ms?: number) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return '';
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
+  return `${Math.floor(ms / 60000)}分${Math.floor(ms / 1000) % 60}秒`;
+}
+
 export interface MessageUsageMetrics {
   input?: number;
   output?: number;
@@ -99,10 +106,11 @@ export function buildSessionTelemetry(params: {
   modelName: string;
   maxContext?: number;
   draftText?: string;
+  draftChars?: number;
   turns: HudTurnInput[];
 }): SessionTelemetry {
   const maxContext = params.maxContext && params.maxContext > 0 ? params.maxContext : 200_000;
-  const draftChars = (params.draftText || '').length;
+  const draftChars = params.draftChars ?? (params.draftText || '').length;
   const draftTokens = draftChars > 0 ? Math.ceil(draftChars / 3) : 0;
 
   let prevCtxUsed = 0;
@@ -213,8 +221,8 @@ export function formatTelemetryReport(t: SessionTelemetry): string {
   return [
     `# 上下文窗口与 Token 监控报告`,
     `- 模型：${t.modelName}`,
-    `- 剩余可用：${formatCompactK(t.remainingTokens)} / ${formatCompactK(t.maxContext)} (${t.remainingPct.toFixed(1)}%)`,
-    `- 已用上下文：${formatCompactK(t.usedTokens)} (${t.usedPct.toFixed(1)}%)`,
+    `- 估算剩余（窗口可能为参考值）：${formatCompactK(t.remainingTokens)} / ${formatCompactK(t.maxContext)} (${t.remainingPct.toFixed(1)}%)`,
+    `- 上轮用量与本次输入估算：${formatCompactK(t.usedTokens)} (${t.usedPct.toFixed(1)}%)`,
     `- 缓存命中率：${t.cacheHitPct.toFixed(1)}%（读 ${formatCompactK(t.cacheRead)} · 新 ${formatCompactK(t.freshInput)}）`,
     `- 输出速度：${t.lastSpeed ? `${t.lastSpeed} tok/s` : '—'}（均值 ${t.avgSpeed ? `${t.avgSpeed} tok/s` : '—'}）`,
     `- 会话累计：${formatCompactK(t.totalTokens)}（${t.turnCount} 轮 · ${t.totalToolCalls} 次调用 · 输出 ${formatCompactK(t.totalOutput)}）`,

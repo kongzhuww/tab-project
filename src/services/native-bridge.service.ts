@@ -16,6 +16,7 @@ export interface DiscoveredLocalAgent {
   installed: boolean;
   path: string | null;
   supportsModels?: boolean;
+  modelMode?: 'list' | 'manual' | 'session';
 }
 
 export interface AcpProfile {
@@ -45,6 +46,14 @@ export interface NativePingResult {
   piAvailable?: boolean;
   piPath?: string | null;
   mcpStdioSupported?: boolean;
+  agentStream?: boolean;
+  agentApproval?: boolean;
+  agentActivity?: boolean;
+  directoryPicker?: boolean;
+  gitWorkspace?: boolean;
+  gitTurn?: boolean;
+  projectReferences?: boolean;
+  projectGuidance?: boolean;
   agents?: DiscoveredLocalAgent[];
 }
 
@@ -63,11 +72,20 @@ export interface PiToolStep {
   args?: Record<string, unknown>;
 }
 
+export interface GitTurn {
+  files: { file: string; kind: string; added: number; removed: number; patch: string }[];
+  notice?: string;
+}
+
 export interface PiRunResult {
+  gitTurn?: GitTurn;
   ok: boolean;
   cwd: string;
   sessionId?: string;
   externalSessionId?: string;
+  canResume?: boolean;
+  sessionModels?: string[];
+  currentModel?: string;
   provider: string;
   model: string;
   thinkingLevel?: string;
@@ -278,7 +296,119 @@ export async function fetchGitHubTrendingViaNative(options: {
   };
 }
 
+export interface AgentActivity {
+  seq: number;
+  name: string;
+  detail: string;
+  startedAt: number;
+  state: 'running' | 'done' | 'failed' | 'stopped' | 'unknown';
+  durationMs?: number;
+  lines?: number;
+  exitCode?: number;
+}
+
+export interface AgentProgress {
+  activity?: AgentActivity[];
+  text: string;
+  replace: boolean;
+  toolCount: number;
+  toolName?: string;
+}
+
+export interface AgentPermission {
+  ticket: string;
+  title: string;
+  kind: string;
+  answer: (allow: boolean) => void;
+}
+
+export function canStreamAgent(host: NativePingResult | null): boolean {
+  return host?.agentStream === true && typeof chrome !== 'undefined' && typeof chrome.runtime?.connectNative === 'function';
+}
+
+interface AgentStream {
+  onGitTurn?: (turn: GitTurn) => void;
+  signal: AbortSignal;
+  onProgress: (progress: AgentProgress) => void;
+  onPermission?: (request: AgentPermission) => void;
+  onPermissionEnd?: (ticket: string) => void;
+}
+
+// 每轮独占一个端口。发出后即使断线也不自动重发，避免重复执行本地操作。
+async function streamAgent(payload: Record<string, unknown>, stream: AgentStream): Promise<PiRunResult> {
+  if (!await hasNativeMessagingPermission()) throw new Error('尚未授予 nativeMessaging 权限。');
+  stream.signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const port = chrome.runtime.connectNative(NATIVE_HOST_NAME);
+    const id = crypto.randomUUID();
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    function finish(error?: Error, result?: PiRunResult) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      stream.signal.removeEventListener('abort', cancel);
+      port.onMessage.removeListener(receive);
+      port.onDisconnect.removeListener(disconnected);
+      try { port.disconnect(); } catch {}
+      if (error) reject(error);
+      else if (result) resolve(result);
+    }
+    function disconnected() {
+      const reason = chrome.runtime.lastError?.message;
+      finish(new Error('本机连接已断开，无法确认任务是否完成，请先检查执行结果。' + (reason ? ' ' + normalizeNativeError(reason) : '')));
+    }
+    function cancel() {
+      clearTimeout(timer);
+      timer = setTimeout(() => finish(new Error('本机未确认停止，请检查 Agent 进程。')), 8000);
+      try { port.postMessage({ id, action: 'agent_cancel' }); }
+      catch { finish(new Error('未能发送停止请求，请检查 Agent 进程。')); }
+    }
+    function receive(msg: any) {
+      if (settled || msg?.id !== id) return;
+      if (msg.action === 'agent_permission_end') {
+        stream.onPermissionEnd?.(msg.ticket);
+        return;
+      }
+      if (msg.action === 'agent_permission') {
+        if (typeof msg.ticket !== 'string' || stream.signal.aborted) return;
+        let answered = false;
+        const answer = (allow: boolean) => {
+          if (answered || settled || stream.signal.aborted) return;
+          answered = true;
+          try { port.postMessage({ id, action: 'agent_permission_reply', ticket: msg.ticket, allow }); }
+          catch { finish(new Error('无法发送审批结果，请检查本机连接。')); }
+        };
+        if (stream.onPermission && typeof msg.title === 'string' && msg.title) {
+          stream.onPermission({ ticket: msg.ticket, title: msg.title, kind: msg.kind, answer });
+        } else answer(false);
+        return;
+      }
+      if (msg.action === 'agent_progress') {
+        if (!stream.signal.aborted) stream.onProgress({
+          text: typeof msg.text === 'string' ? msg.text : '',
+          replace: msg.replace === true,
+          activity: Array.isArray(msg.activity) ? msg.activity.slice(0, 128) : [],
+          toolName: typeof msg.toolName === 'string' ? msg.toolName.slice(0, 64) : '',
+          toolCount: Number.isSafeInteger(msg.toolCount) && msg.toolCount > 0 ? msg.toolCount : 0,
+        });
+        return;
+      }
+      if (msg.cancelled && msg.gitTurn) stream.onGitTurn?.(msg.gitTurn);
+      if (msg.cancelled === true) finish(new DOMException('已停止', 'AbortError'));
+      else finish(undefined, msg);
+    }
+    port.onMessage.addListener(receive);
+    port.onDisconnect.addListener(disconnected);
+    stream.signal.addEventListener('abort', cancel, { once: true });
+    timer = setTimeout(() => finish(new Error('等待本机响应超时，请检查 Agent 进程。')), 310000);
+    try { port.postMessage({ ...payload, id, stream: true, interactivePermissions: Boolean(stream.onPermission) }); }
+    catch (err) { finish(new Error(normalizeNativeError(err))); }
+  });
+}
+
 export async function runLocalAgent(options: {
+  onGitTurn?: (turn: GitTurn) => void;
   agentId: string;
   acpCommand?: string;
   agentName?: string;
@@ -291,11 +421,12 @@ export async function runLocalAgent(options: {
   toolsEnabled?: boolean;
   timeoutMs?: number;
   mcpServers?: Array<Record<string, unknown>>;
-}): Promise<PiRunResult> {
+}, stream?: AgentStream): Promise<PiRunResult> {
   const clean = options.prompt.trim();
   if (!clean) throw new Error('消息内容不能为空。');
-  const result = await sendNative<PiRunResult>({
+  const payload = {
     action: 'agent_run',
+    ...(options.onGitTurn ? { trackGit: true } : {}),
     agentId: options.agentId || 'pi',
     ...(options.acpCommand ? { acpCommand: options.acpCommand } : {}),
     ...(options.agentName ? { agentName: options.agentName } : {}),
@@ -308,7 +439,9 @@ export async function runLocalAgent(options: {
     toolsEnabled: options.toolsEnabled !== false,
     ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
     ...(options.mcpServers?.length ? { mcpServers: options.mcpServers } : {}),
-  });
+  };
+  const result = stream ? await streamAgent(payload, { ...stream, onGitTurn: options.onGitTurn }) : await sendNative<PiRunResult>(payload);
+  if (result.gitTurn) options.onGitTurn?.(result.gitTurn);
   if (!result.ok) {
     throw new Error(normalizeNativeError(result.error || (result.timedOut ? '本机 Agent 执行超时，请缩小任务或重试。' : '本机 Agent 执行失败。')));
   }
@@ -325,6 +458,65 @@ export async function runPiPrompt(options: {
   timeoutMs?: number;
 }): Promise<PiRunResult> {
   return runLocalAgent({ ...options, agentId: 'pi' });
+}
+
+export type GitView = 'working' | 'staged' | 'new';
+export interface ProjectGuidance {
+  rules: { file: string; bytes: number }[];
+  skills: { file: string; bytes: number; name: string }[];
+  skipped: number;
+  limited: boolean;
+}
+
+export async function inspectProjectGuidance(cwd: string): Promise<ProjectGuidance> {
+  const result = await sendNative<ProjectGuidance & { ok: boolean; error?: string }>({ action: 'project_guidance', cwd });
+  if (!result.ok || !Array.isArray(result.rules) || !Array.isArray(result.skills)) {
+    throw new Error(result.error || '当前本机 Host 无法检查项目规则。');
+  }
+  return { rules: result.rules, skills: result.skills, limited: result.limited, skipped: result.skipped };
+}
+
+export type ProjectItem = { file: string; kind: 'directory' | 'file' | GitView };
+
+export async function searchProject(cwd: string, query: string) {
+  const result = await sendNative<{ ok: boolean; entries: ProjectItem[]; limited: boolean; error?: string }>({
+    action: 'project_search', cwd, query,
+  });
+  if (!result.ok) throw new Error(result.error || '无法搜索项目。');
+  return result;
+}
+
+export async function previewProject(cwd: string, item: ProjectItem) {
+  const action = item.kind === 'file' || item.kind === 'directory' ? 'project_read' : 'project_diff';
+  const result = await sendNative<{ ok: boolean; text: string; limited: boolean; error?: string }>({
+    action, cwd, file: item.file, kind: item.kind,
+  });
+  if (!result.ok || !result.text) throw new Error(result.error || '没有可引用的文本。');
+  return { ...item, text: result.text, limited: result.limited };
+}
+export interface GitSnapshot {
+  branch: string;
+  files: { file: string; code: string; conflict: boolean }[];
+  limited: boolean;
+}
+
+export async function readGitStatus(cwd: string) {
+  const result = await sendNative<GitSnapshot & { ok: boolean; error?: string }>({ action: 'git_status', cwd });
+  if (!result.ok) throw new Error(result.error || 'Git 状态读取失败。');
+  return result;
+}
+
+export async function readGitDiff(cwd: string, file: string, kind: GitView) {
+  const result = await sendNative<{ ok: boolean; patch: string; limited: boolean; error?: string }>({ action: 'git_diff', cwd, file, kind });
+  if (!result.ok) throw new Error(result.error || 'Diff 读取失败。');
+  return result;
+}
+
+export async function pickNativeDir(): Promise<string | null> {
+  const result = await sendNative<{ ok: boolean; cwd?: string; cancelled?: boolean; error?: string }>({ action: 'pick_dir' });
+  if (result.ok && result.cancelled) return null;
+  if (!result.ok || !result.cwd) throw new Error(result.error || '未能选择目录，请输入路径。');
+  return result.cwd;
 }
 
 export async function checkNativeDir(targetPath: string, baseCwd?: string): Promise<string> {

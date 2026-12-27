@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import BoardContextMenuShell from '../launcher/BoardContextMenuShell.vue';
 import LauncherMenuUrl from '../launcher/LauncherMenuUrl.vue';
@@ -316,6 +317,8 @@ async function runPluginAction(action: MenuSlotAction, target: { id: string; tit
           empty-text="暂无可用书籍"
           @select="handleBookMenuSelect"
         />
+        <CollectContextButton :disabled="actionsBlocked" @close="emit('close')"
+          :item="{kind:'bookmarks',id:target.item.id,title:target.item.title}" />
         <button id="link-menu-create-task" type="button" :disabled="actionsBlocked" @click="handleCreateTask">创建任务</button>
         <button
           v-for="action in pluginLinkActions"

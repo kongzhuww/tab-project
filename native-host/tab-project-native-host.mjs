@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { accessSync, constants, mkdirSync, statSync, readFileSync, lstatSync } from 'node:fs';
+import { StringDecoder } from 'node:string_decoder';
+import { accessSync, constants, mkdirSync, statSync, readFileSync, lstatSync, realpathSync, opendirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const HOST_VERSION = '1.4.0';
+export const HOST_VERSION = '1.13.0';
 export const PROTOCOL_VERSION = 1;
 export const MAX_INCOMING_BYTES = 1024 * 1024;
 export const MAX_OUTGOING_BYTES = 960 * 1024;
@@ -91,6 +92,7 @@ function fitOutgoingPayload(payload) {
   if (json.length <= MAX_OUTGOING_BYTES) return json;
 
   if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    if (payload.gitTurn) return fitOutgoingPayload({ ...payload, gitTurn: undefined });
     const shrunk = { ...payload, truncated: true };
     const fieldCaps = [
       ['reply', 320 * 1024],
@@ -248,6 +250,7 @@ export function discoverBuiltinAgents() {
       installed: Boolean(resolved),
       path: resolved,
       supportsModels: agent.supportsModels,
+      modelMode: agent.id === 'pi' ? 'list' : agent.protocol === 'acp' ? 'session' : 'manual',
     };
   });
 }
@@ -307,10 +310,176 @@ export function splitCommandArgs(commandText, platform = process.platform) {
   return tokens;
 }
 
-function runProcess(command, args, options) {
+// 只发送结构化的展示信息。原始调用 ID、命令行、工具输出和思考分片不进时间线。
+function operationLabel(name, args) {
+  if (['read', 'write', 'edit', 'read_file', 'write_file'].includes(name)) {
+    const file = String(args?.path || args?.file_path || '').split(/[\\/]/).pop();
+    if (/^[\p{L}\p{N}_-][\p{L}\p{N}_. -]{0,78}\.(?:[cm]?[jt]sx?|vue|css|rs|py|md|html|s?css|go|java|cpp|ps1)$/iu.test(file)) return file;
+  }
+  if (!['bash', 'shell', 'powershell', 'command_execution', 'exec'].includes(name)) return '';
+  const command = typeof args?.command === 'string' ? args.command.slice(0, 2048) : '';
+  const labels = [];
+  for (const segment of command.split(/(?:&&|;|\n|\|)/)) {
+    const [exe, sub, flag] = segment.trim().toLowerCase().split(/\s+/);
+    if (exe === 'git' && /^(status|diff|log|show|branch|ls-files|rev-parse)$/.test(sub)) {
+      labels.push('git ' + sub + (['--stat', '--short', '--check', '--cached', '--oneline'].includes(flag) ? ' ' + flag : ''));
+    } else if (['npm', 'pnpm', 'yarn', 'bun'].includes(exe) && ['test', 'run', 'build', 'lint', 'check'].includes(sub)) {
+      labels.push(exe + ' ' + sub + (sub === 'run' && ['build', 'check', 'test', 'lint', 'typecheck'].includes(flag) ? ' ' + flag : ''));
+    } else if (/^(rg|ls|pwd|node|python|cargo|tsc|pwsh|find|grep|get-childitem|get-filehash|select-string|test-path)$/.test(exe)) {
+      labels.push(exe);
+    }
+    if (labels.length === 3) break;
+  }
+  return labels.join(' · ');
+}
+
+function createRunActivity(notify) {
+  const active = new Map();
+  let next = 0;
+  function start(key, name, args) {
+    if (active.has(key) || next >= 128) return;
+    const label = typeof name === 'string' && /^[a-zA-Z][\w.:-]{0,63}$/.test(name) ? name : 'tool';
+    const row = { seq: ++next, name: label, detail: operationLabel(label, args), startedAt: Date.now(), state: 'running' };
+    active.set(key, row);
+    notify(row);
+  }
+  function finish(key, state, result, measured = true) {
+    const row = active.get(key);
+    if (!row) return;
+    active.delete(key);
+    const done = { ...row, state, durationMs: Math.max(0, Date.now() - row.startedAt) };
+    if (!measured) delete done.durationMs;
+    const exit = result?.exit_code ?? result?.details?.exitCode;
+    if (Number.isInteger(exit)) done.exitCode = exit;
+    const output = typeof result?.aggregated_output === 'string' ? result.aggregated_output
+      : Array.isArray(result?.content) ? result.content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n') : '';
+    if (output) done.lines = output.trimEnd().split('\n').length;
+    notify(done);
+  }
+  const thought = Symbol('thinking');
+  function thinking(on) {
+    if (on) start(thought, 'thinking');
+    else finish(thought, 'done');
+  }
+  function event(agent, e) {
+    if (agent === 'pi') {
+      const part = e?.assistantMessageEvent?.type;
+      if (part === 'thinking_start' || part === 'thinking_delta') thinking(true);
+      if (part === 'thinking_end' || part === 'text_delta' || e?.type === 'message_end' || e?.type === 'tool_execution_start') thinking(false);
+      const key = e?.toolCallId || e?.toolName;
+      if (e?.type === 'tool_execution_start') start(key, e.toolName, e.args);
+      if (e?.type === 'tool_execution_end') finish(key, e.isError || e.result?.isError ? 'failed' : 'done', e.result);
+    } else if (agent === 'codex') {
+      const item = e?.item;
+      if (!item || !['command_execution', 'mcp_tool_call', 'file_change', 'reasoning'].includes(item.type)) return;
+      const key = item.id || item.type;
+      const name = item.type === 'reasoning' ? 'thinking' : item.type === 'mcp_tool_call' ? item.tool : item.type;
+      if (e.type === 'item.started') start(key, name, item);
+      if (e.type === 'item.completed') {
+        const measured = active.has(key);
+        if (!measured) start(key, name, item);
+        finish(key, item.status === 'failed' || item.error || item.exit_code ? 'failed' : 'done', item, measured);
+      }
+    } else if (agent === 'opencode' && e?.type === 'tool_use') {
+      const key = e.part?.callID || e;
+      start(key, e.part?.tool, e.part?.state?.input);
+      finish(key, e.part?.state?.status === 'error' ? 'failed' : 'done', undefined, false);
+    }
+  }
+  function acp(update) {
+    const kind = update.sessionUpdate || update.type;
+    if (kind === 'agent_thought_chunk') thinking(true);
+    if (kind === 'agent_message_chunk' || kind === 'tool_call') thinking(false);
+    if (kind !== 'tool_call' && kind !== 'tool_call_update') return;
+    const key = update.toolCallId || update.title;
+    if (!key) return;
+    if (kind === 'tool_call') start(key, update.kind || 'tool');
+    if (update.status === 'completed' || update.status === 'failed') finish(key, update.status === 'failed' ? 'failed' : 'done');
+  }
+  function close(cancelled) {
+    for (const key of active.keys()) finish(key, cancelled ? 'stopped' : key === thought ? 'done' : 'unknown', undefined, cancelled || key === thought);
+  }
+  return { event, acp, close };
+}
+
+// 每个浏览器端口只承载一次对话。预览按批发送，最终结果仍走原有解析器。
+function createAgentPreview(id, send) {
+  let timer, text = '', replace = false, toolCount = 0, toolName = '';
+  const updates = new Map();
+  const activity = createRunActivity(row => {
+    updates.set(row.seq, row);
+    timer ??= setTimeout(flush, 60);
+  });
+  function flush() {
+    clearTimeout(timer);
+    timer = undefined;
+    if (!text && !replace && !toolCount && !updates.size) return;
+    send({ action: 'agent_progress', id, text, replace, toolCount, toolName, activity: [...updates.values()] });
+    updates.clear();
+    toolName = '';
+    text = '';
+    replace = false;
+    toolCount = 0;
+  }
+  function push(value, reset = false, tool = false) {
+    if (reset) { text = ''; replace = true; }
+    if (typeof value === 'string') text += value;
+    if (tool) {
+      toolCount++;
+      // 预览只发操作名，不转发命令、参数、路径或 ACP 自由文本标题。
+      toolName = typeof tool === 'string' && /^[a-zA-Z][\w.:-]{0,63}$/.test(tool) ? tool : 'tool';
+    }
+    // 只预览末段，避免长回复不断放大浏览器消息。
+    if (text.length > 16384) { text = text.slice(-16384); replace = true; }
+    timer ??= setTimeout(flush, 60);
+  }
+  function event(agent, e) {
+    activity.event(agent, e);
+    if (agent === 'pi') {
+      const delta = e?.assistantMessageEvent;
+      if (e?.type === 'message_update' && delta?.type === 'text_delta') push(delta.delta);
+      if (e?.type === 'tool_execution_start') push('', false, e.toolName || 'tool');
+    } else if (agent === 'codex') {
+      const item = e?.item;
+      if (e?.type === 'item.started' && ['command_execution', 'mcp_tool_call', 'file_change'].includes(item?.type)) push('', false, item.type);
+      if (['item.updated', 'item.completed'].includes(e?.type) && item?.type === 'agent_message') push(item.text, true);
+    } else if (agent === 'opencode') {
+      if (e?.type === 'text') push(e.part?.text);
+      if (e?.type === 'tool_use') push('', false, e.part?.tool || 'tool');
+    }
+  }
+  return { flush, push, event, activity };
+}
+
+// Windows 的 .cmd 入口还会启动 node 子进程；Unix 使用本次运行独有的进程组。
+function stopAgentTree(child) {
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform === 'win32') {
+    const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
+    const killer = spawn(exe, ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' });
+    killer.once('error', () => child.kill());
+    killer.once('exit', code => { if (code) child.kill(); });
+    return;
+  }
+  try { process.kill(-child.pid, 'SIGTERM'); } catch { child.kill(); }
+  const hardStop = setTimeout(() => {
+    try { process.kill(-child.pid, 'SIGKILL'); } catch {}
+  }, 500);
+  child.once('close', () => clearTimeout(hardStop));
+}
+
+function watchAgentStop(child, live) {
+  const stop = () => stopAgentTree(child);
+  live.signal.addEventListener('abort', stop, { once: true });
+  child.once('close', () => live.signal.removeEventListener('abort', stop));
+  if (live.signal.aborted) stop();
+}
+
+function runProcess(command, args, options, live) {
   return new Promise((resolve) => {
     const startedAt = Date.now();
-    const child = spawnTracked(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawnTracked(command, args, { ...options, detached: Boolean(live) && process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+    if (live) watchAgentStop(child, live);
 
     let stdoutBytes = 0;
     let stderrBytes = 0;
@@ -337,11 +506,25 @@ function runProcess(command, args, options) {
       }
     };
 
-    child.stdout?.on('data', chunk => appendChunk(stdoutChunks, () => stdoutBytes, v => { stdoutBytes = v; }, maxStdoutBytes, chunk));
+    let tail = '';
+    const decoder = new StringDecoder('utf8');
+    child.stdout?.on('data', chunk => {
+      const before = stdoutBytes;
+      appendChunk(stdoutChunks, () => stdoutBytes, v => { stdoutBytes = v; }, maxStdoutBytes, chunk);
+      if (!live || live.signal.aborted || before === stdoutBytes) return;
+      const lines = (tail + decoder.write(stdoutChunks.at(-1))).split('\n');
+      tail = lines.pop();
+      for (const line of lines) {
+        let event;
+        try { event = JSON.parse(line); } catch { continue; }
+        live.event(live.agentId, event);
+      }
+    });
     child.stderr?.on('data', chunk => appendChunk(stderrChunks, () => stderrBytes, v => { stderrBytes = v; }, MAX_OUTPUT_BYTES, chunk));
 
     const timer = setTimeout(() => {
       timedOut = true;
+      if (live) return stopAgentTree(child);
       try { child.kill('SIGTERM'); } catch {}
       setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, 800).unref();
     }, options.timeoutMs);
@@ -369,6 +552,26 @@ function runProcess(command, args, options) {
     child.on('error', err => finish(null, null, err));
     child.on('close', (code, signal) => finish(code, signal, null));
   });
+}
+
+// 固定脚本，不拼接请求参数；用户取消不改变目录，也不把路径当作命令执行。
+async function pickWorkspaceDirectory() {
+  if (process.platform !== 'win32') return { ok: false, error: '此平台请直接输入目录路径。' };
+  const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)',
+    'Add-Type -AssemblyName System.Windows.Forms',
+    '$dialog = New-Object System.Windows.Forms.FolderBrowserDialog',
+    '$dialog.ShowNewFolderButton = $false',
+    'try { if ($dialog.ShowDialog() -eq [Windows.Forms.DialogResult]::OK) { [Console]::Write($dialog.SelectedPath) } } finally { $dialog.Dispose() }',
+  ].join('\n');
+  const proc = await runProcess(exe, ['-NoProfile', '-NonInteractive', '-STA', '-WindowStyle', 'Hidden', '-Command', script], {
+    windowsHide: true, timeoutMs: 120000,
+  });
+  if (!proc.ok) return { ok: false, error: proc.timedOut ? '选择目录超时，请重试。' : '未能打开系统窗口，请直接输入目录路径。' };
+  if (!proc.stdout.trim()) return { ok: true, cancelled: true };
+  return { ok: true, cwd: resolveWorkingDirectory(proc.stdout) };
 }
 
 function runShellCommand(command, cwd, timeoutMs) {
@@ -603,15 +806,8 @@ export function parseOpencodeJsonEvents(rawOutput) {
 /** Pick the safest matching option for an ACP `session/request_permission` call. */
 export function pickAcpPermissionOption(options, allowTools) {
   const list = Array.isArray(options) ? options : [];
-  if (allowTools) {
-    return list.find(o => o?.kind === 'allow_once')?.optionId
-      || list.find(o => o?.kind === 'allow_always')?.optionId
-      || list.find(o => /allow/i.test(String(o?.kind || o?.name || '')))?.optionId
-      || list[0]?.optionId;
-  }
-  return list.find(o => o?.kind === 'reject_once')?.optionId
-    || list.find(o => /reject|deny|cancel/i.test(String(o?.kind || o?.name || '')))?.optionId
-    || null;
+  if (allowTools) return list.find(o => o?.kind === 'allow_once')?.optionId || null;
+  return list.find(o => o?.kind === 'reject_once')?.optionId || null;
 }
 
 /** Execute a single turn over standard ACP (Agent Client Protocol, JSON-RPC 2.0 over stdio). */
@@ -619,7 +815,10 @@ export function runAcpPrompt(command, args, options) {
   return new Promise((resolve) => {
     const startedAt = Date.now();
     const env = buildAugmentedEnv();
-    const child = spawnTracked(command, args, { cwd: options.cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const { live } = options;
+    const child = spawnTracked(command, args, { cwd: options.cwd, env, windowsHide: true, detached: Boolean(live) && process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
+    if (live) watchAgentStop(child, live);
+    child.stdin.on('error', err => { if (!live?.signal.aborted) finish({ ok: false, error: err.message }); });
 
     let nextRpcId = 1;
     let settled = false;
@@ -665,12 +864,16 @@ export function runAcpPrompt(command, args, options) {
     });
 
     const handleUpdate = (params) => {
+      // session/load 会重播旧消息，不能当作本轮回复。
+      if (!activeSessionId || (params?.sessionId && params.sessionId !== activeSessionId)) return;
       const update = params?.update;
       if (!update || typeof update !== 'object') return;
       const kind = update.sessionUpdate || update.type || '';
+      live?.activity.acp(update);
       if (kind === 'agent_message_chunk' && update.content?.type === 'text' && typeof update.content.text === 'string') {
         if (textBytes < MAX_ACP_TEXT_BYTES) {
           textChunks.push(update.content.text);
+          live?.push(update.content.text);
           textBytes += Buffer.byteLength(update.content.text, 'utf8');
         }
       } else if (kind === 'agent_thought_chunk' && update.content?.type === 'text' && typeof update.content.text === 'string') {
@@ -678,16 +881,20 @@ export function runAcpPrompt(command, args, options) {
           thoughtChunks.push(update.content.text);
           thoughtBytes += Buffer.byteLength(update.content.text, 'utf8');
         }
-      } else if ((kind === 'tool_call' || kind === 'tool_call_update') && typeof update.title === 'string') {
+      } else if (kind === 'tool_call' || kind === 'tool_call_update') {
         const key = update.toolCallId || update.title;
+        if (!key) return;
         if (!seenToolIds.has(key)) {
           seenToolIds.add(key);
-          toolSteps.push({ name: update.title });
+          const name = typeof update.title === 'string' && /^[\w.:-]{1,64}$/.test(update.title) ? update.title : update.kind || 'tool';
+          toolSteps.push({ name });
+          live?.push('', false, update.kind || 'tool');
         }
       }
     };
 
     const handleLine = (line) => {
+      if (settled || live?.signal.aborted) return;
       const trimmed = line.trim();
       if (!trimmed.startsWith('{')) return;
       let msg;
@@ -708,11 +915,24 @@ export function runAcpPrompt(command, args, options) {
       }
 
       if (msg.id !== undefined && msg.method === 'session/request_permission') {
-        const optionId = pickAcpPermissionOption(msg.params?.options, options.toolsEnabled !== false);
-        const outcome = optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' };
-        try {
-          child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { outcome } })}\n`);
-        } catch {}
+        const reply = optionId => {
+          if (settled || live?.signal.aborted) return;
+          const outcome = optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' };
+          try { child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { outcome } }) + '\n'); } catch {}
+        };
+        const choices = Array.isArray(msg.params?.options) ? msg.params.options : [];
+        if (!live) {
+          // 非交互调用方沿用显式工具策略，不向没有审批界面的客户端发送票据。
+          reply(pickAcpPermissionOption(choices, options.toolsEnabled === true));
+          return;
+        }
+        const once = choices.find(o => o?.kind === 'allow_once')?.optionId;
+        const reject = choices.find(o => o?.kind === 'reject_once')?.optionId;
+        if (!activeSessionId || msg.params?.sessionId !== activeSessionId || !once || once === reject || !options.toolsEnabled) {
+          reply(reject);
+          return;
+        }
+        void live.ask(msg.params.toolCall).then(allowed => reply(allowed ? once : reject));
       } else if (msg.id !== undefined && msg.method) {
         try {
           child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: `Unsupported client method: ${msg.method}` } })}\n`);
@@ -721,12 +941,14 @@ export function runAcpPrompt(command, args, options) {
     };
 
     const timer = setTimeout(() => {
-      try { child.kill('SIGTERM'); } catch {}
+      if (live) stopAgentTree(child);
+      else { try { child.kill('SIGTERM'); } catch {} }
       finish({ ok: false, timedOut: true, error: `ACP Agent 执行超时（超过 ${Math.round(options.timeoutMs / 1000)} 秒）` });
     }, options.timeoutMs);
 
+    child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk) => {
-      stdoutBuf += chunk.toString('utf8');
+      stdoutBuf += chunk;
       if (stdoutBuf.length > MAX_STREAM_BUFFER_BYTES) {
         finish({ ok: false, error: 'ACP Agent 输出缓冲超限，已中止。' });
         return;
@@ -757,18 +979,37 @@ export function runAcpPrompt(command, args, options) {
       });
       const canLoad = Boolean(init?.agentCapabilities?.loadSession);
       const acpMcpServers = Array.isArray(options.mcpServers) ? options.mcpServers : [];
+      let session;
       if (options.externalSessionId && canLoad) {
         try {
-          await sendRpc('session/load', { sessionId: options.externalSessionId, cwd: options.cwd, mcpServers: acpMcpServers });
+          session = await sendRpc('session/load', { sessionId: options.externalSessionId, cwd: options.cwd, mcpServers: acpMcpServers });
           activeSessionId = options.externalSessionId;
-        } catch {}
-      }
-      if (!activeSessionId) {
-        const created = await sendRpc('session/new', { cwd: options.cwd, mcpServers: acpMcpServers });
-        activeSessionId = created?.sessionId || '';
+        } catch {
+          throw new Error('无法恢复原 ACP 会话，未发送本轮消息。请检查原会话或新建对话。');
+        }
+      } else {
+        if (options.externalSessionId && live) throw new Error('此 ACP 不支持恢复历史会话，请新建对话。');
+        session = await sendRpc('session/new', { cwd: options.cwd, mcpServers: acpMcpServers });
+        activeSessionId = session?.sessionId || '';
       }
       if (!activeSessionId) throw new Error('ACP Agent 未返回有效 sessionId。');
 
+      // 只使用 Agent 在本次握手中声明的模型，不猜测提供商或跨会话套用 ID。
+      const config = Array.isArray(session?.configOptions)
+        ? session.configOptions.find(c => c?.category === 'model' && c.type === 'select' && typeof c.id === 'string') : null;
+      const choices = config ? config.options : session?.models?.availableModels;
+      const modelIds = (Array.isArray(choices) ? choices : [])
+        .flatMap(c => Array.isArray(c?.options) ? c.options : [c])
+        .map(c => config ? c?.value : c?.modelId)
+        .filter(id => typeof id === 'string' && id.length > 0 && id.length <= 160).slice(0, 100);
+      const currentModel = config ? config.currentValue : session?.models?.currentModelId;
+      let model = modelIds.includes(currentModel) ? currentModel : '';
+      if (live && options.model && options.model !== model) {
+        if (!modelIds.includes(options.model)) throw new Error('当前 ACP 未提供所选模型，请改用会话默认模型。');
+        if (config) await sendRpc('session/set_config_option', { sessionId: activeSessionId, configId: config.id, value: options.model });
+        else await sendRpc('session/set_model', { sessionId: activeSessionId, modelId: options.model });
+        model = options.model;
+      }
       await sendRpc('session/prompt', {
         sessionId: activeSessionId,
         prompt: [{ type: 'text', text: options.prompt }],
@@ -779,7 +1020,8 @@ export function runAcpPrompt(command, args, options) {
         cwd: options.cwd,
         externalSessionId: activeSessionId,
         provider: 'acp',
-        model: init?.agentInfo?.name || options.agentName || 'ACP Agent',
+        model: model || init?.agentInfo?.name || options.agentName || 'ACP Agent',
+        ...(live ? { canResume: canLoad, sessionModels: modelIds, currentModel: model } : {}),
         durationMs: Date.now() - startedAt,
         text: textChunks.join('').trim() || '（无输出内容）',
         thinking: thoughtChunks.join('\n\n').trim(),
@@ -796,7 +1038,7 @@ function sanitizeSessionId(rawId) {
   return rawId.trim().replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 80);
 }
 
-async function runPiAgent(request, cwd) {
+async function runPiAgent(request, cwd, live) {
   const piPath = findPiBinary();
   if (!piPath) return { ok: false, error: '未在本机检测到 pi CLI，请先安装并登录 pi。' };
   const sessionDir = path.join(os.homedir(), '.tab-project-native-host', 'pi-sessions');
@@ -820,7 +1062,7 @@ async function runPiAgent(request, cwd) {
     windowsHide: true,
     timeoutMs,
     maxStdoutBytes: 4 * 1024 * 1024,
-  });
+  }, live);
   const parsed = parsePiJsonEvents(proc.stdout);
   const finalText = (parsed.text || parsed.allTexts.join('\n\n') || '').trim();
   const cleanStderr = proc.stderr
@@ -828,7 +1070,7 @@ async function runPiAgent(request, cwd) {
     .filter(line => !/^Warning:\s+No project session found with id\b/i.test(line.trim()))
     .join('\n')
     .trim();
-  if (!finalText) {
+  if (proc.timedOut || !finalText) {
     return {
       ok: false,
       cwd,
@@ -858,7 +1100,7 @@ async function runPiAgent(request, cwd) {
   };
 }
 
-async function runClaudeAgent(request, cwd) {
+async function runClaudeAgent(request, cwd, live) {
   const claudePath = findBinary('claude', 'TAB_PROJECT_CLAUDE_BIN');
   if (!claudePath) return { ok: false, error: '未在本机检测到 Claude Code (claude) CLI。' };
   const args = ['-p', '--output-format', 'json'];
@@ -876,9 +1118,9 @@ async function runClaudeAgent(request, cwd) {
   args.push('--', request.prompt.trim());
 
   const timeoutMs = clampTimeout(request?.timeoutMs, 120000);
-  const proc = await runProcess(claudePath, args, { cwd, env: buildAugmentedEnv(), windowsHide: true, timeoutMs, maxStdoutBytes: 4 * 1024 * 1024 });
+  const proc = await runProcess(claudePath, args, { cwd, env: buildAugmentedEnv(), windowsHide: true, timeoutMs, maxStdoutBytes: 4 * 1024 * 1024 }, live);
   const parsed = parseClaudeJsonOutput(proc.stdout);
-  if (!proc.ok && !parsed.text) {
+  if (proc.timedOut || (!proc.ok && !parsed.text)) {
     return {
       ok: false,
       cwd,
@@ -900,7 +1142,7 @@ async function runClaudeAgent(request, cwd) {
   };
 }
 
-async function runCodexAgent(request, cwd) {
+async function runCodexAgent(request, cwd, live) {
   const codexPath = findBinary('codex', 'TAB_PROJECT_CODEX_BIN');
   if (!codexPath) return { ok: false, error: '未在本机检测到 Codex CLI (codex)。' };
   const args = ['exec'];
@@ -916,9 +1158,9 @@ async function runCodexAgent(request, cwd) {
   args.push(request.prompt.trim());
 
   const timeoutMs = clampTimeout(request?.timeoutMs, 120000);
-  const proc = await runProcess(codexPath, args, { cwd, env: buildAugmentedEnv(), windowsHide: true, timeoutMs, maxStdoutBytes: 4 * 1024 * 1024 });
+  const proc = await runProcess(codexPath, args, { cwd, env: buildAugmentedEnv(), windowsHide: true, timeoutMs, maxStdoutBytes: 4 * 1024 * 1024 }, live);
   const parsed = parseCodexJsonEvents(proc.stdout);
-  if (!proc.ok && !parsed.text) {
+  if (proc.timedOut || (!proc.ok && !parsed.text)) {
     return {
       ok: false,
       cwd,
@@ -939,7 +1181,7 @@ async function runCodexAgent(request, cwd) {
   };
 }
 
-async function runOpencodeAgent(request, cwd) {
+async function runOpencodeAgent(request, cwd, live) {
   const ocPath = findBinary('opencode', 'TAB_PROJECT_OPENCODE_BIN');
   if (!ocPath) return { ok: false, error: '未在本机检测到 OpenCode CLI (opencode)。' };
   const args = ['run', '--format', 'json'];
@@ -952,9 +1194,9 @@ async function runOpencodeAgent(request, cwd) {
   args.push(request.prompt.trim());
 
   const timeoutMs = clampTimeout(request?.timeoutMs, 120000);
-  const proc = await runProcess(ocPath, args, { cwd, env: buildAugmentedEnv(), windowsHide: true, timeoutMs, maxStdoutBytes: 4 * 1024 * 1024 });
+  const proc = await runProcess(ocPath, args, { cwd, env: buildAugmentedEnv(), windowsHide: true, timeoutMs, maxStdoutBytes: 4 * 1024 * 1024 }, live);
   const parsed = parseOpencodeJsonEvents(proc.stdout);
-  if (!proc.ok && !parsed.text) {
+  if (proc.timedOut || (!proc.ok && !parsed.text)) {
     return {
       ok: false,
       cwd,
@@ -1298,8 +1540,284 @@ export async function runStdioMcpSession(options, runner) {
   });
 }
 
+// 显式检查项目约定路径。只查目录项与大小，不解析正文、配置、引用或链接。
+function discoverProjectGuidance(raw) {
+  if (typeof raw !== 'string' || !path.isAbsolute(raw)) throw new Error('请选择项目目录。');
+  const cwd = realpathSync.native(resolveWorkingDirectory(raw));
+  const home = realpathSync.native(os.homedir());
+  const relativeHome = path.relative(home, cwd);
+  if (!relativeHome || path.parse(cwd).root === cwd ||
+      /^(?:\.pi|\.agents|\.claude|\.codex|\.gemini|\.config|\.opencode|\.cursor)(?:[\\/]|$)/i.test(relativeHome)) {
+    throw new Error('请先切换到项目目录，不检查主目录、磁盘根目录或全局配置。');
+  }
+  const rules = [], skills = [];
+  let skipped = 0, limited = false;
+  function inspect(file) {
+    let target = cwd;
+    try {
+      let info;
+      for (const part of file.split('/')) {
+        target = path.join(target, part);
+        info = lstatSync(target);
+        if (info.isSymbolicLink()) { skipped++; return; }
+      }
+      return info;
+    } catch (err) {
+      if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') skipped++;
+    }
+  }
+  function add(file, skill = '') {
+    if (rules.length + skills.length >= 128) { limited = true; return; }
+    const info = inspect(file);
+    if (!info?.isFile()) return;
+    const entry = { file, bytes: info.size };
+    if (skill) skills.push({ ...entry, name: skill });
+    else rules.push(entry);
+  }
+  function children(folder, visit) {
+    if (!inspect(folder)?.isDirectory()) return;
+    let dir;
+    try {
+      dir = opendirSync(path.join(cwd, folder));
+      let count = 0, item;
+      while ((item = dir.readSync())) {
+        if (++count > 256 || rules.length + skills.length >= 128) { limited = true; break; }
+        if (/^\.|[\\/\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(item.name)) continue;
+        if (item.isSymbolicLink()) { skipped++; continue; }
+        visit(item);
+      }
+    } catch { skipped++; }
+    finally { dir?.closeSync(); }
+  }
+  for (const file of ['AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md',
+    '.claude/CLAUDE.md', '.github/copilot-instructions.md', '.pi/SYSTEM.md', '.pi/APPEND_SYSTEM.md']) add(file);
+  for (const folder of ['.claude/rules', '.cursor/rules', '.github/instructions']) {
+    children(folder, item => {
+      if (item.isFile() && (folder === '.github/instructions' ? /\.instructions\.md$/i : /\.mdc?$/i).test(item.name)) {
+        add(folder + '/' + item.name);
+      }
+    });
+  }
+  for (const folder of ['.agents/skills', '.pi/skills', '.claude/skills', '.gemini/skills',
+    '.opencode/skills', '.github/skills', '.codex/skills', 'skills']) {
+    children(folder, item => {
+      if (item.isDirectory()) add(folder + '/' + item.name + '/SKILL.md', item.name);
+    });
+  }
+  const order = (a, b) => a.file.localeCompare(b.file);
+  return { rules: rules.sort(order), skills: skills.sort(order), skipped, limited };
+}
+
+// 只接受 Git 列出的相对路径。浏览器提供的路径不作为搜索参数或 Git 选项。
+function allowedProjectPath(file) {
+  if (!file || /[\\:\x00-\x1f\uFFFD]/.test(file) || file.length > 500) return false;
+  return file.split('/').every(part => part && !part.startsWith('.') && !/[. ]$/.test(part)
+    && !/^(?:node_modules|vendor|dist|build|coverage|target|__pycache__|id_rsa|id_ed25519|authorized_keys|known_hosts|kubeconfig|netrc)(?:\.|$)/i.test(part)
+    && !/(?:^|[-_.])(?:secrets?|credentials?|tokens?|passwords?|private[-_]?key|api[-_]?key|service[-_]?account|auth|cookies?)(?:[-_.]|$)/i.test(part)
+    && !/\.(?:pem|key|pfx|p12|jks|keystore|kdbx|env|sqlite|db|log|der|ppk)$/i.test(part));
+}
+
+async function projectReference(request, cwd, git) {
+  const { file, kind, action } = request;
+  const list = await git(['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '.']);
+  const paths = [...new Set(list.stdout.split('\0').slice(0, -1).filter(allowedProjectPath))];
+  if (action === 'project_search') {
+    const term = typeof request.query === 'string' ? request.query.toLowerCase().slice(0, 120) : '';
+    const dirs = new Set();
+    for (const name of paths) {
+      for (let i = name.indexOf('/'); i > 0; i = name.indexOf('/', i + 1)) dirs.add(name.slice(0, i));
+    }
+    const matches = (name) => name.toLowerCase().includes(term);
+    const matchingDirs = [...dirs].filter(matches);
+    const entries = matchingDirs.slice(0, 8).map(file => ({ file, kind: 'directory' }));
+    const files = paths.filter(matches);
+    entries.push(...files.slice(0, 24).map(file => ({ file, kind: 'file' })));
+    return { entries, limited: list.truncated || files.length > 24 || matchingDirs.length > 8 };
+  }
+  if (typeof file !== 'string' || !allowedProjectPath(file)) throw new Error('不允许引用此路径。');
+  if (kind === 'directory') {
+    const names = paths.filter(p => p.startsWith(file + '/'));
+    if (!names.length) throw new Error('目录不可用，请重新选择。');
+    return { text: names.slice(0, 60).join('\n'), limited: list.truncated || names.length > 60 };
+  }
+  if (kind !== 'file' || !paths.includes(file)) throw new Error('文件不可用，请重新选择。');
+  let text;
+  try { text = readTurnFile(cwd, file); } catch { throw new Error('不支持链接、二进制或超过 128 KiB 的文件。'); }
+  if (!text) throw new Error('文件为空或已删除。');
+  return { text: text.slice(0, 12000), limited: text.length > 12000 };
+}
+
+// Git 仅按当前目录读取。禁用可选索引写入、子模块递归、外部 diff 与文本转换。
+async function inspectWorkspaceGit(request) {
+  if (typeof request.cwd !== 'string' || !path.isAbsolute(request.cwd)) throw new Error('请选择有效工作目录。');
+  const cwd = resolveWorkingDirectory(request.cwd);
+  const bin = findBinary(process.platform === 'win32' ? 'git.exe' : 'git');
+  if (!bin || !path.isAbsolute(bin)) throw new Error('未找到 Git，请检查本机安装。');
+  const env = buildAugmentedEnv();
+  for (const key of Object.keys(env)) if (/^GIT_/i.test(key)) delete env[key];
+  Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', LC_ALL: 'C' });
+  async function git(args, noIndex = false) {
+    const res = await runProcess(bin, [
+      '--no-pager', '--no-optional-locks', '--literal-pathspecs',
+      '-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', '-c', 'color.ui=false',
+      ...args,
+    ], { cwd, env, windowsHide: true, timeoutMs: request.action === 'turn_state' ? 1500 : 10000, maxStdoutBytes: request.action.startsWith('project_') ? 4 * 1024 * 1024 : 128 * 1024 });
+    if (res.timedOut) throw new Error('Git 读取超时，请缩小工作目录。');
+    if (!res.ok && !(noIndex && res.exitCode === 1)) {
+      if (res.stderr.includes('not a git repository')) throw new Error('当前目录不在 Git 仓库中。');
+      throw new Error('无法读取 Git，请检查仓库权限或刷新重试。');
+    }
+    return res;
+  }
+  if (request.action === 'project_search' || request.action === 'project_read') return projectReference(request, cwd, git);
+  const prefix = (await git(['rev-parse', '--show-prefix'])).stdout.replace(/\r?\n$/, '');
+  const status = await git(['status', '--porcelain=v2', '-z', '--branch', '--no-ahead-behind',
+    '--no-renames', '--untracked-files=all', '--ignore-submodules=all', '--', '.']);
+  const records = status.stdout.split('\0');
+  records.pop(); // 丢弃截断的末条记录
+  let branch = '', oid = '', limited = status.truncated;
+  const heads = new Map();
+  const files = [];
+  for (const line of records) {
+    if (line.startsWith('# branch.head ')) branch = line.slice(14);
+    if (line.startsWith('# branch.oid ')) oid = line.slice(13);
+    const fields = line[0] === '1' ? 8 : line[0] === 'u' ? 10 : line[0] === '?' ? 1 : 0;
+    if (!fields) continue;
+    const name = line.split(' ').slice(fields).join(' ');
+    if (!name.startsWith(prefix) || name.includes('\uFFFD')) { limited = true; continue; }
+    const file = name.slice(prefix.length);
+    if (!file || file.split('/').some(part => !part || part === '..' || part === '.')) continue;
+    if (files.length >= 300) { limited = true; break; }
+    if (fields === 8) heads.set(file, line.split(' ')[6]);
+    files.push({ file, code: fields === 1 ? '??' : line.slice(2, 4), conflict: fields === 10 });
+  }
+  if (branch === '(detached)') branch = 'HEAD · ' + oid.slice(0, 8);
+  if (request.action === 'turn_state') return { files, heads, oid, prefix, branch, limited, git };
+  if (request.action === 'git_status') return { branch, files, limited };
+  // 不接受任意路径或 Git 参数；重新核对变更清单，拒绝过期选择。
+  const row = files.find(item => item.file === request.file);
+  const kind = request.kind;
+  const added = row?.code === '??';
+  if (!row || !(added ? kind === 'new' : kind === 'staged' ? !row.conflict && row.code[0] !== '.' :
+    kind === 'working' && row.code[1] !== '.')) throw new Error('变更已失效，请刷新列表。');
+  if (added && !lstatSync(path.join(cwd, row.file)).isFile()) throw new Error('不预览链接或特殊文件。');
+  const diff = await git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames',
+    ...(added ? ['--no-index', '--', '/dev/null', row.file] :
+      ['--ignore-submodules=all', ...(kind === 'staged' ? ['--cached'] : []), '--', row.file])], added);
+  return { patch: diff.stdout, limited: diff.truncated };
+}
+
+// 单次运行私有基线：只缓存原先已脏的普通文本，不建临时文件、Git 对象或 stash。
+function turnText(buffer) {
+  if (buffer.includes(0)) throw new Error('binary');
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer).replace(/\r\n/g, '\n');
+}
+
+function readTurnFile(cwd, file) {
+  let target = cwd;
+  try {
+    for (const part of file.split('/')) {
+      target = path.join(target, part);
+      if (lstatSync(target).isSymbolicLink()) throw new Error('link');
+    }
+    const info = lstatSync(target);
+    if (!info.isFile() || info.size > 128 * 1024) throw new Error('unsupported');
+    return turnText(readFileSync(target));
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
+// 先去公共前后缀，再对有限范围求行级最长公共子序列；超限不伪造统计。
+function turnPatch(before, after) {
+  const lines = value => value?.match(/[^\n]*\n|[^\n]+$/g) || [];
+  const a = lines(before), b = lines(after);
+  let start = 0, n = a.length, m = b.length;
+  while (start < n && start < m && a[start] === b[start]) start++;
+  while (n > start && m > start && a[n - 1] === b[m - 1]) { n--; m--; }
+  const width = m - start + 1;
+  if ((n - start + 1) * width > 2000000 || n + m - 2 * start > 12000) throw new Error('large');
+  const table = new Uint16Array((n - start + 1) * width);
+  const at = (i, j) => (i - start) * width + j - start;
+  for (let i = n - 1; i >= start; i--) for (let j = m - 1; j >= start; j--) {
+    table[at(i,j)] = a[i] === b[j] ? 1 + table[at(i+1,j+1)] : Math.max(table[at(i+1,j)], table[at(i,j+1)]);
+  }
+  let i = start, j = start, added = 0, removed = 0, context = true;
+  const output = [];
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) { i++; j++; context = true; continue; }
+    if (context) output.push('@@ -' + (i + 1) + ' +' + (j + 1) + ' @@');
+    context = false;
+    const remove = j === m || (i < n && table[at(i+1,j)] >= table[at(i,j+1)]);
+    const line = remove ? a[i++] : b[j++];
+    if (remove) removed++; else added++;
+    output.push((remove ? '-' : '+') + (line.endsWith('\n') ? line.slice(0,-1) : line + ' ⟨无末尾换行⟩'));
+  }
+  return { added, removed, patch: output.join('\n') };
+}
+
+async function turnState(cwd) {
+  const state = await inspectWorkspaceGit({ cwd, action: 'turn_state' });
+  if (state.limited || !state.oid) throw new Error('incomplete');
+  return state;
+}
+
+export async function beginGitTurn(cwd) {
+  const before = await turnState(cwd);
+  const original = new Map();
+  let bytes = 0;
+  for (const { file } of before.files) {
+    try {
+      const text = readTurnFile(cwd, file);
+      bytes += Buffer.byteLength(text || '');
+      if (bytes > 8 * 1024 * 1024) throw new Error('budget');
+      original.set(file, text);
+    } catch { original.set(file, undefined); }
+  }
+  return async () => {
+    const after = await turnState(cwd);
+    if (before.oid !== after.oid || before.branch !== after.branch || before.prefix !== after.prefix) {
+      return { files: [], notice: '执行期间分支或 HEAD 改变，未合并不同基线。' };
+    }
+    const files = [];
+    let skipped = 0, remaining = 128 * 1024, blobs = 0;
+    const seen = new Set();
+    const deadline = Date.now() + 2200;
+    // 有暂存删除又在原路径创建文件时，以跟踪记录为准。
+    for (const { file, conflict } of [...after.files, ...before.files]) {
+      if (seen.has(file)) continue;
+      seen.add(file);
+      try {
+        if (conflict || Date.now() > deadline || files.length >= 80) throw new Error('skip');
+        const current = readTurnFile(cwd, file);
+        let old = original.get(file);
+        if (!original.has(file)) {
+          const hash = after.heads.get(file);
+          old = null;
+          if (hash && !/^0+$/.test(hash)) {
+            if (++blobs > 24) throw new Error('budget');
+            const blob = await after.git(['cat-file', 'blob', hash]);
+            if (blob.truncated || blob.stdout.includes('\uFFFD')) throw new Error('unsupported');
+            old = turnText(Buffer.from(blob.stdout));
+          }
+        }
+        if (old === undefined) throw new Error('unknown');
+        if (old === current) continue;
+        const entry = { file, kind: old === null ? '新增' : current === null ? '删除' : '修改', ...turnPatch(old, current) };
+        const size = Buffer.byteLength(JSON.stringify(entry));
+        if (size > remaining || !entry.patch) entry.patch = '';
+        remaining -= Buffer.byteLength(JSON.stringify(entry));
+        if (remaining < 0) throw new Error('budget');
+        files.push(entry);
+      } catch { skipped++; }
+    }
+    return { files, ...(skipped ? { notice: '有 ' + skipped + ' 项无法比较（大小、格式、冲突或时间限制）。' } : {}) };
+  };
+}
+
 /** Handle a single decoded Native Messaging request object. */
-export async function handleNativeRequest(request) {
+export async function handleNativeRequest(request, live) {
   const id = typeof request?.id === 'string' || typeof request?.id === 'number' ? request.id : null;
   const action = typeof request?.action === 'string' ? request.action : '';
 
@@ -1320,6 +1838,14 @@ export async function handleNativeRequest(request) {
       piAvailable: Boolean(pi?.installed),
       piPath: pi?.path || null,
       mcpStdioSupported: true,
+      agentStream: true,
+      agentApproval: true,
+      agentActivity: true,
+      gitWorkspace: true,
+      gitTurn: true,
+      projectReferences: true,
+      projectGuidance: true,
+      directoryPicker: process.platform === 'win32',
       agents,
     };
   }
@@ -1365,6 +1891,27 @@ export async function handleNativeRequest(request) {
     } catch (err) {
       return { ok: false, id, action, error: err instanceof Error ? err.message : 'MCP 工具调用失败' };
     }
+  }
+
+  if (action === 'project_guidance') {
+    try { return { id, action, ok: true, ...discoverProjectGuidance(request.cwd) }; }
+    catch (err) { return { id, action, ok: false, error: err?.code ? '无法检查项目目录，请确认路径及权限。' : err.message }; }
+  }
+  if (action === 'project_diff') {
+    if (typeof request.file !== 'string' || !allowedProjectPath(request.file)) return { id, action, ok: false, error: '不允许引用此路径。' };
+    try {
+      const diff = await inspectWorkspaceGit({ ...request, action: 'git_diff' });
+      return { id, action, ok: true, text: diff.patch.slice(0, 12000), limited: diff.limited || diff.patch.length > 12000 };
+    } catch { return { id, action, ok: false, error: '无法读取差异，请刷新后重新选择。' }; }
+  }
+  if (action === 'project_search' || action === 'project_read' || action === 'git_status' || action === 'git_diff') {
+    try { return { id, action, ok: true, ...await inspectWorkspaceGit(request) }; }
+    catch (err) { return { id, action, ok: false, error: err?.code ? '无法读取工作目录或文件。' : err.message }; }
+  }
+
+  if (action === 'pick_dir') {
+    try { return { id, action, ...await pickWorkspaceDirectory() }; }
+    catch { return { id, action, ok: false, error: '目录不存在或无法访问，请重新选择。' }; }
   }
 
   if (action === 'check_dir') {
@@ -1413,15 +1960,18 @@ export async function handleNativeRequest(request) {
     catch (err) { return { ok: false, id, action, error: err instanceof Error ? err.message : 'Invalid working directory' }; }
 
     const agentId = typeof request?.agentId === 'string' && request.agentId ? request.agentId : 'pi';
+    const tracking = request.trackGit === true && action === 'agent_run';
+    const finishTurn = tracking ? await beginGitTurn(cwd).catch(() => null) : null;
+    if (live?.signal.aborted) return { id, action, ok: false, cancelled: true };
     let res;
     if (agentId === 'pi') {
-      res = await runPiAgent(request, cwd);
+      res = await runPiAgent(request, cwd, live);
     } else if (agentId === 'claude') {
-      res = await runClaudeAgent(request, cwd);
+      res = await runClaudeAgent(request, cwd, live);
     } else if (agentId === 'codex') {
-      res = await runCodexAgent(request, cwd);
+      res = await runCodexAgent(request, cwd, live);
     } else if (agentId === 'opencode') {
-      res = await runOpencodeAgent(request, cwd);
+      res = await runOpencodeAgent(request, cwd, live);
     } else if (agentId === 'gemini' || agentId === 'claude-agent-acp' || agentId === 'codex-acp') {
       const def = BUILTIN_AGENTS.find(a => a.id === agentId);
       const binPath = def ? findBinary(def.bin, AGENT_BIN_ENV_KEYS[def.id]) : null;
@@ -1429,6 +1979,8 @@ export async function handleNativeRequest(request) {
         return { ok: false, id, action, error: `未在本机检测到 ${def?.name || agentId} (${def?.bin})。` };
       }
       res = await runAcpPrompt(binPath, def.acpArgs || [], {
+        live,
+        model: request.model,
         cwd,
         prompt,
         externalSessionId: request?.externalSessionId,
@@ -1447,6 +1999,8 @@ export async function handleNativeRequest(request) {
       const resolvedBin = findBinary(tokens[0]);
       if (!resolvedBin) return { ok: false, id, action, error: `未找到可执行命令：${tokens[0]}` };
       res = await runAcpPrompt(resolvedBin, tokens.slice(1), {
+        live,
+        model: request.model,
         cwd,
         prompt,
         externalSessionId: request?.externalSessionId,
@@ -1459,6 +2013,10 @@ export async function handleNativeRequest(request) {
       return { ok: false, id, action, error: `未知的本机 Agent 类型：${agentId}` };
     }
 
+    if (tracking) {
+      const turn = finishTurn ? await finishTurn().catch(() => null) : null;
+      res.gitTurn = turn || { files: [], notice: '本轮基线不可用或变更清单超限，无法比较。' };
+    }
     return { id, action, ...res };
   }
 
@@ -1466,7 +2024,7 @@ export async function handleNativeRequest(request) {
 }
 
 // BEGIN GENERATED READONLY CONTRACT
-export const READONLY_CONTRACT_ID = "95977bd1100f16f3";
+export const READONLY_CONTRACT_ID = "b8b57779ee150967";
 const READONLY_CALL_KEYS = Object.freeze(["method","params","view","budget"]);
 const READONLY_VIEWS = Object.freeze(["summary","titles","status","full"]);
 export const READONLY_METHODS = Object.freeze([
@@ -1520,6 +2078,7 @@ export const READONLY_METHODS = Object.freeze([
   "library.listBookmarks",
   "library.search",
   "library.getItem",
+  "handoff.get",
   "rss.listChannels",
   "rss.getArticles"
 ]);
@@ -1627,6 +2186,37 @@ export async function startReadOnlyIpc({ config, send, timeoutMs = 35000 }) {
 }
 
 
+// 浏览器只回答本轮随机票据。ACP 的 optionId 由 Host 保存，绝不从网页接收。
+function createApprovalChannel(id, send, signal, interactive) {
+  const pending = new Map();
+  function answer(ticket, allow) {
+    const resolve = pending.get(ticket);
+    if (!resolve) return;
+    pending.delete(ticket);
+    resolve(allow === true && !signal.aborted);
+  }
+  function close() {
+    for (const ticket of pending.keys()) answer(ticket, false);
+  }
+  signal.addEventListener('abort', close, { once: true });
+  function ask(call) {
+    if (!interactive || signal.aborted || pending.size >= 8) return Promise.resolve(false);
+    const title = typeof call?.title === 'string' ? call.title.trim() : '';
+    if (!title || title.length > 512 || /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(title)) return Promise.resolve(false);
+    const ticket = randomUUID();
+    return new Promise(resolve => {
+      const timer = setTimeout(() => answer(ticket, false), 60000);
+      pending.set(ticket, allowed => {
+        clearTimeout(timer);
+        send({ action: 'agent_permission_end', id, ticket });
+        resolve(allowed);
+      });
+      send({ action: 'agent_permission', id, ticket, title, kind: typeof call.kind === 'string' ? call.kind.slice(0, 32) : '' });
+    });
+  }
+  return { ask, answer, close };
+}
+
 function startStdioLoop() {
   const writeMessage = (payload) => {
     try { process.stdout.write(encodeNativeMessage(payload)); } catch {}
@@ -1634,8 +2224,41 @@ function startStdioLoop() {
 
   let chain = Promise.resolve();
   let readonlyIpc, attaching;
+  let activeRun;
   const decode = createMessageDecoder(
     (msg) => {
+      // 取消不能排在运行中的串行请求之后；仅可取消同一端口、同一 id 的任务。
+      if (msg?.action === 'agent_permission_reply') {
+        if (activeRun && msg.id === activeRun.id) activeRun.approvals.answer(msg.ticket, msg.allow);
+        return;
+      }
+      if (msg?.action === 'agent_cancel') {
+        if (activeRun && activeRun.id === msg.id) activeRun.controller.abort();
+        return;
+      }
+      if (msg?.action === 'agent_run' && msg.stream === true && typeof msg.id === 'string' && msg.id) {
+        if (activeRun) { writeMessage({ id: msg.id, ok: false, error: '本机端口已有运行中的任务。' }); return; }
+        const controller = new AbortController();
+        const approvals = createApprovalChannel(msg.id, writeMessage, controller.signal, msg.interactivePermissions === true);
+        activeRun = { id: msg.id, controller, approvals };
+        const preview = createAgentPreview(msg.id, writeMessage);
+        const live = { ...preview, signal: controller.signal, agentId: msg.agentId, ask: approvals.ask };
+        chain = chain.then(async () => {
+          let result;
+          try {
+            if (!live.signal.aborted) result = await handleNativeRequest(msg, live);
+          } catch (err) {
+            result = { ok: false, id: msg.id, error: err instanceof Error ? err.message : 'Agent 执行失败' };
+          } finally {
+            approvals.close();
+            preview.activity.close(live.signal.aborted);
+            preview.flush();
+            activeRun = undefined;
+          }
+          writeMessage(live.signal.aborted ? { id: msg.id, ok: false, cancelled: true, gitTurn: result?.gitTurn } : result);
+        });
+        return;
+      }
       if (msg?.action === 'readonly_result') { readonlyIpc?.accept(msg); return; }
       if (msg?.action === 'readonly_attach') {
         if (!attaching) attaching = (async () => {
@@ -1657,7 +2280,8 @@ function startStdioLoop() {
   process.stdin.on('data', decode);
   process.stdin.on('end', () => {
     void readonlyIpc?.close();
-    killActiveChildren();
+    if (activeRun) activeRun.controller.abort();
+    else killActiveChildren();
     setTimeout(() => process.exit(0), 500).unref();
     chain.finally(() => process.exit(0));
   });

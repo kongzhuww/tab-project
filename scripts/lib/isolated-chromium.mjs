@@ -9,6 +9,7 @@ export async function launchIsolatedChromium({
   extensionName = 'Isolated extension fixture',
   copyItems = [],
   extraFiles = {},
+  serviceWorker = null,
   rootDir,
   windowSize = '1440,1000',
   permissions = ['storage', 'unlimitedStorage'],
@@ -41,6 +42,7 @@ export async function launchIsolatedChromium({
     path.join(extension, 'manifest.json'),
     JSON.stringify({
       manifest_version: 3,
+      ...(serviceWorker ? { background: { service_worker: serviceWorker, type: 'module' } } : {}),
       name: extensionName,
       version: '1.0.0',
       key: publicKey.toString('base64'),

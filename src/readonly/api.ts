@@ -1,5 +1,6 @@
 import { createBilibiliReadOnlyApi } from "../bilibili/readonly-api";
 import { bindReadNamespace, READONLY_METHOD_DEFINITIONS, READONLY_PROTOCOL, READONLY_CONTRACT_ID } from "./catalog";
+import { createHandoffReadOnlyApi } from './handoff-api';
 import { readReadOnlyUiContext } from "./ui-context";
 
 // 只在显式调用时加载站点服务；本入口不挂载工作区、不读取本地个人资料。
@@ -132,5 +133,5 @@ export const readOnlyApi = Object.freeze({
   capabilities() {
     return { apiVersion: 1, readOnly: true, protocol: READONLY_PROTOCOL, contractId: READONLY_CONTRACT_ID, methods: READONLY_METHOD_DEFINITIONS };
   },
-  bilibili, github, todoist, library, rss
+  bilibili, github, todoist, library, rss, handoff: createHandoffReadOnlyApi()
 });

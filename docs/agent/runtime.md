@@ -7,7 +7,17 @@
   - 覆盖式侧栏：`sidepanel.html` / `src/sidepanel/SidePanelApp.vue` / `InPageSideDrawer.vue`（`src/background/web-side-drawer.ts` 按需注入，无浏览器原生 `sidePanel` 权限）
   - 注册中心：内置模块与全屏卡片以 `src/modules/builtins.ts` 为准；B 站 (`bilibili.html`) / GitHub (`github.html`) 独立标签页为既有产品功能，不强行合并或关闭。
 - **本机 AI 与退役链路**：
-  - 现行 `manifest.json` 在 `optional_permissions` 中包含 `nativeMessaging`，`src/native-bridge/` 与 `native-host/`（`HOST_VERSION 1.4.0`）支持可选本机 AI CLI/ACP 与本机 `stdio` MCP 工具宿主；`debugger` 为 `optional_permissions` 按需申请。
+  - 现行 `manifest.json` 在 `optional_permissions` 中包含 `nativeMessaging`，`src/native-bridge/` 与 `native-host/`（`HOST_VERSION 1.13.0`）支持可选本机 AI CLI/ACP 与本机 `stdio` MCP 工具宿主；`debugger` 为 `optional_permissions` 按需申请。
+  - 本机 Agent 流式任务由 MV3 Service Worker 持有 Native 端口，工作台通过受信顶层扩展页面端口订阅。后台最多 3 个任务，规范化工作目录互斥（不解析链接别名）；其他页面可接管进度、逐次审批与停止。后台纯文本队列按会话共享，离开默认暂停；仅明确确认的当前批次允许在页面关闭后连续执行，停止、失败、设置变化或后台重启后暂停。任务中心按会话展示最新执行，审批回原会话处理。直接命令、旧 Host 不承诺后台执行。关闭浏览器或扩展重载后，未完成记录标为未知，不自动重发。系统通知只含通用状态，不带项目路径、正文、命令或审批参数。
+  - 上下文中心使用 Web Locks 串行修改浏览器会话内的临时索引（最多 10 条），跨标签页刷新保留。命名快照仅本机保存，合并去重，超限整批拒绝；文件路径与任务只留在本页。启用 AI 工作区后，B站视频菜单和播放器、GitHub 星标、原生书签菜单可主动「加入上下文」，共用当前浏览器配置的临时集合；不打开工作区、不自动发布、不将收集通知写入历史。主动选择后预览并确认，只放入空白本机草稿或复用终端交接单，不自动发送。目录变化清除文件路径；剪藏、备注与 RSS 在分享前复核授权，标题仅供本地挑选。索引是给模型的读取建议，不扩大资料权限，详情仍由对应只读接口逐次校验。
+  - 上下文中心 → 项目记忆：仅在打开该页时读取当前目录的本机手记（决策、约定、待办、已知问题），同目录跨 Agent 复用，切换目标清空勾选。不读取规则正文，不自动注入、不写项目文件、不向终端发布。勾选预览后仅放入空白本机草稿，变更版本或目标时阻止旧选择。
+  - 本机会话的“摘要续接”或 `/compact` 仅在主动提取时摘录普通完整问答（首个提问、最近 5 轮、验证关键词、可选工具相对路径），决策与下一步由用户填写。摘要可编辑预览，创建同 Agent 同目录新草稿，不调用模型、不删历史、不复用外部会话 ID，不代表原生压缩或实际节省的窗口用量。
+  - 交接单可手动填 BV 号或主动查看打开的 B 站视频。按 BV 号和分 P 去重，仅在用户固定后把标题、规范链接与读取要求写入本次预览。默认由接收方使用已有授权的 tab_read / tab-read 按需选择简介、指定分 P 字幕或整条视频的评论，也可手动指定类型或仅链接。此偏好不是工具权限，不保证接收方有工具；工作区不预取字幕、评论、画面或播放进度，不传递原始查询串，不改变只读接口的当前视频判定。
+  - 终端交接只增加 `handoff.get`。Host 1.13.0 配对 IPC + 启用只读通道 + 用户发布的 15 分钟交接码，三者缺一不可；旧 1.12.0 精确前序合同只开放旧方法。无枚举、自动回写或任意文件读取。终端手动回传格式见 `tools/readonly-client/README.md`。
+  - `gitWorkspace` 是本机 Host 能力。仅在用户点开可信项目的 Git 入口后读取当前目录状态，任务结束后刷新；`git_diff` 只预览当前清单中的单个文件。Git 仍使用本机及仓库配置。列表与差异不入库、不同步、不注入对话。
+  - `gitTurn` 按目录显式开启，`agent_run` 前后比较工作树文本，既不归因写入者，也不表示暂存区变更。结果只在工作台内存保留最近 20 轮，直接命令不追踪。
+  - `projectGuidance` 仅在用户主动检查时查询当前工作目录的约定规则文件与 Skills 入口元数据。无 Git 依赖，不读正文、不查父级和全局配置、不跟随链接、不加入提示词。发现文件不表示协议确认加载。
+  - `projectReferences` 限定当前 Git 子树内的项目引用。输入 @ 或 /file 搜索，/diff 选择单文件变更；文件、目录清单或补丁需预览添加并在发送前复核。项目文本可能随用户消息传至 Agent 服务，不单独持久化原文；仅限可信目录。/clear 只清理草稿；/handoff 或会话标题旁的「交接」打开可编辑交接单。仅按用户填写或勾选的字段生成草稿，路径不带正文，默认不填历史消息。可留在原输入框，或在同一目录为可用的本机 Agent 准备新会话，不复用原 Session ID 或 MCP 挂载，不改默认 Agent，不自动发送。
   - 已彻底物理移除并严禁恢复：**海狸聊天室 (`chat`)、笔记本/Obsidian (`obsidian`)、QQ (`qq`)、YouTube (`youtube`)、模型评测 (`model`)、ArkPets/桌宠、原「常用网站 (`FavoriteSites`)」、经典皮肤 (`src/legacy-home/`)、独立同步/日历/频道模块、旧调试 CLI / Broker (`lw-cli`)**。
 - **四层正向依赖与服务契约**：
   - `View (Vue SFC / src/toolkit/)` → `Store & Controller (reactive + useCardActivity)` → `Domain Service (Zero DOM + AbortSignal)` → `Infrastructure (chrome.storage.local / IndexedDB / OPFS / DNR)`。

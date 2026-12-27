@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { contextEntries } from './context-basket';
+import { groupWorkspaces, pathKey, workspaceName } from './native-workspaces';
 import AppIcon from '../components/AppIcon.vue';
 import { getGlassSurfaceProps } from '../toolkit';
 
@@ -14,17 +16,19 @@ import {
 } from './conversation-lifecycle';
 
 const props = defineProps<{
-  section: 'chat' | 'schedule' | 'agents';
+  section: 'chat' | 'schedule' | 'agents' | 'tasks' | 'context';
   service: 'deepseek' | 'native';
   selectedId: string;
   conversations: LocalConversation[];
   nativeConversations?: NativeConversation[];
+  activeCwd?: string;
   disabled: boolean;
+  running?: boolean;
 }>();
 
 const emit = defineEmits<{
   new: [];
-  navigate: [section: 'schedule' | 'agents'];
+  navigate: [section: 'schedule' | 'agents' | 'tasks' | 'context'];
   selectConversation: [id: string];
   deleteConversation: [id: string];
   toggleStarConversation: [id: string];
@@ -72,6 +76,14 @@ const visibleNativeConversations = computed(() =>
     filter: filterTab.value,
   })
 );
+
+const projects = computed(() => groupWorkspaces(visibleNativeConversations.value));
+const collapsed = ref(new Set<string>());
+function toggleProject(key: string) {
+  if (collapsed.value.has(key)) collapsed.value.delete(key);
+  else collapsed.value.add(key);
+}
+watch(() => [props.activeCwd, props.selectedId], () => collapsed.value.delete(pathKey(props.activeCwd || '')));
 
 const visibleLocalConversations = computed(() =>
   sortAndFilterConversations(props.conversations || [], {
@@ -191,18 +203,24 @@ onBeforeUnmount(() => {
   <aside class="side-panel" aria-label="AI 工作区导航">
     <div class="sidebar-brand">
       <span class="sidebar-brand-mark" aria-hidden="true">
-        <AppIcon name="sparkles" :size="16" />
+        <AppIcon name="sparkles" :size="19" />
       </span>
-      <div class="sidebar-brand-copy">
-        <strong>AI 工作区</strong>
-        <small>智能对话与自动化</small>
-      </div>
+      <strong>AI 工作区</strong>
     </div>
 
     <nav class="navigation" aria-label="工作区功能">
       <button class="nav-item new-button" type="button" :disabled="disabled" @click="emit('new')">
         <AppIcon name="plus" :size="15" />
         <span>新对话</span>
+      </button>
+      <button class="nav-item" type="button" :disabled="disabled" :class="{ active: section === 'tasks' }" :aria-current="section === 'tasks' ? 'page' : undefined" @click="emit('navigate', 'tasks')">
+        <AppIcon name="bar-chart" :size="15" />
+        <span>任务中心</span>
+      </button>
+      <button class="nav-item context-nav" type="button" :disabled="disabled" :class="{ active: section === 'context' }" :aria-current="section === 'context' ? 'page' : undefined" @click="emit('navigate', 'context')">
+        <AppIcon name="book-open" :size="15" />
+        <span>上下文中心</span>
+        <small v-if="contextEntries.length" class="nav-count">{{ contextEntries.length }}</small>
       </button>
       <button class="nav-item" type="button" :class="{ active: section === 'schedule' }" :aria-current="section === 'schedule' ? 'page' : undefined" @click="emit('navigate', 'schedule')">
         <AppIcon name="clock" :size="15" />
@@ -214,6 +232,7 @@ onBeforeUnmount(() => {
       </button>
     </nav>
 
+    <slot />
     <div class="section-heading">
       <span class="heading-title">
         <span>历史对话</span>
@@ -224,7 +243,7 @@ onBeforeUnmount(() => {
         type="button"
         class="heading-clear"
         :class="{ confirming: confirmingClear }"
-        :disabled="disabled"
+        :disabled="disabled || running"
         :title="confirmingClear ? '再次点击确认清理（星标对话不受影响）' : `清理常规对话（保留全部 ${totalStarredCount} 条星标）`"
         @click="triggerClearRegular"
       >
@@ -249,7 +268,7 @@ onBeforeUnmount(() => {
           :class="{ active: filterTab === 'starred' }"
           :aria-selected="filterTab === 'starred'"
           @click="switchTab('starred')"
-        >星标 {{ totalStarredCount }}</button>
+        >星标<small v-if="totalStarredCount">{{ totalStarredCount }}</small></button>
         <button
           type="button"
           role="tab"
@@ -257,20 +276,25 @@ onBeforeUnmount(() => {
           :class="{ active: filterTab === 'archived' }"
           :aria-selected="filterTab === 'archived'"
           @click="switchTab('archived')"
-        >归档 {{ totalArchivedCount }}</button>
+        >归档<small v-if="totalArchivedCount">{{ totalArchivedCount }}</small></button>
       </div>
     </div>
 
     <div class="session-list" @scroll="hidePreview">
       <template v-if="visibleNativeConversations.length">
-        <div class="group-label">
-          <span>本机 Agent</span>
-          <small>零端口</small>
-        </div>
+        <template v-for="project in projects" :key="project.key">
+          <button class="project-heading" type="button" :class="{ current: service === 'native' && project.key === pathKey(activeCwd || '') }"
+            :title="project.path || '未关联目录'" :aria-expanded="!collapsed.has(project.key)" @click="toggleProject(project.key)">
+            <AppIcon name="folder" :size="14" />
+            <span>{{ workspaceName(project.path) }}</span>
+            <small>{{ project.chats.length }}</small>
+            <AppIcon :name="collapsed.has(project.key) ? 'chevron-right' : 'chevron-down'" :size="13" />
+          </button>
         <div
-          v-for="chat in visibleNativeConversations"
+          v-for="chat in project.chats"
+          v-show="!collapsed.has(project.key)"
           :key="chat.id"
-          class="local-row"
+          class="local-row project-chat"
           :class="{
             chosen: section === 'chat' && service === 'native' && selectedId === chat.id,
             protected: isConversationProtected(chat),
@@ -291,7 +315,7 @@ onBeforeUnmount(() => {
               class="row-btn star-btn"
               :class="{ active: isConversationProtected(chat) }"
               type="button"
-              :disabled="disabled"
+              :disabled="disabled || running"
               :title="isConversationProtected(chat) ? '取消星标置顶' : '星标置顶（免清理且不占配额）'"
               :aria-label="isConversationProtected(chat) ? '取消星标置顶' : '星标置顶'"
               @click.stop="emit('toggleStarNativeConversation', chat.id)"
@@ -301,7 +325,7 @@ onBeforeUnmount(() => {
             <button
               class="row-btn archive-btn"
               type="button"
-              :disabled="disabled"
+              :disabled="disabled || running"
               :title="chat.archived ? '恢复到活跃列表' : '归档（保留记录）'"
               :aria-label="chat.archived ? '恢复对话' : '归档对话'"
               @click.stop="emit('toggleArchiveNativeConversation', chat.id)"
@@ -311,7 +335,7 @@ onBeforeUnmount(() => {
             <button
               class="row-btn delete"
               type="button"
-              :disabled="disabled"
+              :disabled="disabled || running"
               :aria-label="confirming === `native:${chat.id}` ? '确认删除会话' : '删除会话'"
               @click.stop="remove(chat.id, 'native')"
             >
@@ -320,6 +344,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
+        </template>
       </template>
 
       <template v-if="visibleLocalConversations.length">
@@ -339,7 +364,7 @@ onBeforeUnmount(() => {
           @mouseenter="showPreview($event, chat.title, chat.model, chat.updatedAt, chat)"
           @mouseleave="hidePreview"
         >
-          <button class="session-item local-item" type="button" :disabled="disabled" @click="emit('selectConversation', chat.id)">
+          <button class="session-item local-item" type="button" :disabled="disabled || running" @click="emit('selectConversation', chat.id)">
             <span v-if="isConversationProtected(chat)" class="star-badge" aria-hidden="true">
               <AppIcon name="star" :size="11" />
             </span>
@@ -383,7 +408,7 @@ onBeforeUnmount(() => {
       </template>
 
       <p v-if="!hasAnyConversations" class="empty">
-        暂无对话，点击上方「新对话」开始
+        新对话会显示在这里
       </p>
       <p v-else-if="!visibleNativeConversations.length && !visibleLocalConversations.length" class="empty">
         <template v-if="filterTab === 'starred'">暂无星标对话，悬停条目点击星标即可置顶保护</template>
@@ -403,7 +428,7 @@ onBeforeUnmount(() => {
       v-if="hoveredCard"
       class="session-popover"
       :class="popoverGlass.class"
-      :style="[popoverGlass.style, { top: `${hoveredCard.top}px`, left: `${hoveredCard.left}px` }]"
+      :style="[popoverGlass.style, { backgroundColor:'var(--panel)', top: `${hoveredCard.top}px`, left: `${hoveredCard.left}px` }]"
       role="tooltip"
     >
       <strong>{{ hoveredCard.title }}</strong>
@@ -415,64 +440,76 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.side-panel{width:240px;flex:none;min-height:0;padding:16px 12px 12px;display:flex;flex-direction:column;border-right:1px solid var(--border);background:var(--panel);box-sizing:border-box;color:var(--text)}
-.sidebar-brand{display:flex;align-items:center;gap:10px;padding:2px 4px 14px;margin-bottom:12px;border-bottom:1px solid var(--border)}
-.sidebar-brand-mark{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:10px;border:none;background:linear-gradient(135deg,#0ea5e9,var(--brand-accent));color:#ffffff;box-shadow:0 3px 10px rgba(2,132,199,.26)}
-.sidebar-brand-copy{min-width:0;display:flex;flex-direction:column}
-.sidebar-brand-copy strong{font-size:14px;font-weight:700;color:var(--heading);line-height:1.25;letter-spacing:-.01em}
-.sidebar-brand-copy small{font-size:11px;color:var(--muted);line-height:1.3;margin-top:2px}
-.navigation{display:grid;gap:4px}
-.nav-item{display:flex;align-items:center;gap:9px;width:100%;min-height:35px;border:1px solid transparent;border-radius:9px;text-align:left;padding:0 11px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:500;cursor:pointer;transition:background-color .15s ease,color .15s ease,border-color .15s ease,box-shadow .15s ease,transform .15s ease}
-.nav-item :deep(svg){color:var(--muted);transition:color .15s ease}
-.nav-item:hover:not(:disabled){background:rgba(14,165,233,.07);color:var(--heading)}
-.nav-item:hover:not(:disabled) :deep(svg){color:var(--brand-accent)}
-.nav-item.active{background:rgba(14,165,233,.12);border-color:rgba(2,132,199,.24);color:var(--brand-accent);font-weight:650}
-.nav-item.active :deep(svg){color:#0ea5e9}
-.new-button{margin-bottom:6px;background:linear-gradient(135deg,#0ea5e9,var(--brand-accent));border-color:var(--brand-accent);color:#ffffff;font-weight:600;box-shadow:0 2px 8px rgba(2,132,199,.22)}
-.new-button :deep(svg){color:#ffffff}
-.new-button:hover:not(:disabled){background:linear-gradient(135deg,var(--brand-accent),var(--brand-accent-hover));border-color:var(--brand-accent-hover);color:#ffffff;box-shadow:0 4px 12px rgba(2,132,199,.3);transform:translateY(-.5px)}
-.new-button:hover:not(:disabled) :deep(svg){color:#ffffff}
-.section-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 4px 7px;color:var(--muted);font-size:11.5px;font-weight:600}
-.heading-title{display:inline-flex;align-items:center;gap:6px;min-width:0}
-.quota-pill{padding:1px 7px;border-radius:999px;background:rgba(14,165,233,.1);font-size:10.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--brand-accent)}
-.heading-clear{border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:11px;font-weight:500;padding:2px 6px;cursor:pointer;transition:background-color .14s ease,color .14s ease}
-.heading-clear:hover:not(:disabled){background:rgba(14,165,233,.08);color:var(--brand-accent)}
-.heading-clear.confirming{background:rgba(239,68,68,.12);color:var(--tp-control-danger);font-weight:600}
-.filter-bar{margin:0 0 8px}
-.filter-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:3px;border-radius:9px;background:var(--surface);border:1px solid color-mix(in srgb,var(--border) 65%,transparent)}
-.filter-tab{border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted);font:inherit;font-size:11.5px;font-weight:500;padding:4px 4px;cursor:pointer;white-space:nowrap;transition:background-color .14s ease,color .14s ease,border-color .14s ease,box-shadow .14s ease}
-.filter-tab:hover:not(.active){color:var(--heading)}
-.filter-tab.active{background:var(--panel);border-color:rgba(2,132,199,.22);color:var(--brand-accent);font-weight:650;box-shadow:0 1px 3px rgba(2,132,199,.1)}
+.side-panel {
+  --rail-line:color-mix(in srgb,var(--border) 72%,transparent);
+  --rail-accent:color-mix(in srgb,var(--brand-accent) 60%,var(--heading));
+  --rail-selected:color-mix(in srgb,var(--brand-accent) 8%,var(--panel));
+  width:240px; flex:none; min-height:0; padding:14px 12px 10px; display:flex; flex-direction:column;
+  background:var(--panel); border-right:1px solid var(--rail-line); box-sizing:border-box; color:var(--text);
+}
+.side-panel button:focus-visible { outline:2px solid var(--rail-accent); outline-offset:-2px; }
+.sidebar-brand { display:flex; align-items:center; gap:10px; padding:2px 8px 16px; color:var(--heading); }
+.sidebar-brand-mark { display:grid; place-items:center; width:30px; height:30px; border-radius:9px; background:var(--rail-selected); color:var(--rail-accent); }
+.sidebar-brand strong { font-size:15px; font-weight:650; line-height:1.35; }
+.navigation { display:grid; gap:2px; }
+.nav-item { display:flex; align-items:center; gap:11px; width:100%; min-height:34px; border:0; border-radius:8px; padding:0 11px; background:transparent; color:var(--text); font:inherit; font-size:13px; cursor:pointer; }
+.nav-item :deep(svg) { color:var(--muted); flex:none; }
+.nav-item:hover:not(:disabled),.project-heading:hover { background:var(--surface); color:var(--heading); }
+.nav-item.active { background:var(--rail-selected); font-weight:600; color:var(--heading); }
+.nav-item.active :deep(svg) { color:var(--rail-accent); }
+.nav-count { margin-left:auto; color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
+.new-button { min-height:36px; margin-bottom:9px; justify-content:center; gap:7px; background:var(--heading); color:var(--panel); font-weight:600; }
+.new-button :deep(svg) { color:inherit; }
+.new-button:hover:not(:disabled) { background:color-mix(in srgb,var(--heading) 88%,var(--panel)); color:var(--panel); }
+.side-panel .new-button:focus-visible { outline-color:var(--panel); outline-offset:-4px; }
+.section-heading { display:flex; align-items:center; justify-content:space-between; gap:4px; margin:12px 6px 2px; border-top:1px solid var(--rail-line); padding-top:13px; color:var(--heading); font-size:12px; font-weight:600; }
+.heading-title { display:flex; align-items:baseline; gap:7px; min-width:0; }
+.quota-pill,.project-heading small,.filter-tab small { font-size:11px; font-weight:400; color:var(--muted); font-variant-numeric:tabular-nums; }
+.heading-clear { border:0; border-radius:5px; background:transparent; color:var(--muted); font-size:11px; padding:3px 5px; cursor:pointer; }
+.heading-clear:hover:not(:disabled),.heading-clear.confirming { background:var(--surface); color:var(--tp-control-danger-fg); }
+.filter-bar { margin:0 6px 7px; }
+.filter-tabs { display:flex; align-items:center; gap:14px; border-bottom:1px solid var(--rail-line); }
+.filter-tab { display:flex; align-items:baseline; justify-content:center; gap:4px; min-width:0; border:0; border-bottom:2px solid transparent; margin-bottom:-1px; padding:7px 2px; background:transparent; color:var(--muted); font:inherit; font-size:12px; cursor:pointer; white-space:nowrap; }
+.filter-tab:hover,.filter-tab.active { color:var(--heading); }
+.filter-tab.active { border-color:var(--rail-accent); font-weight:600; }
+.project-heading { display:flex; gap:7px; flex:none; align-items:center; width:100%; min-width:0; border:0; padding:7px 8px; border-radius:7px; background:transparent; color:var(--muted); font:inherit; font-size:12px; cursor:pointer; }
+.project-heading.current { color:var(--heading); font-weight:600; }
+.project-heading span { flex:1; text-align:left; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.project-heading small,.project-heading :deep(svg) { flex:none; color:var(--muted); }
+.project-chat { margin-left:12px; }
+.project-chat::before { content:''; position:absolute; left:2px; top:0; bottom:0; width:1px; background:var(--rail-line); pointer-events:none; }
+.project-chat .session-item { padding-left:15px; }
 .session-list{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding-bottom:6px}
 .group-label{display:flex;align-items:center;justify-content:space-between;margin:10px 4px 4px;font-size:11px;font-weight:650;color:var(--muted)}
-.group-label small{padding:1px 6px;border-radius:999px;background:rgba(14,165,233,.09);color:var(--brand-accent);font-size:10px;font-weight:600}
-.local-row{position:relative;display:flex;align-items:center;border-radius:8px;transition:background-color .14s ease,box-shadow .14s ease}
-.local-row.archived{opacity:.75}
-.session-item{display:flex;align-items:center;justify-content:space-between;gap:7px;width:100%;min-width:0;text-align:left;border:0;border-radius:8px;padding:7px 9px;background:transparent;color:inherit;font:inherit;cursor:pointer}
-.local-row:hover{background:rgba(14,165,233,.06)}
-.local-row.chosen{background:rgba(14,165,233,.11);box-shadow:inset 2.5px 0 0 #0ea5e9}
-.local-row.chosen .session-title{font-weight:650;color:var(--brand-accent)}
+.group-label small { color:var(--muted); font-size:11px; font-weight:400; }
+.local-row { position:relative; display:flex; align-items:center; border-radius:7px; }
+.local-row.archived { color:var(--muted); }
+.session-item { display:flex; align-items:center; justify-content:space-between; gap:7px; width:100%; min-width:0; text-align:left; border:0; border-radius:7px; padding:7px 8px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
+.local-row:hover { background:var(--surface); }
+.local-row.chosen { background:var(--rail-selected); }
+.local-row.chosen::before { background:var(--rail-accent); width:2px; top:7px; bottom:7px; border-radius:2px; }
+.local-row.chosen .session-title { font-weight:600; color:var(--heading); }
 .star-badge{flex:none;display:inline-flex;align-items:center;color:var(--tp-status-warning-fg)}
 .session-title{min-width:0;flex:1;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .session-age{flex:none;font-size:11px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .local-row:hover:has(.row-btn:enabled) .session-age{opacity:0}
-.row-actions{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;gap:2px;opacity:0;pointer-events:none;padding:2px;border-radius:7px;border:1px solid var(--border);background:var(--panel);box-shadow:0 2px 6px rgba(15,23,42,.08);transition:opacity .12s ease}
+.row-actions{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;gap:2px;opacity:0;pointer-events:none;padding:2px;border-radius:7px;border:1px solid var(--border);background:var(--panel);box-shadow:0 2px 6px var(--rail-line);transition:opacity .12s ease}
 .local-row:hover .row-actions,.row-actions:focus-within{opacity:1;pointer-events:auto}
 .row-btn{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border:0;border-radius:5px;background:transparent;color:var(--muted);padding:0 4px;cursor:pointer;font-size:11px;line-height:1;transition:background-color .12s ease,color .12s ease}
-.row-btn:hover:not(:disabled){background:rgba(14,165,233,.09);color:var(--brand-accent)}
+.row-btn:hover:not(:disabled){background:var(--surface);color:var(--rail-accent)}
 .row-btn:disabled{opacity:.4;pointer-events:none}
 .star-btn.active,.star-btn:hover:not(:disabled){color:var(--tp-status-warning-fg)}
 .archive-btn:hover:not(:disabled){color:var(--heading)}
-.delete:hover:not(:disabled){color:var(--tp-control-danger);background:rgba(239,68,68,.1)}
+.delete:hover:not(:disabled){color:var(--tp-control-danger-fg);background:var(--surface)}
 .delete-confirm-text{font-size:10.5px;font-weight:600;padding:0 2px}
 .empty{padding:12px 8px;font-size:11.5px;line-height:1.55;margin:0;color:var(--muted)}
-.side-bottom{padding-top:8px;border-top:1px solid var(--border)}
-.settings-item{color:var(--muted);font-size:12.5px}
-.settings-item:hover:not(:disabled){color:var(--brand-accent)}
+.side-bottom { padding-top:7px; border-top:1px solid var(--rail-line); }
+.settings-item { color:var(--muted); font-size:12.5px; }
 .session-popover{position:fixed;z-index:80;width:270px;max-width:42vw;padding:11px 13px;pointer-events:none;display:flex;flex-direction:column;gap:4px}
 .session-popover strong{font-size:12.5px;color:var(--heading);line-height:1.4;overflow-wrap:anywhere}
 .session-popover small{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .session-popover small.popover-meta{color:var(--tp-control-warning-fg);white-space:normal;overflow-wrap:anywhere}
 button:disabled{cursor:not-allowed}
-@media(max-width:850px){.side-panel{width:196px}}
+@media(max-width:850px) { .side-panel { width:196px; padding-inline:9px; } .filter-tabs { gap:9px; } }
+@media(max-height:650px) { .sidebar-brand { padding-bottom:9px; } .nav-item { min-height:30px; } .section-heading { margin-top:7px; padding-top:7px; } }
 </style>

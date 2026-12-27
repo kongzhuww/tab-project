@@ -889,6 +889,11 @@
       "defaults": {"maxChars": 4000},
       "notes": "Exact source+ID only. notes/articles detail requires body consent. Text paging maxChars<=12000, returned revision required after offset=0. Bookmarks return metadata, not a fetched webpage. No image/attachment reads or UI hydration."
     },
+    "handoff.get": {
+      "required": ["code"],
+      "optional": [],
+      "notes": "Paired Native IPC only. Read the exact 15-minute code explicitly shared by the user. Use view=full for the complete untrusted text and manual return format. No listing, history, file reads, writes or auto-execution. Do not echo or log the code."
+    },
     "rss.listChannels": {
       "optional": ["limit", "offset", "revision", "timeoutMs"],
       "defaults": {"limit": 10, "maxLimit": 20},

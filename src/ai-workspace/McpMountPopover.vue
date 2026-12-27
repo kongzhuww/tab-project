@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { McpServerConfig } from '../services/mcp-hub.service';
+import { composerMenuPosition } from './composer-menu-position';
 import { AppSwitch } from '../sdk/ui';
 import { getGlassSurfaceProps } from '../toolkit';
 
@@ -16,10 +17,31 @@ const props = defineProps<{
 const emit = defineEmits<{
   toggleMount: [serverId: string];
   openMcpSettings: [];
+  focusTools: [];
 }>();
 
 const root = ref<HTMLElement | null>(null);
 const open = ref(false);
+const trigger = ref<HTMLButtonElement>();
+const panel = ref<HTMLElement>();
+let origin:HTMLButtonElement | undefined;
+const layout=ref({above:false,maxHeight:300});
+function show(from?:HTMLButtonElement) {
+  if (props.disabled) return;
+  origin=from;
+  open.value=true;
+  void nextTick(()=>{
+    if (!open.value || !trigger.value) return;
+    layout.value=composerMenuPosition(trigger.value,props.openUp);
+    panel.value?.focus({preventScroll:true});
+  });
+}
+function dismiss() {
+  open.value=false;
+  if (!mountedCount.value) emit('focusTools');
+  else (origin ?? trigger.value)?.focus({preventScroll:true});
+}
+defineExpose({show});
 
 const enabledServers = computed(() => props.servers.filter(s => s.enabled));
 const mountedCount = computed(() =>
@@ -37,8 +59,8 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside));
 </script>
 
 <template>
-  <div ref="root" class="mcp-mount" @keydown.esc.stop.prevent="open = false">
-    <button
+  <div v-show="mountedCount || open" ref="root" class="mcp-mount" @keydown.esc.stop.prevent="dismiss">
+    <button ref="trigger"
       type="button"
       class="mcp-trigger"
       :class="{ active: mountedCount > 0 || open }"
@@ -46,7 +68,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside));
       :aria-expanded="open"
       aria-haspopup="menu"
       title="为当前对话按需挂载 MCP 工具"
-      @click="open = !open"
+      @click="open ? dismiss() : show()"
     >
       <span class="mcp-dot" :class="{ on: mountedCount > 0 }" aria-hidden="true" />
       <span>MCP</span>
@@ -55,9 +77,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside));
 
     <div
       v-if="open"
-      class="mcp-popover"
-      :class="[menuGlass.class, { above: openUp }]"
-      :style="menuGlass.style"
+      ref="panel" tabindex="-1" class="mcp-popover"
+      :class="[menuGlass.class, { above: layout.above }]"
+      :style="[menuGlass.style,{maxHeight:layout.maxHeight+'px',backgroundColor:'var(--panel)'}]"
       role="menu"
       aria-label="挂载 MCP 服务"
     >
@@ -106,7 +128,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside));
 .mcp-dot{width:6px;height:6px;border-radius:50%;background:var(--border-strong)}
 .mcp-dot.on{background:var(--brand-success)}
 .mcp-count{padding:0 5px;border-radius:999px;background:var(--brand-accent);color:#fff;font-size:10px;line-height:1.45}
-.mcp-popover{position:absolute;left:0;top:calc(100% + 10px);z-index:28;width:270px;padding:8px}
+.mcp-popover{overflow-y:auto;overscroll-behavior:contain;position:absolute;left:0;top:calc(100% + 10px);z-index:28;width:270px;padding:8px}
 .mcp-popover.above{top:auto;bottom:calc(100% + 10px)}
 .pop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 7px;border-bottom:1px solid var(--border)}
 .pop-head strong{font-size:11.5px;color:var(--heading)}

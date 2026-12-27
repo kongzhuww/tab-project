@@ -9,7 +9,7 @@ export function mountNativeReadSetup() {
   main.className = "readonly-native-setup";
   const heading = document.createElement("h1"); heading.textContent = "本机只读工具";
   const description = document.createElement("p");
-  description.textContent = "安装一次 Host 后，Pi 可通过本地 IPC 读取 B站、GitHub、Todoist及明确授权的书签、备注、剪藏、RSS，无需打开页面。通道仅接受只读白名单，不提供终端命令或平台写操作。";
+  description.textContent = "安装一次 Host 后，Pi 可通过本地 IPC 读取 B站、GitHub、Todoist及明确授权的书签、备注、剪藏、RSS，无需打开页面。工作区主动发布的临时交接单还需交接码。通道仅接受只读白名单，不提供终端命令或平台写操作。";
   const hint = document.createElement("p");
   hint.textContent = "首次安装或代码更新：先在扩展管理页重新加载开发安装，再回此页授权。支持 Windows、macOS / Linux；安装会绑定当前扩展 ID。macOS / Linux 更新时保留已有只读连接配置。";
   const status = document.createElement("p"); status.setAttribute("role", "status"); status.textContent = "尚未连接";
