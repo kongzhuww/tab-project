@@ -47,6 +47,7 @@ export interface MusicPlaybackState {
   queue: MusicSong[];
   queueIndex: number;
   currentLyric?: string;
+  lyrics?: Array<{ time: number; text: string }>;
 }
 
 export function toNeteaseMusicSong(rawSong: any): MusicSong {
@@ -77,6 +78,7 @@ export class MusicService {
       const text = line.replace(/\[[^\]]*\]/g, '').trim();
       return text ? matches.map(m => ({ time: Number(m[1]) * 60 + Number(m[2]), text })) : [];
     }).sort((a, b) => a.time - b.time);
+    this.state.lyrics = this.lyrics;
     this.updateLyric();
   }
 
@@ -339,6 +341,7 @@ export class MusicService {
     this.state.currentSong = song;
     this.state.currentTime = 0;
     this.lyrics = [];
+    this.state.lyrics = this.lyrics;
     this.state.currentLyric = '';
 
     // A directly selected song must not inherit another source's queue.

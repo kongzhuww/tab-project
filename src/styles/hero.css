@@ -48,7 +48,6 @@
   object-fit: cover;
   display: block;
   transform: translate3d(0, 0, 0);
-  will-change: transform;
   backface-visibility: hidden;
 }
 .hero-background-media:empty { display: none; }

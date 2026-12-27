@@ -80,7 +80,7 @@ const preview = computed(() => props.folder?.preview.slice(0, (props.folder.coun
 .book-cover-glyph {
   font-size: 20px;
   line-height: 1;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.2));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 .book-cover-count {
   position: absolute;

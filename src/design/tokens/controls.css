@@ -51,7 +51,8 @@
 }
 
 html[data-theme="light"],
-html[data-theme="lonetrail"] {
+html[data-theme="lonetrail"],
+html[data-theme="astra-lunar"] {
   --tp-control-accent: var(--brand-accent);
   --tp-control-accent-hover: var(--brand-accent-hover);
   --tp-control-danger-soft: #fef2f2;

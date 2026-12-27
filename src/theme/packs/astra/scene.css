@@ -4,31 +4,36 @@
   inset: 28px 0 0;
   overflow: hidden;
   color: var(--muted);
-  opacity: .38;
-  mask-image: linear-gradient(120deg, currentColor, transparent 51%, currentColor);
+  opacity: .34;
+  contain: strict;
 }
 html[data-theme="astra-starfield"] .os-starfield {
   color: var(--astra-ink);
   opacity: .86;
   background: radial-gradient(ellipse at 10% 23%, var(--astra-sky), transparent 38%);
 }
+/* Pre-rendered SVG tile textures avoid per-frame rasterization of 6 stacked radial gradients while keeping dual-layer drift intact. */
 .os-starfield::before, .os-starfield::after {
   content: "";
   position: absolute;
   inset: -36px;
-  background:
-    radial-gradient(circle, currentColor .7px, transparent 1.2px) 7px 13px / 113px 89px,
-    radial-gradient(circle, currentColor .5px, transparent 1px) 31px 82px / 79px 163px,
-    radial-gradient(circle, var(--astra-teal) 1px, transparent 1.6px) 95px 3px / 251px 139px;
+  background-repeat: repeat;
+  backface-visibility: hidden;
+}
+.os-starfield::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='251' height='163' viewBox='0 0 251 163'%3E%3Ccircle cx='7' cy='13' r='0.9' fill='%2359606b'/%3E%3Ccircle cx='120' cy='102' r='0.9' fill='%2359606b'/%3E%3Ccircle cx='195' cy='48' r='0.9' fill='%2359606b'/%3E%3Ccircle cx='31' cy='82' r='0.7' fill='%2359606b' opacity='0.8'/%3E%3Ccircle cx='164' cy='136' r='0.7' fill='%2359606b' opacity='0.8'/%3E%3Ccircle cx='95' cy='24' r='1.2' fill='%2374b8ae'/%3E%3C/svg%3E");
 }
 .os-starfield::after {
-  background:
-    radial-gradient(ellipse 1px 5px, currentColor, transparent) 25px 19px / 371px 283px,
-    radial-gradient(ellipse 5px 1px, currentColor, transparent) 25px 19px / 371px 283px,
-    radial-gradient(circle, currentColor 1px, transparent 2px) 44px 80px / 297px 193px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='371' height='283' viewBox='0 0 371 283'%3E%3Cpath d='M25 14v10M20 19h10' stroke='%2359606b' stroke-width='0.9' opacity='0.75'/%3E%3Cpath d='M210 156v10M205 161h10' stroke='%2359606b' stroke-width='0.9' opacity='0.65'/%3E%3Ccircle cx='44' cy='80' r='1.2' fill='%2359606b'/%3E%3Ccircle cx='318' cy='228' r='1.1' fill='%2359606b'/%3E%3Ccircle cx='148' cy='244' r='0.9' fill='%2374b8ae'/%3E%3C/svg%3E");
+}
+html[data-theme="astra-starfield"] .os-starfield::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='251' height='163' viewBox='0 0 251 163'%3E%3Ccircle cx='7' cy='13' r='0.9' fill='%23f4f2ea'/%3E%3Ccircle cx='120' cy='102' r='0.9' fill='%23f4f2ea'/%3E%3Ccircle cx='195' cy='48' r='0.9' fill='%23f4f2ea'/%3E%3Ccircle cx='31' cy='82' r='0.7' fill='%23f4f2ea' opacity='0.8'/%3E%3Ccircle cx='164' cy='136' r='0.7' fill='%23f4f2ea' opacity='0.8'/%3E%3Ccircle cx='95' cy='24' r='1.2' fill='%237ec5ba'/%3E%3C/svg%3E");
+}
+html[data-theme="astra-starfield"] .os-starfield::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='371' height='283' viewBox='0 0 371 283'%3E%3Cpath d='M25 14v10M20 19h10' stroke='%23f4f2ea' stroke-width='0.9' opacity='0.75'/%3E%3Cpath d='M210 156v10M205 161h10' stroke='%23f4f2ea' stroke-width='0.9' opacity='0.65'/%3E%3Ccircle cx='44' cy='80' r='1.2' fill='%23f4f2ea'/%3E%3Ccircle cx='318' cy='228' r='1.1' fill='%23f4f2ea'/%3E%3Ccircle cx='148' cy='244' r='0.9' fill='%237ec5ba'/%3E%3C/svg%3E");
 }
 
-/* 从画面左下角升起的近地弧面，边缘的光晕与右上方的卫星呼应。 */
+/* 从画面左下角升起的近地弧面，边缘的光晕与右上方的卫星呼应。用静态渐变替代巨圆大半径 box-shadow 降低合成开销。 */
 .orbital-stage .os-horizon {
   position: absolute;
   width: min(105vw, 1580px);
@@ -39,25 +44,35 @@ html[data-theme="astra-starfield"] .os-starfield {
   border-radius: 50%;
   overflow: hidden;
   opacity: .62;
+  contain: layout paint;
   background: radial-gradient(circle at 38% 48%, var(--panel) 44%, var(--astra-sky) 62%, var(--astra-teal) 74%);
-  box-shadow: inset -10px 22px 44px var(--astra-ink), 0 -18px 64px var(--astra-sky), 0 -4px 16px var(--astra-sky);
+  border: 1px solid color-mix(in srgb, var(--astra-teal) 28%, transparent);
 }
 html[data-theme="astra-starfield"] .os-horizon {
   opacity: .92;
   background: radial-gradient(circle at 40% 56%, var(--astra-chrome) 50%, var(--astra-recessed) 60%, var(--astra-teal) 72%);
-  box-shadow: inset -2px 4px 10px var(--astra-teal), inset -18px 34px 60px var(--astra-sky), 0 -8px 40px var(--astra-sky);
+  border-color: color-mix(in srgb, var(--astra-teal) 42%, transparent);
+}
+.os-horizon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 0%, var(--astra-sky), transparent 36%);
+  opacity: .85;
 }
 .os-horizon::before {
   content: "";
   position: absolute;
   inset: 0 -10% 65%;
+  backface-visibility: hidden;
   background:
     radial-gradient(ellipse 21% 8% at 50% 12%, var(--astra-sky), transparent),
     radial-gradient(ellipse 27% 7% at 60% 25%, var(--astra-horizon), transparent),
     radial-gradient(ellipse 18% 10% at 62% 18%, var(--astra-sky), transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .os-starfield::before { animation: os-drift 68s linear infinite alternate; }
-  .os-starfield::after { animation: os-drift 26s ease-in-out infinite alternate-reverse; }
-  .os-horizon::before { animation: os-clouds 42s ease-in-out infinite alternate; }
+  .os-starfield::before { animation: os-drift 68s linear infinite alternate; will-change: transform; }
+  .os-starfield::after { animation: os-drift 26s ease-in-out infinite alternate-reverse; will-change: transform; }
+  .os-horizon::before { animation: os-clouds 42s ease-in-out infinite alternate; will-change: transform; }
 }

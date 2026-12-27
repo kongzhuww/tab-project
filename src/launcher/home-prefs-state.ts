@@ -99,7 +99,7 @@ export const HERO_TOP_WIDGET_SIZES: Readonly<Record<HeroTopWidgetId, HeroMatrixS
   clock: { id: "4x1", label: "4×1 · 核心时钟", shortLabel: "4×1", cols: 4, rows: 1 },
   search: { id: "4x1", label: "4×1 · 居中搜索栏", shortLabel: "4×1", cols: 4, rows: 1 },
   player: { id: "2x1", label: "2×1 · 黑胶播放器", shortLabel: "2×1", cols: 2, rows: 1 },
-  siren: { id: "2x2", label: "2×2 · 莱茵唱片", shortLabel: "2×2", cols: 2, rows: 2 },
+  siren: { id: "4x3", label: "4×3 · 莱茵唱片", shortLabel: "4×3", cols: 4, rows: 3 },
   weather: { id: "3x1", label: "3×1 · 实时天气", shortLabel: "3×1", cols: 3, rows: 1 },
 };
 
@@ -108,7 +108,7 @@ const HERO_TOP_PRESET_IDS: Readonly<Record<HeroTopWidgetId, readonly HeroMatrixS
   clock: ["3x1", "4x1", "5x1", "6x1", "4x2", "6x2"],
   search: ["4x1", "6x1", "8x1", "10x1", "12x1", "6x2"],
   player: ["2x1", "2x2", "3x2", "4x2", "6x2", "3x3", "4x3"],
-  siren: ["2x2", "3x2", "3x3", "4x3"],
+  siren: ["4x3", "5x3", "6x3"],
   weather: ["3x1", "2x2", "3x2", "4x2", "6x2", "3x3", "4x3"],
 };
 
@@ -121,7 +121,7 @@ export function getHeroComponentMinSpan(id: HeroComponentId): { cols: number; ro
     case "weather":
       return { cols: 2, rows: 1 };
     case "siren":
-      return { cols: 2, rows: 2 };
+      return { cols: 4, rows: 3 };
     case "search":
       return { cols: 3, rows: 1 };
     default:
@@ -228,8 +228,8 @@ export const DEFAULT_HERO_MATRIX_SIZES: Readonly<HeroBottomMatrixSizes> = {
 
 export const HERO_GRID_DEFAULT_PLACEMENTS: Readonly<HeroGridPlacementsMap> = {
   motto: { col: 6, row: 1, cols: HERO_TOP_WIDGET_SIZES.motto.cols, rows: HERO_TOP_WIDGET_SIZES.motto.rows },
-  player: { col: 3, row: 2, cols: HERO_TOP_WIDGET_SIZES.player.cols, rows: HERO_TOP_WIDGET_SIZES.player.rows },
-  siren: { col: 1, row: 2, cols: HERO_TOP_WIDGET_SIZES.siren.cols, rows: HERO_TOP_WIDGET_SIZES.siren.rows },
+  player: { col: 9, row: 3, cols: HERO_TOP_WIDGET_SIZES.player.cols, rows: HERO_TOP_WIDGET_SIZES.player.rows },
+  siren: { col: 1, row: 1, cols: HERO_TOP_WIDGET_SIZES.siren.cols, rows: HERO_TOP_WIDGET_SIZES.siren.rows },
   clock: { col: 5, row: 2, cols: HERO_TOP_WIDGET_SIZES.clock.cols, rows: HERO_TOP_WIDGET_SIZES.clock.rows },
   weather: { col: 9, row: 2, cols: HERO_TOP_WIDGET_SIZES.weather.cols, rows: HERO_TOP_WIDGET_SIZES.weather.rows },
   search: { col: 5, row: 3, cols: HERO_TOP_WIDGET_SIZES.search.cols, rows: HERO_TOP_WIDGET_SIZES.search.rows },

@@ -256,7 +256,7 @@ async function assertControlAccentTokensGuaranteed() {
   assert.match(controlsCss, /:root\s*\{[^}]*--tp-control-accent:\s*#0284c7\b/s);
   assert.match(
     controlsCss,
-    /html\[data-theme="light"\],\s*html\[data-theme="lonetrail"\]\s*\{[^}]*--tp-control-accent:\s*var\(--brand-accent\)/s
+    /html\[data-theme="light"\],\s*html\[data-theme="lonetrail"\],\s*html\[data-theme="astra-lunar"\]\s*\{[^}]*--tp-control-accent:\s*var\(--brand-accent\)/s
   );
   assert.match(coreCss, /html\[data-theme="light"\]\s*\{[^}]*--brand-accent:\s*#0284c7\b/s);
   assert.match(coreCss, /html\[data-theme="lonetrail"\]\s*\{[^}]*--brand-accent:\s*#0284c7\b/s);

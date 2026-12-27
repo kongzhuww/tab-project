@@ -11,8 +11,8 @@ test("home-siren widget is registered in hero grid and defaults off", async () =
   assert.match(heroGrid, /"home-siren":\s*"siren"/);
   assert.match(heroGrid, /\bsiren:\s*"home-siren"/);
   assert.equal(HERO_COMPONENT_SPECS.siren.label, "莱茵唱片");
-  assert.equal(HERO_COMPONENT_SPECS.siren.defaultSize.cols, 2);
-  assert.equal(HERO_COMPONENT_SPECS.siren.defaultSize.rows, 2);
+  assert.equal(HERO_COMPONENT_SPECS.siren.defaultSize.cols, 4);
+  assert.equal(HERO_COMPONENT_SPECS.siren.defaultSize.rows, 3);
   assert.equal(homePrefsState.showHomeSiren, false);
 });
 

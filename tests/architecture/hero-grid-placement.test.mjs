@@ -42,7 +42,7 @@ test('new user grid matches reference and honors explicit saved sizes', async ()
   const { heroGrid, prefsState } = await loadHeroGridModules();
   const grid = heroGrid.normalizeHeroGridPlacements({});
   for (const [id,col,row,cols,rows] of [
-    ['motto',6,1,2,1], ['player',3,2,2,1], ['clock',5,2,4,1], ['weather',9,2,3,1],
+    ['motto',6,1,2,1], ['player',9,3,2,1], ['clock',5,2,4,1], ['weather',9,2,3,1],
     ['search',5,3,4,1], ['sites',1,4,6,3], ['media',7,4,6,3],
   ]) {
     assert.deepEqual(grid[id],{col,row,cols,rows});

@@ -229,6 +229,11 @@ onBeforeUnmount(() => {
   color: var(--text);
   border-color: var(--border);
 }
+:global(html[data-theme^="astra-"]) .usage-pill-trigger {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--panel);
+}
 .usage-pill-trigger svg {
   width: 13px;
   height: 13px;

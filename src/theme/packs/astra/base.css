@@ -10,10 +10,14 @@ html[data-theme^="astra-"] :is(.launcher, body.sub-newtab, #vue-options-root) {
   background-image:
     radial-gradient(ellipse at top right, var(--astra-sky), transparent 55%),
     radial-gradient(ellipse at bottom left, var(--astra-horizon), transparent 55%),
-    repeating-linear-gradient(90deg, var(--astra-major) 0 1px, transparent 1px 144px),
-    repeating-linear-gradient(var(--astra-major) 0 1px, transparent 1px 144px),
-    repeating-linear-gradient(90deg, var(--astra-minor) 0 1px, transparent 1px 24px),
-    repeating-linear-gradient(var(--astra-minor) 0 1px, transparent 1px 24px);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='144' height='144' viewBox='0 0 144 144'%3E%3Cpath d='M24 0v144M48 0v144M72 0v144M96 0v144M120 0v144M0 24h144M0 48h144M0 72h144M0 96h144M0 120h144' stroke='rgba(22,24,28,0.045)' stroke-width='1' fill='none'/%3E%3Cpath d='M0 0v144M0 0h144' stroke='rgba(22,24,28,0.09)' stroke-width='1' fill='none'/%3E%3C/svg%3E");
+  background-repeat: no-repeat, no-repeat, repeat;
+}
+html[data-theme="astra-starfield"] :is(.launcher, body.sub-newtab, #vue-options-root) {
+  background-image:
+    radial-gradient(ellipse at top right, var(--astra-sky), transparent 55%),
+    radial-gradient(ellipse at bottom left, var(--astra-horizon), transparent 55%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='144' height='144' viewBox='0 0 144 144'%3E%3Cpath d='M24 0v144M48 0v144M72 0v144M96 0v144M120 0v144M0 24h144M0 48h144M0 72h144M0 96h144M0 120h144' stroke='rgba(244,242,234,0.036)' stroke-width='1' fill='none'/%3E%3Cpath d='M0 0v144M0 0h144' stroke='rgba(126,197,186,0.085)' stroke-width='1' fill='none'/%3E%3C/svg%3E");
 }
 html[data-theme^="astra-"] :is(.launcher, body.sub-newtab):has(#hero-background-media > :not(img[src$="/assets/newtab-mountains.avif"])) {
   background-image: none;

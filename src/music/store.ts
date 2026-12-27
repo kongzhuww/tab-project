@@ -55,6 +55,8 @@ export interface HomeMusicSnapshot {
   isBiliRadio?: boolean;
   biliRadioSeriesName?: string;
   currentLyric?: string;
+  lyrics?: Array<{ time: number; text: string }>;
+  currentLyricIndex?: number;
   neteaseUser: NeteaseUser | null;
   neteasePlaylists: NeteasePlaylist[];
   neteaseActivePlaylist: NeteasePlaylist | null;
@@ -154,6 +156,8 @@ const initialState = (): HomeMusicSnapshot => ({
   isBiliRadio: false,
   biliRadioSeriesName: "",
   currentLyric: "",
+  lyrics: [],
+  currentLyricIndex: -1,
   neteaseUser: null,
   neteasePlaylists: [],
   neteaseActivePlaylist: null,
@@ -442,6 +446,8 @@ export const homeMusicController: HomeMusicController = {
     homeMusicState.formattedDuration = formatTime(payload.duration);
     homeMusicState.progressPercent = payload.duration > 0 ? Math.min(100, Math.max(0, (payload.currentTime / payload.duration) * 100)) : 0;
     homeMusicState.currentLyric = payload.lyric || "";
+    homeMusicState.lyrics = [];
+    homeMusicState.currentLyricIndex = -1;
     homeMusicState.biliRadioSeriesName = payload.seriesName || "";
     const audio = musicService.getAudioElement();
     if (payload.playing && audio && !audio.paused) audio.pause();
@@ -532,6 +538,16 @@ if (typeof window !== "undefined") {
     homeMusicState.mode = state.mode;
     homeMusicState.isNetease = !!state.currentSong?.isNetease;
     homeMusicState.currentLyric = state.currentLyric || "";
+    const nextLyrics = state.lyrics || [];
+    if (homeMusicState.lyrics !== nextLyrics) {
+      homeMusicState.lyrics = nextLyrics;
+    }
+    let lyricIndex = -1;
+    for (let i = 0; i < nextLyrics.length; i++) {
+      if (nextLyrics[i].time > state.currentTime) break;
+      lyricIndex = i;
+    }
+    homeMusicState.currentLyricIndex = lyricIndex;
     if (state.currentSong) {
       homeMusicState.title = state.currentSong.name || "点击播放";
       homeMusicState.artist = (state.currentSong.artists || []).join(", ") || "作者";

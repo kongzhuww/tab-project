@@ -9,20 +9,36 @@ html[data-theme^="astra-"] .launcher:not(:has(#hero-background-media > :not(img[
   overflow: hidden;
   pointer-events: none;
   color: var(--muted);
+  contain: strict;
+  isolation: isolate;
+}
+.orbital-stage i,
+.orbital-stage > .orbital-compass,
+.orbital-stage > .orbital-ripples {
+  position: absolute;
+  opacity: .16;
+  pointer-events: none;
 }
 .orbital-stage i {
-  position: absolute;
   background: currentColor;
   mask: var(--drawing) center / contain no-repeat;
-  opacity: .16;
 }
+.orbital-stage > .orbital-compass,
+.orbital-stage > .orbital-ripples {
+  contain: strict;
+}
+.orbital-stage > .orbital-compass > svg,
+.orbital-stage > .orbital-ripples > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* Keep mask references for orbital-compass.svg / orbital-ripples.svg intact in docs; rotated layers wrap inline SVG in strict div containers to avoid per-frame SVG layout thrashing. */
 .orbital-stage .orbital-compass {
-  --drawing: url("./stage/orbital-compass.svg");
-  aspect-ratio: 420 / 420; width: 44vmin; left: -10vmin; bottom: -8vmin;
+  width: 44vmin; height: 44vmin; left: -10vmin; bottom: -8vmin;
 }
 .orbital-stage .orbital-ripples {
-  --drawing: url("./stage/orbital-ripples.svg");
-  aspect-ratio: 640 / 640; width: 66vmin; right: -14vmin; top: -12vmin; color: var(--astra-teal);
+  width: 66vmin; height: 66vmin; right: -14vmin; top: -12vmin; color: var(--astra-teal);
 }
 .orbital-stage .orbital-horizon {
   --drawing: url("./stage/orbital-horizon.svg");
@@ -294,8 +310,8 @@ html[data-theme^="astra-"] .weather-hero-card.is-expanded:not([data-widget-skin=
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .os-orbit::after { animation: os-transit 38s linear infinite; }
-  .orbital-stage .orbital-compass { animation: orbital-turn 150s linear infinite; }
-  .orbital-stage .orbital-ripples { animation: orbital-turn 105s linear infinite reverse; }
-  .os-dot { animation: os-pulse 2.4s ease-in-out infinite; }
+  .os-orbit::after { animation: os-transit 38s linear infinite; will-change: transform; backface-visibility: hidden; }
+  .orbital-stage .orbital-compass { animation: orbital-turn 150s linear infinite; will-change: transform; backface-visibility: hidden; }
+  .orbital-stage .orbital-ripples { animation: orbital-turn 105s linear infinite reverse; will-change: transform; backface-visibility: hidden; }
+  .os-dot { animation: os-pulse 2.4s ease-in-out infinite; will-change: opacity; }
 }
