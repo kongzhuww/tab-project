@@ -315,10 +315,14 @@ if (args.includes('--list-models')) {
   console.log('antigravity   claude-opus-5-5 1M       128K     yes       yes');
   process.exit(0);
 }
+if (args.includes('--') || args.some(x => x.includes('PAYLOAD_END'))) process.exit(2);
+process.stdin.setEncoding('utf8');
+let input = '';
+for await (const chunk of process.stdin) input += chunk;
 console.log(JSON.stringify({ type: 'session', id: 's-mock' }));
 console.log(JSON.stringify({
   type: 'message_end',
-  message: { role: 'assistant', provider: 'antigravity', model: 'claude-opus-5-5', durationMs: 42, content: [{ type: 'text', text: 'mocked-pi-ok' }] }
+  message: { role: 'assistant', provider: 'antigravity', model: 'claude-opus-5-5', durationMs: 42, content: [{ type: 'text', text: input }] }
 }));
 `, 'utf8');
   process.env.TAB_PROJECT_PI_BIN = executableMockCli(fakePi);
@@ -330,6 +334,7 @@ console.log(JSON.stringify({
   assert.equal(models.ok, true);
   assert.equal(models.models[0].id, 'antigravity/claude-opus-5-5');
 
+  const prompt = ['规则：保持原文', '{"tool":"read_page"}', '你好 🌊', '字'.repeat(10000), 'PAYLOAD_END'].join('\n');
   const run = await handleNativeRequest({
     id: 'r1',
     action: 'pi_run',
@@ -337,10 +342,10 @@ console.log(JSON.stringify({
     sessionId: 'unit-test-session',
     model: 'antigravity/claude-opus-5-5',
     thinking: 'high',
-    prompt: 'hello',
+    prompt,
   });
   assert.equal(run.ok, true);
-  assert.equal(run.text, 'mocked-pi-ok');
+  assert.equal(run.text, prompt);
   assert.equal(run.model, 'claude-opus-5-5');
 });
 
@@ -492,7 +497,9 @@ test('pi JSON parser and runner recover streamed deltas, handle >192KB logs, and
   const fakePiLarge = path.join(dir, 'pi-large.mjs');
   writeFileSync(fakePiLarge, `#!/usr/bin/env node
 const args = process.argv.slice(2);
-const prompt = args[args.length - 1] || '';
+process.stdin.setEncoding('utf8');
+let prompt = '';
+for await (const chunk of process.stdin) prompt += chunk;
 if (prompt === 'EMPTY') {
   console.log(JSON.stringify({ type: 'session', id: 's-empty' }));
   console.log(JSON.stringify({ type: 'message_end', message: { role: 'assistant', errorMessage: 'Upstream quota exceeded', content: [] } }));

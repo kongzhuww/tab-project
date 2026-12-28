@@ -475,10 +475,11 @@ function watchAgentStop(child, live) {
   if (live.signal.aborted) stop();
 }
 
-function runProcess(command, args, options, live) {
+function runProcess(command, args, options, live, stdinText) {
   return new Promise((resolve) => {
     const startedAt = Date.now();
-    const child = spawnTracked(command, args, { ...options, detached: Boolean(live) && process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+    const hasInput = typeof stdinText === 'string';
+    const child = spawnTracked(command, args, { ...options, detached: Boolean(live) && process.platform !== 'win32', stdio: [hasInput ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
     if (live) watchAgentStop(child, live);
 
     let stdoutBytes = 0;
@@ -549,8 +550,13 @@ function runProcess(command, args, options, live) {
       });
     };
 
+    let inputError;
     child.on('error', err => finish(null, null, err));
-    child.on('close', (code, signal) => finish(code, signal, null));
+    child.on('close', (code, signal) => finish(code, signal, inputError));
+    if (hasInput) {
+      child.stdin.on('error', err => { inputError = err; });
+      child.stdin.end(stdinText, 'utf8');
+    }
   });
 }
 
@@ -1053,8 +1059,7 @@ async function runPiAgent(request, cwd, live) {
     args.push('--thinking', request.thinking);
   }
   if (request?.toolsEnabled === false) args.push('--no-tools');
-  args.push('--', request.prompt.trim());
-
+  // Windows .cmd launchers lose multiline arguments. Pi print mode reads UTF-8 until EOF.
   const timeoutMs = clampTimeout(request?.timeoutMs, 120000);
   const proc = await runProcess(piPath, args, {
     cwd,
@@ -1062,7 +1067,7 @@ async function runPiAgent(request, cwd, live) {
     windowsHide: true,
     timeoutMs,
     maxStdoutBytes: 4 * 1024 * 1024,
-  }, live);
+  }, live, request.prompt);
   const parsed = parsePiJsonEvents(proc.stdout);
   const finalText = (parsed.text || parsed.allTexts.join('\n\n') || '').trim();
   const cleanStderr = proc.stderr

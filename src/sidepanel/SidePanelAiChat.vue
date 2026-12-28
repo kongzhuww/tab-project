@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
+import { explicitRead, requestedRead } from "./page-tool";
 import { attachNestedWheelScroll } from "../toolkit";
 import { CustomSelect } from "../sdk/ui";
 import { onImeEnter } from "../core/ime-keyboard";
@@ -44,24 +45,13 @@ import {
 const TokenHudPopover = defineResilientAsyncComponent(() => import("../ai-workspace/TokenHudPopover.vue"));
 import {
   buildPiCrossPageHandoff,
-  buildSidepanelAiPrompt,
-  computePageContextFingerprint,
   normalizeBasePageUrl,
-  readActivePageContext,
   trimApiHistoryMessages,
   type SidePanelPageContext
 } from "./page-context";
-import {
-  buildBrowserControlSystemBlock,
-  detachCdp,
-  executeBrowserAction,
-  highlightTargetElement,
-  isMutatingBrowserAction,
-  parseBrowserActionFromReply,
-  scanInteractiveElements,
-  type BrowserAction,
-  type InteractiveElementInfo
-} from "./browser-agent";
+import { detachCdp, parseBrowserActionFromReply } from "./browser-agent";
+import { executePageAction } from "./page-action";
+import { useSidePanelPage } from "./useSidePanelPage";
 import {
   useSidePanelSession,
   type SidePanelChatMsg
@@ -85,9 +75,9 @@ const acpProfiles = ref<AcpProfile[]>([]);
 // Format: "pool::<providerId>::<modelId>" | "pi::<modelId>" | "native::<agentId>" | legacy "api::<modelId>"
 const selectedTarget = ref("");
 const loadingModels = ref(false);
-const pageCtx = ref<SidePanelPageContext | null>(null);
-const pageElements = ref<InteractiveElementInfo[]>([]);
-const readingPage = ref(false);
+const piListNotice = ref("");
+const { clearPage, pageCtx, pageElements, readingPage, pageStatusText, runPageTool,
+  buildEffectivePrompt, formatActionConfirmLabel } = useSidePanelPage(emit);
 
 const inputDraft = ref("");
 const streaming = ref(false);
@@ -101,8 +91,6 @@ const {
   messages,
   getNativeSessionId,
   setNativeSessionId,
-  getLastSentPageKey,
-  setLastSentPageKey,
   getLastPiPageUrl,
   setLastPiPageUrl,
   restoreChatSession,
@@ -130,20 +118,11 @@ const apiTargetOptions = computed<AiTargetOption[]>(() =>
 
 const hasAnyEngine = computed(() => nativeTargetOptions.value.length > 0 || apiTargetOptions.value.length > 0);
 
-const pageStatusText = computed(() => {
-  if (readingPage.value) return "正在读取当前网页…";
-  if (!pageCtx.value) return "点击「读取」附带网页内容";
-  if (pageCtx.value.ok) {
-    const title = pageCtx.value.title || pageCtx.value.url;
-    return pageCtx.value.selection
-      ? `已读取：${title}（含划选 ${pageCtx.value.selection.length} 字）`
-      : `已读取：${title}（${pageCtx.value.charCount} 字）`;
-  }
-  return pageCtx.value.error || "当前页面不可读取，仍可直接聊天";
-});
 
 async function refreshModelsAndProviders(fetchRemote = false) {
+  if (loadingModels.value) return;
   loadingModels.value = true;
+  piListNotice.value = "";
   try {
     const [cfg, pool, nCfg, ping] = await Promise.all([
       loadConfig().catch(() => null),
@@ -163,8 +142,13 @@ async function refreshModelsAndProviders(fetchRemote = false) {
     acpProfiles.value = Array.isArray(nCfg?.acpProfiles) ? nCfg.acpProfiles : [];
 
     if (nativeConnected.value && piAvailable.value) {
-      const models = await listPiModels().catch(() => []);
-      piModels.value = models;
+      try {
+        piModels.value = await listPiModels();
+        if (!piModels.value.length) piListNotice.value = "Pi 未返回可选模型";
+      } catch {
+        piModels.value = [];
+        piListNotice.value = "Pi 模型列表读取失败";
+      }
     } else {
       piModels.value = [];
     }
@@ -213,8 +197,10 @@ async function refreshModelsAndProviders(fetchRemote = false) {
 }
 
 function onTargetChange() {
+  expirePending();
+  clearPage();
   setNativeSessionId(undefined);
-  setLastSentPageKey("");
+
   setLastPiPageUrl("");
   persistChatSession();
   try {
@@ -222,69 +208,57 @@ function onTargetChange() {
   } catch {}
 }
 
-async function refreshPageContext(silent = false, tabId?: number) {
-  readingPage.value = true;
-  try {
-    let tabOverride: any;
-    if (tabId && typeof chrome !== "undefined" && chrome.tabs?.get) {
-      tabOverride = await chrome.tabs.get(tabId).catch(() => undefined);
-    }
-    pageCtx.value = await readActivePageContext(tabOverride);
-    pageElements.value = pageCtx.value.ok ? await scanInteractiveElements(tabId) : [];
-    if (!silent && !pageCtx.value.ok && pageCtx.value.error) {
-      emit("notify", pageCtx.value.error, !pageCtx.value.restricted);
-    }
-  } finally {
-    readingPage.value = false;
+
+let pending: { id: string; page: SidePanelPageContext } | undefined;
+function expirePending() {
+  if (!pending) return;
+  const msg = messages.value.find(m => m.id === pending?.id);
+  pending = undefined;
+  if (msg?.pendingAction) {
+    msg.pendingAction = undefined;
+    msg.actionStatus = { state: "cancelled", summary: "页面或会话变化，请重新提问。" };
   }
 }
 
-function buildEffectivePrompt(userText: string, omitBody = false): string {
-  if (userText.trim().startsWith("/compact")) return userText.trim();
-  const base = buildSidepanelAiPrompt(userText, pageCtx.value, true, { omitBody });
-  return `${buildBrowserControlSystemBlock(pageElements.value)}\n\n${base}`;
-}
 
-function formatActionConfirmLabel(act: BrowserAction): string {
-  if (act.action === "click") {
-    const el = pageElements.value.find((e) => e.id === act.id);
-    const label = el?.text ? `「${el.text}」` : "";
-    return `点击 [${act.id}] ${el?.tag || "元素"}${label}`;
-  }
-  if (act.action === "type") {
-    return `向 [${act.id}] 输入「${act.text.slice(0, 24)}」${act.submit ? "并提交" : ""}`;
-  }
-  return act.reason || act.action;
-}
-
-async function handleParsedBrowserAction(assistantMsg: SidePanelChatMsg): Promise<{ shouldContinue: boolean; nextObservation?: string; targetTabId?: number }> {
+async function handleParsedBrowserAction(assistantMsg: SidePanelChatMsg, source: SidePanelPageContext | null, locateOnly: boolean): Promise<{ shouldContinue: boolean; nextObservation?: string; targetTabId?: number }> {
   if (!assistantMsg.content) return { shouldContinue: false };
   const { action, cleanText } = parseBrowserActionFromReply(assistantMsg.content);
   if (!action) return { shouldContinue: false };
 
-  assistantMsg.content = cleanText || (isMutatingBrowserAction(action) ? "请确认以下浏览器操作：" : "正在执行浏览器操作…");
-  if (isMutatingBrowserAction(action)) {
-    if ("id" in action) {
-      const matchedEl = pageElements.value.find((e) => e.id === action.id);
-      if (matchedEl?.text) {
-        (action as { expectedText?: string }).expectedText = matchedEl.text;
-      }
-      void highlightTargetElement(action.id);
+  assistantMsg.content = cleanText || (action.action === "locate" ? "定位页面元素" : "浏览器操作");
+  if (!source || source.scanId !== pageCtx.value?.scanId || !props.active ||
+      (locateOnly && action.action !== "locate")) {
+    assistantMsg.actionStatus = { state: "cancelled", summary: locateOnly ? "仅定位，未执行其他操作。" : "页面已变化，操作已取消。" };
+    return { shouldContinue: false };
+  }
+  if (action.action === "click" || action.action === "type") {
+    const el = pageElements.value.find(e => e.id === action.id);
+    if (!el) {
+      assistantMsg.actionStatus = { state: "error", summary: "未找到目标，请重新提问。" };
+      return { shouldContinue: false };
     }
-    assistantMsg.pendingAction = action;
+    const preview = await executePageAction({ action: "locate", id: action.id }, source, true);
+    if (!preview.ok || !props.active || source.scanId !== pageCtx.value?.scanId) {
+      assistantMsg.actionStatus = { state: "cancelled", summary: "目标已变化，操作已取消。" };
+      return { shouldContinue: false };
+    }
+    pending = { id: assistantMsg.id, page: source };
+    assistantMsg.pendingAction = { ...action, expectedText: el.text };
     return { shouldContinue: false };
   }
 
   assistantMsg.toolCalls = (assistantMsg.toolCalls || 0) + 1;
   assistantMsg.toolNames = [...(assistantMsg.toolNames || []), `browser:${action.action}`];
-  const result = await executeBrowserAction(action);
+  const result = await executePageAction(action, source, locateOnly);
   assistantMsg.actionStatus = {
     state: result.ok ? "done" : "error",
     summary: result.summary
   };
   if (result.ok) {
     emit("notify", result.summary);
-    await refreshPageContext(true, result.tabId);
+    if (action.action === "locate") return { shouldContinue: false };
+    clearPage();
     if (action.continue) {
       return {
         shouldContinue: true,
@@ -300,33 +274,31 @@ async function handleParsedBrowserAction(assistantMsg: SidePanelChatMsg): Promis
 
 async function confirmPendingAction(msg: SidePanelChatMsg) {
   const act = msg.pendingAction;
-  if (!act) return;
+  if (!act || streaming.value) return;
+  const source = pending?.id === msg.id ? pending.page : null;
+  pending = undefined;
   msg.pendingAction = undefined;
   msg.toolCalls = (msg.toolCalls || 0) + 1;
   msg.toolNames = [...(msg.toolNames || []), `browser:${act.action}`];
-  const result = await executeBrowserAction(act);
+  msg.actionStatus = undefined;
+  const result = await executePageAction(act, source);
   msg.actionStatus = {
     state: result.ok ? "done" : "error",
     summary: result.summary
   };
   persistChatSession();
   emit("notify", result.summary, !result.ok);
-  if (result.ok) {
+  if (result.ok) clearPage();
+  if (result.ok && act.continue) {
     clearTimeout(actionSettleTimer);
     actionSettleTimer = setTimeout(() => {
-      if (!chatMounted) return;
-      void (async () => {
-        await refreshPageContext(true, result.tabId);
-        if (!chatMounted) return;
-        if (act.continue) {
-          void sendMessage(`上一步操作已确认执行：${result.summary}。请继续下一步。`, true);
-        }
-      })();
+      if (chatMounted && props.active) void sendMessage(`上一步操作已确认执行：${result.summary}。请继续下一步。`, true);
     }, 450);
   }
 }
 
 function cancelPendingAction(msg: SidePanelChatMsg) {
+  pending = undefined;
   msg.pendingAction = undefined;
   msg.actionStatus = { state: "cancelled", summary: "已取消本次操作" };
   persistChatSession();
@@ -370,10 +342,7 @@ async function runSingleModelTurn(
   const target = selectedTarget.value;
   const parsedTarget = parseAiTarget(target);
   const turnStartMs = Date.now();
-  const curPageKey = computePageContextFingerprint(pageCtx.value);
   const curBaseUrl = normalizeBasePageUrl(pageCtx.value?.url || "");
-  const isSamePageBody = Boolean(curPageKey && curPageKey === getLastSentPageKey());
-
   if (parsedTarget.kind === "pi" || parsedTarget.kind === "native") {
     const switchedPage = Boolean(curBaseUrl && getLastPiPageUrl() && curBaseUrl !== getLastPiPageUrl());
     let handoff = "";
@@ -382,7 +351,7 @@ async function runSingleModelTurn(
       const priorMessages = isInternalContinue ? messages.value.slice(0, -1) : messages.value.slice(0, -2);
       handoff = buildPiCrossPageHandoff(priorMessages);
     }
-    const corePrompt = buildEffectivePrompt(promptText, isSamePageBody && !switchedPage);
+    const corePrompt = buildEffectivePrompt(promptText);
     const promptWithPage = handoff ? `${handoff}\n\n${corePrompt}` : corePrompt;
     const isPi = parsedTarget.kind === "pi";
     const modelId = isPi ? (parsedTarget.modelId || undefined) : undefined;
@@ -406,7 +375,7 @@ async function runSingleModelTurn(
       if (!assistantMsg.content) assistantMsg.content = "（已停止生成）";
     } else {
       setNativeSessionId(res.sessionId || getNativeSessionId());
-      if (curPageKey) setLastSentPageKey(curPageKey);
+
       if (curBaseUrl) setLastPiPageUrl(curBaseUrl);
       assistantMsg.content = (res.text || "").trim() || "（本机 Agent 未返回文本）";
       if (res.thinking) assistantMsg.reasoning = res.thinking;
@@ -434,9 +403,9 @@ async function runSingleModelTurn(
     apiModel = parsedTarget.modelId || apiModel;
   }
   if (!cfg?.configured) throw new Error("模型服务未配置");
-  const trimmed = trimApiHistoryMessages(messages.value.slice(0, -1));
+  const trimmed = trimApiHistoryMessages(messages.value.slice(0, -1).filter(m => m.content.trim()));
   const lastIsUser = trimmed.length > 0 && trimmed[trimmed.length - 1].role === "user";
-  const effectiveUser = { role: "user" as const, content: buildEffectivePrompt(promptText, isSamePageBody) };
+  const effectiveUser = { role: "user" as const, content: buildEffectivePrompt(promptText) };
   const historyPayload: ChatMessage[] = lastIsUser
     ? trimmed.map((m, idx) => (idx === trimmed.length - 1 ? effectiveUser : m))
     : [...trimmed, effectiveUser];
@@ -459,9 +428,7 @@ async function runSingleModelTurn(
       liveUsage = usage;
     }
   );
-  if (!signal.aborted && curPageKey) {
-    setLastSentPageKey(curPageKey);
-  }
+
   assistantMsg.durationMs = Math.max(1, Date.now() - turnStartMs);
   assistantMsg.modelLabel = apiModel;
   const inputChars = historyPayload.reduce((acc, m) => acc + m.content.length, 0);
@@ -485,9 +452,11 @@ async function sendMessage(customPrompt?: string, isInternalContinue = false) {
     return;
   }
 
-  if (!isInternalContinue) {
-    await refreshPageContext(true);
-  }
+  clearPage();
+  clearTimeout(actionSettleTimer);
+  expirePending();
+  const version = pageVersion;
+  if (streaming.value || readingPage.value || !chatMounted || !props.active) return;
 
   if (!customPrompt) inputDraft.value = "";
 
@@ -504,17 +473,27 @@ async function sendMessage(customPrompt?: string, isInternalContinue = false) {
 
   try {
     let currentPrompt = text;
+    let request = explicitRead(text);
+    let controls: "controls" | "locate" | undefined;
+    const valid = () => chatMounted && props.active && version === pageVersion && !abortCtrl?.signal.aborted;
     for (let step = 0; step < MAX_AGENT_STEPS; step++) {
       if (abortCtrl.signal.aborted) break;
-      const assistantMsg: SidePanelChatMsg = {
+      const assistantMsg = reactive<SidePanelChatMsg>({
         id: `a-${Date.now()}-${step}`,
         role: "assistant",
         content: "",
         incomplete: true
-      };
+      });
       messages.value.push(assistantMsg);
       scrollToBottom();
 
+      if (request) {
+        if (!valid() || !await runPageTool(assistantMsg, request, valid)) break;
+        controls = request === "content" ? undefined : request;
+        request = undefined;
+        continue;
+      }
+      const source = pageCtx.value;
       try {
         await runSingleModelTurn(currentPrompt, assistantMsg, abortCtrl.signal, isInternalContinue || step > 0);
       } catch (err: any) {
@@ -530,9 +509,21 @@ async function sendMessage(customPrompt?: string, isInternalContinue = false) {
       }
 
       if (abortCtrl.signal.aborted) break;
-      const stepOutcome = await handleParsedBrowserAction(assistantMsg);
+      const tool = requestedRead(assistantMsg.content);
+      if (tool) {
+        if (source || !valid() || step >= MAX_AGENT_STEPS - 1) {
+          assistantMsg.content = "页面已变化或已经读取，请重新提问。";
+          break;
+        }
+        if (!await runPageTool(assistantMsg, tool, valid)) break;
+        controls = tool === "content" ? undefined : tool;
+        continue;
+      }
+      if (!controls || !valid()) break;
+      const stepOutcome = await handleParsedBrowserAction(assistantMsg, source, controls === "locate");
       if (!stepOutcome.shouldContinue || !stepOutcome.nextObservation) break;
-      currentPrompt = stepOutcome.nextObservation;
+      currentPrompt = text + "\n" + stepOutcome.nextObservation;
+      controls = undefined;
     }
   } finally {
     streaming.value = false;
@@ -639,31 +630,27 @@ function handleHudCompact() {
 }
 
 watch(() => props.active, (val) => {
+  if (!val) {
+    onChromeTabActivated();
+  }
   if (val) {
     void refreshModelsAndProviders(false);
-    void refreshPageContext(true);
+
   }
 });
 
-let tabRefreshTimer: any = null;
+let pageVersion = 0;
 let actionSettleTimer: any = null;
 let chatMounted = true;
-function scheduleActiveTabRefresh() {
-  if (!props.active || streaming.value || messages.value.some((m) => Boolean(m.pendingAction))) return;
-  clearTimeout(tabRefreshTimer);
-  tabRefreshTimer = setTimeout(() => {
-    void refreshPageContext(true);
-  }, 220);
-}
-
-function onChromeTabUpdated(_tabId: number, info: { status?: string }, tab: any) {
-  if (info?.status === "complete" && tab?.active) {
-    scheduleActiveTabRefresh();
-  }
+function onChromeTabUpdated(_tabId: number, info: { status?: string; url?: string }, tab: {active?: boolean}) {
+  if (tab?.active && (info?.status === "loading" || info?.url)) onChromeTabActivated();
 }
 
 function onChromeTabActivated() {
-  scheduleActiveTabRefresh();
+  expirePending();
+  clearTimeout(actionSettleTimer);
+  pageVersion++;
+  clearPage();
 }
 
 let detachChatWheel: (() => void) | null = null;
@@ -679,7 +666,7 @@ onMounted(() => {
   }
   if (props.active) {
     void refreshModelsAndProviders(false);
-    void refreshPageContext(true);
+
   }
 });
 
@@ -687,7 +674,7 @@ onUnmounted(() => {
   detachChatWheel?.();
   detachChatWheel = null;
   chatMounted = false;
-  clearTimeout(tabRefreshTimer);
+  clearPage();
   clearTimeout(actionSettleTimer);
   if (typeof chrome !== "undefined") {
     chrome.tabs?.onActivated?.removeListener(onChromeTabActivated);
@@ -705,7 +692,7 @@ onUnmounted(() => {
     <div ref="chatListRef" class="sp-ai-messages">
       <div v-if="!messages.length" class="sp-ai-empty">
         <div class="sp-ai-empty-title">✨ 侧边栏 AI 伴读助手</div>
-        <p>已支持本机 Pi / 终端与模型服务切换，并自动读取当前网页正文与划选文本（受浏览器保护的内部页面除外）。</p>
+        <p>默认不读取网页。需要时 AI 会调用工具，也可以用 /读页 或 /定位。</p>
       </div>
       <div
         v-for="msg in messages"
@@ -713,6 +700,15 @@ onUnmounted(() => {
         class="sp-ai-msg"
         :class="msg.role"
       >
+        <div v-if="msg.toolNames?.length" class="sp-ai-tools" aria-live="polite">
+          <div v-for="(name, i) in msg.toolNames" :key="i" class="sp-ai-tool">
+            <code>{{ name }}</code>
+            <span v-if="name.startsWith('read_page') || name.startsWith('browser:')">{{
+              msg.actionStatus ? ({done: "完成", error: "失败", cancelled: "取消"})[msg.actionStatus.state] : "执行中…"
+            }}</span>
+            <span v-else>已调用</span>
+          </div>
+        </div>
         <div v-if="msg.actionStatus" class="sp-ai-action-status" :class="msg.actionStatus.state">
           <span class="sp-ai-step-icon">{{ msg.actionStatus.state === 'done' ? '✓' : msg.actionStatus.state === 'cancelled' ? '•' : '!' }}</span>
           <span>{{ msg.actionStatus.summary }}</span>
@@ -724,7 +720,7 @@ onUnmounted(() => {
         <div v-if="msg.role === 'assistant' && msg.content" class="sp-ai-msg-body sp-ai-markdown">
           <MessageMarkdown :content="msg.content" />
         </div>
-        <div v-else class="sp-ai-msg-body">{{ msg.content || (msg.incomplete ? "思考中…" : "") }}</div>
+        <div v-else-if="msg.content || (!msg.toolNames?.length && msg.incomplete)" class="sp-ai-msg-body">{{ msg.content || "思考中…" }}</div>
         <div v-if="msg.pendingAction" class="sp-ai-action-confirm">
           <span>🕹 准备{{ formatActionConfirmLabel(msg.pendingAction) }}</span>
           <div class="sp-ai-action-btns">
@@ -746,12 +742,14 @@ onUnmounted(() => {
           v-model="inputDraft"
           rows="2"
           class="sp-ai-input"
-          placeholder="针对当前网页提问，或直接聊天… (Enter 发送，Shift+Enter 换行)"
+          placeholder="询问当前页，或输入 /定位 + 目标，只高亮不点击"
           @keydown.enter="handleEnterSend"
         />
         <button v-if="streaming" type="button" class="sp-ai-send-btn stop" @click="stopStreaming">停止</button>
         <button v-else type="button" class="sp-ai-send-btn" :disabled="!inputDraft.trim()" @click="() => sendMessage()">发送</button>
       </div>
+      <button v-if="piListNotice" class="sp-ai-msg-btn" type="button" :disabled="streaming || loadingModels"
+        @click="refreshModelsAndProviders(false)">{{ piListNotice }} · 重试</button>
       <div class="sp-ai-composer-footer">
         <div class="sp-ai-ctx-status" :class="{ ok: pageCtx?.ok }" :title="pageStatusText">
           {{ pageStatusText }}
@@ -848,8 +846,7 @@ onUnmounted(() => {
   background: var(--panel);
   color: var(--text);
   cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
 }
 .sp-ai-ctx-status {
   font-size: 10.5px;
@@ -1020,6 +1017,7 @@ onUnmounted(() => {
   align-items: flex-end;
 }
 .sp-ai-composer-footer {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1033,8 +1031,40 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 .sp-ai-composer-footer .sp-ai-model-select {
-  flex: 0 0 auto;
-  max-width: 44%;
+  position: static;
+  flex: 0 1 54%;
+  max-width: 54%;
+}
+.sp-ai-model-select :deep(.lw-select-dropdown) {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  min-width: 0;
+  width: 100%;
+  max-height: min(48vh, 320px);
+  background: var(--panel);
+}
+.sp-ai-model-select :deep(.lw-select-list) {
+  min-height: 0;
+}
+.sp-ai-tools {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.sp-ai-tool {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  background: var(--surface);
+  border-left: 2px solid var(--border);
+  padding: 5px 8px;
+  overflow-wrap: anywhere;
+}
+.sp-ai-tool span {
+  flex: none;
 }
 .sp-ai-hud-btn {
   flex: 0 0 auto;

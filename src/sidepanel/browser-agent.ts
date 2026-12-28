@@ -19,6 +19,7 @@ export interface InteractiveElementInfo {
 }
 
 export type BrowserAction =
+  | { action: "locate"; id: number; continue?: false }
   | { action: "open_tab"; url: string; reason?: string; continue?: boolean }
   | { action: "navigate"; url: string; reason?: string; continue?: boolean }
   | { action: "switch_tab"; query: string; reason?: string; continue?: boolean }
@@ -55,7 +56,7 @@ export function isSafeHttpUrl(raw: string): string | null {
   }
 }
 
-export async function scanInteractiveElements(tabId?: number): Promise<InteractiveElementInfo[]> {
+export async function scanInteractiveElements(tabId?: number, documentId?: string, scanId = ""): Promise<InteractiveElementInfo[]> {
   if (typeof chrome === "undefined" || !chrome.scripting?.executeScript) return [];
   const targetTab = tabId ? { id: tabId } : await getActiveWebTab();
   if (!targetTab?.id) return [];
@@ -63,8 +64,8 @@ export async function scanInteractiveElements(tabId?: number): Promise<Interacti
 
   try {
     const res = await chrome.scripting.executeScript({
-      target: { tabId: targetTab.id },
-      func: (limit: number) => {
+      target: { tabId: targetTab.id, ...(documentId ? { documentIds: [documentId] } : {}) },
+      func: (limit: number, token: string) => {
         const selector = [
           "a[href]",
           "button",
@@ -138,7 +139,8 @@ export async function scanInteractiveElements(tabId?: number): Promise<Interacti
           const titleAttr = el.getAttribute("title") || el.getAttribute("data-title") || el.getAttribute("data-tooltip") || el.querySelector("[title]")?.getAttribute("title") || "";
           const svgTitle = el.querySelector("svg title")?.textContent?.trim() || "";
           const imgAlt = el.querySelector("img")?.getAttribute("alt") || "";
-          const inner = (el.innerText || (el as HTMLInputElement).value || "").replace(/\s+/g, " ").trim();
+          if (el.matches('input[type="password"],input[type="file"],[autocomplete="one-time-code"]')) continue;
+          const inner = (el.isContentEditable || tag === "textarea" ? "" : el.innerText || "").replace(/\s+/g, " ").trim();
           const text = (aria || titleAttr || svgTitle || inner || imgAlt).slice(0, 60);
           const placeholder = (el as HTMLInputElement).placeholder ? String((el as HTMLInputElement).placeholder).slice(0, 40) : undefined;
           const type = (el as HTMLInputElement).type ? String((el as HTMLInputElement).type) : undefined;
@@ -147,12 +149,19 @@ export async function scanInteractiveElements(tabId?: number): Promise<Interacti
           if (!text && !placeholder && !href) continue;
 
           el.setAttribute("data-tab-ai-id", String(idx));
+          // Keep identity in the isolated world. Replacing the node or re-scanning invalidates it.
+          if (token) {
+            const identity = () => [el.getAttribute("aria-label"), el.title, el.innerText,
+              el.getAttribute("href"), el.getAttribute("type"), el.getAttribute("placeholder"), el.getAttribute("name")].join("\n");
+            const before = identity();
+            (el as any).__tabAiMatch = (key: string) => key === token && el.isConnected && identity() === before;
+          }
           items.push({ id: idx, tag, ...(role ? { role } : {}), text, ...(type ? { type } : {}), ...(placeholder ? { placeholder } : {}), ...(href ? { href } : {}) });
           idx += 1;
         }
         return items;
       },
-      args: [MAX_ELEMENTS]
+      args: [MAX_ELEMENTS, scanId]
     });
     return Array.isArray(res?.[0]?.result) ? res[0].result : [];
   } catch {
@@ -175,10 +184,15 @@ export function formatInteractiveElementsForPrompt(elements: readonly Interactiv
     .join("\n");
 }
 
-export function buildBrowserControlSystemBlock(elements: readonly InteractiveElementInfo[]): string {
+
+
+export function buildBrowserControlSystemBlock(elements: readonly InteractiveElementInfo[], locateOnly = false): string {
   const elBlock = formatInteractiveElementsForPrompt(elements);
+  const locate = '指出位置时仅高亮：{"action":"locate","id":1}，不要点击或继续。';
+  if (locateOnly) return ["仅定位模式：只允许一个 ```browser-action 代码块，不能操作页面。", locate, elBlock].join("\n");
   return [
     "【浏览器操作能力已开启】",
+    locate,
     "当用户明确要求你打开网页、切换标签页、滚动页面、点击按钮或在页面输入框填字时，请在回复末尾附带一个 ```browser-action 代码块（每次最多输出一个动作 JSON）：",
     "支持动作：",
     '1. 打开新标签页：{"action":"open_tab","url":"https://github.com/"}',
@@ -220,6 +234,9 @@ export function parseBrowserActionFromReply(replyText: string): {
     if (act === "scroll" && ["up", "down", "top", "bottom"].includes(parsed.direction)) {
       return { action: { action: "scroll", direction: parsed.direction, reason: parsed.reason, continue: cont }, cleanText };
     }
+    if (act === "locate" && Number.isSafeInteger(parsed.id) && parsed.id > 0) {
+      return { action: { action: "locate", id: parsed.id }, cleanText };
+    }
     if (act === "click" && Number.isInteger(parsed.id) && parsed.id > 0) {
       return { action: { action: "click", id: parsed.id, reason: parsed.reason, continue: cont }, cleanText };
     }
@@ -233,16 +250,16 @@ export function parseBrowserActionFromReply(replyText: string): {
   return { action: null, cleanText: raw };
 }
 
-export async function highlightTargetElement(elementId: number, tabId?: number): Promise<void> {
-  if (typeof chrome === "undefined" || !chrome.scripting?.executeScript) return;
+export async function highlightTargetElement(elementId: number, tabId?: number, documentId?: string, scanId = ""): Promise<boolean> {
+  if (typeof chrome === "undefined" || !chrome.scripting?.executeScript) return false;
   const targetTab = tabId ? { id: tabId } : await getActiveWebTab();
-  if (!targetTab?.id) return;
+  if (!targetTab?.id) return false;
   try {
-    await chrome.scripting.executeScript({
-      target: { tabId: targetTab.id },
-      func: (id: number) => {
+    const [out] = await chrome.scripting.executeScript({
+      target: { tabId: targetTab.id, ...(documentId ? { documentIds: [documentId] } : {}) },
+      func: (id: number, token: string) => {
         const el = document.querySelector(`[data-tab-ai-id="${id}"]`) as HTMLElement | null;
-        if (!el) return;
+        if (!el || (token && !(el as any).__tabAiMatch?.(token))) return false;
         el.scrollIntoView({ block: "nearest", behavior: "smooth" });
         const prevOutline = el.style.outline;
         const prevOffset = el.style.outlineOffset;
@@ -252,10 +269,12 @@ export async function highlightTargetElement(elementId: number, tabId?: number):
           el.style.outline = prevOutline;
           el.style.outlineOffset = prevOffset;
         }, 3500);
+        return true;
       },
-      args: [elementId]
+      args: [elementId, scanId]
     });
-  } catch {}
+    return out?.result === true;
+  } catch { return false; }
 }
 
 export async function waitForTabReady(tabId: number, timeoutMs = 10_000): Promise<void> {
@@ -300,7 +319,9 @@ async function relaySideDrawerToTab(tabId?: number, waitForLoad = false): Promis
   } catch {}
 }
 
-export async function executeBrowserAction(action: BrowserAction, tabId?: number): Promise<BrowserActionResult> {
+
+export async function executeBrowserAction(action: BrowserAction, tabId?: number,
+  scope?: { documentId: string; scanId: string; useCdp: boolean }): Promise<BrowserActionResult> {
   if (typeof chrome === "undefined") {
     return { ok: false, summary: "当前环境不支持 Chrome 扩展接口" };
   }
@@ -351,9 +372,10 @@ export async function executeBrowserAction(action: BrowserAction, tabId?: number
     return { ok: false, summary: "当前页面不支持脚本操作（可能是受保护页面）" };
   }
 
+  const injection = { tabId: target.id, ...(scope ? { documentIds: [scope.documentId] } : {}) };
   if (action.action === "scroll") {
     await chrome.scripting.executeScript({
-      target: { tabId: target.id },
+      target: injection,
       func: (dir: string) => {
         if (dir === "top") window.scrollTo({ top: 0, behavior: "smooth" });
         else if (dir === "bottom") window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
@@ -367,10 +389,10 @@ export async function executeBrowserAction(action: BrowserAction, tabId?: number
 
   if (action.action === "click") {
     const res = await chrome.scripting.executeScript({
-      target: { tabId: target.id },
-      func: (id: number, expectedText?: string) => {
+      target: injection,
+      func: (id: number, expectedText: string, token: string) => {
         const el = document.querySelector(`[data-tab-ai-id="${id}"]`) as HTMLElement | null;
-        if (!el) return { ok: false, mismatch: false, label: "", openUrl: "", x: 0, y: 0, clickedInDom: false };
+        if (!el || (token && !(el as any).__tabAiMatch?.(token))) return { ok: false, mismatch: true, label: "", openUrl: "", x: 0, y: 0, clickedInDom: false };
         const tag = el.tagName.toLowerCase();
         const isControl = ["button", "input", "select", "textarea"].includes(tag);
         const label = (
@@ -419,7 +441,7 @@ export async function executeBrowserAction(action: BrowserAction, tabId?: number
         }
         return { ok: true, label, openUrl: "", x, y, clickedInDom: false };
       },
-      args: [action.id, action.expectedText || ""]
+      args: [action.id, action.expectedText || "", scope?.scanId || ""]
     });
     const info = res?.[0]?.result;
     if (!info?.ok) {
@@ -442,50 +464,57 @@ export async function executeBrowserAction(action: BrowserAction, tabId?: number
     if (info.clickedInDom) {
       return { ok: true, summary: `已点击 [${action.id}] ${info.label}`, tabId: target.id };
     }
-    const cdpOk = await cdpClickAt(target.id, info.x, info.y);
-    await chrome.scripting.executeScript({
-      target: { tabId: target.id },
-      func: (id: number, needFallback: boolean) => {
+    const cdpOk = scope?.useCdp !== false && await cdpClickAt(target.id, info.x, info.y);
+    const fallback = await chrome.scripting.executeScript({
+      target: injection,
+      func: (id: number, needFallback: boolean, token: string) => {
         const drawerHost = document.querySelector('div[aria-label="tab-project 侧栏"]') as HTMLElement | null;
         if (drawerHost) drawerHost.style.removeProperty("pointer-events");
         if (!needFallback) return;
         const el = document.querySelector(`[data-tab-ai-id="${id}"]`) as HTMLElement | null;
-        el?.click();
+        if (!el || (token && !(el as any).__tabAiMatch?.(token))) return false;
+        el.click();
+        return true;
       },
-      args: [action.id, !cdpOk]
-    }).catch(() => {});
+      args: [action.id, !cdpOk, scope?.scanId || ""]
+    }).catch(() => []);
+    if (!cdpOk && !fallback?.[0]?.result) return { ok: false, summary: "目标已变化，未点击" };
     return { ok: true, summary: `已${cdpOk ? "真实" : ""}点击 [${action.id}] ${info.label}`, tabId: target.id };
   }
 
   if (action.action === "type") {
     const prep = await chrome.scripting.executeScript({
-      target: { tabId: target.id },
-      func: (id: number) => {
+      target: injection,
+      func: (id: number, token: string) => {
         const el = document.querySelector(`[data-tab-ai-id="${id}"]`) as HTMLInputElement | HTMLTextAreaElement | HTMLElement | null;
-        if (!el) return { ok: false };
+        if (!el || (token && !(el as any).__tabAiMatch?.(token))) return { ok: false };
+        if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el.isContentEditable)) return { ok: false };
         el.scrollIntoView({ block: "nearest", behavior: "auto" });
         el.focus();
         if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
           el.select?.();
         } else if (el.isContentEditable) {
-          el.textContent = "";
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          window.getSelection()?.removeAllRanges();
+          window.getSelection()?.addRange(range);
         }
         return { ok: true };
       },
-      args: [action.id]
+      args: [action.id, scope?.scanId || ""]
     });
     if (!prep?.[0]?.result?.ok) {
       return { ok: false, summary: `未找到编号为 [${action.id}] 的输入框，请重新读取页面` };
     }
-    const cdpOk = await cdpTypeText(target.id, action.text, Boolean(action.submit));
+    const cdpOk = scope?.useCdp !== false && await cdpTypeText(target.id, action.text, Boolean(action.submit));
     if (cdpOk) {
       return { ok: true, summary: `已向 [${action.id}] 输入「${action.text.slice(0, 20)}」`, tabId: target.id };
     }
     const res = await chrome.scripting.executeScript({
-      target: { tabId: target.id },
-      func: (id: number, text: string, submit: boolean) => {
+      target: injection,
+      func: (id: number, text: string, submit: boolean, token: string) => {
         const el = document.querySelector(`[data-tab-ai-id="${id}"]`) as HTMLInputElement | HTMLTextAreaElement | HTMLElement | null;
-        if (!el) return { ok: false };
+        if (!el || (token && !(el as any).__tabAiMatch?.(token))) return { ok: false };
         el.focus();
         if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
           const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -508,7 +537,7 @@ export async function executeBrowserAction(action: BrowserAction, tabId?: number
         }
         return { ok: false };
       },
-      args: [action.id, action.text, Boolean(action.submit)]
+      args: [action.id, action.text, Boolean(action.submit), scope?.scanId || ""]
     });
     if (!res?.[0]?.result?.ok) return { ok: false, summary: `未能向 [${action.id}] 输入文字，请重新读取页面` };
     return { ok: true, summary: `已在 [${action.id}] 输入「${action.text.slice(0, 24)}」${action.submit ? "并提交" : ""}`, tabId: target.id };

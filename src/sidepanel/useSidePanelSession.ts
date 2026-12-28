@@ -21,7 +21,7 @@ export const CHAT_SESSION_STORAGE_KEY = "lw_sidepanel_ai_chat_v1";
 export function useSidePanelSession(streaming: Ref<boolean>) {
   const messages = ref<SidePanelChatMsg[]>([]);
   let nativeSessionId: string | undefined;
-  let lastSentPageKey = "";
+
   let lastPiPageUrl = "";
   const instanceId = `sp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -34,14 +34,16 @@ export function useSidePanelSession(streaming: Ref<boolean>) {
           typeof m.id === "string" &&
           (m.role === "user" || m.role === "assistant") &&
           typeof m.content === "string"
-      );
+      ).map((m: SidePanelChatMsg) => m.pendingAction
+        ? { ...m, pendingAction: undefined, actionStatus: { state: "cancelled", summary: "旧操作已过期，请重新提问。" } }
+        : m);
     }
     if (typeof parsed.nativeSessionId === "string" && parsed.nativeSessionId) {
       nativeSessionId = parsed.nativeSessionId;
     } else if (parsed.nativeSessionId === undefined) {
       nativeSessionId = undefined;
     }
-    lastSentPageKey = typeof parsed.lastSentPageKey === "string" ? parsed.lastSentPageKey : "";
+
     lastPiPageUrl = typeof parsed.lastPiPageUrl === "string" ? parsed.lastPiPageUrl : "";
   }
 
@@ -71,7 +73,7 @@ export function useSidePanelSession(streaming: Ref<boolean>) {
         content: m.content,
         ...(m.reasoning ? { reasoning: m.reasoning } : {}),
         incomplete: Boolean(m.incomplete),
-        ...(m.pendingAction ? { pendingAction: m.pendingAction } : {}),
+        ...(m.pendingAction ? { actionStatus: { state: "cancelled", summary: "操作仅在原页面有效。" } } : {}),
         ...(m.actionStatus ? { actionStatus: m.actionStatus } : {}),
         ...(m.usage ? { usage: m.usage } : {}),
         ...(typeof m.durationMs === "number" ? { durationMs: m.durationMs } : {}),
@@ -80,7 +82,7 @@ export function useSidePanelSession(streaming: Ref<boolean>) {
         ...(Array.isArray(m.toolNames) && m.toolNames.length ? { toolNames: m.toolNames } : {})
       })),
       nativeSessionId,
-      lastSentPageKey,
+
       lastPiPageUrl
     };
     if (typeof chrome !== "undefined" && chrome.storage?.session) {
@@ -110,10 +112,7 @@ export function useSidePanelSession(streaming: Ref<boolean>) {
     setNativeSessionId: (id?: string) => {
       nativeSessionId = id;
     },
-    getLastSentPageKey: () => lastSentPageKey,
-    setLastSentPageKey: (key: string) => {
-      lastSentPageKey = key;
-    },
+
     getLastPiPageUrl: () => lastPiPageUrl,
     setLastPiPageUrl: (url: string) => {
       lastPiPageUrl = url;
