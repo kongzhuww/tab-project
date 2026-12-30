@@ -55,7 +55,7 @@ onBeforeUnmount(() => close());
 
 <template>
   <button ref="trigger" type="button" class="cwd-trigger" :title="cwd || '选择工作目录'" aria-label="选择工作目录" :aria-expanded="open" :disabled="disabled" @click="toggle" @keydown.esc.stop="close(true)">
-    <AppIcon name="folder" :size="14" /><span>{{ cwd ? workspaceName(cwd) : '工作目录' }}</span><span aria-hidden="true">⌄</span>
+    <AppIcon name="folder" :size="14" /><span>{{ cwd ? workspaceName(cwd) : '工作目录' }}</span><AppIcon name="chevron-down" :size="16" />
   </button>
   <section v-if="open" ref="panel" class="cwd-panel" :class="{ above }" :style="{ maxHeight: `${height}px` }" aria-label="本机工作区" @keydown.esc.stop.prevent="close(true)">
     <header>

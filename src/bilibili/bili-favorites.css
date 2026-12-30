@@ -990,6 +990,8 @@
 }
 
 .card.card-fullscreen .fo-bili-main {
+  /* 加载提示与视频网格切换时，滚动条不能改变可用列宽。 */
+  scrollbar-gutter: stable;
   min-height: 0;
   height: 100%;
   overflow-y: auto !important;

@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { todoistTaskListController, todoistTaskListState } from "./task-list-store";
 import { clockState } from "../clock/store";
+import { openWidgetWorkspace } from "../launcher/open-widget-workspace";
 import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
 import { getWidgetSkin } from "../modules/widget-skin-store";
 import { attachNestedWheelScroll, getGlassSurfaceProps } from "../toolkit";
@@ -50,6 +51,9 @@ onUnmounted(() => {
     :data-widget-skin="getWidgetSkin('home-todo')"
     :style="todoTypographyStyle"
     aria-label="Todoist"
+    tabindex="0"
+    @click="openWidgetWorkspace($event, 'todoist')"
+    @keydown.enter.self="openWidgetWorkspace($event, 'todoist')"
   >
     <header class="card-head todoist-home-head">
       <span class="bar todoist-red"></span>
@@ -110,6 +114,7 @@ onUnmounted(() => {
 
 <style scoped>
 .launcher-todoist-home {
+  cursor: pointer;
   width: 100%;
   height: 100%;
   min-height: 0;

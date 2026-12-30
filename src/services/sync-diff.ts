@@ -434,7 +434,7 @@ const VALUE_HUMAN_MAP: Record<string, Record<string, string>> = {
   app_language: { zh: "简体中文", en: "English" },
   dockPosition: { bottom: "底部", left: "左侧", right: "右侧", top: "顶部" },
   bili_radio_mode: { order: "顺序播放", one: "单曲循环", shuffle: "随机播放" },
-  startupAnimationStyle: { endfield: "终末地风格", minimal: "极简风格", none: "无" }
+  startupAnimationStyle: { endfield: "终末地风格", rhinelab: "莱茵生命", astra: "孤星 · Ad Astra", minimal: "极简风格", none: "无" }
 };
 
 function formatHumanValue(key: string, val: unknown): string {

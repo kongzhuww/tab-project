@@ -26,6 +26,20 @@ test('only explicit bounded notes are accepted; no duplicate or silent eviction'
 });
 
 test('two agents share the same directory, reject stale edits and previews, and delete only the intended record',async t=>{
+  // Node 22 的测试环境没有 Web Locks；同目录仍须串行，失败不能阻塞后续请求。
+  if (!navigator.locks) {
+    const previousLocks=Object.getOwnPropertyDescriptor(navigator,'locks');
+    const queues=new Map();
+    Object.defineProperty(navigator,'locks',{configurable:true,value:{request(key,operation){
+      const result=(queues.get(key) ?? Promise.resolve()).then(operation);
+      queues.set(key,result.catch(()=>{}));
+      return result;
+    }}});
+    t.after(()=>{
+      if(previousLocks) Object.defineProperty(navigator,'locks',previousLocks);
+      else delete navigator.locks;
+    });
+  }
   const previous=globalThis.chrome;
   const data=new Map();
   globalThis.chrome={storage:{local:{

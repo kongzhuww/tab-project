@@ -61,6 +61,10 @@ html.skip-endfield-loader .endfield-loader { display:none!important; }
 @media(max-width:1100px){.endfield-loader{--endfield-gap:max(48px,9%)}}
 @media(max-width:760px){.endfield-loader{--endfield-gap:max(28px,5%)}}
 
+/* Vue 接管首帧前不露出默认终末地字标。 */
+html[data-startup-style="astra"] .endfield-loader { background:var(--background); }
+html[data-startup-style="astra"] .endfield-stage { display:none; }
+
 /* Rhine Lab 莱茵生命科研终端启动画面 */
 .rhinelab-stage { display:none;position:absolute;inset:0;overflow:hidden;user-select:none;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#080a08;pointer-events:none; }
 html[data-startup-style="rhinelab"] .endfield-loader { background:radial-gradient(ellipse at 51% 48%, #e7e7e1 0%, #e3e1dc 76%, #e4dfdb 100%)!important;color:#080a08!important; }
@@ -91,11 +95,11 @@ html[data-startup-style="rhinelab"] .rhinelab-stage { display:block!important; }
 .rhine-center-group { position:absolute;inset:0;pointer-events:none; }
 .rhine-logo-box { position:absolute;left:518px;top:462px;width:296px;height:177px;color:#080a08;transition:transform .4s ease-out; }
 .rhine-logo-svg { width:100%;height:100%;overflow:visible; }
-.endfield-loader.is-exiting { opacity:0;transform:scale(1.012);transition:opacity .13s ease-out,transform .13s ease-out; }
+.endfield-loader.is-exiting { opacity:0;transform:scale(1.012);transition:opacity var(--intro-exit, 250ms) ease-out,transform var(--intro-exit, 250ms) ease-out; }
 @media (prefers-reduced-motion: reduce) { .endfield-loader { display:none!important; } }
-.rhine-logo-contour { animation:rhineContourDraw .22s ease-out; }
+.rhine-logo-contour { animation:rhineContourDraw var(--intro-enter, 250ms) ease-out; }
 @keyframes rhineContourDraw { from { opacity:0; } }
-.rhine-logo-plus, .rhine-logo-minus { animation:rhineSymbolPop .18s ease-out .06s both; }
+.rhine-logo-plus, .rhine-logo-minus { animation:rhineSymbolPop calc(var(--intro-enter, 250ms) * .75) ease-out calc(var(--intro-enter, 250ms) * .25) both; }
 @keyframes rhineSymbolPop {
   0% { opacity:0;transform:scale(0.3);transform-origin:center; }
   100% { opacity:1;transform:scale(1);transform-origin:center; }
@@ -107,14 +111,14 @@ html[data-startup-style="rhinelab"] .rhinelab-stage { display:block!important; }
 .rhine-cursor { width:3px;height:22px;background:#282b26;display:inline-block;animation:rhineBlink .8s steps(1) infinite; }
 @keyframes rhineBlink { 0%,100% { opacity:1; } 50% { opacity:0; } }
 
-.rhine-scan { position:absolute;left:410px;top:-10px;width:1100px;height:1100px;pointer-events:none;display:grid;place-items:center;opacity:0;transform:scale(0.88);transition:transform .13s ease-out,opacity .13s ease-out; }
-.rhine-scan.active { opacity:1;transform:scale(1); }
+.rhine-scan { position:absolute;left:410px;top:-10px;width:1100px;height:1100px;pointer-events:none;animation:rhineScanIn 140ms ease-out both; }
+@keyframes rhineScanIn { from { opacity:0;transform:scale(.94); } }
 .rhine-scan svg { width:100%;height:100%;animation:rhineScanSpin 12s linear infinite; }
 @keyframes rhineScanSpin {
   0% { transform:rotate(0deg); }
   100% { transform:rotate(360deg); }
 }
-.rhine-scan-label { position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:25px;letter-spacing:10px;color:#080a08;font-weight:650; }
+.rhine-scan-label { position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-size:21px;line-height:1.55;letter-spacing:4px;color:#080a08;font-weight:650; }
 
 .rhine-cinema-caption { position:absolute;bottom:30px;left:0;width:100%;text-align:center;font-size:20px;color:#66645f;opacity:.75;pointer-events:none;letter-spacing:0.5px; }
 .rhine-powered { position:absolute;right:59px;bottom:108px;font-size:18px;display:flex;align-items:center;gap:5px;line-height:24px;color:#080a08; }

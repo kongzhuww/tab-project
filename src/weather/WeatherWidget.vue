@@ -18,6 +18,7 @@ const containerRef = ref<HTMLElement | null>(null);
 const topRowRef = ref<HTMLElement | null>(null);
 const lockedCollapsedHeight = ref<string | undefined>(undefined);
 const lockedCardWidth = ref<string | undefined>(undefined);
+const forecastSurface = ref(false);
 
 const {
   onEnter: onChartEnter,
@@ -30,7 +31,7 @@ const {
 const weatherGlass = computed(() =>
   getGlassSurfaceProps({
     active: true,
-    dense: weatherState.forecastModalOpen,
+    dense: forecastSurface.value,
     radius: 18,
   }),
 );
@@ -206,10 +207,28 @@ function syncLockedHeight(open: boolean): void {
 
 watch(
   () => weatherState.forecastModalOpen,
-  (open) => {
-    syncLockedHeight(open);
+  (open, _, onCleanup) => {
+    if (!open) {
+      if (!containerRef.value?.querySelector('.weather-forecast-inline')) finishForecastClose();
+      return;
+    }
+    forecastSurface.value = true;
+    syncLockedHeight(true);
+    const closeOutside = (event: PointerEvent) => {
+      const widget = containerRef.value;
+      if (widget && !event.composedPath().includes(widget)) handleCloseModal();
+    };
+    document.addEventListener("pointerdown", closeOutside, true);
+    onCleanup(() => document.removeEventListener("pointerdown", closeOutside, true));
   },
+  { immediate: true },
 );
+
+function finishForecastClose(): void {
+  if (weatherState.forecastModalOpen) return;
+  forecastSurface.value = false;
+  syncLockedHeight(false);
+}
 
 function onWidgetClick(e: MouseEvent): void {
   const target = e.target as HTMLElement | null;
@@ -218,7 +237,6 @@ function onWidgetClick(e: MouseEvent): void {
   if (weatherState.forecastModalOpen) {
     controller.closeForecastModal();
   } else {
-    syncLockedHeight(true);
     controller.openForecastModal();
   }
 }
@@ -260,12 +278,13 @@ function handleCloseModal(): void {
       <!-- 悬停横向拉开，点击向下展开预报。 -->
       <div
         class="weather-hero-card"
-        :data-widget-skin="getWidgetSkin('home-weather')"
+        :data-widget-skin="forecastSurface ? undefined : getWidgetSkin('home-weather')"
         :class="[
           ...weatherGlass.class,
           {
-            'is-expanded': isChartHovered || weatherState.forecastModalOpen,
-            'is-forecast-open': weatherState.forecastModalOpen,
+            'is-expanded': isChartHovered || forecastSurface,
+            'is-forecast-open': forecastSurface,
+            'is-forecast-closing': forecastSurface && !weatherState.forecastModalOpen,
           },
         ]"
         :style="[weatherTypographyStyle, lockedCardWidth ? { '--weather-locked-width': lockedCardWidth } : undefined]"
@@ -346,12 +365,14 @@ function handleCloseModal(): void {
         </div>
 
         <!-- 同一张天气卡片内向下延展详细预报（无第二层边框/毛玻璃拼接） -->
+        <Transition name="wx-forecast" @after-leave="finishForecastClose">
         <div
           v-if="weatherState.forecastModalOpen"
           id="weather-forecast-dialog"
           class="weather-forecast-inline"
           @click.stop
         >
+          <div class="weather-forecast-clip">
           <div class="weather-forecast-shell">
             <header class="weather-forecast-head">
               <span class="weather-forecast-section-label">{{ t('weather.forecastTitle') }}</span>
@@ -491,6 +512,8 @@ function handleCloseModal(): void {
           </div>
         </div>
         </div>
+        </div>
+        </Transition>
       </div>
     </template>
   </div>
@@ -737,17 +760,26 @@ function handleCloseModal(): void {
   box-sizing: border-box;
   border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
   pointer-events: auto;
-  animation: wx-expand-down 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  display: grid;
+  grid-template-rows: 1fr;
 }
 
-@keyframes wx-expand-down {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
+.weather-forecast-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wx-forecast-enter-active {
+    transition: grid-template-rows 220ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease-out;
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  .wx-forecast-leave-active {
+    transition: grid-template-rows 160ms ease-in, opacity 160ms ease-in;
+    pointer-events: none;
+  }
+  .wx-forecast-enter-from, .wx-forecast-leave-to {
+    grid-template-rows: 0fr;
+    opacity: 0;
   }
 }
 
@@ -945,5 +977,36 @@ function handleCloseModal(): void {
   background: linear-gradient(90deg, #38bdf8, var(--tp-status-warning));
   border-radius: 3px;
 }
+}
+
+/* 预报与顶部共用不透明表面；外圈仅压暗背景，不拦截桌面操作。 */
+.weather-widget-container .weather-hero-card.is-expanded.is-forecast-open {
+  clip-path: none;
+  border-radius: 18px;
+  border-color: var(--border);
+  background: var(--panel);
+  background: rgb(from var(--panel) r g b / 1);
+  color: var(--text);
+  backdrop-filter: none;
+  box-shadow: 0 12px 36px rgb(0 0 0 / 14%), 0 3px 8px rgb(0 0 0 / 6%);
+  transition: none;
+}
+
+.weather-hero-card::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+}
+.weather-hero-card.is-forecast-open::after {
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 9%);
+}
+.weather-hero-card.is-forecast-open:not(.is-forecast-closing)::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .weather-hero-card::after { transition: opacity 160ms ease; }
 }
 </style>

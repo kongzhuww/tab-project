@@ -677,6 +677,7 @@ export default {
   "settings.startupStyle.label": "开屏动画风格",
   "settings.startupStyle.endfield": "终末地",
   "settings.startupStyle.rhinelab": "莱茵生命",
+  "settings.startupStyle.astra": "孤星 · Ad Astra",
   "settings.startupStyle.preview": "预览",
   "settings.toggle.startupAnim": "启动动画",
   "settings.toggle.startupAnimSub": "打开新标签页时播放",

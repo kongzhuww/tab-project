@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { introController, introState, registerFinishHandler, startIntroSequence } from "./controller";
+import AstraIntro from "./AstraIntro.vue";
 
 const viewportHeight = ref(window.innerHeight);
 const viewportWidth = ref(window.innerWidth);
-const scanActive = ref(false);
 let exitTimer: number | undefined;
 let unregisterFinish = () => {};
 
@@ -19,7 +19,7 @@ const rhineAuthText = computed(() => {
   return "ID CONFIRMED : JOYCE MOORE";
 });
 const rhineCaption = computed(() => {
-  if (introState.finished) return "身份验证通过 · 欢迎进入终端";
+  if (introState.confirmed) return "身份验证通过 · 欢迎进入终端";
   return introState.status ? `身份信息确认 · ${introState.status.replace(/^.*?\/\s*/, "")}` : "身份信息确认：JOYCE MOORE";
 });
 const rhineScale = computed(() => String(Math.max(0.35, Math.min(viewportWidth.value / 1920, viewportHeight.value / 1080))));
@@ -30,9 +30,11 @@ function completeExit(): void {
 
 function startExit(forced: boolean): void {
   if (forced || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return completeExit();
-  scanActive.value = true;
-  document.getElementById("endfield-loader")?.classList.add("is-exiting");
-  exitTimer = window.setTimeout(completeExit, 135);
+  const loader = document.getElementById("endfield-loader");
+  const duration = introState.timing.exit;
+  loader?.style.setProperty("--intro-exit", `${duration}ms`);
+  loader?.classList.add("is-exiting");
+  exitTimer = window.setTimeout(completeExit, duration);
 }
 
 function onResize(): void {
@@ -69,9 +71,10 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="intro-vue-content"
-    :style="{ '--rhine-scale': rhineScale }"
+    :style="{ '--rhine-scale': rhineScale, '--intro-enter': `${introState.timing.enter}ms` }"
   >
-    <div class="endfield-stage" aria-hidden="true">
+    <AstraIntro v-if="introState.style === 'astra'" :progress="introState.renderedProgress" />
+    <div v-else-if="introState.style === 'endfield'" class="endfield-stage" aria-hidden="true">
       <div class="endfield-loader-texture"></div>
       <div class="endfield-loader-rail"></div>
       <div class="endfield-loader-fill" :style="{ transform: `scaleY(${introState.renderedProgress / 100})` }"></div>
@@ -93,7 +96,7 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
-    <div class="rhinelab-stage" aria-hidden="true">
+    <div v-else class="rhinelab-stage" aria-hidden="true">
       <div class="rhine-background">
         <svg viewBox="0 0 1920 1080" preserveAspectRatio="none">
           <g fill="none" stroke="#ffffff" stroke-width="2.5">
@@ -116,7 +119,7 @@ onBeforeUnmount(() => {
           </p>
         </header>
         <button class="rhine-skip" type="button" title="点击进入系统 (或按 Enter)" @click="introController.skip('ENTER SYSTEM')">ENTER SYSTEM <span>↗</span></button>
-        <div class="rhine-center-group">
+        <div v-if="!introState.confirmed" class="rhine-center-group">
           <div class="rhine-logo-box">
             <svg class="rhine-logo-svg" viewBox="0 0 310 185" aria-label="Rhine Lab" role="img">
               <path class="rhine-logo-contour" d="M295 73C295 41 273 15 240 15C221 15 207 23 192 38C186 43 181 47 176 52C127 96 103 128 70 128C38 128 15 101 15 70C15 39 37 15 70 15C103 15 127 48 156 75C182 99 208 128 240 128C273 128 295 105 295 73Z" fill="none" stroke="currentColor" stroke-width="26" pathLength="1"/>
@@ -131,7 +134,7 @@ onBeforeUnmount(() => {
             <i class="rhine-cursor" aria-hidden="true"></i>
           </div>
         </div>
-        <div class="rhine-scan" :class="{ active: scanActive }" :hidden="!scanActive">
+        <div v-else class="rhine-scan">
           <svg viewBox="0 0 1920 1080" aria-hidden="true">
             <g fill="none" stroke="#080a08" stroke-linecap="round">
               <circle class="rhine-scan-circle ring-outer" cx="960" cy="540" r="280" stroke-width="2.5" />
@@ -139,10 +142,9 @@ onBeforeUnmount(() => {
               <circle class="rhine-scan-circle ring-inner" cx="960" cy="540" r="220" stroke-width="2" />
               <circle class="rhine-orbit-dot dot-1" cx="960" cy="260" r="8" fill="#ed821b" stroke="none"/>
               <circle class="rhine-orbit-dot dot-2" cx="960" cy="820" r="8" fill="#ed821b" stroke="none"/>
-              <circle class="rhine-scan-core" cx="960" cy="540" r="6" fill="#080a08" stroke="none"/>
             </g>
           </svg>
-          <span class="rhine-scan-label">PERMISSION AUTHORIZED</span>
+          <span class="rhine-scan-label">PERMISSION<br />AUTHORIZED</span>
         </div>
         <div class="rhine-cinema-caption">{{ rhineCaption }}</div>
         <div class="rhine-powered">POWERED BY <b>RHINE LAB</b><i></i></div>

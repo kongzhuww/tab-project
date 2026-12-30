@@ -170,7 +170,7 @@
       </div>
 
       <p v-if="organizer.error" class="muted small" role="status">{{ organizer.error }}</p>
-      <div class="fo-bili-grid fo-favorites-grid" :style="{ '--favorite-columns': organizer.pageSize / 3 }" :aria-busy="organizer.loading">
+      <div class="fo-bili-grid fo-favorites-grid" :style="{ '--favorite-columns': gridColumns }" :aria-busy="organizer.loading">
         <EmptyState
           v-if="!organizer.videos.length"
           class="fo-bili-empty"
@@ -239,6 +239,7 @@ import { useBiliWorkspaceSession } from "./bili-workspace-session";
 
 const {
   organizer,
+  gridColumns,
   openMenuId,
   setOrganizerMain,
   scrollOrganizerTop,

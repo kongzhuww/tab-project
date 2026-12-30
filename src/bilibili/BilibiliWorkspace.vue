@@ -67,10 +67,12 @@ watch(() => recommendationHostActive.value && organizer.value.mode === "subscrip
   bilibiliChannelService.setSubscriptionActive(active);
 }, { immediate: true, flush: "sync" });
 
+let biliModeRestored = false;
 watch(() => [recommendationHostActive.value, workspaceSearchRequests.bilibili?.id] as const, ([active, id]) => {
   if (!active || !id) return;
   const request = consumeWorkspaceSearch("bilibili");
   if (!request) return;
+  biliModeRestored = true;
   dispatch("open-recommendations");
   search.biliSearchQuery.value = request.keyword;
   search.onSearchSubmit();
@@ -109,7 +111,7 @@ const favoriteGridLayout = useViewportGridPageSize(organizerMain, {
   maxCols: 7,
   minRows: 3,
   maxRows: 3,
-  defaultCols: 7,
+  defaultCols: gridColumns.value,
   defaultRows: 3,
   debounceMs: 180,
   resolveOptions: (_el, style) => ({
@@ -118,11 +120,17 @@ const favoriteGridLayout = useViewportGridPageSize(organizerMain, {
 });
 
 function syncFavoriteColumns(columns: number) {
-  if (columns !== gridColumns.value) {
-    gridColumns.value = columns;
+  if (!recommendationHostActive.value || !organizerMain.value?.clientWidth) return;
+  gridColumns.value = columns;
+  const size = columns * 3;
+  // 首次进入频道前就给空列表设置正确的分页，避免先请求默认的 24 条。
+  if (organizer.value.mode !== "recommendations" && !bilibiliChannelService.rcmdState.videos.length) {
+    bilibiliChannelService.rcmdState.pageSize = size;
+  }
+  if (organizer.value.mode !== "following" && !bilibiliChannelService.feedState.videos.length) {
+    bilibiliChannelService.feedState.pageSize = size;
   }
   if (organizer.value.mode === "organizer") biliFavoritesController.setOrganizerColumns(columns);
-  const size = columns * 3;
   if (organizer.value.mode === "recommendations" && bilibiliChannelService.rcmdState.pageSize !== size) {
     bilibiliChannelService.rcmdState.pageSize = size;
     void bilibiliChannelService.loadRecommendations(true);
@@ -133,20 +141,28 @@ function syncFavoriteColumns(columns: number) {
   }
 }
 
-watch(favoriteGridLayout.columns, (cols) => {
-  syncFavoriteColumns(cols);
-});
-watch(() => organizer.value.loading, (loading) => {
-  if (!loading) {
-    favoriteGridLayout.measure();
-    syncFavoriteColumns(favoriteGridLayout.columns.value);
-  }
-});
+// 面板保活时保留上次可见列数。切回或换页后，在浏览器绘制前测量；
+// 连续拖动窗口仍由 SDK 的 ResizeObserver 防抖处理。
+function measureVisibleGrid(): void {
+  if (!recommendationHostActive.value || !organizerMain.value?.clientWidth) return;
+  favoriteGridLayout.measure();
+  syncFavoriteColumns(favoriteGridLayout.columns.value);
+}
+
+watch(favoriteGridLayout.columns, columns => {
+  if (columns !== gridColumns.value) syncFavoriteColumns(columns);
+}, { flush: "post" });
+watch([recommendationHostActive, organizerMain], () => {
+  measureVisibleGrid();
+  restoreSavedBiliModeIfActive();
+}, { flush: "post" });
+watch(() => organizer.value.loading, loading => {
+  if (!loading && organizer.value.mode === "organizer") measureVisibleGrid();
+}, { flush: "post" });
 
 const BILI_MODE_SESSION_KEY = "lw-bili-active-mode";
 type BiliMode = typeof organizer.value.mode;
 const RESTORABLE_BILI_MODES: ReadonlyArray<BiliMode> = ["organizer", "cache", "recommendations", "following", "radio"];
-let biliModeRestored = false;
 
 function readSavedBiliMode(): BiliMode {
   try {
@@ -160,10 +176,11 @@ function readSavedBiliMode(): BiliMode {
 function restoreSavedBiliModeIfActive(): void {
   if (biliModeRestored || !recommendationHostActive.value) return;
   biliModeRestored = true;
+  // 显式搜索优先，不能再被上次保存的频道覆盖。
+  if (workspaceSearchRequests.bilibili || search.searchPageOpen.value) return;
   const saved = readSavedBiliMode();
   if (saved === "recommendations") dispatch("open-recommendations");
   else if (saved === "following") dispatch("open-following");
-  else if (saved === "subscription") dispatch("open-sub-video");
   else if (saved === "cache") dispatch("open-cache");
   else if (saved === "radio") dispatch("open-radio");
 }
@@ -171,10 +188,6 @@ function restoreSavedBiliModeIfActive(): void {
 watch(() => organizer.value.mode, mode => {
   if (!biliModeRestored && !recommendationHostActive.value) return;
   try { sessionStorage.setItem(BILI_MODE_SESSION_KEY, mode); } catch {}
-});
-
-watch(recommendationHostActive, visible => {
-  if (visible) restoreSavedBiliModeIfActive();
 });
 
 // 仅在活动态监听全局事件，避免隐藏卡片或页面拦截外部点击与按键。
@@ -193,9 +206,9 @@ watch(recommendationHostActive, (active, _prev, onCleanup) => {
 onMounted(() => {
   void import("../services/bilibili-channel.service").catch((error) =>
     console.error("[Bilibili] 频道动作服务加载失败", error));
-  favoriteGridLayout.measure();
-  void biliFavoritesController.loadOrganizer();
+  measureVisibleGrid();
   restoreSavedBiliModeIfActive();
+  void biliFavoritesController.loadOrganizer();
 });
 
 onBeforeUnmount(() => {

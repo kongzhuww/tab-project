@@ -679,6 +679,7 @@ const en: Record<TranslationKey, string> = {
   "settings.startupStyle.label": "Startup Animation Style",
   "settings.startupStyle.endfield": "Endfield",
   "settings.startupStyle.rhinelab": "Rhine Lab",
+  "settings.startupStyle.astra": "Ad Astra · Lone Trail",
   "settings.startupStyle.preview": "Preview",
   "settings.toggle.startupAnim": "Play on Startup",
   "settings.toggle.startupAnimSub": "Plays when you open a new tab",

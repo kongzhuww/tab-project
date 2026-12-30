@@ -15,7 +15,7 @@ import { homePrefsReady, homePrefsState } from "../launcher/home-prefs.store";
 import { getHeroComponentGridStyle, getHeroComponentSpan, heroPlacementState } from "../launcher/hero-placement-store";
 import { pluginMarketController } from "../modules/market-store";
 import { WallpaperService } from "../services/wallpaper.service";
-import { weatherState, weatherController } from "../weather/store";
+import { weatherState } from "../weather/store";
 import { getGlassSurfaceProps } from "../toolkit";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
 import { t } from "../i18n";
@@ -185,12 +185,6 @@ onUnmounted(() => {
 
     </div>
 
-    <div
-      v-if="weatherState.forecastModalOpen"
-      class="weather-focus-backdrop"
-      @click="weatherController.closeForecastModal()"
-    ></div>
-
     <input id="background-input" type="file" accept="image/*,video/mp4,video/webm,.gif,.mp4,.webm" multiple hidden />
 
     <HeroLongPressRing :indicator="longPressIndicator" />
@@ -220,13 +214,6 @@ onUnmounted(() => {
   height: 0;
   overflow: hidden;
   pointer-events: none;
-}
-
-.weather-focus-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 55;
-  background: rgba(15, 23, 42, 0.56);
 }
 
 @media (min-width: 860px) {

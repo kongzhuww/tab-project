@@ -85,7 +85,7 @@ onBeforeUnmount(() => {
     >
       <AppIcon name="bar-chart" :size="14" />
       <span>{{ stats.sessions }} 会话 · {{ formatCompactK(stats.totalTokens) }} tok</span>
-      <span class="pill-chev">⌄</span>
+      <AppIcon class="pill-chev" name="chevron-down" :size="16" />
     </button>
 
     <section v-if="expanded" class="home-usage-card" :class="usageCardGlass.class" :style="usageCardGlass.style" aria-label="工作区用量概览">
@@ -234,15 +234,14 @@ onBeforeUnmount(() => {
   -webkit-backdrop-filter: none;
   background: var(--panel);
 }
-.usage-pill-trigger svg {
+.usage-pill-trigger svg:first-child {
   width: 13px;
   height: 13px;
   color: #3b6ecf;
   flex: none;
 }
 .pill-chev {
-  font-size: 11px;
-  opacity: 0.7;
+  color: var(--muted);
   transition: transform 140ms ease;
 }
 .usage-pill-trigger.open .pill-chev {

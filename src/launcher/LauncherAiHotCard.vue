@@ -7,7 +7,8 @@ import { getWidgetSkin } from "../modules/widget-skin-store";
 import { getGlassSurfaceProps } from "../toolkit";
 import { withDeadlineSignal } from "../core/http-timeout";
 import { t, currentLanguage } from "../i18n";
-import { CustomSelect, SegmentedTabs, useContentSwitchMotion } from "../sdk/ui";
+import { CustomSelect, SegmentedTabs } from "../sdk/ui";
+import { useAiHotMotion } from "./useAiHotMotion";
 import { parseRss, rssUrl, type RssArticle } from "../aihot/rss";
 import AiHotArticleContextMenu from "../aihot/AiHotArticleContextMenu.vue";
 import { ensureOriginPermission } from "../core/origin-permissions";
@@ -100,13 +101,9 @@ const rssError = ref("");
 const rssNeedsPermission = ref(false);
 const currentRssChannel = computed(() => rssChannels.value.find((ch) => ch.url === selectedRssUrl.value) || null);
 const isRssMode = computed(() => Boolean(currentRssChannel.value));
-const { panelRef: feedPanelRef, stop: stopFeedMotion } = useContentSwitchMotion(
-  () => feedWindow.value,
-  {
-    direction: next => next === "7d" ? 1 : -1,
-    suspended: () => isRssMode.value,
-  },
-);
+const { feedPanelRef, stopFeedMotion, reveal, fadeOut } = useAiHotMotion();
+let pendingWindowSwitch = false;
+let channelSelection = 0;
 
 const channelSelectOptions = computed(() => [
   { value: "", label: "AI HOT" },
@@ -396,11 +393,23 @@ async function fetchNews(force = false) {
     );
     if (!alive || currentRequest !== requestId || controller.signal.aborted || !result) return;
     if (result.items.length) {
+      const previous = new Set(newsPool.value.map(item => item.id || item.title));
       newsPool.value = result.items;
       feedHasMore.value = result.hasMore;
       feedNextCursor.value = result.nextCursor;
       hasFreshNews = true;
-      pageOffset.value = 0;
+      if (pendingWindowSwitch) {
+        pendingWindowSwitch = false;
+        pageOffset.value = 0;
+        if (!isRssMode.value) void reveal("window");
+      } else if (!isRssMode.value && !isDocumentHidden() && previous.size) {
+        const added = new Set<number>();
+        pagedNewsItems.value.forEach((item, index) => {
+          if (!previous.has(item.id || item.title)) added.add(index);
+        });
+        // 整页替换（如首次从离线兜底切到实时数据）不当作增量更新。
+        if (added.size && added.size < pagedNewsItems.value.length) void reveal("new", added);
+      }
       errorMessage.value = "";
       if (targetWindow === "24h") {
         try {
@@ -424,15 +433,16 @@ async function fetchNews(force = false) {
 async function loadMoreNews(): Promise<boolean> {
   if (!alive || isLoadingMore.value || !feedHasMore.value || !feedNextCursor.value) return false;
   isLoadingMore.value = true;
+  const request = requestId;
   try {
     const { aiHotService } = await loadAiHotService();
-    if (!alive || typeof aiHotService.fetchFeedPage !== "function") return false;
+    if (!alive || request !== requestId || typeof aiHotService.fetchFeedPage !== "function") return false;
     const page = await aiHotService.fetchFeedPage({
       window: feedWindow.value,
       limit: 60,
       cursor: feedNextCursor.value,
     });
-    if (!alive) return false;
+    if (!alive || request !== requestId || isRssMode.value) return false;
     const seen = new Set(newsPool.value.map((item) => `${item.id || ""}|${getItemUrl(item)}`));
     const appended = page.items.filter((item: AiHotNewsItem) => !seen.has(`${item.id || ""}|${getItemUrl(item)}`));
     if (appended.length) {
@@ -448,7 +458,7 @@ async function loadMoreNews(): Promise<boolean> {
   }
 }
 
-async function refreshRss(requestPermission = false): Promise<void> {
+async function refreshRss(requestPermission = false, switching = false): Promise<void> {
   cancelRssRequest();
   const channel = currentRssChannel.value;
   if (!alive || !channel || isDocumentHidden()) return;
@@ -479,6 +489,7 @@ async function refreshRss(requestPermission = false): Promise<void> {
     if (rssController === controller) {
       rssController = null;
       rssLoading.value = false;
+      if (switching && alive) void reveal("source");
     }
   }
 }
@@ -486,17 +497,23 @@ async function refreshRss(requestPermission = false): Promise<void> {
 function handleSelectWindow(win: string | number) {
   const next: "24h" | "7d" = win === "7d" ? "7d" : "24h";
   if (next === feedWindow.value) return;
+  stopFeedMotion();
+  pendingWindowSwitch = true;
   feedWindow.value = next;
   feedHasMore.value = false;
   feedNextCursor.value = "";
   hasFreshNews = false;
-  pageOffset.value = 0;
   void syncMirroredValue(FEED_WINDOW_KEY, next, { rawString: true });
   void fetchNews(true);
 }
 
-function handleSelectChannel(url: string | number) {
+async function handleSelectChannel(url: string | number) {
   const next = String(url || "");
+  const selection = ++channelSelection;
+  if (next === selectedRssUrl.value) return stopFeedMotion();
+  await fadeOut();
+  if (!alive || selection !== channelSelection) return;
+  pendingWindowSwitch = false;
   selectedRssUrl.value = next;
   pageOffset.value = 0;
   articleMenu.value = null;
@@ -506,9 +523,10 @@ function handleSelectChannel(url: string | number) {
   }
   if (next) {
     cancelActiveRequest();
-    void refreshRss(false);
+    void refreshRss(false, true);
   } else {
     cancelRssRequest();
+    void reveal("source");
     void fetchNews(false);
   }
 }
@@ -516,18 +534,17 @@ function handleSelectChannel(url: string | number) {
 function goPrevPage() {
   if (currentPage.value <= 1) return;
   pageOffset.value = (currentPage.value - 2) * pageSize;
+  void reveal(-1);
 }
 
 async function goNextPage() {
-  if (currentPage.value < totalPages.value) {
-    pageOffset.value = currentPage.value * pageSize;
-    return;
+  const page = currentPage.value;
+  if (page === totalPages.value && !isRssMode.value && feedHasMore.value && feedNextCursor.value) {
+    if (!await loadMoreNews() || page !== currentPage.value) return;
   }
-  if (!isRssMode.value && feedHasMore.value && feedNextCursor.value) {
-    const loaded = await loadMoreNews();
-    if (loaded && currentPage.value < totalPages.value) {
-      pageOffset.value = currentPage.value * pageSize;
-    }
+  if (page < totalPages.value) {
+    pageOffset.value = page * pageSize;
+    void reveal(1);
   }
 }
 

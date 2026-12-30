@@ -6,8 +6,8 @@
         <div class="fo-hero-left"><div class="fo-bili-cover">💾</div><div class="fo-hero-folder-info"><h3>缓存视频</h3><p>{{ organizer.cachedVideos.length }} 个缓存记录 · 点击缓存设置管理存放目录</p></div></div>
         <div class="fo-bili-actions"><button type="button" class="primary" @click="dispatch('organizer-open')">返回收藏夹</button><button type="button" @click="cacheSettingsOpen = true">缓存设置</button></div>
       </header>
-      <div v-if="organizer.cacheLoading" class="fo-bili-loading"><i></i><span>正在读取本地缓存…</span></div>
-      <div v-else class="fo-bili-grid fo-favorites-grid fo-cached-video-grid" :style="{ '--favorite-columns': gridColumns }">
+      <div v-if="organizer.cacheLoading && !organizer.cachedVideos.length" class="fo-bili-loading"><i></i><span>正在读取本地缓存…</span></div>
+      <div v-else :aria-busy="organizer.cacheLoading" class="fo-bili-grid fo-favorites-grid fo-cached-video-grid" :style="{ '--favorite-columns': gridColumns }">
         <EmptyState
           v-if="!organizer.cachedVideos.length"
           class="fo-bili-empty"

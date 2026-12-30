@@ -12,6 +12,7 @@ import { sirenModuleState } from "./siren-module-state";
 import { t, currentLanguage } from "../i18n";
 import { getGlassSurfaceProps } from "../toolkit";
 import { clockState } from "../clock/store";
+import { openWidgetWorkspace } from "../launcher/open-widget-workspace";
 import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
 import { getWidgetSkin } from "../modules/widget-skin-store";
 
@@ -113,6 +114,10 @@ function onCoverError() {
   <div
     id="home-music-player-view"
     class="hero-music-card"
+    :aria-label="t('home.music.openNeteaseTip')"
+    tabindex="0"
+    @click="openWidgetWorkspace($event, 'music')"
+    @keydown.enter.self="openWidgetWorkspace($event, 'music')"
     :data-widget-skin="getWidgetSkin('home-player')"
     :class="[...musicGlass.class, { 'is-degraded': isPartyOrConsoleActive, 'is-playing': homeMusicState.playing }]"
     :style="musicTypographyStyle"
@@ -268,6 +273,7 @@ function onCoverError() {
 <style scoped>
 @layer base {
 .hero-music-card {
+  cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 7px;

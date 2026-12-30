@@ -62,7 +62,22 @@ const controller = {
 
 const videoRef = ref<HTMLVideoElement | null>(null);
 const screenRef = ref<HTMLElement | null>(null);
-const videoControlsRef = ref<{ toggleFullscreen: () => void } | null>(null);
+const pageExpanded = ref(false);
+
+function togglePageSize() {
+  controller.bringToFront();
+  pageExpanded.value = !pageExpanded.value;
+}
+
+watch(pageExpanded, (expanded, _, onCleanup) => {
+  if (!expanded) return;
+  onCleanup(windowManagerController.pushModalCloser(() => {
+    pageExpanded.value = false;
+  }));
+});
+watch(() => state.collapsed || !state.isOpen || state.useIframe || !state.videoSrc, unavailable => {
+  if (unavailable) pageExpanded.value = false;
+});
 const controlsVisible = ref(false);
 const controlsInteracting = ref(false);
 let controlsHideTimer: ReturnType<typeof setTimeout> | null = null;
@@ -135,9 +150,6 @@ function onVideoClick() {
   togglePlayPause();
 }
 
-function onVideoDblClick() {
-  videoControlsRef.value?.toggleFullscreen();
-}
 useVideoFailover(state, videoRef, () => {
   state.errorMsg = t("bili.player.loadError");
   state.isPlaying = false;
@@ -496,6 +508,10 @@ const computedHeight = computed(() => {
 });
 
 const playerStyle = computed(() => {
+  // 仅在显示层放大，不写入小窗的拖拽坐标和尺寸。
+  if (pageExpanded.value) {
+    return { left: '6vw', top: '7vh', width: '88vw', height: '86vh', zIndex: state.zIndex };
+  }
   // 折叠小窗模式：若页面存在「最近收藏」右侧的停靠锚点，自动精准吸附过去！
   if (state.collapsed && typeof document !== "undefined") {
     const anchor = document.querySelector(".fo-mini-dock-anchor");
@@ -598,6 +614,7 @@ let finishDrag: (() => void) | null = null;
 let finishResize: (() => void) | null = null;
 
 function onPointerDown(e: PointerEvent) {
+  if (pageExpanded.value) return;
   // 如果点击的是按钮、链接或者菜单项，不触发窗口拖拽
   const target = e.target as HTMLElement | null;
   if (
@@ -1326,7 +1343,7 @@ onUnmounted(() => {
               referrerpolicy="no-referrer"
               style="width: 100%; height: 100%; object-fit: contain; background: #000; display: block;"
               @click="onVideoClick"
-              @dblclick="onVideoDblClick"
+              @dblclick="togglePageSize"
               @loadedmetadata="onLoadedMetadata"
               @timeupdate="onTimeUpdate"
               @play="onPlay"
@@ -1365,7 +1382,8 @@ onUnmounted(() => {
 
             <BiliVideoControls
               v-if="!state.useIframe && state.videoSrc"
-              ref="videoControlsRef"
+              :page-expanded="pageExpanded"
+              @toggle-page-size="togglePageSize"
               :video="videoRef"
               :container="screenRef"
               :is-playing="state.isPlaying"
@@ -1599,7 +1617,7 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
-    <div v-if="!state.collapsed" class="bili-mini-resize-handle" role="separator" aria-label="调整播放器大小" @pointerdown="onResizePointerDown"></div>
+    <div v-if="!state.collapsed && !pageExpanded" class="bili-mini-resize-handle" role="separator" aria-label="调整播放器大小" @pointerdown="onResizePointerDown"></div>
   </section>
   </Teleport>
 </template>

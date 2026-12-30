@@ -98,6 +98,7 @@ function closeLauncher() {
   <section
     class="launcher-group launcher-sites"
     data-hero-widget="sites"
+    :data-board-mode="effectiveBoardMode"
     :data-widget-skin="getWidgetSkin(effectiveBoardMode === 'github' ? 'home-github' : 'home-sites')"
     :class="[sitesGlass.class, { 'home-module-hidden': !homePrefsState.showSites }]"
     :style="sitesMergedStyle"
@@ -200,6 +201,10 @@ function closeLauncher() {
 </template>
 
 <style scoped>
+/* 书签不足一屏或已到上下边界时，让浏览器把纵向滚动交给 Hero。 */
+.launcher-sites[data-board-mode="bookmarks"] :deep(.bookmark-board-content) {
+  overscroll-behavior-y: auto;
+}
 .launcher-sites-head { flex-wrap: wrap; border-color: var(--border); }
 .launcher-sites-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
 .launcher-sites-actions .launcher-page-help { margin-left: 0; }

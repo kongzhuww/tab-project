@@ -15,7 +15,7 @@
       <button type="button" class="fo-btn-manage-members" @click="dispatch('following-manage-groups', 'members')">＋ 管理成员</button>
     </div>
     <div class="fo-bili-toolbar"><div class="fo-bili-sort"><span class="fo-vue-feed-label">⚡ UP 主最新投稿动态</span></div><div class="fo-feed-count-tag">本页共 {{ organizer.specialVideos.length }} 个视频</div></div>
-    <div v-if="organizer.specialLoading" class="fo-bili-loading"><i></i><span>正在读取关注 UP 主更新…</span></div>
+    <div v-if="organizer.specialLoading && !organizer.specialVideos.length" class="fo-bili-loading"><i></i><span>正在读取关注 UP 主更新…</span></div>
     <EmptyState
       v-else-if="organizer.specialError"
       class="fo-bili-empty"
@@ -23,7 +23,7 @@
       compact
       :description="organizer.specialError"
     />
-    <div v-else class="fo-bili-grid fo-favorites-grid" :style="{ '--favorite-columns': gridColumns }">
+    <div v-else :aria-busy="organizer.specialLoading" class="fo-bili-grid fo-favorites-grid" :style="{ '--favorite-columns': gridColumns }">
       <EmptyState
         v-if="!organizer.specialVideos.length"
         class="fo-bili-empty"

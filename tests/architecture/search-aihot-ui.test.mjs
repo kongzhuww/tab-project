@@ -17,12 +17,13 @@ test('search suggestions keep paired selection colors and opaque surfaces withou
   assert.doesNotMatch(base,/html\[data-theme="dark"\] \.search-suggestions\s*\{[^}]*backdrop-filter/);
 });
 
-test('AI HOT reuses SDK content-switch motion keyed only to the feed window',async()=>{
+test('AI HOT triggers SDK motion by action after the feed is ready',async()=>{
   const card=await source('src/launcher/LauncherAiHotCard.vue');
-  assert.match(card,/import \{[^}]*useContentSwitchMotion[^}]*\} from "\.\.\/sdk\/ui"/);
-  assert.match(card,/useContentSwitchMotion\(\s*\(\) => feedWindow\.value,/);
-  assert.match(card,/direction: next => next === "7d" \? 1 : -1/);
-  assert.match(card,/suspended: \(\) => isRssMode\.value/);
+  const motion=await source('src/launcher/useAiHotMotion.ts');
+  assert.match(motion,/createMotionController/);
+  assert.match(card,/newsPool\.value = result.items;[\s\S]*?if \(pendingWindowSwitch\)[\s\S]*?reveal\("window"\)/);
+  assert.match(card,/goPrevPage\(\)[\s\S]*?reveal\(-1\)[\s\S]*?goNextPage\(\)[\s\S]*?reveal\(1\)/);
+  assert.match(card,/await fadeOut\(\)[\s\S]*?reveal\("source"\)/);
   assert.match(card,/ref="feedPanelRef"[^>]*id="aihot-home-body"[^>]*@pointerdown\.capture="stopFeedMotion"/);
   assert.doesNotMatch(card,/useContentSwitchMotion\(\s*\(\) => (?:newsPool|pageOffset|currentPage)/);
   assert.doesNotMatch(card,/<TransitionGroup\b|:key="feedWindow"/);

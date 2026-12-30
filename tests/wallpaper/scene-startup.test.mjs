@@ -45,6 +45,41 @@ test('first paint skips reduced motion, dismisses on input and has a bounded dea
   }
 });
 
+test('startup and preview hold a separate confirmation frame before exit and allow immediate skip', async () => {
+  const module = {};
+  const timers = new Map();
+  const root = { classList: { add() {}, remove() {} }, dataset: {} };
+  runInNewContext(compile('src/intro/controller.ts'), {
+    module, require: () => ({ reactive: value => value, readonly: value => value }),
+    localStorage: { getItem: key => key === 'showStartupAnimation' ? '1' : null },
+    window: {}, document: { documentElement: root, body: root, getElementById: () => root },
+    performance: { now: () => 0 }, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
+    setTimeout(fn, ms) { timers.set(ms, fn); return ms; }, clearTimeout: ms => timers.delete(ms),
+  });
+  const { introState, introController, startIntroSequence } = module.exports;
+  startIntroSequence();
+  for (const style of [null, 'rhinelab', 'endfield', 'astra']) {
+    if (style) await introController.playIntro({ style, force: true });
+    assert.equal(introState.style, style ?? 'endfield');
+    const [init, load, ready, exit] = style ? [500, 1200, 2000, 2600] : [250, 600, 1000, 1250];
+    assert.deepEqual([...timers.keys()], [init, load, ready, exit]);
+    timers.get(init)();
+    timers.get(load)();
+    assert.equal(introState.confirmed, false);
+    timers.get(ready)();
+    assert.equal(introState.confirmed, true);
+    assert.equal(introState.finished, false);
+    assert.equal(introState.renderedProgress, 100);
+    timers.get(exit)();
+    assert.equal(introState.finished, true);
+    assert.equal(exit + introState.timing.exit, style ? 3000 : 1500);
+  }
+  await introController.playIntro({ style: 'rhinelab' });
+  introController.skip();
+  assert.equal(timers.size, 0);
+  assert.equal(introState.forced, true);
+});
+
 test('dynamic glass caps blur and gates displacement independently of the luminous mask', () => {
   const css = read('src/toolkit/glass-surface.css');
   assert.match(css, /radial-gradient[^;]+radial-gradient[^;]+;\s*mask:[^;]+;\s*mask-composite: exclude/);

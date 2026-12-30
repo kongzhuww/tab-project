@@ -14,6 +14,7 @@ export interface IconMeta {
 
 export const ICON_SYMBOLS = {
   "alert-triangle": "<symbol id=\"lw-icon-alert-triangle\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z\"/> <path d=\"M12 9v4\"/> <path d=\"M12 17h.01\"/></symbol>",
+  "arrow-up-right": "<symbol id=\"lw-icon-arrow-up-right\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 19 19 5M6 5h13v13\"/></symbol>",
   "bar-chart": "<symbol id=\"lw-icon-bar-chart\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3.5\" y=\"12.5\" width=\"3.8\" height=\"8\" rx=\"1\"/> <rect x=\"10.1\" y=\"7.5\" width=\"3.8\" height=\"13\" rx=\"1\"/> <rect x=\"16.7\" y=\"3.5\" width=\"3.8\" height=\"17\" rx=\"1\"/></symbol>",
   "bell": "<symbol id=\"lw-icon-bell\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9\"/><path d=\"M13.73 21a2 2 0 0 1-3.46 0\"/></symbol>",
   "book-open": "<symbol id=\"lw-icon-book-open\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 5.5A2.5 2.5 0 0 1 4.5 3H10a2 2 0 0 1 2 2v14.5a2 2 0 0 0-2-2H4.5A2.5 2.5 0 0 1 2 15V5.5Z\"/> <path d=\"M22 5.5A2.5 2.5 0 0 0 19.5 3H14a2 2 0 0 0-2 2v14.5a2 2 0 0 1 2-2h5.5A2.5 2.5 0 0 0 22 15V5.5Z\"/></symbol>",
@@ -27,6 +28,7 @@ export const ICON_SYMBOLS = {
   "clock": "<symbol id=\"lw-icon-clock\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/> <path d=\"M12 7v5l3 2\"/></symbol>",
   "close": "<symbol id=\"lw-icon-close\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/></symbol>",
   "copy": "<symbol id=\"lw-icon-copy\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"9\" width=\"11\" height=\"11\" rx=\"2\"/><path d=\"M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1\"/></symbol>",
+  "corner-down-left": "<symbol id=\"lw-icon-corner-down-left\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 4v8a3 3 0 0 1-3 3H3m6-6-6 6 6 6\"/></symbol>",
   "download": "<symbol id=\"lw-icon-download\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3v12\"/><path d=\"m7 10 5 5 5-5\"/><path d=\"M5 21h14\"/></symbol>",
   "edit": "<symbol id=\"lw-icon-edit\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 20h9\"/><path d=\"M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z\"/></symbol>",
   "external-link": "<symbol id=\"lw-icon-external-link\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15 3h6v6\"/><path d=\"M10 14 21 3\"/><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"/></symbol>",
@@ -95,6 +97,7 @@ export type IconName = keyof typeof ICON_SYMBOLS;
 
 export const ICON_META: readonly IconMeta[] = [
   { name: "alert-triangle", category: "line", viewBox: "0 0 24 24", source: "src/icons/svg/line/alert-triangle.svg" },
+  { name: "arrow-up-right", category: "line", viewBox: "0 0 24 24", source: "src/icons/svg/line/arrow-up-right.svg" },
   { name: "bar-chart", category: "line", viewBox: "0 0 24 24", source: "src/icons/svg/line/bar-chart.svg" },
   { name: "bell", category: "line", viewBox: "0 0 24 24", source: "src/icons/svg/line/bell.svg" },
   { name: "book-open", category: "line", viewBox: "0 0 24 24", source: "src/icons/svg/line/book-open.svg" },
@@ -108,6 +111,7 @@ export const ICON_META: readonly IconMeta[] = [
   { name: "clock", category: "line", viewBox: "0 0 24 24", source: "src/icons/svg/line/clock.svg" },
   { name: "close", category: "line", viewBox: "0 0 24 24", source: "src/icons/svg/line/close.svg" },
   { name: "copy", category: "line", viewBox: "0 0 24 24", source: "src/icons/svg/line/copy.svg" },
+  { name: "corner-down-left", category: "line", viewBox: "0 0 24 24", source: "src/icons/svg/line/corner-down-left.svg" },
   { name: "download", category: "line", viewBox: "0 0 24 24", source: "src/icons/svg/line/download.svg" },
   { name: "edit", category: "line", viewBox: "0 0 24 24", source: "src/icons/svg/line/edit.svg" },
   { name: "external-link", category: "line", viewBox: "0 0 24 24", source: "src/icons/svg/line/external-link.svg" },

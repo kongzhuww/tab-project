@@ -1,18 +1,32 @@
 import { readonly, reactive, createApp } from "vue";
 
+type StartupStyle = "endfield" | "rhinelab" | "astra";
+
+function isStartupStyle(value: unknown): value is StartupStyle {
+  return value === "endfield" || value === "rhinelab" || value === "astra";
+}
+
 export interface IntroController {
   update(percent: number, status?: string): void;
   finish(status?: string, forced?: boolean): void;
   skip(status?: string): void;
   notifyBootReady(): void;
-  playIntro(options?: { style?: "endfield" | "rhinelab"; force?: boolean }): Promise<void>;
+  playIntro(options?: { style?: StartupStyle; force?: boolean }): Promise<void>;
   readonly enabled: boolean;
   readonly finished: boolean;
 }
 
+// 启动与设置预览使用同一组阶段，但预览给文字和完成画面留出更长时间。
+const timings = {
+  startup: { enter: 250, initialize: 350, load: 400, hold: 250, exit: 250 },
+  preview: { enter: 500, initialize: 700, load: 800, hold: 600, exit: 400 },
+};
+
 interface IntroState {
+  timing: typeof timings.startup;
+  confirmed: boolean;
   enabled: boolean;
-  style: "endfield" | "rhinelab";
+  style: StartupStyle;
   renderedProgress: number;
   targetProgress: number;
   status: string;
@@ -35,8 +49,10 @@ const isAnimEnabled = (() => {
 })();
 
 const state = reactive<IntroState>({
+  timing: timings.startup,
+  confirmed: false,
   enabled: isAnimEnabled,
-  style: startupStyle === "rhinelab" ? "rhinelab" : "endfield",
+  style: isStartupStyle(startupStyle) ? startupStyle : "endfield",
   renderedProgress: 4,
   targetProgress: 4,
   status: "CORE SHELL...",
@@ -68,14 +84,14 @@ function paint(now: number): void {
   else frame = 0;
 }
 
-function update(percent: number, status?: string): void {
+function update(percent: number, status?: string, duration = 100): void {
   if (!state.enabled || state.finished) return;
   const value = Math.max(state.targetProgress, Math.max(4, Math.min(100, Number(percent) || 4)));
   if (status) state.status = status;
   from = state.renderedProgress;
   state.targetProgress = value;
   animationStartedAt = performance.now();
-  animationDuration = 100;
+  animationDuration = duration;
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(paint);
 }
@@ -108,21 +124,20 @@ export function startIntroSequence(): void {
   sequenceStarted = true;
   clearSequenceTimers();
 
-  update(38, "INITIALIZING CORE SHELL...");
-
+  const { enter, initialize, load, hold } = state.timing;
+  const readyAt = enter + initialize + load;
+  update(38, "INITIALIZING CORE SHELL...", enter);
   sequenceTimers.push(
+    setTimeout(() => update(76, "SYNTHESIZING RUNTIME...", initialize), enter),
+    setTimeout(() => update(100, state.style === "rhinelab" ? "VERIFYING ACCESS..." : "CONNECTING TERRA LINK...", load), enter + initialize),
     setTimeout(() => {
-      if (state.finished) return;
-      update(76, "SYNTHESIZING RUNTIME...");
-    }, 100),
-    setTimeout(() => {
-      if (state.finished) return;
-      update(100, state.style === "rhinelab" ? "ID CONFIRMED : JOYCE MOORE" : "TERRA LINK READY / 终端就绪");
-    }, 205),
-    setTimeout(() => {
-      if (state.finished) return;
-      finish("BOOT COMPLETE / 首页就绪", false);
-    }, 340)
+      cancelAnimationFrame(frame);
+      frame = 0;
+      state.renderedProgress = 100;
+      state.confirmed = true;
+      state.status = state.style === "rhinelab" ? "PERMISSION AUTHORIZED" : "TERRA LINK READY / 终端就绪";
+    }, readyAt),
+    setTimeout(() => finish(state.status), readyAt + hold)
   );
 }
 
@@ -137,7 +152,7 @@ export async function prepareStartupIntro(): Promise<void> {
       localStorage.setItem("showStartupAnimation", state.enabled ? "1" : "0");
       localStorage.setItem("logicweaverEndfieldLoader", state.enabled ? "1" : "0");
     }
-    if (saved.startupAnimationStyle === "endfield" || saved.startupAnimationStyle === "rhinelab") {
+    if (isStartupStyle(saved.startupAnimationStyle)) {
       state.style = saved.startupAnimationStyle;
       localStorage.setItem("startupAnimationStyle", state.style);
     }
@@ -158,11 +173,13 @@ export const introController: IntroController = Object.freeze({
   finish,
   skip,
   notifyBootReady,
-  async playIntro(options?: { style?: "endfield" | "rhinelab"; force?: boolean }) {
+  async playIntro(options?: { style?: StartupStyle; force?: boolean }) {
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const gen = ++playGeneration;
     clearSequenceTimers();
-    if (options?.style) (state as any).style = options.style;
+    state.timing = timings.preview;
+    state.confirmed = false;
+    if (isStartupStyle(options?.style)) state.style = options.style;
     if (typeof document !== "undefined") {
       document.documentElement.dataset.startupStyle = state.style;
       document.documentElement.classList.remove("skip-endfield-loader");

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import AppIcon from '../components/AppIcon.vue';
 import {
   supportsReasoningEffort,
   type ModelPoolEntry,
@@ -267,7 +268,7 @@ onBeforeUnmount(() => {
       <span class="trigger-dot" :class="service === 'native' ? 'native' : 'cloud'" aria-hidden="true" />
       <span class="trigger-name">{{ triggerLabel }}</span>
       <span v-if="triggerSubBadge" class="effort-pill">{{ triggerSubBadge }}</span>
-      <span class="chevron">⌄</span>
+      <AppIcon class="chevron" name="chevron-down" :size="16" />
     </button>
 
     <div
@@ -486,7 +487,7 @@ onBeforeUnmount(() => {
 .trigger:hover,.trigger[aria-expanded=true]{background:var(--surface)}
 .trigger:focus-visible{outline:2px solid var(--window-focus-color,#0ea5e9)}
 .trigger:disabled{opacity:.5;cursor:not-allowed}
-.chevron{color:var(--muted);font-size:12px;line-height:1}
+.chevron{color:var(--muted)}
 
 .menu{position:absolute;right:0;top:calc(100% + 10px);z-index:30;width:320px;max-width:min(320px,84vw);display:flex;flex-direction:column;overflow:hidden;padding:6px}
 .menu.up{top:auto;bottom:calc(100% + 10px)}

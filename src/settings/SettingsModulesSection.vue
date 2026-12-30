@@ -151,6 +151,7 @@ function onStagePositionChange(pos: string) {
 const startupStyleOptions = computed<CustomSelectOption[]>(() => [
   { value: "endfield", label: t("settings.startupStyle.endfield") },
   { value: "rhinelab", label: t("settings.startupStyle.rhinelab") },
+  { value: "astra", label: t("settings.startupStyle.astra") },
 ]);
 
 function previewStartup() {

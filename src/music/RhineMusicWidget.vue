@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { getGlassSurfaceProps } from "../toolkit";
 import { getWidgetSkin } from "../modules/widget-skin-store";
+import { openWidgetWorkspace } from "../launcher/open-widget-workspace";
 import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
 import {
   DEFAULT_SIREN_COVER,
@@ -128,6 +129,9 @@ onUnmounted(() => {
     :data-widget-skin="getWidgetSkin('home-siren')"
     :style="widgetStyle"
     aria-label="莱茵唱片"
+    tabindex="0"
+    @click="openWidgetWorkspace($event, 'siren')"
+    @keydown.enter.self="openWidgetWorkspace($event, 'siren')"
   >
     <div class="rhine-main-row">
       <div class="rhine-disc-stage">
@@ -237,6 +241,7 @@ onUnmounted(() => {
 
 <style scoped>
 .rhine-mini-widget {
+  cursor: pointer;
   display: flex;
   flex-direction: column;
   width: 100%;

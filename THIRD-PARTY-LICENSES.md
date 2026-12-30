@@ -4,6 +4,8 @@
 
 ## 随扩展分发的代码与素材
 
+- **[Ad Astra](https://github.com/Apollyonin/astra-theme-antigravity/tree/f20024beb739c19f77b6446abb9cecf53a574db6/packages/host-overlay)**：MIT，Copyright (c) 2026 Apollyonin。孤星启动动画参考其三幕开屏实现，适配为本地 Vue 组件。[完整许可证](third_party/astra-theme-antigravity/LICENSE)。
+
 - XLSX 本地转换器：[fflate](third_party/office/fflate-LICENSE)、[saxes](third_party/office/saxes-LICENSE)、[xmlchars](third_party/office/xmlchars-LICENSE)。
 
 - **[Univer](https://github.com/dream-num/univer) 1.6.3**（Apache-2.0）、React / React DOM（MIT）、RxJS（Apache-2.0）及其依赖：[许可和版权声明](third_party/office/NOTICES.txt)。清单覆盖生产依赖，可能包括构建时已移除的包。

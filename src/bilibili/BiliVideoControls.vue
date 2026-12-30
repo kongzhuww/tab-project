@@ -15,10 +15,12 @@ const props = defineProps<{
   speedMenuOpen: boolean;
   visible: boolean;
   isBoosting?: boolean;
+  pageExpanded: boolean;
 }>();
 
 const emit = defineEmits<{
   togglePlay: [];
+  togglePageSize: [];
   toggleMute: [muted?: boolean];
   setPlaybackRate: [rate: number];
   toggleSpeedMenu: [];
@@ -31,13 +33,18 @@ const currentTime = ref(0);
 const duration = ref(0);
 const bufferedRatio = ref(0);
 const volume = ref(1);
-const isFullscreen = ref(false);
+let lastAudibleVolume = 1;
+let volumeHintTimer: ReturnType<typeof setTimeout> | undefined;
 
 const progressRef = ref<HTMLElement | null>(null);
 const isScrubbing = ref(false);
 const scrubRatio = ref(0);
 const hoverRatio = ref<number | null>(null);
-const volumePopoverOpen = ref(false);
+const volumeHovered = ref(false);
+const volumeFocused = ref(false);
+const volumeHint = ref(false);
+const volumeDragging = ref(false);
+const volumePopoverOpen = computed(() => volumeHovered.value || volumeFocused.value || volumeDragging.value || volumeHint.value);
 
 const displayRatio = computed(() => {
   if (isScrubbing.value) return scrubRatio.value;
@@ -195,40 +202,51 @@ function onProgressKeyDown(event: KeyboardEvent) {
   }
 }
 
+function setVolume(value: number) {
+  const video = props.video;
+  if (!video) return;
+  const next = clampUnitRatio(value);
+  if (video.volume > 0) lastAudibleVolume = video.volume;
+  video.volume = volume.value = next;
+  video.muted = next === 0;
+  if (props.isMuted !== video.muted) emit("toggleMute", video.muted);
+}
+
+function toggleMute() {
+  if (props.video?.volume === 0) setVolume(lastAudibleVolume);
+  else emit("toggleMute");
+}
+
 function onVolumeInput(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const next = clampUnitRatio(Number(input.value) / 100);
-  if (props.video) {
-    props.video.volume = next;
-    props.video.muted = next <= 0;
-  }
-  volume.value = next;
-  emit("toggleMute", next <= 0);
+  setVolume((event.target as HTMLInputElement).valueAsNumber / 100);
 }
 
-function onToggleFullscreen() {
-  if (typeof document === "undefined") return;
-  const target = props.container || props.video;
-  if (!target) return;
-  if (document.fullscreenElement) {
-    void document.exitFullscreen?.();
-  } else {
-    void target.requestFullscreen?.();
-  }
+function stepVolume(direction: number) {
+  const video = props.video;
+  if (!video) return;
+  const current = video.muted ? 0 : Math.round(video.volume * 100);
+  setVolume((current + direction * 5) / 100);
+  volumeHint.value = true;
+  clearTimeout(volumeHintTimer);
+  volumeHintTimer = setTimeout(() => { volumeHint.value = false; }, 900);
 }
 
-function syncFullscreenState() {
-  if (typeof document === "undefined") {
-    isFullscreen.value = false;
-    return;
-  }
-  const fsEl = document.fullscreenElement;
-  isFullscreen.value = Boolean(fsEl && (fsEl === props.container || props.container?.contains(fsEl)));
+function onVolumeWheel(event: WheelEvent) {
+  if (event.ctrlKey || event.metaKey || !event.deltaY || !props.video) return;
+  event.preventDefault();
+  event.stopPropagation();
+  stepVolume(event.deltaY < 0 ? 1 : -1);
+}
+
+function onVolumeFocusIn(event: FocusEvent) {
+  // 鼠标点过喇叭后仍应能自动收起，只在键盘导航时保持展开。
+  volumeFocused.value = (event.target as Element).matches(":focus-visible");
 }
 
 function isTopmostMiniPlayer(playerRoot: HTMLElement | null): boolean {
   if (!playerRoot || typeof document === "undefined") return false;
-  const all = Array.from(document.querySelectorAll<HTMLElement>(".bili-mini-player"));
+  const all = Array.from(document.querySelectorAll<HTMLElement>(".bili-mini-player"))
+    .filter(el => el.getClientRects().length > 0);
   if (all.length <= 1) return all[0] === playerRoot;
   let topEl: HTMLElement | null = null;
   let maxZ = -Infinity;
@@ -244,18 +262,15 @@ function isTopmostMiniPlayer(playerRoot: HTMLElement | null): boolean {
 
 function onKeyDown(event: KeyboardEvent) {
   const el = props.video;
-  if (!el || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!el || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.isComposing || event.keyCode === 229) return;
   const target = event.target as HTMLElement | null;
   if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) {
     return;
   }
-  const playerRoot = props.container?.closest(".bili-mini-player") as HTMLElement | null;
-  const targetInRoot = Boolean(
-    isFullscreen.value ||
-      (target && props.container?.contains(target)) ||
-      (target && playerRoot?.contains(target))
-  );
+  const playerRoot = (props.container || props.video)?.closest<HTMLElement>(".bili-mini-player");
+  if (!playerRoot || !playerRoot.getClientRects().length) return;
+  const targetInRoot = Boolean(target && playerRoot.contains(target));
   const targetOnPageRoot = !target || target === document.body || target === document.documentElement;
   const activeInContainer = targetInRoot || (targetOnPageRoot && isTopmostMiniPlayer(playerRoot));
   if (!activeInContainer) return;
@@ -267,34 +282,23 @@ function onKeyDown(event: KeyboardEvent) {
     emit("togglePlay");
   } else if (key === "m") {
     event.preventDefault();
-    emit("toggleMute");
-  } else if (key === "f") {
+    toggleMute();
+  } else if (key === "f" || (key === "escape" && props.pageExpanded)) {
     event.preventDefault();
-    onToggleFullscreen();
+    if (!event.repeat) emit("togglePageSize");
   } else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && !props.isBoosting) {
     event.preventDefault();
-    const delta = event.key === "ArrowUp" ? 0.05 : -0.05;
-    const next = clampUnitRatio(el.volume + delta);
-    el.volume = next;
-    el.muted = next <= 0;
-    volume.value = next;
-    emit("toggleMute", next <= 0);
+    stepVolume(event.key === "ArrowUp" ? 1 : -1);
   }
 }
 
 onMounted(() => {
-  syncFullscreenState();
-  document.addEventListener("fullscreenchange", syncFullscreenState);
   window.addEventListener("keydown", onKeyDown);
 });
 
 onUnmounted(() => {
-  document.removeEventListener("fullscreenchange", syncFullscreenState);
+  clearTimeout(volumeHintTimer);
   window.removeEventListener("keydown", onKeyDown);
-});
-
-defineExpose({
-  toggleFullscreen: onToggleFullscreen
 });
 </script>
 
@@ -399,17 +403,18 @@ defineExpose({
 
         <div
           class="bvc-volume-wrap"
-          @mouseenter="volumePopoverOpen = true"
-          @mouseleave="volumePopoverOpen = false"
-          @focusin="volumePopoverOpen = true"
-          @focusout="volumePopoverOpen = false"
+          @mouseenter="volumeHovered = true"
+          @mouseleave="volumeHovered = false"
+          @focusin="onVolumeFocusIn"
+          @focusout="volumeFocused = false"
+          @wheel="onVolumeWheel"
         >
           <button
             type="button"
             class="bvc-icon-btn"
             :title="isMutedEffective ? '取消静音 (M)' : '静音 (M)'"
             :aria-label="isMutedEffective ? '取消静音' : '静音'"
-            @click.stop="emit('toggleMute')"
+            @click.stop="toggleMute"
           >
             <AppIcon :name="isMutedEffective ? 'volume-x' : 'volume'" :size="14" />
           </button>
@@ -424,6 +429,12 @@ defineExpose({
               :value="volumePercent"
               aria-label="音量"
               @input="onVolumeInput"
+              @pointerdown="volumeDragging = true"
+              @pointerup="volumeDragging = false"
+              @lostpointercapture="volumeDragging = false"
+              @pointercancel="volumeDragging = false"
+              @keydown.up.prevent.stop="stepVolume(1)"
+              @keydown.down.prevent.stop="stepVolume(-1)"
             />
           </div>
         </div>
@@ -431,11 +442,11 @@ defineExpose({
         <button
           type="button"
           class="bvc-icon-btn"
-          :title="isFullscreen ? '退出全屏 (F)' : '全屏 (F)'"
-          :aria-label="isFullscreen ? '退出全屏' : '全屏'"
-          @click.stop="onToggleFullscreen"
+          :title="pageExpanded ? '恢复小窗 (F / Esc)' : '页内放大 (F)'"
+          :aria-label="pageExpanded ? '恢复小窗' : '页内放大'"
+          @click.stop="emit('togglePageSize')"
         >
-          <AppIcon :name="isFullscreen ? 'fullscreen-exit' : 'fullscreen'" :size="14" />
+          <AppIcon :name="pageExpanded ? 'fullscreen-exit' : 'fullscreen'" :size="14" />
         </button>
       </div>
     </div>
@@ -654,6 +665,14 @@ defineExpose({
   align-items: center;
   gap: 6px;
   z-index: 30;
+}
+
+/* 补齐图标与滑条之间的悬停区域。 */
+.bvc-volume-popover::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 8px;
 }
 
 .bvc-volume-label {

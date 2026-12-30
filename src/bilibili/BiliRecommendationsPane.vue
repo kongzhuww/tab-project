@@ -10,7 +10,7 @@
     <BiliSearchResultsView v-if="search.searchPageOpen.value" />
     <template v-else>
       <div class="fo-bili-toolbar"><div class="fo-bili-sort"><span class="fo-vue-feed-label"><AppIcon name="flame" :size="13" /> 猜你喜欢与热门精选</span></div><div class="fo-feed-count-tag">本页共 {{ organizer.specialVideos.length }} 个视频</div></div>
-      <div v-if="organizer.specialLoading" class="fo-bili-loading"><i></i><span>正在加载个性化推荐视频…</span></div>
+      <div v-if="organizer.specialLoading && !organizer.specialVideos.length" class="fo-bili-loading"><i></i><span>正在加载个性化推荐视频…</span></div>
       <EmptyState
         v-else-if="organizer.specialError"
         class="fo-bili-empty"
@@ -18,7 +18,7 @@
         compact
         :description="organizer.specialError"
       />
-      <div v-else class="fo-bili-grid fo-favorites-grid" :style="{ '--favorite-columns': gridColumns }">
+      <div v-else :aria-busy="organizer.specialLoading" class="fo-bili-grid fo-favorites-grid" :style="{ '--favorite-columns': gridColumns }">
         <EmptyState
           v-if="!organizer.specialVideos.length"
           class="fo-bili-empty"

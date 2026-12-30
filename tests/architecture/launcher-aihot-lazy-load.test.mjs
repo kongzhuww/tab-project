@@ -63,6 +63,7 @@ export const __test = { newsPool, isLoading, errorMessage, pageOffset, fetchNews
 
           b.onLoad({ filter: /^vue$/, namespace: 'mock' }, () => ({
             contents: `
+              export const nextTick = () => Promise.resolve();
               export const ref = (v) => ({ value: v });
               export const computed = (fn) => ({ get value() { return fn(); } });
               export const onMounted = (fn) => { globalThis.__cardHooks.mounted.push(fn); };
@@ -105,7 +106,7 @@ export const __test = { newsPool, isLoading, errorMessage, pageOffset, fetchNews
             loader: 'js',
           }));
           b.onLoad({ filter: /^sdk-ui$/, namespace: 'mock' }, () => ({
-            contents: `export const AppIcon = {}; export const CustomSelect = {}; export const SegmentedTabs = {}; export const useContentSwitchMotion = () => ({ panelRef: { value: null }, stop() {} });`,
+            contents: `export const AppIcon = {}; export const CustomSelect = {}; export const SegmentedTabs = {};`,
             loader: 'js',
           }));
           b.onLoad({ filter: /^aihot-rss$/, namespace: 'mock' }, () => ({

@@ -17,7 +17,7 @@ const switches = new Set(['dockAutoHide','showClock','showSearch','showWeather',
 const choices: Record<string, Record<string,string>> = {
   theme: { light:'浅色', dark:'深色', lonetrail:'暖纸色', auto:'跟随系统', obsidian:'深邃黑' },
   app_language: { zh:'简体中文', en:'English' }, dockPosition: { left:'左侧', right:'右侧', bottom:'底部', top:'顶部' },
-  homeSkin: { transparent:'透明', glass:'玻璃', solid:'实色' }, startupAnimationStyle: { rhinelab:'莱茵生命', endfield:'终末地' },
+  homeSkin: { transparent:'透明', glass:'玻璃', solid:'实色' }, startupAnimationStyle: { rhinelab:'莱茵生命', endfield:'终末地', astra:'孤星 · Ad Astra' },
 };
 const simple = new Set(['displaySize','city','windowFocusColor','lw_clock_font','lw_clock_color','lw_clock_tz','lw_side_font','lw_side_color','lw_bottom_font','lw_bottom_color','sitesTransparency','githubTransparency','weatherTransparency','newsTransparency','playerTransparency']);
 const ids = (v: unknown): v is string[] => Array.isArray(v) && v.every(id => typeof id === 'string' && /^[\w.:-]{1,100}$/.test(id)) && new Set(v).size === v.length;
