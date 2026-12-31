@@ -35,6 +35,7 @@
 
     <!-- 5. 全局通知、弹窗族与侧滑抽屉 -->
     <AppOverlays />
+    <ModuleRecoveryNotice />
 
   </div>
 </template>
@@ -48,6 +49,7 @@ import AppWorkspaces from "./layout/AppWorkspaces.vue";
 import AppDock from "./dock/AppDock.vue";
 import { dockController, dockState } from "./dock/store";
 import AppOverlays from "./layout/AppOverlays.vue";
+import ModuleRecoveryNotice from "./layout/ModuleRecoveryNotice.vue";
 import { windowManagerController } from "./core/window-manager.store";
 import { activeViewId } from "./core/navigation-state";
 import { fullscreenCardState } from "./core/fullscreen-cards.store";

@@ -31,7 +31,7 @@ function handleBackHome() {
 }
 
 function handleReload() {
-  dockLifecycleController.reloadApp(definition.id);
+  void dockLifecycleController.reloadApp(definition.id);
 }
 
 function handleRefresh() {
@@ -52,7 +52,7 @@ const view = defineAsyncComponent({
   },
   onError(error, retry, fail, attempts) {
     if (attempts <= 2) {
-      retry();
+      setTimeout(retry, attempts * 300);
     } else {
       fail();
     }
@@ -60,7 +60,7 @@ const view = defineAsyncComponent({
   errorComponent: defineComponent({
     setup: () => () => definition.lifecycle.isVisible() ? h("section", { class: "card wide card-fullscreen", role: "alert" }, [
       h("h2", definition.title),
-      h("p", "工作区切片加载受阻（可能因插件重载或切片更新）。可点击「重新加载模块」，或返回首页。"),
+      h("p", "工作区未能加载。可以先重试；如果扩展已更新，请保存其他工作后刷新标签页。"),
       h("div", { style: "display: flex; gap: 10px; margin-top: 14px;" }, [
         h("button", {
           type: "button",

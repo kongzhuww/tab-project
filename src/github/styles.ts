@@ -11,6 +11,9 @@ export function ensureGitHubWorkspaceStyles(): Promise<void> {
       ensureMarkdownContentStyles()
     ]).then(([mod]) => {
       ensureViewStyles("logicweaver-github-styles", mod.default, "components");
+    }).catch(error => {
+      stylesPromise = null;
+      throw error;
     });
   }
   return stylesPromise;

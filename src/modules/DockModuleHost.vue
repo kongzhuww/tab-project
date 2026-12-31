@@ -62,7 +62,7 @@ const entries = listDockModules().filter(module => module.presentation !== "card
       },
       onError(error, retry, fail, attempts) {
         if (attempts <= 2) {
-          retry();
+          setTimeout(retry, attempts * 300);
         } else {
           fail();
         }

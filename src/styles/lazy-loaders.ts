@@ -13,6 +13,7 @@ function loadStyleOnce(
       ensureViewStyles(id, mod.default, layer);
     });
     cached.set(id, pending);
+    void pending.catch(() => cached.delete(id));
   }
   return pending;
 }

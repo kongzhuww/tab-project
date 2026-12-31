@@ -14,6 +14,9 @@ export function ensureTodoistWorkspaceStyles(): Promise<void> {
       ensureViewStyles("logicweaver-todoist-styles", workspace.default, "components");
       ensureViewStyles("logicweaver-todoist-calendar-styles", calendar.default, "components");
       ensureViewStyles("logicweaver-todoist-theme-styles", theme.default, "components");
+    }).catch(error => {
+      stylesPromise = null;
+      throw error;
     });
   }
   return stylesPromise;

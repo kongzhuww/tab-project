@@ -81,7 +81,13 @@ const withStyles = <T extends () => Promise<{ default: any }>>(
 
 const SettingsDialog = defineResilientAsyncComponent(() => import("../settings/SettingsDialog.vue"));
 
-const BiliMiniPlayer = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliMiniPlayerHost.vue")));
+const BiliMiniPlayer = defineAsyncComponent({
+  loader: withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliMiniPlayerHost.vue")),
+  onError(_error, retry, fail, attempts) {
+    if (attempts === 1) setTimeout(retry, 300);
+    else fail();
+  },
+});
 const BiliTheaterDialog = defineResilientAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliTheaterDialog.vue")));
 const BiliMessagePanel = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliMessagePanel.vue")));
 const FloatingDocumentViewer = defineResilientAsyncComponent(() => import("../viewers/FloatingDocumentViewer.vue"));

@@ -6,6 +6,9 @@ export function ensureMusicWorkspaceStyles(): Promise<void> {
   if (!stylesPromise) {
     stylesPromise = import("../styles/music-workspace.css?inline").then((mod) => {
       ensureViewStyles("logicweaver-music-styles", mod.default, "components");
+    }).catch(error => {
+      stylesPromise = null;
+      throw error;
     });
   }
   return stylesPromise;

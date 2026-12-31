@@ -12,6 +12,9 @@ export function ensureBilibiliTheaterStyles(): Promise<void> {
   if (!theaterStylesPromise) {
     theaterStylesPromise = import("./bili-theater.css?inline").then((theater) => {
       ensureViewStyles("logicweaver-bili-theater-styles", theater.default, "components");
+    }).catch(error => {
+      theaterStylesPromise = null;
+      throw error;
     });
   }
   return theaterStylesPromise;
@@ -31,6 +34,9 @@ export function ensureBilibiliWorkspaceStyles(): Promise<void> {
       ensureViewStyles("logicweaver-bili-favorites-styles", fav.default, "components");
       ensureViewStyles("logicweaver-bili-subscription-styles", sub.default, "components");
       ensureViewStyles("logicweaver-bili-modals-styles", modals.default, "components");
+    }).catch(error => {
+      stylesPromise = null;
+      throw error;
     });
   }
   return stylesPromise;
