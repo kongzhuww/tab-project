@@ -4,22 +4,6 @@
     <main class="inspector-main-col">
       <p v-if="state.error" class="draft-status" role="alert">{{ state.error }}</p>
 
-      <!-- 🐙 关联 GitHub 仓库 (在任务标题上方清晰展示) -->
-      <div v-if="taskRepos.length" class="inspector-repo-badges">
-        <button
-          v-for="repo in taskRepos"
-          :key="repo.fullName"
-          type="button"
-          class="inspector-repo-btn"
-          :title="t('todoist.linkRepoTitle', { name: repo.fullName })"
-          @click="openGitHubRepo(repo.fullName)"
-        >
-          <span class="repo-badge-icon">🐙</span>
-          <span class="repo-badge-name">{{ repo.fullName }}</span>
-          <span class="repo-badge-jump">↗</span>
-        </button>
-      </div>
-
       <!-- 1. 任务标题（带大圆圈完成状态复选框） -->
       <section class="inspector-section inspector-title-section">
         <div class="task-title-row">
@@ -30,7 +14,7 @@
             :title="t('todoist.toggleComplete')"
             @click="emit('toggleComplete')"
           >
-            <span v-if="isTaskCompleted" class="check-mark">✓</span>
+            <span v-if="isTaskCompleted" class="check-mark"><AppIcon name="check" :size="13" /></span>
           </button>
           <textarea
             :value="editTitle"
@@ -58,7 +42,7 @@
           @blur="finishDescEdit" @paste="emit('descPaste', $event)" />
         <div v-else class="desc-display-mode" role="button" tabindex="0" aria-label="编辑描述"
           @click="startDescEdit" @keydown.enter.prevent="startDescEdit">
-          <span v-if="!editDescription" class="desc-placeholder-btn">≡ 描述</span>
+          <span v-if="!editDescription" class="desc-placeholder-btn"><AppIcon name="file-text" :size="14" /> 描述</span>
           <div v-else class="rendered-markdown" v-html="renderedDescriptionHtml"></div>
         </div>
         <small v-if="isUploadingImg" role="status">图片上传中…</small>
@@ -87,7 +71,7 @@
               :class="{ checked: st.completed }"
               @click="emit('toggleSubtask', st.id)"
             >
-              <span v-if="st.completed" class="check-tick">✓</span>
+              <span v-if="st.completed" class="check-tick"><AppIcon name="check" :size="11" /></span>
             </button>
             <span class="subtask-content-text">{{ st.text }}</span>
             <button
@@ -119,7 +103,7 @@
           class="inspector-add-subtask-btn"
           @click="emit('update:isAddingSubtask', true)"
         >
-          <span class="subtask-plus-icon">＋</span> {{ t('todoist.subtask.add') }}
+          <AppIcon name="plus" :size="14" /> {{ t('todoist.subtask.add') }}
         </button>
       </section>
 
@@ -133,7 +117,7 @@
       <!-- 4. 评论区 (Avatar + 快速输入 + 历史评论) -->
       <section class="inspector-section inspector-comments-section">
         <div class="comment-input-bar">
-          <div class="comment-avatar">💬</div>
+          <div class="comment-avatar"><AppIcon name="message-square" :size="16" /></div>
           <div class="comment-input-wrap">
             <input
               :value="newCommentText"
@@ -149,7 +133,7 @@
               class="comment-clip-btn"
               :title="t('todoist.comment.attachPhoto')"
               @click.stop="emit('triggerFileInput')"
-            >📎</button>
+            ><AppIcon name="paperclip" :size="15" /></button>
           </div>
           <button
             v-if="newCommentText.trim()"
@@ -162,7 +146,7 @@
 
         <div v-if="state.comments.length > 0" class="comments-list">
           <div v-for="c in state.comments" :key="c.id" class="comment-item">
-            <div class="comment-item-avatar">👤</div>
+            <div class="comment-item-avatar"><AppIcon name="user" :size="15" /></div>
             <div class="comment-item-content">
               <div class="comment-item-header">
                 <span class="comment-author">我</span>
@@ -197,7 +181,7 @@
           :class="{ active: isStartDatePickerOpen, filled: !!editStartDate }"
           @click="machine.send({ type: 'TOGGLE_POPOVER', popover: 'start_date' })"
         >
-          <span class="row-icon">📅</span>
+          <span class="row-icon"><AppIcon name="calendar" :size="15" /></span>
           <span class="row-text">{{ formatDisplayDate(editStartDate, editStartTime) || '安排日期' }}</span>
           <span
             v-if="editStartDate"
@@ -231,7 +215,7 @@
           :class="{ active: isDueDatePickerOpen, filled: !!editDueDate }"
           @click="machine.send({ type: 'TOGGLE_POPOVER', popover: 'due_date' })"
         >
-          <span class="row-icon">▣</span>
+          <span class="row-icon"><AppIcon name="clock" :size="15" /></span>
           <span class="row-text">{{ formatDisplayDate(editDueDate, editDueTime) || t('todoist.prop.setDueDate') }}</span>
           <span
             v-if="editDueDate"
@@ -255,14 +239,26 @@
 
       <div class="side-prop-group">
         <span class="side-prop-label">{{ t('todoist.prop.priority') }}</span>
-        <button ref="priorityBtnRef" type="button" class="side-item-row" @click="machine.send({ type: 'TOGGLE_POPOVER', popover: 'priority' })"><span :style="{ color: priorityColor(state.priority) }">⚑</span><span class="row-text">P{{ 5 - state.priority }}</span><span>⌄</span></button>
-        <InspectorPopover v-if="isPriorityMenuOpen" :anchor="priorityBtnRef" @close="machine.send({ type: 'CLOSE_POPOVER' })">
-          <div class="inspector-menu"><button v-for="p in priorityOptions" :key="p.level" type="button" :disabled="!!todoistModuleState.pendingWrites" @click="selectPriority(p.level)"><span :style="{ color: p.color }">⚑</span> {{ p.name }} <span v-if="state.priority === p.level">✓</span></button></div>
+        <button ref="priorityBtnRef" type="button" class="side-item-row" :aria-expanded="isPriorityMenuOpen"
+          @click="machine.send({ type: 'TOGGLE_POPOVER', popover: 'priority' })">
+          <AppIcon name="flag" :size="15" :style="{ color: priorityColor(state.priority) }" />
+          <span class="row-text">P{{ 5 - state.priority }}</span>
+          <AppIcon name="chevron-down" :size="13" />
+        </button>
+        <InspectorPopover v-if="isPriorityMenuOpen" :anchor="priorityBtnRef" :width="144" @close="machine.send({ type: 'CLOSE_POPOVER' })">
+          <div class="inspector-menu priority-menu">
+            <button v-for="p in priorityOptions" :key="p.level" type="button" :aria-pressed="state.priority === p.level"
+              :disabled="!!todoistModuleState.pendingWrites" @click="selectPriority(p.level)">
+              <AppIcon name="flag" :size="15" :style="{ color: p.color }" />
+              <span>{{ p.name }}</span>
+              <AppIcon v-if="state.priority === p.level" name="check" :size="14" />
+            </button>
+          </div>
         </InspectorPopover>
       </div>
       <div class="side-prop-group">
         <span class="side-prop-label">{{ t('todoist.prop.labels') }}</span>
-        <button ref="labelsBtnRef" type="button" class="side-item-row" @click="machine.send({ type: 'TOGGLE_POPOVER', popover: 'labels' })"><span class="row-text">{{ state.labels.join('、') || t('todoist.prop.addLabels') }}</span><span>＋</span></button>
+        <button ref="labelsBtnRef" type="button" class="side-item-row" @click="machine.send({ type: 'TOGGLE_POPOVER', popover: 'labels' })"><AppIcon class="row-icon" name="tag" :size="15" /><span class="row-text">{{ state.labels.join('、') || t('todoist.prop.addLabels') }}</span><AppIcon name="plus" :size="14" /></button>
         <InspectorPopover v-if="isLabelsMenuOpen" :anchor="labelsBtnRef" @close="machine.send({ type: 'CLOSE_POPOVER' })">
           <div class="inspector-menu">
             <SearchInput
@@ -273,7 +269,7 @@
               @enter="createOrSelectLabel"
             />
             <small v-if="labelsLoading">{{ t('todoist.prop.readingLabels') }}</small><p v-if="labelsError" role="alert">{{ labelsError }}</p>
-            <div class="label-options-list"><label v-for="opt in filteredLabels" :key="opt" class="label-option-row"><span>◇ {{ opt }}</span><input type="checkbox" :checked="state.labels.includes(opt)" :disabled="!!todoistModuleState.pendingWrites" @change="emit('toggleLabelSelect', opt)" /></label></div>
+            <div class="label-options-list"><label v-for="opt in filteredLabels" :key="opt" class="label-option-row"><span><AppIcon name="tag" :size="13" /> {{ opt }}</span><input type="checkbox" :checked="state.labels.includes(opt)" :disabled="!!todoistModuleState.pendingWrites" @change="emit('toggleLabelSelect', opt)" /></label></div>
             <button v-if="labelSearchText.trim() && !allKnownLabels.includes(labelSearchText.trim())" type="button" :disabled="!!todoistModuleState.pendingWrites" @click="createOrSelectLabel">{{ t('todoist.prop.createLabelBtn', { name: labelSearchText.trim() }) }}</button>
             <small v-if="!labelsLoading && !filteredLabels.length && !labelSearchText">{{ t('todoist.prop.noLabels') }}</small>
           </div>
@@ -281,7 +277,7 @@
       </div>
       <div class="side-prop-group">
         <span class="side-prop-label">{{ t('todoist.prop.reminder') }} <small>{{ t('todoist.prop.localOnly') }}</small></span>
-        <button ref="reminderBtnRef" type="button" class="side-item-row" @click="openReminder"><span class="row-text">{{ formatReminderDisplay(state.reminderTime) || t('todoist.prop.addReminder') }}</span><span>＋</span></button>
+        <button ref="reminderBtnRef" type="button" class="side-item-row" @click="openReminder"><AppIcon class="row-icon" name="bell" :size="15" /><span class="row-text">{{ formatReminderDisplay(state.reminderTime) || t('todoist.prop.addReminder') }}</span><AppIcon name="plus" :size="14" /></button>
         <ReminderPicker v-if="isReminderPickerOpen" :anchor="reminderBtnRef" :task-id="state.taskId"
           :value="state.reminderTime" :task-date="editStartDate || editDueDate" :task-time="editStartTime || editDueTime"
           @close="machine.send({ type: 'CLOSE_POPOVER' })" />
@@ -300,8 +296,6 @@ import { onImeEnter } from "../core/ime-keyboard";
 import InspectorPopover from "./InspectorPopover.vue";
 import TaskRepositoryLinks from "./TaskRepositoryLinks.vue";
 import ReminderPicker from "./ReminderPicker.vue";
-import { getTaskRepositoryLinks, type RepositoryLink } from "./repository-links";
-import { githubRepoDetailController } from "../github/repo-detail-store";
 import { todoistService } from "../services/todoist.service";
 import { todoistModuleState } from "./module-state";
 import type { TodoistInspectorState } from "./inspector-store";
@@ -467,12 +461,7 @@ const priorityOptions = [
 ];
 
 function priorityColor(level: number): string {
-  switch (level) {
-    case 4: return "#d1453b";
-    case 3: return "#eb8909";
-    case 2: return "#246fe0";
-    default: return "#808080";
-  }
+  return priorityOptions.find(option => option.level === level)?.color ?? 'var(--muted)';
 }
 
 function selectPriority(level: number) {
@@ -501,28 +490,6 @@ function createOrSelectLabel() {
 
 function openImageViewer(url: string, name: string) {
   images.open({ source: url, title: name });
-}
-
-const repoLinksVersion = ref(0);
-function onRepoLinksChanged() {
-  repoLinksVersion.value++;
-}
-onMounted(() => {
-  window.addEventListener('storage', onRepoLinksChanged);
-  window.addEventListener('todoist-repository-links-changed', onRepoLinksChanged);
-});
-onUnmounted(() => {
-  window.removeEventListener('storage', onRepoLinksChanged);
-  window.removeEventListener('todoist-repository-links-changed', onRepoLinksChanged);
-});
-
-const taskRepos = computed<RepositoryLink[]>(() => {
-  void repoLinksVersion.value;
-  return getTaskRepositoryLinks(props.state.taskId, props.editDescription);
-});
-
-function openGitHubRepo(fullName: string) {
-  githubRepoDetailController.open(fullName);
 }
 
 function formatDisplayDate(dateStr?: string, timeStr?: string): string {

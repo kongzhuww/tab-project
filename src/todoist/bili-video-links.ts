@@ -10,13 +10,16 @@ export interface BiliVideoLink {
 const KEY_PREFIX = 'todoist_bili_video_links_v1:';
 const key = (taskId: string) => KEY_PREFIX + taskId;
 
-export function readBiliVideoLinks(taskId: string): BiliVideoLink[] {
+export function readBiliVideoLinks(taskId: string, strict = false): BiliVideoLink[] {
   if (!taskId) return [];
   try {
     const raw = JSON.parse(localStorage.getItem(key(taskId)) || '[]');
-    if (!Array.isArray(raw)) return [];
-    return raw.filter(item => item && (item.bvid || item.aid));
-  } catch {
+    if (!Array.isArray(raw)) throw new Error('视频关联记录格式无效');
+    const links = raw.filter(item => item && (item.bvid || item.aid));
+    if (strict && links.length !== raw.length) throw new Error('视频关联记录不完整');
+    return links;
+  } catch (error) {
+    if (strict) throw error;
     return [];
   }
 }
@@ -28,7 +31,7 @@ export function writeBiliVideoLinks(taskId: string, links: BiliVideoLink[]): voi
 }
 
 export function attachBiliVideo(taskId: string, video: BiliVideoLink): void {
-  const current = readBiliVideoLinks(taskId);
+  const current = readBiliVideoLinks(taskId, true);
   const exists = current.some(v => (video.bvid && v.bvid === video.bvid) || (video.aid && v.aid === video.aid));
   if (!exists) {
     writeBiliVideoLinks(taskId, [video, ...current]);

@@ -1,4 +1,4 @@
-import { ref, readonly, reactive, onMounted, onUnmounted } from 'vue';
+import { ref, readonly, onMounted, onUnmounted } from 'vue';
 import type { TodoistColumnItem } from './task-list-store';
 import { hasExtensionLocalStorage, readExtensionStorage, removeExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
 declare const chrome: any;
@@ -6,7 +6,6 @@ export interface GitHubTaskTarget { projectId: string; sectionId: string; title:
 const KEY = 'todoist_github_task_target_v1';
 const selected = ref<GitHubTaskTarget | null>(null);
 export const githubTaskTarget = readonly(selected);
-export const githubTaskCreation = reactive({ saving: false });
 function isValidTarget(value: any): value is GitHubTaskTarget {
   return Boolean(value && typeof value.projectId === 'string' && value.projectId && typeof value.sectionId === 'string' && value.sectionId && typeof value.title === 'string');
 }
@@ -50,7 +49,6 @@ export function isGitHubTaskTarget(col: TodoistColumnItem) {
   return !!selected.value && selected.value.projectId === col.projectId && selected.value.sectionId === col.sectionId;
 }
 export function selectGitHubTaskTarget(col: TodoistColumnItem) {
-  if (githubTaskCreation.saving) throw new Error('任务正在创建，暂不能切换任务区。');
   if (!col.projectId || !col.sectionId) throw new Error('请选择实际的Todoist分组。');
   const next = isGitHubTaskTarget(col) ? null : { projectId: col.projectId, sectionId: col.sectionId, title: col.title };
   if (next) {

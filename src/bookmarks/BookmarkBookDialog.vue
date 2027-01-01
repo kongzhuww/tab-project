@@ -3,6 +3,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { AppIcon, WindowControls } from "../sdk/ui";
 import { windowManagerController } from "../core/window-manager.store";
 import { useWindowDraggable } from "../core/useWindowDraggable";
+import BookMaterialPane from "./BookMaterialPane.vue";
+import type { ChangeMaterial } from "./book-materials";
 import LauncherFavicon from "../launcher/LauncherFavicon.vue";
 import type { BoardFolderItem, BoardLinkItem } from "../launcher/board-types";
 import { markdownAstEngine } from "../utils/markdown-ast";
@@ -11,8 +13,8 @@ import { notifications } from '../sdk/notifications';
 import { readSiteScreenshot } from '../services/site-screenshot';
 import {
   getBookPageTitle,
-  getBookSlotImage,
   getBookSlotNote,
+  getSiteAssets,
   resolveBookSlots,
   setBookPageTitle,
   setBookSlotImage,
@@ -28,8 +30,8 @@ const props = withDefaults(
     dragOverSlot?: number | null;
     isTopMost?: boolean;
     storageKeyPrefix?: string;
+    changeMaterial?: ChangeMaterial;
     moveItemOrder?: (item: BoardLinkItem, targetIndex: number) => Promise<void>;
-    renameBookItem?: (item: BoardLinkItem, nextTitle: string) => Promise<unknown>;
     removeFromBook?: (item: BoardLinkItem) => Promise<void>;
   }>(),
   {
@@ -45,6 +47,7 @@ const emit = defineEmits<{
   close: [];
   focus: [];
   dragStart: [item: BoardLinkItem, event: PointerEvent];
+  tileMenu: [item: BoardLinkItem, event: MouseEvent];
 }>();
 
 const winW = typeof window !== "undefined" ? window.innerWidth : 1440;
@@ -159,27 +162,55 @@ function safeUrl(url: string): string | undefined {
   }
 }
 
-function renderNoteHtml(item: BoardLinkItem): string {
-  const raw = getBookSlotNote(props.folder.id, item);
-  if (!raw.trim()) return "";
-  try {
-    return markdownAstEngine.renderMarkdown(raw, { linkMode: "web", useFastRenderer: false });
-  } catch {
-    return raw;
+const slotAssets = computed(() => new Map(currentSpreadSlots.value.flatMap(({ item }) =>
+  item ? [[item.id, getSiteAssets(item, props.folder.id)] as const] : []
+)));
+
+// 只缓存当前跨页；图片或拖拽高亮变化不应重新解析未修改的 Markdown。
+let noteHtmlCache = new Map<string, { raw: string; html: string }>();
+const renderedNotes = computed(() => {
+  const next = new Map<string, { raw: string; html: string }>();
+  for (const [id, assets] of slotAssets.value) {
+    const raw = assets.note;
+    const cached = noteHtmlCache.get(id);
+    if (cached?.raw === raw) {
+      next.set(id, cached);
+      continue;
+    }
+    let html = "";
+    if (raw.trim()) {
+      try { html = markdownAstEngine.renderMarkdown(raw, { linkMode: "web", useFastRenderer: false }); }
+      catch { html = raw; }
+    }
+    next.set(id, { raw, html });
   }
+  noteHtmlCache = next;
+  return next;
+});
+
+function renderNoteHtml(item: BoardLinkItem): string {
+  return renderedNotes.value.get(item.id)?.html || "";
 }
 
 function hasNote(item: BoardLinkItem): boolean {
-  return Boolean(getBookSlotNote(props.folder.id, item).trim());
+  return Boolean(slotAssets.value.get(item.id)?.note.trim());
 }
 
 function getSlotImage(item: BoardLinkItem): string {
-  return getBookSlotImage(props.folder.id, item);
+  return slotAssets.value.get(item.id)?.image || "";
+}
+
+const imageSaving = ref(new Set<string>());
+function isImageSaving(item: BoardLinkItem): boolean {
+  return imageSaving.value.has(item.id);
 }
 
 async function removeSlotImage(item: BoardLinkItem) {
+  if (isImageSaving(item)) return;
+  imageSaving.value.add(item.id);
   try { await setBookSlotImage(props.folder.id, item, '', getSlotImage(item)); }
   catch (error) { assetError(error); }
+  finally { imageSaving.value.delete(item.id); }
 }
 
 async function handleSlotPaste(item: BoardLinkItem, event: ClipboardEvent) {
@@ -190,14 +221,18 @@ async function handleSlotPaste(item: BoardLinkItem, event: ClipboardEvent) {
   if (!file) return;
   event.preventDefault();
   event.stopPropagation();
+  if (isImageSaving(item)) return;
   const bookId = props.folder.id;
   const capturedItem = { ...item };
   const expected = getSlotImage(item);
+  imageSaving.value.add(item.id);
   try {
+    await nextTick();
     const dataUrl = await readSiteScreenshot(file);
     await setBookSlotImage(bookId, capturedItem, dataUrl, expected);
     if (props.folder.id === bookId && editingSlotId.value === item.id) editingSlotId.value = null;
   } catch (error) { assetError(error); }
+  finally { imageSaving.value.delete(item.id); }
 }
 
 async function startEditNote(item: BoardLinkItem) {
@@ -272,70 +307,10 @@ function getSpreadDropSlot(idx: number): number {
   return Math.min((idx - 1) * 6, Math.max(0, linkItems.value.length - 1));
 }
 
-const slotMenu = ref<{ item: BoardLinkItem; x: number; y: number } | null>(null);
-const renamingSlotId = ref<string | null>(null);
-const renameDraft = ref("");
-const renameInputRef = ref<HTMLInputElement[] | HTMLInputElement | null>(null);
-
-function openSlotMenu(item: BoardLinkItem, event: MouseEvent) {
-  if (!props.renameBookItem && !props.removeFromBook) return;
-  const maxX = typeof window !== "undefined" ? window.innerWidth - 150 : event.clientX;
-  const maxY = typeof window !== "undefined" ? window.innerHeight - 100 : event.clientY;
-  slotMenu.value = {
-    item,
-    x: Math.max(8, Math.min(event.clientX, maxX)),
-    y: Math.max(8, Math.min(event.clientY, maxY)),
-  };
-}
-
-function closeSlotMenu() {
-  slotMenu.value = null;
-}
-
-function startRenameSlot(item: BoardLinkItem) {
-  closeSlotMenu();
-  renamingSlotId.value = item.id;
-  renameDraft.value = item.title || "";
-  void nextTick(() => {
-    const el = Array.isArray(renameInputRef.value) ? renameInputRef.value[0] : renameInputRef.value;
-    el?.focus();
-    el?.select();
-  });
-}
-
-function cancelRenameSlot() {
-  renamingSlotId.value = null;
-  renameDraft.value = "";
-}
-
-async function commitRenameSlot(item: BoardLinkItem) {
-  if (renamingSlotId.value !== item.id) return;
-  const next = renameDraft.value.trim();
-  renamingSlotId.value = null;
-  if (!next || next === item.title || !props.renameBookItem) return;
-  await props.renameBookItem(item, next);
-}
-
-async function deleteSlotItem(item: BoardLinkItem) {
-  closeSlotMenu();
-  await props.removeFromBook?.(item);
-}
-
 function onKeydown(event: KeyboardEvent) {
-  if (props.isTopMost === false) return;
+  // 共享菜单优先处理 Esc，不同时关闭书籍。
+  if (props.isTopMost === false || props.busy || event.defaultPrevented) return;
   if (event.key === "Escape") {
-    if (slotMenu.value) {
-      event.preventDefault();
-      event.stopPropagation();
-      closeSlotMenu();
-      return;
-    }
-    if (renamingSlotId.value) {
-      event.preventDefault();
-      event.stopPropagation();
-      cancelRenameSlot();
-      return;
-    }
     if (editingPageNumber.value !== null) {
       event.preventDefault();
       event.stopPropagation();
@@ -374,12 +349,10 @@ onMounted(() => {
     getElement: getWindowElement,
   });
   window.addEventListener("keydown", onKeydown);
-  window.addEventListener("pointerdown", closeSlotMenu);
 });
 onUnmounted(() => {
   windowManagerController.unregister(bookWindowId.value, getWindowElement);
   window.removeEventListener("keydown", onKeydown);
-  window.removeEventListener("pointerdown", closeSlotMenu);
 });
 </script>
 
@@ -475,11 +448,11 @@ onUnmounted(() => {
                     :data-book-slot="slot.globalNumber - 1"
                     tabindex="0"
                     @pointerdown="emit('dragStart', slot.item, $event)"
-                    @contextmenu.prevent.stop="openSlotMenu(slot.item, $event)"
+                    @contextmenu.prevent.stop="emit('tileMenu', slot.item, $event)"
                     @paste="handleSlotPaste(slot.item, $event)"
                   >
                     <button
-                      v-if="removeFromBook"
+                      v-if="removeFromBook && !slot.item.materials"
                       type="button"
                       class="bk-mini-btn bk-slot-remove danger"
                       title="从本书移出"
@@ -501,20 +474,7 @@ onUnmounted(() => {
                           @dragstart.prevent
                         >
                           <LauncherFavicon :link="slot.item" :mini="true" />
-                          <input
-                            v-if="renamingSlotId === slot.item.id"
-                            ref="renameInputRef"
-                            v-model="renameDraft"
-                            type="text"
-                            class="bk-slot-rename-input"
-                            @pointerdown.stop
-                            @click.stop.prevent
-                            @keydown.enter.prevent="commitRenameSlot(slot.item)"
-                            @keydown.esc.stop.prevent="cancelRenameSlot"
-                            @keydown.stop
-                            @blur="commitRenameSlot(slot.item)"
-                          />
-                          <span v-else class="bk-slot-title">{{ slot.item.title }}</span>
+                          <span class="bk-slot-title">{{ slot.item.title }}</span>
                         </a>
                       </div>
                       <div class="bk-slot-url" :title="slot.item.url">{{ slot.item.url }}</div>
@@ -550,12 +510,14 @@ onUnmounted(() => {
                       </div>
                     </div>
 
-                    <div
-                      class="bk-slot-note"
-                      :class="{ 'has-image': Boolean(getSlotImage(slot.item)) }"
-                      tabindex="0"
-                      @pointerdown.stop
-                      @paste="handleSlotPaste(slot.item, $event)"
+                    <BookMaterialPane
+                      :key="slot.item.id"
+                      :item="slot.item"
+                      :has-image="Boolean(getSlotImage(slot.item))"
+                      :image-saving="isImageSaving(slot.item)"
+                      :change-material="changeMaterial"
+                      :busy="busy"
+                      @image-paste="handleSlotPaste(slot.item, $event)"
                     >
                       <div
                         v-if="getSlotImage(slot.item)"
@@ -569,11 +531,16 @@ onUnmounted(() => {
                           class="bk-slot-image-remove"
                           title="移除图片"
                           aria-label="移除图片"
+                          :disabled="isImageSaving(slot.item)"
                           @click.stop="removeSlotImage(slot.item)"
                         ><AppIcon name="close" :size="11" /></button>
                       </div>
                       <div v-else class="bk-note-placeholder bk-media-placeholder">Ctrl+V 粘贴图片…</div>
-                    </div>
+                      <div v-if="isImageSaving(slot.item)" class="bk-image-progress" role="status" aria-live="polite">
+                        <AppIcon name="refresh" :size="18" spin />
+                        <span>处理中…</span>
+                      </div>
+                    </BookMaterialPane>
                   </div>
 
                   <!-- 空位（纯拖入槽） -->
@@ -621,29 +588,6 @@ onUnmounted(() => {
         </footer>
       </div>
 
-      <div
-        v-if="slotMenu"
-        class="bk-slot-ctx-menu"
-        role="menu"
-        :style="{ left: `${slotMenu.x}px`, top: `${slotMenu.y}px` }"
-        @pointerdown.stop
-        @contextmenu.prevent.stop
-      >
-        <button
-          v-if="renameBookItem"
-          type="button"
-          class="bk-slot-ctx-item"
-          role="menuitem"
-          @click="startRenameSlot(slotMenu.item)"
-        >重命名</button>
-        <button
-          v-if="removeFromBook"
-          type="button"
-          class="bk-slot-ctx-item is-danger"
-          role="menuitem"
-          @click="deleteSlotItem(slotMenu.item)"
-        >删除</button>
-      </div>
     </aside>
   </Teleport>
 </template>
@@ -981,6 +925,7 @@ onUnmounted(() => {
 }
 
 .bk-slot-note {
+  position: relative;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -993,6 +938,25 @@ onUnmounted(() => {
   justify-content: center;
   transition: border-color 0.15s ease;
   outline: none;
+}
+
+.bk-image-progress {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .bk-slot-note.has-image {
@@ -1259,54 +1223,4 @@ onUnmounted(() => {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--window-focus-color, var(--brand-accent)) 28%, transparent);
 }
 
-.bk-slot-rename-input {
-  flex: 1;
-  min-width: 0;
-  height: 22px;
-  padding: 0 6px;
-  border-radius: 5px;
-  border: 1px solid var(--brand-accent);
-  background: var(--panel);
-  color: var(--heading);
-  font-size: 12px;
-  outline: none;
-}
-
-.bk-slot-ctx-menu {
-  position: fixed;
-  z-index: 1200;
-  min-width: 128px;
-  padding: 5px;
-  border-radius: 10px;
-  border: 1px solid var(--tp-surface-overlay-border, var(--border));
-  background: var(--tp-surface-overlay-bg, var(--panel));
-  box-shadow: var(--tp-surface-menu-shadow);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.bk-slot-ctx-item {
-  width: 100%;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--heading);
-  font-size: 12.5px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.bk-slot-ctx-item:hover {
-  background: var(--surface-hover);
-}
-
-.bk-slot-ctx-item.is-danger {
-  color: var(--tp-status-rose);
-}
-
-.bk-slot-ctx-item.is-danger:hover {
-  background: color-mix(in srgb, var(--tp-status-rose) 12%, transparent);
-}
 </style>

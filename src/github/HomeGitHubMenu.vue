@@ -1,16 +1,8 @@
 <script setup lang="ts">
-import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import BoardContextMenuShell from "../launcher/BoardContextMenuShell.vue";
 import LauncherMoveMenu from "../launcher/LauncherMoveMenu.vue";
 import type { MoveTreeNode } from "../launcher/move-tree";
-import {
-  BOOK_CREATE_NODE_ID,
-  addExternalLinkToBook,
-  buildBookMenuTree,
-  createBookFromExternalLink,
-  initBookmarkBooksStore,
-} from "../bookmarks/bookmark-books";
 import { InlineEditStatus, InlineTitleInput, useInlineTitleEdit } from "../sdk/interactions";
 import { notifications } from "../sdk/notifications";
 import { gitHubService, type GitHubRawRepo } from "../services/github.service";
@@ -56,21 +48,9 @@ const emit = defineEmits<{
 }>();
 
 const flyout = ref(false);
-const bookFlyout = ref(false);
 const confirming = ref(false);
 const busy = ref(false);
 const actionError = ref("");
-const bookNodes = computed(() => buildBookMenuTree());
-
-watch(flyout, (open) => {
-  if (open) bookFlyout.value = false;
-});
-watch(bookFlyout, (open) => {
-  if (open) flyout.value = false;
-});
-onMounted(() => {
-  void initBookmarkBooksStore();
-});
 const creationSize = ref<GitHubFolderSize>("small");
 const shellRef = ref<{ canDismiss: boolean } | null>(null);
 const displayTitle = ref(
@@ -257,36 +237,6 @@ async function removeFolder() {
     busy.value = false;
   }
 }
-
-async function handleBookMenuSelect(selectionId: string) {
-  const repo = props.target.repo;
-  if (!repo || actionsBlocked.value) return;
-  const repoUrl = repo.html_url || `https://github.com/${repo.full_name}`;
-  busy.value = true;
-  actionError.value = "";
-  try {
-    if (selectionId === BOOK_CREATE_NODE_ID) {
-      const { bookTitle } = await createBookFromExternalLink({ title: repo.full_name, url: repoUrl });
-      notifications.show({
-        appName: "书籍",
-        title: "已创建书籍",
-        message: `${repo.full_name} → ${bookTitle}`,
-      });
-    } else {
-      const { bookTitle } = await addExternalLinkToBook(selectionId, { title: repo.full_name, url: repoUrl });
-      notifications.show({
-        appName: "书籍",
-        title: "已添加到书籍",
-        message: `${repo.full_name} → ${bookTitle}`,
-      });
-    }
-    emit("close");
-  } catch (err) {
-    actionError.value = err instanceof Error ? err.message : "书籍操作失败。";
-  } finally {
-    busy.value = false;
-  }
-}
 </script>
 
 <template>
@@ -295,7 +245,7 @@ async function handleBookMenuSelect(selectionId: string) {
     :anchor="target"
     :locked="locked"
     :editing="editing"
-    :flyout-open="flyout || bookFlyout"
+    :flyout-open="flyout"
     :error="actionError"
     :show-title-editor="Boolean(target.folder || target.isDefaultFolder)"
     :title="displayTitle"
@@ -395,17 +345,7 @@ async function handleBookMenuSelect(selectionId: string) {
           empty-text="暂无可移动的文件夹"
           @select="moveTo"
         />
-        <LauncherMoveMenu
-          v-model:open="bookFlyout"
-          :visible="true"
-          :disabled="actionsBlocked"
-          label="书籍"
-          :tree="bookNodes"
-          empty-text="暂无可用书籍"
-          @select="handleBookMenuSelect"
-        />
         <button type="button" :disabled="actionsBlocked" @click="openDetail">查看仓库详情</button>
-        <CollectContextButton :disabled="actionsBlocked" :item="{kind:'github',repo:target.repo.full_name}" @close="emit('close')" />
         <button
           type="button"
           class="danger"

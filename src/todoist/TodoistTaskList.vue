@@ -244,7 +244,6 @@ import {
 import { todoistService } from "../services/todoist.service";
 import { t } from "../i18n";
 
-const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
 const state = todoistTaskListState;
 
 const repoLinksVersion = ref(0);
@@ -296,7 +295,6 @@ const {
   onColDragOver, onColDragLeave, onTaskDragOver, onTaskDrop, onColDrop,
 } = useTodoistBoardDrag({
   state,
-  allowResourceDrag: () => props.embedded,
   isActive: () => todoistModuleState.active,
   editingTaskId: () => editingTaskId.value,
   closePopovers: closeAllPopovers,

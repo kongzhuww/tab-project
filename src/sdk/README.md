@@ -33,7 +33,7 @@
 - 每个账号和授权代次使用新的本地 Symbol；查询键含筛选与分页，不含凭据。换账号、撤权或销毁时同步 `reset()`。
 - 权限拒绝由适配器标记 `unauthorized: true`，清空快照；普通失败保留同范围结果。初始数据必须已经确认属于同一范围，不计为新鲜请求。
 - `state.phase` 为 idle、loading、refreshing、ready、empty、partial、error 或 unauthorized。错误与数据可共存，SDK 不决定文案、授权或隐藏策略。
-- 示例：`src/github/trending-store.ts` 与 `src/github/trending-service.ts`；AI HOT 见 `src/ai-workspace/useAiHotArticles.ts` 与 `src/services/aihot.service.ts`。关闭与暂离时是否取消，由业务适配器明确决定。
+- 示例：`src/github/trending-store.ts` 与 `src/github/trending-service.ts`。关闭与暂离时是否取消，由业务适配器明确决定。
 
 ## 图片查看器
 

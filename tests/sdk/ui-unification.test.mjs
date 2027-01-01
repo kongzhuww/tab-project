@@ -60,8 +60,6 @@ test("unified AppIcon and glass surface roles cover core frames, menus, drawers,
     "src/modules/PluginMarketDialog.vue",
     "src/settings/SettingsDialog.vue",
     "src/launcher/WebSiteTaskModal.vue",
-    "src/github/GitHubTaskModal.vue",
-    "src/bilibili/BiliVideoTaskModal.vue",
   ]) {
     const src = await read(drawerOrModalPath);
     assert.match(

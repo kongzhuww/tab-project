@@ -36,7 +36,7 @@ test('native polling, employee lock decoupling, lazy overlays, cache bounds, and
   assert.match(empWorker, /function patrolSerial/);
   assert.match(empWorker, /export async function runPatrolCycle[\s\S]*return patrolSerial/);
 
-  for (const name of ['mountSettings', 'mountNavWheel', 'mountBiliSubtitle', 'mountBiliVideoTask', 'mountGithubTask', 'mountWebSiteTask', 'mountImageViewer', 'mountBiliUpPreview', 'mountAppDialog']) {
+  for (const name of ['mountSettings', 'mountNavWheel', 'mountBiliSubtitle', 'mountWebSiteTask', 'mountImageViewer', 'mountBiliUpPreview', 'mountAppDialog']) {
     assert.ok(overlays.includes(name), `Missing useRetainedMount ${name} in AppOverlays.vue`);
   }
 

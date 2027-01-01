@@ -1,4 +1,4 @@
-import { ref, toRaw } from "vue";
+import { computed, ref, toRaw } from "vue";
 import { normalizeBookmarkFolderSizePath } from "./folder-size";
 import { bindBookDraft } from './book-sync';
 import { watchLocalStorageKeys, hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from '../core/storage-repo';
@@ -141,6 +141,8 @@ function readLocalStore(): BookmarkBooksStoreData {
 }
 
 export const bookmarkBooksState = ref<BookmarkBooksStoreData>(readLocalStore());
+// 全部视图复用当前素材快照的兼容索引，状态变化时由 Vue 自动失效。
+const siteAssetsIndex = computed(() => indexSiteAssets(bookmarkBooksState.value));
 let bookStateEpoch = 0;
 let legacySiteRemarks: Record<string, unknown> = {};
 
@@ -184,7 +186,7 @@ export async function initBookmarkBooksStore(): Promise<void> {
 }
 
 export function getSiteAssets(target: SiteAssetTarget, bookId?: string): SiteAssets {
-  return readSiteAssets(bookmarkBooksState.value, target, bookId);
+  return readSiteAssets(bookmarkBooksState.value, target, bookId, siteAssetsIndex.value);
 }
 export function getLegacySiteNote(url?: string): string {
   const key = siteAssetKey(url);

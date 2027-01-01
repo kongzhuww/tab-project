@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { TransitionGroup } from "vue";
+import { bookView } from "../bookmarks/book-materials";
 import LauncherTileContent from "./LauncherTileContent.vue";
 import {
   hasBookmarkHoverPreview,
@@ -104,7 +105,7 @@ function resolveLinkTitle(link: BoardLinkItem): string {
         @keydown.space.prevent="emit('activate', item, $event)"
         @contextmenu.prevent.stop="emit('menu', item, $event)"
       >
-        <LauncherTileContent :folder="item" :size="isBook?.(item) ? 'small' : (sizes[item.id] || 'small')" :is-book="isBook?.(item)" />
+        <LauncherTileContent :folder="isBook?.(item) ? bookView(item) : item" :size="isBook?.(item) ? 'small' : (sizes[item.id] || 'small')" :is-book="isBook?.(item)" />
       </div>
     </template>
   </TransitionGroup>

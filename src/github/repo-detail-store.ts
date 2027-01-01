@@ -6,7 +6,6 @@ import { setReadOnlyUiGitHub } from "../readonly/ui-context";
 import { ReadSessionSlot } from "../core/read-session";
 import { markdownAstEngine } from "../utils/markdown-ast";
 import { GitHubDetailReadError, readRepositoryDocument, readRepositorySpecificDocument } from "./detail-read";
-import { githubTaskCreation } from "../todoist/github-task-target";
 import { prepareReadmeHtml } from "./readme-html";
 
 export interface RepoHeadingItem {
@@ -210,7 +209,6 @@ class GitHubRepoDetailController {
   }
 
   public open(fullNameOrOwner: string, repoName?: string, initialMeta?: any): void {
-    if (githubTaskCreation.saving) return;
     const fullName = repoName ? `${fullNameOrOwner.trim()}/${repoName.trim()}` : fullNameOrOwner.trim();
     if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(fullName) || fullName.split("/").some(part => part === "." || part === "..")) return;
     if (state.isOpen && state.fullName.toLowerCase() === fullName.toLowerCase() && state.isLoading) return;
@@ -250,7 +248,6 @@ class GitHubRepoDetailController {
   }
 
   public close(): void {
-    if (githubTaskCreation.saving) return;
     this.stopReading(); ++state.revision; state.isOpen = false;
     setReadOnlyUiGitHub(null);
     // Keep the singleton account listener so closed-detail caches also invalidate.

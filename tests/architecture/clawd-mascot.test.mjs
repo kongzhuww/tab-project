@@ -156,5 +156,5 @@ test('reduced motion across hide/resume and AiWorkspaceDialog workspaceVisible w
   assert.equal(h.timers.size, 1);
   const dialog = await readFile(DIALOG_PATH, 'utf8');
   assert.doesNotMatch(dialog, /CipherRippleCanvas/);
-  assert.match(dialog, /<ClawdMascot[^>]*:hidden="!workspaceVisible\s*\|\|\s*Boolean\(activePanel\)[^"]*byokPendingApproval[^"]*nativePermission[^"]*nativeQueue\.hasItems\.value/);
+  assert.match(dialog, /<ClawdMascot[^>]*:hidden="!workspaceVisible\s*\|\|\s*!!byokPendingApproval[^"]*nativePermission[^"]*nativeQueue\.hasItems\.value/);
 });

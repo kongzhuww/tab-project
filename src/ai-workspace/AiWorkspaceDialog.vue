@@ -35,7 +35,6 @@ import ClawdMascot from "./ClawdMascot.vue";
 import LoadingIndicator from "./LoadingIndicator.vue";
 import ResourceAttachmentCard from "./ResourceAttachment.vue";
 import { messageWithResources, RESOURCE_LIMIT, type ResourceAttachment } from "./resource-content";
-import { parseTodoistResource, TODOIST_RESOURCE_MIME } from '../todoist/task-resource';
 import { shouldSendComposer } from "./composer-keyboard";
 import { aiWorkspaceBridge } from "./workspace-bridge";
 import ReplyFooter from './ReplyFooter.vue';
@@ -52,10 +51,7 @@ import { useResourceRetrieval } from "./useResourceRetrieval";
 const TokenHudPopover = defineAsyncComponent(() => import('./TokenHudPopover.vue'));
 const HomeUsageCard = defineAsyncComponent(() => import('./HomeUsageCard.vue'));
 
-const AiHotPanel = defineAsyncComponent(() => import('./AiHotPanel.vue'));
 const ContextCenter = defineAsyncComponent(() => import('./ContextCenter.vue'));
-const ResourcePanel = defineAsyncComponent(() => import('./ResourcePanel.vue'));
-const TodoistPanel = defineAsyncComponent(() => import('./TodoistPanel.vue'));
 const AiSettings = defineAsyncComponent(() => import('./AiSettings.vue'));
 const AiSchedulePanel = defineAsyncComponent(() => import('./AiSchedulePanel.vue'));
 const EmployeesPanel = defineAsyncComponent(() => import('../agents/EmployeesPanel.vue'));
@@ -121,7 +117,6 @@ watch(workspaceVisible, visible => {
     void refreshNativeAgent();
     void refreshMcpServers();
   } else {
-    activePanel.value = null;
     settingsOpen.value = false;
     settingsBusy.value = false;
   }
@@ -179,14 +174,10 @@ watch(workspaceVisible, visible => {
   const requested = readAiSettingsLink(location.href);
   if (requested) { settingsLinkHandled = true; openSettings(requested); }
 }, { immediate: true });
-const activePanel = ref<'aihot' | 'bilibili' | 'github' | 'todoist' | null>(null);
-const todoistPanelOpened = ref(false);
-watch(activePanel, panel => { if (panel === 'todoist') todoistPanelOpened.value = true; });
-const resourceBrowserOpen = computed(() => workspaceSection.value === 'chat' && Boolean(activePanel.value));
 const composerWrap = ref<HTMLElement | null>(null);
 let composerMotion: Animation | undefined;
 let composerMotionVersion = 0;
-watch([resourceBrowserOpen, () => currentConversation.value], async () => {
+watch(() => currentConversation.value, async () => {
   const node = composerWrap.value;
   if (!node || !workspaceVisible.value || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const before = node.getBoundingClientRect();
@@ -206,28 +197,6 @@ onBeforeUnmount(() => {
   composerMotionVersion++;
   composerMotion?.cancel();
 });
-const dragged = ref<{ kind:'resource'; value:ResourceAttachment } | { kind:'article'; value:AiHotFeedArticle } | null>(null);
-const todoistDragOver = ref(false);
-function hasTodoistDrag(event:DragEvent) { return activePanel.value === 'todoist' && Array.from(event.dataTransfer?.types || []).includes(TODOIST_RESOURCE_MIME); }
-function acceptDrag(event:DragEvent) { if ((dragged.value || hasTodoistDrag(event)) && !anySending.value) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'; todoistDragOver.value = hasTodoistDrag(event); } }
-function leaveComposer(event:DragEvent) { if (!event.currentTarget || !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) todoistDragOver.value = false; }
-function dropResource(event:DragEvent) {
-  const todoist = hasTodoistDrag(event);
-  todoistDragOver.value = false;
-  if ((!dragged.value && !todoist) || anySending.value) return;
-  event.preventDefault();
-  if (todoist) {
-    const resource = parseTodoistResource(event.dataTransfer?.getData(TODOIST_RESOURCE_MIME) || '');
-    if (resource && !draft.value.resources.some(item => item.kind === 'todoist' && item.id === resource.id)) toggleResource(resource);
-  } else {
-    const item=dragged.value; dragged.value=null;
-    if (!item) return;
-    if (item.kind === 'article') {
-      if (!draft.value.articles.some(article => article.url === item.value.url && article.title === item.value.title)) toggleArticle(item.value);
-    } else if (!draft.value.resources.some(resource => resource.kind === item.value.kind && resource.id.toLowerCase() === item.value.id.toLowerCase())) toggleResource(item.value);
-  }
-  void nextTick(() => composerInput.value?.focus());
-}
 const composerInput = ref<HTMLTextAreaElement | null>(null);
 const drafts = reactive<Record<string, { text: string; recipient?:string; recipientDir?:string; articles: AiHotFeedArticle[]; resources: ResourceAttachment[] }>>({ new: { text: "", articles: [], resources: [] } });
 const draftKey = computed(() => service.value === 'native'
@@ -299,7 +268,6 @@ watch(() => [workspaceVisible.value, aiWorkspaceBridge.pending?.id, anySending.v
         if (service.value === 'deepseek') byokError.value = message; else notice.value = message;
       }
     }
-    activePanel.value = null;
     void nextTick(() => composerInput.value?.focus());
   }
   if (aiWorkspaceBridge.pending?.id === id) aiWorkspaceBridge.pending = null;
@@ -311,7 +279,7 @@ function navigateWorkspace(section: Exclude<WorkspaceSection,'chat'>) {
     }
     contextOpened.value=true;
   }
-  workspaceSection.value = section; activePanel.value = null;
+  workspaceSection.value = section;
   if (section === 'schedule') scheduleOpened.value = true;
   if (section === 'agents') agentsOpened.value = true;
 }
@@ -521,23 +489,15 @@ function createAutomationWithPrompt() {
 function onConnectionChanged() {
   void nativeAgent.refreshStatus();
 }
-function toggleArticle(article: AiHotFeedArticle) {
+function removeArticle(article: AiHotFeedArticle) {
   if (anySending.value) return;
-  const list = draft.value.articles;
-  const index = list.findIndex(item => item.url === article.url && item.title === article.title);
-  if (index >= 0) list.splice(index, 1); else list.push(article);
+  const index = draft.value.articles.indexOf(article);
+  if (index >= 0) draft.value.articles.splice(index, 1);
 }
-function selectArticle(article: AiHotFeedArticle) {
+function removeResource(resource: ResourceAttachment) {
   if (anySending.value) return;
-  toggleArticle(article);
-}
-function toggleResource(resource: ResourceAttachment) {
-  if (anySending.value) return;
-  const list = draft.value.resources;
-  const index = list.findIndex(item => item.kind === resource.kind && item.id.toLowerCase() === resource.id.toLowerCase());
-  if (index >= 0) list.splice(index, 1);
-  else if (list.length >= RESOURCE_LIMIT) notice.value = `每条消息最多添加 ${RESOURCE_LIMIT} 个资源。`;
-  else { list.push(resource); notice.value = ''; }
+  const index = draft.value.resources.indexOf(resource);
+  if (index >= 0) draft.value.resources.splice(index, 1);
 }
 function updateResource(resource: ResourceAttachment) {
   const list = draft.value.resources;
@@ -756,15 +716,15 @@ async function send() {
       <ConversationSidebar :section="workspaceSection" :service="service" :selected-id="service === 'native' ? nativeCurrentId : byokCurrentId" :conversations="localConversations" :native-conversations="nativeConversations" :active-cwd="nativeAgent.activeCwd.value" :disabled="navigationLocked" :running="nativeAgent.hasRunning.value" @new="newConversation" @navigate="navigateWorkspace" @select-conversation="openLocalConversation" @delete-conversation="byok.removeChat" @toggle-star-conversation="byok.toggleStar" @toggle-archive-conversation="byok.toggleArchive" @select-native-conversation="openNativeConversation" @delete-native-conversation="nativeAgent.removeChat" @toggle-star-native-conversation="nativeAgent.toggleStar" @toggle-archive-native-conversation="nativeAgent.toggleArchive" @clear-regular-conversations="clearRegularWorkspaceConversations" @open-settings="openSettings()">
         <NativeTaskList :tasks="nativeAgent.tasks.value" :selected="service === 'native' ? nativeCurrentId : ''" :disabled="navigationLocked" @select="openNativeConversation" @stop="nativeAgent.stop" @dismiss="nativeAgent.dismissTask" />
       </ConversationSidebar>
-      <main class="workspace-main" :class="{'new-view':workspaceSection === 'chat' && !currentConversation, 'embedded-view':workspaceSection !== 'chat', 'browsing-resources':resourceBrowserOpen}">
+      <main class="workspace-main" :class="{'new-view':workspaceSection === 'chat' && !currentConversation, 'embedded-view':workspaceSection !== 'chat'}">
         <nav v-if="workspaceSection === 'chat' && !handoff.open.value && railAnchors.length > 1" class="turn-rail" aria-label="对话轮次导航">
           <button v-for="anchor in railAnchors" :key="anchor.idx" type="button" class="rail-dot" :class="{ active: activeRailIndex === anchor.idx }" :title="anchor.label" :aria-label="`跳转到：${anchor.label}`" @click="scrollToTurn(anchor.idx)" />
         </nav>
         <template v-if="workspaceSection === 'chat'">
         <p v-if="notice" class="notice" role="status">{{ notice }}</p>
         <p v-if="service === 'deepseek' && byokError" class="alert" role="alert">{{ byokError }}</p>
-        <HomeUsageCard v-if="!handoff.open.value && workspaceSection === 'chat' && !currentConversation && !resourceBrowserOpen" :native-conversations="nativeConversations" :local-conversations="localConversations" />
-        <div v-if="!handoff.open.value && workspaceSection === 'chat' && !currentConversation && !resourceBrowserOpen" class="welcome-topbar-actions">
+        <HomeUsageCard v-if="!handoff.open.value && workspaceSection === 'chat' && !currentConversation" :native-conversations="nativeConversations" :local-conversations="localConversations" />
+        <div v-if="!handoff.open.value && workspaceSection === 'chat' && !currentConversation" class="welcome-topbar-actions">
           <span class="welcome-status-pill" :class="{ ready: service === 'native' ? nativeConnected : byokConfigured }">
             <i class="status-dot" aria-hidden="true" />
             <span>{{ service === 'native' ? (nativeConnected ? `本机终端 · ${nativeActiveAgentLabel}` : '本机终端未连接') : (byokConfigured ? `${byokLabel} · ${byokModel}` : '模型服务未配置') }}</span>
@@ -798,7 +758,7 @@ async function send() {
             </p>
           </div>
         </div>
-        <div v-show="!handoff.open.value" ref="composerWrap" class="composer-wrap" :class="{centered:!currentConversation, 'drag-over-available':Boolean(dragged) || todoistDragOver}" @dragover="acceptDrag" @dragleave="leaveComposer" @drop="dropResource">
+        <div v-show="!handoff.open.value" ref="composerWrap" class="composer-wrap" :class="{centered:!currentConversation}">
           <TokenHudPopover v-if="hudOpen" :key="hudAlign" :plan="contextPlan" :telemetry="sessionTelemetry" :can-compact="service === 'native' && nativeActiveAgentId === 'pi'" :service="service" :provider-label="byokCurrent?.providerLabel || byokLabel" :pi-models="nativeActiveAgentId === 'pi' ? nativePiModels : []" :deepseek-models="deepseekModels" :anchor-rect="hudAnchorRect" :align="hudAlign" @close="hudOpen = false" @compact="fillCompactCommand" @refresh="refreshHudTelemetry" />
           <p v-if="service === 'native' && !nativeError && nativeAgent.blockReason.value" class="notice" role="status">{{ nativeAgent.blockReason.value }}</p>
           <p v-if="service === 'native' && nativeError" class="alert" role="alert">{{ nativeError }}</p>
@@ -828,17 +788,14 @@ async function send() {
             </div>
             <small class="retrieval-meta">将发送至：{{ service === 'native' ? nativeActiveAgentLabel : (byokCurrent?.providerLabel || byokLabel) }} · 预计约 {{ estimatedRetrievalTokens }} tokens</small>
           </div>
-          <div v-if="draft.resources.length" class="resource-attachments"><ResourceAttachmentCard v-for="resource in draft.resources" :key="`${draftKey}:${resource.kind}:${resource.id}`" :resource="resource" :disabled="anySending" @update="updateResource" @remove="toggleResource(resource)" /></div>
-          <div v-if="draft.articles.length" class="attachments"><span v-for="article in draft.articles" :key="article.url + article.title" class="attachment"><span class="attachment-title" :title="article.title">✦ {{ article.title }}</span><button type="button" class="attachment-remove" :disabled="anySending" :aria-label="`移除 ${article.title}`" title="移除文章" @click="toggleArticle(article)">×</button></span></div>
+          <div v-if="draft.resources.length" class="resource-attachments"><ResourceAttachmentCard v-for="resource in draft.resources" :key="`${draftKey}:${resource.kind}:${resource.id}`" :resource="resource" :disabled="anySending" @update="updateResource" @remove="removeResource(resource)" /></div>
+          <div v-if="draft.articles.length" class="attachments"><span v-for="article in draft.articles" :key="article.url + article.title" class="attachment"><span class="attachment-title" :title="article.title">✦ {{ article.title }}</span><button type="button" class="attachment-remove" :disabled="anySending" :aria-label="`移除 ${article.title}`" title="移除文章" @click="removeArticle(article)">×</button></span></div>
           <NativeComposerMenu v-if="service === 'native'" ref="projectMenu" :key="JSON.stringify([draftKey,nativeAgent.activeCwd.value,nativeActiveAgentId,nativeActiveModel])" :text="draft.text" :cwd="nativeAgent.activeCwd.value" :target="nativeActiveAgentLabel" :supported="Boolean(nativeHostInfo?.projectReferences)" :disabled="anySending || queueMode" :visible="workspaceVisible && workspaceSection === 'chat' && !settingsOpen" @text="draft.text = $event" @command="composerCommand" @focus="composerInput?.focus()" />
           <NativeQueueBar v-if="service === 'native'" :queue="nativeQueue" :busy="anySending || Boolean(nativeAgent.blockReason.value)" :connected="nativeConnected" />
-          <div class="composer"><ClawdMascot :is-running="anySending" :is-thinking="isPetThinking" :has-error="activePetError" :hidden="!workspaceVisible || Boolean(activePanel) || !!byokPendingApproval || (service === 'native' && (!!nativePermission || nativeQueue.hasItems.value))" /><div class="composer-input-row"><textarea ref="composerInput" v-model="draft.text" :disabled="anySending && !queueMode" rows="1" :placeholder="queueMode ? '输入下一条消息，Enter 加入队列…' : service === 'native' ? `${nativeActiveAgentLabel} · / 命令 · @ 项目文件 · ! 终端…` : '描述任务或提出问题…'" @input="resizeComposer" @keydown="onComposerKeydown" /><button v-if="queueMode" type="button" class="turbo-btn queue-add" :disabled="!draft.text.trim()" aria-label="加入队列" @click="send">排队</button><button v-if="nativeCanStop" type="button" class="send-button stop-button" :disabled="nativeStopping" :title="nativeStopping ? '正在停止' : '停止本机 Agent'" aria-label="停止本机 Agent" @click="nativeAgent.stop()">■</button><button v-else-if="byokSending" type="button" class="send-button stop-button" aria-label="停止生成" @click="byok.stop">■</button><button v-else-if="!queueMode" type="button" class="send-button" :class="{ ready: Boolean(draft.text.trim()) }" :disabled="nativeSending || !draft.text.trim() || (service === 'native' ? !nativeConnected : !byokConfigured)" aria-label="发送消息" @click="send"><span v-if="nativeSending">…</span><AppIcon v-else name="corner-down-left" :size="19" /></button></div><div class="composer-toolbar"><div class="composer-left"><button v-if="service === 'native'" type="button" class="turbo-btn" :class="{ active: nativeToolsEnabled }" :disabled="anySending || nativeActiveAgentId === 'opencode'" :aria-pressed="nativeActiveAgentId === 'opencode' ? undefined : nativeToolsEnabled" :title="nativeAgent.toolHint.value" @click="nativeAgent.toggleToolsEnabled()"><AppIcon name="shield-check" :size="14" /><span>{{ nativeAgent.toolMode.value }}</span></button><ComposerTools ref="composerTools" :panel-open="Boolean(activePanel)" :selected="activePanel" :open-up="currentConversation" :busy="anySending" :searching="retrievalSearching" @select="activePanel=$event" @retrieve="searchStagedResources()" @mount="mountPicker?.show($event)" /><McpMountPopover ref="mountPicker" @focus-tools="composerTools?.focus()" :servers="mcpServers" :mounted-ids="mountedMcpIds" :open-up="currentConversation" :disabled="anySending" @toggle-mount="toggleMountedMcp" @open-mcp-settings="openSettings('mcp')" /><NativeWorkspacePicker v-if="service === 'native'" :cwd="nativeAgent.activeCwd.value" :default-cwd="nativeAgent.defaultCwd.value" :picker="Boolean(nativeHostInfo?.directoryPicker)" :disabled="navigationLocked || !nativeConnected" :visible="workspaceVisible && workspaceSection === 'chat'" @select="nativeAgent.switchWorkspace" /><button v-if="sessionTelemetry.turnCount" type="button" class="hud-stats-trigger" data-hud-trigger="1" :aria-expanded="hudOpen && hudAlign==='left'" title="查看轮次、工具、速度、缓存和 Token 用量" @click="toggleHud($event, 'left')">{{ sessionTelemetry.turnCount }} 轮 · {{ sessionTelemetry.totalToolCalls }} 步</button></div><div class="composer-right"><ProviderPicker ref="providerPicker" :service="service" :selected-id="service === 'native' ? (nativeActiveModel || 'native') : byokCurrent?.model || byokModel" :selected-provider-id="byokCurrent?.providerId || byokProviderId" :effort="byokCurrent?.reasoningEffort || byokEffort" :pi-thinking="nativeActiveThinking" :models="deepseekModels" :model-pool="byokModelPool" :byok-label="byokCurrent?.providerLabel || byokLabel" :byok-configured="byokConfigured" :pi-models="nativePiModels" :native-agents="nativeDiscoveredAgents" :acp-profiles="nativeAcpProfiles" :native-agent-id="nativeActiveAgentId" :native-agent-label="nativeActiveAgentLabel" :native-model-mode="nativeAgent.modelMode.value" :session-models="nativeCurrent?.sessionModels" :native-connected="nativeConnected" :pi-available="Boolean(nativeHostInfo?.piAvailable)" :disabled="anySending" @choose-model="service === 'deepseek' ? byok.chooseModel($event) : chooseDeepseek($event)" @choose-provider-model="chooseProviderModel" @choose-native="chooseNative" @choose-effort="byok.chooseEffort" @choose-pi-thinking="nativeAgent.chooseThinking" @open-settings="openSettings('providers')" @open-native-settings="openSettings('native')" /><button type="button" class="hud-ring-btn" data-hud-trigger="1" :aria-expanded="hudOpen && hudAlign==='right'" title="上下文检查器 · 本次发送与用量估算" aria-label="上下文检查器" @click="toggleHud($event, 'right')"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="var(--border,#dce3ec)" stroke-width="2.1"/><circle v-if="showContextEstimate" cx="8" cy="8" r="5.6" fill="none" :stroke="sessionTelemetry.ringColor" stroke-width="2.1" :stroke-dasharray="`${((sessionTelemetry.remainingPct / 100) * 35.19).toFixed(2)} 35.19`" stroke-linecap="round"/></svg><span v-if="showContextEstimate">≈{{ Math.round(sessionTelemetry.remainingPct) }}%</span></button></div></div></div>
+          <div class="composer"><ClawdMascot :is-running="anySending" :is-thinking="isPetThinking" :has-error="activePetError" :hidden="!workspaceVisible || !!byokPendingApproval || (service === 'native' && (!!nativePermission || nativeQueue.hasItems.value))" /><div class="composer-input-row"><textarea ref="composerInput" v-model="draft.text" :disabled="anySending && !queueMode" rows="1" :placeholder="queueMode ? '输入下一条消息，Enter 加入队列…' : service === 'native' ? `${nativeActiveAgentLabel} · / 命令 · @ 项目文件 · ! 终端…` : '描述任务或提出问题…'" @input="resizeComposer" @keydown="onComposerKeydown" /><button v-if="queueMode" type="button" class="turbo-btn queue-add" :disabled="!draft.text.trim()" aria-label="加入队列" @click="send">排队</button><button v-if="nativeCanStop" type="button" class="send-button stop-button" :disabled="nativeStopping" :title="nativeStopping ? '正在停止' : '停止本机 Agent'" aria-label="停止本机 Agent" @click="nativeAgent.stop()">■</button><button v-else-if="byokSending" type="button" class="send-button stop-button" aria-label="停止生成" @click="byok.stop">■</button><button v-else-if="!queueMode" type="button" class="send-button" :class="{ ready: Boolean(draft.text.trim()) }" :disabled="nativeSending || !draft.text.trim() || (service === 'native' ? !nativeConnected : !byokConfigured)" aria-label="发送消息" @click="send"><span v-if="nativeSending">…</span><AppIcon v-else name="corner-down-left" :size="19" /></button></div><div class="composer-toolbar"><div class="composer-left"><button v-if="service === 'native'" type="button" class="turbo-btn" :class="{ active: nativeToolsEnabled }" :disabled="anySending || nativeActiveAgentId === 'opencode'" :aria-pressed="nativeActiveAgentId === 'opencode' ? undefined : nativeToolsEnabled" :title="nativeAgent.toolHint.value" @click="nativeAgent.toggleToolsEnabled()"><AppIcon name="shield-check" :size="14" /><span>{{ nativeAgent.toolMode.value }}</span></button><ComposerTools ref="composerTools" :open-up="currentConversation" :busy="anySending" :searching="retrievalSearching" @retrieve="searchStagedResources()" @mount="mountPicker?.show($event)" /><McpMountPopover ref="mountPicker" @focus-tools="composerTools?.focus()" :servers="mcpServers" :mounted-ids="mountedMcpIds" :open-up="currentConversation" :disabled="anySending" @toggle-mount="toggleMountedMcp" @open-mcp-settings="openSettings('mcp')" /><NativeWorkspacePicker v-if="service === 'native'" :cwd="nativeAgent.activeCwd.value" :default-cwd="nativeAgent.defaultCwd.value" :picker="Boolean(nativeHostInfo?.directoryPicker)" :disabled="navigationLocked || !nativeConnected" :visible="workspaceVisible && workspaceSection === 'chat'" @select="nativeAgent.switchWorkspace" /><button v-if="sessionTelemetry.turnCount" type="button" class="hud-stats-trigger" data-hud-trigger="1" :aria-expanded="hudOpen && hudAlign==='left'" title="查看轮次、工具、速度、缓存和 Token 用量" @click="toggleHud($event, 'left')">{{ sessionTelemetry.turnCount }} 轮 · {{ sessionTelemetry.totalToolCalls }} 步</button></div><div class="composer-right"><ProviderPicker ref="providerPicker" :service="service" :selected-id="service === 'native' ? (nativeActiveModel || 'native') : byokCurrent?.model || byokModel" :selected-provider-id="byokCurrent?.providerId || byokProviderId" :effort="byokCurrent?.reasoningEffort || byokEffort" :pi-thinking="nativeActiveThinking" :models="deepseekModels" :model-pool="byokModelPool" :byok-label="byokCurrent?.providerLabel || byokLabel" :byok-configured="byokConfigured" :pi-models="nativePiModels" :native-agents="nativeDiscoveredAgents" :acp-profiles="nativeAcpProfiles" :native-agent-id="nativeActiveAgentId" :native-agent-label="nativeActiveAgentLabel" :native-model-mode="nativeAgent.modelMode.value" :session-models="nativeCurrent?.sessionModels" :native-connected="nativeConnected" :pi-available="Boolean(nativeHostInfo?.piAvailable)" :disabled="anySending" @choose-model="service === 'deepseek' ? byok.chooseModel($event) : chooseDeepseek($event)" @choose-provider-model="chooseProviderModel" @choose-native="chooseNative" @choose-effort="byok.chooseEffort" @choose-pi-thinking="nativeAgent.chooseThinking" @open-settings="openSettings('providers')" @open-native-settings="openSettings('native')" /><button type="button" class="hud-ring-btn" data-hud-trigger="1" :aria-expanded="hudOpen && hudAlign==='right'" title="上下文检查器 · 本次发送与用量估算" aria-label="上下文检查器" @click="toggleHud($event, 'right')"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="var(--border,#dce3ec)" stroke-width="2.1"/><circle v-if="showContextEstimate" cx="8" cy="8" r="5.6" fill="none" :stroke="sessionTelemetry.ringColor" stroke-width="2.1" :stroke-dasharray="`${((sessionTelemetry.remainingPct / 100) * 35.19).toFixed(2)} 35.19`" stroke-linecap="round"/></svg><span v-if="showContextEstimate">≈{{ Math.round(sessionTelemetry.remainingPct) }}%</span></button></div></div></div>
           <p class="composer-hint"><template v-if="service === 'deepseek' && !byokConfigured">请先<button class="inline-setting" type="button" @click="openSettings('deepseek')">配置模型服务（或本机 Ollama）</button>。</template><template v-else-if="service === 'native' && !nativeConnected">请先<button class="inline-setting" type="button" @click="openSettings('native')">一键开启本机终端</button>（或切换右上角模型服务使用云端/Ollama）。</template><template v-else-if="service === 'native'"><NativeGitPanel v-if="nativeHostInfo?.gitWorkspace && nativeAgent.activeCwd.value && workspaceVisible && workspaceSection === 'chat'" :key="nativeAgent.activeCwd.value" :cwd="nativeAgent.activeCwd.value" :sending="nativeSending" :supports-tracking="Boolean(nativeHostInfo?.gitTurn)" :tracking="nativeAgent.tracking.value" @toggle-tracking="nativeAgent.toggleTracking" />本机 {{ nativeActiveAgentLabel }} · {{ nativeAgent.sessionHint.value }}</template><template v-else-if="draft.articles.length || draft.resources.length">所选资源将随消息发送，请检查敏感内容。</template><span>{{ queueMode ? 'Enter 排队' : 'Enter 发送' }} · Shift + Enter 换行</span></p>
         </div>
-        <AiHotPanel v-if="activePanel === 'aihot'" class="tool-resource-enter" :selected="draft.articles" :disabled="anySending" @close="activePanel=null" @select="selectArticle" @drag-start="dragged={kind:'article',value:$event}" @drag-end="dragged=null" />
-        <ResourcePanel v-else-if="activePanel === 'bilibili' || activePanel === 'github'" class="tool-resource-enter" :key="activePanel" :kind="activePanel" :selected-resources="draft.resources" :disabled="anySending" @select="toggleResource" @close="activePanel=null" @drag-start="dragged={kind:'resource',value:$event}" @drag-end="dragged=null" />
         </template>
-        <Transition name="tool-panel"><TodoistPanel v-if="todoistPanelOpened" v-show="workspaceSection === 'chat' && activePanel === 'todoist'" :active="workspaceVisible && workspaceSection === 'chat' && activePanel === 'todoist'" @close="activePanel=null" /></Transition>
         <ContextCenter v-if="contextOpened" v-show="workspaceSection==='context'" :active="workspaceVisible && workspaceSection==='context' && !settingsOpen" :native="service==='native'" :cwd="nativeAgent.activeCwd.value" :can-search-files="service==='native' && nativeConnected && !!nativeHostInfo?.projectReferences" :target="service==='native' ? nativeActiveAgentLabel : '当前'" :target-key="JSON.stringify([draftKey,nativeActiveAgentId,nativeActiveModel])" :blocked="contextBlocked" @insert="insertContext" />
         <NativeTaskCenter v-if="workspaceSection === 'tasks'" :agent="nativeAgent" :disabled="navigationLocked" @open="openNativeConversation" />
         <EmployeesPanel v-if="agentsOpened" v-show="workspaceSection === 'agents'" :active="workspaceVisible && workspaceSection === 'agents'" @open-library="openStandaloneLibrary" />
@@ -934,17 +891,7 @@ async function send() {
 .attachment .attachment-remove { flex:none; display:grid; place-items:center; width:20px; height:20px; padding:0; border-radius:50%; font-size:16px; line-height:1; color:var(--text); cursor:pointer; }
 .attachment .attachment-remove:hover,.attachment .attachment-remove:focus-visible { background:rgba(82,98,122,.16); }
 .workspace-main.embedded-view { padding:0; overflow:hidden; }
-.workspace-main.browsing-resources { overflow:hidden; padding-top:18px; }
-.workspace-main.browsing-resources .welcome,.workspace-main.browsing-resources .conversation,.workspace-main.browsing-resources .conversation-header { display:none; }
-.workspace-main.browsing-resources .composer-wrap,.workspace-main.browsing-resources .composer-wrap.centered { flex:none; max-width:800px; margin:0 auto 12px; padding-right:0; }
-.workspace-main.browsing-resources .resource-attachments { max-height:18vh; }
-.tool-resource-enter { animation:tool-resource-in .56s cubic-bezier(.22,1,.36,1); }
-.tool-panel-enter-active { transition:opacity .44s ease,transform .56s cubic-bezier(.22,1,.36,1); }
-.tool-panel-enter-from { opacity:0; transform:translateY(22px); }
-@keyframes tool-resource-in { from { opacity:0; transform:translateY(22px); } to { opacity:1; transform:translateY(0); } }
-@media(prefers-reduced-motion:reduce) { .tool-resource-enter { animation:none; } .tool-panel-enter-active { transition:none; } }
-.composer-wrap.drag-over-available .composer { outline:2px dashed var(--window-focus-color,#0ea5e9); outline-offset:3px; }
-@media(max-width:850px) { .workspace-main.browsing-resources .composer-wrap,.workspace-main.browsing-resources .composer-wrap.centered { margin-top:12px; } .welcome-topbar-actions { display:none; } }
+@media(max-width:850px) { .welcome-topbar-actions { display:none; } }
 .side-loading { padding:4px 9px; }
 .retrieval-notice { margin:0 8px 8px; padding:7px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:12px; }
 .retrieval-confirm-card { margin:0 8px 8px; padding:10px 12px; border-radius:11px; border:1px solid var(--border); background:var(--surface); display:flex; flex-direction:column; gap:6px; font-size:12px; color:var(--text); }

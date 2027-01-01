@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, shallowRef } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { bookView, type ChangeMaterial } from "./book-materials";
+import { changeBookMaterial } from "./book-material-actions";
 import HomeCollectionBoard, { type BoardSectionTab } from "../launcher/HomeCollectionBoard.vue";
+import type { ChromeBookmarkNode } from "../services/bookmarks.service";
 import type { SectionMoveCommit } from "../bookmarks/section-tab-drag";
 import {
+  apiCall,
   moveBoardNode,
   projectBookmarkBoard,
+  projectBookmarkFolderOrder,
   readBookmarkBoardWithProgress,
   subscribeBookmarkBoard,
   type BookmarkBoardFolder,
@@ -107,8 +112,16 @@ const sectionTabs = computed<BoardSectionTab[]>(() =>
   }))
 );
 
+const showPendingStatus = ref(false);
+let pendingStatusTimer: ReturnType<typeof setTimeout> | undefined;
+watch(() => saving.value || loading.value, pending => {
+  clearTimeout(pendingStatusTimer);
+  if (!pending) showPendingStatus.value = false;
+  else pendingStatusTimer = setTimeout(() => { showPendingStatus.value = true; }, 300);
+});
 const status = computed(
-  () => error.value || (loading.value && board.value.sources.length ? "正在同步最新书签…" : message.value)
+  () => error.value || message.value || (showPendingStatus.value && board.value.sources.length
+    ? saving.value ? "正在保存书签…" : "正在同步最新书签…" : "")
 );
 const writeBlocked = computed(() => saving.value || loading.value || writeUncertain.value);
 
@@ -308,7 +321,7 @@ async function refreshBoard(retainPreview = false) {
       }
       const validFolderIds = new Set(board.value.folders.keys());
       boardRef.value?.syncOpenedFolders(validFolderIds);
-      syncBoardBooks(board.value.folders.values(), bookmarkBindings);
+      syncBoardBooks(Array.from(board.value.folders.values(), bookView), bookmarkBindings);
       const resolvedSizes = resolveBookmarkFolderSizes(
         board.value.folders.entries(),
         typeof localStorage === "undefined" ? undefined : localStorage,
@@ -376,7 +389,7 @@ function scheduleRefresh() {
   }, 180);
 }
 
-async function mutate<T>(action: () => Promise<T>, retainPreview = false): Promise<T> {
+async function mutate<T>(action: () => Promise<T>, retainPreview = false, reconcile?: () => Promise<boolean>): Promise<T> {
   if (writeBlocked.value) throw new Error("正在操作或结果未确认，请刷新核对后再操作。");
   if (!retainPreview) {
     boardRef.value?.cancelDrag();
@@ -388,8 +401,13 @@ async function mutate<T>(action: () => Promise<T>, retainPreview = false): Promi
   emit("busy", true);
   error.value = "";
   message.value = "";
+  let reconciled = false;
   try {
-    return await action();
+    const result = await action();
+    if (reconcile && mounted) {
+      try { reconciled = await reconcile(); } catch { /* 局部回读不可用时仍走完整核对。 */ }
+    }
+    return result;
   } catch (err) {
     const msg = err instanceof Error ? err.message : "保存失败，请刷新核对。";
     if (mounted) {
@@ -401,7 +419,13 @@ async function mutate<T>(action: () => Promise<T>, retainPreview = false): Promi
   } finally {
     saving.value = false;
     emit("busy", false);
-    if (mounted && !writeUncertain.value) await refreshBoard(retainPreview);
+    if (mounted && !writeUncertain.value) {
+      const failure = error.value;
+      if (reconciled) scheduleRefresh();
+      else await refreshBoard(retainPreview);
+      // 完整回读会清空读取错误，但不能吞掉本次保存失败的提示。
+      if (failure && !error.value) error.value = failure;
+    }
   }
 }
 
@@ -409,11 +433,20 @@ function moveItem(item: BookmarkBoardItem, parentId: string, beforeId?: string, 
   if (!accepts(item, parentId)) return Promise.reject(new Error("不能移入自身、子文件夹或浏览器固定根目录。"));
   const fromParentId = item.parentId || "";
   return mutate(async () => {
-    await moveBoardNode(item.id, parentId, beforeId, atEnd, item.parentId);
+    const nativeId = item.kind === "link" ? item.materials?.folderId || item.id : item.id;
+    await moveBoardNode(nativeId, parentId, beforeId, atEnd, item.parentId);
     if (item.kind === "link" && fromParentId !== parentId) {
       migrateBookSlotAssets(fromParentId, parentId, item);
     }
-  }, true);
+  }, true, fromParentId === parentId ? async () => {
+    const snapshot = board.value;
+    const children = await apiCall<ChromeBookmarkNode[]>(callback => chrome.bookmarks.getChildren(parentId, callback));
+    if (!mounted || board.value !== snapshot) return false;
+    const updated = projectBookmarkFolderOrder(snapshot, parentId, children);
+    if (!updated) return false;
+    board.value = updated;
+    return true;
+  } : undefined);
 }
 
 async function commitTabMove(move: SectionMoveCommit<BoardSectionTab>) {
@@ -474,8 +507,12 @@ async function createSection(rawTitle: string): Promise<void> {
   }
 }
 
+const changeMaterial: ChangeMaterial = (item, kind, target) =>
+  mutate(() => changeBookMaterial(item, kind, target));
+
 function remove(item: BookmarkBoardItem): Promise<void> {
   return mutate(async () => {
+    if (item.kind === "link" && item.materials) throw new Error("请先移除关联资料，再删除主书签。");
     await deleteBookmarkItem(item);
     if (item.kind === "folder") {
       deleteFolderRecursiveIcons(item);
@@ -491,7 +528,7 @@ async function duplicateLink(link: BookmarkBoardLink): Promise<void> {
   }
   await mutate(async () => {
     const siblings = board.value.folders.get(parentId)?.items || [];
-    const idx = siblings.findIndex((item) => item.id === link.id);
+    const idx = siblings.findIndex((item) => item.id === (link.materials?.folderId || link.id));
     await createBookmarkLink(parentId, link.title || link.url, link.url, idx >= 0 ? idx + 1 : undefined);
   });
 }
@@ -510,7 +547,7 @@ async function createBookFromLink(link: BookmarkBoardLink): Promise<void> {
   const bookTitle = cleanBookmarkTitle(link.title || "新书籍");
   const bookId = await mutate(async () => {
     const createdBook = await createBookmarkFolder(targetParentId, bookTitle);
-    await moveBoardNode(link.id, createdBook.id, undefined, true, link.parentId);
+    await moveBoardNode(link.materials?.folderId || link.id, createdBook.id, undefined, true, link.parentId);
     const parentPath = board.value.folders.get(targetParentId)?.path;
     const bookPath = parentPath ? `${parentPath} / ${createdBook.title || bookTitle}` : createdBook.title || bookTitle;
     markBookFolder(createdBook.id, bookPath, {
@@ -695,6 +732,7 @@ onUnmounted(() => {
   window.removeEventListener("logicweaver:locate-bookmark", onLocateBookmarkEvent);
   window.removeEventListener("logicweaver:sync-restored", onSyncRestoredEvent);
   clearTimeout(refreshTimer);
+  clearTimeout(pendingStatusTimer);
 });
 </script>
 
@@ -728,10 +766,10 @@ onUnmounted(() => {
     :is-link-highlighted="(item) => navWheelRuntime.isEditingShortcuts && navWheelRuntime.isLinkInWheel(item.url)"
     :is-book="isBookFolder"
     :rename-folder="(folder, title) => saveText(folder, 'title', title)"
+    :change-material="changeMaterial"
     :move-book-item="moveBookItem"
-    :rename-book-item="(item, title) => saveText(item, 'title', title)"
     :remove-book-item="remove"
-    :folder-title="(folder) => isBookFolder(folder) ? `${folder.title}\n📖 书籍 · ${folder.count} 个站点；拖动排序，右键管理` : `${folder.path}\n${folder.count} 个书签；拖动排序，右键管理`"
+    :folder-title="(folder) => isBookFolder(folder) ? `${folder.title}\n📖 书籍 · ${bookView(folder).count} 个站点；拖动排序，右键管理` : `${folder.path}\n${folder.count} 个书签；拖动排序，右键管理`"
     :accepts-drop="accepts"
     :before-interaction="closeMenu"
     :commit-tile-move="moveItem"

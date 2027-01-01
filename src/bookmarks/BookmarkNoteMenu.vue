@@ -48,20 +48,6 @@
         <b>新建子文件夹</b>
       </button>
 
-      <CollectContextButton v-if="state.item && !state.isFolder" role="menuitem"
-        :item="{kind:'bookmarks',id:state.item.id,title:state.item.title || ''}" @close="bookmarkMenuController.closeMenu()">
-        <b>加入上下文</b>
-      </CollectContextButton>
-      <button
-        v-if="!state.isFolder"
-        id="bookmark-context-create-task"
-        type="button"
-        role="menuitem"
-        @click="handleCreateTask"
-      >
-        <b>创建任务</b>
-      </button>
-
       <button
         id="bookmark-context-rename"
         type="button"
@@ -166,12 +152,10 @@
 </template>
 
 <script setup lang="ts">
-import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
 import { onImeEnter } from "../core/ime-keyboard";
 import { useContextMenu } from "../sdk/interactions";
 import { bookmarkMenuController, type BookmarkMenuMode } from "./menu-store";
 import { getGlassSurfaceProps } from "../toolkit";
-import { webSiteTaskController } from "../launcher/web-task-store";
 
 const menuGlass = getGlassSurfaceProps({ role: "menu", active: true, radius: 11 });
 const state = bookmarkMenuController.state;
@@ -184,20 +168,6 @@ const { menuRef, style: menuStyle } = useContextMenu({
 
 function handleOpen() {
   bookmarkMenuController.openBookmark();
-}
-
-function handleCreateTask() {
-  const item = state.item;
-  if (!item || item.isFolder) return;
-  webSiteTaskController.open({
-    id: item.id,
-    title: state.title || item.url || "",
-    url: item.url || "",
-    icon: state.iconUrl || undefined,
-    note: state.noteValue || undefined,
-    source: "bookmark"
-  });
-  bookmarkMenuController.closeMenu();
 }
 
 function handleNewSubFolder() {

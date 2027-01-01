@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dragTask } from '../layout/hanging-rail';
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { todoistTaskListController, todoistTaskListState } from "./task-list-store";
 import { clockState } from "../clock/store";
@@ -89,6 +90,8 @@ onUnmounted(() => {
             v-for="task in col.tasks"
             :key="task.id"
             class="todoist-home-task"
+            :draggable="!task.completed && !task.id.startsWith('optimistic-')"
+            @dragstart.stop="dragTask($event, task)"
             :class="{ completed: task.completed }"
           >
             <button

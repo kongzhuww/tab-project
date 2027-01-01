@@ -140,7 +140,7 @@ const {
       </div>
     </AppWindowFrame>
 
-    <BookmarkContextMenu :window-id="windowId" />
+    <BookmarkContextMenu />
     <BookmarkHoverBubble owner="launcher" />
 
     <BookmarkDeleteFolderDialog

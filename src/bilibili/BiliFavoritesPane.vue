@@ -178,7 +178,7 @@
           :icon-name="organizer.query ? 'search' : 'folder'"
           :description="organizer.query ? '没有找到匹配的视频。' : '这个收藏夹是空的。'"
         />
-        <article v-for="video in organizer.videos" :key="video.id" class="fo-bili-card" :class="{ 'batch-selected': video.selected, 'fo-single-moving': organizer.movingVideoId === video.id }" :data-batch-id="video.id" @contextmenu.prevent.stop="openVideoContextMenu($event, video)">
+        <article v-for="video in organizer.videos" :key="video.id" class="fo-bili-card" :draggable="!organizer.batchMode" @dragstart="!organizer.batchMode && dragVideo($event, video)" :class="{ 'batch-selected': video.selected, 'fo-single-moving': organizer.movingVideoId === video.id }" :data-batch-id="video.id" @contextmenu.prevent.stop="openVideoContextMenu($event, video)">
           <div class="fo-bili-thumb">
             <label v-if="organizer.batchMode" class="fo-batch-check" :class="{ 'is-checked': video.selected }" title="选择此视频" @click.stop><input type="checkbox" :checked="video.selected" @change="dispatch('organizer-batch-select', video.id)" /><span>✓</span></label>
             <a class="fo-cover-link" draggable="false" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="organizer.batchMode ? dispatch('organizer-batch-select', video.id) : dispatch('organizer-play-video', video)"><img draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" :src="toHttpsUrl(video.cover)" alt="" /></a>
@@ -221,6 +221,7 @@
 </template>
 
 <script setup lang="ts">
+import { dragVideo } from '../layout/hanging-rail';
 import { computed, onUnmounted, ref, watch } from "vue";
 import { t } from "../i18n";
 import { biliFavoritesState } from "./bili-favorites-store";

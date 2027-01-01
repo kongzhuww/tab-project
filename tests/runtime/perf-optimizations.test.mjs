@@ -232,19 +232,17 @@ test("readGitHubOrganizerSnapshot uses getKeys prefix filter instead of chrome.s
 });
 
 test("whole-project sweeps eliminate deep watchers, sequential loops, and pointermove reflows", async () => {
-  const [schedPeek, livePeek, ghFolders, appDock, resPanel] = await Promise.all([
+  const [schedPeek, livePeek, ghFolders, appDock] = await Promise.all([
     readFile(new URL("../../src/ai-workspace/SchedulePeekModal.vue", import.meta.url), "utf8"),
     readFile(new URL("../../src/agents/LivePeekModal.vue", import.meta.url), "utf8"),
     readFile(new URL("../../src/github/GitHubSidebarFolders.vue", import.meta.url), "utf8"),
     readFile(new URL("../../src/dock/AppDock.vue", import.meta.url), "utf8"),
-    readFile(new URL("../../src/ai-workspace/ResourcePanel.vue", import.meta.url), "utf8"),
   ]);
 
   assert.doesNotMatch(schedPeek, /deep:\s*true/);
   assert.doesNotMatch(livePeek, /deep:\s*true/);
   assert.ok(ghFolders.length > 0);
   assert.match(appDock, /dockHitTestRaf/);
-  assert.match(resPanel, /workerCount=Math\.min\(4/);
 
   const conv = { id: "c1", updatedAt: 10, messages: [{ role: "user", content: "hi" }] };
   const nextList = upsertConversationWithLifecycle([], conv);

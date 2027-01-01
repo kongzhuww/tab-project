@@ -25,11 +25,13 @@ export function findRepositoryTaskIds(fullName: string): { taskIds: string[]; un
   }
   return { taskIds, unreadableCount };
 }
-export function readRepositoryLinks(taskId: string): RepositoryLink[] {
+export function readRepositoryLinks(taskId: string, strict = false): RepositoryLink[] {
   if (!taskId) return [];
   const raw = JSON.parse(localStorage.getItem(key(taskId)) || '[]');
   if (!Array.isArray(raw)) throw new Error('关联记录格式无效');
-  return raw.filter(item => item && validRepositoryName(item.fullName)).map(item => ({
+  const valid = raw.filter(item => item && validRepositoryName(item.fullName));
+  if (strict && valid.length !== raw.length) throw new Error('仓库关联记录不完整');
+  return valid.map(item => ({
     fullName: item.fullName, description: typeof item.description === 'string' ? item.description : '',
     stars: typeof item.stars === 'number' && Number.isFinite(item.stars) ? item.stars : undefined,
     language: typeof item.language === 'string' ? item.language : undefined,
@@ -42,7 +44,7 @@ export function writeRepositoryLinks(taskId: string, links: RepositoryLink[]) {
   window.dispatchEvent(new CustomEvent('todoist-repository-links-changed', { detail: taskId }));
 }
 export function attachRepository(taskId: string, repo: RepositoryLink) {
-  const links = readRepositoryLinks(taskId);
+  const links = readRepositoryLinks(taskId, true);
   if (links.some(link => link.fullName.toLowerCase() === repo.fullName.toLowerCase())) return;
   writeRepositoryLinks(taskId, [...links, repo]);
 }

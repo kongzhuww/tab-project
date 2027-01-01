@@ -30,7 +30,7 @@
 .attached-img-info button { border: 0; padding: 0 3px; background: transparent; }
 .inspector-subtasks-section { margin-left: 26px; margin-bottom: 12px; }
 .inspector-add-subtask-btn, .subtask-del-btn { border: 0; background: transparent; color: var(--muted); padding: 3px 0; font-size: 12px; }
-.subtask-plus-icon { margin-right: 5px; }
+.desc-placeholder-btn, .inspector-add-subtask-btn, .label-option-row span { display: inline-flex; align-items: center; gap: 6px; }
 .subtask-row-item { display: flex; align-items: flex-start; gap: 7px; padding: 4px 0; }
 .subtask-content-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .subtask-check-circle { width: 15px; height: 15px; margin-top: 3px; }
@@ -72,14 +72,13 @@
 .label-option-row input { flex-shrink: 0; accent-color: var(--brand-accent); }
 .draft-status { margin: 0 0 10px; padding: 7px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); font-size: 11px; }
 
-/* 🐙 关联 GitHub 仓库标识 */
-.inspector-repo-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.inspector-repo-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); color: var(--heading); font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s ease; user-select: none; }
-.inspector-repo-btn:hover { background: var(--surface-hover, var(--border)); color: var(--brand-accent); border-color: var(--brand-accent); }
-.inspector-repo-btn .repo-badge-icon { font-size: 13px; line-height: 1; flex-shrink: 0; }
-.inspector-repo-btn .repo-badge-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.inspector-repo-btn .repo-badge-jump { font-size: 11px; color: var(--muted); line-height: 1; transition: color 0.15s ease; }
-.inspector-repo-btn:hover .repo-badge-jump { color: var(--brand-accent); }
+.comment-avatar, .comment-item-avatar, .comment-clip-btn, .row-icon { display: inline-grid; place-items: center; }
+.comment-clip-btn { min-width: 24px; min-height: 22px; border-radius: 5px; }
+.comment-clip-btn:hover { color: var(--text); background: var(--surface); }
+.priority-menu { gap: 2px; }
+.priority-menu > button { display: grid; grid-template-columns: 15px 1fr 14px; align-items: center; gap: 7px; padding: 7px 8px; font-size: 13px; line-height: 18px; }
+.priority-menu > button[aria-pressed="true"] { background: var(--surface); font-weight: 600; }
+.priority-menu > button:hover { background: color-mix(in srgb, var(--text) 9%, var(--panel)); }
 @container (max-width: 560px) {
   .inspector-split-layout { grid-template-columns: minmax(0, 1fr) 165px; }
   .inspector-main-col { padding: 12px; }

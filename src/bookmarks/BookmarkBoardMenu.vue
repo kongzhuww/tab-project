@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import BoardContextMenuShell from '../launcher/BoardContextMenuShell.vue';
 import LauncherMenuUrl from '../launcher/LauncherMenuUrl.vue';
@@ -8,7 +7,6 @@ import { pluginSlots, type MenuSlotAction } from '../sdk/slots';
 import { InlineTitleInput, InlineEditStatus, useInlineTitleEdit } from '../sdk/interactions';
 import { notifications } from '../sdk/notifications';
 import type { BookmarkBoardItem, BookmarkBoardLink } from './board-data';
-import { webSiteTaskController } from '../launcher/web-task-store';
 import { webSitePreviewController } from '../launcher/web-preview-store';
 import { BOOK_CREATE_NODE_ID, addExternalLinkToBook, bookmarkBooksState, buildBookMenuTree, initBookmarkBooksStore } from './bookmark-books';
 
@@ -73,18 +71,6 @@ function buildFaviconUrl(url?: string): string | undefined {
   return url && chromeApi?.runtime?.id
     ? `chrome-extension://${chromeApi.runtime.id}/_favicon/?pageUrl=${encodeURIComponent(url)}&size=32`
     : undefined;
-}
-
-function handleCreateTask() {
-  if (!liveItem.value || liveItem.value.kind !== 'link' || actionsBlocked.value) return;
-  webSiteTaskController.open({
-    id: liveItem.value.id,
-    title: liveItem.value.title || liveItem.value.url,
-    url: liveItem.value.url,
-    icon: buildFaviconUrl(liveItem.value.url),
-    source: 'bookmark',
-  });
-  emit('close');
 }
 
 function handlePreviewLink() {
@@ -317,9 +303,6 @@ async function runPluginAction(action: MenuSlotAction, target: { id: string; tit
           empty-text="暂无可用书籍"
           @select="handleBookMenuSelect"
         />
-        <CollectContextButton :disabled="actionsBlocked" @close="emit('close')"
-          :item="{kind:'bookmarks',id:target.item.id,title:target.item.title}" />
-        <button id="link-menu-create-task" type="button" :disabled="actionsBlocked" @click="handleCreateTask">创建任务</button>
         <button
           v-for="action in pluginLinkActions"
           :key="action.id"
@@ -330,7 +313,9 @@ async function runPluginAction(action: MenuSlotAction, target: { id: string; tit
           <span v-if="action.icon" style="margin-right: 6px;">{{ action.icon }}</span>
           <span>{{ action.label }}</span>
         </button>
-        <button id="link-menu-delete" type="button" class="danger" :class="{ 'is-confirming': confirming }" :disabled="actionsBlocked" @click="remove">
+        <button id="link-menu-delete" type="button" class="danger" :class="{ 'is-confirming': confirming }"
+          :disabled="actionsBlocked || !!target.item.materials"
+          :title="target.item.materials ? '请先移除关联资料，再删除主书签' : undefined" @click="remove">
           {{ confirming ? '确定删除此书签？' : '删除网站' }}
         </button>
       </template>

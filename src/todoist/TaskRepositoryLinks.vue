@@ -1,34 +1,8 @@
 <template>
-  <section class="task-associations" aria-label="关联资源">
+  <section v-if="hasAnyLinks || error" class="task-associations" aria-label="关联资源">
     <header class="associations-head">
       <span class="associations-title">关联 <small>仅本插件</small></span>
-      <button v-if="!hasAnyLinks" type="button" class="btn-add-link" @click="selecting = !selecting">
-        {{ selecting ? "取消" : "＋ 关联 GitHub" }}
-      </button>
     </header>
-
-    <!-- 1. GitHub 仓库关联输入框 -->
-    <form v-if="selecting" class="association-form" @submit.prevent="linkRepo(query)">
-      <SearchInput
-        v-model="query"
-        class="association-search-input"
-        size="xs"
-        placeholder="搜索已加载仓库，或粘贴 GitHub 仓库链接"
-        aria-label="仓库名称或链接"
-        @enter="linkRepo(query)"
-      />
-      <button type="submit">添加</button>
-    </form>
-    <div v-if="selecting && candidates.length" class="repo-candidates">
-      <button
-        v-for="repo in candidates"
-        :key="repo.full_name"
-        type="button"
-        @click="linkRepo(repo.full_name)"
-      >
-        {{ repo.full_name }}
-      </button>
-    </div>
     <p v-if="error" class="association-error" role="alert">{{ error }}</p>
 
     <!-- 2. B站 视频卡片展示与即时播放 -->
@@ -48,8 +22,8 @@
             class="bili-assoc-thumb"
             referrerpolicy="no-referrer"
           />
-          <span v-else class="bili-assoc-no-thumb">📺</span>
-          <span class="bili-assoc-play-btn">▶</span>
+          <span v-else class="bili-assoc-no-thumb"><AppIcon name="play" :size="20" /></span>
+          <span class="bili-assoc-play-btn"><AppIcon name="play" :size="14" /></span>
         </div>
         <div class="bili-assoc-meta">
           <header class="bili-assoc-header">
@@ -64,7 +38,7 @@
             </button>
           </header>
           <div class="bili-assoc-sub">
-            <span v-if="video.author" class="bili-assoc-author">👤 {{ video.author }}</span>
+            <span v-if="video.author" class="bili-assoc-author"><AppIcon name="user" :size="14" /> {{ video.author }}</span>
             <span class="bili-assoc-bvid">{{ video.bvid }}</span>
           </div>
         </div>
@@ -81,7 +55,7 @@
             rel="noreferrer"
             @click.stop="openGitHubDetail(repo.fullName, $event)"
           >
-            <span class="repo-mark">🐙</span> {{ repo.fullName }}
+            <span class="repo-mark"><AppIcon name="github" :size="14" /></span> {{ repo.fullName }}
           </a>
           <button
             type="button"
@@ -93,7 +67,7 @@
         </header>
         <p>{{ repo.description || 'GitHub 仓库' }}</p>
         <footer>
-          <span v-if="repo.stars !== undefined">☆ {{ repo.stars.toLocaleString() }}</span>
+          <span v-if="repo.stars !== undefined"><AppIcon name="star" :size="14" /> {{ repo.stars.toLocaleString() }}</span>
           <span v-if="repo.language">{{ repo.language }}</span>
           <span v-if="repo.updated">{{ repo.updated.slice(0, 10) }}</span>
         </footer>
@@ -117,7 +91,7 @@
             class="web-assoc-icon"
             @error="handleWebIconError($event)"
           />
-          <span v-else class="web-assoc-fallback">🌐</span>
+          <span v-else class="web-assoc-fallback"><AppIcon name="link" :size="14" /></span>
         </div>
         <span class="web-assoc-label" :title="site.title || site.url">
           {{ site.title || getHost(site.url) }}
@@ -137,11 +111,10 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { AppIcon, SearchInput } from '../sdk/ui';
+import { AppIcon } from '../sdk/ui';
 import { toHttpsUrl } from '../core/url-utils';
-import { gitHubService } from '../services/github.service';
-import { readRepositoryLinks, writeRepositoryLinks, validRepositoryName as valid, getTaskRepositoryLinks, type RepositoryLink as RepoLink } from './repository-links';
-import { readBiliVideoLinks, unlinkBiliVideo, getTaskBiliVideoLinks, type BiliVideoLink } from './bili-video-links';
+import { writeRepositoryLinks, getTaskRepositoryLinks, type RepositoryLink as RepoLink } from './repository-links';
+import { unlinkBiliVideo, getTaskBiliVideoLinks, type BiliVideoLink } from './bili-video-links';
 import { biliMiniPlayerController } from '../bilibili/mini-player-store';
 import { githubRepoDetailController } from '../github/repo-detail-store';
 import { getTaskWebSiteLinks, unlinkWebSite, type WebSiteLink } from './web-site-links';
@@ -150,9 +123,7 @@ const props = defineProps<{ taskId: string; description?: string; title?: string
 const links = ref<RepoLink[]>([]);
 const biliVideos = ref<BiliVideoLink[]>([]);
 const webSites = ref<WebSiteLink[]>([]);
-const query = ref('');
 const error = ref('');
-const selecting = ref(false);
 const readable = ref(false);
 
 const hasAnyLinks = computed(() => links.value.length > 0 || biliVideos.value.length > 0 || webSites.value.length > 0);
@@ -229,23 +200,12 @@ watch(
   () => {
     links.value = [];
     biliVideos.value = [];
-    query.value = '';
-    selecting.value = false;
+    webSites.value = [];
     error.value = '';
     readable.value = false;
     reloadLinks();
   },
   { immediate: true }
-);
-
-const candidates = computed(() =>
-  gitHubService.repos
-    .filter(
-      r =>
-        r.full_name.toLowerCase().includes(query.value.toLowerCase()) &&
-        !links.value.some(l => l.fullName === r.full_name)
-    )
-    .slice(0, 6)
 );
 
 function persist(next: RepoLink[]) {
@@ -256,43 +216,6 @@ function persist(next: RepoLink[]) {
     error.value = '';
   } catch {
     error.value = '本地保存失败，请检查浏览器存储。';
-  }
-}
-
-function linkRepo(value: string) {
-  let name = value.trim();
-  if (name.startsWith('https://')) {
-    try {
-      const u = new URL(name);
-      if (u.hostname !== 'github.com' || u.username || u.password) throw new Error();
-      name = u.pathname.replace(/^\/|\/$/g, '');
-    } catch {
-      error.value = '请填写 GitHub 仓库地址。';
-      return;
-    }
-  }
-  if (!valid(name)) {
-    error.value = '请输入 owner/repo 或完整仓库链接。';
-    return;
-  }
-  if (links.value.some(r => r.fullName.toLowerCase() === name.toLowerCase())) {
-    error.value = '该仓库已关联。';
-    return;
-  }
-  const repo = gitHubService.repos.find(r => r.full_name.toLowerCase() === name.toLowerCase());
-  persist([
-    ...links.value,
-    {
-      fullName: name,
-      description: repo?.description || '',
-      stars: repo?.stargazers_count,
-      language: repo?.language || undefined,
-      updated: repo?.updated_at
-    }
-  ]);
-  if (!error.value) {
-    query.value = '';
-    selecting.value = false;
   }
 }
 
@@ -347,77 +270,10 @@ function openGitHubDetail(fullName: string, e: MouseEvent) {
   margin-left: 4px;
 }
 
-.btn-add-link {
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: 11px;
-  padding: 3px 6px;
-  border-radius: 4px;
-  transition: all 0.15s;
-}
-
-.btn-add-link:hover {
-  color: var(--heading);
-  background: var(--surface-hover);
-}
-
-.association-form {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.association-search-input {
-  min-width: 0;
-  flex: 1;
-}
-
-.association-form > button {
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  cursor: pointer;
-  font-size: 12px;
-}
-
 .association-error {
   color: var(--tp-control-danger);
   font-size: 11px;
   margin: 6px 0 0;
-}
-
-.repo-candidates {
-  display: flex;
-  flex-direction: column;
-  max-height: 140px;
-  overflow: auto;
-  align-items: stretch;
-  margin-top: 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--panel);
-}
-
-.repo-candidates button {
-  text-align: left;
-  overflow-wrap: anywhere;
-  padding: 6px 10px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-  font-size: 11.5px;
-}
-
-.repo-candidates button:hover {
-  background: var(--surface-hover);
-  color: var(--brand-accent);
 }
 
 /* 📺 B站 视频卡片样式 */

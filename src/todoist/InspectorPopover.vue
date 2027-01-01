@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue';
 import { todoistModuleState } from './module-state';
-const props = defineProps<{ anchor: HTMLElement | null }>();
+const props = defineProps<{ anchor: HTMLElement | null; width?: number }>();
 const emit = defineEmits<{ close: [] }>();
 const panel = ref<HTMLElement | null>(null);
 watch(() => todoistModuleState.active, active => { if (!active) { panel.value?.hidePopover(); emit('close'); } });
@@ -13,7 +13,7 @@ function place() {
   const el = panel.value, anchor = props.anchor;
   if (!el || !anchor?.isConnected) { emit('close'); return; }
   const r = anchor.getBoundingClientRect();
-  const w = Math.min(280, window.innerWidth - 24);
+  const w = Math.min(props.width ?? 280, window.innerWidth - 24);
   const h = Math.min(el.scrollHeight + 2, window.innerHeight - 24);
   const left = r.right + w + 8 <= window.innerWidth - 12 ? r.right + 8 : Math.max(12, r.left - w - 8);
   position.value = { position: 'fixed', margin: '0', inset: 'auto', left: `${left}px`, top: `${Math.max(12, Math.min(r.top, window.innerHeight - h - 12))}px`, width: `${w}px`, maxHeight: `${window.innerHeight - 24}px`, visibility: 'visible' };

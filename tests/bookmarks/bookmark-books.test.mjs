@@ -40,7 +40,7 @@ async function loadBookmarkBooks(onWrite = () => {}) {
   vm.runInContext(`(function(require, module, exports){ ${bookSyncJs} })`, context)(id => { if (id === './site-assets') return siteAssetsMod.exports; throw new Error('Unexpected import: ' + id); }, bookSyncMod, bookSyncMod.exports);
   const booksMod = { exports: {} };
   vm.runInContext(`(function(require, module, exports){ ${booksJs} })`, context)((id) => {
-    if (id === 'vue') return { ref: (v) => ({ value: v }), toRaw: v => v };
+    if (id === 'vue') return { ref: (v) => ({ value: v }), computed: read => ({ get value() { return read(); } }), toRaw: v => v };
     if (id === './folder-size') return folderSizeMod.exports;
     if (id === './book-sync') return bookSyncMod.exports;
     if (id === './site-assets') return siteAssetsMod.exports;
@@ -267,8 +267,7 @@ test('BookmarkBookDialog renders 3+3 spread slots, Markdown editor, drag-out, an
   assert.match(pointerDrag, /isOpenedContainer\?\.\(sourceParent\)/);
   assert.match(pointerDrag, /rect\.width > 96 \|\| rect\.height > 96/);
   assert.doesNotMatch(ghMenu, /在 GitHub 打开/);
-  assert.match(ghMenu, /label="书籍"/);
-  assert.match(ghStarsMenu, /<span>书籍<\/span>/);
+  for (const menu of [ghMenu, ghStarsMenu]) assert.doesNotMatch(menu, /书籍|buildBookMenuTree/);
   assert.match(aihotMenu, /label="书籍"/);
   assert.match(aihotCard, /<AiHotArticleContextMenu/);
   assert.match(moveTree, /<Teleport to="body">/);

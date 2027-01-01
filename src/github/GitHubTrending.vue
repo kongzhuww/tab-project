@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dragRepository } from '../layout/hanging-rail';
 import { computed, watch, onBeforeUnmount } from "vue";
 import { useCardActivity } from "../core/useCardActivity";
 import {
@@ -106,7 +107,7 @@ function formatStars(count?: number): string {
         <div
           v-for="(rp, idx) in state.repos"
           :key="rp.html_url + idx"
-          class="gh-trend-card" role="listitem"
+          class="gh-trend-card" role="listitem" draggable="true" @dragstart="dragRepository($event, rp)"
           @click="handleCardClick($event, rp)"
         >
           <div class="gh-trend-rank-tag">#{{ idx + 1 }}</div>

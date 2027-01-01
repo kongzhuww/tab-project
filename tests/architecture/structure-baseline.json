@@ -49,7 +49,6 @@
   "motion:src/ai-workspace/ModelProvidersPanel.vue": 7,
   "motion:src/ai-workspace/NativeSettings.vue": 3,
   "motion:src/ai-workspace/ProviderPicker.vue": 2,
-  "motion:src/ai-workspace/ResourcePanel.vue": 2,
   "motion:src/ai-workspace/SchedulePeekModal.vue": 5,
   "motion:src/ai-workspace/ai-schedule-panel.css": 1,
   "motion:src/backpack/backpack-dialog.css": 15,

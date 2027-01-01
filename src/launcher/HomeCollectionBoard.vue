@@ -6,6 +6,7 @@ import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue"
 import { useSectionTabDrag, type SectionMoveCommit } from "../bookmarks/section-tab-drag";
 import type { BoardFolderItem, BoardLinkItem, BoardNodeItem } from "./board-types";
 import BoardFolderDialog from "./BoardFolderDialog.vue";
+import { bookView, type ChangeMaterial } from "../bookmarks/book-materials";
 import BookmarkBookDialog from "../bookmarks/BookmarkBookDialog.vue";
 import BookmarkHoverBubble from "../bookmarks/BookmarkHoverBubble.vue";
 import BoardTiles from "./BoardTiles.vue";
@@ -53,8 +54,8 @@ const props = withDefaults(
     isLinkHighlighted?: (item: BoardLinkItem) => boolean;
     isBook?: (folder: BoardFolderItem) => boolean;
     renameFolder?: (folder: BoardFolderItem, nextTitle: string) => Promise<string>;
+    changeMaterial?: ChangeMaterial;
     moveBookItem?: (item: BoardLinkItem, targetIndex: number) => Promise<void>;
-    renameBookItem?: (item: BoardLinkItem, nextTitle: string) => Promise<unknown>;
     removeBookItem?: (item: BoardLinkItem) => Promise<void>;
     folderTitle?: (folder: BoardFolderItem) => string;
     linkTitle?: (link: BoardLinkItem) => string;
@@ -126,7 +127,10 @@ const sourceOptions = computed<CustomSelectOption[]>(() =>
 
 const dialogFolders = computed(() =>
   openedFolderIds.value
-    .map((id) => props.folders.get(id))
+    .map((id) => {
+      const folder = props.folders.get(id);
+      return folder && props.isBook?.(folder) ? bookView(folder) : folder;
+    })
     .filter((item): item is BoardFolderItem => Boolean(item))
 );
 
@@ -213,7 +217,7 @@ const drag = useLauncherPointerDrag<BoardNodeItem>({
   commit: async (item, parentId, beforeId, atEnd, bookSlot) => {
     try {
       if (bookSlot !== undefined && item.kind === "link") {
-        const currentLinks = getContainerItems(parentId).filter((node): node is BoardLinkItem => node.kind === "link");
+        const currentLinks = (dialogFolders.value.find(folder => folder.id === parentId)?.items || getContainerItems(parentId)).filter((node): node is BoardLinkItem => node.kind === "link");
         setBookSlotPosition(parentId, item, bookSlot, currentLinks);
         if (item.parentId === parentId) return;
       }
@@ -680,8 +684,9 @@ defineExpose({
         :drag-over-slot="overBookSlot?.parentId === df.id ? overBookSlot.slot : null"
         :drop-active="overFolder === df.id"
         :is-top-most="idx === dialogFolders.length - 1"
+        :change-material="changeMaterial"
         :move-item-order="moveBookItem"
-        :rename-book-item="renameBookItem"
+        @tile-menu="(item, event) => emit('tileMenu', item, event)"
         :remove-from-book="removeBookItem"
         @focus="focusFolder(df.id)"
         @close="closeFolder(df.id)"
@@ -727,6 +732,7 @@ defineExpose({
 
 <style scoped>
 .home-collection-board {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -789,11 +795,23 @@ defineExpose({
   cursor: pointer;
 }
 .bookmark-board-status {
+  position: absolute;
+  z-index: 5;
+  right: 12px;
+  bottom: 12px;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--tp-surface-menu-shadow);
   font-size: 11px;
-  color: var(--muted);
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 .bookmark-status-refresh {
   border: 1px solid var(--border);

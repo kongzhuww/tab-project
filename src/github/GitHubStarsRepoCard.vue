@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dragRepository } from '../layout/hanging-rail';
 import type { GitHubRawRepo } from '../services/github.service';
 import { AppIcon } from '../sdk/ui';
 import { formatStarDate } from './github-stars-helpers';
@@ -38,7 +39,7 @@ function handleCardClick(): void {
     :data-repo-full-name="repo.full_name"
     :draggable="!batchMode"
     @click="handleCardClick"
-    @dragstart="emit('drag-start', $event, repo, listName)"
+    @dragstart="emit('drag-start', $event, repo, listName); !batchMode && dragRepository($event, repo)"
     @dragend="emit('drag-end')"
     @contextmenu="emit('context-menu', $event, repo, listName)"
   >

@@ -93,7 +93,6 @@ test("SDK PaginationBar supports compact mode and replaces hand-rolled pagers in
   for (const relPath of [
     "src/music/MusicWorkspaceDialog.vue",
     "src/music/RhineMusicDialog.vue",
-    "src/ai-workspace/ResourcePanel.vue",
     "src/bilibili/BiliCachePane.vue",
     "src/bilibili/BiliUpGroupManager.vue",
     "src/github/GitHubGlobalSearch.vue",
@@ -153,8 +152,6 @@ test("SDK SearchInput provides IME-safe search with clear button and replaces sc
     "src/backpack/components/ExplorerToolbar.vue",
     "src/stickers/StickerBoard.vue",
     "src/modules/PluginMarketPanel.vue",
-    "src/ai-workspace/ResourcePanel.vue",
-    "src/ai-workspace/AiHotPanel.vue",
     "src/ai-workspace/ModelProvidersPanel.vue",
     "src/ai-workspace/ProviderPicker.vue",
     "src/bilibili/BiliOrganizerDialogs.vue",
@@ -163,7 +160,6 @@ test("SDK SearchInput provides IME-safe search with clear button and replaces sc
     "src/github/GitHubGlobalSearch.vue",
     "src/settings/SettingsWallpaperLibrary.vue",
     "src/todoist/TodoistInspectorBody.vue",
-    "src/todoist/TaskRepositoryLinks.vue",
   ]) {
     const src = await read(relPath);
     assert.match(src, /<SearchInput\b/, `${relPath} should use SDK SearchInput`);
@@ -224,8 +220,6 @@ test("SDK EmptyState standardizes empty, loading, and retry states across module
     "src/agents/SiteFinderModal.vue",
     "src/music/MusicWorkspaceDialog.vue",
     "src/music/RhineMusicDialog.vue",
-    "src/ai-workspace/ResourcePanel.vue",
-    "src/ai-workspace/AiHotPanel.vue",
     "src/stickers/StickerBoard.vue",
     "src/backpack/components/ExplorerList.vue",
     "src/backpack/components/ExplorerGrid.vue",
@@ -436,9 +430,6 @@ test("AppIcon sprite includes more-vertical and migrated menus, cards, modals, a
     "src/bookmarks/BookmarkBoardSection.vue",
     "src/clock/WidgetTypographySettings.vue",
     "src/clock/MottoWidgetSettings.vue",
-    "src/ai-workspace/TodoistPanel.vue",
-    "src/ai-workspace/AiHotPanel.vue",
-    "src/ai-workspace/ResourcePanel.vue",
     "src/ai-workspace/ResourceAttachment.vue",
     "src/ai-workspace/AiSchedulePanel.vue",
     "src/ai-workspace/AiScheduleOverlays.vue",

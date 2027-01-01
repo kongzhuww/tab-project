@@ -83,6 +83,50 @@ export function projectBookmarkBoard(tree: ChromeBookmarkNode[]): BookmarkBoardP
   return { sources, folders };
 }
 
+// 同目录排序只替换受影响文件夹与祖先，保留其他书籍对象和已解码图片。
+// 成员或内容已变化时交回整树核对，不把外部增删误当成排序。
+export function projectBookmarkFolderOrder(
+  board: BookmarkBoardProjection,
+  parentId: string,
+  children: ChromeBookmarkNode[]
+): BookmarkBoardProjection | null {
+  if (board.sources.some(source => source.id === parentId)) return null;
+  const parent = board.folders.get(parentId);
+  if (!parent || children.length !== parent.items.length) return null;
+  const existing = new Map(parent.items.map(item => [item.id, item]));
+  const ordered: BookmarkBoardItem[] = [];
+  for (const child of children) {
+    const item = existing.get(child.id);
+    if (!item || child.parentId !== parentId ||
+        (child.url ? item.kind !== "link" || item.url !== child.url || item.title !== (child.title || child.url)
+          : item.kind !== "folder" || item.title !== (child.title || "未命名文件夹"))) return null;
+    ordered.push(item);
+    existing.delete(child.id);
+  }
+  if (existing.size) return null;
+  const folders = new Map(board.folders);
+  const sourceIds = new Set(board.sources.map(source => source.id));
+  let current: BookmarkBoardFolder | undefined = parent;
+  let items = ordered;
+  const visited = new Set<string>();
+  while (current && !sourceIds.has(current.id)) {
+    if (visited.has(current.id)) return null;
+    visited.add(current.id);
+    const preview: BookmarkBoardFolder["preview"] = [];
+    for (const item of items) {
+      if (preview.length >= 9) break;
+      preview.push(...(item.kind === "link" ? [item] : item.preview.slice(0, 9 - preview.length)));
+    }
+    folders.set(current.id, { ...current, items, preview });
+    current = current.parentId ? board.folders.get(current.parentId) : undefined;
+    if (current) items = current.items.map(item => item.kind === "folder" ? folders.get(item.id) || item : item);
+  }
+  return {
+    folders,
+    sources: board.sources.map(source => ({ ...source, sections: source.sections.map(section => folders.get(section.id) || section) })),
+  };
+}
+
 export function apiCall<T>(invoke: (callback: (result: T) => void) => void): Promise<T> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error("书签操作结果未确认，请刷新核对，不要重复提交。")), 10000);

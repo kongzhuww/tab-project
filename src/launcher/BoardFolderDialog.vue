@@ -190,6 +190,7 @@ onUnmounted(() => window.removeEventListener("keydown", keydown));
   overflow: hidden;
 }
 .board-folder-dialog :deep(.launcher-folder-dialog-shell) {
+  position: relative;
   height: 100%;
   max-height: 100%;
   box-sizing: border-box;
@@ -203,12 +204,23 @@ onUnmounted(() => window.removeEventListener("keydown", keydown));
   overscroll-behavior: contain;
 }
 .board-folder-status {
+  position: absolute;
+  z-index: 5;
+  right: 12px;
+  bottom: 12px;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--muted);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--tp-surface-menu-shadow);
+  color: var(--text);
   font-size: 11px;
-  padding-bottom: 6px;
+  overflow-wrap: anywhere;
 }
 .board-folder-refresh {
   border: 1px solid var(--border);

@@ -1,6 +1,7 @@
 import type { LauncherLink } from "./icon-source-cache";
 
 export interface BoardLinkItem extends LauncherLink {
+  materials?: import('../bookmarks/book-materials').BookMaterials;
   id: string;
   kind: "link";
   parentId: string;

@@ -31,7 +31,7 @@
         icon-name="play"
         description="暂无最新关注视频动态。"
       />
-      <article v-for="video in organizer.specialVideos" :key="video.id" class="fo-bili-card">
+      <article v-for="video in organizer.specialVideos" :key="video.id" class="fo-bili-card" draggable="true" @dragstart="dragVideo($event, video)">
         <div class="fo-bili-thumb"><a class="fo-cover-link" draggable="false" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('special-play-video', video)"><img draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" :src="video.cover" alt="" /></a><span class="fo-bili-count">▣ {{ video.playCount }}</span><span class="fo-bili-duration">{{ video.duration }}</span></div>
         <div class="fo-bili-title-row"><a class="fo-bili-title" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('special-play-video', video)">{{ video.title }}</a><button class="fo-card-more" type="button" aria-label="更多操作" :aria-expanded="openMenuId === video.id" @click.stop="toggleVideoMenu(video.id)"><AppIcon name="more-vertical" :size="14" /></button><div v-if="openMenuId === video.id" class="fo-card-menu"><button type="button" @click="dispatch('special-video-action', { video, id: video.id, action: 'play' }); openMenuId = ''">本地播放与评论</button><button type="button" @click="dispatch('special-video-action', { video, id: video.id, action: 'subtitle' }); openMenuId = ''">字幕提取</button><button type="button" @click="dispatch('special-video-action', { video, id: video.id, action: 'cache' }); openMenuId = ''">缓存视频</button><button type="button" @click="dispatch('special-video-action', { video, id: video.id, action: 'open' }); openMenuId = ''">打开网页</button></div></div>
         <div class="fo-bili-meta">
@@ -59,6 +59,7 @@
 </template>
 
 <script setup lang="ts">
+import { dragVideo } from '../layout/hanging-rail';
 import { computed, ref, watch } from "vue";
 import { AppIcon, EmptyState, PaginationBar } from "../sdk/ui";
 import { t } from "../i18n";

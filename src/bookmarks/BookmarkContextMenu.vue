@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
 import { computed, ref, watch } from "vue";
 import LauncherMoveMenu from "../launcher/LauncherMoveMenu.vue";
 import { ContextMenuSurface } from "../sdk/ui";
@@ -27,7 +26,6 @@ const {
   startCreateRootCategory,
 } = useLauncherSession();
 
-defineProps<{ windowId:string }>();
 const flyout = ref(false);
 const moveItems = computed(() =>
   capabilities.supportsLinkMoveMenu && ctxTarget.value?.kind === "link"
@@ -79,10 +77,6 @@ async function handleMoveLink(destId: string) {
       >
         {{ labels.openLinkText }}
       </a>
-      <CollectContextButton v-if="windowId==='bookmark-launcher'" class="dl-ctx-item" @close="dismissCtxMenu"
-        :item="{kind:'bookmarks',id:ctxTarget.link.id,title:ctxTarget.link.title}" />
-      <CollectContextButton v-else-if="windowId==='github-stars-launcher'" class="dl-ctx-item" @close="dismissCtxMenu"
-        :item="{kind:'github',repo:ctxTarget.link.url}" />
       <button
         v-if="!capabilities.isLooseRoot(ctxTarget.link.parentId)"
         type="button"

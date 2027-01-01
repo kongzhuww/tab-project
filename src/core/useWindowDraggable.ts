@@ -126,7 +126,6 @@ export function useWindowDraggable(options: UseWindowDraggableOptions) {
   // 同步计算初始坐标样式，首帧即就位，彻底消除位置跳动闪烁与松手回弹
   const initialRect = computePosition(getSavedPositionSync());
   const currentRect = ref<WindowRect>(initialRect);
-  const dragOffset = ref<{ x: number; y: number } | null>(null);
   const initialStyle = computed<Record<string, string>>(() => ({
     width: `${currentRect.value.width}px`,
     height: `${currentRect.value.height}px`,
@@ -135,9 +134,8 @@ export function useWindowDraggable(options: UseWindowDraggableOptions) {
     right: "auto",
     bottom: "auto",
     margin: "0",
-    transform: dragOffset.value
-      ? `translate3d(${dragOffset.value.x}px, ${dragOffset.value.y}px, 0)`
-      : "none"
+    // 拖动期间 transform 由 DOM 独占，避免逐帧重渲染或被无关界面更新重置。
+    ...(isDragging.value ? {} : { transform: "none" })
   }));
 
   function getSavedPosition(callback: (rect: WindowRect | null) => void) {
@@ -255,7 +253,6 @@ export function useWindowDraggable(options: UseWindowDraggableOptions) {
     const maxTop = Math.max(minTop, window.innerHeight - 50);
 
     currentRect.value = { left: startLeft, top: startTop, width: startWidth, height: startHeight };
-    dragOffset.value = { x: 0, y: 0 };
     panel.style.width = `${startWidth}px`;
     panel.style.height = `${startHeight}px`;
     panel.style.left = `${startLeft}px`;
@@ -280,7 +277,6 @@ export function useWindowDraggable(options: UseWindowDraggableOptions) {
 
     const renderPosition = () => {
       rafId = 0;
-      dragOffset.value = { x: curDx, y: curDy };
       if (panelRef.value) {
         panelRef.value.style.transform = `translate3d(${curDx}px, ${curDy}px, 0)`;
       }
@@ -322,7 +318,6 @@ export function useWindowDraggable(options: UseWindowDraggableOptions) {
       const finalTop = Math.round(startTop + curDy);
       const finalW = panel.offsetWidth || startWidth;
       const finalH = panel.offsetHeight || startHeight;
-      dragOffset.value = null;
       currentRect.value = { left: finalLeft, top: finalTop, width: finalW, height: finalH };
       panel.style.left = `${finalLeft}px`;
       panel.style.top = `${finalTop}px`;

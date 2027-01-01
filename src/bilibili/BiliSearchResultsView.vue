@@ -32,7 +32,7 @@
         icon-name="search"
         description="没有找到相关视频，换个关键词试试。"
       />
-      <article v-for="item in searchPageResults" :key="item.bvid || item.aid" class="fo-bili-card" @contextmenu.prevent.stop="openSuggestContextMenu($event, item)">
+      <article v-for="item in searchPageResults" :key="item.bvid || item.aid" class="fo-bili-card" draggable="true" @dragstart="dragVideo($event, item)" @contextmenu.prevent.stop="openSuggestContextMenu($event, item)">
         <div class="fo-bili-thumb">
           <a class="fo-cover-link" :href="`https://www.bilibili.com/video/${item.bvid || `av${item.aid}`}`" @click.prevent="openVideoItem(item)"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" :src="item.cover" alt="" /></a>
           <span class="fo-bili-count">▣ {{ item.playText }}</span><span class="fo-bili-duration">{{ item.durationText }}</span>
@@ -56,6 +56,7 @@
 </template>
 
 <script setup lang="ts">
+import { dragVideo } from '../layout/hanging-rail';
 import { EmptyState, PaginationBar } from "../sdk/ui";
 import { useBiliWorkspaceSession } from "./bili-workspace-session";
 

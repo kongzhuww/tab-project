@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { loadTsModule } from '../helpers/load-ts.mjs';
 
-const { readBookmarkBoardWithProgress, projectBookmarkBoard } = await loadTsModule('src/bookmarks/board-data.ts');
+const { readBookmarkBoardWithProgress, projectBookmarkBoard, projectBookmarkFolderOrder } = await loadTsModule('src/bookmarks/board-data.ts');
 
 test('readBookmarkBoardWithProgress scans folders incrementally with detailed folder paths and counts', async t => {
   const oldChrome = globalThis.chrome;
@@ -85,6 +85,32 @@ test('readBookmarkBoardWithProgress falls back cleanly when getChildren is unava
   const tree = await readBookmarkBoardWithProgress((p) => progressEvents.push(p));
   assert.equal(tree[0].children[0].children[0].id, 'b1');
   assert.equal(progressEvents.at(-1)?.scannedBookmarks, 1);
+});
+
+test('same-folder order reconciliation preserves unrelated objects, updates ancestors and rejects external edits', () => {
+  const a = { id: 'a', parentId: 'book', title: 'A', url: 'https://example.test/a' };
+  const b = { id: 'b', parentId: 'book', title: 'B', url: 'https://example.test/b' };
+  const other = { id: 'other', parentId: 'section', title: 'Other', children: [] };
+  const tree = [{ id: '0', children: [{ id: '1', parentId: '0', title: 'Bar', children: [
+    { id: 'section', parentId: '1', title: 'Section', children: [
+      { id: 'book', parentId: 'section', title: 'Book', children: [a, b] }, other,
+    ] },
+  ] }] }];
+  const original = projectBookmarkBoard(tree);
+  const updated = projectBookmarkFolderOrder(original, 'book', [b, a]);
+  assert.ok(updated);
+  assert.deepEqual(updated.folders.get('book').items.map(x => x.id), ['b', 'a']);
+  assert.deepEqual(original.folders.get('book').items.map(x => x.id), ['a', 'b']);
+  assert.equal(updated.folders.get('other'), original.folders.get('other'));
+  assert.equal(updated.folders.get('book').items[0], original.folders.get('book').items[1]);
+  assert.equal(updated.sources[0].sections[0], updated.folders.get('section'));
+  assert.equal(updated.folders.get('section').items[0], updated.folders.get('book'));
+  assert.deepEqual(updated.folders.get('section').preview.map(x => x.id), ['b', 'a']);
+  assert.equal(updated.folders.get('section').count, 2);
+  for (const changed of [[a], [a, a], [b, { ...a, title: 'Remote rename' }], [b, { ...a, parentId: 'elsewhere' }], [b, { ...a, url: 'https://changed.test/' }]]) {
+    assert.equal(projectBookmarkFolderOrder(original, 'book', changed), null);
+  }
+  assert.equal(projectBookmarkFolderOrder(original, '1', tree[0].children[0].children), null, 'browser root projections require full reconciliation');
 });
 
 test('BookmarkBoard renders centered progress bar with detailed folder info and coalesces refreshes', async () => {

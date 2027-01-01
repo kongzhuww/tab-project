@@ -3,7 +3,8 @@
   "minimum_chrome_version": "120",
   "default_locale": "zh_CN",
   "name": "__MSG_extName__",
-  "version": "1.0.40",
+  "version": "1.0.41",
+  "version_name": "1.0.41-rc.1",
   "description": "__MSG_extDescription__",
   "chrome_url_overrides": {
     "newtab": "newtab-bootstrap.html"

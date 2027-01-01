@@ -26,7 +26,7 @@
           icon-name="sparkles"
           description="暂无推荐视频。"
         />
-        <article v-for="video in organizer.specialVideos" :key="video.id" class="fo-bili-card" @contextmenu.prevent.stop="openMenuId = video.id">
+        <article v-for="video in organizer.specialVideos" :key="video.id" class="fo-bili-card" draggable="true" @dragstart="dragVideo($event, video)" @contextmenu.prevent.stop="openMenuId = video.id">
           <div class="fo-bili-thumb"><a class="fo-cover-link" draggable="false" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('special-play-video', video)"><img draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" :src="toHttpsUrl(video.cover)" alt="" /></a><span class="fo-bili-count">▣ {{ video.playCount }}</span><span class="fo-bili-duration">{{ video.duration }}</span></div>
           <div class="fo-bili-title-row">
             <a class="fo-bili-title" :href="video.url" target="_blank" rel="noreferrer" @click.prevent="dispatch('special-play-video', video)">{{ video.title }}</a>
@@ -68,6 +68,7 @@
 </template>
 
 <script setup lang="ts">
+import { dragVideo } from '../layout/hanging-rail';
 import { computed, ref, watch } from "vue";
 import { AppIcon, EmptyState, PaginationBar } from "../sdk/ui";
 import { toHttpsUrl } from "../core/url-utils";

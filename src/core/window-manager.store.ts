@@ -684,6 +684,8 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     const isCmdW = (event.metaKey || event.ctrlKey) && key === "w";
 
     if (isEsc) {
+      // 看板菜单有自己的 Esc 与编辑保护；不要先关闭其下的书籍窗口。
+      if (document.querySelector('.bookmark-board-menu[role="menu"]')) return;
       // 1. 优先关闭注册到栈顶的临时浮层或自定义弹窗
       if (windowManagerController.popModalCloser()) {
         event.preventDefault();

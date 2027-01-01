@@ -15,7 +15,6 @@ import { backpackService, backpackState, extractVariables, fillVariables } from 
 import { articleService, articleState } from "../backpack/article.service";
 import { buildLibraryFolderTree, parseBackpackTagsInput } from "../backpack/backpack-helpers";
 import { githubRepoDetailController, githubRepoDetailState, formatTimeAgo } from "../github/repo-detail-store";
-import { githubTaskCreation } from "../todoist/github-task-target";
 
 const MessageMarkdown = defineAsyncComponent(() => import("../ai-workspace/MessageMarkdown.vue"));
 
@@ -474,10 +473,8 @@ function onGlobalKeyDown(event: KeyboardEvent) {
       showNewMenu.value = false;
       return;
     }
-    if (!githubTaskCreation.saving) {
-      event.preventDefault();
-      controller.closeAll();
-    }
+    event.preventDefault();
+    controller.closeAll();
   }
 }
 
@@ -666,7 +663,6 @@ function tabTypeBadge(tab: DocumentTab): string {
         class="np-win-controls"
         :show-minimize="true"
         :show-close="true"
-        :disabled="githubTaskCreation.saving"
         minimize-title="最小化到左侧"
         close-title="关闭记事本 (Esc)"
         @minimize="handleMinimize"

@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
-import { computed, onMounted } from 'vue';
+import { computed } from 'vue';
 import { AppIcon, ContextMenuSurface } from '../sdk/ui';
 import type { GitHubRawRepo } from '../services/github.service';
 import ContextMoveSubmenu from '../launcher/ContextMoveSubmenu.vue';
 import type { MoveTreeNode } from '../launcher/move-tree';
 import { buildGitHubRepoMoveTree } from './github-move-tree';
-import { buildBookMenuTree, initBookmarkBooksStore } from '../bookmarks/bookmark-books';
 
 const DEFAULT_MOVE_TARGET_ID = '__gh_move_default__';
 
@@ -35,8 +33,6 @@ const emit = defineEmits<{
   'close-list': [];
   'move-to-default': [];
   'move-to-list': [listName: string];
-  'add-to-book': [bookId: string];
-  'create-task': [];
   'unstar': [];
   'create-sub-list': [];
   'rename-list': [];
@@ -44,8 +40,6 @@ const emit = defineEmits<{
   'delete-list': [];
 }>();
 
-const bookTreeNodes = computed(() => buildBookMenuTree());
-onMounted(() => { void initBookmarkBooksStore(); });
 
 const moveTreeNodes = computed<MoveTreeNode[]>(() => {
   const repo = props.contextMenuState.repo;
@@ -101,27 +95,6 @@ function handleMoveSelect(targetId: string): void {
         :show-icon="false"
         @select="handleMoveSelect"
       />
-
-      <ContextMoveSubmenu
-        :visible="contextMenuState.visible"
-        :nodes="bookTreeNodes"
-        label="书籍"
-        button-class="fo-cover-menu-item"
-        :show-icon="false"
-        @select="emit('add-to-book', $event)"
-      >
-        <template #label><span>书籍</span></template>
-      </ContextMoveSubmenu>
-
-      <CollectContextButton class="fo-cover-menu-item"
-        :item="{kind:'github',repo:contextMenuState.repo.full_name}" @close="emit('close-context')" />
-      <button
-        class="fo-cover-menu-item"
-        type="button"
-        @click="emit('create-task')"
-      >
-        创建任务
-      </button>
 
       <div class="gh-context-divider"></div>
       <button

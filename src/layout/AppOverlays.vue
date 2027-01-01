@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import HangingRail from "./HangingRail.vue";
 import { defineAsyncComponent, onMounted, onUnmounted } from "vue";
 import { defineResilientAsyncComponent } from "../core/resilient-async-component";
 import { ensureViewStyles } from "../core/view-styles";
 import { ensureBilibiliWorkspaceStyles } from "../bilibili/styles";
-import { ensureGitHubWorkspaceStyles } from "../github/styles";
 import { ensureNavWheelStyles } from "../styles/lazy-loaders";
 import { activeWidgetSettingsId } from "../modules/widget-settings-store";
 import { pluginMarketController } from "../modules/market-store";
@@ -22,8 +22,6 @@ import { sideDrawerState, bindSideDrawerMessages } from "../sidepanel/drawer-sto
 import { settingsController } from "../settings/store";
 import { navWheelState } from "../nav-wheel/store";
 import { subtitleModalState } from "../bilibili/subtitle-modal-store";
-import { biliVideoTaskState } from "../bilibili/video-task-store";
-import { githubTaskModalState } from "../github/github-task-modal-store";
 import { webSiteTaskState } from "../launcher/web-task-store";
 import { imageViewerState } from "../viewers/image-viewer-store";
 import { biliUpPreviewState } from "../bilibili/up-preview-store";
@@ -38,8 +36,6 @@ const mountDocumentViewer = useRetainedMount(() => documentViewerState.isOpen);
 const mountSettings = useRetainedMount(() => settingsController.state.isOpen);
 const mountNavWheel = useRetainedMount(() => navWheelState.isOpen || navWheelState.isExpanded);
 const mountBiliSubtitle = useRetainedMount(() => subtitleModalState.isOpen);
-const mountBiliVideoTask = useRetainedMount(() => biliVideoTaskState.isOpen);
-const mountGithubTask = useRetainedMount(() => githubTaskModalState.isOpen);
 const mountWebSiteTask = useRetainedMount(() => webSiteTaskState.isOpen);
 const mountImageViewer = useRetainedMount(() => imageViewerState.isOpen);
 const mountBiliUpPreview = useRetainedMount(() => biliUpPreviewState.open);
@@ -94,8 +90,6 @@ const FloatingDocumentViewer = defineResilientAsyncComponent(() => import("../vi
 const NavWheelOverlay = defineAsyncComponent(withStyles(ensureNavWheelStyles, () => import("../nav-wheel/NavWheelOverlay.vue")));
 const InPageSideDrawer = defineResilientAsyncComponent(() => import("../sidepanel/InPageSideDrawer.vue"));
 const BiliSubtitleModal = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliSubtitleModal.vue")));
-const BiliVideoTaskModal = defineAsyncComponent(withStyles(ensureBilibiliWorkspaceStyles, () => import("../bilibili/BiliVideoTaskModal.vue")));
-const GitHubTaskModal = defineAsyncComponent(withStyles(ensureGitHubWorkspaceStyles, () => import("../github/GitHubTaskModal.vue")));
 const WebSiteTaskModal = defineAsyncComponent(() => import("../launcher/WebSiteTaskModal.vue"));
 const WebSitePreviewModal = defineAsyncComponent(() => import("../launcher/WebSitePreviewModal.vue"));
 const FloatingImageViewer = defineAsyncComponent(() => import("../viewers/FloatingImageViewer.vue"));
@@ -119,6 +113,7 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
 
 <template>
   <div class="logicweaver-overlays-layer">
+    <HangingRail />
     <!-- 通知中心 -->
     <div id="vue-notification-root">
       <NotificationHost />
@@ -172,16 +167,6 @@ const PluginMarketDialog = defineResilientAsyncComponent(async () => {
     <!-- 📝 B站纯文本白底黑字字幕独立视窗 -->
     <div id="vue-bili-subtitle-modal-root">
       <BiliSubtitleModal v-if="mountBiliSubtitle" />
-    </div>
-
-    <!-- 📋 B站视频创建任务独立无模态浮动视窗 -->
-    <div id="vue-bili-video-task-modal-root">
-      <BiliVideoTaskModal v-if="mountBiliVideoTask" />
-    </div>
-
-    <!-- 🐙 GitHub 仓库创建任务独立无模态浮动视窗 -->
-    <div id="vue-github-task-modal-root">
-      <GitHubTaskModal v-if="mountGithubTask" />
     </div>
 
     <!-- 🌐 网站与书签创建任务独立无模态浮动视窗 -->

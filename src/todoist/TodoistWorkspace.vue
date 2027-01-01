@@ -238,7 +238,7 @@ function handleClose() {
           <TodoistCalendarSidebar />
         </div>
         <div class="todoist-workspace-task-area">
-          <TodoistTaskList :embedded="props.embedded" :style="todoistWallpaperStyle" :class="{ 'has-workspace-wallpaper': !!todoistWallpaperStyle }"><template #wallpaper><WorkspaceWallpaperLayer :media="todoistWallpaperMedia" /></template></TodoistTaskList>
+          <TodoistTaskList :style="todoistWallpaperStyle" :class="{ 'has-workspace-wallpaper': !!todoistWallpaperStyle }"><template #wallpaper><WorkspaceWallpaperLayer :media="todoistWallpaperMedia" /></template></TodoistTaskList>
         </div>
       </div>
 

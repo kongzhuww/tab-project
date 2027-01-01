@@ -6,7 +6,6 @@ import { gitHubService, type GitHubRawRepo } from "../services/github.service";
 import { starBoardController as controller, starBoardState, UNGROUPED_FOLDER_KEY } from "./stars-board-store";
 import { starBoardData, getStarBoardRepoFolders } from "./stars-board-data";
 import { githubRepoDetailController } from "./repo-detail-store";
-import { githubTaskModalController } from "./github-task-modal-store";
 import { REPOSITORY_DRAG_TYPE, readRepositoryDrag } from "./repository-drag";
 import { BoardInteractionMachine } from "./stars-board-machine";
 import { githubBatchBarController, githubBatchBarState } from "./batch-bar";
@@ -14,8 +13,6 @@ import GitHubStarsRepoCard from "./GitHubStarsRepoCard.vue";
 import GitHubStarsContextMenus from "./GitHubStarsContextMenus.vue";
 import PaginationBar from "../sdk/ui/PaginationBar.vue";
 import { AppIcon, BatchActionBar, EmptyState, revealLocated, useViewportGridPageSize } from "../sdk/ui";
-import { notifications } from "../sdk/notifications";
-import { BOOK_CREATE_NODE_ID, addExternalLinkToBook, createBookFromExternalLink } from "../bookmarks/bookmark-books";
 import { parseFolderHierarchy } from "./github-stars-helpers";
 
 const props = withDefaults(defineProps<{
@@ -399,55 +396,6 @@ async function handleMoveToList(targetList: string): Promise<void> {
   if (!repo) return;
   await controller.moveRepoToList(repo.full_name, targetList, fromList);
   void focusMovedCard(targetList, repo.full_name);
-}
-
-async function handleAddToBook(selectionId: string): Promise<void> {
-  const repo = contextMenuState.repo;
-  closeContextMenu();
-  if (!repo) return;
-  try {
-    const repoUrl = repo.html_url || `https://github.com/${repo.full_name}`;
-    if (selectionId === BOOK_CREATE_NODE_ID) {
-      const { bookTitle } = await createBookFromExternalLink({
-        title: repo.full_name,
-        url: repoUrl,
-      });
-      notifications.show({
-        appName: "书籍",
-        title: "已创建书籍",
-        message: `${repo.full_name} → ${bookTitle}`,
-      });
-      return;
-    }
-    const { bookTitle } = await addExternalLinkToBook(selectionId, {
-      title: repo.full_name,
-      url: repoUrl,
-    });
-    notifications.show({
-      appName: "书籍",
-      title: "已添加到书籍",
-      message: `${repo.full_name} → ${bookTitle}`,
-    });
-  } catch (err) {
-    notifications.show({
-      appName: "书籍",
-      title: "书籍操作失败",
-      message: err instanceof Error ? err.message : "请重试",
-    });
-  }
-}
-
-function handleCreateTask(): void {
-  const repo = contextMenuState.repo;
-  closeContextMenu();
-  if (!repo) return;
-  githubTaskModalController.open({
-    fullName: repo.full_name,
-    description: repo.description || "",
-    stars: repo.stargazers_count,
-    language: repo.language || undefined,
-    updated: repo.updated_at
-  });
 }
 
 function handleUnstarRepo(): void {
@@ -839,8 +787,6 @@ onUnmounted(() => {
       @close-list="closeListMenu"
       @move-to-default="handleMoveToDefault"
       @move-to-list="handleMoveToList"
-      @add-to-book="handleAddToBook"
-      @create-task="handleCreateTask"
       @unstar="handleUnstarRepo"
       @create-sub-list="handleCreateSubList"
       @rename-list="handleRenameList"

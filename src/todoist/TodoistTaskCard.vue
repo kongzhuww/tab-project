@@ -18,7 +18,7 @@
     :tabindex="preview ? -1 : 0"
     :title="cardTitle"
     :draggable="!preview && !task.completed && !boardLoading && !movingTaskId && !moveNeedsRefresh && !isEditing && !task.id.startsWith('optimistic-')"
-    @dragstart="$emit('dragstart', $event)"
+    @dragstart="$emit('dragstart', $event); dragTask($event, task)"
     @dragend="$emit('dragend')"
     @dragover.stop.prevent="$emit('dragover', $event)"
     @drop.stop.prevent="$emit('drop', $event)"
@@ -159,6 +159,7 @@
 </template>
 
 <script setup lang="ts">
+import { dragTask } from '../layout/hanging-rail';
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { isImeKey } from "./task-keyboard";
 import type { TodoistTaskItem } from "./task-list-store";
