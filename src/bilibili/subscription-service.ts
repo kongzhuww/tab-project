@@ -13,25 +13,17 @@ import { biliTheaterController } from "./theater-store";
 import { collectBiliGroupMids } from "./up-group-tree";
 import { ReadSessionSlot } from "../core/read-session";
 
-import { readStorageWithFallback, writeStorageWithFallback } from "../core/storage-repo";
+import { writeStorageWithFallback } from "../core/storage-repo";
 
 export const BILI_SUB_CHANNELS_KEY = "biliSubCustomChannelsV1";
 export const BILI_SUB_ARCHIVES_KEY = "biliSubVideoArchivesV1";
-
-function storageGet(keys: string[]): Promise<Record<string, any>> {
-  return readStorageWithFallback(keys).catch(() => ({}));
-}
-
-function storageSet(items: Record<string, any>): Promise<void> {
-  return writeStorageWithFallback(items);
-}
 
 export interface SubscriptionCoordinatorOptions {
   suspendEmbeddedPlayback: () => void;
   getUpGroups: () => BiliUpGroup[];
   initUpGroups: () => Promise<void>;
   loadFollowedUps: (force: boolean) => Promise<BiliFollowedUp[]>;
-  readChannelStorage: (keys: string[], signal: AbortSignal) => Promise<Record<string, any>>;
+  readChannelStorage: (keys: string[], signal?: AbortSignal) => Promise<Record<string, any>>;
 }
 
 export class BiliSubscriptionCoordinator {
@@ -59,10 +51,11 @@ export class BiliSubscriptionCoordinator {
   public async ensureSubCustomChannels(signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
     if (this.subCustomChannelsLoaded) return;
-    const stored = signal ? await this.options.readChannelStorage([BILI_SUB_CHANNELS_KEY], signal) : await storageGet([BILI_SUB_CHANNELS_KEY]);
+    const stored = await this.options.readChannelStorage([BILI_SUB_CHANNELS_KEY], signal);
     signal?.throwIfAborted();
     if (this.subCustomChannelsLoaded) return;
-    const custom = Array.isArray(stored[BILI_SUB_CHANNELS_KEY]) ? stored[BILI_SUB_CHANNELS_KEY] : [];
+    const custom = stored[BILI_SUB_CHANNELS_KEY] ?? [];
+    if (!Array.isArray(custom)) throw new Error("订阅频道格式异常，未覆盖");
     custom.forEach((item: any) => {
       if (!item?.mid) return;
       const key = `up-${item.mid}`;
@@ -80,7 +73,7 @@ export class BiliSubscriptionCoordinator {
     const custom = Object.values(this.subChannels)
       .filter((item) => item.custom)
       .map((item) => ({ mid: item.mid, name: item.fallbackName }));
-    await storageSet({ [BILI_SUB_CHANNELS_KEY]: custom });
+    await writeStorageWithFallback({ [BILI_SUB_CHANNELS_KEY]: custom });
   }
 
   public async subscribeFollowedBiliUp(up: { mid: string | number; name?: string }): Promise<void> {

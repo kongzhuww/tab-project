@@ -104,7 +104,16 @@ test('encrypted browser bookmarks roundtrip across devices without IDs, duplicat
   assert.doesNotMatch(JSON.stringify(data), /foreign-id|chrome:/);
   assert.equal((await webDavService.probeRemote(config, { passphrase: 'wrong-fixture' })).ok, false);
   assert.equal((await webDavService.probeRemote(config, { passphrase: pass })).ok, true);
+  const snapshot = await webDavService.download(config, { passphrase: pass });
+  const inspect = () => webDavService.inspectExtras(config, snapshot, {}, false, () => true);
+  const mark = calls.length;
+  const checks = await inspect();
+  assert.deepEqual(checks.bookmarks, { state: 'same', count: 3 });
+  assert.equal(checks.images.state, 'disabled');
+  assert.equal(checks.wallpapers.state, 'disabled');
+  assert.deepEqual(calls.slice(mark), [{ url: sidecar, method: 'GET' }]);
   bar.children = [{ title: 'Keep', url: 'https://keep.test/' }];
+  assert.equal((await inspect()).bookmarks.state, 'different');
   const pull = await webDavService.syncSharded(config, { bookmarkDirection: 'download' });
   assert.equal(pull.bookmarkResult?.downloaded, 3, JSON.stringify(pull.warnings));
   assert.equal(bar.children[0].title, 'Keep');
@@ -196,6 +205,34 @@ test('Windows can repair missing Mac wallpaper even after settings are aligned, 
   assert.equal(missing.ok,false);
   assert.match(missing.error,/未替换原壁纸/);
   assert.deepEqual((await webDavService.probeRemote(source)).manifest,after.manifest);
+});
+
+test('first upload can retry after a failed manifest PUT without overwriting orphan shards', async t => {
+  const { local, files } = setup(t);
+  const source = await webDavService.openSync(config, true);
+  const manifestUrl = config.url + 'settings.sync.json';
+  const original = globalThis.fetch;
+  let failManifest = true;
+  globalThis.fetch = (url, options) => {
+    if (String(url) === manifestUrl && options?.method === 'PUT') {
+      assert.equal(options.headers['If-None-Match'], '*');
+      if (failManifest) return new Response(null, { status: 503 });
+    }
+    return original(url, options);
+  };
+  const first = await webDavService.syncSharded(source, { bookmarkDirection: 'upload' });
+  assert.equal(first.ok, false);
+  assert.match(first.error, /清单.*503/);
+  assert.equal(files.has(manifestUrl), false);
+  const orphaned = structuredClone([...files].filter(([url]) => url.includes('.shard.')));
+  assert.ok(orphaned.length > 0);
+
+  failManifest = false;
+  local.theme = 'dark';
+  const retry = await webDavService.syncSharded(source, { bookmarkDirection: 'upload' });
+  assert.equal(retry.ok, true, retry.error);
+  for (const [url, file] of orphaned) assert.deepEqual(files.get(url), file);
+  assert.equal((await webDavService.download(source)).data.settings.theme, 'dark');
 });
 
 test('failed manifest race leaves published settings readable and retryable', async t => {

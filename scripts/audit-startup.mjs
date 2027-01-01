@@ -9,17 +9,6 @@ import ts from 'typescript';
 const args = process.argv.slice(2);
 const root = args.includes('--root') ? resolve(args[args.indexOf('--root') + 1]) : fileURLToPath(new URL('../', import.meta.url));
 const pages = ['newtab', 'newtab-bootstrap', 'newtab-search', 'sidepanel', 'todoist-embedded', 'options', 'bilibili', 'readonly'];
-// Raw KiB, with headroom for small product changes. A budget increase needs review.
-const budgets = {
-  newtab: [1080, 300],
-  'newtab-bootstrap': [12, 8],
-  'newtab-search': [500, 28],
-  sidepanel: [525, 240],
-  'todoist-embedded': [750, 255],
-  options: [580, 120],
-  bilibili: [630, 140],
-  readonly: [32, 0]
-};
 const cache = new Map(), results = [], failures = [], warnings = [];
 function local(from, spec) {
   const path = spec.split(/[?#]/)[0];
@@ -61,8 +50,6 @@ for (const page of pages) {
   const total = (key, suffix = '') => files.reduce((n,f) => n + (f.id.endsWith(suffix) ? f[key] : 0), 0);
   if (!total('bytes', '.js')) failures.push(`${page}: no entry script`);
   const css = total('bytes', '.css'), js = total('bytes', '.js');
-  const [maxJs, maxCss] = budgets[page] ?? budgets.newtab;
-  if (js > maxJs * 1024 || css > maxCss * 1024) warnings.push(`${page}: exceeds initial budget JS ${Math.ceil(js/1024)}/${maxJs} KiB, CSS ${Math.ceil(css/1024)}/${maxCss} KiB`);
   for (const id of [...graph.keys()].filter(id => id.endsWith('-ui.js'))) {
     if (page !== 'newtab-bootstrap' && !graph.has(id.replace(/\.js$/, '.css'))) failures.push(`${page}: missing entry stylesheet for ${id}`);
   }

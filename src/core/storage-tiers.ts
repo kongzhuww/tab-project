@@ -117,6 +117,8 @@ const PREF_EXACT_KEYS = new Set<string>([
   "liquidGlass", "sceneFrame", "windowFocusColor",
   "startupAnimationStyle",
   "showStartupAnimation",
+  "pageTransitionEnabled",
+  "pageTransitionStyle",
   "diagnosticsPrefsV1",
 ]);
 

@@ -11,11 +11,11 @@
 | 运行环境 / 入口 | 对应源文件与构建目标 | 核心职责与说明 |
 | :--- | :--- | :--- |
 | **新标签页主页 (SPA)** | `newtab.html` → `generated/vue-ui.js`<br>（由 `src/intro/main.ts` / `src/App.vue` 驱动） | 单根 Vue 3 SPA。集成首屏时钟、标语、天气、搜索、原生书签看板、底栏 Dock、全屏卡片与弹窗。 |
-| **首绘主题引导** | `newtab.html` (内联) / `src/theme/theme-init.ts` | 极速同步执行，首帧确定主题变量（Light / Lonetrail / Dark），彻底杜绝白屏/黑屏闪烁。 |
+| **首绘主题引导** | `newtab.html` → 外部脚本 `generated/theme-init.js`（源自 `src/theme/theme-init.ts`） | 在 Vue 入口之前同步确定主题变量（Light / Lonetrail / Dark），减少首帧闪烁；不使用内联脚本。 |
 | **后台服务 (Service Worker)** | `manifest.json` → `generated/background.js`<br>（源自 `src/background/index.ts`） | MV3 规范后台。负责扩展快捷键监听、侧边栏呼出、B站媒体跨域与防盗链代理、DNR 规则注入（含网站预览 frame 规则）、受限下载流管理。 |
 | **覆盖式侧边栏 (In-Page Overlay Sidebar)** | 动态注入 / `sidepanel.html` → `generated/sidepanel-ui.js`<br>（源自 `src/sidepanel/SidePanelApp.vue` / `src/sidepanel/InPageSideDrawer.vue` / `src/sidepanel/index.ts`） | 覆盖式浮层侧边栏（不挤压网页宽度，不使用原生 `sidePanel` API），支持快捷键呼出（建议绑定 Alt+W），提供独立书签、小窗及 AI 网页助手。 |
 | **极速搜索独立页** | `newtab-search.html` → `generated/search-ui.js`<br>（源自 `src/search/SearchLauncher.vue`） | 轻量零干扰搜索页，通用网页检索走 Chrome Search API（浏览器默认搜索引擎），支持本地历史与书签秒查。 |
-| **全屏卡片独立标签页** | `bilibili.html`、`github.html` | 均为产品的正式既有入口，由 Vue 构建 bundle 独立装配运行，不强行与主页合并。 |
+| **B站独立标签页** | `bilibili.html` → `src/bilibili/standalone-main.ts` | 独立装配 B站工作区；GitHub 卡片在主页加载，独立构建入口以 `vite.ui.config.ts` 为准。 |
 | **独立工具页** | `options.html` → `src/settings/SettingsView.vue`<br>`todoist-embedded.html`、`legal.html`、`offscreen-audio.html` | 独立全功能选项页（复用设置与 `WebDavSyncCard.vue` 同步卡片）、Todoist 嵌入页、法律声明与音频离屏页。 |
 | **壁纸沙箱** | `wallpaper-sandbox.html` → `src/wallpaper/sandbox.ts` | 隔离沙盒页面。运行纯前端 Wallpaper Engine 运行时（OPFS 私有缓存、128 位对数音频频谱律动与 7 项硬件降温守护）。 |
 
@@ -57,7 +57,7 @@
 | **b站插件** | `src/bilibili/BilibiliWorkspace.vue`<br>`src/bilibili/rich-text.ts` / `BiliRichText.vue`<br>`src/bilibili/bili-notify.ts` | B站双栏收藏夹整理（接入 `sdk/collections` 预取缓冲池与 0ms 乐观删除/补位、`sdk/ui` `PaginationBar` 与 `BatchActionBar`）、AI 字幕提取、评论区 `@提及` 本地 UP 预览、刹那观察室订阅视频、小窗播放与电台系列管理。电台优先抓取 DASH 纯音频流（M4A，~3MB），防盗链与 8 秒卡顿自动切备用 CDN 源。 |
 | **github插件** | `src/github/GitHubWorkspaceCard.vue`<br>`src/github/GitHubStarsBoard.vue` / `GitHubSidebarFolders.vue`<br>`src/sdk/ui/useViewportGridPageSize.ts` | GitHub 工作区：Star 收藏免滚轮按屏自适应 4 列分页（`src/sdk/ui` `PaginationBar`）、0ms 乐观取消 Star 与预取缓冲补位（`sdk/collections`）、B 站风格金黄文件夹树与拖拽归类、开阔式 Markdown README 阅读与一键创建关联待办。 |
 
-> **已退役**：`daily-aihot` 全屏插件及独立页 `aihot.html` 已退场；相关能力（24h/7d 时间窗口、自定义 RSS 频道切换、分页加载、刷新与右键加入书籍/阅读器）已迁入 Hero 小组件 `src/launcher/LauncherAiHotCard.vue`（阅读器仍由 `src/viewers/FloatingDocumentViewer.vue` 提供）。
+> **已退役**：`daily-aihot` 全屏插件及其独立页已退场；相关能力（24h/7d 时间窗口、自定义 RSS 频道切换、分页加载、刷新与右键加入书籍/阅读器）已迁入 Hero 小组件 `src/launcher/LauncherAiHotCard.vue`（阅读器仍由 `src/viewers/FloatingDocumentViewer.vue` 提供）。
 
 ---
 
@@ -80,20 +80,16 @@
 
 ## 6. 核心服务与 SDK (`src/sdk/`, `src/services/`)
 
-### 6.1 统一 SDK (`src/sdk/`)
-* **`src/sdk/images`**：单例全局图片查看器（支持平移缩放、Blob 自动释放），禁止自造模态大图弹窗。
-* **`src/sdk/ui`**：无遮罩非模态窗口骨架（`AppWindowFrame`）、通用弹窗壳（`AppModalShell`、`AppPromptModal`）、就地设置面板（`ModuleSettingsPanel`）、通用控件（`PaginationBar`、`BatchActionBar`、`EmptyState`、`SegmentedTabs`、`AppButton`、`AppSwitch`、`SearchInput`、`ContextMenuSurface`、`CustomSelect`、`AccountSetupGuide`、`WindowControls`）、按屏自适应计算（`useViewportGridPageSize`）与多视口避让拖拽钩子（`useWindowDraggable`）。
-* **`src/sdk/collections`**：下一页缓冲池预取（`PrefetchBuffer`）、短时防闪回墓碑（`ShortTtlTombstoneMap`）、可中止限频写队列（`CancellableWriteQueue`）与 0ms 乐观移出/补位/撤销回滚协调器（`runOptimisticUndoableRemoval`）。
-* **`src/sdk/notifications`**：统一非模态通知队列与自动回收。
-* **`src/sdk/interactions`**：边缘自动避让右键菜单（`useContextMenu`）与无感内联编辑（`InlineTitleInput`、`useInlineTitleEdit`）。
-* **`src/sdk/slots`**：系统挂载槽（搜索提供者带 1500ms 超时熔断，立方体自定义面隔离）。
+### 6.1 统一 SDK
+
+按任务查 [共享能力选择](agent/sdk.md)；接口和使用边界见 [SDK 当前契约](../src/sdk/README.md)。不另建图片查看器、通知队列或模块注册表。
 
 ### 6.2 核心数据服务 (`src/services/`)
 * **`byok.service.ts`（`byok-presets.ts` / `byok-streaming.ts`） / `model-capabilities.ts`**：多提供商模型注册表（`byokConfigV1.providers`）、厂商预设与 URL 校验、模型拉取合并、连通性测试、JSON 导入、SSE 流式对话、Tool Turn 与模型能力/上下文窗口推断（凭据仅存本机）。
 * **`mcp-hub.service.ts`（`mcp-schema.ts` / `mcp-transport.ts`） / `native-bridge.service.ts`**：双传输 MCP 中心（远程 `StreamableHTTP`/`SSE` + `native-host` v1.13.0 `stdio`）、标准 `mcpServers` JSON 导入导出、工具 Schema 编译、`allow/ask/deny` 权限管理与本机 AI CLI/ACP 桥接客户端。
 * **`bilibili.service.ts`（`bilibili-playback.ts`） / `bilibili-channel.service.ts`**：B站 API 门面、WBI 鉴权、DASH 纯音频/视频流解析、字幕轨道与频道/关注流读取。
 * **`todoist.service.ts` / `todoist-core.ts`（`todoist-timers.ts` / `todoist-workspace-loader.ts`）**：Todoist REST API 封装、离线快照与在线多视图聚合、番茄钟计时状态、结构化错误与限流冷却重试控制。
-* **`github.service.ts`（`github-star-ops.ts`）**：GitHub Star 仓库分页读取与乐观取消/回滚、分类缓存。开源发现读取见 `src/github/trending-service.ts`。
+* **`github.service.ts`（`github-star-ops.ts`）**：保留兼容入口的应用门面，管理账号、Star 读写/核对及分类缓存；控制器事件和浏览器动作见 `src/github/workspace-actions.ts`，并非已完成 Zero DOM 分层的领域服务。开源发现读取见 `src/github/trending-service.ts`。
 * **`src/services/webdav.service.ts`（`webdav-shard-sync.ts`） / `sync.service.ts` / `sync-schema.ts`**：WebDAV 协议客户端、v3 多分域增量三方合并同步、统一同步 Schema / 连接组事实源与本地数据快照序列化。
 * **`src/core/storage-repo.ts`**：Promise 化扩展存储适配器（`readExtensionStorage` / `writeExtensionStorage` / `removeExtensionStorage` / `watchLocalStorageKeys`，统一 `chrome.storage.local` 权威读写、变更监听与 `localStorage` 回退）。
 * **`src/core/http-timeout.ts` & `src/core/read-session.ts` & `src/core/url-utils.ts`**：统一请求超时截止控制（`deadlineSignal` / `fetchWithTimeout`）、读取会话排他控制（`ReadSessionSlot`）与 HTTPS 图片/资源 URL 规范化工具（`toHttpsUrl`）。

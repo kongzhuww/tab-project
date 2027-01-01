@@ -3,17 +3,13 @@ import { biliFavoritesController, biliFavoritesState } from "./bili-favorites-st
 import { notifyBili } from "./bili-notify";
 import { biliRadioPlayer } from "./radio-player";
 
-function storageGet(keys: string[]): Promise<Record<string, any>> {
-  return readStorageWithFallback(keys).catch(() => ({}));
-}
-
 const organizer = () => biliFavoritesState.organizer;
 
 export const biliOrganizerActions = {
   async openCache(): Promise<void> {
     biliFavoritesController.updateOrganizer({ mode: "cache", cacheLoading: true });
     try {
-      const stored = await storageGet(["biliCachedVideosV1"]);
+      const stored = await readStorageWithFallback(["biliCachedVideosV1"]);
       const records = Array.isArray(stored.biliCachedVideosV1) ? stored.biliCachedVideosV1 : [];
       biliFavoritesController.updateOrganizer({
         cachedVideos: records.filter((item: any) => item?.bvid && item?.fileName).map((item: any) => ({

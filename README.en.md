@@ -83,9 +83,11 @@ Use a private HTTPS WebDAV folder such as Nextcloud. Upload from the original de
 
 ### Manual Installation (Release Zip)
 
-1. Download `tab-project-v<version>-extension.zip` from [GitHub Releases](https://github.com/kongzhuww/tab-project/releases/latest) (do not use GitHub's `Source code` archives directly).
+1. For new installations, download `tab-project-v<version>-extension.zip` from [GitHub Releases](https://github.com/kongzhuww/tab-project/releases/latest) (do not use GitHub's `Source code` archives directly).
 2. Extract it to a permanent folder, open `chrome://extensions` or `edge://extensions`, and enable **Developer mode**.
-3. Click **Load unpacked** and select the folder containing `manifest.json`.
+3. Click **Load unpacked** and select the folder containing `manifest.json`. Use Settings → About to check for releases and download them manually or use the [optional local updater](tools/zip-updater/README.md).
+
+The new ZIP has a fixed ID. Before migrating from an older ZIP, back up your data, disable (do not uninstall) the old extension, and use a separate directory. Restore data and permissions before removing the old installation. The filename pattern has not changed. Do not overwrite a legacy installation during the initial migration.
 
 ### Build from Source
 
@@ -114,7 +116,7 @@ Load the repository root in Developer mode, or run `npm run release:build` to ou
 | `scripting` | Inject the overlay sidebar (`Alt+W`) or page image collector only when explicitly triggered. |
 | `alarms` / `notifications` | Run user-scheduled AI tasks and deliver local completion notifications. |
 | `downloads` | Export backups, save wallpapers, and download user-requested cached media. |
-| `nativeMessaging` (optional) | Requested on demand only when enabling the local AI CLI agent bridge (Pi / Claude Code / Codex / OpenCode / ACP) in AI settings. |
+| `nativeMessaging` (optional) | Requested on demand for the ZIP updater or the local AI CLI agent bridge (Pi / Claude Code / Codex / OpenCode / ACP) in AI settings. |
 | `optional_host_permissions` | Default `host_permissions` only cover built-in service origins; custom AI endpoints, WebDAV hosts, RSS feeds, and arbitrary page previews request site access on demand. |
 | `search` | Execute general web queries on the new tab page via Chrome Search API using the user's browser default search engine. |
 | `offscreen` | Host continuous background audio playback via MV3 Offscreen Documents. |

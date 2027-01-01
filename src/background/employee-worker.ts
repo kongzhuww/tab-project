@@ -1,26 +1,23 @@
 import {
-  DIGITAL_EMPLOYEES_KEY,
-  DIGITAL_EMPLOYEE_GITHUB_ORGANIZER_SEEDED_KEY,
-  DIGITAL_EMPLOYEE_ORGANIZER_SEEDED_KEY,
-  DIGITAL_EMPLOYEE_SITE_FINDER_SEEDED_KEY,
-  EMPLOYEE_LIVE_PEEK_KEY,
-  EMPLOYEE_RUN_LOG_KEY,
   EMPLOYEE_WORKER_STAMP,
-  createDefaultBiliEmployee,
-  createDefaultGitHubOrganizerEmployee,
-  createDefaultOrganizerEmployee,
-  createDefaultSiteFinderEmployee,
   localDayKey,
   normalizeEmployee,
   resolveEmployeeModel,
-  safeEmployeesList,
-  safeRunLogs,
   type DigitalEmployee,
   type EmployeePeekSnapshot,
   type EmployeeRunRecord,
   type GitHubOrganizerPlanStep,
   type OrganizerPlanStep,
 } from '../agents/employee-contract';
+import {
+  publishLivePeek,
+  readEmployees,
+  readRuns,
+  repairLegacyOrganizerRuns,
+  updateEmployeeLivePeek,
+  writeEmployees,
+  writeRuns,
+} from './employee-storage';
 import { passesDecisionGate } from '../agents/decision-engine';
 import { runAutonomousEmployeeAnalysis } from '../agents/employee-tools';
 import { withDeadlineSignal } from '../core/http-timeout';
@@ -72,102 +69,6 @@ function patrolSerial<T>(fn: () => Promise<T>): Promise<T> {
   const result = patrolQueue.then(fn);
   patrolQueue = result.catch(() => {});
   return result;
-}
-
-async function readEmployees(): Promise<DigitalEmployee[]> {
-  const stored = await chrome.storage.local.get([
-    DIGITAL_EMPLOYEES_KEY,
-    DIGITAL_EMPLOYEE_ORGANIZER_SEEDED_KEY,
-    DIGITAL_EMPLOYEE_SITE_FINDER_SEEDED_KEY,
-    DIGITAL_EMPLOYEE_GITHUB_ORGANIZER_SEEDED_KEY,
-  ]);
-  if (stored[DIGITAL_EMPLOYEES_KEY] === undefined) {
-    const initial = [
-      createDefaultBiliEmployee(),
-      createDefaultOrganizerEmployee(),
-      createDefaultGitHubOrganizerEmployee(),
-      createDefaultSiteFinderEmployee(),
-    ];
-    await chrome.storage.local.set({
-      [DIGITAL_EMPLOYEES_KEY]: initial,
-      [DIGITAL_EMPLOYEE_ORGANIZER_SEEDED_KEY]: true,
-      [DIGITAL_EMPLOYEE_SITE_FINDER_SEEDED_KEY]: true,
-      [DIGITAL_EMPLOYEE_GITHUB_ORGANIZER_SEEDED_KEY]: true,
-    });
-    return initial;
-  }
-  const rawList = stored[DIGITAL_EMPLOYEES_KEY];
-  const list = safeEmployeesList(rawList);
-  const needsMigrationWrite = Array.isArray(rawList) && (
-    list.length < rawList.slice(0, 40).length
-    || rawList.some((item: any) =>
-      (Array.isArray(item?.ownerFeedback) && item.ownerFeedback.length > 0)
-      || (typeof item?.lastError === 'string' && /\bjev\b/i.test(item.lastError))
-      || (Array.isArray(item?.skills) && item.skills.includes('jev.triage'))
-    )
-  );
-  if (needsMigrationWrite) {
-    await writeEmployees(list);
-    await chrome.storage.local.remove(['digitalEmployeeVibeTutorSeededV1', 'digital_employee_vibe_tutor_seeded_v1', 'jevApiConfigV1']).catch(() => {});
-  }
-  if (!stored[DIGITAL_EMPLOYEE_ORGANIZER_SEEDED_KEY]) {
-    if (list.length < 40 && !list.some(e => e.source.kind === 'workspace-organizer')) {
-      list.unshift(createDefaultOrganizerEmployee());
-      await writeEmployees(list);
-    }
-    await chrome.storage.local.set({ [DIGITAL_EMPLOYEE_ORGANIZER_SEEDED_KEY]: true });
-  }
-  if (!stored[DIGITAL_EMPLOYEE_SITE_FINDER_SEEDED_KEY]) {
-    if (list.length < 40 && !list.some(e => e.source.kind === 'site-finder')) {
-      list.push(createDefaultSiteFinderEmployee());
-      await writeEmployees(list);
-    }
-    await chrome.storage.local.set({ [DIGITAL_EMPLOYEE_SITE_FINDER_SEEDED_KEY]: true });
-  }
-  if (!stored[DIGITAL_EMPLOYEE_GITHUB_ORGANIZER_SEEDED_KEY]) {
-    if (list.length < 40 && !list.some(e => e.source.kind === 'github-organizer')) {
-      const ghEmp = createDefaultGitHubOrganizerEmployee();
-      const peer = list.find(e => e.source.kind === 'workspace-organizer') || list[0];
-      if (peer?.runtime?.analyzer) {
-        ghEmp.runtime.analyzer = peer.runtime.analyzer;
-        ghEmp.runtime.model = peer.runtime.model;
-        ghEmp.runtime.piModel = peer.runtime.piModel;
-        ghEmp.runtime.piThinking = peer.runtime.piThinking;
-      }
-      list.splice(Math.min(1, list.length), 0, ghEmp);
-      await writeEmployees(list);
-    }
-    await chrome.storage.local.set({ [DIGITAL_EMPLOYEE_GITHUB_ORGANIZER_SEEDED_KEY]: true });
-  }
-  return list;
-}
-
-async function writeEmployees(items: DigitalEmployee[]): Promise<void> {
-  await chrome.storage.local.set({ [DIGITAL_EMPLOYEES_KEY]: items });
-}
-
-async function readRuns(): Promise<EmployeeRunRecord[]> {
-  const stored = await chrome.storage.local.get(EMPLOYEE_RUN_LOG_KEY);
-  const raw = stored[EMPLOYEE_RUN_LOG_KEY];
-  const list = safeRunLogs(raw);
-  if (Array.isArray(raw) && list.length < raw.slice(0, 120).length) {
-    await writeRuns(list);
-  }
-  return list;
-}
-
-async function writeRuns(runs: EmployeeRunRecord[]): Promise<void> {
-  for (const run of runs) if (run.kind === 'organizer') run.organizerRevision = (run.organizerRevision || 0) + 1;
-  const pruned = runs.slice(0, 120).map((item, idx) =>
-    idx < 8 ? item : { ...item, peekFrames: undefined }
-  );
-  await chrome.storage.local.set({ [EMPLOYEE_RUN_LOG_KEY]: pruned });
-}
-
-async function publishLivePeek(snapshot: EmployeePeekSnapshot): Promise<void> {
-  try {
-    await chrome.storage.local.set({ [EMPLOYEE_LIVE_PEEK_KEY]: snapshot });
-  } catch {}
 }
 
 async function armPatrolAlarm(employees: DigitalEmployee[]): Promise<void> {
@@ -827,20 +728,12 @@ export async function runPatrolCycle(targetEmployeeId?: string, _organizerConsen
             }
           }
           if (wasSkipped && emp.decisionGate.retryOnSkip && attempt + 1 < MAX_SKIP_RETRIES) {
-            try {
-              const prev = await chrome.storage.local.get(EMPLOYEE_LIVE_PEEK_KEY);
-              const cur = prev?.[EMPLOYEE_LIVE_PEEK_KEY];
-              if (cur && cur.employeeId === emp.id) {
-                await publishLivePeek({
-                  ...cur,
-                  active: true,
-                  phase: 'source',
-                  cursorTarget: 'folder',
-                  cursorLabel: `该视频已跳过，自动重来一轮（第 ${attempt + 2} 次尝试）…`,
-                  updatedAt: Date.now(),
-                });
-              }
-            } catch {}
+            await updateEmployeeLivePeek(emp.id, {
+              active: true,
+              phase: 'source',
+              cursorTarget: 'folder',
+              cursorLabel: `该视频已跳过，自动重来一轮（第 ${attempt + 2} 次尝试）…`,
+            });
             await new Promise(resolve => setTimeout(resolve, 450));
             continue;
           }
@@ -854,20 +747,16 @@ export async function runPatrolCycle(targetEmployeeId?: string, _organizerConsen
           lastError: errMsg,
           nextEligibleAt: Date.now() + ERROR_BACKOFF_MS,
         };
-        try {
-          const prev = await chrome.storage.local.get(EMPLOYEE_LIVE_PEEK_KEY);
-          const cur = prev?.[EMPLOYEE_LIVE_PEEK_KEY];
-          if (cur && cur.employeeId === emp.id && cur.active) {
-            await publishLivePeek({
-              ...cur,
-              active: false,
-              phase: 'skipped',
-              cursorTarget: 'decision-badge',
-              cursorLabel: `执行异常：${errMsg.slice(0, 48)}`,
-              updatedAt: Date.now(),
-            });
-          }
-        } catch {}
+        await updateEmployeeLivePeek(
+          emp.id,
+          {
+            active: false,
+            phase: 'skipped',
+            cursorTarget: 'decision-badge',
+            cursorLabel: `执行异常：${errMsg.slice(0, 48)}`,
+          },
+          { onlyWhenActive: true }
+        );
         const errRecord: EmployeeRunRecord = {
           id: `run-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           employeeId: emp.id,
@@ -910,18 +799,7 @@ async function handleAction(action: string, message: any): Promise<unknown> {
   if (action === 'list') {
     return serial(async () => {
       const [employees, runs] = await Promise.all([readEmployees(), readRuns()]);
-      let corrected = false;
-      for (const run of runs) {
-        if (run.kind !== 'organizer') continue;
-        for (const step of run.planSteps || []) {
-          // This legacy error was emitted only after Chrome confirmed the write.
-          if (step.status !== 'applying' || !step.undo || !step.errorMessage?.startsWith('写入后数据已变化，结果未确认；不会自动重试。')) continue;
-          step.status = 'applied';
-          step.errorMessage = undefined;
-          corrected = true;
-        }
-      }
-      if (corrected) await writeRuns(runs);
+      if (repairLegacyOrganizerRuns(runs)) await writeRuns(runs);
       return { employees, runs, workerStamp: EMPLOYEE_WORKER_STAMP };
     });
   }

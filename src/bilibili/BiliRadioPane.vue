@@ -23,24 +23,24 @@
         <p class="sw-title">收藏夹</p>
         <div id="bili-radio-folders">
           <button
-            v-for="folder in biliFavoritesState.radioFolders"
+            v-for="folder in biliRadioState.radioFolders"
             :key="folder.id"
             type="button"
             class="bili-radio-folder"
-            :class="{ on: activeRadioSourceMode === 'folder' && folder.id === biliFavoritesState.radioActiveFolderId }"
+            :class="{ on: activeRadioSourceMode === 'folder' && folder.id === biliRadioState.radioActiveFolderId }"
             @click="selectRadioFolder(folder.id)"
           >
             <span>{{ folder.title }}</span>
             <span>{{ folder.count }}</span>
           </button>
-          <p v-if="!biliFavoritesState.radioFolders.length" class="muted small">{{ biliFavoritesState.radioLoading ? '加载中…' : '暂无收藏夹' }}</p>
+          <p v-if="!biliRadioState.radioFolders.length" class="muted small">{{ biliRadioState.radioLoading ? '加载中…' : '暂无收藏夹' }}</p>
         </div>
       </aside>
       <section class="bili-radio-library">
         <div class="bili-radio-library-head">
           <p id="bili-radio-library-title" class="sw-title">收藏夹视频</p>
         </div>
-        <p v-if="biliFavoritesState.radioError" role="alert" class="muted small">{{ biliFavoritesState.radioError }}</p>
+        <p v-if="biliRadioState.radioError" role="alert" class="muted small">{{ biliRadioState.radioError }}</p>
         <div id="bili-radio-videos" ref="radioVideosRef" class="bili-radio-videos two-col bili-radio-card-grid">
           <article
             v-for="video in pagedRadioVideos"
@@ -76,7 +76,7 @@
               </div>
             </div>
           </article>
-          <p v-if="!biliFavoritesState.radioVideos.length" class="muted small">{{ biliFavoritesState.radioLoading ? '读取视频中…' : '此收藏夹暂无可播放视频' }}</p>
+          <p v-if="!biliRadioState.radioVideos.length" class="muted small">{{ biliRadioState.radioLoading ? '读取视频中…' : '此收藏夹暂无可播放视频' }}</p>
         </div>
         <PaginationBar
           v-if="radioTotalPages > 1"
@@ -84,7 +84,7 @@
           aria-label="电台收藏夹分页"
           :current-page="radioLibraryPage"
           :total-pages="radioTotalPages"
-          :loading="biliFavoritesState.radioLoading"
+          :loading="biliRadioState.radioLoading"
           show-jumper
           :jumper-prefix="`第 ${radioLibraryPage} 页，跳至`"
           jumper-aria-label="跳转电台页码"
@@ -156,7 +156,7 @@
             :loading="activeSubtitleLoading"
             :error="activeSubtitleError"
             :full-text="activeSubtitleFullText"
-            :empty-text="featuredRadioTrack ? '当前视频暂无可用字幕轨道' : (biliFavoritesState.radioLoading ? '正在读取收藏夹…' : '选择左侧视频即可加载字幕并播放')"
+            :empty-text="featuredRadioTrack ? '当前视频暂无可用字幕轨道' : (biliRadioState.radioLoading ? '正在读取收藏夹…' : '选择左侧视频即可加载字幕并播放')"
             loading-text="正在提取字幕轨道…"
             @seek="seekRadioSubtitleCue"
           />
@@ -164,7 +164,7 @@
 
         <MusicPlayerFooter
           class="bili-radio-player-footer"
-          :title="featuredRadioTrack?.title || (biliFavoritesState.radioLoading ? '读取中…' : '点击左侧视频播放')"
+          :title="featuredRadioTrack?.title || (biliRadioState.radioLoading ? '读取中…' : '点击左侧视频播放')"
           :artist="featuredRadioTrack ? `${featuredRadioTrack.author || 'Bilibili'} · ${activeRadioSourceLabel}` : activeRadioSourceLabel"
           :cover-url="featuredRadioTrack?.cover || radioTapeState.coverUrl || ''"
           :default-cover="RADIO_DEFAULT_COVER"
@@ -190,10 +190,9 @@ import { computed, onUnmounted, reactive, ref, watch } from "vue";
 import { AppIcon, PaginationBar } from "../sdk/ui";
 import BiliSubtitleCuesView, { type SubtitleCueItem } from "./BiliSubtitleCuesView.vue";
 import MusicPlayerFooter from "../music/MusicPlayerFooter.vue";
-import { biliFavoritesState } from "./bili-favorites-store";
 import { radioTapeController, radioTapeState } from "./radio-tape-store";
 import { biliRadioPlayer } from "./radio-player";
-import { biliRadioController, LIKED_SERIES_ID, LIKED_SERIES_NAME } from "./radio-store";
+import { biliRadioController, biliRadioState, LIKED_SERIES_ID, LIKED_SERIES_NAME } from "./radio-store";
 import { bilibiliService } from "../services/bilibili.service";
 import { notifications } from "../sdk/notifications";
 import { useBiliWorkspaceSession } from "./bili-workspace-session";
@@ -220,16 +219,16 @@ let subtitleFetchController: AbortController | null = null;
 let subtitleCopyTimer: ReturnType<typeof setTimeout> | null = null;
 
 const radioTotalPages = computed(() =>
-  Math.max(1, Math.ceil(biliFavoritesState.radioVideos.length / RADIO_PAGE_SIZE))
+  Math.max(1, Math.ceil(biliRadioState.radioVideos.length / RADIO_PAGE_SIZE))
 );
 const pagedRadioVideos = computed(() => {
   const safePage = Math.min(radioLibraryPage.value, radioTotalPages.value);
   const start = (safePage - 1) * RADIO_PAGE_SIZE;
-  return biliFavoritesState.radioVideos.slice(start, start + RADIO_PAGE_SIZE);
+  return biliRadioState.radioVideos.slice(start, start + RADIO_PAGE_SIZE);
 });
 
 const likedRadioItems = computed(() => {
-  const liked = biliFavoritesState.radioSeries.find(
+  const liked = biliRadioState.radioSeries.find(
     (s) => s.id === LIKED_SERIES_ID || s.name === LIKED_SERIES_NAME
   );
   return liked?.items || [];
@@ -238,8 +237,8 @@ const likedRadioItems = computed(() => {
 const likedRadioCount = computed(() => likedRadioItems.value.length);
 
 const activeRadioFolderName = computed(() => {
-  const folder = biliFavoritesState.radioFolders.find(
-    (f) => Number(f.id) === Number(biliFavoritesState.radioActiveFolderId)
+  const folder = biliRadioState.radioFolders.find(
+    (f) => Number(f.id) === Number(biliRadioState.radioActiveFolderId)
   );
   return folder?.title || "当前收藏夹";
 });
@@ -252,14 +251,14 @@ const radioCoverTrackList = computed(() => {
   if (activeRadioSourceMode.value === "liked" && likedRadioItems.value.length > 0) {
     return likedRadioItems.value;
   }
-  return biliFavoritesState.radioVideos;
+  return biliRadioState.radioVideos;
 });
 
 const featuredRadioTrack = computed(() => {
   const list = radioCoverTrackList.value;
   if (radioTapeState.active && radioTapeState.bvid) {
     const matched = list.find((item) => item.bvid === radioTapeState.bvid)
-      || biliFavoritesState.radioVideos.find((item) => item.bvid === radioTapeState.bvid);
+      || biliRadioState.radioVideos.find((item) => item.bvid === radioTapeState.bvid);
     if (matched) return matched;
     return {
       bvid: radioTapeState.bvid,
@@ -297,7 +296,7 @@ const featuredTrackPositionText = computed(() => {
   return idx >= 0 ? `${idx + 1} / ${total}` : `${total} 首`;
 });
 
-function playFromList(list: typeof biliFavoritesState.radioVideos, startIndex: number, shuffle = false, seriesTitle?: string): void {
+function playFromList(list: typeof biliRadioState.radioVideos, startIndex: number, shuffle = false, seriesTitle?: string): void {
   if (!list.length) return;
   const normalized = list.map((item) => ({ ...item, upper: item.author }));
   let idx = Math.max(0, Math.min(normalized.length - 1, startIndex));
@@ -325,8 +324,8 @@ function selectRadioFolder(folderId: number): void {
 function playFolderTrack(video: { bvid: string; title: string; cover?: string; author?: string; duration?: number }): void {
   activeRadioSourceMode.value = "folder";
   selectedRadioStageBvid.value = video.bvid;
-  const idx = biliFavoritesState.radioVideos.findIndex((item) => item.bvid === video.bvid);
-  playFromList(biliFavoritesState.radioVideos, idx >= 0 ? idx : 0, false, activeRadioFolderName.value);
+  const idx = biliRadioState.radioVideos.findIndex((item) => item.bvid === video.bvid);
+  playFromList(biliRadioState.radioVideos, idx >= 0 ? idx : 0, false, activeRadioFolderName.value);
 }
 
 function openLikedRadioCollection(): void {
@@ -493,7 +492,7 @@ function goToRadioPage(targetPage: number): void {
 }
 
 watch(
-  () => biliFavoritesState.radioActiveFolderId,
+  () => biliRadioState.radioActiveFolderId,
   (folderId, prevFolderId) => {
     if (folderId !== prevFolderId) radioLibraryPage.value = 1;
     else if (radioLibraryPage.value > radioTotalPages.value) radioLibraryPage.value = radioTotalPages.value;

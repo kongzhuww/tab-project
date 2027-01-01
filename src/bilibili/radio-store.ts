@@ -1,5 +1,5 @@
+import { reactive } from "vue";
 import { bilibiliService } from "../services/bilibili.service";
-import { biliFavoritesState } from "./bili-favorites-store";
 import { biliRadioPlayer } from "./radio-player";
 import { notificationController } from "../notifications/store";
 import { hasExtensionLocalStorage, readExtensionStorage, syncMirroredValue, writeExtensionStorage } from "../core/storage-repo";
@@ -25,7 +25,44 @@ function saveRadioFolderId(id: number): void {
 }
 export const LIKED_SERIES_ID = "liked-radio-series";
 export const LIKED_SERIES_NAME = "我喜欢的电台";
-type RadioTrack = (typeof biliFavoritesState.radioQueue)[number];
+export interface BiliRadioTrack {
+  bvid: string;
+  title: string;
+  author: string;
+  cover?: string;
+  duration?: number;
+}
+
+export interface BiliRadioSeries {
+  id: string;
+  name: string;
+  count: number;
+  items: BiliRadioTrack[];
+}
+
+export interface BiliRadioState {
+  radioQueue: BiliRadioTrack[];
+  radioFolders: Array<{ id: number; title: string; count: number }>;
+  radioVideos: BiliRadioTrack[];
+  radioActiveFolderId: number;
+  radioError: string;
+  radioLoading: boolean;
+  radioSeries: BiliRadioSeries[];
+  radioSeriesName: string;
+}
+
+export const biliRadioState = reactive<BiliRadioState>({
+  radioQueue: [],
+  radioFolders: [],
+  radioVideos: [],
+  radioActiveFolderId: 0,
+  radioError: "",
+  radioLoading: false,
+  radioSeries: [],
+  radioSeriesName: ""
+});
+
+type RadioTrack = BiliRadioTrack;
 let requestId = 0;
 let initialized = false;
 let defaultSeriesWrites: Promise<void> = Promise.resolve();
@@ -48,7 +85,7 @@ async function storageGet(keys: string[]): Promise<Record<string, unknown>> {
   return readExtensionStorage(keys);
 }
 
-type RadioSeries = (typeof biliFavoritesState.radioSeries)[number];
+type RadioSeries = BiliRadioSeries;
 async function readSavedSeries(): Promise<unknown[] | null> {
   const stored = await storageGet([SERIES_KEY, SERIES_BACKUP_KEY]);
   for (const key of [SERIES_KEY, SERIES_BACKUP_KEY]) {
@@ -111,7 +148,7 @@ async function persistSeries(seriesList: RadioSeries[], options: { allowEmpty?: 
 }
 
 export function playBiliRadioQueue(startIndex = 0, shuffle = false, customName?: string): void {
-  const items = biliFavoritesState.radioQueue.map((item) => ({ ...item, upper: item.author }));
+  const items = biliRadioState.radioQueue.map((item) => ({ ...item, upper: item.author }));
   if (!items.length) return;
   if (shuffle) {
     for (let i = items.length - 1; i > 0; i--) {
@@ -138,10 +175,10 @@ export const biliRadioController = {
     initialized = true;
     try {
       const saved = await readSavedSeries();
-      biliFavoritesState.radioSeries = saved === null
+      biliRadioState.radioSeries = saved === null
         ? [{ id: DEFAULT_SERIES_ID, name: '默认系列', count: 0, items: [] }]
         : normalizeSavedSeries(saved);
-      if (saved === null) biliFavoritesState.radioSeriesName = '默认系列';
+      if (saved === null) biliRadioState.radioSeriesName = '默认系列';
     } catch (error) {
       initialized = false;
       console.warn("[BiliRadio] 读取系列失败", error);
@@ -150,7 +187,7 @@ export const biliRadioController = {
 
   async init(): Promise<void> {
     await this.ensureSeriesLoaded();
-    if (!biliFavoritesState.radioFolders.length || !biliFavoritesState.radioVideos.length) {
+    if (!biliRadioState.radioFolders.length || !biliRadioState.radioVideos.length) {
       await this.refresh();
     }
   },
@@ -159,7 +196,7 @@ export const biliRadioController = {
   async repairStoredSeries() {
     const next = normalizeSavedSeries((await readSavedSeries()) ?? []);
     if (next.length) await persistSeries(next);
-    biliFavoritesState.radioSeries = next;
+    biliRadioState.radioSeries = next;
     // Do not refresh folders or start audio from a repair command.
     return {
       ok: true,
@@ -172,40 +209,40 @@ export const biliRadioController = {
 
   async refresh(): Promise<void> {
     const currentRequest = ++requestId;
-    biliFavoritesState.radioLoading = true;
-    biliFavoritesState.radioError = "";
+    biliRadioState.radioLoading = true;
+    biliRadioState.radioError = "";
     try {
       const nav = await bilibiliService.getUserNav();
       if (!nav.isLogin) throw new Error("请先登录 B站");
       const folders = await bilibiliService.getCreatedFolders(nav.mid);
       if (currentRequest !== requestId) return;
-      biliFavoritesState.radioFolders = folders.map((folder) => ({
+      biliRadioState.radioFolders = folders.map((folder) => ({
         id: Number(folder.id), title: folder.title || "收藏夹", count: Number(folder.media_count || 0)
       }));
-      const preferredId = Number(biliFavoritesState.radioActiveFolderId || 0) || readSavedRadioFolderId();
+      const preferredId = Number(biliRadioState.radioActiveFolderId || 0) || readSavedRadioFolderId();
       const target = (preferredId
-        ? biliFavoritesState.radioFolders.find((f) => Number(f.id) === preferredId)
-        : undefined) || biliFavoritesState.radioFolders[0];
+        ? biliRadioState.radioFolders.find((f) => Number(f.id) === preferredId)
+        : undefined) || biliRadioState.radioFolders[0];
       if (target) await this.selectFolder(target.id);
       else {
-        biliFavoritesState.radioActiveFolderId = 0;
-        biliFavoritesState.radioVideos = [];
+        biliRadioState.radioActiveFolderId = 0;
+        biliRadioState.radioVideos = [];
       }
       // Existing empty series may match the logged-in account by exact folder title only.
       void this.autoHealEmptySeries();
     } catch (error) {
-      if (currentRequest === requestId) biliFavoritesState.radioError = message(error);
+      if (currentRequest === requestId) biliRadioState.radioError = message(error);
     } finally {
-      if (currentRequest === requestId) biliFavoritesState.radioLoading = false;
+      if (currentRequest === requestId) biliRadioState.radioLoading = false;
     }
   },
 
   async autoHealEmptySeries(): Promise<void> {
     let changed = false;
-    for (const s of biliFavoritesState.radioSeries) {
+    for (const s of biliRadioState.radioSeries) {
       if (s.id === DEFAULT_SERIES_ID) continue;
       if (s.count === 0 || !s.items.length) {
-        const match = biliFavoritesState.radioFolders.find(
+        const match = biliRadioState.radioFolders.find(
           (f) => f.title.trim().toLowerCase() === s.name.trim().toLowerCase()
         );
         if (match) {
@@ -222,23 +259,23 @@ export const biliRadioController = {
       }
     }
     if (changed) {
-      try { await persistSeries(biliFavoritesState.radioSeries); }
-      catch (error) { biliFavoritesState.radioError = `系列已补全，但保存未确认：${message(error)}`; }
+      try { await persistSeries(biliRadioState.radioSeries); }
+      catch (error) { biliRadioState.radioError = `系列已补全，但保存未确认：${message(error)}`; }
     }
   },
 
   async selectFolder(id: number | string): Promise<void> {
     const targetId = Number(id);
-    if (!biliFavoritesState.radioFolders.some((folder) => Number(folder.id) === targetId)) return;
-    if (targetId === biliFavoritesState.radioActiveFolderId && biliFavoritesState.radioVideos.length > 0) {
+    if (!biliRadioState.radioFolders.some((folder) => Number(folder.id) === targetId)) return;
+    if (targetId === biliRadioState.radioActiveFolderId && biliRadioState.radioVideos.length > 0) {
       return;
     }
 
     const currentRequest = ++requestId;
-    biliFavoritesState.radioActiveFolderId = targetId;
+    biliRadioState.radioActiveFolderId = targetId;
     saveRadioFolderId(targetId);
-    biliFavoritesState.radioLoading = true;
-    biliFavoritesState.radioError = "";
+    biliRadioState.radioLoading = true;
+    biliRadioState.radioError = "";
     try {
       const videos = new Map<string, RadioTrack>();
       const maxPages = 15;
@@ -248,24 +285,24 @@ export const biliRadioController = {
         for (const raw of result.medias || []) {
           if (raw.bvid) videos.set(raw.bvid, normalizeTrack({ ...raw, author: raw.upper?.name }));
         }
-        const folderCount = biliFavoritesState.radioFolders.find((folder) => Number(folder.id) === targetId)?.count || 0;
+        const folderCount = biliRadioState.radioFolders.find((folder) => Number(folder.id) === targetId)?.count || 0;
         if (!result.medias?.length || videos.size >= Math.max(result.total, folderCount)) break;
       }
-      biliFavoritesState.radioVideos = [...videos.values()];
+      biliRadioState.radioVideos = [...videos.values()];
     } catch (error) {
-      if (currentRequest === requestId) biliFavoritesState.radioError = message(error);
+      if (currentRequest === requestId) biliRadioState.radioError = message(error);
     } finally {
-      if (currentRequest === requestId) biliFavoritesState.radioLoading = false;
+      if (currentRequest === requestId) biliRadioState.radioLoading = false;
     }
   },
 
   add(track: RadioTrack): void {
     if (!track.bvid) return;
-    if (biliFavoritesState.radioQueue.some((item) => item.bvid === track.bvid)) {
+    if (biliRadioState.radioQueue.some((item) => item.bvid === track.bvid)) {
       notificationController.fetch("哔哩哔哩电台", `「${track.title || track.bvid}」已在播放队列中`);
       return;
     }
-    biliFavoritesState.radioQueue.push(normalizeTrack(track));
+    biliRadioState.radioQueue.push(normalizeTrack(track));
   },
   addToDefaultSeries(track: RadioTrack): Promise<boolean> {
     const operation = defaultSeriesWrites.then(async () => {
@@ -281,7 +318,7 @@ export const biliRadioController = {
       target.items.push(normalizeTrack(track));
       target.count = target.items.length;
       await persistSeries(series);
-      biliFavoritesState.radioSeries = series;
+      biliRadioState.radioSeries = series;
       initialized = true;
       return true;
     });
@@ -289,27 +326,27 @@ export const biliRadioController = {
     return operation;
   },
   remove(index: number): void {
-    if (Number.isInteger(index) && index >= 0 && index < biliFavoritesState.radioQueue.length) {
-      biliFavoritesState.radioQueue.splice(index, 1);
+    if (Number.isInteger(index) && index >= 0 && index < biliRadioState.radioQueue.length) {
+      biliRadioState.radioQueue.splice(index, 1);
     }
   },
-  clear(): void { biliFavoritesState.radioQueue = []; },
+  clear(): void { biliRadioState.radioQueue = []; },
   play(shuffle = false, startIndex = 0): void {
-    const activeName = biliFavoritesState.radioSeriesName?.trim() || undefined;
+    const activeName = biliRadioState.radioSeriesName?.trim() || undefined;
     playBiliRadioQueue(startIndex, shuffle, shuffle && activeName ? `${activeName} · 随机` : activeName);
   },
   playAt(index: number): void {
-    if (!biliFavoritesState.radioQueue.length) return;
-    const safeIdx = Math.max(0, Math.min(biliFavoritesState.radioQueue.length - 1, Number(index) || 0));
-    const activeName = biliFavoritesState.radioSeriesName?.trim() || undefined;
+    if (!biliRadioState.radioQueue.length) return;
+    const safeIdx = Math.max(0, Math.min(biliRadioState.radioQueue.length - 1, Number(index) || 0));
+    const activeName = biliRadioState.radioSeriesName?.trim() || undefined;
     playBiliRadioQueue(safeIdx, false, activeName);
   },
   async loadSeries(id: string): Promise<void> {
-    const series = biliFavoritesState.radioSeries.find((item) => item.id === id);
+    const series = biliRadioState.radioSeries.find((item) => item.id === id);
     if (!series) return;
     if (!series.items.length && series.id !== DEFAULT_SERIES_ID) {
       // 智能自愈：若系列为空，尝试从同名收藏夹中快速补全
-      const matchingFolder = biliFavoritesState.radioFolders.find(
+      const matchingFolder = biliRadioState.radioFolders.find(
         (f) => f.title.trim().toLowerCase() === series.name.trim().toLowerCase()
       );
       if (matchingFolder) {
@@ -320,56 +357,56 @@ export const biliRadioController = {
           if (tracks.length) {
             series.items = tracks;
             series.count = tracks.length;
-            await persistSeries(biliFavoritesState.radioSeries);
+            await persistSeries(biliRadioState.radioSeries);
           }
         } catch (error) {
-          biliFavoritesState.radioError = `读取或保存补全系列失败：${message(error)}`;
-          notificationController.fetch("哔哩哔哩电台", biliFavoritesState.radioError);
+          biliRadioState.radioError = `读取或保存补全系列失败：${message(error)}`;
+          notificationController.fetch("哔哩哔哩电台", biliRadioState.radioError);
         }
       }
     }
     if (!series.items.length) {
-      biliFavoritesState.radioSeriesName = series.name;
+      biliRadioState.radioSeriesName = series.name;
       notificationController.fetch("哔哩哔哩电台", `系列「${series.name}」暂无可播放曲目，请从左侧添加后保存`);
       return;
     }
-    biliFavoritesState.radioQueue = series.items.map(normalizeTrack);
-    biliFavoritesState.radioSeriesName = series.name;
+    biliRadioState.radioQueue = series.items.map(normalizeTrack);
+    biliRadioState.radioSeriesName = series.name;
     notificationController.fetch("哔哩哔哩电台", `已载入系列「${series.name}」（共 ${series.count} 首）`);
   },
   async playSeries(id: string, startIndex = 0): Promise<void> {
     await this.loadSeries(id);
-    const series = biliFavoritesState.radioSeries.find((item) => item.id === id);
+    const series = biliRadioState.radioSeries.find((item) => item.id === id);
     if (!series?.items.length) return;
     playBiliRadioQueue(startIndex, false, series.name);
   },
   async deleteSeries(id: string): Promise<void> {
     await this.ensureSeriesLoaded();
-    const target = biliFavoritesState.radioSeries.find((item) => item.id === id);
+    const target = biliRadioState.radioSeries.find((item) => item.id === id);
     if (!target) return;
     const targetName = target.name || "系列";
-    const next = biliFavoritesState.radioSeries.filter((item) => item.id !== id);
+    const next = biliRadioState.radioSeries.filter((item) => item.id !== id);
     try {
       await persistSeries(next, { allowEmpty: true });
-      biliFavoritesState.radioSeries = next;
-      if (biliFavoritesState.radioSeriesName?.trim() === target.name) {
-        biliFavoritesState.radioSeriesName = "";
+      biliRadioState.radioSeries = next;
+      if (biliRadioState.radioSeriesName?.trim() === target.name) {
+        biliRadioState.radioSeriesName = "";
       }
       notificationController.fetch("哔哩哔哩电台", `已删除歌单「${targetName}」`);
     } catch (error) {
-      biliFavoritesState.radioError = `删除歌单失败：${message(error)}`;
+      biliRadioState.radioError = `删除歌单失败：${message(error)}`;
       notificationController.fetch("哔哩哔哩电台", `删除歌单失败：${message(error)}`);
     }
   },
   isLiked(bvid: string): boolean {
     if (!bvid) return false;
-    const liked = biliFavoritesState.radioSeries.find(s => s.id === LIKED_SERIES_ID || s.name === LIKED_SERIES_NAME);
+    const liked = biliRadioState.radioSeries.find(s => s.id === LIKED_SERIES_ID || s.name === LIKED_SERIES_NAME);
     return Boolean(liked?.items.some(item => item.bvid === bvid));
   },
   async toggleLike(track: RadioTrack): Promise<boolean> {
     if (!track.bvid) return false;
     await this.ensureSeriesLoaded();
-    const current = [...biliFavoritesState.radioSeries];
+    const current = [...biliRadioState.radioSeries];
     let idx = current.findIndex(s => s.id === LIKED_SERIES_ID || s.name === LIKED_SERIES_NAME);
     if (idx === -1) {
       current.unshift({ id: LIKED_SERIES_ID, name: LIKED_SERIES_NAME, count: 0, items: [] });
@@ -389,32 +426,32 @@ export const biliRadioController = {
     current[idx] = target;
     try {
       await persistSeries(current);
-      biliFavoritesState.radioSeries = current;
+      biliRadioState.radioSeries = current;
       notificationController.fetch("哔哩哔哩电台", nowLiked ? `♥ 已添加到「${LIKED_SERIES_NAME}」` : `已从「${LIKED_SERIES_NAME}」移除`);
       return nowLiked;
     } catch (error) {
-      biliFavoritesState.radioError = `喜欢操作失败：${message(error)}`;
+      biliRadioState.radioError = `喜欢操作失败：${message(error)}`;
       notificationController.fetch("哔哩哔哩电台", `喜欢操作失败：${message(error)}`);
       return !nowLiked;
     }
   },
   openLikedSeries(): void {
-    const liked = biliFavoritesState.radioSeries.find(s => s.id === LIKED_SERIES_ID || s.name === LIKED_SERIES_NAME);
+    const liked = biliRadioState.radioSeries.find(s => s.id === LIKED_SERIES_ID || s.name === LIKED_SERIES_NAME);
     if (!liked || !liked.items.length) {
       notificationController.fetch("哔哩哔哩电台", "还没有喜欢的曲目，点击视频旁的 ♡ 即可收藏");
       return;
     }
-    biliFavoritesState.radioQueue = liked.items.map(item => ({ ...item }));
-    biliFavoritesState.radioSeriesName = liked.name;
+    biliRadioState.radioQueue = liked.items.map(item => ({ ...item }));
+    biliRadioState.radioSeriesName = liked.name;
     notificationController.fetch("哔哩哔哩电台", `已载入「${liked.name}」（共 ${liked.items.length} 首）`);
   },
   async renameSeries(id: string, newName: string): Promise<void> {
     const title = newName.trim();
     if (!title) return;
-    const target = biliFavoritesState.radioSeries.find((item) => item.id === id);
+    const target = biliRadioState.radioSeries.find((item) => item.id === id);
     if (!target) return;
     const oldName = target.name;
-    const next = biliFavoritesState.radioSeries.map((item) => {
+    const next = biliRadioState.radioSeries.map((item) => {
       if (item.id === id) {
         return { ...item, name: title };
       }
@@ -422,32 +459,32 @@ export const biliRadioController = {
     });
     try {
       await persistSeries(next);
-      biliFavoritesState.radioSeries = next;
-      if (biliFavoritesState.radioSeriesName === oldName) {
-        biliFavoritesState.radioSeriesName = title;
+      biliRadioState.radioSeries = next;
+      if (biliRadioState.radioSeriesName === oldName) {
+        biliRadioState.radioSeriesName = title;
       }
       notificationController.fetch("哔哩哔哩电台", `✓ 系列已重命名为「${title}」`);
     } catch (error) {
-      biliFavoritesState.radioError = `重命名系列失败：${message(error)}`;
+      biliRadioState.radioError = `重命名系列失败：${message(error)}`;
       notificationController.fetch("哔哩哔哩电台", `重命名系列失败：${message(error)}`);
     }
   },
   async save(name: string): Promise<void> {
-    if (!biliFavoritesState.radioQueue.length) {
+    if (!biliRadioState.radioQueue.length) {
       notificationController.fetch("哔哩哔哩电台", "播放队列为空，请先从左侧添加视频");
       return;
     }
 
-    const title = (name || biliFavoritesState.radioSeriesName || "").trim();
+    const title = (name || biliRadioState.radioSeriesName || "").trim();
     if (!title) {
-      biliFavoritesState.radioError = "保存失败：系列名称不能为空，请输入系列名称";
+      biliRadioState.radioError = "保存失败：系列名称不能为空，请输入系列名称";
       notificationController.fetch("哔哩哔哩电台", "保存失败：请先输入系列名称后再保存");
       return;
     }
 
-    const items = biliFavoritesState.radioQueue.map((item) => ({ ...item }));
-    const existingIndex = biliFavoritesState.radioSeries.findIndex((item) => item.name === title);
-    let next = [...biliFavoritesState.radioSeries];
+    const items = biliRadioState.radioQueue.map((item) => ({ ...item }));
+    const existingIndex = biliRadioState.radioSeries.findIndex((item) => item.name === title);
+    let next = [...biliRadioState.radioSeries];
 
     if (existingIndex >= 0) {
       const existing = next[existingIndex];
@@ -467,15 +504,15 @@ export const biliRadioController = {
 
     try {
       await persistSeries(next);
-      biliFavoritesState.radioSeries = next;
-      biliFavoritesState.radioSeriesName = title;
+      biliRadioState.radioSeries = next;
+      biliRadioState.radioSeriesName = title;
       notificationController.fetch(
         "哔哩哔哩电台",
         existingIndex >= 0 ? `✓ 已更新歌单「${title}」（共 ${items.length} 首）` : `★ 已保存歌单「${title}」（共 ${items.length} 首）`
       );
     } catch (error) {
       const errText = message(error);
-      biliFavoritesState.radioError = `保存系列失败：${errText}`;
+      biliRadioState.radioError = `保存系列失败：${errText}`;
       notificationController.fetch("哔哩哔哩电台", `保存系列失败：${errText}`);
     }
   }
@@ -485,7 +522,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("logicweaver:sync-restored", () => {
     void (async () => {
       try {
-        biliFavoritesState.radioSeries = normalizeSavedSeries((await readSavedSeries()) ?? []);
+        biliRadioState.radioSeries = normalizeSavedSeries((await readSavedSeries()) ?? []);
       } catch (e) {
         console.warn("[BiliRadio] 云同步恢复系列重载失败", e);
       }

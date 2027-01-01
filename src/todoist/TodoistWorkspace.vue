@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vPageMotion } from "../core/page-motion";
 import { watch, nextTick, onMounted, onUnmounted, computed } from "vue";
 import { todoistModuleState, onTodoistPause, pauseTodoistReads } from "./module-state";
 import { todoistTaskListController, todoistTaskListState, cancelTodoistWorkspaceReads } from "./task-list-store";
@@ -182,6 +183,7 @@ function handleClose() {
       :style="props.embedded ? undefined : initialStyle"
       :aria-label="t('todoist.workspaceAria')"
       v-show="todoistModuleState.visible"
+      v-page-motion.appear="!props.embedded && todoistModuleState.visible"
     >
       <header ref="headerRef" class="todoist-workspace-head" @pointerdown="!props.embedded && onHeaderPointerDown($event)">
         <div class="todoist-head-title-wrap">

@@ -6,63 +6,11 @@ import { InlineTitleInput } from "../../sdk/interactions";
 import { VirtualGrid, type VirtualGridHandle } from "../../sdk/virtual";
 import { formatExplorerDateTime } from "../backpack-helpers";
 import { getUnifiedItemExcerpt } from "../services/explorer-adapter";
-import type {
-  ExplorerViewMode,
-  UnifiedExplorerItem,
-  UnifiedFolderRow
-} from "../types";
+import type { ExplorerProps, ExplorerEvents } from "./explorer-contract";
+import type { ExplorerViewMode } from "../types";
 
-defineProps<{
-  viewMode: Exclude<ExplorerViewMode, "details">;
-  folders: UnifiedFolderRow[];
-  items: UnifiedExplorerItem[];
-  showInlineCreate: boolean;
-  inlineFolderName: string;
-  selectedFolderKey: string | null;
-  dragOverTargetKey: string | null;
-  renamingFolderKey: string | null;
-  renamingFolderDraft: string;
-  renamingItemKey: string | null;
-  renamingDraft: string;
-  isItemSelected: (key: string) => boolean;
-  isItemCopied: (item: UnifiedExplorerItem) => boolean;
-  scrollContainer: HTMLElement | null;
-  pinnedDragKeys: string[];
-  scrollKey: string;
-  hasFilter: boolean;
-  canCreateFolderHere: boolean;
-}>();
-
-const emit = defineEmits<{
-  (e: "update:inlineFolderName", val: string): void;
-  (e: "submit-inline-create"): void;
-  (e: "cancel-inline-create"): void;
-  (e: "select-folder", folder: UnifiedFolderRow): void;
-  (e: "open-folder", folder: UnifiedFolderRow): void;
-  (
-    e: "open-folder-menu",
-    kind: "prompt" | "article",
-    folder: { id: string; name: string; isProtected: boolean },
-    event: MouseEvent
-  ): void;
-  (e: "folder-drag-over", targetKey: string, kind: "prompt" | "article", event: DragEvent): void;
-  (e: "folder-drag-leave", targetKey: string): void;
-  (e: "drop-to-folder", kind: "prompt" | "article", folderId: string): void;
-  (e: "update:renamingFolderDraft", val: string): void;
-  (e: "commit-folder-rename", folder: UnifiedFolderRow): void;
-  (e: "cancel-folder-rename"): void;
-  (e: "select-item", item: UnifiedExplorerItem, event: MouseEvent): void;
-  (e: "open-item", item: UnifiedExplorerItem): void;
-  (e: "open-item-menu", item: UnifiedExplorerItem, event: MouseEvent): void;
-  (e: "item-drag-start", item: UnifiedExplorerItem, event: DragEvent): void;
-  (e: "item-drag-end"): void;
-  (e: "update:renamingDraft", val: string): void;
-  (e: "commit-item-rename", item: UnifiedExplorerItem): void;
-  (e: "cancel-item-rename"): void;
-  (e: "create-folder"): void;
-  (e: "create-prompt"): void;
-  (e: "create-article"): void;
-}>();
+defineProps<ExplorerProps & { viewMode: Exclude<ExplorerViewMode, "details"> }>();
+const emit = defineEmits<ExplorerEvents>();
 
 const virtualGridRef = ref<VirtualGridHandle | null>(null);
 const inlineCreateInputRef = ref<HTMLInputElement | null>(null);

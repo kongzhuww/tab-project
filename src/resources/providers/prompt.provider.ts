@@ -6,30 +6,7 @@ import {
   getAuthoritativeRevisionKey,
   readAuthoritativeRevisionValue,
 } from '../../services/resource-source-revisions';
-import { sha256OrFallback, utf8Length } from './article.provider';
-
-const MAX_SNIPPET_CHARS = 160;
-const MAX_TAGS = 8;
-const HASH_BATCH_SIZE = 200;
-
-function normalizeSnippet(raw: unknown): string {
-  return typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, MAX_SNIPPET_CHARS) : '';
-}
-
-function normalizeTags(raw: unknown): readonly string[] {
-  if (!Array.isArray(raw)) return [];
-  const tags: string[] = [];
-  for (const item of raw) {
-    if (typeof item === 'string') {
-      const clean = item.trim().slice(0, 40);
-      if (clean && !tags.includes(clean)) {
-        tags.push(clean);
-        if (tags.length >= MAX_TAGS) break;
-      }
-    }
-  }
-  return tags;
-}
+import { HASH_BATCH_SIZE, normalizeSnippet, normalizeTags, sha256OrFallback, utf8Length } from './provider-utils';
 
 export function computePromptCanonicalHash(item: any): Promise<string> {
   const canonical = typeof item?.content === 'string' ? item.content.trim() : '';

@@ -5,9 +5,8 @@ import {
   getAuthoritativeRevisionKey,
   readAuthoritativeRevisionValue,
 } from '../../services/resource-source-revisions';
-import { sha256OrFallback, utf8Length } from './article.provider';
+import { HASH_BATCH_SIZE, sha256OrFallback, utf8Length } from './provider-utils';
 
-const HASH_BATCH_SIZE = 200;
 
 export function computeOfficeCanonicalHash(item: any): Promise<string> {
   const canonical = JSON.stringify(item?.data || {});

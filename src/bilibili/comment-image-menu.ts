@@ -1,3 +1,4 @@
+import { blobToPngBlob } from "../utils/image-png";
 import { reactive } from "vue";
 import { fetchWithTimeout } from "../core/http-timeout";
 import { sendRuntimeMessage } from "../core/runtime-protocol";
@@ -75,23 +76,6 @@ async function fetchImageBlobLocally(rawUrl: string): Promise<Blob> {
   throw lastError instanceof Error ? lastError : new Error(String(lastError || "图片读取失败"));
 }
 
-async function convertAvifBlobToPng(blob: Blob): Promise<Blob> {
-  const bitmap = await createImageBitmap(blob);
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("画布不可用");
-    ctx.drawImage(bitmap, 0, 0);
-    const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!pngBlob) throw new Error("AVIF 转 PNG 失败");
-    return pngBlob;
-  } finally {
-    bitmap.close();
-  }
-}
-
 export function openBiliCommentImageMenu(
   event: MouseEvent,
   target: { url?: string; name?: string }
@@ -150,7 +134,7 @@ export async function saveBiliCommentImageToFolder(folderId: string): Promise<vo
       let ext: string;
       let mime: string;
       if (ascii.includes("ftypavif") || ascii.includes("ftypavis") || blob.type === "image/avif") {
-        blob = await convertAvifBlobToPng(blob);
+        blob = await blobToPngBlob(blob, true);
         ext = "png";
         mime = "image/png";
       } else {
@@ -198,24 +182,6 @@ export async function saveBiliCommentImageToFolder(folderId: string): Promise<vo
     });
   } finally {
     biliCommentImageMenuState.savingFolderId = null;
-  }
-}
-
-async function blobToPngBlob(srcBlob: Blob): Promise<Blob> {
-  if (srcBlob.type === "image/png") return srcBlob;
-  const bitmap = await createImageBitmap(srcBlob);
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("画布不可用");
-    ctx.drawImage(bitmap, 0, 0);
-    const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!pngBlob) throw new Error("PNG 转换失败");
-    return pngBlob;
-  } finally {
-    bitmap.close();
   }
 }
 

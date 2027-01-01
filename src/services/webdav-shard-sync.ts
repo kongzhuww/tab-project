@@ -650,9 +650,8 @@ export async function executeWebDavShardedSync(
         return { ok: false, error: "备份加密设置已在其他页面变更；已中止上传" };
       }
       const baseFilename = getShardFilename(targetFileUrl, shardId);
-      const shardFilename = manifest
-        ? baseFilename.replace(/\.json$/, ".entry-" + crypto.randomUUID() + ".json")
-        : baseFilename;
+      // A failed first manifest PUT can leave unreferenced files. Never reuse their names on retry.
+      const shardFilename = baseFilename.replace(/\.json$/, ".entry-" + crypto.randomUUID() + ".json");
       const shardUrl = getShardFileUrl(targetFileUrl, shardFilename, true);
 
       const scopedSettings = extractShardSettings(finalSettings, shardId);

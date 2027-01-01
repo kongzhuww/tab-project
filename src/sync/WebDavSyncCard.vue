@@ -12,25 +12,16 @@ import { buildGitHubSyncPreview, type GitHubSyncPreview as GitHubSyncPreviewData
 import { buildShardSyncPreview, type ShardSyncPreview as ShardSyncPreviewData } from '../services/shard-sync-preview';
 import {
   compareShardsForUi,
+  type SyncCheck,
   type ShardSyncStatusRow
 } from "../services/sync-diff";
-import {
-  BACKUP_MODULES,
-  NON_SENSITIVE_BACKUP_MODULE_IDS,
-  type BackupModuleId
-} from "../services/sync-schema";
-import {
-  createSyncBackup,
-  previewSyncBackup,
-  readSyncSettings,
-  restoreSyncBackup,
-  type SyncBackupPreview
-} from "../services/sync.service";
+import { readSyncSettings } from "../services/sync.service";
+import { useLocalJsonBackup } from "./useLocalJsonBackup";
 import { webDavService as webDavServiceImpl } from "../services/webdav.service";
 import { readSyncBase } from "../services/webdav-baseline";
 import { credentialForEncryptedBackup } from "../services/webdav-legacy-credential";
 import { apiSyncEnabled } from "../services/webdav-vault";
-import { hasLocalWallpaperFile, isWallpaperBlobSyncEnabled } from '../services/webdav-blobs';
+import { isWallpaperBlobSyncEnabled } from '../services/webdav-blobs';
 import { bookmarksEnabled } from '../services/webdav-bookmarks';
 import { extractShardSettings, type SyncShardId } from "../services/webdav-shards";
 import type { GitHubChangeRequest } from '../services/webdav-github-change';
@@ -70,7 +61,21 @@ const shardIcons = {
   feeds_media: moduleIcons.aiWorkspace, credentials: moduleIcons.account,
 } satisfies Record<SyncShardId, string>;
 const bookmarkStatus = ref('');
-const attachmentStatus = ref('');
+const checkNames = ['bookmarks', 'wallpapers', 'images'] as const;
+const extraChecks = ref<Record<typeof checkNames[number], SyncCheck> | null>(null);
+const checkRows = computed(() => {
+  const checks = extraChecks.value;
+  return checks ? checkNames.map(name => {
+    const { state, count } = checks[name];
+    return {
+      name, state, label: t(`sync.webdav.coverage.${name}`),
+      result: t(`sync.webdav.coverage.${state}`, { count: count ?? 0 }),
+      attention: !['same', 'empty', 'disabled', 'indexed'].includes(state)
+    };
+  }) : [];
+});
+const checkAttention = computed(() => checkRows.value.some(row => row.attention));
+const canVerifyFiles = computed(() => checkRows.value.some(row => row.state === 'indexed'));
 const progress = ref<{ percent: number; stage: string }>();
 function reportProgress(percent: number, stage: string) {
   progress.value = { percent, stage };
@@ -88,9 +93,6 @@ function showBookmarkResult(result?: { uploaded: number; downloaded: number; upd
       (result.archived ? t("sync.webdav.bookmark.archived", { count: result.archived }) : '');
 }
 const officeSyncEnabled = computed(() => pluginMarketController.isInstalled("office"));
-const visibleExportModules = computed(() =>
-  BACKUP_MODULES.filter((mod) => officeSyncEnabled.value || mod.id !== "office")
-);
 
 const webDavService = {
   download: webDavServiceImpl.download.bind(webDavServiceImpl),
@@ -112,9 +114,26 @@ const webDavService = {
   }
 };
 const webdavBusy = ref(false);
-const localBackupMsg = ref("");
-const localBackupError = ref(false);
-const localExportFilename = ref("");
+const {
+  localExportFilename,
+  localBackupMsg,
+  localBackupError,
+  showModularExport,
+  visibleExportModules,
+  selectedExportModules,
+  pendingImport,
+  importBusy,
+  toggleExportModule,
+  selectExportPreset,
+  handleExportLocalJson,
+  handleExportModularJson,
+  handleImportLocalJson,
+  toggleImportModule,
+  confirmImportBackup,
+} = useLocalJsonBackup({
+  officeSyncEnabled,
+  onNotify: (message, isError) => emit("notify", message, isError),
+});
 const remoteSyncMeta = ref<any>(null);
 const shardRows = ref<ShardSyncStatusRow[]>([]);
 const corePreview = ref<CorePreview | null>(null);
@@ -125,20 +144,6 @@ const shardPreviews = ref<Partial<Record<SyncShardId, ShardSyncPreviewData>>>({}
 const submittingGitHubRow = ref('');
 const githubSubmitUnavailable = computed(() => !githubInspection.value?.fileUrl
   ? t("sync.webdav.github.recheck") : '');
-
-const showModularExport = ref(false);
-const selectedExportModules = ref<BackupModuleId[]>(
-  NON_SENSITIVE_BACKUP_MODULE_IDS.filter((id) => officeSyncEnabled.value || id !== "office")
-);
-
-interface PendingImportState {
-  fileName: string;
-  rawData: unknown;
-  preview: SyncBackupPreview;
-  selectedModules: BackupModuleId[];
-}
-const pendingImport = ref<PendingImportState | null>(null);
-const importBusy = ref(false);
 
 const isConnectionConfigured = computed(() =>
   Boolean(webdavInitial.value.webdavUsername.trim() && webdavInitial.value.webdavPassword)
@@ -171,7 +176,8 @@ function applyActiveProfileToDraft(profile: WebDavProfile) {
   Object.assign(webdavDraft, settings);
 }
 
-function resetInspectionState() {
+let inspectionEpoch = 0;
+function clearComparison() {
   shardRows.value = [];
   remoteSyncMeta.value = null;
   githubPreview.value = null;
@@ -179,7 +185,12 @@ function resetInspectionState() {
   coreInspection.value = null;
   corePreview.value = null;
   shardPreviews.value = {};
-  attachmentStatus.value = "";
+  extraChecks.value = null;
+}
+
+function resetInspectionState() {
+  ++inspectionEpoch;
+  clearComparison();
   bookmarkStatus.value = "";
   syncWarnings.value = [];
   progress.value = undefined;
@@ -212,28 +223,24 @@ async function ensureWebDavOrigin(request = true, customUrl?: string): Promise<b
   return granted;
 }
 
-async function handleInspectRemoteSync(silent = false) {
+async function handleInspectRemoteSync(silent = false, minimumRevision?: number, deep = false) {
   if (webdavBusy.value && !silent) return;
+  const epoch = ++inspectionEpoch;
+  clearComparison();
   if (!silent) {
     webdavBusy.value = true;
     progress.value = undefined;
     bookmarkStatus.value = '';
-    webdavStatusMsg.value = t("sync.webdav.msg.inspecting");
+    webdavStatusMsg.value = deep ? t("sync.webdav.coverage.verifying") : t("sync.webdav.msg.inspecting");
   }
   try {
-    if (!(await ensureWebDavOrigin(!silent))) return;
-    shardRows.value = [];
-    githubPreview.value = null;
-    githubInspection.value = null;
-    coreInspection.value = null;
-    corePreview.value = null;
-    shardPreviews.value = {};
-    remoteSyncMeta.value = null;
-    attachmentStatus.value = '';
+    if (!(await ensureWebDavOrigin(!silent)) || epoch !== inspectionEpoch) return;
     const config = await webDavServiceImpl.openSync(toWebDavConfig(webdavDraft));
     const res = await webDavService.download(config);
+    if (epoch !== inspectionEpoch) return;
     if (res.ok && res.data) {
       const data = res.data;
+      if (minimumRevision && !(data.shardedManifest?.revision >= minimumRevision)) return;
       const remoteSettings = data.settings || data;
       const [localSettings, baseState, localCred, includeCreds] = await Promise.all([
         readSyncSettings(),
@@ -241,19 +248,11 @@ async function handleInspectRemoteSync(silent = false) {
         credentialForEncryptedBackup().catch(() => null),
         apiSyncEnabled().catch(() => false)
       ]);
-      const wallpaperKey = remoteSettings.heroBackground?.storageKey;
-      const [bookmarkOn, wallpaperOn] = await Promise.all([bookmarksEnabled(), isWallpaperBlobSyncEnabled()]);
-      const coverage: string[] = [];
-      if (!bookmarkOn) coverage.push(t("sync.webdav.coverage.bookmarkOff"));
-      if (typeof wallpaperKey === 'string' && wallpaperKey) {
-        if (!wallpaperOn) coverage.push(t("sync.webdav.coverage.wallpaperOff"));
-        if (!Object.hasOwn(data.shardedManifest?.wallpaperBlobs || {},wallpaperKey)) coverage.push(t("sync.webdav.coverage.wallpaperMissingRemote"));
-        else {
-          const file = await hasLocalWallpaperFile(wallpaperKey).catch(() => false);
-          if (!file) coverage.push(t("sync.webdav.coverage.wallpaperMissingLocal"));
-        }
-      }
-      attachmentStatus.value = coverage.join(' · ');
+      if (epoch !== inspectionEpoch) return;
+      const checks = await webDavServiceImpl.inspectExtras(config, res, localSettings, deep, () => epoch === inspectionEpoch)
+        .catch(() => ({ bookmarks: { state: 'failed' }, wallpapers: { state: 'failed' }, images: { state: 'failed' } } as const));
+      if (epoch !== inspectionEpoch) return;
+      extraChecks.value = checks;
       shardRows.value = compareShardsForUi(
         baseState?.baseSettings ?? null,
         localSettings,
@@ -293,8 +292,10 @@ async function handleInspectRemoteSync(silent = false) {
         const pCount = pendingRows.value.length;
         webdavStatusMsg.value = pCount
           ? t("sync.webdav.msg.inspectedDiff", { device: remoteSyncMeta.value.deviceName, time: remoteSyncMeta.value.timeAgo, count: pCount })
+          : checkAttention.value ? t("sync.webdav.coverage.attention")
           : t("sync.webdav.msg.inspectedAligned", { device: remoteSyncMeta.value.deviceName, time: remoteSyncMeta.value.timeAgo });
       }
+      return true;
     } else if (res.notFound) {
       shardRows.value = [];
       remoteSyncMeta.value = null;
@@ -303,6 +304,8 @@ async function handleInspectRemoteSync(silent = false) {
       webdavStatusMsg.value = t("sync.webdav.msg.readFailed", { error: res.error || t("sync.webdav.msg.invalidRemote") });
     }
   } catch (e: any) {
+    if (epoch !== inspectionEpoch) return;
+    clearComparison();
     if (!silent) webdavStatusMsg.value = t("sync.webdav.msg.exception", { error: e.message });
   } finally {
     if (!silent) webdavBusy.value = false;
@@ -447,6 +450,34 @@ async function handleTestWebDav(target?: WebDavSettings) {
   }
 }
 
+type SyncRefresh = { manifestRevision?: number; forced?: 'upload' | 'download' };
+
+// Run inside finally: forced and attachment-only operations return before the normal path.
+async function finishSync(refresh?: SyncRefresh) {
+  primaryDirection.value = undefined;
+  progress.value = undefined;
+  try {
+    if (!refresh) return;
+    if (refresh.forced) webdavStatusMsg.value = t("sync.webdav.msg.inspecting");
+    if (!await handleInspectRemoteSync(true, refresh.manifestRevision)) {
+      webdavStatusMsg.value = t("sync.webdav.msg.refreshUnconfirmed");
+    } else if (refresh.forced) {
+      const meta = remoteSyncMeta.value;
+      if (pendingRows.value.length) {
+        webdavStatusMsg.value = t("sync.webdav.msg.inspectedDiff", { device: meta.deviceName, time: meta.timeAgo, count: pendingRows.value.length });
+      } else if (checkAttention.value) {
+        webdavStatusMsg.value = t("sync.webdav.coverage.attention");
+      } else {
+        const uploaded = refresh.forced === 'upload';
+        webdavStatusMsg.value = uploaded ? t("sync.webdav.msg.forceUploaded") : t("sync.webdav.msg.forceDownloaded");
+        emit("notify", uploaded ? t("sync.webdav.notify.forceUploaded") : t("sync.webdav.notify.forceDownloaded"));
+      }
+    }
+  } finally {
+    webdavBusy.value = false;
+  }
+}
+
 async function handlePrimaryUpload() {
   if (webdavBusy.value) return;
   const mirrorBookmarks = forceOverwriteMode.value && await bookmarksEnabled();
@@ -465,7 +496,7 @@ async function handlePrimaryUpload() {
   syncWarnings.value = [];
   reportProgress(3, t("sync.webdav.stage.connect"));
   webdavStatusMsg.value = forceOverwriteMode.value ? t("sync.webdav.msg.forceUploading") : t("sync.webdav.msg.uploading");
-  let shouldRefreshRemote = false;
+  let refresh: SyncRefresh | undefined;
   try {
     if (!(await ensureWebDavOrigin(true))) return;
     const config = await webDavServiceImpl.openSync(toWebDavConfig(webdavDraft), true);
@@ -474,12 +505,9 @@ async function handlePrimaryUpload() {
     if (!probe.ok && !probe.notFound) throw new Error(probe.error || t("sync.webdav.msg.cannotReadSyncFile"));
     if (forceOverwriteMode.value) {
       const forced = await webDavService.syncSharded(config, { forceOverwrite: 'local', mirrorBookmarks });
-      if (forced.ok && forced.warnings?.length) {
-        webdavStatusMsg.value = t("sync.webdav.msg.uploadedPartial");
-      } else if (forced.ok) {
-        webdavStatusMsg.value = t("sync.webdav.msg.forceUploaded");
-        emit("notify", t("sync.webdav.notify.forceUploaded"));
-        shouldRefreshRemote = true;
+      if (forced.ok) {
+        refresh = { manifestRevision: forced.manifestRevision, forced: forced.warnings?.length ? undefined : 'upload' };
+        if (forced.warnings?.length) webdavStatusMsg.value = t("sync.webdav.msg.uploadedPartial");
       } else {
         webdavStatusMsg.value = t("sync.webdav.msg.forceUploadFailed", { error: forced.error || t("sync.webdav.msg.checkWritePerm") });
       }
@@ -497,6 +525,7 @@ async function handlePrimaryUpload() {
       if (!target.length) {
         reportProgress(90, t("sync.webdav.stage.bookmarks"));
         if (probe.fileUrl) showBookmarkResult(await webDavServiceImpl.syncBookmarks(config, probe.fileUrl, 'upload'));
+        refresh = {};
         webdavStatusMsg.value = t("sync.webdav.msg.nothingToUpload");
         return;
       }
@@ -516,9 +545,9 @@ async function handlePrimaryUpload() {
         : t("sync.webdav.msg.uploadNoRepeat");
       if (syncWarnings.value.length) webdavStatusMsg.value = t("sync.webdav.msg.partialWarnings");
       else emit("notify", t("sync.webdav.notify.uploaded"));
-      shouldRefreshRemote = true;
+      refresh = res;
     } else if (res.conflicts?.length) {
-      shouldRefreshRemote = true;
+      refresh = res;
       webdavStatusMsg.value = t("sync.webdav.msg.conflictsPaused", { count: res.conflicts.length });
     } else {
       webdavStatusMsg.value = t("sync.webdav.msg.uploadFailed", { error: res.error || t("sync.webdav.msg.checkWritePerm") });
@@ -526,11 +555,8 @@ async function handlePrimaryUpload() {
   } catch (e: any) {
     webdavStatusMsg.value = t("sync.webdav.msg.uploadException", { error: e.message });
   } finally {
-    primaryDirection.value = undefined;
-    progress.value = undefined;
-    webdavBusy.value = false;
+    await finishSync(refresh);
   }
-  if (shouldRefreshRemote) void handleInspectRemoteSync(true);
 }
 
 async function handlePrimaryDownload() {
@@ -551,7 +577,7 @@ async function handlePrimaryDownload() {
   webdavBusy.value = true;
   reportProgress(3, t("sync.webdav.stage.connect"));
   webdavStatusMsg.value = forceOverwriteMode.value ? t("sync.webdav.msg.forceDownloading") : t("sync.webdav.msg.downloading");
-  let shouldRefreshRemote = false;
+  let refresh: SyncRefresh | undefined;
   try {
     if (!(await ensureWebDavOrigin(true))) return;
     const config = await webDavServiceImpl.openSync(toWebDavConfig(webdavDraft));
@@ -564,12 +590,9 @@ async function handlePrimaryDownload() {
 
     if (forceOverwriteMode.value) {
       const forced = await webDavService.syncSharded(config, { forceOverwrite: 'remote', mirrorBookmarks });
-      if (forced.ok && forced.warnings?.length) {
-        webdavStatusMsg.value = t("sync.webdav.msg.downloadedPartial");
-      } else if (forced.ok) {
-        webdavStatusMsg.value = t("sync.webdav.msg.forceDownloaded");
-        emit("notify", t("sync.webdav.notify.forceDownloaded"));
-        shouldRefreshRemote = true;
+      if (forced.ok) {
+        refresh = { manifestRevision: forced.manifestRevision, forced: forced.warnings?.length ? undefined : 'download' };
+        if (forced.warnings?.length) webdavStatusMsg.value = t("sync.webdav.msg.downloadedPartial");
       } else {
         webdavStatusMsg.value = t("sync.webdav.msg.forceDownloadFailed", { error: forced.error || t("sync.webdav.msg.checkSyncDir") });
       }
@@ -587,7 +610,7 @@ async function handlePrimaryDownload() {
         if (probe.fileUrl) showBookmarkResult(await webDavServiceImpl.syncBookmarks(config, probe.fileUrl, 'download'));
         reportProgress(82, t("sync.webdav.stage.wallpapers"));
         syncWarnings.value = await webDavServiceImpl.repairWallpaperFiles(config, probe);
-        void handleInspectRemoteSync(true);
+        refresh = {};
         webdavStatusMsg.value = syncWarnings.value.length ? t("sync.webdav.msg.downloadNoNeedWarnings") : t("sync.webdav.msg.nothingToDownload");
         return;
       }
@@ -611,9 +634,9 @@ async function handlePrimaryDownload() {
         : t("sync.webdav.msg.downloadNoNeed");
       if (syncWarnings.value.length) webdavStatusMsg.value = t("sync.webdav.msg.partialWarnings");
       else emit("notify", t("sync.webdav.notify.downloaded"));
-      shouldRefreshRemote = true;
+      refresh = res;
     } else if (res.conflicts?.length) {
-      shouldRefreshRemote = true;
+      refresh = res;
       webdavStatusMsg.value = t("sync.webdav.msg.conflictsPaused", { count: res.conflicts.length });
     } else {
       webdavStatusMsg.value = t("sync.webdav.msg.downloadFailed", { error: res.error || t("sync.webdav.msg.checkSyncDir") });
@@ -621,11 +644,8 @@ async function handlePrimaryDownload() {
   } catch (e: any) {
     webdavStatusMsg.value = t("sync.webdav.msg.downloadException", { error: e.message });
   } finally {
-    primaryDirection.value = undefined;
-    progress.value = undefined;
-    webdavBusy.value = false;
+    await finishSync(refresh);
   }
-  if (shouldRefreshRemote) void handleInspectRemoteSync(true);
 }
 
 async function handleSyncSingleShard(shardId: SyncShardId, mode: "local" | "remote" | "merge") {
@@ -635,7 +655,7 @@ async function handleSyncSingleShard(shardId: SyncShardId, mode: "local" | "remo
   bookmarkStatus.value = '';
   progress.value = undefined;
   webdavStatusMsg.value = t("sync.webdav.msg.syncingShard", { label });
-  let shouldRefreshRemote = false;
+  let refresh: SyncRefresh | undefined;
   try {
     if (!(await ensureWebDavOrigin(true))) return;
     const config = await webDavServiceImpl.openSync(toWebDavConfig(webdavDraft));
@@ -667,16 +687,15 @@ async function handleSyncSingleShard(shardId: SyncShardId, mode: "local" | "remo
           : t("sync.webdav.msg.shardOverwrittenRemote", { label }));
       if (syncWarnings.value.length) webdavStatusMsg.value = t("sync.webdav.msg.partialWarnings");
       else emit("notify", t("sync.webdav.notify.shardDone", { label }));
-      shouldRefreshRemote = true;
+      refresh = res;
     } else {
       webdavStatusMsg.value = t("sync.webdav.msg.shardFailed", { label, error: res.error || t("sync.webdav.msg.pleaseRetry") });
     }
   } catch (e: any) {
     webdavStatusMsg.value = t("sync.webdav.msg.exception", { error: e.message });
   } finally {
-    webdavBusy.value = false;
+    await finishSync(refresh);
   }
-  if (shouldRefreshRemote) void handleInspectRemoteSync(true);
 }
 
 async function submitEntry(shard: 'github' | 'core', rowId: string) {
@@ -698,181 +717,6 @@ async function submitEntry(shard: 'github' | 'core', rowId: string) {
   } finally {
     submittingGitHubRow.value = '';
     webdavBusy.value = false;
-  }
-}
-
-function resolveLocalExportFilename(defaultName: string): string {
-  const cleaned = localExportFilename.value
-    .trim()
-    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-")
-    .replace(/^\.+/, "");
-  if (!cleaned) return defaultName;
-  return /\.json$/i.test(cleaned) ? cleaned : `${cleaned}.json`;
-}
-
-function triggerJsonDownload(data: unknown, fileName: string) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-async function handleExportLocalJson() {
-  const confirmed = await appDialog.confirm({
-    title: t("sync.webdav.dialog.exportAllTitle"),
-    message: t("sync.webdav.dialog.exportAllMsg"),
-    confirmText: t("sync.webdav.dialog.exportConfirm"),
-    danger: false
-  });
-  if (!confirmed) return;
-  localBackupError.value = false;
-  try {
-    const rawSettings = await readSyncSettings();
-    const backup = await createSyncBackup(rawSettings);
-    const defaultName = `tab-project-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    const fileName = resolveLocalExportFilename(defaultName);
-    triggerJsonDownload(backup, fileName);
-    localBackupMsg.value = t("sync.webdav.local.exportedAll", { file: fileName });
-    emit("notify", t("sync.webdav.notify.exportedAll"));
-  } catch (e: any) {
-    localBackupError.value = true;
-    localBackupMsg.value = t("sync.webdav.local.exportFailed", { error: e.message });
-  }
-}
-
-function toggleExportModule(id: BackupModuleId) {
-  const idx = selectedExportModules.value.indexOf(id);
-  if (idx >= 0) selectedExportModules.value.splice(idx, 1);
-  else selectedExportModules.value.push(id);
-}
-
-function selectExportPreset(preset: "non-sensitive" | "all" | "none") {
-  if (preset === "non-sensitive") {
-    selectedExportModules.value = visibleExportModules.value.filter((m) => !m.sensitive).map((m) => m.id);
-  } else if (preset === "all") {
-    selectedExportModules.value = visibleExportModules.value.map((m) => m.id);
-  } else {
-    selectedExportModules.value = [];
-  }
-}
-
-async function handleExportModularJson() {
-  if (!selectedExportModules.value.length) {
-    localBackupError.value = true;
-    localBackupMsg.value = t("sync.webdav.local.pickOneExport");
-    return;
-  }
-  const includesCredentials = selectedExportModules.value.includes("credentials");
-  if (includesCredentials && !(await appDialog.confirm({
-    title: t("sync.webdav.dialog.exportCredsTitle"),
-    message: t("sync.webdav.dialog.exportCredsMsg"),
-    confirmText: t("sync.webdav.dialog.exportConfirm"),
-    danger: true
-  }))) {
-    return;
-  }
-  localBackupError.value = false;
-  try {
-    const rawSettings = await readSyncSettings();
-    const backup = await createSyncBackup(rawSettings, undefined, { modules: selectedExportModules.value });
-    if (!Object.keys(backup.settings).length) {
-      localBackupError.value = true;
-      localBackupMsg.value = t("sync.webdav.local.noExportData");
-      return;
-    }
-    const tag = selectedExportModules.value.length === 1 ? selectedExportModules.value[0] : `${selectedExportModules.value.length}modules`;
-    const defaultName = `tab-project-${tag}-${new Date().toISOString().slice(0, 10)}.json`;
-    const fileName = resolveLocalExportFilename(defaultName);
-    triggerJsonDownload(backup, fileName);
-    localBackupMsg.value = t("sync.webdav.local.exportedModular", {
-      file: fileName,
-      count: Object.keys(backup.settings).length,
-      note: backup.settings.imageLibraryV1 ? t("sync.webdav.local.imageIndexNote") : ""
-    });
-    emit("notify", t("sync.webdav.notify.exportedModular"));
-  } catch (e: any) {
-    localBackupError.value = true;
-    localBackupMsg.value = t("sync.webdav.local.exportModularFailed", { error: e.message });
-  }
-}
-
-async function handleImportLocalJson(event: Event) {
-  const target = event.target as HTMLInputElement;
-  const file = target.files?.[0];
-  if (!file) return;
-  localBackupError.value = false;
-  localBackupMsg.value = "";
-  try {
-    const text = await file.text();
-    const data = JSON.parse(text);
-    const preview = await previewSyncBackup(data);
-    const filteredModules = officeSyncEnabled.value
-      ? preview.modules
-      : preview.modules.filter((m) => m.id !== "office");
-    if (!filteredModules.length) {
-      throw new Error(t("sync.webdav.local.noModulesFound"));
-    }
-    pendingImport.value = {
-      fileName: file.name,
-      rawData: data,
-      preview: { ...preview, modules: filteredModules },
-      selectedModules: filteredModules.filter((m) => !m.sensitive).map((m) => m.id)
-    };
-  } catch (e: any) {
-    pendingImport.value = null;
-    localBackupError.value = true;
-    localBackupMsg.value = t("sync.webdav.local.previewFailed", { error: e.message || t("sync.webdav.local.invalidFormat") });
-  } finally {
-    target.value = "";
-  }
-}
-
-function toggleImportModule(id: BackupModuleId) {
-  if (!pendingImport.value) return;
-  const list = pendingImport.value.selectedModules;
-  const idx = list.indexOf(id);
-  if (idx >= 0) list.splice(idx, 1);
-  else list.push(id);
-}
-
-async function confirmImportBackup(mergeMode: boolean) {
-  const pending = pendingImport.value;
-  if (!pending) return;
-  if (!pending.selectedModules.length) {
-    localBackupError.value = true;
-    localBackupMsg.value = t("sync.webdav.local.pickOneRestore");
-    return;
-  }
-  const allowCredentials = pending.selectedModules.includes("credentials");
-  if (!mergeMode && !(await appDialog.confirm({
-    title: t("sync.webdav.dialog.overwriteImportTitle"),
-    message: t("sync.webdav.dialog.overwriteImportMsg", { file: pending.fileName, count: pending.selectedModules.length }),
-    confirmText: t("sync.webdav.dialog.overwriteImportConfirm"),
-    danger: true
-  }))) {
-    return;
-  }
-  importBusy.value = true;
-  localBackupError.value = false;
-  try {
-    const res = await restoreSyncBackup(pending.rawData, {
-      merge: mergeMode,
-      allowCredentials,
-      modules: pending.selectedModules
-    });
-    localBackupMsg.value = mergeMode
-      ? t("sync.webdav.local.restoredMerged", { count: res.restoredCount || 0 })
-      : t("sync.webdav.local.restoredOverwritten", { count: res.restoredCount || 0 });
-    emit("notify", t("sync.webdav.notify.restored", { count: res.restoredCount || 0 }));
-    pendingImport.value = null;
-  } catch (e: any) {
-    localBackupError.value = true;
-    localBackupMsg.value = t("sync.webdav.local.restoreFailed", { error: e.message || t("sync.webdav.local.writeFailed") });
-  } finally {
-    importBusy.value = false;
   }
 }
 
@@ -1112,7 +956,6 @@ onMounted(() => {
         </button>
       </div>
 
-      <div v-if="attachmentStatus" class="sync-status-line" role="status">{{ attachmentStatus }}</div>
       <div class="sync-primary-bar">
         <div class="sync-primary-buttons">
           <button type="button" class="btn-save-green" :disabled="webdavBusy" @click="handlePrimaryUpload">
@@ -1142,6 +985,7 @@ onMounted(() => {
       <div v-if="bookmarkStatus" class="sync-status-line" role="status">{{ bookmarkStatus }}</div>
       <div
         v-if="webdavStatusMsg"
+        role="status"
         class="sync-status-line"
         :class="webdavStatusMsg.startsWith('✕') ? 'is-error' : (webdavStatusMsg.startsWith('✓') ? 'is-ok' : '')"
       >
@@ -1169,6 +1013,19 @@ onMounted(() => {
           >
             {{ showAlignedModules ? t('sync.webdav.console.hideAligned', { count: alignedCount }) : t('sync.webdav.console.showAll', { count: shardRows.length }) }}
           </button>
+        </div>
+
+        <div v-if="checkRows.length" class="sync-checks" role="status">
+          <div v-for="row in checkRows" :key="row.name" class="sync-modules-head">
+            <span>{{ row.label }}</span>
+            <span :class="{ 'sync-ok-icon': row.state === 'same', 'sync-attention': row.attention }">{{ row.result }}</span>
+          </div>
+          <div v-if="canVerifyFiles" class="sync-modules-head">
+            <small>{{ t('sync.webdav.coverage.traffic') }}</small>
+            <button type="button" class="sync-text-btn" :disabled="webdavBusy" @click="handleInspectRemoteSync(false, undefined, true)">
+              {{ t('sync.webdav.coverage.verify') }}
+            </button>
+          </div>
         </div>
 
         <div v-if="visibleRows.length" class="sync-module-list">
@@ -1503,7 +1360,7 @@ onMounted(() => {
   line-height: 1.5;
   padding: 8px 12px;
   border-radius: 8px;
-  border-left: 3px solid var(--brand-accent);
+  border-left: 3px solid var(--border);
   background: var(--surface);
   color: var(--text);
 }
@@ -1514,6 +1371,14 @@ onMounted(() => {
   border-left-color: var(--tp-control-danger);
   color: var(--tp-control-danger);
 }
+.sync-checks {
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text);
+}
+.sync-checks small { color: var(--muted); }
+.sync-attention { color: var(--tp-control-danger); }
 .sync-modules-head {
   display: flex;
   align-items: center;

@@ -63,7 +63,7 @@ export const SENSITIVE_SYNC_KEYS = new Set<string>([
 export const BASE_SYNC_KEYS = [
   "displaySize", "city", "showMotto", "showClock", "showSearch", "showWeather", "showSites", "showHomeGitHub", "allowSitesGithubOverlap", "showHomeNews", "showHomePlayer", "showHomeSiren", "showQuickSearchWallpaper", "showBili",
   "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
-  "showBookmarkFoldersTop", "showStartupAnimation", "startupAnimationStyle",
+  "showBookmarkFoldersTop", "showStartupAnimation", "startupAnimationStyle", "pageTransitionEnabled", "pageTransitionStyle",
   "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer",
   "sitesTransparency", "githubTransparency", "weatherTransparency", "newsTransparency", "playerTransparency",
   "dockPosition", "dockAutoHide", "theme", "homeSkin", "experimentalHome", "bottomOrder", "bottomMatrixSizes", "heroGridPlacements", "liquidGlass", "sceneFrame", "windowFocusColor"
@@ -241,10 +241,6 @@ export function stripCredentialSettings(settings: Record<string, unknown>): Reco
   return result;
 }
 
-export const NON_SENSITIVE_BACKUP_MODULE_IDS: readonly BackupModuleId[] = BACKUP_MODULES
-  .filter((m) => !m.sensitive)
-  .map((m) => m.id);
-
 export function getKeysForBackupModules(moduleIds: readonly BackupModuleId[]): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
@@ -309,6 +305,8 @@ export const SYNC_ALL_FIELD_LABELS: Record<string, string> = {
   showBookmarkFoldersTop: "书签文件夹置顶",
   showStartupAnimation: "开屏动画开关",
   startupAnimationStyle: "开屏动画风格",
+  pageTransitionEnabled: "页面切换动画开关",
+  pageTransitionStyle: "页面切换动画风格",
   sitesTransparency: "书签看板透明度",
   githubTransparency: "星标看板透明度",
   weatherTransparency: "天气卡片透明度",

@@ -1,5 +1,5 @@
-import { GH_SEARCH_SYNONYMS, type GitHubRawRepo } from "./constants";
-import type { GitHubSearchRule } from "./search-rule";
+import type { GitHubRawRepo } from "./constants";
+import { GH_SEARCH_SYNONYMS, type GitHubSearchRule } from "./search-rule";
 
 /** Parse total star count estimate from a GitHub API `Link` pagination header. */
 export function parseStarTotalFromLink(linkHeader: string, firstPageCount: number): number {

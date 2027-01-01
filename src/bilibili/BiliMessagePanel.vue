@@ -650,7 +650,8 @@ import { AppWindowFrame } from "../sdk/ui";
 import { images } from "../sdk/images";
 import BiliRichText from "./BiliRichText.vue";
 import { biliMiniPlayerController } from "./mini-player-store";
-import { parseCommentEmotePackages, type CommentEmotePackage } from "./comment-emotes";
+import { bilibiliService } from "../services/bilibili.service";
+import type { CommentEmotePackage } from "./comment-emotes";
 import type { BiliPrivateShareCard, BiliPrivateThreadMessage } from "./message-center-utils";
 import {
   biliMessagePanelState,
@@ -854,12 +855,9 @@ async function toggleEmotePicker() {
   if (showEmotePicker.value && !emotePackages.value.length && !loadingEmotes.value) {
     loadingEmotes.value = true;
     try {
-      const resp = await fetch("https://api.bilibili.com/x/emote/user/panel/web?business=reply", {
-        credentials: "include"
-      });
-      const json = await resp.json();
-      if (json?.code === 0 && Array.isArray(json?.data?.packages)) {
-        emotePackages.value = parseCommentEmotePackages(json.data.packages);
+      const packages = await bilibiliService.getCommentEmotePackages();
+      if (packages.length) {
+        emotePackages.value = packages;
         activeEmotePackIndex.value = 0;
       }
     } catch {

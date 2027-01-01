@@ -87,6 +87,7 @@ export function createMotionController() {
     enter,
     settle,
     stop,
+    clear,
     dispose() {
       disposed = true;
       preference.removeEventListener("change", onPreferenceChange);

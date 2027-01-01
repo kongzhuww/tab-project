@@ -1,4 +1,5 @@
 import { isPortableStarGroupKey, SENSITIVE_SYNC_KEYS, SYNC_ALL_FIELD_LABELS, SYNC_DIFF_SETTING_LABELS, canonicalJson } from "./sync-schema";
+import type { PageTransitionStyle } from "../core/page-transition-style";
 import { mergeThreeWay, type SyncConflictItem } from "./sync-three-way";
 import { extractShardSettings, SYNC_SHARDS, type SyncShardId } from "./webdav-shards";
 
@@ -6,6 +7,12 @@ import { extractShardSettings, SYNC_SHARDS, type SyncShardId } from "./webdav-sh
  * 同步快照差异与两端比对分析器 (Sync Snapshot Diff & Comparison Analyzer)
  * 纯函数：比对两份配置字典，自动提取出人类易读的模块化改动日志或两端双向对比
  */
+
+// Only "same" verifies contents. "indexed" compares local file digests with the cloud index.
+export type SyncCheck = {
+  state: 'same' | 'indexed' | 'different' | 'missingLocal' | 'missingCloud' | 'empty' | 'disabled' | 'failed' | 'unordered';
+  count?: number;
+};
 
 export interface ChangeSummary {
   category:
@@ -434,7 +441,8 @@ const VALUE_HUMAN_MAP: Record<string, Record<string, string>> = {
   app_language: { zh: "简体中文", en: "English" },
   dockPosition: { bottom: "底部", left: "左侧", right: "右侧", top: "顶部" },
   bili_radio_mode: { order: "顺序播放", one: "单曲循环", shuffle: "随机播放" },
-  startupAnimationStyle: { endfield: "终末地风格", rhinelab: "莱茵生命", astra: "孤星 · Ad Astra", minimal: "极简风格", none: "无" }
+  startupAnimationStyle: { endfield: "终末地风格", rhinelab: "莱茵生命", astra: "孤星 · Ad Astra", minimal: "极简风格", none: "无" },
+  pageTransitionStyle: { fade: "淡入", rise: "上浮", slide: "滑入", zoom: "缩放" } satisfies Record<PageTransitionStyle, string>
 };
 
 function formatHumanValue(key: string, val: unknown): string {

@@ -210,7 +210,7 @@ export async function uploadChunkedBlob(params: {
 export async function downloadChunkedBlob(params: {
   manifest: ChunkedBlobManifest;
   passphrase?: string | null;
-  transport: ChunkObjectTransport;
+  transport: Pick<ChunkObjectTransport, "getChunk">;
   signal?: AbortSignal;
 }): Promise<Uint8Array> {
   params.signal?.throwIfAborted();

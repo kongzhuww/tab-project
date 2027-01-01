@@ -75,6 +75,11 @@ try {
     await appendFile(process.env.GITHUB_OUTPUT,
       `extension_dir=${output}\nbuild_info=${path.join(buildRoot, "build-info.json")}\nversion=${manifest.version}\n`);
   }
+  if (process.env.GITHUB_ACTIONS !== 'true') {
+    const zip = path.join(buildRoot, `tab-project-v${manifest.version_name || manifest.version}-extension.zip`);
+    execFileSync(process.execPath, [path.join(root, 'scripts/build-portable.mjs'), output, zip], { stdio: 'inherit' });
+    console.log(`Extension ZIP: ${zip}`);
+  }
   console.log(`Clean extension: ${output}`);
   console.log(`Fresh chunks: ${chunkCount}. No existing release was overwritten or uploaded.`);
 } catch (error) {

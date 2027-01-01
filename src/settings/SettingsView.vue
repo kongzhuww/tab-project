@@ -49,7 +49,7 @@
         </nav>
       </aside>
 
-      <main ref="settingsMain" class="settings-view-main">
+      <main ref="settingsMain" class="settings-view-main" v-page-motion="props.active && currentTab">
         <header
           class="settings-hero"
           @pointerdown="onDragPointerDown"
@@ -96,6 +96,7 @@
 </template>
 
 <script setup lang="ts">
+import { vPageMotion } from "../core/page-motion";
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { WindowControls } from "../sdk/ui";

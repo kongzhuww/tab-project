@@ -839,40 +839,38 @@ export class BilibiliService {
     return parseBiliSubRepliesPayload(data, pn, ps);
   }
 
-  private emotePackagesCache: CommentEmotePackage[] | null = null;
-  private emotePackagesInflight: Promise<CommentEmotePackage[]> | null = null;
+  private emotePackagesPromise: Promise<CommentEmotePackage[]> | null = null;
 
   /**
-   * 获取 B站评论区可用表情包分栏列表（带内存缓存）
+   * 获取 B站评论区可用表情包分栏列表（合并内存缓存与在途去重，每次返回独立副本）
    */
   public async getCommentEmotePackages(): Promise<CommentEmotePackage[]> {
-    if (this.emotePackagesCache?.length) {
-      return this.emotePackagesCache;
-    }
-    if (this.emotePackagesInflight) {
-      return this.emotePackagesInflight;
-    }
-    this.emotePackagesInflight = (async () => {
-      try {
-        const res = await fetch("https://api.bilibili.com/x/emote/user/panel/web?business=reply", {
-          credentials: "include"
-        });
-        const json = await res.json();
-        if (json?.code === 0 && Array.isArray(json?.data?.packages)) {
-          const parsed = parseCommentEmotePackages(json.data.packages);
-          if (parsed.length) {
-            this.emotePackagesCache = parsed;
+    if (!this.emotePackagesPromise) {
+      this.emotePackagesPromise = (async () => {
+        try {
+          const res = await fetch("https://api.bilibili.com/x/emote/user/panel/web?business=reply", {
+            credentials: "include"
+          });
+          const json = await res.json();
+          if (json?.code === 0 && Array.isArray(json?.data?.packages)) {
+            return parseCommentEmotePackages(json.data.packages);
           }
-          return parsed;
+        } catch {
+          // 忽略网络错误，清空 Promise 以便后续重试
         }
         return [];
-      } catch {
-        return [];
-      } finally {
-        this.emotePackagesInflight = null;
-      }
-    })();
-    return this.emotePackagesInflight;
+      })();
+    }
+    const current = this.emotePackagesPromise;
+    const packages = await current;
+    if (!packages.length && this.emotePackagesPromise === current) {
+      this.emotePackagesPromise = null;
+    }
+    // 每个调用方拿独立包与条目副本，防止组件 @error="em.failed = true" 污染共享缓存
+    return packages.map((pack) => ({
+      ...pack,
+      emote: pack.emote.map((item) => ({ ...item }))
+    }));
   }
 
   /**

@@ -4,10 +4,9 @@ import {
   getAuthoritativeRevisionKey,
   readAuthoritativeRevisionValue,
 } from '../../services/resource-source-revisions';
-import { sha256OrFallback, utf8Length } from './article.provider';
+import { HASH_BATCH_SIZE, sha256OrFallback, utf8Length } from './provider-utils';
 
 const BOOK_STORAGE_KEY = 'bookmarkBooksV1';
-const HASH_BATCH_SIZE = 200;
 
 function extractBooks(raw: unknown): any[] {
   const books = (raw as { books?: Record<string, unknown> } | undefined)?.books;

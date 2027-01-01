@@ -30,6 +30,8 @@ jobs:
       - run: npm ci
       - name: Build background and worker scripts
         run: npm run build:bg
+      - name: Portable updater (isolated fixtures)
+        run: python3 -B -m unittest discover -s tools/zip-updater
       - name: Regression and policy tests
         run: npm test
       - name: Typecheck and isolated extension build

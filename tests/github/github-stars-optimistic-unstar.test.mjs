@@ -1,14 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
-import { computed, reactive, shallowReactive, readonly } from 'vue';
-globalThis.__ghOptTestVue = { computed, reactive, shallowReactive, readonly };
-
-const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-let seq = 0;
+import { isolateGitHubGlobals, loadGitHubFixture } from '../helpers/github-fixture.mjs';
 
 function makeRepos(start, count) {
   return Array.from({ length: count }, (_, idx) => {
@@ -30,7 +23,6 @@ function makeRepos(start, count) {
 }
 
 async function createFixture(t) {
-  const id = ++seq;
   const statusUpdates = [];
   const starWrites = [];
   const hooks = {
@@ -43,9 +35,7 @@ async function createFixture(t) {
       statusUpdates.push({ ...snap });
     },
   };
-  globalThis.__ghOptHooks = globalThis.__ghOptHooks || {};
-  globalThis.__ghOptHooks[id] = hooks;
-  const oldChrome = globalThis.chrome;
+  isolateGitHubGlobals(t);
   globalThis.chrome = {
     storage: {
       local: {
@@ -55,22 +45,11 @@ async function createFixture(t) {
     },
   };
 
-  t.after(() => {
-    delete globalThis.__ghOptHooks[id];
-    if (oldChrome === undefined) delete globalThis.chrome;
-    else globalThis.chrome = oldChrome;
-  });
-
-  const hooksExpr = `globalThis.__ghOptHooks[${id}]`;
-  const mocks = {
-    vue: `export const { computed, reactive, shallowReactive, readonly } = globalThis.__ghOptTestVue;`,
+  const mod = await loadGitHubFixture(t, hooks, `
+    export { starBoardController } from './src/github/stars-board-store.ts';
+    export { starBoardData } from './src/github/stars-board-data.ts';
+  `, hooksExpr => ({
     '../github/store': `export const githubStatusController = { update: (s) => ${hooksExpr}.statusUpdate(s) };`,
-    '../github/folders': `export const githubFolderController = { update() {}, setActions() {} };`,
-    '../github/hero': `export const githubHeroController = { update() {}, setActions() {} };`,
-    '../github/repositories': `export const githubRepositoryController = { update() {}, setActions() {} };`,
-    '../github/batch-bar': `export const githubBatchBarController = { update() {}, setActions() {} };`,
-    '../github/repo-detail-store': `export const githubRepoDetailController = { open() {} };`,
-    './storage-cache.service': `export const storageCache = { async get() { return null; }, async set() {} };`,
     '../github/category-storage': `export const categoryFeedback = { busy: false, message: '' };`,
     '../github/local-star-groups': `
       export const UNGROUPED_SECTION_NAME = '未分组';
@@ -93,44 +72,9 @@ async function createFixture(t) {
       export const assignLocalGroup = d => d;
       export const moveLocalGroup = d => d;
     `,
-    '../github/ai-job': `export const githubAiJob = { run() {}, cancel() {} };`,
-    '../github/repository-drag': `export const REPOSITORY_DRAG_TYPE = 'application/x-gh-repo';`,
-    '../github/ai-request': `export const readAiReadme = async () => ''; export const requestGitHubAi = async () => ''; export const parseGitHubAiOutput = () => ({});`,
-    '../core/app-dialog.store': `export const appDialog = { prompt: async () => '', confirm: async () => true, alert: async () => {} };`,
-    '../github/api-client': `export const createGitHubReadHeaders = () => ({}); export class GitHubReadError extends Error {}`,
     '../github/read-request': `export const readGitHubResponse = (...a) => ${hooksExpr}.readGitHubResponse(...a); export const waitGitHubRead = async () => {};`,
     '../github/star-request': `export const inspectGitHubStar = async () => false; export const submitGitHubStar = (...a) => ${hooksExpr}.submitGitHubStar(...a);`,
-    '../github/remark-storage': `export const GH_REMARKS_KEY = 'fixture-remarks'; export const patchRemark = async () => {}; export const readRemarks = async () => ({}); export const isRemarkStorageBusy = () => false;`,
-    '../github/search-rule': `export const getGitHubSearchRule = () => 'exact'; export const onGitHubSearchRuleChange = () => () => {}; export const setGitHubSearchRule = () => {};`,
-  };
-
-  const result = await build({
-    stdin: {
-      contents: `
-        export { GitHubService } from './src/services/github.service.ts';
-        export { starBoardController } from './src/github/stars-board-store.ts';
-        export { starBoardData } from './src/github/stars-board-data.ts';
-      `,
-      resolveDir: projectRoot,
-      loader: 'ts',
-    },
-    bundle: true,
-    format: 'esm',
-    platform: 'node',
-    target: 'node20',
-    write: false,
-    external: ['vue', 'node:*'],
-    banner: { js: `/* gh-opt-fixture:${id} */` },
-    plugins: [{
-      name: 'mocks',
-      setup(b) {
-        b.onResolve({ filter: /.*/ }, args => (Object.hasOwn(mocks, args.path) ? { path: args.path, namespace: 'mock' } : null));
-        b.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({ contents: mocks[args.path], loader: 'js' }));
-      },
-    }],
-  });
-
-  const mod = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`);
+  }));
   const api = Object.create(mod.GitHubService.prototype);
   Object.assign(api, {
     starWrites: 0, initializing: false, loadingPage: 0, loadingAllStars: false, listsLoading: false,

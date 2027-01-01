@@ -5,11 +5,14 @@ import { mergeSyncSettings } from "./sync-merger";
 import { mergeThreeWay, mergeTombstoneMaps, type SyncConflictItem, type TombstoneMap } from "./sync-three-way";
 import { encryptBackup, decryptBackup, isEncryptedBackup } from './webdav-crypto';
 import { apiSyncEnabled, webdavVault } from './webdav-vault';
-import { bookmarksEnabled, prepareBookBindings, readBookmarkSnapshot, syncBrowserBookmarks, type BookmarkDirection, type BookmarkRemote } from './webdav-bookmarks';
+import type { SyncCheck } from './sync-diff';
+import { inspectImageFiles } from './webdav-library-assets';
+import { isImageLibrarySyncEnabled } from './image-library-sync';
+import { inspectBrowserBookmarks, bookmarksEnabled, prepareBookBindings, readBookmarkSnapshot, syncBrowserBookmarks, type BookmarkDirection, type BookmarkRemote } from './webdav-bookmarks';
 import { credentialForEncryptedBackup, restoreEncryptedCredential, validateLegacyAiCredential, type LegacyAiCredential } from './webdav-legacy-credential';
 import { currentSnapshot, hasPotentialDataLoss, readSyncBase, snapshotFingerprint, updateSyncBaseWallpaperDescriptors, writeBaseline, writeSyncBase } from './webdav-baseline';
 import { DEVICE_ONLY_SYNC_KEYS, SENSITIVE_SYNC_KEYS, SYNC_CONNECTION_GROUPS, stripCredentialSettings } from './sync-schema';
-import { syncWallpaperBlobs, isWallpaperBlobSyncEnabled, collectWallpaperStorageKeys, type WallpaperBlobSyncResult } from './webdav-blobs';
+import { inspectWallpaperFiles, syncWallpaperBlobs, isWallpaperBlobSyncEnabled, collectWallpaperStorageKeys, type WallpaperBlobSyncResult } from './webdav-blobs';
 import { executeWebDavShardedSync, type WebDavShardedSyncOptions } from './webdav-shard-sync';
 import { submitWebDavEntry, type GitHubChangeRequest } from './webdav-github-change';
 import { getLocalDeviceInfo } from './device-identity';
@@ -500,6 +503,7 @@ export class WebDavService {
   ): Promise<{ status: number; etag: string | null; textData?: string; tooLarge?: boolean }> {
     const resp = await webDavFetch(fileUrl, {
       method: "GET",
+      cache: "no-store",
       headers: {
         Authorization: auth,
         Accept: "application/json, text/plain, */*"
@@ -963,6 +967,44 @@ export class WebDavService {
     try { key = JSON.parse(response.textData || '').key; } catch { /* invalid file */ }
     if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)) throw new Error('同步目录文件损坏，未修改数据');
     return { ...target, url: dirUrl, syncKey: key };
+  }
+
+  // Checks are independent: a failed bookmark read must not hide a valid settings comparison.
+  public async inspectExtras(config: WebDavConfig, result: WebDavDownloadResult, local: Record<string, unknown>,
+    deep: boolean, current: () => boolean) {
+    const { fileUrl: manifestUrl, data } = result;
+    if (!manifestUrl || !this.getCandidateUrls(config).some(item => item.fileUrl === manifestUrl)) {
+      throw new Error('同步目录已变更');
+    }
+    const encrypted = Boolean(result.encrypted);
+    const passphrase = config.syncKey || (encrypted ? await webdavVault.get() : null);
+    const auth = this.getAuthHeader(config);
+    const transport = {
+      fetchDecoded: async (url: string) => {
+        if (!current()) throw new Error('检查已过期');
+        return this.fetchAndDecodeFile(url, auth, passphrase ? { passphrase } : {});
+      },
+      fetchRaw: async (url: string) => {
+        if (!current()) throw new Error('检查已过期');
+        return this.fetchRawText(url, auth);
+      }
+    };
+    const check = async (enabled: () => Promise<boolean>, inspect: () => Promise<SyncCheck>): Promise<SyncCheck> => {
+      try {
+        if (!await enabled()) return { state: 'disabled' };
+        return await inspect();
+      } catch { return { state: 'failed' }; }
+    };
+    const common = { manifestUrl, local, remote: data.settings || data, deep, transport };
+    const [bookmarks, wallpapers, images] = await Promise.all([
+      check(bookmarksEnabled, async () => inspectBrowserBookmarks(
+        await transport.fetchDecoded(getShardFileUrl(manifestUrl, 'browser-bookmarks')))),
+      check(() => isWallpaperBlobSyncEnabled(true), () => inspectWallpaperFiles({
+        ...common, passphrase, existingBlobs: data.shardedManifest?.wallpaperBlobs
+      })),
+      check(isImageLibrarySyncEnabled, () => inspectImageFiles({ ...common, encrypted }))
+    ]);
+    return { bookmarks, wallpapers, images };
   }
 
   // A matching settings snapshot does not imply the referenced wallpaper files exist.

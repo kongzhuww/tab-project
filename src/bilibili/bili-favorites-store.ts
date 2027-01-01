@@ -1,7 +1,7 @@
-import { reactive } from "vue";
+import { reactive, toRefs } from "vue";
 import { biliTheaterController } from "./theater-store";
 import { biliMiniPlayerController } from "./mini-player-store";
-import { biliRadioController } from "./radio-store";
+import { biliRadioController, biliRadioState, type BiliRadioState } from "./radio-store";
 import { subtitleModalController } from "./subtitle-modal-store";
 import {
   bilibiliService,
@@ -12,7 +12,13 @@ import {
 } from "../services/bilibili.service";
 import type { BiliFavResourceRef } from "./bili-api-guards";
 import { appDialog } from "../core/app-dialog.store";
-import { PrefetchBuffer, ShortTtlTombstoneMap, runOptimisticUndoableRemoval } from "../sdk/collections";
+import { runOptimisticUndoableRemoval } from "../sdk/collections";
+import {
+  FavoritesPageBuffer,
+  favoritesItemIdentityKeys,
+  hasFavoritesItem,
+  makeFavoritesBufferKey
+} from "./favorites-prefetch-buffer";
 import { computeViewportGridLayout } from "../sdk/ui/useViewportGridPageSize";
 import { notifyBili as notifyToast } from "./bili-notify";
 import { t } from "../i18n";
@@ -187,7 +193,7 @@ export interface BiliOrganizerView {
   } | null;
 }
 
-export interface BiliFavoritesState {
+export interface BiliFavoritesState extends BiliRadioState {
   mounted: boolean;
   currentTab: "organizer" | "sub-video" | "radio";
   searchQuery: string;
@@ -197,19 +203,11 @@ export interface BiliFavoritesState {
   collapsedGroups: string[];
   activeFolderId: string;
   videos: BiliVideoItem[];
-  radioQueue: Array<{ bvid: string; title: string; author: string; cover?: string; duration?: number }>;
-  radioFolders: Array<{ id: number; title: string; count: number }>;
-  radioVideos: BiliFavoritesState["radioQueue"];
-  radioActiveFolderId: number;
-  radioError: string;
-  radioLoading: boolean;
-  radioSeries: Array<{ id: string; name: string; count: number; items: BiliFavoritesState["radioQueue"] }>;
-  radioSeriesName: string;
   isLoading: boolean;
   organizer: BiliOrganizerView;
 }
 
-export const biliFavoritesState = reactive<BiliFavoritesState>({
+export const biliFavoritesState: BiliFavoritesState = reactive({
   mounted: false,
   currentTab: "organizer",
   searchQuery: "",
@@ -219,14 +217,7 @@ export const biliFavoritesState = reactive<BiliFavoritesState>({
   collapsedGroups: [],
   activeFolderId: "",
   videos: [],
-  radioQueue: [],
-  radioFolders: [],
-  radioVideos: [],
-  radioActiveFolderId: 0,
-  radioError: "",
-  radioLoading: false,
-  radioSeries: [],
-  radioSeriesName: "",
+  ...toRefs(biliRadioState),
   isLoading: false,
   organizer: {
     mode: "organizer",
@@ -441,77 +432,18 @@ function mapBiliVideoToView(item: BiliVideoData): BiliOrganizerVideoView {
 let organizerPageSize = 21;
 let folderRequest = 0;
 
-const PREFETCH_DELAY_MS = 120;
-const TOMBSTONE_TTL_MS = 12_000;
 const ORDER_MAP: Record<string, string> = {
   fav_time: "mtime",
   view: "click",
   pubtime: "pubtime"
 };
 
-const nextPageBuffer = new PrefetchBuffer<BiliOrganizerVideoView>();
-
-let prefetchTimer: ReturnType<typeof setTimeout> | null = null;
-const recentlyRemoved = new ShortTtlTombstoneMap(TOMBSTONE_TTL_MS);
+const pageBuffer = new FavoritesPageBuffer<BiliOrganizerVideoView>();
 const pendingDeletes = new Map<string, boolean>();
-
-function makeBufferKey(
-  folderId: string | number,
-  pageSize: number,
-  sort: "fav_time" | "view" | "pubtime",
-  query: string
-): string {
-  return `${String(folderId)}|${pageSize}|${sort}|${query}`;
-}
 
 function currentBufferKey(): string {
   const org = biliFavoritesState.organizer;
-  return makeBufferKey(org.loadedFolderId, org.pageSize, org.sort, org.query);
-}
-
-function videoIdentityKeys(video: Pick<BiliOrganizerVideoView, "id" | "aid">): string[] {
-  const keys: string[] = [];
-  if (video.id) keys.push(String(video.id));
-  if (video.aid && String(video.aid) !== String(video.id)) keys.push(String(video.aid));
-  return keys;
-}
-
-function hasVideoInList(list: readonly BiliOrganizerVideoView[], target: Pick<BiliOrganizerVideoView, "id" | "aid">): boolean {
-  const targetKeys = videoIdentityKeys(target);
-  if (!targetKeys.length) return false;
-  return list.some((item) => {
-    const itemId = String(item.id);
-    const itemAid = String(item.aid || "");
-    return targetKeys.some((k) => k === itemId || (itemAid !== "" && k === itemAid));
-  });
-}
-
-function addTombstone(folderId: string | number, video: Pick<BiliOrganizerVideoView, "id" | "aid">): void {
-  recentlyRemoved.mark(folderId, videoIdentityKeys(video));
-}
-
-function removeTombstone(folderId: string | number, video: Pick<BiliOrganizerVideoView, "id" | "aid">): void {
-  recentlyRemoved.unmark(folderId, videoIdentityKeys(video));
-}
-
-function isTombstoned(folderId: string | number, video: Pick<BiliOrganizerVideoView, "id" | "aid">): boolean {
-  return recentlyRemoved.has(folderId, videoIdentityKeys(video));
-}
-
-function cancelScheduledPrefetch(): void {
-  if (prefetchTimer !== null) {
-    clearTimeout(prefetchTimer);
-    prefetchTimer = null;
-  }
-}
-
-function resetNextPageBuffer(): void {
-  cancelScheduledPrefetch();
-  nextPageBuffer.reset();
-}
-
-function bufferLowWatermark(pageSize: number): number {
-  return Math.max(1, Math.min(6, Math.floor(pageSize / 2)));
+  return makeFavoritesBufferKey(org.loadedFolderId, org.pageSize, org.sort, org.query);
 }
 
 function adjustFolderCount(folderId: string | number, delta: number): void {
@@ -533,89 +465,30 @@ async function replenishNextPageBuffer(): Promise<void> {
   const size = org.pageSize;
   const sort = org.sort;
   const query = org.query;
-  if (!fid || !nextPageBuffer.hasMore || nextPageBuffer.fetching) return;
-
-  const expectedKey = makeBufferKey(fid, size, sort, query);
-  if (nextPageBuffer.key !== expectedKey || nextPageBuffer.basePage !== org.page) return;
-  if (org.videos.length >= size && nextPageBuffer.items.length >= size) return;
-
-  const generation = nextPageBuffer.generation;
   const order = ORDER_MAP[sort] || "mtime";
-  nextPageBuffer.fetching = true;
-  let addedAny = false;
+  const expectedKey = makeFavoritesBufferKey(fid, size, sort, query);
 
-  try {
-    const neededIndex = (org.page - 1) * size + org.videos.length + nextPageBuffer.items.length;
-    let targetPage = Math.max(1, Math.floor(neededIndex / size) + 1);
-
-    for (let hop = 0; hop < 2; hop++) {
+  const needsMore = await pageBuffer.replenish({
+    key: expectedKey,
+    folderId: fid,
+    page: org.page,
+    pageSize: size,
+    currentVideos: org.videos,
+    isViewCurrent: () => org.loadedFolderId === fid && org.pageSize === size,
+    fetchPage: async (targetPage) => {
       const res = await bilibiliService.getFolderVideos(fid, targetPage, size, order, query);
-      if (
-        generation !== nextPageBuffer.generation ||
-        nextPageBuffer.key !== expectedKey ||
-        org.loadedFolderId !== fid ||
-        org.pageSize !== size
-      ) {
-        return;
-      }
-
-      const mapped = res.medias.map(mapBiliVideoToView);
-      const fresh: BiliOrganizerVideoView[] = [];
-      for (const item of mapped) {
-        if (isTombstoned(fid, item)) continue;
-        if (hasVideoInList(org.videos, item)) continue;
-        if (hasVideoInList(nextPageBuffer.items, item)) continue;
-        if (hasVideoInList(fresh, item)) continue;
-        fresh.push(item);
-      }
-
-      nextPageBuffer.hasMore = Boolean(res.hasMore && res.medias.length > 0);
-
-      if (fresh.length > 0) {
-        addedAny = true;
-        // 若当前页在预取完成前就已经出现空位，立刻优先补满当前页
-        while (org.videos.length < size && fresh.length > 0) {
-          org.videos.push(fresh.shift()!);
-        }
-        if (fresh.length > 0) {
-          nextPageBuffer.items.push(...fresh);
-        }
-        break;
-      }
-
-      if (nextPageBuffer.hasMore) {
-        targetPage++;
-      } else {
-        break;
-      }
+      return {
+        items: res.medias.map(mapBiliVideoToView),
+        hasMore: Boolean(res.hasMore && res.medias.length > 0)
+      };
     }
-  } catch {
-    // 后台静默预取失败不打扰当前浏览
-  } finally {
-    if (generation === nextPageBuffer.generation) {
-      nextPageBuffer.fetching = false;
-    }
-  }
+  });
 
-  if (
-    addedAny &&
-    generation === nextPageBuffer.generation &&
-    nextPageBuffer.hasMore &&
-    (org.videos.length < size || nextPageBuffer.items.length <= bufferLowWatermark(size))
-  ) {
-    scheduleNextPagePrefetch(PREFETCH_DELAY_MS);
+  if (needsMore) {
+    pageBuffer.schedule(replenishNextPageBuffer);
   }
 }
 
-function scheduleNextPagePrefetch(delayMs = PREFETCH_DELAY_MS): void {
-  cancelScheduledPrefetch();
-  if (!nextPageBuffer.hasMore || nextPageBuffer.fetching) return;
-  prefetchTimer = setTimeout(() => {
-    prefetchTimer = null;
-    void replenishNextPageBuffer();
-  }, delayMs);
-  (prefetchTimer as any)?.unref?.();
-}
 
 export function favoriteGridColumns(width: number, minimumWidth: number): number {
   return computeViewportGridLayout(width, 0, {
@@ -666,7 +539,7 @@ function optimisticRemoveAndBackfill(
   const records: OptimisticRemovalRecord[] = [];
 
   for (const target of targets) {
-    addTombstone(fid, target);
+    pageBuffer.markRemoved(fid, target);
     const idx = sameLoadedFolder
       ? org.videos.findIndex(
           (v) => String(v.id) === String(target.id) || (target.aid && String(v.aid) === String(target.aid))
@@ -689,7 +562,7 @@ function optimisticRemoveAndBackfill(
 
   const removedIds = new Set<string>();
   for (const target of targets) {
-    for (const k of videoIdentityKeys(target)) removedIds.add(k);
+    for (const k of favoritesItemIdentityKeys(target)) removedIds.add(k);
   }
   const before = org.videos.length;
   org.videos = org.videos.filter(
@@ -705,24 +578,14 @@ function optimisticRemoveAndBackfill(
   }
 
   // 立刻从预取缓冲池队头补位，0ms 填满末尾空位
-  if (nextPageBuffer.key === viewKey && nextPageBuffer.basePage === page && org.videos.length < org.pageSize) {
-    const promoted = nextPageBuffer.take(
-      org.pageSize - org.videos.length,
-      (candidate) => !isTombstoned(fid, candidate) && !hasVideoInList(org.videos, candidate)
-    );
-    org.videos.push(...promoted);
-  }
+  const promoted = pageBuffer.takeBackfill(viewKey, page, fid, org.pageSize - org.videos.length, org.videos);
+  org.videos.push(...promoted);
 
   // 若当前页删空且前面还有页，自动回退上一页；否则检查是否需要后台静默补货
   if (org.videos.length === 0 && org.page > 1) {
     void loadFolderVideos(fid, Math.min(org.page - 1, org.totalPages), org.sort, org.query, { force: true });
-  } else if (
-    nextPageBuffer.key === viewKey &&
-    nextPageBuffer.basePage === page &&
-    nextPageBuffer.hasMore &&
-    (org.videos.length < org.pageSize || nextPageBuffer.items.length <= bufferLowWatermark(org.pageSize))
-  ) {
-    cancelScheduledPrefetch();
+  } else if (pageBuffer.needsReplenish(viewKey, page, org.videos.length, org.pageSize)) {
+    pageBuffer.cancelSchedule();
     void replenishNextPageBuffer();
   }
 
@@ -732,7 +595,7 @@ function optimisticRemoveAndBackfill(
 function rollbackOptimisticRemoval(record: OptimisticRemovalRecord): void {
   if (record.rolledBack) return;
   record.rolledBack = true;
-  removeTombstone(record.fid, record.video);
+  pageBuffer.unmarkRemoved(record.fid, record.video);
   adjustFolderCount(record.fid, 1);
 
   const org = biliFavoritesState.organizer;
@@ -747,7 +610,7 @@ function rollbackOptimisticRemoval(record: OptimisticRemovalRecord): void {
   if (currentBufferKey() !== record.viewKey) return;
 
   if (org.page === record.page) {
-    if (!hasVideoInList(org.videos, record.video)) {
+    if (!hasFavoritesItem(org.videos, record.video)) {
       const insertAt = record.originalIndex >= 0
         ? Math.min(record.originalIndex, org.videos.length)
         : 0;
@@ -755,18 +618,12 @@ function rollbackOptimisticRemoval(record: OptimisticRemovalRecord): void {
       org.videos.splice(insertAt, 0, restored);
       while (org.videos.length > org.pageSize) {
         const overflow = org.videos.pop()!;
-        if (nextPageBuffer.key === record.viewKey && nextPageBuffer.basePage === org.page) {
-          if (!hasVideoInList(nextPageBuffer.items, overflow)) {
-            nextPageBuffer.items.unshift(overflow);
-          }
-        }
+        pageBuffer.returnToFront(record.viewKey, org.page, overflow);
       }
     }
     org.selectedCount = org.videos.filter((v) => v.selected).length;
-  } else if (org.page === record.page - 1 && nextPageBuffer.key === record.viewKey && nextPageBuffer.basePage === org.page) {
-    if (!hasVideoInList(nextPageBuffer.items, record.video)) {
-      nextPageBuffer.items.unshift({ ...record.video, selected: false });
-    }
+  } else if (org.page === record.page - 1) {
+    pageBuffer.returnToFront(record.viewKey, org.page, { ...record.video, selected: false });
   }
 }
 
@@ -780,7 +637,7 @@ export async function loadFolderVideos(
   const org = biliFavoritesState.organizer;
   const fid = String(folderId);
   const size = organizerPageSize;
-  const viewKey = makeBufferKey(fid, size, sort, query);
+  const viewKey = makeFavoritesBufferKey(fid, size, sort, query);
 
   // 点击“下一页”命中预取缓冲池：0ms 秒切，不置 loading
   if (
@@ -789,32 +646,29 @@ export async function loadFolderVideos(
     org.pageSize === size &&
     org.sort === sort &&
     org.query === query &&
-    page === org.page + 1 &&
-    nextPageBuffer.key === viewKey &&
-    nextPageBuffer.basePage === org.page &&
-    nextPageBuffer.items.length > 0
+    page === org.page + 1
   ) {
-    cancelScheduledPrefetch();
-    ++folderRequest;
-    const nextItems = nextPageBuffer.items.splice(0, size);
-    org.videos = nextItems;
-    org.selectedCount = 0;
-    org.page = page;
-    org.error = "";
-    org.loading = false;
-    org.totalPages = Math.max(1, Math.ceil(org.totalItems / Math.max(1, size)));
-    nextPageBuffer.basePage = page;
-    if (!options?.skipPrefetch && nextPageBuffer.hasMore) {
-      if (org.videos.length < size) {
-        void replenishNextPageBuffer();
-      } else if (nextPageBuffer.items.length < size) {
-        scheduleNextPagePrefetch(PREFETCH_DELAY_MS);
+    const nextItems = pageBuffer.consumeNextPage(viewKey, org.page, size);
+    if (nextItems) {
+      ++folderRequest;
+      org.videos = nextItems;
+      org.selectedCount = 0;
+      org.page = page;
+      org.error = "";
+      org.loading = false;
+      org.totalPages = Math.max(1, Math.ceil(org.totalItems / Math.max(1, size)));
+      if (!options?.skipPrefetch && pageBuffer.hasMore) {
+        if (org.videos.length < size) {
+          void replenishNextPageBuffer();
+        } else if (pageBuffer.items.length < size) {
+          pageBuffer.schedule(replenishNextPageBuffer);
+        }
       }
+      return;
     }
-    return;
   }
 
-  resetNextPageBuffer();
+  pageBuffer.reset();
   org.loading = true;
   org.error = "";
 
@@ -825,7 +679,7 @@ export async function loadFolderVideos(
     const res = await bilibiliService.getFolderVideos(folderId, page, size, order, query);
     if (request !== folderRequest) return;
     const mapped = res.medias.map(mapBiliVideoToView);
-    const filtered = mapped.filter((item) => !isTombstoned(fid, item));
+    const filtered = mapped.filter((item) => !pageBuffer.isRemoved(fid, item));
     const droppedByTombstone = mapped.length - filtered.length;
     const effectiveTotal = Math.max(filtered.length, res.total - droppedByTombstone);
 
@@ -843,14 +697,10 @@ export async function loadFolderVideos(
     org.folderTitle = matchedFolder?.title || res.info?.title || "收藏夹";
     org.folderSubtitle = `共 ${effectiveTotal} 个内容`;
 
-    nextPageBuffer.key = viewKey;
-    nextPageBuffer.basePage = page;
-    nextPageBuffer.items = [];
-    nextPageBuffer.hasMore = Boolean(res.hasMore || page * size < effectiveTotal);
-    nextPageBuffer.fetching = false;
+    pageBuffer.reset(viewKey, page, Boolean(res.hasMore || page * size < effectiveTotal));
 
-    if (!options?.skipPrefetch && nextPageBuffer.hasMore) {
-      scheduleNextPagePrefetch(PREFETCH_DELAY_MS);
+    if (!options?.skipPrefetch && pageBuffer.hasMore) {
+      pageBuffer.schedule(replenishNextPageBuffer);
     }
   } catch (err: any) {
     if (request === folderRequest) org.error = organizerLoadError(err, "加载视频列表失败");

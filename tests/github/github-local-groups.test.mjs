@@ -1,34 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
-import { computed, reactive, shallowReactive } from 'vue';
+import { isolateGitHubGlobals, loadGitHubFixture } from '../helpers/github-fixture.mjs';
 import { readModuleBundle } from '../helpers/scan-source.mjs';
-globalThis.__ghTestVue = { computed, reactive, shallowReactive };
-
-const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = path => readFile(new URL('../../' + path, import.meta.url), 'utf8');
-let fixtureSeq = 0;
 
 async function fixture(t) {
-  const id = ++fixtureSeq;
   const records = new Map(), locks = new Map(), writes = [];
   let serial = 0, fail = false, calls = 0;
   const copy = value => structuredClone(value);
 
-  const oldChrome = globalThis.chrome;
-  const oldFetch = globalThis.fetch;
-  const oldNavigator = globalThis.navigator;
-  const oldCrypto = globalThis.crypto;
+  isolateGitHubGlobals(t, () => { calls++; });
 
   const hooks = {
     categoryFeedback: { busy: false, message: '' },
     appDialog: { prompt: async () => 'local group', confirm: async () => true, alert: async () => {} },
   };
-  globalThis.__ghLocalGroupHooks = globalThis.__ghLocalGroupHooks || {};
-  globalThis.__ghLocalGroupHooks[id] = hooks;
 
   Object.defineProperty(globalThis, 'crypto', {
     configurable: true,
@@ -56,65 +43,14 @@ async function fixture(t) {
       },
     },
   };
-  globalThis.fetch = async () => { calls++; throw Error('Network must not be used for local groups'); };
-
-  t.after(() => {
-    delete globalThis.__ghLocalGroupHooks[id];
-    if (oldChrome === undefined) delete globalThis.chrome; else globalThis.chrome = oldChrome;
-    if (oldFetch === undefined) delete globalThis.fetch; else globalThis.fetch = oldFetch;
-    Object.defineProperty(globalThis, 'navigator', { configurable: true, writable: true, value: oldNavigator });
-    Object.defineProperty(globalThis, 'crypto', { configurable: true, writable: true, value: oldCrypto });
-  });
-
-  const hooksExpr = `globalThis.__ghLocalGroupHooks[${id}]`;
-  const mocks = {
-    vue: `export const { computed, reactive, shallowReactive } = globalThis.__ghTestVue;`,
+  const mod = await loadGitHubFixture(t, hooks, `
+    export { changeLocalStarGroups, addLocalGroup } from './src/github/local-star-groups.ts';
+  `, hooksExpr => ({
     '../sdk/notifications': 'export const notifications = { show() {} };',
-    '../github/store': `export const githubStatusController = { update() {} };`,
-    '../github/folders': `export const githubFolderController = { update() {}, setActions() {} };`,
-    '../github/hero': `export const githubHeroController = { update() {}, setActions() {} };`,
-    '../github/repositories': `export const githubRepositoryController = { update() {}, setActions() {} };`,
-    '../github/batch-bar': `export const githubBatchBarController = { update() {}, setActions() {} };`,
-    '../github/repo-detail-store': `export const githubRepoDetailController = { open() {} };`,
-    './storage-cache.service': `export const storageCache = { async get() { return null; }, async set() {} };`,
     '../github/category-storage': `export const categoryFeedback = ${hooksExpr}.categoryFeedback;`,
-    '../github/ai-job': `export const githubAiJob = { run() {}, cancel() {} };`,
-    '../github/repository-drag': `export const REPOSITORY_DRAG_TYPE = 'application/x-gh-repo';`,
-    '../github/ai-request': `export const readAiReadme = async () => ''; export const requestGitHubAi = async () => ''; export const parseGitHubAiOutput = () => ({});`,
     '../core/app-dialog.store': `export const appDialog = ${hooksExpr}.appDialog;`,
-    '../github/api-client': `export const createGitHubReadHeaders = () => ({}); export class GitHubReadError extends Error {}`,
     '../github/read-request': `export const readGitHubResponse = async () => ({ data: {} }); export const waitGitHubRead = async () => {};`,
-    '../github/star-request': `export const inspectGitHubStar = async () => false; export const submitGitHubStar = async () => ({ ok: true });`,
-    '../github/remark-storage': `export const GH_REMARKS_KEY = 'fixture-remarks'; export const patchRemark = async () => {}; export const readRemarks = async () => ({}); export const isRemarkStorageBusy = () => false;`,
-    '../github/search-rule': `export const getGitHubSearchRule = () => 'exact'; export const onGitHubSearchRuleChange = () => () => {}; export const setGitHubSearchRule = () => {};`,
-  };
-
-  const result = await build({
-    stdin: {
-      contents: `
-        export { GitHubService } from './src/services/github.service.ts';
-        export { changeLocalStarGroups, addLocalGroup } from './src/github/local-star-groups.ts';
-      `,
-      resolveDir: projectRoot,
-      loader: 'ts',
-    },
-    bundle: true,
-    format: 'esm',
-    platform: 'node',
-    target: 'node20',
-    write: false,
-    external: ['vue', 'node:*'],
-    banner: { js: `/* gh-local-groups-fixture:${id} */` },
-    plugins: [{
-      name: 'mocks',
-      setup(b) {
-        b.onResolve({ filter: /.*/ }, args => (Object.hasOwn(mocks, args.path) ? { path: args.path, namespace: 'mock' } : null));
-        b.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({ contents: mocks[args.path], loader: 'js' }));
-      },
-    }],
-  });
-
-  const mod = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`);
+  }));
   const api = Object.create(mod.GitHubService.prototype);
   Object.assign(api, {
     cacheKey: 'github-id:42', token: '', starWrites: 0, listsRevision: 0, lists: [],

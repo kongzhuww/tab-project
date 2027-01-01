@@ -2,6 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { root } from './fixture.mjs';
+import { verificationPlan, singleCheckPlan } from './verification-plan.mjs';
+export { checks } from './verification-plan.mjs';
 
 const reportsDir = 'tools/toolbox/reports';
 const folder = reportsDir + '/' + Date.now() + '-' + process.pid;
@@ -23,9 +25,6 @@ export function pruneReports(keep = REPORT_RETENTION, dir = join(root, reportsDi
   return removed;
 }
 
-export const checks = ['check', 'build', 'typecheck', 'test', 'css', 'architecture',
-  'dependencies', 'chunks', 'bundle', 'startup', 'browser', 'modules'];
-
 export function execute(name, cmd, args, kind = 'test', env = process.env) {
   mkdirSync(join(root, folder), { recursive: true });
   pruneReports();
@@ -39,7 +38,14 @@ export function execute(name, cmd, args, kind = 'test', env = process.env) {
       { cwd: root, env: kind === 'test' ? { ...env, TAB_TEST_COUNTS: '1' } : env, stdio: ['ignore', fd, fd], windowsHide: true });
   } finally { closeSync(fd); }
   const output = readFileSync(join(root, log), 'utf8').replace(/\x1b\[[0-9;]*m/g, '');
-  return summarize(name, child, output, log, kind);
+  const result = summarize(name, child, output, log, kind);
+  if (name === 'test' && kind === 'test' && !result.ok) {
+    // Diagnostic only: failure attribution must never mask or replace a failed full run.
+    result.failedFiles = [...new Set([...output.matchAll(/^FAILED_FILE ("[^\r\n]+")\r?$/gm)].flatMap(([, raw]) => {
+      try { return [JSON.parse(raw)]; } catch { return []; }
+    }))];
+  }
+  return result;
 }
 
 export function summarize(name, child, output, log, kind) {
@@ -55,18 +61,22 @@ export function summarize(name, child, output, log, kind) {
       const failed = Number(quiet[2] ?? 0);
       const cancelled = Number(quiet[3] ?? 0);
       result.failed = failed + cancelled;
+      result.cancelled = cancelled;
       result.total = Number(quiet[4]);
       result.skipped = Number(quiet[5] ?? 0);
       const todo = Number(quiet[6] ?? 0);
+      result.todo = todo;
       result.passed = Math.max(0, result.total - failed - cancelled - result.skipped - todo);
       result.ok &&= quiet[1] === 'OK' && result.passed > 0 && failed === 0 && cancelled === 0;
       result.review = result.skipped > 0 || todo > 0 || result.passed < result.total;
     } else {
-      const count = key => Number(output.match(new RegExp('^# ' + key + ' (\\d+)', 'm'))?.[1]);
+      const count = key => Number(output.match(new RegExp('^# ' + key + ' (\\d+)', 'm'))?.[1] ?? 0);
       result.total = count('tests');
       result.passed = count('pass');
       result.skipped = count('skipped');
-      result.failed = count('fail');
+      result.todo = count('todo');
+      result.cancelled = count('cancelled');
+      result.failed = count('fail') + result.cancelled;
       result.ok &&= result.total > 0 && result.passed > 0 && result.failed === 0;
       result.review = result.skipped > 0 || result.passed < result.total;
     }
@@ -101,84 +111,85 @@ export function summarize(name, child, output, log, kind) {
     result.error = errors.length ? errors.slice(0, 8).map(line => line.slice(0, 180)).join('\n')
       : lines.at(-1)?.slice(0, 180) || 'No valid result';
   }
-  result.summary = (result.ok ? warnings.length ? 'WARN' : result.review ? 'REVIEW' : 'PASS' : 'FAIL')
+  result.summary = (result.ok ? result.review ? 'REVIEW' : warnings.length ? 'WARN' : 'PASS' : 'FAIL')
     + (result.total ? ' ' + result.passed + '/' + result.total : '')
+    + (result.skipped ? '; skipped ' + result.skipped : '')
+    + (result.todo ? '; todo ' + result.todo : '')
     + (result.error ? ' ' + result.error : '');
   return result;
 }
 
 export function receipt(result) {
-  if (!result.ok) return result.summary + (result.log ? ' ' + result.log : '');
-  return result.warnings.join('\n') || 'OK';
+  const text = result.summary + ((!result.ok || result.review) && result.log ? ' ' + result.log : '');
+  const warnings = result.warnings ?? [];
+  if (!result.ok || !warnings.length) return text;
+  return text === 'WARN' ? warnings.join('\n') : text + '\n' + warnings.join('\n');
+}
+
+export function verificationStatus(results) {
+  const ok = results.length > 0 && results.every(row => row.ok);
+  const warnings = [...new Set(results.flatMap(row => row.warnings ?? []))];
+  const review = results.filter(row => row.review).length;
+  const skipped = results.filter(row => row.skipped === true).length;
+  const passed = results.filter(row => row.ok).length;
+  const state = !ok ? 'FAIL' : review ? 'REVIEW' : warnings.length ? 'WARN' : 'PASS';
+  return { ok, state, passed, total: results.length, review, skipped, warnings };
 }
 
 export function printResults(results, { json, verbose }, summary) {
-  const ok = results.length > 0 && results.every(row => row.ok);
-  if (json) console.log(JSON.stringify(summary ?? { ok, folder, results }));
+  const status = verificationStatus(results);
+  const { ok } = status;
+  if (json) console.log(JSON.stringify(summary ?? { ...status, folder, results }));
   else if (verbose) {
     for (const row of results) {
       console.log(row.name.padEnd(12), row.summary, row.log ?? '');
       if (row.warnings?.length) console.log(row.warnings.join('\n'));
     }
     console.log('Logs:', folder);
-  } else if (!ok) {
-    for (const row of results) if (!row.ok && !row.skipped) console.log(row.name, receipt(row));
   } else {
-    const warnings = [...new Set(results.flatMap(row => row.warnings))];
-    console.log(warnings.join('\n') || 'OK');
+    const { warnings, review, skipped, passed, state } = status;
+    console.log(`${state} (${passed}/${results.length} checks; review ${review}; skipped ${skipped})`);
+    for (const row of results) {
+      if (!row.ok || row.review) console.log(row.name, receipt({ ...row, warnings: [] }));
+    }
+    if (warnings.length) console.log(warnings.join('\n'));
   }
   if (!ok) process.exitCode = 1;
 }
 
-export async function verify({ verbose, json, only, module, runs }) {
-  if (only !== undefined && !checks.includes(only)) throw Error('Expected --only=' + checks.join('|'));
+export async function runVerificationPlan(plan, { executeStep = execute, env = process.env, onResult } = {}) {
+  const results = [];
+  for (const step of plan) {
+    const blocked = (step.requires ?? []).filter(id => !results.find(row => row.id === id)?.ok);
+    const startedAt = Date.now();
+    const result = blocked.length
+      ? { name: step.id, ok: false, skipped: true, warnings: [], summary: 'SKIP: requires ' + blocked.join(', ') }
+      : await executeStep(step.id, step.cmd, step.args, step.kind, env);
+    const row = { ...result, id: step.id, command: [step.cmd, ...step.args].join(' '), durationMs: Date.now() - startedAt };
+    if (row.failedFiles) {
+      try {
+        const { changes, indexTests, recommend, compareFailures } = await import('./test-index.mjs');
+        const index = indexTests();
+        const plan = recommend(index, changes(), { checkPaths: true });
+        row.calibration = compareFailures(index, plan, row.failedFiles);
+        if (row.calibration.outside.length) row.warnings.push('WARN failures outside affected: ' + row.calibration.outside.join(', '));
+        if (!row.calibration.compared) row.warnings.push('WARN no attributable failing files for affected comparison');
+      } catch {
+        row.warnings.push('WARN affected comparison unavailable');
+      }
+    }
+    results.push(row);
+    await onResult?.(row, step);
+  }
+  return results;
+}
+
+export async function verify({ verbose, json, only, module, runs, profile }) {
+  if (profile !== undefined && only !== undefined) throw Error('--profile cannot be combined with --only');
   if (module !== undefined && (only !== 'modules' || !module)) throw Error('--module requires --only=modules');
-  if (runs !== undefined && (!['startup', 'modules'].includes(only) || !/^(?:[1-9]|1\d|20)$/.test(runs))) {
+  if (runs !== undefined && (!['startup', 'modules'].includes(only) || !/^(?:[1-9]|1\\d|20)$/.test(runs))) {
     throw Error('--runs=1..20 requires --only=startup or modules');
   }
-  const results = [];
-  function step(...args) {
-    const result = execute(...args);
-    results.push(result);
-    return result.ok;
-  }
-  function suite(name) {
-    const args = ['tools/toolbox/run.mjs', name, '--json'];
-    if (module) args.push('--module=' + module);
-    if (runs) args.push('--runs=' + runs);
-    step(name === 'all' ? 'toolbox' : name, process.execPath, args, 'tool');
-  }
-  // npm 在 Windows 上经过 cmd.exe，参数必须来自固定表，不透传外部字符串。
-  const scripts = { build: 'ui:build', typecheck: 'ui:typecheck', check: 'check', chunks: 'audit:chunks' };
-  const dependencies = () => step('dependencies', 'npm', ['ls', '--all', '--offline'], 'exit');
-  if (only && Object.hasOwn(scripts, only)) {
-    step(only, 'npm', only === 'chunks' ? ['run', 'audit:chunks', '--', '--verbose'] : ['run', scripts[only]], 'exit');
-  } else if (only === 'dependencies') {
-    dependencies();
-  } else if (only === 'css' || only === 'architecture') {
-    const { indexTests } = await import('./test-index.mjs');
-    const files = indexTests().groups[only];
-    if (!files?.length) throw Error('No tests for ' + only);
-    step(only, process.execPath, ['--test', '--test-reporter=./scripts/test-reporter.mjs', ...files]);
-  } else if (only && only !== 'test') {
-    suite(only);
-    if (only === 'browser' && process.env.OFFICE_CHROMIUM_BIN) {
-      step('runtime-browser', process.execPath, ['scripts/test-runtime-browser.mjs'], 'exit');
-    }
-  } else {
-    if (!only) dependencies();
-    const built = !only && step('check', 'npm', ['run', 'check'], 'exit');
-    step('test', 'npm', ['test']);
-    if (!only) {
-      for (const name of ['all', 'races', 'generated', 'bundle', 'delivery']) {
-        if (!built && ['generated', 'bundle'].includes(name)) {
-          results.push({ name, ok: false, skipped: true, summary: 'SKIP: build failed' });
-        } else suite(name);
-      }
-      if (built) step('chunks', 'npm', ['run', 'audit:chunks', '--', '--verbose'], 'exit');
-      step('diff', 'git', ['diff', '--check'], 'exit');
-      step('staged', 'git', ['diff', '--cached', '--check'], 'exit');
-    }
-  }
-  printResults(results, { json, verbose });
+  const plan = only === undefined ? verificationPlan(profile) : await singleCheckPlan(only, { module, runs });
+  printResults(await runVerificationPlan(plan), { json, verbose });
 }

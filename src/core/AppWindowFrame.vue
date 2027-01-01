@@ -15,6 +15,7 @@
     ]"
     :style="[customStyle, initialStyle]"
     v-show="visible && !isLocallyClosed"
+      v-page-motion.appear="visible && !isLocallyClosed"
     :aria-label="title"
     @pointerdown="handlePanelPointerDown"
   >
@@ -111,6 +112,7 @@
 </template>
 
 <script setup lang="ts">
+import { vPageMotion } from "./page-motion";
 import { ref, computed, onMounted, onUnmounted, onErrorCaptured, watch } from "vue";
 import { useWindowDraggable } from "./useWindowDraggable";
 import { windowManagerController, windowManagerState } from "./window-manager.store";

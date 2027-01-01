@@ -1,7 +1,9 @@
 import { encryptBackup } from './webdav-crypto';
 import { getShardFileUrl } from './webdav-shards';
+import type { SyncCheck } from './sync-diff';
 import {
   validateImageLibrarySnapshot, captureImageLibrary, getImageAsset, putImageAsset, imageDigest,
+  IMAGE_LIBRARY_SYNC_KEY,
   type ImageLibrarySnapshot
 } from './image-library-sync';
 
@@ -120,4 +122,75 @@ export async function syncImageLibraryAssets(params: {
   }
 
   return { uploaded, downloaded };
+}
+
+/** Read-only check of image attachments. Without deep, only compares local digests with remote index metadata. */
+export async function inspectImageFiles(params: {
+  local: Record<string, unknown>;
+  remote: Record<string, unknown>;
+  manifestUrl: string;
+  encrypted: boolean;
+  deep: boolean;
+  transport: Pick<LibraryAssetTransport, 'fetchDecoded'>;
+}): Promise<SyncCheck> {
+  const hasLocal = Object.hasOwn(params.local, IMAGE_LIBRARY_SYNC_KEY) && params.local[IMAGE_LIBRARY_SYNC_KEY] !== undefined;
+  const hasRemote = Object.hasOwn(params.remote, IMAGE_LIBRARY_SYNC_KEY) && params.remote[IMAGE_LIBRARY_SYNC_KEY] !== undefined;
+  const localSnap = hasLocal ? validateImageLibrarySnapshot(params.local[IMAGE_LIBRARY_SYNC_KEY]) : null;
+  const remoteSnap = hasRemote ? validateImageLibrarySnapshot(params.remote[IMAGE_LIBRARY_SYNC_KEY]) : null;
+
+  const localHashes = new Map((localSnap?.images ?? []).map(image => [image.hash, image.size]));
+  const remoteHashes = new Map((remoteSnap?.images ?? []).map(image => [image.hash, image.size]));
+  if (!localHashes.size && !remoteHashes.size) return { state: 'empty' };
+  if (!localHashes.size) return { state: 'missingLocal' };
+  if (!remoteHashes.size) return { state: 'missingCloud' };
+
+  let onlyLocal = 0;
+  let onlyRemote = 0;
+  for (const [hash, size] of localHashes) {
+    if (!remoteHashes.has(hash)) onlyLocal++;
+    else if (remoteHashes.get(hash) !== size) return { state: 'different' };
+  }
+  for (const hash of remoteHashes.keys()) {
+    if (!localHashes.has(hash)) onlyRemote++;
+  }
+  if (onlyLocal && onlyRemote) return { state: 'different' };
+  if (onlyLocal) return { state: 'missingCloud' };
+  if (onlyRemote) return { state: 'missingLocal' };
+
+  const uniqueEntries = Array.from(localHashes.entries());
+  if (!params.deep) return { state: 'indexed', count: uniqueEntries.length };
+
+  let nextIdx = 0;
+  let aborted = false;
+  let missingCloud = false;
+  const workerCount = Math.min(3, uniqueEntries.length);
+
+  const runWorker = async () => {
+    while (!aborted) {
+      const idx = nextIdx++;
+      if (idx >= uniqueEntries.length) return;
+      const [hash, expectedSize] = uniqueEntries[idx];
+      const url = getShardFileUrl(params.manifestUrl, imageAssetFilename(params.manifestUrl, hash, Boolean(params.encrypted)), true);
+      const remote = await params.transport.fetchDecoded(url);
+      if (!remote.ok) {
+        if (remote.notFound) {
+          missingCloud = true;
+          aborted = true;
+          return;
+        }
+        throw new Error(remote.error || '图片附件读取失败');
+      }
+      if (Boolean(remote.encrypted) !== Boolean(params.encrypted)) throw new Error('图片附件加密状态不匹配');
+      await decodeImageAsset(remote.data, hash, expectedSize);
+    }
+  };
+
+  try {
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  } catch (err) {
+    aborted = true;
+    throw err;
+  }
+
+  return missingCloud ? { state: 'missingCloud' } : { state: 'same', count: uniqueEntries.length };
 }

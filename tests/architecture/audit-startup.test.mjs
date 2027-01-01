@@ -80,11 +80,20 @@ test('startup audit still enforces entry stylesheet requirements', async t => {
   assert.ok(JSON.parse(result.stdout).failures.includes('options: missing entry stylesheet for generated/options-ui.js'));
 });
 
-test('startup audit warns without blocking on active page byte budgets', async t => {
+test('startup audit reports large entry JS/CSS bytes without budget warnings', async t => {
   const root = await fixture(t);
-  await writeFile(join(root, 'generated', 'options-ui.js'), `/*${'x'.repeat(581 * 1024)}*/`);
+  const jsSize = 581 * 1024;
+  const cssSize = 121 * 1024;
+  await writeFile(join(root, 'generated', 'options-ui.js'), `/*${'x'.repeat(jsSize - 4)}*/`);
+  await writeFile(join(root, 'generated', 'options-ui.css'), `/*${'y'.repeat(cssSize - 4)}*/`);
   const result = audit(root);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout).failures, []);
-  assert.ok(JSON.parse(result.stdout).warnings.some(warning => warning.startsWith('options: exceeds initial budget')));
+  const report = JSON.parse(result.stdout);
+  assert.deepEqual(report.failures, []);
+  assert.deepEqual(report.warnings, []);
+  const options = report.results.find(entry => entry.page === 'options');
+  assert.equal(options.js, jsSize);
+  assert.equal(options.css, cssSize);
+  assert.ok(options.gzip > 0);
+  assert.equal(options.largest[0].id, 'generated/options-ui.js');
 });

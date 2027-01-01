@@ -83,9 +83,11 @@
 
 ### 手动安装：使用 Release 打包产物
 
-1. 前往 [GitHub Releases](https://github.com/kongzhuww/tab-project/releases) 下载 `tab-project-v版本号-extension.zip` 并解压至固定目录（请勿直接加载 GitHub 自动生成的 `Source code` 源码压缩包）。
+1. 下载 [GitHub Releases](https://github.com/kongzhuww/tab-project/releases) 中的 `tab-project-v版本号-extension.zip`，解压到独立目录。不要加载 GitHub 自动生成的源码包。
 2. 打开 `chrome://extensions` 或 `edge://extensions`，开启「开发者模式」。
-3. 点击「加载解压缩的扩展」，选择包含 `manifest.json` 的目录即可；升级时直接覆盖解压该目录并刷新扩展。
+3. 点击「加载解压缩的扩展」，选择包含 `manifest.json` 的目录。在「设置 → 关于 → 检查更新」手动下载，或安装[可选更新助手](tools/zip-updater/README.md)后原地升级。未发布的本地构建可用 `npm run release:build` 生成。
+
+**旧 ZIP 迁移**：新版 ZIP 使用固定 ID，与旧版可能不同。先备份数据、保留旧目录并停用旧扩展，再从新目录加载、恢复并重新授权。确认前不要卸载旧版。旧版与新版文件名格式相同，首次迁移不要覆盖旧目录。
 
 ### 从源码构建
 
@@ -114,7 +116,7 @@ npm run check
 | `scripting` | 仅在用户主动触发（如 `Alt+W`、右键菜单或网页采图）时向普通网页注入覆盖式侧栏或采集脚本。 |
 | `alarms` / `notifications` | 支持定时任务调度、后台同步节流与本地桌面通知。 |
 | `downloads` | 用于导出配置文件备份、本地保存壁纸与用户主动触发的离线媒体下载。 |
-| `nativeMessaging`（可选） | 仅当用户在 AI 工作区主动启用本机终端代理桥接（Pi / Claude Code / Codex / OpenCode / ACP）或本机 `stdio` MCP 工具宿主时按需申请。 |
+| `nativeMessaging`（可选） | ZIP 版用户主动使用本机更新助手，或在 AI 工作区主动启用本机终端代理桥接（Pi / Claude Code / Codex / OpenCode / ACP）或本机 `stdio` MCP 工具宿主时按需申请。 |
 | `debugger`（可选） | 仅在用户主动授权网页交互调试时按需申请。 |
 | `optional_host_permissions` | 仅声明 Built-in 常用服务精确域名作为默认 `host_permissions`；自定义 AI 节点、WebDAV、RSS 订阅或网页预览等第三方域名按需向用户动态申请。 |
 | `search` | 在新标签页执行通用网页搜索时调用 Chrome Search API，严格遵循浏览器默认搜索引擎。 |

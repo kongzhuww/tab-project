@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
 import { onImeEnter } from "../core/ime-keyboard";
+import {
+  isExplorerInputTarget,
+  useExplorerSearchAnchor
+} from "../core/explorer-behavior";
 import { AppIcon, ContextMenuSurface } from "../sdk/ui";
 import ContextMoveSubmenu from "../launcher/ContextMoveSubmenu.vue";
 import { documents } from "../sdk/documents";
@@ -557,6 +561,7 @@ function submitFolderCtxAction() {
 }
 
 transientResetHandler = () => {
+  preSearchAnchor.reset();
   clearSelection();
   cancelInlineCreateFolder();
   cancelInlineRename();
@@ -569,8 +574,7 @@ transientResetHandler = () => {
 
 // ==================== 快捷键 ====================
 function onExplorerKeyDown(event: KeyboardEvent) {
-  const tag = (event.target as HTMLElement | null)?.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (isExplorerInputTarget(event.target)) return;
   if (event.altKey && event.key === "ArrowLeft" && canGoBack.value) {
     event.preventDefault();
     navigateBack();
@@ -747,38 +751,13 @@ watch(
 );
 
 // 搜索结果清空后恢复原来的阅读位置（记录稳定条目 key 及索引兜底）
-let preSearchAnchor: { key: string; index: number } | null = null;
-watch(
-  () => explorerSearch.value,
-  (nextQ, prevQ) => {
-    const prevTrim = prevQ.trim();
-    const nextTrim = nextQ.trim();
-    if (!prevTrim && nextTrim) {
-      const handle = viewMode.value === "details" ? virtualListRef.value : virtualGridRef.value;
-      const idx = Math.max(0, handle?.getFirstVisibleIndex() ?? 0);
-      const item = visibleItems.value[idx];
-      if (item) {
-        preSearchAnchor = { key: item.key, index: idx };
-      } else {
-        preSearchAnchor = null;
-      }
-    } else if (prevTrim && !nextTrim && preSearchAnchor) {
-      const anchor = preSearchAnchor;
-      preSearchAnchor = null;
-      void nextTick(() => {
-        const list = visibleItems.value;
-        if (list.length === 0) return;
-        let targetIdx = list.findIndex((i) => i.key === anchor.key);
-        if (targetIdx < 0) {
-          targetIdx = Math.min(anchor.index, list.length - 1);
-        }
-        const handle = viewMode.value === "details" ? virtualListRef.value : virtualGridRef.value;
-        handle?.scrollToIndex(targetIdx, "start");
-      });
-    }
-  },
-  { flush: "sync" }
-);
+const preSearchAnchor = useExplorerSearchAnchor({
+  search: () => explorerSearch.value,
+  getItems: () => visibleItems.value,
+  getKey: (item) => item.key,
+  getScrollHandle: () =>
+    viewMode.value === "details" ? virtualListRef.value : virtualGridRef.value
+});
 watch(() => backpackModuleState.visible, (visible) => {
   if (visible && (activeSection.value !== "stickers" || !stickersVisited.value)) {
     void refreshStickerSummary();
@@ -816,6 +795,48 @@ function isItemCopied(item: UnifiedExplorerItem): boolean {
     ? backpackState.copySuccessId === item.id
     : articleState.copySuccessId === item.id;
 }
+const explorerBindings = computed(() => ({
+  folders: visibleFolders.value,
+  items: visibleItems.value,
+  showInlineCreate: showInlineCreate.value,
+  inlineFolderName: inlineFolderName.value,
+  selectedFolderKey: selectedFolderKey.value,
+  dragOverTargetKey: dragOverTargetKey.value,
+  renamingFolderKey: renamingFolderKey.value,
+  renamingFolderDraft: renamingFolderDraft.value,
+  renamingItemKey: renamingItemKey.value,
+  renamingDraft: renamingDraft.value,
+  isItemSelected: isItemSelected,
+  isItemCopied: isItemCopied,
+  scrollContainer: backpackMainPane.value,
+  pinnedDragKeys: pinnedDragKeys.value,
+  scrollKey: backpackScrollKey.value,
+  hasFilter: Boolean(explorerSearch.value || activeTagFilter.value),
+  canCreateFolderHere: canCreateFolderHere.value,
+  "onUpdate:inlineFolderName": (value: string) => { inlineFolderName.value = value; },
+  "onSubmitInlineCreate": submitInlineCreateFolder,
+  "onCancelInlineCreate": cancelInlineCreateFolder,
+  "onSelectFolder": selectFolderRow,
+  "onOpenFolder": openFolderRow,
+  "onOpenFolderMenu": openFolderContextMenu,
+  "onFolderDragOver": onFolderDragOver,
+  "onFolderDragLeave": onFolderDragLeave,
+  "onDropToFolder": onDropItemToFolder,
+  "onUpdate:renamingFolderDraft": (value: string) => { renamingFolderDraft.value = value; },
+  "onCommitFolderRename": commitInlineFolderRename,
+  "onCancelFolderRename": cancelInlineFolderRename,
+  "onSelectItem": selectItemRow,
+  "onOpenItem": openItemRow,
+  "onOpenItemMenu": openItemContextMenu,
+  "onItemDragStart": onItemDragStart,
+  "onItemDragEnd": onItemDragEnd,
+  "onUpdate:renamingDraft": (value: string) => { renamingDraft.value = value; },
+  "onCommitItemRename": commitInlineRename,
+  "onCancelItemRename": cancelInlineRename,
+  "onCreateFolder": startCreateFolderFromBar,
+  "onCreatePrompt": handleCreateNewPrompt,
+  "onCreateArticle": handleCreateNewArticle,
+}));
 </script>
 
 <template>
@@ -973,99 +994,21 @@ function isItemCopied(item: UnifiedExplorerItem): boolean {
               <ExplorerList
                 v-if="viewMode === 'details'"
                 ref="listComponentRef"
-                :folders="visibleFolders"
-                :items="visibleItems"
+                v-bind="explorerBindings"
                 :sort-key="sortKey"
                 :sort-dir="sortDir"
-                :show-inline-create="showInlineCreate"
-                :inline-folder-name="inlineFolderName"
-                :selected-folder-key="selectedFolderKey"
-                :drag-over-target-key="dragOverTargetKey"
-                :renaming-folder-key="renamingFolderKey"
-                :renaming-folder-draft="renamingFolderDraft"
-                :renaming-item-key="renamingItemKey"
-                :renaming-draft="renamingDraft"
-                :is-item-selected="isItemSelected"
                 :is-open-in-notepad="isOpenInNotepad"
-                :is-item-copied="isItemCopied"
-                :scroll-container="backpackMainPane"
-                :pinned-drag-keys="pinnedDragKeys"
-                :scroll-key="backpackScrollKey"
-                :has-filter="Boolean(explorerSearch || activeTagFilter)"
-                :can-create-folder-here="canCreateFolderHere"
                 @sort-column="onClickColumnSort"
-                @update:inline-folder-name="inlineFolderName = $event"
-                @submit-inline-create="submitInlineCreateFolder"
-                @cancel-inline-create="cancelInlineCreateFolder"
-                @select-folder="selectFolderRow"
-                @open-folder="openFolderRow"
-                @open-folder-menu="openFolderContextMenu"
-                @folder-drag-over="onFolderDragOver"
-                @folder-drag-leave="onFolderDragLeave"
-                @drop-to-folder="onDropItemToFolder"
-                @update:renaming-folder-draft="renamingFolderDraft = $event"
-                @commit-folder-rename="commitInlineFolderRename"
-                @cancel-folder-rename="cancelInlineFolderRename"
-                @select-item="selectItemRow"
-                @open-item="openItemRow"
-                @open-item-menu="openItemContextMenu"
-                @item-drag-start="onItemDragStart"
-                @item-drag-end="onItemDragEnd"
-                @update:renaming-draft="renamingDraft = $event"
-                @commit-item-rename="commitInlineRename"
-                @cancel-item-rename="cancelInlineRename"
                 @open-variables="handleOpenVariables"
                 @select-prompt-tag="selectPromptTag"
                 @select-article-tag="selectArticleTag"
-                @create-folder="startCreateFolderFromBar"
-                @create-prompt="handleCreateNewPrompt"
-                @create-article="handleCreateNewArticle"
               />
 
               <ExplorerGrid
                 v-else
                 ref="gridComponentRef"
                 :view-mode="viewMode"
-                :folders="visibleFolders"
-                :items="visibleItems"
-                :show-inline-create="showInlineCreate"
-                :inline-folder-name="inlineFolderName"
-                :selected-folder-key="selectedFolderKey"
-                :drag-over-target-key="dragOverTargetKey"
-                :renaming-folder-key="renamingFolderKey"
-                :renaming-folder-draft="renamingFolderDraft"
-                :renaming-item-key="renamingItemKey"
-                :renaming-draft="renamingDraft"
-                :is-item-selected="isItemSelected"
-                :is-item-copied="isItemCopied"
-                :scroll-container="backpackMainPane"
-                :pinned-drag-keys="pinnedDragKeys"
-                :scroll-key="backpackScrollKey"
-                :has-filter="Boolean(explorerSearch || activeTagFilter)"
-                :can-create-folder-here="canCreateFolderHere"
-                @update:inline-folder-name="inlineFolderName = $event"
-                @submit-inline-create="submitInlineCreateFolder"
-                @cancel-inline-create="cancelInlineCreateFolder"
-                @select-folder="selectFolderRow"
-                @open-folder="openFolderRow"
-                @open-folder-menu="openFolderContextMenu"
-                @folder-drag-over="onFolderDragOver"
-                @folder-drag-leave="onFolderDragLeave"
-                @drop-to-folder="onDropItemToFolder"
-                @update:renaming-folder-draft="renamingFolderDraft = $event"
-                @commit-folder-rename="commitInlineFolderRename"
-                @cancel-folder-rename="cancelInlineFolderRename"
-                @select-item="selectItemRow"
-                @open-item="openItemRow"
-                @open-item-menu="openItemContextMenu"
-                @item-drag-start="onItemDragStart"
-                @item-drag-end="onItemDragEnd"
-                @update:renaming-draft="renamingDraft = $event"
-                @commit-item-rename="commitInlineRename"
-                @cancel-item-rename="cancelInlineRename"
-                @create-folder="startCreateFolderFromBar"
-                @create-prompt="handleCreateNewPrompt"
-                @create-article="handleCreateNewArticle"
+                v-bind="explorerBindings"
               />
             </main>
 

@@ -19,48 +19,27 @@ import {
   type MiniPlayerMachineState
 } from "./mini-player-machine";
 
+import {
+  collapseMiniPlayerSubReplies,
+  createLocalMiniPlayerComment,
+  expandMiniPlayerSubReplies,
+  loadMiniPlayerComments,
+  resetMiniPlayerCommentRequests,
+  type BiliMiniPlayerComment,
+  type BiliMiniPlayerSubReply,
+  type MiniPlayerCommentState
+} from "./mini-player-comments";
+
 export {
   MiniPlayerMachine,
   type MiniPlayerPhase,
   type MiniPlayerDrawer,
-  type MiniPlayerMachineState
+  type MiniPlayerMachineState,
+  type BiliMiniPlayerComment,
+  type BiliMiniPlayerSubReply
 };
 
-export interface BiliMiniPlayerComment {
-  id: string | number;
-  mid?: string | number;
-  uname: string;
-  avatar: string;
-  message: string;
-  timeStr: string;
-  likeCount: number;
-  likeAction?: number;
-  actionBusy?: boolean;
-  replyCount?: number;
-  emotes?: Record<string, string>;
-  mentions?: Record<string, string>;
-  pictures: string[];
-  isUp?: boolean;
-  isTop?: boolean;
-  replies?: Array<{
-    id: string | number;
-    userName: string;
-    message: string;
-    timeStr?: string;
-    likeCount?: number;
-    likeAction?: number;
-    actionBusy?: boolean;
-    pictures: string[];
-    emotes?: Record<string, string>;
-    mentions?: Record<string, string>;
-  }>;
-  subRepliesExpanded?: boolean;
-  subRepliesLoading?: boolean;
-  subRepliesHasMore?: boolean;
-  subRepliesPage?: number;
-}
-
-export interface BiliMiniPlayerState {
+export interface BiliMiniPlayerState extends MiniPlayerCommentState {
   id: string;
   isOpen: boolean;
   collapsed: boolean;
@@ -68,13 +47,9 @@ export interface BiliMiniPlayerState {
   errorMsg: string;
 
   // 视频基础元数据
-  bvid: string;
-  aid: string;
   cid: number | string;
   title: string;
   cover: string;
-  author: string;
-  authorMid: string | number;
   authorFace: string;
   pubdate: string;
   description: string;
@@ -104,12 +79,6 @@ export interface BiliMiniPlayerState {
 
   // 评论抽屉
   commentsOpen: boolean;
-  commentsSort: number; // 2: 最热, 0: 最新 (匹配 B站评论接口)
-  commentsPage: number;
-  comments: BiliMiniPlayerComment[];
-  totalComments: number;
-  commentsLoading: boolean;
-  hasMoreComments: boolean;
 
   // 弹幕数据与飞屏开关
   danmakuEnabled: boolean; // 弹幕飞屏开关
@@ -599,8 +568,10 @@ export const biliMiniPlayerController = {
     s.pages = [];
     s.currentPageIndex = Math.max(0, videoPayload.restoreMeta?.currentPageIndex || 0);
     persistSessions(true);
+    resetMiniPlayerCommentRequests(s);
     s.comments = [];
     s.commentsPage = 1;
+    s.commentsLoading = false;
     s.hasMoreComments = false;
     s.totalComments = 0;
     s.danmakuList = [];
@@ -902,6 +873,7 @@ export const biliMiniPlayerController = {
     }
     rt.playbackSession.cancel();
     releaseRuntimeCachedObjectUrl(rt);
+    resetMiniPlayerCommentRequests(rt.state);
     rt.state.sourceUrls = [];
     rt.state.videoSrc = "";
     rt.machine.send({ type: "CLOSE" });
@@ -1078,85 +1050,7 @@ export const biliMiniPlayerController = {
   async loadComments(reset = false, sessionId?: string) {
     const rt = resolveRuntime(sessionId);
     if (!rt) return;
-    const s = rt.state;
-    if (reset) {
-      s.commentsPage = 1;
-      s.comments = [];
-    }
-    s.commentsLoading = true;
-
-    try {
-      let aid = s.aid;
-      if (!aid && s.bvid) {
-        const view = await bilibiliService.getVideoView(s.bvid);
-        if (view?.aid) {
-          aid = String(view.aid);
-          s.aid = aid;
-        }
-      }
-      if (!aid) {
-        s.commentsLoading = false;
-        return;
-      }
-
-      const res = await bilibiliService.getVideoComments(
-        aid,
-        s.commentsPage,
-        20,
-        s.commentsSort
-      );
-
-      const mapped: BiliMiniPlayerComment[] = (res.comments || []).map((c) => {
-        const cMid = c.mid ? String(c.mid) : "";
-        const cUname = String(c.uname || "").trim();
-        const authorMid = s.authorMid ? String(s.authorMid) : "";
-        const authorName = String(s.author || "").trim();
-        const isUp = Boolean(
-          (authorMid && cMid && authorMid === cMid) ||
-          (authorName && cUname && authorName === cUname)
-        );
-        return {
-          id: String(c.rpid),
-          mid: cMid,
-          uname: c.uname,
-          avatar: c.avatar,
-          message: c.message,
-          timeStr: c.timeText,
-          likeCount: c.like || 0,
-          likeAction: c.action === 1 || c.action === 2 ? c.action : 0,
-          replyCount: c.rcount || 0,
-          emotes: c.emotes,
-          mentions: c.mentions,
-          pictures: c.pictures || [],
-          isUp,
-          isTop: Boolean(c.isTop),
-          replies: (c.replies || []).map((r) => ({
-            id: String(r.rpid),
-            userName: r.uname,
-            message: r.message,
-            timeStr: r.timeText,
-            likeCount: r.like || 0,
-            likeAction: r.action === 1 || r.action === 2 ? r.action : 0,
-            pictures: r.pictures || [],
-            emotes: r.emotes,
-            mentions: r.mentions
-          }))
-        };
-      });
-
-      if (reset) {
-        s.comments = mapped;
-      } else {
-        s.comments = [...s.comments, ...mapped];
-      }
-
-      s.totalComments = res.total || s.comments.length;
-      s.hasMoreComments = res.hasMore;
-    } catch (err: any) {
-      notifyToast(`评论加载失败：${err?.message || "网络异常"}`, true, s);
-    } finally {
-      s.commentsLoading = false;
-    }
+    await loadMiniPlayerComments(rt.state, reset, (msg) => notifyToast(msg, true, rt.state));
   },
 
   /**
@@ -1176,52 +1070,7 @@ export const biliMiniPlayerController = {
   async expandSubReplies(rootRpid: string | number, sessionId?: string) {
     const rt = resolveRuntime(sessionId);
     if (!rt) return;
-    const s = rt.state;
-    const comment = s.comments.find((c) => String(c.id) === String(rootRpid));
-    if (!comment || comment.subRepliesLoading) return;
-
-    if (!comment.subRepliesPage) comment.subRepliesPage = 1;
-    else comment.subRepliesPage++;
-
-    comment.subRepliesLoading = true;
-    comment.subRepliesExpanded = true;
-
-    try {
-      let aid = s.aid;
-      if (!aid && s.bvid) {
-        const view = await bilibiliService.getVideoView(s.bvid);
-        if (view?.aid) {
-          aid = String(view.aid);
-          s.aid = aid;
-        }
-      }
-      if (!aid) {
-        comment.subRepliesLoading = false;
-        return;
-      }
-
-      const res = await bilibiliService.getSubReplies(aid, rootRpid, comment.subRepliesPage, 10);
-      const newReplies = (res.replies || []).map((r) => ({
-        id: String(r.rpid),
-        userName: r.uname,
-        message: r.message,
-        timeStr: r.timeText,
-        likeCount: r.like || 0,
-        likeAction: r.action === 1 || r.action === 2 ? r.action : 0,
-        pictures: r.pictures || [],
-        emotes: r.emotes,
-        mentions: r.mentions
-      }));
-
-      const existingIds = new Set((comment.replies || []).map((r) => String(r.id)));
-      const filtered = newReplies.filter((r) => !existingIds.has(String(r.id)));
-      comment.replies = [...(comment.replies || []), ...filtered];
-      comment.subRepliesHasMore = res.hasMore;
-    } catch (err: any) {
-      notifyToast(`子回复加载失败：${err?.message || "网络异常"}`, true, s);
-    } finally {
-      comment.subRepliesLoading = false;
-    }
+    await expandMiniPlayerSubReplies(rt.state, rootRpid, (msg) => notifyToast(msg, true, rt.state));
   },
 
   /**
@@ -1230,10 +1079,7 @@ export const biliMiniPlayerController = {
   collapseSubReplies(rootRpid: string | number, sessionId?: string) {
     const rt = resolveRuntime(sessionId);
     if (!rt) return;
-    const comment = rt.state.comments.find((c) => String(c.id) === String(rootRpid));
-    if (comment) {
-      comment.subRepliesExpanded = false;
-    }
+    collapseMiniPlayerSubReplies(rt.state, rootRpid);
   },
 
   /**
@@ -1274,22 +1120,8 @@ export const biliMiniPlayerController = {
       bvid: s.bvid,
       anchorEl,
       onSuccess: ({ reply, message }) => {
-        const nextId = reply?.rpid ? String(reply.rpid) : `local_${Date.now()}`;
-        if (!s.comments.some((item) => String(item.id) === nextId)) {
-          const entry: BiliMiniPlayerComment = {
-            id: nextId,
-            uname: reply?.uname || biliCommentReplyController.state.userName || "我",
-            avatar: reply?.avatar || biliCommentReplyController.state.userAvatar || "assets/default-avatar.svg",
-            message: reply?.message || message,
-            timeStr: reply?.timeText || "刚刚",
-            likeCount: reply?.like || 0,
-            likeAction: reply?.action || 0,
-            replyCount: 0,
-            emotes: reply?.emotes,
-            mentions: reply?.mentions,
-            pictures: reply?.pictures || [],
-            replies: []
-          };
+        const entry = createLocalMiniPlayerComment(reply, message, biliCommentReplyController.state);
+        if (!s.comments.some((item) => String(item.id) === String(entry.id))) {
           s.comments = [entry, ...s.comments];
         }
         s.totalComments = Math.max(0, Number(s.totalComments || 0)) + 1;

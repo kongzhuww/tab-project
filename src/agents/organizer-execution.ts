@@ -1,7 +1,7 @@
 import type { ChromeBookmarkNode } from '../services/bookmarks.service';
 import { folderDestination, isFolderEdit } from './organizer-folder-actions';
 import type { OrganizerPlanStep, OrganizerUndoReceipt, OrganizerWorkspaceSnapshot } from './employee-contract';
-import { cleanHttpUrl, cleanOrganizerName, resolveOrganizerParams } from './workspace-organizer';
+import { cleanHttpUrl, cleanOrganizerName, resolveOrganizerParams } from './organizer-plan-helpers';
 
 declare const chrome: any;
 export function organizerBookmarks<T>(method: string, ...args: unknown[]): Promise<T> {

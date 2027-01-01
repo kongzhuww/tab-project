@@ -6,6 +6,56 @@ import { readModuleBundle } from '../helpers/scan-source.mjs';
 
 const { readWorkspaceWallpaper, saveWorkspaceWallpaper } = await loadTsModule('src/wallpaper/workspace-wallpaper-store.ts');
 
+test('Workspace wallpaper IDB reuses cached connection across operations', async (t) => {
+  const beforeIdb = globalThis.indexedDB;
+  const beforeWindow = globalThis.window;
+  const beforeChrome = globalThis.chrome;
+  t.after(() => {
+    if (beforeIdb === undefined) delete globalThis.indexedDB; else globalThis.indexedDB = beforeIdb;
+    if (beforeWindow === undefined) delete globalThis.window; else globalThis.window = beforeWindow;
+    if (beforeChrome === undefined) delete globalThis.chrome; else globalThis.chrome = beforeChrome;
+  });
+
+  let openCount = 0;
+  let closeCount = 0;
+  const records = new Map();
+  const db = {
+    close() { closeCount++; },
+    transaction() {
+      const tx = { error: null };
+      tx.objectStore = () => ({
+        get(key) {
+          const req = {};
+          queueMicrotask(() => { req.result = records.get(key); req.onsuccess?.(); });
+          return req;
+        },
+        put(val, key) {
+          records.set(key, val);
+          queueMicrotask(() => tx.oncomplete?.());
+        },
+      });
+      return tx;
+    },
+  };
+  globalThis.indexedDB = {
+    open() {
+      openCount++;
+      const req = { result: db };
+      queueMicrotask(() => req.onsuccess?.());
+      return req;
+    },
+  };
+  globalThis.window = { dispatchEvent() {} };
+  globalThis.chrome = { storage: { local: { set: async () => {} } } };
+
+  const store = await loadTsModule('src/wallpaper/workspace-wallpaper-store.ts');
+  await store.saveWorkspaceWallpaper('github', { name: 'a.png', enabled: true });
+  await store.readWorkspaceWallpaper('github');
+  await store.saveWorkspaceWallpaper('todoist', { name: 'b.png', enabled: false });
+  assert.equal(openCount, 1);
+  assert.equal(closeCount, 0);
+});
+
 test('each workspace stores its own image and toggle without replacing the others', async t => {
   const previous = { indexedDB: globalThis.indexedDB, window: globalThis.window, chrome: globalThis.chrome };
   t.after(() => { for (const [key, value] of Object.entries(previous)) {

@@ -686,6 +686,18 @@ export const todoistTaskListController = {
   }
 };
 
+export function syncCompletedTaskToTaskList(taskId: string, completed: boolean): void | Promise<void> {
+  if (completed) {
+    for (const col of todoistTaskListState.columns) {
+      col.tasks = col.tasks.filter(t => String(t.id) !== taskId);
+    }
+    return;
+  }
+  if (todoistModuleState.active) {
+    return todoistTaskListController.loadWorkspace(undefined, undefined, true);
+  }
+}
+
 if (typeof window !== "undefined") {
   (window as any).LogicWeaverTodoistTaskList = todoistTaskListController;
 }

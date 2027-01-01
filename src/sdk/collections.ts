@@ -152,8 +152,26 @@ export class PrefetchBuffer<T> {
   public hasMore = false;
   public fetching = false;
   public generation = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+
+  public cancelSchedule(): void {
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  // 每个缓冲区只保留一次待执行的预取；正在进行的请求仍由 generation 隔离。
+  public schedule(run: () => void, delayMs = 120): void {
+    this.cancelSchedule();
+    if (!this.hasMore || this.fetching) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      run();
+    }, delayMs);
+    (this.timer as unknown as { unref?: () => void }).unref?.();
+  }
 
   public reset(key = "", basePage = 0, hasMore = false, nextApiPage = 2): number {
+    this.cancelSchedule();
     this.generation += 1;
     this.key = key;
     this.basePage = basePage;

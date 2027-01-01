@@ -18,6 +18,14 @@
     </div>
 
     <div class="about-links-list">
+      <a v-if="isPortable" class="about-link-card" href="portable-update.html" target="_blank" rel="noopener">
+        <span class="about-link-icon"><AppIcon name="download" :size="16" /></span>
+        <span class="about-link-copy">
+          <strong>检查更新</strong>
+          <small>ZIP 版 · 查看新版本、下载或使用本机助手升级</small>
+        </span>
+        <span class="about-link-arrow" aria-hidden="true"><AppIcon name="external-link" :size="14" /></span>
+      </a>
       <a class="about-link-card" href="legal.html?doc=licenses" target="_blank" rel="noopener">
         <span class="about-link-icon"><AppIcon name="file-text" :size="16" /></span>
         <span class="about-link-copy">
@@ -52,9 +60,10 @@ import { t } from "../i18n";
 
 declare const chrome: any;
 
-const appVersion = typeof chrome !== "undefined" && chrome?.runtime?.getManifest?.()?.version
-  ? chrome.runtime.getManifest().version
-  : "1.0.33";
+const runtime = typeof chrome !== "undefined" ? chrome.runtime : undefined;
+const manifest = runtime?.getManifest?.();
+const appVersion = manifest?.version_name || manifest?.version || "—";
+const isPortable = Boolean(manifest?.key && runtime?.id === "koeabjdaahcacpidhgpbdhbbkkbhahcl");
 </script>
 
 <style scoped>

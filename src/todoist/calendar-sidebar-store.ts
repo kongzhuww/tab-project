@@ -2,7 +2,6 @@ import { reactive } from "vue";
 import { todoistErrorText } from "./api-error";
 import { todoistModuleState, withTodoistWrite } from "./module-state";
 import { todoistService, isTodoistTaskCompleted } from "../services/todoist.service";
-import { todoistTaskListState, todoistTaskListController } from "./task-list-store";
 import { createTaskStartDateReader, parseDateAndTime } from "./task-date-helper";
 import { t } from "../i18n";
 import { ReadSessionSlot } from "../core/read-session";
@@ -249,7 +248,10 @@ export const todoistCalendarSidebarController = {
       if (readSession.finish()) todoistCalendarSidebarState.todoLoading = false;
     }
   },
-  async toggleTodoItem(item: CalendarTodoItem) {
+  async toggleTodoItem(
+    item: CalendarTodoItem,
+    onTaskCompletionSynced: (taskId: string, completed: boolean) => void | Promise<void>
+  ) {
     if (todoistModuleState.pendingWrites) return;
     const next = !item.completed;
     todoistCalendarSidebarState.writeError = "";
@@ -259,9 +261,8 @@ export const todoistCalendarSidebarController = {
         await todoistService.toggleTaskCompletion(item.id, next);
         this.recordTaskCompletion(item, next);
         todoistService.invalidateWorkspaceSnapshots();
-        if (next) {
-          for (const col of todoistTaskListState.columns) col.tasks = col.tasks.filter(t => String(t.id) !== item.id);
-        } else if (todoistModuleState.active) await todoistTaskListController.loadWorkspace(undefined, undefined, true);
+        const synced = onTaskCompletionSynced(item.id, next);
+        if (synced) await synced;
       } catch {
         todoistCalendarSidebarState.writeError = "完成状态保存未确认，请刷新核对；未自动重试。";
       }

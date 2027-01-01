@@ -43,6 +43,35 @@ test('ShortTtlTombstoneMap scopes keys, expires after TTL, and supports explicit
   assert.equal(tombstones.has('folder-1', 'temp-1'), false);
 });
 
+test('PrefetchBuffer replaces scheduled work and cancels it across resets and busy reads', t => {
+  const tasks = new Set();
+  t.mock.method(globalThis, 'setTimeout', fn => { tasks.add(fn); return fn; });
+  t.mock.method(globalThis, 'clearTimeout', fn => tasks.delete(fn));
+  const buf = new sdk.PrefetchBuffer();
+  const fired = [];
+  const first = () => fired.push(1), second = () => fired.push(2);
+  buf.schedule(first);
+  assert.equal(tasks.size, 0);
+  buf.reset('owner', 1, true);
+  buf.schedule(first);
+  buf.schedule(second);
+  assert.equal(tasks.size, 1);
+  for (const fn of tasks) fn();
+  tasks.clear();
+  assert.deepEqual(fired, [2]);
+  buf.schedule(first);
+  buf.fetching = true;
+  buf.schedule(first);
+  assert.equal(tasks.size, 0);
+  buf.fetching = false;
+  buf.schedule(first);
+  buf.reset('new', 1, true);
+  assert.equal(tasks.size, 0);
+  buf.schedule(first);
+  buf.cancelSchedule();
+  assert.equal(tasks.size, 0);
+});
+
 test('PrefetchBuffer takes matching items, unshifts rollbacks without duplicates, and tracks low watermark', () => {
   const buf = new sdk.PrefetchBuffer();
   const gen1 = buf.reset('k1', 1, true, 2);

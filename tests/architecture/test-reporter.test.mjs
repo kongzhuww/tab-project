@@ -37,6 +37,15 @@ test('failure output preserves location, assertion details and only the failing 
   assert.match(output, /FAIL \(1 failed, 0 cancelled; 2 tests\)/);
 });
 
+test('failure calibration identifies the test entry rather than a shared helper', async () => {
+  const output = await render([
+    { type: 'test:fail', data: { entryFile: 'tests/fixture.test.mjs', file: 'tests/helpers/mock.mjs', name: 'failure' } },
+    summary({ success: false, counts: { tests: 1, passed: 0, failed: 1 } })
+  ], true);
+  assert.ok(output.includes('FAILED_FILE "tests/fixture.test.mjs"'));
+  assert.match(output, /FAIL \(1 failed/);
+});
+
 test('diagnostic counts support older Node event variants and retain skipped/todo visibility', async () => {
   const output = await render(['tests 4', 'pass 2', 'fail 0', 'cancelled 0', 'skipped 1', 'todo 1'].map(message => ({ type: 'test:diagnostic', data: { nesting: 0, message } })), true);
   assert.equal(output, 'OK (4 tests; skipped 1; todo 1)\n');

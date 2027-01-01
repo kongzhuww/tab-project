@@ -20,7 +20,7 @@ import { initFocusColorRuntime } from "../theme/focus-color";
 import AppIcon from "../components/AppIcon.vue";
 import { EmptyState, WindowControls } from "../sdk/ui";
 import { sideDrawerState } from "./drawer-store";
-import type { SubtitleCueItem } from "../bilibili/BiliSubtitleCuesView.vue";
+import { useSidePanelSubtitle } from "./useSidePanelSubtitle";
 import { bilibiliService } from "../services/bilibili.service";
 import { toHttpsUrl } from "../core/url-utils";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
@@ -707,78 +707,17 @@ interface SpBiliPreviewMeta {
   author: string;
   duration: number;
 }
-interface SpBiliSubState {
-  loading: boolean;
-  error: string;
-  cues: SubtitleCueItem[];
-}
 const biliPreviewCache = new Map<string, SpBiliPreviewMeta>();
-const biliSubCache = new Map<string, SpBiliSubState>();
 const hoveredBiliTab = ref<{ tab: PopupTab; bvid: string; meta: SpBiliPreviewMeta | null; top: number; left: number; width: number } | null>(null);
 const biliTabMenu = ref<{ tab: PopupTab; kind: "bili" | "github"; bvid?: string; repo?: string; x: number; y: number } | null>(null);
-const expandedBiliSub = ref<{ tabId: number; bvid: string; title: string; loading: boolean; error: string; cues: SubtitleCueItem[]; currentTime: number } | null>(null);
+const {
+  expandedBiliSub,
+  openSubtitle: openExpandedBiliSub,
+  closeSubtitle: closeExpandedBiliSub,
+  seekSubtitle: seekExpandedBiliSub,
+} = useSidePanelSubtitle();
 let biliPreviewShowTimer: ReturnType<typeof setTimeout> | null = null;
 let biliPreviewHideTimer: ReturnType<typeof setTimeout> | null = null;
-let biliSubPollTimer: ReturnType<typeof setInterval> | null = null;
-
-function stopBiliSubPoll(): void {
-  if (biliSubPollTimer) {
-    clearInterval(biliSubPollTimer);
-    biliSubPollTimer = null;
-  }
-}
-
-async function pollBiliSubTime(tabId: number): Promise<void> {
-  if (!chrome?.scripting?.executeScript) return;
-  try {
-    const results = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: () => {
-        const video = document.querySelector("video") as HTMLVideoElement | null;
-        return video && Number.isFinite(video.currentTime) ? video.currentTime : null;
-      },
-    });
-    const t = results?.[0]?.result;
-    if (typeof t === "number" && expandedBiliSub.value?.tabId === tabId) {
-      expandedBiliSub.value.currentTime = t;
-    }
-  } catch {
-    // 目标标签页不可访问或已关闭时静默忽略
-  }
-}
-
-function startBiliSubPoll(tabId: number): void {
-  stopBiliSubPoll();
-  void pollBiliSubTime(tabId);
-  biliSubPollTimer = setInterval(() => {
-    if (!expandedBiliSub.value || expandedBiliSub.value.tabId !== tabId) {
-      stopBiliSubPoll();
-      return;
-    }
-    void pollBiliSubTime(tabId);
-  }, 450);
-}
-
-async function seekExpandedBiliSub(seconds: number): Promise<void> {
-  const cur = expandedBiliSub.value;
-  if (!cur || !chrome?.scripting?.executeScript) return;
-  cur.currentTime = seconds;
-  try {
-    await chrome.scripting.executeScript({
-      target: { tabId: cur.tabId },
-      args: [Math.max(0, seconds - 0.1)],
-      func: (targetTime: number) => {
-        const video = document.querySelector("video") as HTMLVideoElement | null;
-        if (video) {
-          video.currentTime = targetTime;
-          void video.play().catch(() => {});
-        }
-      },
-    });
-  } catch {
-    // 忽略无权或已关闭的页面
-  }
-}
 
 function extractBiliBvid(url?: string): string {
   const m = String(url || "").match(/bilibili\.com\/video\/(BV[0-9A-Za-z]+)/i);
@@ -949,56 +888,12 @@ async function openBiliSubFromMenu(): Promise<void> {
   const ctx = biliTabMenu.value;
   if (!ctx || ctx.kind !== "bili" || !ctx.bvid || ctx.tab.id === undefined) return;
   const bvid = ctx.bvid;
+  const title = ctx.tab.title || bvid;
   closeBiliTabMenu();
-  const tabId = ctx.tab.id;
-  if (expandedBiliSub.value?.tabId === tabId) {
-    closeExpandedBiliSub();
-    return;
-  }
-  const cached = biliSubCache.get(bvid);
-  expandedBiliSub.value = {
-    tabId,
-    bvid,
-    title: ctx.tab.title || bvid,
-    loading: !cached,
-    error: cached?.error || "",
-    cues: cached?.cues || [],
-    currentTime: 0,
-  };
-  startBiliSubPoll(tabId);
-  if (cached) return;
-  try {
-    const res = await bilibiliService.fetchVideoSubtitleDetails(bvid);
-    const next: SpBiliSubState = res.ok && res.cues.length
-      ? { loading: false, error: "", cues: res.cues }
-      : { loading: false, error: res.reason || "该视频暂无可用字幕轨道", cues: [] };
-    biliSubCache.set(bvid, next);
-    if (expandedBiliSub.value?.tabId === ctx.tab.id) {
-      expandedBiliSub.value = {
-        ...expandedBiliSub.value,
-        loading: false,
-        error: next.error,
-        cues: next.cues,
-      };
-    }
-  } catch (err: any) {
-    if (expandedBiliSub.value?.tabId === ctx.tab.id) {
-      expandedBiliSub.value = {
-        ...expandedBiliSub.value,
-        loading: false,
-        error: err?.message || "字幕加载失败",
-      };
-    }
-  }
-}
-
-function closeExpandedBiliSub(): void {
-  stopBiliSubPoll();
-  expandedBiliSub.value = null;
+  await openExpandedBiliSub(ctx.tab.id, bvid, title);
 }
 
 onUnmounted(() => {
-  stopBiliSubPoll();
   window.removeEventListener("pointerdown", closeBiliTabMenu);
   window.removeEventListener("keydown", onBiliMenuKeydown);
   if (biliPreviewShowTimer) clearTimeout(biliPreviewShowTimer);

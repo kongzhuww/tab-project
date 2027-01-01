@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vPageMotion } from "../core/page-motion";
 import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
 import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { biliFavoritesController, biliFavoritesState, type BiliOrganizerVideoView } from "./bili-favorites-store";
@@ -255,7 +256,7 @@ function onLayoutWheel(event: WheelEvent): void {
 
 <template>
   <section id="daily-bilibili" class="card wide" :class="{ 'card-fullscreen': isStandalone || fullscreenCardState.activeId === 'daily-bilibili' }">
-    <div class="fm-pane" id="pane-organizer">
+    <div class="fm-pane" id="pane-organizer" v-page-motion.appear="fullscreenCardState.activeId === 'daily-bilibili'">
       <div id="fo-body">
         <div class="fo-bili-layout" :style="biliWallpaperStyle" :class="{ 'fo-picking-move-target': organizer.isTargetPickMode, 'has-workspace-wallpaper': !!biliWallpaperStyle }" data-vue-organizer-shell="true" @wheel="onLayoutWheel">
           <WorkspaceWallpaperLayer :media="biliWallpaperMedia" />

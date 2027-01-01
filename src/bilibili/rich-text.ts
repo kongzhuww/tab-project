@@ -38,42 +38,6 @@ export function onGlobalBiliEmotesLoaded(listener: () => void): () => void {
   return () => emoteListeners.delete(listener);
 }
 
-export function extractBiliCommentEmotes(content: any): Record<string, string> {
-  const emotes: Record<string, string> = {};
-  if (content?.emote && typeof content.emote === "object") {
-    for (const [key, val] of Object.entries(content.emote)) {
-      const u = (val as any)?.url || (val as any)?.gif_url;
-      if (typeof u === "string" && u) {
-        emotes[key] = u.replace(/^http:/i, "https:");
-      }
-    }
-  }
-  return emotes;
-}
-
-export function extractBiliCommentMentions(content: any): Record<string, string> {
-  const mentions: Record<string, string> = {};
-  if (content?.at_name_to_mid && typeof content.at_name_to_mid === "object") {
-    for (const [name, mid] of Object.entries(content.at_name_to_mid)) {
-      const cleanName = String(name || "").trim();
-      const cleanMid = mid !== undefined && mid !== null ? String(mid).trim() : "";
-      if (cleanName && /^\d+$/.test(cleanMid)) {
-        mentions[cleanName] = cleanMid;
-      }
-    }
-  }
-  if (Array.isArray(content?.members)) {
-    for (const m of content.members) {
-      const cleanName = String(m?.uname || "").trim();
-      const cleanMid = m?.mid !== undefined && m?.mid !== null ? String(m.mid).trim() : "";
-      if (cleanName && /^\d+$/.test(cleanMid) && !mentions[cleanName]) {
-        mentions[cleanName] = cleanMid;
-      }
-    }
-  }
-  return mentions;
-}
-
 export async function ensureGlobalBiliEmotes(): Promise<Map<string, string>> {
   if (globalEmoteMap && globalEmoteMap.size > 0) return globalEmoteMap;
   if (!globalEmoteMap) globalEmoteMap = new Map();

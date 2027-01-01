@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { fullscreenCardState } from "../core/fullscreen-card-state";
+import { vPageMotion } from "../core/page-motion";
 import { computed, onMounted, onUnmounted, reactive } from "vue";
 import WeatherWidget from "../weather/WeatherWidget.vue";
 import HeroMotto from "../clock/HeroMotto.vue";
@@ -72,7 +74,7 @@ onUnmounted(() => {
     <div id="hero-background-media" class="hero-background-media" aria-hidden="true"></div>
 
     <OrbitalStage />
-    <div class="launcher-inner">
+    <div class="launcher-inner" v-page-motion="!fullscreenCardState.activeId">
       <Transition name="hero-shelf">
         <div v-show="heroPlacementState.editing" id="hero-widget-shelf-host" class="hero-widget-shelf-host" :inert="!heroPlacementState.editing" :aria-hidden="!heroPlacementState.editing"></div>
       </Transition>

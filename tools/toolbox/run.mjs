@@ -101,7 +101,7 @@ async function main() {
       tabs: { type: 'string' }, seconds: { type: 'string' },
       module: { type: 'string' }, help: { type: 'boolean' }, runs: { type: 'string' } }
   });
-  if (values.help) return console.log(usage + '\ntests [--module=github] | affected [--run] | verify [--brief|--verbose] | explain github | architecture (command first; all accept --json)\n--module: ' + Object.keys(modules).join(', ')
+  if (values.help) return console.log(usage + '\ntests [--module=github] | affected [--files=path|--staged|--base=commit] [--why] [--run] [--checks] | affected --audit | verify [--brief|--verbose] | explain github | architecture (command first; all accept --json)\n--module: ' + Object.keys(modules).join(', ')
     + '\n--runs: startup/modules 1-20 (default 5); memory 2-100 (default 10)'
     + '\nmultitabs: --tabs 1, 5 or 15 (default: all), --seconds 1-3600 (default 5)'
     + '\nsoak: --module (default backpack), --seconds 10-21600 (default 60)');

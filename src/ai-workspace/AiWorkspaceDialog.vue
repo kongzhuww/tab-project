@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vPageMotion } from "../core/page-motion";
 import { computed, defineAsyncComponent, defineComponent, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { fullscreenCardState } from "../core/fullscreen-card-state";
@@ -42,17 +43,11 @@ import { buildSessionTelemetry, extractChangedFiles, formatCompactK, parseContex
 import { resolveProviderEndpoint } from '../services/byok.service';
 import { pluginMarketController } from "../modules/market-store";
 import {
-  estimateResourceContextTokens,
   getCurrentAiAuthRevision,
-  onAiRetrievalRevoked,
-  resolveAuthorizedResourcesByIds,
   resolveProviderDataDestination,
-  searchAuthorizedResources,
-  validatePreSendRetrievalContext,
-  type AuthorizedResourceResult,
   type DataDestination,
-  type StagedAiResourceContext,
 } from "../services/ai-resource-retrieval";
+import { useResourceRetrieval } from "./useResourceRetrieval";
 
 const TokenHudPopover = defineAsyncComponent(() => import('./TokenHudPopover.vue'));
 const HomeUsageCard = defineAsyncComponent(() => import('./HomeUsageCard.vue'));
@@ -207,98 +202,9 @@ watch([resourceBrowserOpen, () => currentConversation.value], async () => {
     { duration: 640, easing: 'cubic-bezier(.25, .9, .3, 1)' }
   );
 }, { flush: 'pre' });
-const retrievedCandidates = ref<AuthorizedResourceResult[]>([]);
-const selectedCandidateKeys = ref<string[]>([]);
-const retrievedAuthRevision = ref(0);
-const retrievalSearching = ref(false);
-const retrievalPanelOpen = ref(false);
-const retrievalNotice = ref('');
-const confirmedModifiedSignature = ref('');
-const draftMutationVersion = ref(0);
-const candidateKey = (item: AuthorizedResourceResult) => `${item.module}:${item.id}`;
-const selectedRetrievalItems = computed(() =>
-  selectedCandidateKeys.value
-    .map((key) => retrievedCandidates.value.find((item) => candidateKey(item) === key))
-    .filter((item): item is AuthorizedResourceResult => Boolean(item))
-);
-const estimatedRetrievalTokens = computed(() => estimateResourceContextTokens(selectedRetrievalItems.value));
-
-// 检索反馈只属于发起检索的草稿；切换后忽略晚到的旧结果。
-let retrievalRequest = 0;
-function resetRetrievalNotice(): void {
-  retrievalRequest++;
-  retrievalSearching.value = false;
-  retrievalNotice.value = '';
-}
-
-function clearStagedRetrieval(): void {
-  resetRetrievalNotice();
-  retrievedCandidates.value = [];
-  selectedCandidateKeys.value = [];
-  retrievedAuthRevision.value = 0;
-  retrievalPanelOpen.value = false;
-  confirmedModifiedSignature.value = '';
-  draftMutationVersion.value += 1;
-}
-
-let stopRevocationWatch: (() => void) | null = null;
-onMounted(() => {
-  stopRevocationWatch = onAiRetrievalRevoked(() => {
-    const hadContext = retrievedCandidates.value.length > 0;
-    clearStagedRetrieval();
-    if (hadContext) retrievalNotice.value = '跨模块资料授权已撤销，待发送资料上下文已自动清空。';
-  });
-});
-
-async function searchStagedResources(rawQuery?: string): Promise<void> {
-  const q = (rawQuery ?? draft.value.text.replace(/^@资料\s*/i, '')).trim();
-  const request = ++retrievalRequest;
-  retrievalNotice.value = '';
-  retrievalSearching.value = true;
-  try {
-    const res = await searchAuthorizedResources({
-      query: q,
-      projection: 'snippet',
-      includeExcerpt: false,
-      limit: 8,
-      isModuleEnabled: (owner) => pluginMarketController.isInstalled(owner),
-    });
-    if (request !== retrievalRequest) return;
-    if (!res.authorized) {
-      clearStagedRetrieval();
-      retrievalNotice.value = res.blockedReason || '尚未开启 AI 跨模块资料检索授权（请在设置 → MCP 工具中开启）。';
-      return;
-    }
-    retrievedCandidates.value = [...res.results];
-    selectedCandidateKeys.value = res.results.slice(0, 3).map(candidateKey);
-    retrievedAuthRevision.value = res.authRevision;
-    confirmedModifiedSignature.value = '';
-    draftMutationVersion.value += 1;
-    retrievalPanelOpen.value = true;
-    if (!res.results.length) {
-      retrievalNotice.value = res.blockedReason || '未找到匹配的本地资料。';
-    }
-  } finally {
-    if (request === retrievalRequest) retrievalSearching.value = false;
-  }
-}
-
-function toggleCandidate(item: AuthorizedResourceResult): void {
-  const key = candidateKey(item);
-  confirmedModifiedSignature.value = '';
-  draftMutationVersion.value += 1;
-  if (selectedCandidateKeys.value.includes(key)) {
-    selectedCandidateKeys.value = selectedCandidateKeys.value.filter((k) => k !== key);
-  } else {
-    selectedCandidateKeys.value = [...selectedCandidateKeys.value, key];
-  }
-}
-
 onBeforeUnmount(() => {
   composerMotionVersion++;
   composerMotion?.cancel();
-  stopRevocationWatch?.();
-  stopRevocationWatch = null;
 });
 const dragged = ref<{ kind:'resource'; value:ResourceAttachment } | { kind:'article'; value:AiHotFeedArticle } | null>(null);
 const todoistDragOver = ref(false);
@@ -344,6 +250,26 @@ const currentConversation = computed(() => service.value === 'native' ? Boolean(
 const navigationLocked = computed(() => byokSending.value || nativeAgent.starting.value);
 const anySending = computed(() => byokSending.value || nativeSending.value);
 const draft = computed(() => drafts[draftKey.value] || (drafts[draftKey.value] = { text: "", articles: [], resources: [] }));
+const {
+  retrievedCandidates,
+  selectedCandidateKeys,
+  retrievedAuthRevision,
+  retrievalSearching,
+  retrievalPanelOpen,
+  retrievalNotice,
+  draftMutationVersion,
+  selectedRetrievalItems,
+  estimatedRetrievalTokens,
+  candidateKey,
+  resetRetrievalNotice,
+  clearStagedRetrieval,
+  searchStagedResources,
+  toggleCandidate,
+  resolveContextForSend,
+} = useResourceRetrieval({
+  getDraftText: () => draft.value.text,
+  isModuleEnabled: (owner) => pluginMarketController.isInstalled(owner),
+});
 watch(() => [workspaceVisible.value, aiWorkspaceBridge.pending?.id, anySending.value || nativeAgent.hasRunning.value] as const, async ([visible, id, busy]) => {
   if (!visible || !id || busy) return;
   const request = aiWorkspaceBridge.pending;
@@ -774,115 +700,24 @@ async function send() {
   }
   const isRemoteProvider = destination !== 'local-device';
 
-  let resourceContextBlock = '';
-  const selectedSnapshotItems = [...selectedRetrievalItems.value];
-  if (selectedSnapshotItems.length > 0) {
-    const staged: StagedAiResourceContext = {
-      authRevision: sendSnapshot.authRevision,
-      query: text,
-      items: selectedSnapshotItems,
-      estimatedTokens: estimatedRetrievalTokens.value,
-    };
-    const gate = await validatePreSendRetrievalContext(staged, {
-      destination,
-      isRemoteProvider,
-      isModuleEnabled: (owner) => pluginMarketController.isInstalled(owner),
-    });
-    if (!snapshotMatches()) {
-      clearStagedRetrieval();
-      notice.value = '发送目标、草稿或资料选择已变更，已取消本次附带资料发送。';
-      return;
-    }
-    if (!gate.allowed) {
-      clearStagedRetrieval();
-      notice.value = gate.reason || '资料授权校验未通过，已取消发送资料上下文。';
-      return;
-    }
-    const resolvedExcerpts = await resolveAuthorizedResourcesByIds(
-      selectedSnapshotItems.map((item) => ({
-        module: item.module,
-        id: item.id,
-        expectedUpdatedAt: item.updatedAt,
-        expectedContentHash: item.contentHash,
-      })),
-      {
-        expectedAuthRevision: staged.authRevision,
-        destination,
-        isRemoteProvider,
-        projection: 'excerpt',
-        isModuleEnabled: (owner) => pluginMarketController.isInstalled(owner),
-      }
-    );
-    if (!snapshotMatches()) {
-      clearStagedRetrieval();
-      notice.value = '检索期间发送目标、模型或草稿已变更，已取消发送。';
-      return;
-    }
-    if (!resolvedExcerpts.authorized) {
-      clearStagedRetrieval();
-      notice.value = resolvedExcerpts.blockedReason || '资料授权已撤销，已取消发送。';
-      return;
-    }
-    const blockingIssues = resolvedExcerpts.issues.filter(
-      (issue) =>
-        issue.reason === 'missing' ||
-        issue.reason === 'stale' ||
-        issue.reason === 'unauthorized' ||
-        issue.reason === 'disabled' ||
-        issue.reason === 'unverified'
-    );
-    if (blockingIssues.length > 0) {
-      notice.value = `以下所选资料不可发送：${blockingIssues.map((i) => i.detail).join('；')}。请刷新选择或取消勾选后重试。`;
-      return;
-    }
-    if (resolvedExcerpts.requiresConfirmation) {
-      const sig = resolvedExcerpts.results.map((r) => `${r.module}:${r.id}:${r.updatedAt}:${r.contentHash || ''}`).join('|');
-      if (confirmedModifiedSignature.value !== sig) {
-        confirmedModifiedSignature.value = sig;
-        // Refresh staged candidate versions so user sees exact final budget and can confirm cleanly.
-        retrievedCandidates.value = [...resolvedExcerpts.results];
-        retrievalNotice.value = `部分资料内容已更新（最终预计约 ${resolvedExcerpts.estimatedTokens} tokens），请核对后再次点击发送确认。`;
-        return;
-      }
-    }
-    const postCheck = await validatePreSendRetrievalContext(
-      {
-        authRevision: resolvedExcerpts.authRevision,
-        query: text,
-        items: resolvedExcerpts.results,
-        estimatedTokens: resolvedExcerpts.estimatedTokens,
-      },
-      {
-        destination,
-        isRemoteProvider,
-        isModuleEnabled: (owner) => pluginMarketController.isInstalled(owner),
-      }
-    );
-    if (!snapshotMatches()) {
-      clearStagedRetrieval();
-      notice.value = '最终发送前上下文状态已变更，已取消发送。';
-      return;
-    }
-    if (!postCheck.allowed) {
-      clearStagedRetrieval();
-      notice.value = postCheck.reason || '发送前授权复核失败，已取消发送。';
-      return;
-    }
-    if (resolvedExcerpts.truncated) {
-      retrievalNotice.value = `已按上限截断超额正文（最终附带约 ${resolvedExcerpts.estimatedTokens} tokens）。`;
-    }
-    const chosenBlocks = resolvedExcerpts.results
-      .map((item) => item.untrustedExcerpt)
-      .filter((block): block is string => Boolean(block));
-    if (chosenBlocks.length > 0) {
-      resourceContextBlock = `${chosenBlocks.join('\n\n')}\n\n`;
-    }
+  const hasSelectedResources = selectedRetrievalItems.value.length > 0;
+  const retrievalOutcome = await resolveContextForSend({
+    query: text,
+    authRevision: sendSnapshot.authRevision,
+    destination,
+    isRemoteProvider,
+    snapshotMatches,
+  });
+  if (!retrievalOutcome.ok) {
+    if (retrievalOutcome.notice) notice.value = retrievalOutcome.notice;
+    return;
   }
+  const resourceContextBlock = retrievalOutcome.contextBlock;
 
   const local = projectMenu.value;
   let projectBlock = '';
   if (local?.hasRefs()) {
-    if (text.startsWith('!') || /^\/sh(?:\s|$)/.test(text) || selectedSnapshotItems.length) {
+    if (text.startsWith('!') || /^\/sh(?:\s|$)/.test(text) || hasSelectedResources) {
       notice.value = '项目引用不能与直接命令或跨模块检索合并发送，请分开发送。';
       return;
     }
@@ -917,7 +752,7 @@ async function send() {
 </script>
 <template>
   <section v-show="workspaceVisible" id="multica" class="card wide agent-workspace" :class="{ 'card-fullscreen': workspaceVisible, 'workspace-hidden': !workspaceVisible }">
-    <div class="workspace-body">
+    <div class="workspace-body" v-page-motion.appear="workspaceVisible">
       <ConversationSidebar :section="workspaceSection" :service="service" :selected-id="service === 'native' ? nativeCurrentId : byokCurrentId" :conversations="localConversations" :native-conversations="nativeConversations" :active-cwd="nativeAgent.activeCwd.value" :disabled="navigationLocked" :running="nativeAgent.hasRunning.value" @new="newConversation" @navigate="navigateWorkspace" @select-conversation="openLocalConversation" @delete-conversation="byok.removeChat" @toggle-star-conversation="byok.toggleStar" @toggle-archive-conversation="byok.toggleArchive" @select-native-conversation="openNativeConversation" @delete-native-conversation="nativeAgent.removeChat" @toggle-star-native-conversation="nativeAgent.toggleStar" @toggle-archive-native-conversation="nativeAgent.toggleArchive" @clear-regular-conversations="clearRegularWorkspaceConversations" @open-settings="openSettings()">
         <NativeTaskList :tasks="nativeAgent.tasks.value" :selected="service === 'native' ? nativeCurrentId : ''" :disabled="navigationLocked" @select="openNativeConversation" @stop="nativeAgent.stop" @dismiss="nativeAgent.dismissTask" />
       </ConversationSidebar>

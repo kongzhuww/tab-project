@@ -24,6 +24,10 @@ export async function* quietReporter(events, includeCounts = false) {
       const file = data.file || '<unknown>';
       const key = data.entryFile || (data.file ? path.resolve(data.file) : '<unknown>');
       yield `FAIL ${data.name}\n  ${file}${data.line ? `:${data.line}:${data.column || 1}` : ''}\n`;
+      if (includeCounts) {
+        const entry = path.relative(process.cwd(), key).split(path.sep).join('/');
+        if (entry.startsWith('tests/') && entry.endsWith('.test.mjs')) yield 'FAILED_FILE ' + JSON.stringify(entry) + '\n';
+      }
       const error = data.details?.error;
       if (error) {
         const detail = inspect(error, { colors: false, depth: 4, maxArrayLength: 10, maxStringLength: 400 })

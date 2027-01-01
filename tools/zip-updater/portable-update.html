@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>tab-project · ZIP 版更新</title>
+  <link rel="stylesheet" href="portable-update.css">
+  <script type="module" src="portable-update.js"></script>
+</head>
+<body>
+  <main id="portable-update-app" class="page">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">TP</span>
+        <div>
+          <h1>tab-project ZIP 版更新</h1>
+          <p class="subtitle">仅手动检查 GitHub 发布，打开本页不会自动联网。</p>
+        </div>
+      </div>
+      <div class="version-badge" aria-label="当前版本">
+        <span class="label">当前版本</span>
+        <strong id="current-version">读取中</strong>
+      </div>
+    </header>
+
+    <section class="card controls" aria-label="检查设置">
+      <fieldset class="channel-group">
+        <legend>发布渠道</legend>
+        <label class="channel-option">
+          <input type="radio" name="channel" value="stable" checked>
+          <span>稳定版（Stable）</span>
+        </label>
+        <label class="channel-option">
+          <input type="radio" name="channel" value="preview">
+          <span>预览版（Preview）</span>
+        </label>
+      </fieldset>
+      <button id="check-btn" class="btn btn-primary" type="button">检查更新</button>
+    </section>
+
+    <section id="status-box" class="status" data-tone="idle" role="status" aria-live="polite">
+      请选择发布渠道后点击“检查更新”。
+    </section>
+
+    <section id="release-card" class="card release-card" hidden aria-label="可用版本详情">
+      <div class="release-head">
+        <div>
+          <span class="label">可用版本</span>
+          <div class="release-title-row">
+            <strong id="available-version" class="release-version">-</strong>
+            <span id="available-channel" class="pill">-</span>
+            <span id="available-date" class="meta"></span>
+          </div>
+        </div>
+        <button id="upgrade-btn" class="btn btn-accent" type="button" disabled>一键升级</button>
+      </div>
+
+      <div class="changelog-block">
+        <span class="label">更新日志</span>
+        <pre id="changelog" class="changelog"></pre>
+      </div>
+
+      <div class="links-row">
+        <a id="download-link" class="link" target="_blank" rel="noopener noreferrer" hidden>手动下载官方 ZIP</a>
+        <a id="release-page-link" class="link" target="_blank" rel="noopener noreferrer" href="https://github.com/kongzhuww/tab-project/releases">查看发布页</a>
+      </div>
+    </section>
+
+    <section class="card fallback-card" aria-label="手动回退说明">
+      <h2>手动更新与回退</h2>
+      <p>不安装助手也能更新。下载官方 ZIP（<code>tab-project-v版本号-extension.zip</code>），解压到新文件夹，备份原目录，再用新文件夹替换原目录（保持路径不变）。不要卸载扩展。在 <code>chrome://extensions</code> 或 <code>edge://extensions</code> 重新加载扩展。旧版无固定 ID 的安装包不可自动更新或直接覆盖，请先备份数据、保留旧目录并停用旧扩展后再加载新目录。</p>
+      <p class="helper-link-row">
+        一键升级需要单独安装助手。回退只恢复扩展文件，不还原个人数据。
+        <a id="helper-doc-link" class="link" target="_blank" rel="noopener noreferrer" href="https://github.com/kongzhuww/tab-project/tree/main/tools/zip-updater">安装与回退说明</a>
+      </p>
+    </section>
+  </main>
+</body>
+</html>

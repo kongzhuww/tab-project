@@ -5,70 +5,20 @@ import { EmptyState } from "../../sdk/ui";
 import { InlineTitleInput } from "../../sdk/interactions";
 import { VirtualList, type VirtualListHandle } from "../../sdk/virtual";
 import { formatExplorerDateTime } from "../backpack-helpers";
-import type {
-  ExplorerSortDir,
-  ExplorerSortKey,
-  PromptItem,
-  UnifiedExplorerItem,
-  UnifiedFolderRow
-} from "../types";
+import type { ExplorerProps, ExplorerEvents } from "./explorer-contract";
+import type { ExplorerSortDir, ExplorerSortKey, PromptItem, UnifiedExplorerItem } from "../types";
 
-defineProps<{
-  folders: UnifiedFolderRow[];
-  items: UnifiedExplorerItem[];
+defineProps<ExplorerProps & {
   sortKey: ExplorerSortKey;
   sortDir: ExplorerSortDir;
-  showInlineCreate: boolean;
-  inlineFolderName: string;
-  selectedFolderKey: string | null;
-  dragOverTargetKey: string | null;
-  renamingFolderKey: string | null;
-  renamingFolderDraft: string;
-  renamingItemKey: string | null;
-  renamingDraft: string;
-  isItemSelected: (key: string) => boolean;
   isOpenInNotepad: (item: UnifiedExplorerItem) => boolean;
-  isItemCopied: (item: UnifiedExplorerItem) => boolean;
-  scrollContainer: HTMLElement | null;
-  pinnedDragKeys: string[];
-  scrollKey: string;
-  hasFilter: boolean;
-  canCreateFolderHere: boolean;
 }>();
 
-const emit = defineEmits<{
-  (e: "sort-column", key: ExplorerSortKey): void;
-  (e: "update:inlineFolderName", val: string): void;
-  (e: "submit-inline-create"): void;
-  (e: "cancel-inline-create"): void;
-  (e: "select-folder", folder: UnifiedFolderRow): void;
-  (e: "open-folder", folder: UnifiedFolderRow): void;
-  (
-    e: "open-folder-menu",
-    kind: "prompt" | "article",
-    folder: { id: string; name: string; isProtected: boolean },
-    event: MouseEvent
-  ): void;
-  (e: "folder-drag-over", targetKey: string, kind: "prompt" | "article", event: DragEvent): void;
-  (e: "folder-drag-leave", targetKey: string): void;
-  (e: "drop-to-folder", kind: "prompt" | "article", folderId: string): void;
-  (e: "update:renamingFolderDraft", val: string): void;
-  (e: "commit-folder-rename", folder: UnifiedFolderRow): void;
-  (e: "cancel-folder-rename"): void;
-  (e: "select-item", item: UnifiedExplorerItem, event: MouseEvent): void;
-  (e: "open-item", item: UnifiedExplorerItem): void;
-  (e: "open-item-menu", item: UnifiedExplorerItem, event: MouseEvent): void;
-  (e: "item-drag-start", item: UnifiedExplorerItem, event: DragEvent): void;
-  (e: "item-drag-end"): void;
-  (e: "update:renamingDraft", val: string): void;
-  (e: "commit-item-rename", item: UnifiedExplorerItem): void;
-  (e: "cancel-item-rename"): void;
-  (e: "open-variables", prompt: PromptItem): void;
-  (e: "select-prompt-tag", tag: string): void;
-  (e: "select-article-tag", tag: string): void;
-  (e: "create-folder"): void;
-  (e: "create-prompt"): void;
-  (e: "create-article"): void;
+const emit = defineEmits<ExplorerEvents & {
+  "sort-column": [key: ExplorerSortKey];
+  "open-variables": [prompt: PromptItem];
+  "select-prompt-tag": [tag: string];
+  "select-article-tag": [tag: string];
 }>();
 
 const virtualListRef = ref<VirtualListHandle | null>(null);

@@ -87,6 +87,21 @@ async function fetchWithTimeout(resource: RequestInfo | URL, options: RequestIni
   return sharedFetchWithTimeout(resource, { credentials: "omit", ...options, timeoutMs: timeout });
 }
 
+const IGNORED_PATH_SLASH_RE = /\s*[/／]\s*/g;
+// 消除“收藏夹栏”、“书签栏”、“Bookmarks Bar”等根目录命名差异与空格斜杠差异
+const IGNORED_ROOT_PREFIX_RE = /^(书签栏|收藏夹栏|bookmarks bar|favorites bar|书签|bookmarks|其他书签|other bookmarks|移动设备书签|mobile bookmarks)\//i;
+const IGNORED_PATH_CACHE_LIMIT = 512;
+
+function normalizeIgnoredFolderPath(p: string): string {
+  if (!p) return "";
+  return p
+    .toLowerCase()
+    .trim()
+    .replace(IGNORED_PATH_SLASH_RE, "/")
+    .replace(IGNORED_ROOT_PREFIX_RE, "")
+    .trim();
+}
+
 export class BookmarksService {
   public importState: BookmarkImportState = {
     items: [],
@@ -244,99 +259,126 @@ export class BookmarksService {
     return this.ignoredFoldersCache;
   }
 
+  public createBookmarkIgnoreMatcher(
+    ignoredFolders: Array<{ id?: string; path?: string } | string>,
+    folderMap?: Map<string, { folder: string; folderIds: string[] }>
+  ): (b: { id?: string | number; parentId?: string | number; url?: string; folder?: string; folderIds?: string[]; title?: string }) => boolean {
+    if (!ignoredFolders || !ignoredFolders.length) return () => false;
+
+    const ignoredIdSet = new Set<string>();
+    const rawPathSet = new Set<string>();
+    const normalizedPathSet = new Set<string>();
+    const lastPartSet = new Set<string>();
+
+    const addIgnoredPath = (rawPath: string) => {
+      const lower = rawPath.toLowerCase().trim();
+      rawPathSet.add(lower);
+      const norm = normalizeIgnoredFolderPath(lower);
+      if (norm) {
+        normalizedPathSet.add(norm);
+        const lastPart = norm.split("/").pop();
+        if (lastPart) lastPartSet.add(lastPart);
+      }
+    };
+
+    for (const item of ignoredFolders) {
+      if (typeof item === "string") {
+        ignoredIdSet.add(item);
+        addIgnoredPath(item);
+      } else if (item && typeof item === "object") {
+        if (item.id) ignoredIdSet.add(String(item.id));
+        if (item.path) addIgnoredPath(item.path);
+      }
+    }
+
+    const hasIdRules = ignoredIdSet.size > 0;
+    const rawPathList = [...rawPathSet];
+    const normalizedPathList = [...normalizedPathSet];
+    const lastPartList = [...lastPartSet];
+    const hasPathRules = rawPathList.length > 0 || normalizedPathList.length > 0 || lastPartList.length > 0;
+    if (!hasIdRules && !hasPathRules) return () => false;
+
+    const pathMatchCache = new Map<string, boolean>();
+    const checkPathMatch = (folderStr: string): boolean => {
+      if (!folderStr) return false;
+      const cached = pathMatchCache.get(folderStr);
+      if (cached !== undefined) return cached;
+
+      const fLower = folderStr.toLowerCase().trim();
+      const fNorm = normalizeIgnoredFolderPath(fLower);
+      let matched = false;
+
+      // a. 原始路径完全相等或作为前缀
+      if (rawPathList.some((p) => fLower === p || fLower.startsWith(p + " /") || fLower.startsWith(p + "/"))) {
+        matched = true;
+      }
+      // b. 归一化路径（消除“书签栏/”、“收藏夹栏/”等环境差异）匹配或前缀匹配
+      if (!matched && normalizedPathList.some((p) => fNorm === p || fNorm.startsWith(p + "/"))) {
+        matched = true;
+      }
+      // c. 包含匹配容错 (例如忽略了 acg 文件夹，只要路径段中包含 /acg/ 或结尾是 /acg)
+      if (!matched) {
+        for (const lastPart of lastPartList) {
+          if (fNorm === lastPart || fNorm.endsWith("/" + lastPart) || fNorm.includes("/" + lastPart + "/")) {
+            matched = true;
+            break;
+          }
+        }
+      }
+
+      if (pathMatchCache.size < IGNORED_PATH_CACHE_LIMIT) {
+        pathMatchCache.set(folderStr, matched);
+      }
+      return matched;
+    };
+
+    return (b) => {
+      const bId = String(b.id || "");
+      const pId = String(b.parentId || "");
+
+      if (hasIdRules) {
+        // 1. 直接命中 ID 或 parentId
+        if (bId && ignoredIdSet.has(bId)) return true;
+        if (pId && ignoredIdSet.has(pId)) return true;
+
+        // 2. 检查 folderIds 祖先
+        if (b.folderIds && b.folderIds.some((id) => ignoredIdSet.has(String(id)))) {
+          return true;
+        }
+      }
+
+      // 3. 检查从 folderMap 中查到的祖先
+      let checkedFolder: string | undefined;
+      const fMap = folderMap || (this.folderMapCache ?? undefined);
+      if (fMap && bId && fMap.has(bId)) {
+        const info = fMap.get(bId)!;
+        if (hasIdRules && info.folderIds && info.folderIds.some((id) => ignoredIdSet.has(String(id)))) {
+          return true;
+        }
+        if (hasPathRules && info.folder) {
+          checkedFolder = info.folder;
+          if (checkPathMatch(info.folder)) {
+            return true;
+          }
+        }
+      }
+
+      // 4. 检查自身 folder 字段（与 folderMap 已检路径一致时跳过重复匹配）
+      if (hasPathRules && b.folder && b.folder !== checkedFolder && checkPathMatch(b.folder)) {
+        return true;
+      }
+
+      return false;
+    };
+  }
+
   public isBookmarkIgnored(
     b: { id?: string | number; parentId?: string | number; url?: string; folder?: string; folderIds?: string[]; title?: string },
     ignoredFolders: Array<{ id?: string; path?: string } | string>,
     folderMap?: Map<string, { folder: string; folderIds: string[] }>
   ): boolean {
     if (!ignoredFolders || !ignoredFolders.length) return false;
-
-    const ignoredIdSet = new Set<string>();
-    const rawPathList: string[] = [];
-    const normalizedPathList: string[] = [];
-
-    // 辅助路径归一化函数：消除“收藏夹栏”、“书签栏”、“Bookmarks Bar”等根目录命名差异与空格斜杠差异
-    const normalizePath = (p: string): string => {
-      if (!p) return "";
-      return p
-        .toLowerCase()
-        .trim()
-        .replace(/\s*[/／]\s*/g, "/")
-        .replace(/^(书签栏|收藏夹栏|bookmarks bar|favorites bar|书签|bookmarks|其他书签|other bookmarks|移动设备书签|mobile bookmarks)\//i, "")
-        .trim();
-    };
-
-    for (const item of ignoredFolders) {
-      if (typeof item === "string") {
-        ignoredIdSet.add(item);
-        const lower = item.toLowerCase().trim();
-        rawPathList.push(lower);
-        normalizedPathList.push(normalizePath(lower));
-      } else if (item && typeof item === "object") {
-        if (item.id) ignoredIdSet.add(String(item.id));
-        if (item.path) {
-          const lower = item.path.trim().toLowerCase();
-          rawPathList.push(lower);
-          normalizedPathList.push(normalizePath(lower));
-        }
-      }
-    }
-
-    const bId = String(b.id || "");
-    const pId = String(b.parentId || "");
-
-    // 1. 直接命中 ID 或 parentId
-    if (bId && ignoredIdSet.has(bId)) return true;
-    if (pId && ignoredIdSet.has(pId)) return true;
-
-    // 2. 检查 folderIds 祖先
-    if (b.folderIds && b.folderIds.some((id) => ignoredIdSet.has(String(id)))) {
-      return true;
-    }
-
-    // 辅助路径匹配检查函数
-    const checkPathMatch = (folderStr: string): boolean => {
-      if (!folderStr) return false;
-      const fLower = folderStr.toLowerCase().trim();
-      const fNorm = normalizePath(fLower);
-
-      // a. 原始路径完全相等或作为前缀
-      if (rawPathList.some((p) => fLower === p || fLower.startsWith(p + " /") || fLower.startsWith(p + "/"))) {
-        return true;
-      }
-      // b. 归一化路径（消除“书签栏/”、“收藏夹栏/”等环境差异）匹配或前缀匹配
-      if (normalizedPathList.some((p) => p && (fNorm === p || fNorm.startsWith(p + "/")))) {
-        return true;
-      }
-      // c. 包含匹配容错 (例如忽略了 acg 文件夹，只要路径段中包含 /acg/ 或结尾是 /acg)
-      for (const p of normalizedPathList) {
-        if (!p) continue;
-        const lastPart = p.split("/").pop();
-        if (lastPart && (fNorm === lastPart || fNorm.endsWith("/" + lastPart) || fNorm.includes("/" + lastPart + "/"))) {
-          return true;
-        }
-      }
-      return false;
-    };
-
-    // 3. 检查从 folderMap 中查到的祖先
-    const fMap = folderMap || (this.folderMapCache ?? undefined);
-    if (fMap && bId && fMap.has(bId)) {
-      const info = fMap.get(bId)!;
-      if (info.folderIds && info.folderIds.some((id) => ignoredIdSet.has(String(id)))) {
-        return true;
-      }
-      if (info.folder && checkPathMatch(info.folder)) {
-        return true;
-      }
-    }
-
-    // 4. 检查自身 folder 字段
-    if (b.folder && checkPathMatch(b.folder)) {
-      return true;
-    }
-
-    return false;
+    return this.createBookmarkIgnoreMatcher(ignoredFolders, folderMap)(b);
   }
 
   public bookmarkBarRoot(root: ChromeBookmarkNode | null): ChromeBookmarkNode | null {

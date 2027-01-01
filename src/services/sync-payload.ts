@@ -1,4 +1,5 @@
 import { DEVICE_ONLY_SYNC_KEYS, projectStarGroups } from './sync-schema';
+import { isPageTransitionStyle } from '../core/page-transition-style';
 import { validateImageLibrarySnapshot } from './image-library-schema';
 import { validateOfficeDocuments } from '../office/schema';
 import { validateFileReferences } from './file-references';
@@ -13,7 +14,7 @@ export class SyncBackupError extends Error {}
 const booleanKeys = new Set([
   "showMotto", "showClock", "showSearch", "showWeather", "showSites", "showHomeGitHub", "allowSitesGithubOverlap", "showHomeNews", "showHomePlayer", "showHomeSiren", "showQuickSearchWallpaper", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
-  "showStartupAnimation", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "experimentalHome",
+  "showStartupAnimation", "pageTransitionEnabled", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "experimentalHome",
   "dockAutoHide"
 ]);
 const arrayKeys = new Set([
@@ -82,6 +83,8 @@ function validateSetting(key: string, value: unknown): void {
   const fail = (detail?: string) => { throw new SyncBackupError(`配置项 ${key} 格式无效${detail ? ` (${detail})` : ""}，操作已取消`); };
   if (key === "heroBackground") {
     if (typeof value !== "string" && !isRecord(value)) fail("非字符串或对象");
+  } else if (key === "pageTransitionStyle") {
+    if (!isPageTransitionStyle(value)) fail("页面切换动画风格无效");
   } else if (booleanKeys.has(key)) {
     if (typeof value !== "boolean") fail("非布尔值");
   } else if (arrayKeys.has(key)) {

@@ -6,7 +6,8 @@ import { ACTIVE_BOOKMARK_SECTION } from '../bookmarks/section-state';
 
 import { archiveKey, scanBookmarks, applyTree } from './bookmark-browser';
 import { BOOKMARK_BINDINGS, ensureBindings, readBindings } from './bookmark-identities';
-import { planTree, validateTree, type TreeEntry, type TreeDirection } from './bookmark-tree';
+import { bookmarkRoots, childrenOf, planTree, validateTree, type TreeEntry, type TreeDirection } from './bookmark-tree';
+import type { SyncCheck } from './sync-diff';
 declare const chrome: any;
 const key = 'webdavBrowserBookmarksEnabledV1';
 
@@ -63,6 +64,56 @@ export function readBookmarkSnapshot(remote: BookmarkRemote, requireOrder: boole
     throw new Error('云端缺少完整排序，请先在原设备开启书签同步并强制上传一次');
   if (!remote.ok) return [];
   return remote.data.kind === kind ? validateTree(remote.data.entries) : upgrade(remote.data.entries);
+}
+
+type EncodedNode = ['L', string, string] | ['F', string, EncodedNode[]];
+
+function compareNodes(a: EncodedNode, b: EncodedNode): number {
+  if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1;
+  if (a[1] !== b[1]) return a[1] < b[1] ? -1 : 1;
+  if (a[0] === 'L') {
+    const bu = (b as ['L', string, string])[2];
+    return a[2] === bu ? 0 : a[2] < bu ? -1 : 1;
+  }
+  const ac = a[2];
+  const bc = (b as ['F', string, EncodedNode[]])[2];
+  const len = Math.min(ac.length, bc.length);
+  for (let i = 0; i < len; i++) {
+    const diff = compareNodes(ac[i], bc[i]);
+    if (diff) return diff;
+  }
+  return ac.length - bc.length;
+}
+
+function encodeForest(entries: TreeEntry[], sorted: boolean): EncodedNode[][] {
+  const groups = childrenOf(entries);
+  const byId = new Map(entries.map((e) => [e.uid, e]));
+  const visit = (parent: string): EncodedNode[] => {
+    const list: EncodedNode[] = (groups.get(parent) ?? []).map((uid) => {
+      const e = byId.get(uid)!;
+      return e.url !== undefined ? ['L', e.title, e.url] : ['F', e.title, visit(e.uid)];
+    });
+    if (sorted) list.sort(compareNodes);
+    return list;
+  };
+  return bookmarkRoots.map(visit);
+}
+
+export async function inspectBrowserBookmarks(remote: BookmarkRemote): Promise<SyncCheck> {
+  const cloud = readBookmarkSnapshot(remote, false);
+  const prefs = await readExtensionStorage([archiveKey, BOOKMARK_BINDINGS]);
+  const tree = await chrome.bookmarks.getTree();
+  // Pass an empty cloud list so inspection never invents bindings or fails on duplicate folder bootstrap.
+  const local = scanBookmarks(tree, prefs[archiveKey], readBindings(prefs[BOOKMARK_BINDINGS]), []).entries;
+  if (!local.length && !cloud.length) return { state: 'empty' };
+  if (!cloud.length) return { state: 'missingCloud' };
+  if (!local.length) return { state: 'missingLocal' };
+  if (local.length !== cloud.length) return { state: 'different' };
+  const ordered = remote.data?.ordered === true;
+  if (JSON.stringify(encodeForest(local, !ordered)) !== JSON.stringify(encodeForest(cloud, !ordered))) {
+    return { state: 'different' };
+  }
+  return ordered ? { state: 'same', count: local.length } : { state: 'unordered' };
 }
 
 // Books are serialized before the browser tree is published. Resolve existing cloud

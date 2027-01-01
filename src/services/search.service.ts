@@ -15,8 +15,7 @@ import { toHttpsUrl } from "../core/url-utils";
 import { rankWebCandidates, searchUrlKey, type WebCandidate } from "../search/web-ranking";
 import { neteaseService } from "./netease.service";
 import { bookmarksService } from "./bookmarks.service";
-import { GH_SEARCH_SYNONYMS, getGitHubSearchRule } from "../github/search-rule";
-import { readGitHubJson, loadGitHubReadHeaders, GitHubReadError } from "../github/api-client";
+import { getGitHubSearchRule } from "../github/search-rule";
 import { formatBiliCompactNumber } from "../bilibili/channel-format";
 import { requestWorkspaceSearch, type WorkspaceSearchTarget } from "../search/workspace-search";
 import { handoffQuickSearch, isQuickSearchPage } from '../search/quick-search-bridge';
@@ -28,7 +27,7 @@ import {
   type SearchSlotDef
 } from "../search/search-slots.store";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
-import { ReadSessionSlot } from "../core/read-session";
+import { ReadSessionSlot, type ReadSession } from "../core/read-session";
 
 
 export interface SearchHistoryItem {
@@ -48,6 +47,7 @@ export class SearchService {
   private suggestTimer: number = 0;
   private readonly readSlot = new ReadSessionSlot();
   private biliRecCache: any[] = [];
+  private biliRecInFlight: { session: ReadSession; promise: Promise<void> } | null = null;
   private clickHistory: SearchHistoryItem[] = [];
   private githubReposCache: Array<{ repo: any; searchKey: string }> | null = null;
   private githubReposPromise: Promise<Array<{ repo: any; searchKey: string }>> | null = null;
@@ -192,6 +192,7 @@ export class SearchService {
   public scheduleSuggestions(query: string): void {
     clearTimeout(this.suggestTimer);
     this.readSlot.cancel();
+    this.biliRecInFlight = null;
     ++this.suggestionEpoch;
     const q = query.trim();
     if (!q) {
@@ -231,6 +232,7 @@ export class SearchService {
     clearTimeout(this.suggestTimer);
     ++this.suggestionEpoch;
     this.readSlot.cancel();
+    this.biliRecInFlight = null;
     searchController.setSuggestions([]);
   }
 
@@ -348,40 +350,58 @@ export class SearchService {
     searchController.setSuggestions(suggestions);
   }
 
-  public async loadBilibiliRecommendations(force = false): Promise<void> {
-    const epoch = this.suggestionEpoch;
+  public async loadBilibiliRecommendations(_force = false): Promise<void> {
+    if (this.currentMode !== "bilibili" || searchState.query.trim()) return;
     if (this.biliRecCache.length) {
-      if (epoch === this.suggestionEpoch && !searchState.query.trim() && this.currentMode === "bilibili") {
-        searchController.setSuggestions(this.biliRecCache);
-        searchController.setSuggestionsVisible(true);
-      }
+      searchController.setSuggestions(this.biliRecCache);
+      searchController.setSuggestionsVisible(true);
       return;
     }
+    if (this.biliRecInFlight?.session.current()) {
+      return this.biliRecInFlight.promise;
+    }
 
-    try {
-      const res = await fetch("https://api.bilibili.com/x/web-interface/index/top/rcmd?fresh_type=3&feed_version=V8&fresh_idx_1h=1&fetch_row=1&fresh_idx=1&brush=1");
-      const data = await res.json();
-      if (data?.code === 0 && Array.isArray(data?.data?.item)) {
-        const suggestions: SearchSuggestionItem[] = data.data.item.slice(0, 6).map((item: any) => {
-          const bvid = item.bvid || "";
-          const pic = toHttpsUrl(item.pic);
-          const ownerName = item.owner?.name || "";
-          return {
-            id: bvid,
-            title: item.title || "",
-            meta: `${ownerName} · 推荐视频`,
-            iconSrc: pic,
-            url: `https://www.bilibili.com/video/${bvid}`,
-            badge: { className: "badge-bilibili", text: "B站", icon: "📺" }
-          };
-        });
-        this.biliRecCache = suggestions;
-        if (epoch === this.suggestionEpoch && !searchState.query.trim() && this.currentMode === "bilibili") {
+    const epoch = this.suggestionEpoch;
+    const session = this.readSlot.begin({
+      isCurrent: () => epoch === this.suggestionEpoch && this.currentMode === "bilibili" && !searchState.query.trim()
+    });
+    const promise = (async () => {
+      try {
+        const res = await fetch(
+          "https://api.bilibili.com/x/web-interface/index/top/rcmd?fresh_type=3&feed_version=V8&fresh_idx_1h=1&fetch_row=1&fresh_idx=1&brush=1",
+          { signal: session.signal }
+        );
+        if (!session.current()) return;
+        const data = await res.json();
+        if (!session.current()) return;
+        if (data?.code === 0 && Array.isArray(data?.data?.item)) {
+          const suggestions: SearchSuggestionItem[] = data.data.item.slice(0, 6).map((item: any) => {
+            const bvid = item.bvid || "";
+            const pic = toHttpsUrl(item.pic);
+            const ownerName = item.owner?.name || "";
+            return {
+              id: bvid,
+              title: item.title || "",
+              meta: `${ownerName} · 推荐视频`,
+              iconSrc: pic,
+              url: `https://www.bilibili.com/video/${bvid}`,
+              badge: { className: "badge-bilibili", text: "B站", icon: "📺" }
+            };
+          });
+          this.biliRecCache = suggestions;
           searchController.setSuggestions(suggestions);
           searchController.setSuggestionsVisible(true);
         }
+      } catch {
+        // 取消或网络异常时不写空缓存，允许后续重新聚焦重试
+      } finally {
+        if (this.biliRecInFlight?.session === session) this.biliRecInFlight = null;
+        session.finish();
       }
-    } catch {}
+    })();
+
+    this.biliRecInFlight = { session, promise };
+    return promise;
   }
 
   private async getLocalGithubRepoEntries(): Promise<Array<{ repo: any; searchKey: string }>> {
@@ -472,104 +492,6 @@ export class SearchService {
     if (!signal.aborted) searchController.setSuggestions(suggestions);
   }
 
-  public async searchGithubOnline(keyword: string): Promise<void> {
-    const q = keyword.trim();
-    if (!q) return;
-    const epoch = ++this.suggestionEpoch, mode = this.currentMode;
-    const session = this.readSlot.begin({
-      isCurrent: () => epoch === this.suggestionEpoch && mode === this.currentMode && searchState.query.trim() === q
-    });
-    const current = () => session.current();
-
-    const rule = getGitHubSearchRule();
-    const ruleNames: Record<string, string> = { exact: "精确", fuzzy: "模糊", topic: "标签", smart: "智能" };
-    const ruleIcons: Record<string, string> = { exact: "🎯", fuzzy: "🌊", topic: "🏷️", smart: "✨" };
-    const ruleName = ruleNames[rule] || "精确";
-    const ruleIcon = ruleIcons[rule] || "🎯";
-
-    searchController.setSuggestions([
-      {
-        id: "gh-search-loading",
-        title: `正在以「${ruleName}」模式搜索 GitHub 仓库…`,
-        meta: `关键词：“${q}”，请稍候…`,
-        iconSrc: "assets/nav-github.svg",
-        badge: { className: "badge-github", text: "搜索中", icon: "⏳" }
-      }
-    ]);
-    searchController.setSuggestionsVisible(true);
-
-    let ghQuery = q;
-    if (rule === "exact") {
-      ghQuery = `"${q}" in:name,description`;
-    } else if (rule === "topic") {
-      ghQuery = `topic:${q.replace(/\s+/g, "-")}`;
-    } else if (rule === "smart") {
-      const synonyms = (GH_SEARCH_SYNONYMS as any)[q.toLowerCase()] || [];
-      if (synonyms.length > 0) {
-        ghQuery = `${q} ${synonyms.slice(0, 3).join(" OR ")}`;
-      }
-    }
-
-    try {
-      const headers = await loadGitHubReadHeaders(session.signal);
-      if (!current()) return;
-      const { data } = await readGitHubJson<{ items?: unknown }>(`/search/repositories?q=${encodeURIComponent(ghQuery)}&sort=stars&order=desc&per_page=10`, { headers, signal: session.signal, maxBytes: 1024 * 1024 });
-      if (!current()) return;
-      if (!Array.isArray(data?.items)) throw new GitHubReadError("format", "GitHub 搜索响应格式异常，没有当作空结果。");
-      const items: any[] = data.items;
-
-      if (!items.length) {
-        searchController.setSuggestions([
-          {
-            id: `gh-empty-${q}`,
-            title: `未找到与 “${q}” 相关的 GitHub 仓库`,
-            meta: "可点击切换右侧规则（精确/模糊/标签/智能）或按 Enter 网页直达",
-            iconSrc: "assets/nav-github.svg",
-            url: `https://github.com/search?q=${encodeURIComponent(q)}`,
-            badge: { className: "badge-github", text: "无结果", icon: "∅" }
-          }
-        ]);
-        return;
-      }
-
-      const results: SearchSuggestionItem[] = items.map((r: any) => ({
-        id: `gh-online-${r.id}`,
-        title: r.full_name || r.name,
-        meta: `${r.description || "暂无描述"} · ⭐ ${formatBiliCompactNumber(r.stargazers_count || 0)}${r.language ? " · " + r.language : ""}`,
-        iconSrc: r.owner?.avatar_url || "assets/nav-github.svg",
-        url: r.html_url || `https://github.com/${r.full_name || r.name}`,
-        badge: { className: "badge-github", text: ruleName, icon: ruleIcon }
-      }));
-
-      results.unshift({
-        id: `gh-header-${q}`,
-        title: `GitHub「${ruleName}」搜索结果 (${items.length} 个)`,
-        meta: "点击仓库条目直接访问 · 回车可在 GitHub 网页完整查看",
-        iconSrc: "assets/nav-github.svg",
-        url: `https://github.com/search?q=${encodeURIComponent(q)}`,
-        badge: { className: "badge-github", text: "回车直达", icon: "↵" }
-      });
-
-      searchController.setSuggestions(results);
-      searchController.setSuggestionsVisible(true);
-    } catch (err: unknown) {
-      if (!current()) return;
-      searchController.setSuggestions([
-        {
-          id: `gh-error-${q}`,
-          title: `GitHub 检索失败：${err instanceof GitHubReadError ? err.message : "响应处理异常"}`,
-          meta: "请按具体错误检查账号、权限或网络；按 Enter 可直接跳转网页版搜索",
-          iconSrc: "assets/nav-github.svg",
-          url: `https://github.com/search?q=${encodeURIComponent(q)}`,
-          badge: { className: "badge-github", text: "网页重试", icon: "⚠" }
-        }
-      ]);
-      searchController.setSuggestionsVisible(true);
-    } finally {
-      session.finish();
-    }
-  }
-
   private async fetchNeteaseSuggestions(keyword: string, signal: AbortSignal): Promise<void> {
     try {
       const url = `https://music.163.com/api/search/get/web?csrf_token=&hlpretag=&hlposttag=&s=${encodeURIComponent(keyword)}&type=1&offset=0&total=true&limit=8`;
@@ -637,9 +559,9 @@ export class SearchService {
         const ignored = await bookmarksService.getIgnoredFolders();
         await bookmarksService.ensureBookmarkData();
         if (signal.aborted) return;
-        const folderMap = bookmarksService.getBookmarkFolderMap();
+        const isIgnored = bookmarksService.createBookmarkIgnoreMatcher(ignored, bookmarksService.getBookmarkFolderMap());
         for (const bookmark of bookmarks || []) {
-          if (!bookmark.url || bookmarksService.isBookmarkIgnored(bookmark, ignored, folderMap)) continue;
+          if (!bookmark.url || isIgnored(bookmark)) continue;
           candidates.push({ source: "bookmark", fuzzyMatch: true, item: {
             id: `bm_${bookmark.id}`, title: bookmark.title || bookmark.url, meta: bookmark.url, url: bookmark.url,
             bookmarkId: String(bookmark.id),
@@ -847,6 +769,7 @@ export class SearchService {
 
   private async openWorkspaceSearch(target: WorkspaceSearchTarget, keyword: string): Promise<void> {
     this.readSlot.cancel();
+    this.biliRecInFlight = null;
     searchController.setSuggestionsVisible(false);
     const module = target === "github" ? "card-github" : target === "bilibili" ? "daily-bilibili" : "music";
     if (!pluginMarketController.isInstalled(module)) {

@@ -9,10 +9,10 @@ import BiliRichText from "./BiliRichText.vue";
 import BiliCommentActionsBar from "./BiliCommentActionsBar.vue";
 import { openCommentReplyDialog, toggleCommentReaction } from "./comment-actions";
 import { openBiliCommentImageMenu } from "./comment-image-menu";
-import { extractBiliCommentEmotes, extractBiliCommentMentions } from "./rich-text";
+import { parseReplyFields } from "./comment-and-danmaku-parser";
 import { subscriptionSubtitleFollow } from "./subtitle-follow";
 import BiliSubscriptionDanmaku from "./BiliSubscriptionDanmaku.vue";
-import { parseCommentEmotePackages, type CommentEmotePackage } from "./comment-emotes";
+import type { CommentEmotePackage } from "./comment-emotes";
 import { images } from "../sdk/images";
 import { EmptyState, WindowControls } from "../sdk/ui";
 import BiliSubscriptionTranscript from "./BiliSubscriptionTranscript.vue";
@@ -212,43 +212,27 @@ async function fetchComments(append = false) {
     commentsCountText.value = `${formatCompactNum(totalCount)} 条`;
 
     const repliesList = Array.isArray(data.replies) ? data.replies : [];
-    const entries: CommentEntry[] = repliesList.map((r: any) => {
-      const emotes = extractBiliCommentEmotes(r.content);
-      const mentions = extractBiliCommentMentions(r.content);
-      const message = String(r.content?.message || "");
-      const pictures: string[] = Array.isArray(r.content?.pictures)
-        ? r.content.pictures.map((p: any) => String(p?.img_src || p).replace(/^http:/, "https:")).filter(Boolean)
-        : [];
-      const subReplies = Array.isArray(r.replies)
-        ? r.replies.map((sub: any) => ({
-            id: sub.rpid || Math.random(),
-            userName: sub.member?.uname || "B站用户",
-            message: String(sub.content?.message || ""),
-            timeStr: formatCommentTime(sub.ctime),
-            likeCount: Number(sub.like || 0),
-            likeAction: Number(sub.action || 0) === 1 || Number(sub.action || 0) === 2 ? Number(sub.action) : 0,
-            emotes: extractBiliCommentEmotes(sub.content),
-            mentions: extractBiliCommentMentions(sub.content)
-          }))
-        : [];
-
-      const rawAction = Number(r.action || 0);
+    function preview(r: any) {
+      const fields = parseReplyFields(r);
       return {
-        id: r.rpid || Math.random(),
-        userName: r.member?.uname || "B站用户",
-        avatar: String(r.member?.avatar || "").replace(/^http:/, "https:"),
-        level: Number(r.member?.level_info?.current_level || 0),
-        message,
-        emotes,
-        mentions,
+        id: fields.rpid || Math.random(),
+        userName: fields.uname,
+        message: fields.message,
         timeStr: formatCommentTime(r.ctime),
-        likeCount: Number(r.like || 0),
-        likeAction: rawAction === 1 || rawAction === 2 ? rawAction : 0,
-        replyCount: Number(r.rcount || 0),
-        pictures,
-        replies: subReplies
+        likeCount: fields.like,
+        likeAction: fields.action,
+        emotes: fields.emotes,
+        mentions: fields.mentions,
+        avatar: fields.avatar,
+        pictures: fields.pictures
       };
-    });
+    }
+    const entries: CommentEntry[] = repliesList.map((r: any) => ({
+      ...preview(r),
+      level: Number(r.member?.level_info?.current_level || 0),
+      replyCount: Number(r.rcount || 0),
+      replies: Array.isArray(r.replies) ? r.replies.map(preview) : []
+    }));
 
     if (append) {
       comments.value = [...comments.value, ...entries];
@@ -361,10 +345,9 @@ async function toggleEmotes() {
   if (showEmotePicker.value && !emotePackages.value.length && !loadingEmotes.value) {
     loadingEmotes.value = true;
     try {
-      const resp = await fetch("https://api.bilibili.com/x/emote/user/panel/web?business=reply", { credentials: "include" });
-      const res = await resp.json();
-      if (res?.code === 0 && Array.isArray(res?.data?.packages)) {
-        emotePackages.value = parseCommentEmotePackages(res.data.packages);
+      const packages = await bilibiliService.getCommentEmotePackages();
+      if (packages.length) {
+        emotePackages.value = packages;
       }
     } catch {
       // 忽略表情错误

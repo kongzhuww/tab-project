@@ -16,13 +16,19 @@ node tools/toolbox/run.mjs verify --brief
 ```
 
 - **tests** 只读取文件，不执行测试。统计的是文件数，不是用例数。按目录及文件名前缀分组，ai、aihot、todoist、home、build、virtual 等主题可与目录重叠。指定模块时展示文件路径和首个可识别的用例标题样例，非覆盖承诺。
-- **affected** 合并暂存、未暂存和未跟踪的非忽略路径；按路径规则推荐，不分析完整调用链。未识别的改动（包括删除的旧测试）回退全量。没有本地变更时不会比较上一次提交。加 `--run` 仅执行选中的 Node 测试，Toolbox 建议仍需手动执行。仅文档或工具箱修改可能没有 Node 测试，不能代替交付验收。
+- **affected** 默认取暂存、未暂存及未忽略的新文件。用 `--files=src/github/workspace-actions.ts`（可重复或逗号分隔）、`--staged`、`--base=HEAD~1` 三选一；base 比较指定提交到当前工作区，含未跟踪文件。只改变选择范围，解析和运行始终针对磁盘上的当前版本，暂存区有同文件的未暂存改动时尤其注意。
+- **解释**：`--why` 显示每个测试的一条依据，`--json` 提供 paths、reasons、fallback、checks、manual 和 extended。direct 表示测试自身或直接源码引用（可能是静态断言），impacted 表示运行时反向依赖，contract 是保底分组或跨模块约束。仅对已核实的窄化场景把宽分组移到 extended；`--extended` 同时加入类型依赖和字面量懒加载链。共享协议、敏感存储、未知路径等回退全量并分别报告原因。
+- **执行**：`--run` 仅跑选中的 Node 文件；`--checks` 运行列出的本地检查，两者可组合。构建、依赖生成物或浏览器的专项需手动执行。静态分析不能保证覆盖动态拼接、事件总线、模拟替换与运行时注册；定向验证不替代交付。
+- **审计**：`affected --audit` 对当前 src 下 TS/Vue/CSS 逐文件模拟，`--json` 或 `--verbose` 看路径。noDirect 是 core、sdk、utils 中没有测试直接引用的文件，notSelectedBySource 是没有被单个源码的默认非全量方案选中的测试（可能只测工具或文档），均非覆盖率。delivery 同步汇报计数。
+- **校准**：完整 verify 的 Node 测试失败时按测试入口文件与当时工作区推荐对照，见 JSON 的 test 步骤 calibration.outside。只列已识别的失败文件，不自动推断因果或更新规则；无可归属入口时给出 WARN。
 - **explain <目录名或 Dock ID>**：静态读取 builtins 注册、loadView、模块内部同步导入和测试索引。按路径归类服务与状态，按组推荐测试，不执行模块。用 `--verbose` / `--json` 展开。
-- **architecture**：扫描 src 的 TS、Vue、CSS。新增静态环边、SDK 指向 Dock 业务目录、同名组件、文件内 interval 创建多于清理、疑似未使用的命名导出、CSS 固定动效时长和超千行文件增长只报 WARN。按文件计数可能抵消；不追踪动态导入或跨文件清理，不据此自动删代码。基线 `tests/architecture/structure-baseline.json` 仅人工审查后修改，`--json` 含 metrics、details、warnings。已有核心隔离断言仍为硬约束。
+- **architecture**：扫描 src 的 TS、Vue、CSS。新增静态环边、SDK 指向 Dock 业务目录、同名组件、文件内 interval 创建多于清理、疑似未使用的命名导出、CSS 固定动效时长和超千行文件增长只报 WARN。按文件计数可能抵消；不追踪动态导入或跨文件清理，不据此自动删代码。基线 `tests/architecture/structure-baseline.json` 仅人工审查后修改，`--json` 含 metrics、details、warnings。已有核心隔离断言仍为硬约束，并使用解析后的静态/字面量动态导入目标检查目录边界；类型导入和已声明兼容桥另行区分。
 - **verify --only=名称**：`check`、`build`、`typecheck`、`test`、`css`、`architecture`（含架构断言）、`dependencies`（npm ls --all --offline，非联网漏洞审计）、`chunks`（产物引用）、`bundle`（同步体积）。后两者需要已构建产物。
 - **显式隔离浏览器**：先按下文设置 OFFICE_CHROMIUM_BIN，再运行 `verify --only=browser`（背包快捷键及 runtime 回归）、`verify --only=modules [--module=backpack] [--runs=5]` 或 `verify --only=startup [--runs=5]`。原始工具 JSON 在日志中；直接运行 `modules`、`startup` 等加 `--verbose` 看表格或 `--json` 取指标。
-- **verify --brief** 会在当前工作区离线检查依赖和构建后产物引用，运行 npm run check（重建 generated）、npm test、默认 Toolbox、races、generated、bundle、delivery 和两种 git diff --check。构建失败跳过 generated、bundle 和 chunks。不会自动安装、暂存、提交或启动浏览器。`verify`、`verify --brief` 和 `affected --run` 无告警成功只打印 `OK`，`WARN` 不阻塞，失败列摘要和日志路径；`OK` 代表没有失败，不代表无跳过或 REVIEW。`--verbose` 显示各日志路径与 REVIEW，`--json` 保留统计。
-- **交接验证**：`npm run --silent verify:all` 同样采用精简回执，保留 `.ai/` 交接文件；传 `-- --json` 或 `-- --verbose` 详查。此命令额外构建隔离发布目录，不上传；设置 OFFICE_CHROMIUM_BIN 或传 --with-browser 会请求浏览器验证。
+- **verify**（`--brief` 为默认精简输出的兼容别名）默认执行 `delivery` 计划：离线依赖、npm run check（重建 generated）、npm test、默认 Toolbox、races、generated、bundle、delivery、chunks 和两种 git diff --check。构建失败显式跳过依赖它的步骤，独立检查继续。不会自动安装、暂存、提交或启动浏览器。
+- **验证计划**：`tools/toolbox/verification-plan.mjs` 是唯一完整步骤清单。`verify --profile=dev` 只跑依赖、类型、测试和 diff，不作为构建交付；`--profile=delivery` 是默认；`--profile=release` 在 delivery 上增加隔离发行重建，不复用开发产物冒充发行验收。`--profile` 与 `--only` 互斥。
+- **精简回执**：verify 和 verify:all 保留 `PASS / WARN / REVIEW / FAIL`、步骤计数、待复核与跳过数量；待复核项和失败项列摘要及日志。affected --run 也保留测试计数、跳过/TODO 与 REVIEW。WARN 不阻塞；REVIEW 不等于全部验收，不能报告成无条件成功。`--verbose` 展开，`--json` 保留结构化状态。
+- **交接验证**：`npm run --silent verify:all` 通过同一执行器运行 `release` 计划，并额外保存指纹与 `.ai/` 交接文件；传 `-- --json` 或 `-- --verbose` 详查。不上传；设置 OFFICE_CHROMIUM_BIN 或传 --with-browser 才请求隔离浏览器验证。
 - **日志**：verify、verify:all 与 affected --run 的运行输出保存在已忽略的 tools/toolbox/reports/ 下，按时间和进程分目录。仅保留在本地，按需清理。REVIEW 需人工复核但不改变退出码；检查失败返回 1，参数错误返回 2。未跟踪文件不在 git diff --check 范围内。
 
 ## 提交与构建验收
@@ -32,7 +38,7 @@ node tools/toolbox/run.mjs delivery
 node tools/toolbox/run.mjs generated --json
 ```
 
-- `delivery`：只读统计 Git 暂存、未暂存和未跟踪路径（可重叠）；未纳入索引的改动标记 review，不自动暂存。检查 Office 编辑器和 Awesome 的已知退役入口，以及 README.md、AGENTS.md、docs/MODULE_INDEX.md、docs/TESTING.md 中用反引号标出的仓库相对文件路径。不是完整依赖分析。
+- `delivery`：只读统计 Git 暂存、未暂存和未跟踪路径（可重叠）；未纳入索引的改动标记 review，不自动暂存。检查 Office 编辑器和 Awesome 的已知退役入口，以及中英文 README、AGENTS.md、模块索引、测试说明、docs/agent/ 与 SDK 当前契约中的 Markdown 相对链接、显式仓库文件路径和根目录 HTML/JSON/Markdown 文件名。跳过代码块示例、外部链接、目录和通配符；生成产物由 chunks 检查，不验证任意缩写文件名或链接锚点，不是完整依赖分析。
 - `generated`：先执行项目构建。对照 build-info.json 核对 chunks/ 和 assets/，额外文件可能是上一代保留资源，只提示复核。再在独立临时目录执行真实清理脚本，验证相对路径引用及 CSS 缺失资源保护，不清理当前构建。失败返回 1；合成用例失败不代表线上已出现故障。
 - 两项均为显式命令，不改变默认套件。review 不影响退出码，自动化可读取 JSON 的 results[].metrics.review。
 
@@ -63,7 +69,7 @@ node tools/toolbox/run.mjs startup --runs=5 --verbose
 
 按实际安装位置指定支持加载未打包扩展的 Chromium。仅使用仓库的隔离无头浏览器工具和临时配置，不附加到日常浏览器。构建过期会导致这些检查反映旧代码。
 
-- **bundle**：复用 `scripts/audit-startup.mjs`，超预算仅告警，`--verbose` 输出字节数，不代表加载耗时。
+- **bundle**：复用 `scripts/audit-startup.mjs`，统计同步 JS/CSS/gzip 字节数并校验入口与隔离规则，不设固定首屏体积预算告警；`--verbose` 输出字节数，不代表加载耗时。
 - **browser**：独立临时 MV3 扩展中放入 3 条合成提示词，启动首页并打开背包。搜索命中 2 条后用 CDP 发送鼠标和按键，检查输入框文字全选和结果条目全选。另用临时 GitHub 页验证旧 repos 会话回到 Star、保留新建收藏夹入口和首页选仓库入口；不代表真实账号或表情图库验收。
 - **startup**：计时和瀑布图共用 `scripts/lib/startup-pages.mjs` 的 6 个实际页面；GitHub 和 AI HOT 改由 modules 检查。`npm run --silent benchmark:startup -- --json` 或 `npm run --silent profile:startup -- --verbose` 查看原始指标。复用 `scripts/benchmark-startup.mjs`；默认 5 轮，允许 1–20 轮。DCL、FCP 等为页面指标，不是模块可交互时间。单轮仅用于验证工具可运行，正式比较建议同机同版本串行运行 20 轮。
 

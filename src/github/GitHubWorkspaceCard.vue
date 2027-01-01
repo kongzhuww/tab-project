@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vPageMotion } from "../core/page-motion";
 import { resolveGitHubGroupParentMap } from "./local-star-groups";
 import { normalizeRepoName, returnToStarSearch } from "./locate-star";
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, defineAsyncComponent } from "vue";
@@ -253,7 +254,7 @@ onBeforeUnmount(() => { gitHubService.setAiViewActive(false); ++initialVersion; 
 
     <p v-if="initialError" class="muted small" role="status">{{ initialError }}</p>
     <!-- 纯血 B站同款全景侧边栏与主工作台 -->
-    <div class="gh-main-pane" id="gh-pane-main">
+    <div class="gh-main-pane" id="gh-pane-main" v-page-motion.appear="fullscreenCardState.activeId === 'card-github'">
       <div class="gh-bili-layout" :style="githubWallpaperStyle" :class="{ 'has-workspace-wallpaper': !!githubWallpaperStyle, 'fo-picking-move-target': starBoardState.isTargetPickMode }">
         <WorkspaceWallpaperLayer :media="githubWallpaperMedia" />
         <aside class="gh-bili-sidebar fo-bili-sidebar" id="gh-bili-sidebar">

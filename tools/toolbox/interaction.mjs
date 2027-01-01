@@ -18,6 +18,7 @@ export function interaction(check) {
       const section = { value: 'articles' };
       let active = true;
       const scope = {
+        isExplorerInputTarget: source('core/explorer-behavior.ts').isExplorerInputTarget,
         active: () => active, activeSection: section, visibleItems: items, sortedItems: items,
         selectedFolderPath: folder, selectAllVirtualStickers: selection.selectAll,
         closeTopMenus: noop, navigateByKey: selection.navigateByKey,

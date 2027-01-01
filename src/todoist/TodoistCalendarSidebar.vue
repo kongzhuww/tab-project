@@ -158,6 +158,7 @@ import {
   type CalendarTodoItem
 } from "./calendar-sidebar-store";
 import { todoistInspectorController } from "./inspector-store";
+import { syncCompletedTaskToTaskList } from "./task-list-store";
 import { t } from "../i18n";
 
 import { useTaskInvalidation } from "./use-task-invalidation";
@@ -172,7 +173,7 @@ watch(() => [todoistModuleState.active, todoistModuleState.pendingWrites] as con
 }, { immediate: true, flush: "sync" });
 
 function onToggleTodo(item: CalendarTodoItem) {
-  void todoistCalendarSidebarController.toggleTodoItem(item);
+  void todoistCalendarSidebarController.toggleTodoItem(item, syncCompletedTaskToTaskList);
 }
 
 function onOpenTaskInspector(item: CalendarTodoItem) {

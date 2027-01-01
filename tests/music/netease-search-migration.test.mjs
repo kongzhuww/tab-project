@@ -1,9 +1,31 @@
 import test from 'node:test';
+import { loadTsModule } from '../helpers/load-ts.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import vm from 'node:vm';
 const source=async path=>stripTypeScriptTypes(await readFile(new URL('../../'+path,import.meta.url),'utf8')).replace(/^import .*?;\s*$/gm,'').replace(/^export /gm,'');
+
+test('neteaseService avoids unimplemented official endpoints and drops legacy settings key', async () => {
+  const { existsSync } = await import('node:fs');
+  const [musicKeys, neteaseTs, workspaceDataTs] = await Promise.all([
+    loadTsModule('src/music/settings-keys.ts'),
+    readFile(new URL('../../src/services/netease.service.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/music/workspace-data.ts', import.meta.url), 'utf8'),
+  ]);
+
+  assert.equal(existsSync(new URL('../../src/music/settings.ts', import.meta.url)), false);
+  assert.deepEqual(musicKeys.MUSIC_SETTINGS_KEYS, []);
+  assert.equal(musicKeys.NETEASE_ENDPOINT_KEY, undefined);
+  assert.doesNotMatch(neteaseTs, /this\.request\([^)]*\/(?:like|toplist|record\/recent\/song|user\/record)/);
+  assert.doesNotMatch(workspaceDataTs, /neteaseService\.request\([^)]*\/toplist/);
+
+  const { neteaseService } = await loadTsModule('src/services/netease.service.ts');
+  const toplists = await neteaseService.getToplists();
+  assert.equal(toplists.length, 4);
+  const recent = await neteaseService.fetchAccountRecentSongs(5);
+  assert.ok(Array.isArray(recent));
+});
 
 test('home music mode and saved preferences are preserved without storage writes',async()=>{
  const old=[{id:'netease',isBuiltin:true,enabled:true},{id:'github',isBuiltin:true,enabled:true},{id:'custom_x',isBuiltin:false,enabled:true,name:'自定义'}];

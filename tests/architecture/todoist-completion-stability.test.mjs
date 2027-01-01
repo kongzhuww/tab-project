@@ -44,7 +44,7 @@ test('today sidebar keeps task order when a task is completed', async t => {
   t.after(() => { delete globalThis.__calendarTasks; });
   const serviceMock = `export const todoistService={listCalendarTasks:async()=>globalThis.__calendarTasks,getCompletedTasks:async()=>({items:[]})}; export const isTodoistTaskCompleted=t=>t.checked===true||t.is_completed===true;`;
   const dateMock = `export const createTaskStartDateReader=()=>()=>''; export function parseDateAndTime(s){return {date:(s||'').slice(0,10),time:(s||'').slice(11,16)}}`;
-  const store = await load('src/todoist/calendar-sidebar-store.ts', { './module-state': moduleMock, '../services/todoist.service': serviceMock, './task-list-store': `export const todoistTaskListState={columns:[]}; export const todoistTaskListController={}`, './task-date-helper': dateMock, '../i18n': `export const t=x=>x` });
+  const store = await load('src/todoist/calendar-sidebar-store.ts', { './module-state': moduleMock, '../services/todoist.service': serviceMock, './task-date-helper': dateMock, '../i18n': `export const t=x=>x` });
   await store.todoistCalendarSidebarController.loadTodosForDate(date, true);
   assert.deepEqual(store.todoistCalendarSidebarState.todoItems.map(x => x.id), ['a','b','c']);
   store.todoistCalendarSidebarController.recordTaskCompletion(store.todoistCalendarSidebarState.todoItems[1], true);
@@ -144,4 +144,173 @@ test('loadWorkspaceData reuses valid cached snapshot across reloads without forc
 
   await instance.loadWorkspaceData('inbox', undefined, true);
   assert.equal(onlineCalls, 1, 'explicit force=true still fetches online');
+});
+
+async function loadLinkedStores(mocks) {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const result = await build({
+    stdin: {
+      contents: [
+        `export * from './src/todoist/calendar-sidebar-store.ts';`,
+        `export * from './src/todoist/task-list-store.ts';`,
+        `export { todoistModuleState } from './module-state';`
+      ].join('\n'),
+      resolveDir: root,
+      loader: 'ts'
+    },
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    write: false,
+    plugins: [{
+      name: 'mocks',
+      setup(b) {
+        b.onResolve({ filter: /.*/ }, args => Object.hasOwn(mocks, args.path) ? { path: args.path, namespace: 'mock' } : null);
+        b.onLoad({ filter: /.*/, namespace: 'mock' }, args => ({ contents: mocks[args.path], loader: 'js' }));
+      }
+    }]
+  });
+  return import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`);
+}
+
+test('linked stores: calendar completion removes board task, reopen awaits refresh, and write failures preserve state', async t => {
+  const storage = new Map();
+  const oldStorage = globalThis.localStorage;
+  const oldWindow = globalThis.window;
+  const oldMock = globalThis.__todoistLinked;
+  globalThis.localStorage = {
+    getItem: k => storage.get(k) ?? null,
+    setItem: (k, v) => storage.set(k, v),
+    removeItem: k => storage.delete(k)
+  };
+  globalThis.window = {};
+  t.after(() => {
+    globalThis.localStorage = oldStorage;
+    globalThis.window = oldWindow;
+    globalThis.__todoistLinked = oldMock;
+  });
+
+  const day = new Date();
+  const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  const state = {
+    calls: [],
+    failToggle: false,
+    refreshPromise: Promise.resolve(),
+    workspaceData: {
+      columns: [{ sectionId: '', title: 'Inbox', tasks: [] }],
+      projects: [],
+      availableLabels: [],
+      activeProjectId: '',
+      activeProjectName: ''
+    },
+    calendarTasks: [
+      { id: '1', content: 'first', due: { date: `${date}T09:00` } },
+      { id: '2', content: 'second', due: { date: `${date}T10:00` } }
+    ]
+  };
+  globalThis.__todoistLinked = state;
+
+  const serviceMock = `
+    export const isTodoistTaskCompleted = t => t.checked === true || t.is_completed === true;
+    export const todoistService = {
+      getToken: () => 'fixture-token',
+      initToken: async () => {},
+      getActiveProjectId: () => '',
+      getFastSnapshot: () => null,
+      getCachedWorkspaceData: async () => null,
+      invalidateWorkspaceSnapshots() { globalThis.__todoistLinked.calls.push('invalidate'); },
+      listCalendarTasks: async () => globalThis.__todoistLinked.calendarTasks.map(x => ({ ...x })),
+      getCompletedTasks: async () => ({ items: [] }),
+      loadWorkspaceData: async (_view, _projectId, force) => {
+        globalThis.__todoistLinked.calls.push(['loadWorkspaceData', force]);
+        await globalThis.__todoistLinked.refreshPromise;
+        return globalThis.__todoistLinked.workspaceData;
+      },
+      toggleTaskCompletion: async (id, completed) => {
+        globalThis.__todoistLinked.calls.push(['toggle', id, completed]);
+        if (globalThis.__todoistLinked.failToggle) throw new Error('network');
+      }
+    };
+  `;
+  const dateMock = `export const createTaskStartDateReader=()=>()=>''; export const parseDateKeyword=()=>null; export function parseDateAndTime(s){return {date:(s||'').slice(0,10),time:(s||'').slice(11,16)}}`;
+  const linked = await loadLinkedStores({
+    './module-state': moduleMock,
+    '../services/todoist.service': serviceMock,
+    './task-date-helper': dateMock,
+    '../i18n': `export const t=x=>x`,
+    '../core/storage-repo': `export const hasExtensionLocalStorage=()=>false; export const writeExtensionStorage=async()=>{}`
+  });
+
+  await linked.todoistCalendarSidebarController.loadTodosForDate(date, true);
+  linked.todoistTaskListState.view = 'inbox';
+  linked.todoistTaskListState.columns = [{
+    sectionId: '',
+    title: 'Inbox',
+    tasks: [
+      { id: '1', content: 'first', completed: false, dueDate: `${date}T09:00`, _taskRaw: { id: '1', content: 'first', due: { date: `${date}T09:00` } } },
+      { id: '2', content: 'second', completed: false, dueDate: `${date}T10:00`, _taskRaw: { id: '2', content: 'second', due: { date: `${date}T10:00` } } }
+    ]
+  }];
+
+  // 1. Completing from calendar removes from board immediately, records locally, and invalidates snapshots.
+  const firstItem = linked.todoistCalendarSidebarState.todoItems.find(x => x.id === '1');
+  await linked.todoistCalendarSidebarController.toggleTodoItem(firstItem, linked.syncCompletedTaskToTaskList);
+  assert.deepEqual(linked.todoistTaskListState.columns[0].tasks.map(x => x.id), ['2']);
+  assert.equal(linked.todoistCalendarSidebarState.todoItems.find(x => x.id === '1').completed, true);
+  assert.equal(linked.todoistModuleState.pendingWrites, 0);
+  assert.deepEqual(state.calls, [['toggle', '1', true], 'invalidate']);
+  assert.ok(JSON.parse(storage.get('todoist_local_completed_tasks_v1') || '{}')['1']);
+
+  // 2. Reopening from calendar while active awaits forced workspace refresh before clearing pendingWrites.
+  state.calls = [];
+  let finishRefresh;
+  state.refreshPromise = new Promise(resolve => { finishRefresh = resolve; });
+  state.workspaceData.columns[0].tasks = [
+    { id: '1', content: 'first', completed: false, dueDate: `${date}T09:00`, _taskRaw: { id: '1', content: 'first', due: { date: `${date}T09:00` } } },
+    { id: '2', content: 'second', completed: false, dueDate: `${date}T10:00`, _taskRaw: { id: '2', content: 'second', due: { date: `${date}T10:00` } } }
+  ];
+  const reopenDone = linked.todoistCalendarSidebarController.toggleTodoItem(
+    linked.todoistCalendarSidebarState.todoItems.find(x => x.id === '1'),
+    linked.syncCompletedTaskToTaskList
+  );
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(linked.todoistModuleState.pendingWrites, 1, 'reopen must keep write pending until refresh finishes');
+  assert.deepEqual(state.calls, [['toggle', '1', false], 'invalidate', ['loadWorkspaceData', true]]);
+  finishRefresh();
+  await reopenDone;
+  assert.equal(linked.todoistModuleState.pendingWrites, 0);
+  assert.deepEqual(linked.todoistTaskListState.columns[0].tasks.map(x => x.id), ['1', '2']);
+  assert.equal(JSON.parse(storage.get('todoist_local_completed_tasks_v1') || '{}')['1'], undefined);
+
+  // 3. Calendar write failure reports writeError and leaves board/cache/local completion untouched.
+  state.calls = [];
+  state.failToggle = true;
+  const secondItem = linked.todoistCalendarSidebarState.todoItems.find(x => x.id === '2');
+  await linked.todoistCalendarSidebarController.toggleTodoItem(secondItem, linked.syncCompletedTaskToTaskList);
+  assert.match(linked.todoistCalendarSidebarState.writeError, /未确认/);
+  assert.deepEqual(state.calls, [['toggle', '2', true]]);
+  assert.deepEqual(linked.todoistTaskListState.columns[0].tasks.map(x => x.id), ['1', '2']);
+  assert.equal(linked.todoistCalendarSidebarState.todoItems.find(x => x.id === '2').completed, false);
+  assert.equal(JSON.parse(storage.get('todoist_local_completed_tasks_v1') || '{}')['2'], undefined);
+
+  // 4. Board completion failure rolls back both board list and calendar completion state.
+  state.calls = [];
+  linked.todoistTaskListController.dispatch('toggle-task', { taskId: '2' });
+  assert.deepEqual(linked.todoistTaskListState.columns[0].tasks.map(x => x.id), ['1']);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(linked.todoistTaskListState.columns[0].tasks.map(x => x.id), ['1', '2']);
+  assert.equal(linked.todoistCalendarSidebarState.todoItems.find(x => x.id === '2').completed, false);
+  assert.equal(JSON.parse(storage.get('todoist_local_completed_tasks_v1') || '{}')['2'], undefined);
+  assert.match(linked.todoistTaskListState.emptyText, /失败/);
+
+  // 5. Reopening while inactive records completion and invalidates cache without refreshing board.
+  state.calls = [];
+  state.failToggle = false;
+  linked.todoistModuleState.active = false;
+  await linked.todoistCalendarSidebarController.toggleTodoItem(
+    { ...linked.todoistCalendarSidebarState.todoItems.find(x => x.id === '2'), completed: true },
+    linked.syncCompletedTaskToTaskList
+  );
+  assert.deepEqual(state.calls, [['toggle', '2', false], 'invalidate']);
+  assert.equal(linked.todoistModuleState.pendingWrites, 0);
 });

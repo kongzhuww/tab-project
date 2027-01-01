@@ -16,14 +16,6 @@ import {
 
 import { readStorageWithFallback, writeStorageWithFallback } from "../core/storage-repo";
 
-function storageGet(keys: string[]): Promise<Record<string, any>> {
-  return readStorageWithFallback(keys).catch(() => ({}));
-}
-
-function storageSet(items: Record<string, any>): Promise<void> {
-  return writeStorageWithFallback(items);
-}
-
 export interface CustomConfirmOptions {
   title?: string;
   content: string | Node;
@@ -214,17 +206,19 @@ export function showUpRecentVideosPreview(
           });
           await adapter.saveGroups();
           try {
-            const stored = await storageGet(["biliFollowingsCacheV1", "biliUnfollowedMidsV1"]);
+            const stored = await readStorageWithFallback(["biliFollowingsCacheV1", "biliUnfollowedMidsV1"]);
             const unfollowedArr = Array.isArray(stored.biliUnfollowedMidsV1) ? stored.biliUnfollowedMidsV1 : [];
             const unfollowedSet = new Set(unfollowedArr.map(String));
             unfollowedSet.add(midStr);
             const prevCache = stored.biliFollowingsCacheV1 || {};
             const cleanList = (prevCache.list || adapter.getFollowings() || []).filter((x: any) => String(x.mid) !== midStr);
-            await storageSet({
+            await writeStorageWithFallback({
               biliFollowingsCacheV1: { mid: prevCache.mid || "", updatedAt: Date.now(), list: cleanList },
               biliUnfollowedMidsV1: Array.from(unfollowedSet)
             });
-          } catch {}
+          } catch {
+            adapter.notifyToast("关注状态已更新，但本机缓存同步失败");
+          }
           clearUpRecentVideosCache(midStr);
           adapter.clearAggregationCache();
           adapter.refreshManager?.();
@@ -246,15 +240,17 @@ export function showUpRecentVideosPreview(
             currentFollowings.unshift({ mid: midStr, name: up.name || "UP主", face: up.face || "", sign: up.sign || "" });
           }
           try {
-            const stored = await storageGet(["biliFollowingsCacheV1", "biliUnfollowedMidsV1"]);
+            const stored = await readStorageWithFallback(["biliFollowingsCacheV1", "biliUnfollowedMidsV1"]);
             const unfollowedArr = Array.isArray(stored.biliUnfollowedMidsV1) ? stored.biliUnfollowedMidsV1 : [];
             const cleanUnfollowed = unfollowedArr.filter((m) => String(m) !== midStr);
             const prevCache = stored.biliFollowingsCacheV1 || {};
-            await storageSet({
+            await writeStorageWithFallback({
               biliFollowingsCacheV1: { mid: prevCache.mid || "", updatedAt: Date.now(), list: currentFollowings },
               biliUnfollowedMidsV1: cleanUnfollowed
             });
-          } catch {}
+          } catch {
+            adapter.notifyToast("关注状态已更新，但本机缓存同步失败");
+          }
           adapter.refreshManager?.();
           adapter.notifyToast(`已关注「${up.name || midStr}」`);
           return true;

@@ -4,9 +4,8 @@ import {
   getAuthoritativeRevisionKey,
   readAuthoritativeRevisionValue,
 } from '../../services/resource-source-revisions';
-import { sha256OrFallback } from './article.provider';
+import { HASH_BATCH_SIZE, sha256OrFallback } from './provider-utils';
 
-const HASH_BATCH_SIZE = 200;
 
 async function readStickerCountQuick(): Promise<number> {
   if (typeof indexedDB === 'undefined') return -1;

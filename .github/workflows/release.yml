@@ -74,9 +74,9 @@ jobs:
             tag="${RELEASE_TAG}"
           fi
           archive="$GITHUB_WORKSPACE/release-assets/tab-project-${tag}-extension.zip"
-          (cd "$EXTENSION_DIR" && zip -q -r "$archive" .)
+          node scripts/build-portable.mjs "$EXTENSION_DIR" "$archive" "$tag"
           cp "$BUILD_INFO" release-assets/build-info.json
-          (cd release-assets && sha256sum ./*.zip > SHA256SUMS.txt)
+          (cd release-assets && sha256sum "./tab-project-${tag}-extension.zip" > SHA256SUMS.txt)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-assets
@@ -128,6 +128,7 @@ jobs:
             }
 
             const archive = 'tab-project-' + tag + '-extension.zip';
+            const expectedExtensionId = 'koeabjdaahcacpidhgpbdhbbkkbhahcl';
             const assets = fs.readdirSync('release-assets').sort();
             const expected = ['SHA256SUMS.txt', 'build-info.json', archive].sort();
             if (JSON.stringify(assets) !== JSON.stringify(expected))
@@ -142,16 +143,46 @@ jobs:
               throw new Error('Invalid release checksum manifest');
             const digest = crypto.createHash('sha256')
               .update(fs.readFileSync('release-assets/' + archive)).digest('hex');
-            if (digest !== match[1]) throw new Error('Release checksum mismatch');
+            if (digest !== match[1])
+              throw new Error('Release checksum mismatch: ' + archive);
             const info = JSON.parse(fs.readFileSync('release-assets/build-info.json', 'utf8'));
             if (info.version !== version || info.commit !== sourceSha ||
                 info.environment !== 'github-actions')
               throw new Error('Release provenance mismatch');
+            const entries = execFileSync('unzip',
+              ['-Z1', 'release-assets/' + archive],
+              { encoding: 'utf8', maxBuffer: 1024 * 1024 }).split(/\r?\n/).filter(Boolean);
+            for (const name of ['manifest.json', 'portable-update.html', 'portable-update.js', 'portable-update.css']) {
+              if (entries.filter(entry => entry === name).length !== 1)
+                throw new Error('Release package missing or duplicate file: ' + name);
+            }
             const manifest = JSON.parse(execFileSync('unzip',
               ['-p', 'release-assets/' + archive, 'manifest.json'],
               { encoding: 'utf8', maxBuffer: 1024 * 1024 }));
-            if (manifest.version !== version || manifest.manifest_version !== 3)
+            if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest) ||
+                manifest.version !== version || manifest.manifest_version !== 3)
               throw new Error('Release package version or format mismatch');
+            if (typeof manifest.key !== 'string' ||
+                !/^[A-Za-z0-9+/]+={0,2}$/.test(manifest.key) ||
+                manifest.key.length % 4 !== 0)
+              throw new Error('Release package requires a valid base64 manifest key');
+            const keyDer = Buffer.from(manifest.key, 'base64');
+            if (keyDer.toString('base64') !== manifest.key)
+              throw new Error('Release package requires canonical base64 manifest key');
+            let exportedDer;
+            try {
+              exportedDer = crypto.createPublicKey({ key: keyDer, format: 'der', type: 'spki' })
+                .export({ format: 'der', type: 'spki' });
+            } catch {
+              throw new Error('Release package manifest key must be valid DER SPKI');
+            }
+            if (!exportedDer.equals(keyDer))
+              throw new Error('Release package manifest key must be canonical DER SPKI');
+            const extensionId = crypto.createHash('sha256').update(keyDer).digest('hex')
+              .slice(0, 32)
+              .replace(/[0-9a-f]/g, ch => String.fromCharCode(97 + parseInt(ch, 16)));
+            if (extensionId !== expectedExtensionId)
+              throw new Error('Release package extension ID mismatch');
 
             async function api(path, allowMissing = false) {
               const response = await fetch('https://api.github.com/repos/' + repo + path, {

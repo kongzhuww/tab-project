@@ -28,7 +28,7 @@ const options = [
     notice: '请在两台设备上开启。普通同步补齐缺失项，并同步改名、移动和排序，不自动删除。强制下载会将本机独有项移到其他书签下保留。' },
   { label: '自动同步', read: autoSyncEnabled, save: setAutoSyncEnabled },
   { label: '同步自定义壁纸', read: isWallpaperBlobSyncEnabled, save: setWallpaperBlobSyncEnabled,
-    notice: '请在两台设备都开启，先在有原文件的设备上传，再在另一台下载。仅配置一致不代表原文件已传输。' },
+    notice: '请在两台设备都开启，先在有原文件的设备上传，再在另一台下载。在差异检查中点「核验云端原件」，可逐项比对壁纸文件。' },
   { label: '同步图片库原图与文件夹', read: isImageLibrarySyncEnabled, save: setImageLibrarySyncEnabled,
     notice: '上传已索引的图片和文件夹，每张最多 14 MB。下载到扩展内部图库，不写入本机文件夹。' }
 ];

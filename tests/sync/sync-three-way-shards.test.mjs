@@ -262,8 +262,8 @@ test('v3 sharded sync uploads only changed shards, auto-merges cross-shard & sam
   // 3. Cross-shard + same-shard 3-way auto-sync:
   //    Remote edits `github` shard AND deletes `p1` + adds `p2` in `backpack` shard;
   //    Local edits `core` (`city = 'Hangzhou'`) AND adds `p3` in `backpack` shard!
-  const ghUrl = 'https://dav.example.test/dav/tab-project/tab-project-settings.shard.github.json';
-  const bpUrl = 'https://dav.example.test/dav/tab-project/tab-project-settings.shard.backpack.json';
+  const ghUrl = new URL(published.shards.github.filename, manifestUrl).href;
+  const bpUrl = new URL(published.shards.backpack.filename, manifestUrl).href;
   const remGh = await decryptBackup(JSON.parse(files.get(ghUrl).body), 'independent-password');
   remGh.settings.gh_my_repo_groups_v2 = ['AI', 'RemoteGroup'];
   files.set(ghUrl, { body: JSON.stringify(await encryptBackup(remGh, 'independent-password')), etag: '"ext-gh"' });
@@ -347,7 +347,9 @@ test('v3 sharded sync uploads only changed shards, auto-merges cross-shard & sam
   localStore.logicweaver_prompt_backpack_v1 = [{ id: 'new-local', title: 'New Local', content: 'new' }];
   const forcedUp = await webDavService.syncSharded(config, { forceOverwrite: 'local', upgradeLegacyV2: true });
   assert.equal(forcedUp.ok, true, forcedUp.error);
-  const upgradedBp = await decryptBackup(JSON.parse(files.get(bpUrl).body), 'independent-password');
+  const upgraded = await decryptBackup(JSON.parse(files.get(manifestUrl).body), 'independent-password');
+  const upgradedBpUrl = new URL(upgraded.shards.backpack.filename, manifestUrl).href;
+  const upgradedBp = await decryptBackup(JSON.parse(files.get(upgradedBpUrl).body), 'independent-password');
   assert.deepEqual(upgradedBp.settings.logicweaver_prompt_backpack_v1.map((x) => x.id), ['new-local']);
 });
 

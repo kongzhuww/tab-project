@@ -2,97 +2,65 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { readModuleFiles } from '../helpers/scan-source.mjs';
+import { imports, resolveLocal, source } from '../../tools/toolbox/source.mjs';
 
-const HEAVY_FEATURE_MODULES = [
-  'bilibili',
-  'github',
-  'todoist',
-  'aihot',
-  'ai-workspace',
-  'agents',
-  'music',
-  'stickers',
-];
+const FEATURES = new Set(['bilibili', 'github', 'todoist', 'aihot', 'ai-workspace', 'agents', 'music', 'stickers']);
+const LEGACY_CORE_BRIDGES = new Set(['src/core/globals.ts', 'src/core/ui-features.ts', 'src/core/ui-commands.ts']);
 
-const FEATURE_IMPORT_RE = new RegExp(
-  `from\\s+["']\\.\\./(?:${HEAVY_FEATURE_MODULES.join('|')})/`,
-  'g'
-);
+function dependencies(file, exists) {
+  return imports(source(file.path, file.content).ast, { dynamic: true })
+    .filter(edge => !edge.typeOnly)
+    .map(edge => ({ ...edge, target: resolveLocal(file.path, edge.spec, exists) }))
+    .filter(edge => edge.target);
+}
 
-const WALLPAPER_IMPORT_RE = /from\s+["']\.\.\/wallpaper\//;
+function violations(file, exists) {
+  if (LEGACY_CORE_BRIDGES.has(file.path) || file.path === 'src/modules/builtins.ts') return [];
+  return dependencies(file, exists).filter(({ target }) => FEATURES.has(target.split('/')[1]) ||
+    (!file.path.startsWith('src/settings/') && !file.path.startsWith('src/core/') && target.startsWith('src/wallpaper/')));
+}
 
-test('small-core layers keep strict isolation from heavy feature module internals', async () => {
-  const [sdkFiles, dockFiles, syncFiles, toolkitFiles, themeFiles, moduleFiles, coreFiles, settingsFiles] =
-    await Promise.all([
-      readModuleFiles('src/sdk', ['.ts', '.vue']),
-      readModuleFiles('src/dock', ['.ts', '.vue']),
-      readModuleFiles('src/sync', ['.ts', '.vue']),
-      readModuleFiles('src/toolkit', ['.ts', '.vue']),
-      readModuleFiles('src/theme', ['.ts', '.vue']),
-      readModuleFiles('src/modules', ['.ts', '.vue']),
-      readModuleFiles('src/core', ['.ts', '.vue']),
-      readModuleFiles('src/settings', ['.ts', '.vue']),
-    ]);
-
-  // Pure infrastructure directories must never depend on domain apps or wallpaper internals.
-  for (const file of [...sdkFiles, ...dockFiles, ...syncFiles, ...toolkitFiles, ...themeFiles]) {
-    assert.doesNotMatch(
-      file.content,
-      FEATURE_IMPORT_RE,
-      `${file.path} must not directly import feature module internals`
-    );
-    assert.doesNotMatch(
-      file.content,
-      WALLPAPER_IMPORT_RE,
-      `${file.path} must not directly import wallpaper internals`
-    );
-  }
-
-  // Settings may configure workspace/library wallpaper, but never depend on heavy feature workspaces.
-  for (const file of settingsFiles) {
-    assert.doesNotMatch(
-      file.content,
-      FEATURE_IMPORT_RE,
-      `${file.path} must stay decoupled from heavy feature module internals`
-    );
-  }
-
-  // Modules runtime shell only bridges feature descriptors via src/modules/builtins.ts.
-  for (const file of moduleFiles) {
-    if (file.path === 'src/modules/builtins.ts') continue;
-    assert.doesNotMatch(
-      file.content,
-      FEATURE_IMPORT_RE,
-      `${file.path} must remain independent of feature modules`
-    );
-  }
-
-  // Core stays clean except for the three explicit legacy startup/command bridge files.
-  const LEGACY_CORE_BRIDGES = new Set([
-    'src/core/globals.ts',
-    'src/core/ui-features.ts',
-    'src/core/ui-commands.ts',
-  ]);
-  for (const file of coreFiles) {
-    if (LEGACY_CORE_BRIDGES.has(file.path)) continue;
-    assert.doesNotMatch(
-      file.content,
-      FEATURE_IMPORT_RE,
-      `${file.path} must not couple core primitives to feature modules`
-    );
+test('small-core runtime dependencies stay isolated, including nested paths and lazy imports', async () => {
+  const directories = ['sdk', 'dock', 'sync', 'toolkit', 'theme', 'modules', 'core', 'settings'];
+  const files = (await Promise.all(directories.map(dir => readModuleFiles(`src/${dir}`, ['.ts', '.vue'])))).flat();
+  for (const file of files) {
+    assert.deepEqual(violations(file), [], `${file.path} must not depend on feature internals`);
   }
 });
 
-test('src/modules/builtins.ts imports only lightweight */module descriptors', async () => {
-  const src = await readFile(new URL('../../src/modules/builtins.ts', import.meta.url), 'utf8');
-  const featureImports = [...src.matchAll(/from\s+["']\.\.\/([^"']+)["']/g)].map((m) => m[1]);
-  for (const spec of featureImports) {
-    if (spec.startsWith('sdk/')) continue;
-    assert.match(
-      spec,
-      /\/(?:[a-z0-9-]+-)?module$/,
-      `builtins.ts must only import lightweight module descriptors, got "${spec}"`
-    );
-    assert.doesNotMatch(spec, /\.vue$|service/);
+test('resolved boundary checks distinguish runtime, type-only, comments and explicit bridges', () => {
+  const targets = new Set(['src/github/store.ts', 'src/wallpaper/workspace-wallpaper.ts']);
+  const exists = path => targets.has(path);
+  for (const statement of [
+    "import { state } from '../../github/store';",
+    "export { state } from '../../github/store';",
+    "const load = () => import('../../github/store');",
+    'const load = () => import(`../../github/store`);'
+  ]) {
+    assert.equal(violations({ path: 'src/sdk/nested/example.ts', content: statement }, exists).length, 1, statement);
+  }
+  assert.equal(violations({ path: 'src/sdk/nested/Example.vue', content: '<script setup lang="ts">const load = () => import("../../github/store")</script><template><div/></template>' }, exists).length, 1);
+  for (const statement of [
+    "import type { State } from '../../github/store';",
+    "import { type State } from '../../github/store';",
+    "export type { State } from '../../github/store';",
+    "// import { state } from '../../github/store';\nconst hint = \"import('../../github/store')\";"
+  ]) {
+    assert.deepEqual(violations({ path: 'src/sdk/nested/example.ts', content: statement }, exists), []);
+  }
+  const lazy = { path: 'src/core/example.ts', content: "const load = () => import('../github/store');" };
+  assert.equal(violations(lazy, exists).length, 1);
+  assert.deepEqual(violations({ ...lazy, path: 'src/core/globals.ts' }, exists), []);
+  assert.equal(violations({ path: 'src/sdk/example.ts', content: "import { x } from '../wallpaper/workspace-wallpaper';" }, exists).length, 1);
+  assert.deepEqual(violations({ path: 'src/settings/example.ts', content: "import { x } from '../wallpaper/workspace-wallpaper';" }, exists), []);
+});
+
+test('src/modules/builtins.ts imports only lightweight module descriptors at runtime', async () => {
+  const file = { path: 'src/modules/builtins.ts', content: await readFile(new URL('../../src/modules/builtins.ts', import.meta.url), 'utf8') };
+  const edges = dependencies(file);
+  assert.ok(edges.length > 0);
+  for (const { target } of edges) {
+    if (target.startsWith('src/sdk/') || target === 'src/modules/registry.ts') continue;
+    assert.match(target, /\/(?:[a-z0-9-]+-)?module\.ts$/, `builtins.ts must import a lightweight descriptor, got ${target}`);
   }
 });

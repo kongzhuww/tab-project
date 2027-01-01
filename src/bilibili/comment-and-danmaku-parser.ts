@@ -82,26 +82,30 @@ export function parseBiliCommentPictures(pictures: unknown): string[] {
   });
 }
 
-export function parseSingleBiliReply(r: any, isTop = false, defaultUname = "匿名用户"): BiliCommentItem {
-  const subReplies = Array.isArray(r.replies)
-    ? r.replies.map((sub: any) => parseSingleBiliReply(sub, false, "B站用户"))
-    : [];
-  const rawAction = Number(r.action || 0);
+// 不在公共层递归或格式化时间：订阅播放器只展示一层预览，分页接口也不展开子树。
+export function parseReplyFields(r: any, defaultUname = "B站用户") {
+  const action = Number(r.action || 0);
   return {
     rpid: r.rpid,
     mid: Number(r.mid || 0),
     uname: String(r.member?.uname || defaultUname),
     avatar: String(r.member?.avatar || "").replace(/^http:/, "https:"),
     message: String(r.content?.message || ""),
-    timeText: new Date(Number(r.ctime || 0) * 1000).toLocaleString(),
     like: Number(r.like || 0),
-    action: rawAction === 1 || rawAction === 2 ? rawAction : 0,
-    ...(r.rcount !== undefined ? { rcount: Number(r.rcount || 0) } : {}),
-    ...(isTop ? { isTop: true } : {}),
+    action: action === 1 || action === 2 ? action : 0,
     pictures: parseBiliCommentPictures(r.content?.pictures),
     emotes: extractReplyEmotes(r.content),
-    mentions: extractReplyMentions(r.content),
-    ...(Array.isArray(r.replies) ? { replies: subReplies } : {}),
+    mentions: extractReplyMentions(r.content)
+  };
+}
+
+export function parseSingleBiliReply(r: any, isTop = false, defaultUname = "匿名用户"): BiliCommentItem {
+  return {
+    ...parseReplyFields(r, defaultUname),
+    timeText: new Date(Number(r.ctime || 0) * 1000).toLocaleString(),
+    ...(r.rcount !== undefined ? { rcount: Number(r.rcount || 0) } : {}),
+    ...(isTop ? { isTop: true } : {}),
+    ...(Array.isArray(r.replies) ? { replies: r.replies.map((sub: any) => parseSingleBiliReply(sub, false, "B站用户")) } : {}),
   };
 }
 
@@ -128,17 +132,8 @@ export function parseBiliSubRepliesPayload(data: any, pn: number, ps: number): {
   const repliesRaw = data?.replies || [];
   const total = Number(data?.page?.count || 0);
   const replies: BiliCommentItem[] = repliesRaw.map((r: any) => ({
-    rpid: r.rpid,
-    mid: Number(r.mid || 0),
-    uname: String(r.member?.uname || "B站用户"),
-    avatar: String(r.member?.avatar || "").replace(/^http:/, "https:"),
-    message: String(r.content?.message || ""),
-    timeText: new Date(Number(r.ctime || 0) * 1000).toLocaleString(),
-    like: Number(r.like || 0),
-    action: Number(r.action || 0) === 1 || Number(r.action || 0) === 2 ? Number(r.action) : 0,
-    pictures: parseBiliCommentPictures(r.content?.pictures),
-    emotes: extractReplyEmotes(r.content),
-    mentions: extractReplyMentions(r.content),
+    ...parseReplyFields(r),
+    timeText: new Date(Number(r.ctime || 0) * 1000).toLocaleString()
   }));
   return { replies, total, hasMore: pn * ps < total };
 }

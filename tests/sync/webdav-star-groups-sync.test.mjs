@@ -24,10 +24,18 @@ test('WebDAV sync payload whitelist includes and preserves ghLocalStarGroupsV1',
   // 3. 静态契约：restoreSyncBackup 必须包含还原 ghLocalStarGroupsV1 的写入逻辑
   assert.match(syncServiceRaw, /settings\["ghLocalStarGroupsV1"\]/);
 
-  // 4. 静态契约：GitHub 服务层必须监听 logicweaver:sync-restored 并在收到分组时重新加载
-  const gitHubServiceRaw = await readFile(new URL('../../src/services/github.service.ts', import.meta.url), 'utf8');
-  assert.match(gitHubServiceRaw, /logicweaver:sync-restored/);
-  assert.match(gitHubServiceRaw, /detail\.ghLocalStarGroupsV1/);
+  // 4. 行为契约：工作区收到分组恢复事件时重新加载，不限制监听器必须写在门面文件内。
+  const { bindGitHubWorkspaceActions } = await loadTsModule('src/github/workspace-actions.ts');
+  const events = new EventTarget();
+  let reloads = 0;
+  const sink = { setActions() {} };
+  bindGitHubWorkspaceActions({ loadLists: async () => { reloads++; } }, {
+    folders: sink, hero: sink, repositories: sink, batch: sink, detail: { open() {} }
+  }, events);
+  events.dispatchEvent(Object.assign(new Event('logicweaver:sync-restored'), { detail: { unrelated: true } }));
+  assert.equal(reloads, 0);
+  events.dispatchEvent(Object.assign(new Event('logicweaver:sync-restored'), { detail: { ghLocalStarGroupsV1: {} } }));
+  assert.equal(reloads, 1);
 
   // 5. 静态契约：个人仓库分组 (gh_my_repo_groups_v2) 与映射 (gh_my_repo_groups_map_v2) 必须在白名单与结构集内
   assert.ok(SYNC_WHITELIST_KEYS.includes('gh_my_repo_groups_v2'));

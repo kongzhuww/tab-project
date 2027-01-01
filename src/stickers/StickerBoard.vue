@@ -487,19 +487,17 @@
                       <img v-if="item.url" class="win-row-thumb" :src="item.url" :alt="item.file" loading="lazy" />
                       <span v-else class="win-row-thumb-placeholder"><AppIcon name="maximize" :size="15" /></span>
                     </div>
-                    <input
+                    <InlineTitleInput
                       v-if="renamingItemId === item.id"
-                      ref="renameInputRef"
                       v-model="renamingDraft"
-                      type="text"
                       class="win-inline-input"
                       maxlength="120"
+                      select-stem
                       @click.stop
                       @dblclick.stop
-                      @keydown="onImeEnter($event, () => commitInlineRename(item))"
-                      @keydown.esc.prevent="cancelInlineRename"
                       @keydown.stop
-                      @blur="commitInlineRename(item)"
+                      @commit="commitInlineRename(item)"
+                      @cancel="cancelInlineRename"
                     />
                     <span v-else class="win-name-text" :title="item.file">{{ item.file }}</span>
                     <span v-if="copiedId === item.id" class="win-copied-pill">已复制</span>
@@ -609,19 +607,17 @@
                     <span v-else class="win-row-thumb-placeholder"><AppIcon name="maximize" :size="15" /></span>
                     <span v-if="copiedId === item.id" class="win-tile-copied">已复制</span>
                   </div>
-                  <input
+                  <InlineTitleInput
                     v-if="renamingItemId === item.id"
-                    ref="renameInputRef"
                     v-model="renamingDraft"
-                    type="text"
                     class="win-inline-input win-tile-input"
                     maxlength="120"
+                    select-stem
                     @click.stop
                     @dblclick.stop
-                    @keydown="onImeEnter($event, () => commitInlineRename(item))"
-                    @keydown.esc.prevent="cancelInlineRename"
                     @keydown.stop
-                    @blur="commitInlineRename(item)"
+                    @commit="commitInlineRename(item)"
+                    @cancel="cancelInlineRename"
                   />
                   <div v-else class="win-tile-label" :title="item.file">{{ item.file }}</div>
                 </div>
@@ -815,6 +811,10 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, computed, watch, reactive, ref, nextTick } from "vue";
 import { onImeEnter } from "../core/ime-keyboard";
+import {
+  isExplorerInputTarget,
+  useExplorerSearchAnchor
+} from "../core/explorer-behavior";
 import { stickersService as sharedService, StickersService } from "../services/stickers.service";
 import {
   stickerBoardController as sharedController,
@@ -1188,24 +1188,15 @@ async function submitInlineCreateFolder() {
 // 行内文件重命名
 const renamingItemId = ref<string | null>(null);
 const renamingDraft = ref("");
-const renameInputRef = ref<HTMLInputElement[] | HTMLInputElement | null>(null);
 let renamingSubmitting = false;
 
-async function startInlineRename(item: StickerCardItem) {
+function startInlineRename(item: StickerCardItem) {
   if (!active() || busy.value) return;
   closeContextMenu();
   closeTopMenus();
   cancelInlineFolderRename();
   renamingItemId.value = item.id;
   renamingDraft.value = item.file;
-  await nextTick();
-  const input = Array.isArray(renameInputRef.value) ? renameInputRef.value[0] : renameInputRef.value;
-  if (input) {
-    input.focus();
-    const dotIdx = item.file.lastIndexOf(".");
-    if (dotIdx > 0) input.setSelectionRange(0, dotIdx);
-    else input.select();
-  }
 }
 function cancelInlineRename() {
   renamingItemId.value = null;
@@ -1324,8 +1315,7 @@ async function confirmDeleteSelected() {
 // 快捷键：已有业务组合快捷键 > F2/Enter/Esc > 普通方向键导航
 function onExplorerKeyDown(event: KeyboardEvent) {
   if (!active()) return;
-  const tag = (event.target as HTMLElement | null)?.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (isExplorerInputTarget(event.target)) return;
   if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
     const isEditable = (event.target as HTMLElement | null)?.isContentEditable;
     if (!isEditable && sortedItems.value.length > 0) {
@@ -1339,9 +1329,11 @@ function onExplorerKeyDown(event: KeyboardEvent) {
   if (event.altKey && event.key === "ArrowUp") {
     if (state.parentPath !== null) {
       event.preventDefault();
+      event.stopPropagation();
       onNavigateToPath(state.parentPath);
     } else if (props.hideNavPane) {
       event.preventDefault();
+      event.stopPropagation();
       emit("navigate-root");
     }
     return;
@@ -1541,6 +1533,7 @@ const isNarrow = ref(false);
 const folderList = ref<HTMLElement | null>(null);
 watch(() => state.activePath, (newPath, oldPath) => {
   if (folderList.value) folderList.value.scrollTop = 0;
+  preSearchStickerAnchor.reset();
   explorerSearch.value = "";
   clearVirtualSelection();
   selectedFolderPath.value = null;
@@ -1565,32 +1558,13 @@ watch(() => state.activePath, (newPath, oldPath) => {
 }, { flush: "post" });
 
 // 搜索结果清空后恢复原来的阅读位置
-let preSearchStickerAnchor: { id: string; index: number } | null = null;
-watch(
-  () => explorerSearch.value,
-  (nextQ, prevQ) => {
-    const prevTrim = prevQ.trim();
-    const nextTrim = nextQ.trim();
-    if (!prevTrim && nextTrim) {
-      const handle = viewMode.value === "details" ? virtualListRef.value : virtualGridRef.value;
-      const idx = Math.max(0, handle?.getFirstVisibleIndex() ?? 0);
-      const item = sortedItems.value[idx];
-      preSearchStickerAnchor = item ? { id: item.id, index: idx } : null;
-    } else if (prevTrim && !nextTrim && preSearchStickerAnchor) {
-      const anchor = preSearchStickerAnchor;
-      preSearchStickerAnchor = null;
-      void nextTick(() => {
-        const list = sortedItems.value;
-        if (list.length === 0) return;
-        let targetIdx = list.findIndex((i) => i.id === anchor.id);
-        if (targetIdx < 0) targetIdx = Math.min(anchor.index, list.length - 1);
-        const handle = viewMode.value === "details" ? virtualListRef.value : virtualGridRef.value;
-        handle?.scrollToIndex(targetIdx, "start");
-      });
-    }
-  },
-  { flush: "sync" }
-);
+const preSearchStickerAnchor = useExplorerSearchAnchor({
+  search: () => explorerSearch.value,
+  getItems: () => sortedItems.value,
+  getKey: (item) => item.id,
+  getScrollHandle: () =>
+    viewMode.value === "details" ? virtualListRef.value : virtualGridRef.value
+});
 
 const copiedId = ref<string | null>(null), copying = ref(false);
 const notice = ref(""), noticeBad = ref(false);

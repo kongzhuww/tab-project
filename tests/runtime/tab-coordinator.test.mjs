@@ -30,6 +30,43 @@ function createSharedLocks() {
   };
 }
 
+test('initTabWatcher debounces burst tab updates and ignores title-only updates', async (t) => {
+  const beforeChrome = globalThis.chrome;
+  t.after(() => { globalThis.chrome = beforeChrome; });
+
+  const createdListeners = [];
+  const updatedListeners = [];
+  let queryCalls = 0;
+
+  globalThis.chrome = {
+    tabs: {
+      onCreated: { addListener: (fn) => createdListeners.push(fn) },
+      onUpdated: { addListener: (fn) => updatedListeners.push(fn) },
+      query: async () => {
+        queryCalls++;
+        return [];
+      },
+    },
+    storage: { local: { get: async () => ({ singleNewTab: false }) } },
+  };
+
+  const tabMgr = await loadTsModule('src/background/tab-manager.ts');
+  tabMgr.initTabWatcher();
+
+  // Title-only changes must not trigger scanning at all.
+  updatedListeners[0](1, { title: 'New Title' });
+  updatedListeners[0](2, { title: 'Another Title' });
+  await new Promise((r) => setTimeout(r, 360));
+  assert.equal(queryCalls, 0);
+
+  // Burst created + url/status updates coalesce into a single debounced scan.
+  createdListeners[0]();
+  updatedListeners[0](1, { url: 'https://example.com/' });
+  updatedListeners[0](1, { status: 'complete' });
+  await new Promise((r) => setTimeout(r, 380));
+  assert.equal(queryCalls, 1);
+});
+
 test('TabDataCoordinator: 15 concurrent tabs opening at once trigger only 1 fetch and broadcast update', async () => {
   const storage = createSharedStorage();
   const locks = createSharedLocks();

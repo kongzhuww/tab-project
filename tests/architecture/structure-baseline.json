@@ -1,11 +1,5 @@
 {
   "component:apppromptmodal.vue": 2,
-  "cycle:src/agents/organizer-execution.ts -> src/agents/workspace-organizer.ts": 1,
-  "cycle:src/agents/workspace-organizer.ts -> src/agents/organizer-execution.ts": 1,
-  "cycle:src/bilibili/bili-favorites-store.ts -> src/bilibili/radio-store.ts": 1,
-  "cycle:src/bilibili/radio-store.ts -> src/bilibili/bili-favorites-store.ts": 1,
-  "cycle:src/todoist/calendar-sidebar-store.ts -> src/todoist/task-list-store.ts": 1,
-  "cycle:src/todoist/task-list-store.ts -> src/todoist/calendar-sidebar-store.ts": 1,
   "large:src/agents/EmployeesPanel.vue": 1136,
   "large:src/background/employee-worker.ts": 1289,
   "large:src/backpack/BackpackDialog.vue": 1373,

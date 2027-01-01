@@ -1,8 +1,8 @@
 import { notifications } from "../sdk/notifications";
 import { snapshotMemberships, restoreUnchangedMemberships, type Memberships } from "../github/batch-group-undo";
 /**
- * GitHub Star 仓库、分类与 AI 分析业务服务。
- * 负责 REST 请求、缓存与分类状态管理，以及显式的 AI / Archify 操作，并发布视图快照。
+ * GitHub 应用门面：保留账号/读取/写入状态与兼容调用入口。
+ * UI 事件映射与浏览器动作由 workspace-actions 适配；请求、缓存和投影复用各职责模块。
  * 历史 profile / native n8n 消费者独立存在，不属于当前 n8n 工作区，也不执行自动同步循环。
  */
 
@@ -13,6 +13,7 @@ import { githubHeroController } from "../github/hero";
 import { githubRepositoryController } from "../github/repositories";
 import { githubBatchBarController } from "../github/batch-bar";
 import { githubRepoDetailController } from "../github/repo-detail-store";
+import { bindGitHubWorkspaceActions, openRepositoryOnGitHub } from "../github/workspace-actions";
 import { categoryFeedback, type CategoryData } from "../github/category-storage";
 import type { GitHubUserList } from "../github/lists-client";
 import { loadLocalStarGroups, changeLocalStarGroups, projectLocalStarGroups, addLocalGroup, addLocalContainer, removeLocalGroup, renameLocalGroup, renameDefaultLocalGroup, pinLocalGroup, togglePinLocalGroup, reorderLocalGroups, moveLocalGroupNode, unwrapLocalContainer, toggleCollapsedLocalGroup, assignLocalGroup, moveLocalGroup, DEFAULT_STAR_FOLDER_NAME, type LocalStarGroups } from "../github/local-star-groups";
@@ -21,7 +22,7 @@ import { REPOSITORY_DRAG_TYPE } from "../github/repository-drag";
 import { readAiReadme } from "../github/ai-request";
 import { watchLocalStorageKeys } from "../core/storage-repo";
 import { taskScheduler } from "../core/task-scheduler";
-import { appDialog } from "../core/app-dialog.store";
+import { workspaceDialogs } from "../github/workspace-dialogs";
 import { createGitHubReadHeaders, GitHubReadError } from "../github/api-client";
 import { readGitHubResponse } from "../github/read-request";
 import { inspectGitHubStar, submitGitHubStar } from "../github/star-request";
@@ -35,10 +36,11 @@ import {
 } from "./github-star-ops";
 import {
   CancellableWriteQueue,
-  PrefetchBuffer,
+
   ShortTtlTombstoneMap,
   runOptimisticUndoableRemoval
 } from "../sdk/collections";
+import { GitHubStarPrefetch } from "./github-star-prefetch";
 import { patchRemark, readRemarks, isRemarkStorageBusy, GH_REMARKS_KEY } from "../github/remark-storage";
 import {
   getGitHubSearchRule,
@@ -48,7 +50,6 @@ import {
 import {
   GH_USED_CATEGORY,
   GH_REPO_REMARKS_KEY,
-  GH_SEARCH_SYNONYMS,
   GH_AI_CONFIG_KEY,
   USER_GEMINI_MODEL,
   DEFAULT_GH_AI_CONFIG,
@@ -86,7 +87,6 @@ declare const chrome: any;
 export {
   GH_USED_CATEGORY,
   GH_REPO_REMARKS_KEY,
-  GH_SEARCH_SYNONYMS,
   GH_AI_CONFIG_KEY,
   USER_GEMINI_MODEL,
   DEFAULT_GH_AI_CONFIG
@@ -111,72 +111,41 @@ export class GitHubService {
   private pendingPage?: number;
   private pendingFullRead = false;
   private starWriteQueue?: CancellableWriteQueue;
-  private starPrefetchTimer?: ReturnType<typeof setTimeout> | null;
+  private starPrefetch?: GitHubStarPrefetch;
   private recentlyUnstarred?: ShortTtlTombstoneMap;
   private pendingUnstars?: Set<string>;
-  private nextStarBuffer?: PrefetchBuffer<GitHubRawRepo>;
 
-  private getStarBuffer(): PrefetchBuffer<GitHubRawRepo> {
-    if (!this.nextStarBuffer) {
-      this.nextStarBuffer = new PrefetchBuffer<GitHubRawRepo>();
-    }
-    return this.nextStarBuffer;
+  private get prefetch(): GitHubStarPrefetch {
+    return this.starPrefetch ??= new GitHubStarPrefetch();
   }
 
-  private getTombstoneMap(): ShortTtlTombstoneMap {
-    if (!this.recentlyUnstarred) this.recentlyUnstarred = new ShortTtlTombstoneMap(12_000);
-    return this.recentlyUnstarred;
+  private get tombstones(): ShortTtlTombstoneMap {
+    return this.recentlyUnstarred ??= new ShortTtlTombstoneMap(12_000);
   }
 
-  private getStarWriteQueue(): CancellableWriteQueue {
-    if (!this.starWriteQueue) this.starWriteQueue = new CancellableWriteQueue();
-    return this.starWriteQueue;
-  }
-
-  private getPendingUnstars(): Set<string> {
-    if (!this.pendingUnstars) this.pendingUnstars = new Set();
-    return this.pendingUnstars;
-  }
-
-  private cancelScheduledStarPrefetch(): void {
-    if (this.starPrefetchTimer !== undefined && this.starPrefetchTimer !== null) {
-      clearTimeout(this.starPrefetchTimer);
-      this.starPrefetchTimer = null;
-    }
-  }
-
-  private resetStarPrefetchBuffer(owner = this.cacheKey, nextApiPage = 2, hasMore = false): void {
-    this.cancelScheduledStarPrefetch();
-    this.getStarBuffer().reset(owner, 1, hasMore, nextApiPage);
+  private get writes(): CancellableWriteQueue {
+    return this.starWriteQueue ??= new CancellableWriteQueue();
   }
 
   private addUnstarTombstone(owner: string, fullName: string): void {
     if (!owner || !fullName) return;
-    this.getTombstoneMap().mark(owner, fullName.toLowerCase());
+    this.tombstones.mark(owner, fullName.toLowerCase());
   }
 
   private removeUnstarTombstone(owner: string, fullName: string): void {
     if (!owner || !fullName) return;
-    this.getTombstoneMap().unmark(owner, fullName.toLowerCase());
+    this.tombstones.unmark(owner, fullName.toLowerCase());
   }
 
   private isUnstarTombstoned(owner: string, fullName: string): boolean {
     if (!owner || !fullName) return false;
-    return this.getTombstoneMap().has(owner, fullName.toLowerCase());
-  }
-
-  private enqueueStarWrite<T>(
-    taskFn: () => Promise<T>,
-    minInterval = 650,
-    options?: { signal?: AbortSignal; onCancelled?: () => T }
-  ): Promise<T> {
-    return this.getStarWriteQueue().enqueue(taskFn, minInterval, options);
+    return this.tombstones.has(owner, fullName.toLowerCase());
   }
 
   public setRepositoryViewSignal(signal: AbortSignal): void { this.viewReadSignal = signal; }
 
   private pauseRepositoryReads(): void {
-    this.cancelScheduledStarPrefetch();
+    this.prefetch.buffer.cancelSchedule();
     this.pageRequest?.abort(); this.pageRequest = undefined;
     this.readSession?.detach();
     this.readSession?.controller.abort();
@@ -315,7 +284,11 @@ export class GitHubService {
   public searchRule: GitHubSearchRule = getGitHubSearchRule();
 
   private constructor() {
-    this.bindControllerActions();
+    bindGitHubWorkspaceActions(this, {
+      folders: githubFolderController, hero: githubHeroController,
+      repositories: githubRepositoryController, batch: githubBatchBarController,
+      detail: githubRepoDetailController
+    });
     this.bindStorageChangeListener();
     onGitHubSearchRuleChange((rule) => {
       if (this.searchRule !== rule) {
@@ -347,57 +320,6 @@ export class GitHubService {
         } catch (_) {}
       }
     }, { prefixes: ["ghLocalStarGroupsV1:"] });
-  }
-
-  /**
-   * 将控制器的各类 UI 交互事件与服务层单向绑定
-   */
-  private bindControllerActions(): void {
-    githubFolderController.setActions({
-      select: (title) => this.selectFolder(title),
-      delete: (title) => this.deleteFolder(title),
-      dropRepository: (fullName, title) => this.dropRepositoryIntoFolder(fullName, title)
-    });
-
-    githubHeroController.setActions({
-      createFolder: () => this.promptCreateFolder(),
-      refresh: () => this.refreshRepositories(),
-      analyzeAll: () => this.analyzeAllWithAi(),
-      toggleBatch: () => this.toggleBatchMode()
-    });
-
-    githubRepositoryController.setActions({
-      openDetail: (fullName) => {
-        const repo = this.findRepository(fullName);
-        if (repo) {
-          githubRepoDetailController.open(repo.full_name, undefined, repo);
-        } else {
-          githubRepoDetailController.open(fullName);
-        }
-      },
-      removeUsed: () => {},
-      toggleSelection: (fullName) => this.toggleSelectRepo(fullName),
-      setSelection: (fullName, selected) => this.setRepoSelection(fullName, selected),
-      resetSearch: () => this.resetLocalSearch(),
-      changePage: (page) => this.changePage(page),
-      startDrag: (fullName, event) => this.startRepositoryDrag(fullName, event)
-    });
-
-    githubBatchBarController.setActions({
-      toggleSelectAll: () => this.toggleSelectAllCurrentView(),
-      toggleUsed: () => this.batchToggleUsed(),
-      analyzeAi: () => this.batchAnalyzeWithAi(),
-      unstar: () => this.batchUnstar()
-    });
-
-    if (typeof window !== "undefined") {
-      window.addEventListener("logicweaver:sync-restored", (ev: any) => {
-        const detail = ev?.detail;
-        if (detail && typeof detail === "object" && (detail.ghLocalStarGroupsV1 || detail.ghUser)) {
-          void this.loadLists();
-        }
-      });
-    }
   }
 
   // ============================================================================
@@ -564,10 +486,10 @@ export class GitHubService {
       this.pendingInitialization = undefined;
       this.initializing = false;
       if (!this.actionError) this.actionMessage = "";
-      this.resetStarPrefetchBuffer(this.cacheKey, 2, hasNext && !this.allStarsLoaded);
+      this.prefetch.reset(this.cacheKey, 2, hasNext && !this.allStarsLoaded);
       this.publishAll();
       if (hasNext && !this.allStarsLoaded) {
-        this.schedulePrefetchNextStarPage(120);
+        this.schedulePrefetchNextStarPage();
       }
 
     } catch (error: any) {
@@ -658,7 +580,7 @@ export class GitHubService {
       if (!current()) return;
       const filtered = repositories.filter(r => !this.isUnstarTombstoned(owner, r.full_name));
       this.commitStarSnapshot(filtered);
-      this.resetStarPrefetchBuffer(owner, 2, false);
+      this.prefetch.reset(owner, 2, false);
       if (!silent && !this.actionError) this.actionMessage = "";
       this.publishAll();
       await this.saveCompletedStarSnapshot(current);
@@ -672,111 +594,60 @@ export class GitHubService {
     }
   }
 
-  private schedulePrefetchNextStarPage(delayMs = 120): void {
-    this.cancelScheduledStarPrefetch();
-    const buf = this.getStarBuffer();
-    if (!buf.hasMore || buf.fetching || this.allStarsLoaded || !this.baseUrl || this.viewReadSignal?.aborted) return;
-    this.starPrefetchTimer = setTimeout(() => {
-      this.starPrefetchTimer = null;
+  private schedulePrefetchNextStarPage(): void {
+    const { buffer } = this.prefetch;
+    if (this.allStarsLoaded || !this.baseUrl || this.viewReadSignal?.aborted) return buffer.cancelSchedule();
+    buffer.schedule(() => {
       void taskScheduler.schedule(
         { id: 'github:prefetch-next-page', concurrencyGroup: 'github-prefetch', maxConcurrent: 1, priority: 'low', policy: 'local-only', signal: this.viewReadSignal },
         () => this.ensurePrefetchedNextPage()
       ).catch(() => {});
-    }, delayMs);
-    (this.starPrefetchTimer as any)?.unref?.();
+    });
   }
 
-  private hasLoadedRepoKey(lowerName: string): boolean {
-    if (this.repos.some(r => r.full_name.toLowerCase() === lowerName)) return true;
-    for (const list of this.pages.values()) {
-      if (list.some(r => r.full_name.toLowerCase() === lowerName)) return true;
-    }
-    return false;
+  private createStarPageReadContext(owner: string, session: GitHubReadSession) {
+    const headers = { ...this.headers }, token = this.token;
+    return {
+      owner,
+      baseUrl: this.baseUrl,
+      pages: this.pages,
+      repos: this.repos,
+      isCurrent: () => owner === this.cacheKey && this.isReadCurrent(session),
+      isTombstoned: (o: string, fullName: string) => this.isUnstarTombstoned(o, fullName),
+      fetchPage: (url: string) => this.fetchStarredWithRetry(url, headers, token, session.signal)
+    };
   }
 
   /**
-   * B站同款后台静默预取下一页缓冲池（绝不置 starBoardData.loading = true，不锁定分页与点击）
+   * 后台静默预取下一页缓冲池（绝不置 starBoardData.loading = true，不锁定分页与点击）
    */
   public async ensurePrefetchedNextPage(targetBufferSize = 20): Promise<void> {
     if (this.allStarsLoaded || this.initializing || !this.baseUrl || !this.total || this.starWrites > 0 || this.viewReadSignal?.aborted) {
       return;
     }
-    const buf = this.getStarBuffer();
-    if (buf.key !== this.cacheKey) {
-      let maxPage = 1;
-      for (const p of this.pages.keys()) {
-        if (p > maxPage) maxPage = p;
-      }
-      this.resetStarPrefetchBuffer(this.cacheKey, maxPage + 1, true);
-    }
-    if (buf.fetching || !buf.hasMore) return;
-    if (buf.items.length >= targetBufferSize) return;
-
     const session = this.getReadSession();
     if (!session) return;
-    const generation = buf.generation;
     const owner = this.cacheKey;
-    const headers = { ...this.headers }, token = this.token, baseUrl = this.baseUrl;
-    buf.fetching = true;
-
-    try {
-      while (buf.items.length < targetBufferSize && buf.hasMore) {
-        if (generation !== buf.generation || owner !== this.cacheKey || !this.isReadCurrent(session)) return;
-        const apiPage = Math.max(2, buf.nextApiPage);
-        if (this.pages.has(apiPage)) {
-          buf.nextApiPage = apiPage + 1;
-          continue;
-        }
-        const res = await this.fetchStarredWithRetry(
-          `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}per_page=20&page=${apiPage}`,
-          headers,
-          token,
-          session.signal
-        );
-        if (generation !== buf.generation || owner !== this.cacheKey || !this.isReadCurrent(session)) return;
-        buf.nextApiPage = apiPage + 1;
-        const hasNext = Boolean(/rel="next"/.test(String(res.link || "")) && res.items.length > 0);
-        buf.hasMore = hasNext;
-
-        for (const item of res.items) {
-          const lower = item.full_name.toLowerCase();
-          if (this.isUnstarTombstoned(owner, item.full_name)) continue;
-          if (this.hasLoadedRepoKey(lower)) continue;
-          if (buf.items.some(existing => existing.full_name.toLowerCase() === lower)) continue;
-          buf.items.push(item);
-        }
-
-        if (!hasNext && buf.items.length === 0) {
-          this.allStarsLoaded = true;
-          this.publishFolders();
-        }
-        break;
-      }
-    } catch {
-      // 后台静默预取失败不打扰用户当前操作
-    } finally {
-      if (generation === buf.generation) {
-        buf.fetching = false;
-      }
+    const exhausted = await this.prefetch.prefetchNext({
+      ...this.createStarPageReadContext(owner, session),
+      targetBufferSize
+    });
+    if (exhausted && owner === this.cacheKey && this.isReadCurrent(session)) {
+      this.allStarsLoaded = true;
+      this.publishFolders();
     }
   }
 
   private promoteBufferedItems(count: number, targetPage?: number): GitHubRawRepo[] {
-    const buf = this.getStarBuffer();
-    if (count <= 0 || buf.key !== this.cacheKey || !buf.items.length) return [];
-    const promoted = buf.take(count, (candidate) => {
-      const lower = candidate.full_name.toLowerCase();
-      return !this.isUnstarTombstoned(this.cacheKey, candidate.full_name) && !this.hasLoadedRepoKey(lower);
+    return this.prefetch.promote({
+      owner: this.cacheKey,
+      pages: this.pages,
+      repos: this.repos,
+      count,
+      targetPage,
+      isTombstoned: (o, fullName) => this.isUnstarTombstoned(o, fullName),
+      onNeedPrefetch: () => this.schedulePrefetchNextStarPage()
     });
-    if (promoted.length > 0) {
-      const destPage = targetPage ?? Math.max(1, ...Array.from(this.pages.keys()));
-      const existing = this.pages.get(destPage) || [];
-      this.pages.set(destPage, [...existing, ...promoted]);
-    }
-    if (buf.isLow(6)) {
-      this.schedulePrefetchNextStarPage(120);
-    }
-    return promoted;
   }
 
   private getLoadedUncatCount(): number {
@@ -789,7 +660,7 @@ export class GitHubService {
   public async prepareBoardUncatPage(targetBoardPage: number, boardPageSize: number, maxAdditionalPages = Number.POSITIVE_INFINITY): Promise<void> {
     if (this.allStarsLoaded || !this.baseUrl || this.initializing || this.viewReadSignal?.aborted) return;
     const neededTotal = Math.max(boardPageSize, targetBoardPage * boardPageSize);
-    const buf = this.getStarBuffer();
+    const buf = this.prefetch.buffer;
 
     // 1. 优先从预取缓冲池 0ms 释放下一页数据到 pages（不设任何 loading 锁）
     if (this.getLoadedUncatCount() < neededTotal && buf.key === this.cacheKey && buf.items.length > 0) {
@@ -804,57 +675,34 @@ export class GitHubService {
     // 2. 若仍不够（例如用户直接跳到很靠后的页码），按需拉取缺失页
     const boundedRead = Number.isFinite(maxAdditionalPages);
     if (this.getLoadedUncatCount() < neededTotal && !this.allStarsLoaded && !(boundedRead && buf.fetching)) {
-      if (boundedRead) this.cancelScheduledStarPrefetch();
+      if (boundedRead) this.prefetch.buffer.cancelSchedule();
       const session = this.getReadSession();
       if (!session) return;
       const owner = this.cacheKey;
-      const headers = { ...this.headers }, token = this.token, baseUrl = this.baseUrl;
       try {
-        let fetchedPages = 0;
-        while (this.getLoadedUncatCount() < neededTotal && !this.allStarsLoaded && fetchedPages < maxAdditionalPages) {
-          if (!this.isReadCurrent(session) || owner !== this.cacheKey) return;
-          const apiPage = Math.max(2, buf.key === owner ? buf.nextApiPage : 2);
-          if (this.pages.has(apiPage)) {
-            if (buf.key === owner) buf.nextApiPage = apiPage + 1;
-            continue;
-          }
-          fetchedPages++;
-          const res = await this.fetchStarredWithRetry(
-            `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}per_page=20&page=${apiPage}`,
-            headers,
-            token,
-            session.signal
-          );
-          if (!this.isReadCurrent(session) || owner !== this.cacheKey) return;
-          const fresh = res.items.filter(item => {
-            const lower = item.full_name.toLowerCase();
-            return !this.isUnstarTombstoned(owner, item.full_name) && !this.hasLoadedRepoKey(lower);
-          });
-          this.pages.set(apiPage, fresh);
-          const hasNext = Boolean(/rel="next"/.test(String(res.link || "")) && res.items.length > 0);
-          if (buf.key === owner) {
-            buf.nextApiPage = Math.max(buf.nextApiPage, apiPage + 1);
-            buf.hasMore = hasNext;
-            if (buf.items.length > 0) {
-              const pageKeys = new Set(fresh.map(i => i.full_name.toLowerCase()));
-              buf.removeWhere(i => pageKeys.has(i.full_name.toLowerCase()));
+        const fetchedAny = await this.prefetch.fetchMissingUncatPages({
+          ...this.createStarPageReadContext(owner, session),
+          neededTotal,
+          maxAdditionalPages,
+          getLoadedUncatCount: () => this.getLoadedUncatCount(),
+          onPageLoaded: (allStarsExhausted) => {
+            if (allStarsExhausted) {
+              this.allStarsLoaded = true;
             }
+            this.rebuildLoadedRepos();
+            this.publishAll();
           }
-          if (!hasNext) {
-            this.allStarsLoaded = true;
-          }
-          this.rebuildLoadedRepos();
-          this.publishAll();
-          if (!hasNext) break;
+        });
+        if (fetchedAny) {
+          await this.savePageCache(() => this.isReadCurrent(session) && owner === this.cacheKey);
         }
-        await this.savePageCache(() => this.isReadCurrent(session) && owner === this.cacheKey);
       } catch {
         // 保持已有分页可浏览
       }
     }
 
     if (!this.allStarsLoaded && buf.hasMore && buf.items.length < Math.max(20, boardPageSize)) {
-      this.schedulePrefetchNextStarPage(120);
+      this.schedulePrefetchNextStarPage();
     }
   }
 
@@ -958,7 +806,7 @@ export class GitHubService {
         if (owner !== this.cacheKey) return false;
         try { this.lastLocalGroupSnapshot = JSON.stringify(data); } catch {}
         this.applyLocalGroups(data); this.actionMessage = message; this.actionError = false; categoryFeedback.message = "";
-        if (!this.allStarsLoaded && this.getStarBuffer().key === owner && this.getStarBuffer().items.length > 0) {
+        if (!this.allStarsLoaded && this.prefetch.buffer.key === owner && this.prefetch.buffer.items.length > 0) {
           this.promoteBufferedItems(1);
           this.rebuildLoadedRepos();
         }
@@ -1027,16 +875,7 @@ export class GitHubService {
     const owner = this.cacheKey;
     if (!owner) return;
     const oldName = this.defaultFolderName || DEFAULT_STAR_FOLDER_NAME;
-    let newName: string | null;
-    try {
-      newName = await appDialog.prompt({
-        title: "重命名默认仓库",
-        message: "所有未单独归类的 Star 仓库都会集中在此默认文件夹中：",
-        placeholder: "默认仓库名称…",
-        defaultValue: oldName
-      });
-    } catch { return; }
-    const trimmed = newName?.trim();
+    const trimmed = await workspaceDialogs.renameDefault(oldName);
     if (!trimmed || trimmed === oldName || owner !== this.cacheKey) return;
     await this.mutateLocalGroups(data => {
       renameDefaultLocalGroup(data, trimmed);
@@ -1056,16 +895,7 @@ export class GitHubService {
   public async renameFolder(id: string, oldName: string): Promise<void> {
     const owner = this.cacheKey;
     if (!owner) return;
-    let newName: string | null;
-    try {
-      newName = await appDialog.prompt({
-        title: "重命名本地分组",
-        message: `将「${oldName}」修改为新的分组名称：`,
-        placeholder: "新分组名称…",
-        defaultValue: oldName
-      });
-    } catch { return; }
-    const trimmed = newName?.trim();
+    const trimmed = await workspaceDialogs.renameGroup(oldName);
     if (!trimmed || trimmed === oldName || owner !== this.cacheKey) return;
     await this.mutateLocalGroups(data => renameLocalGroup(data, id, trimmed), `本地分组已重命名为「${trimmed}」。`, owner);
   }
@@ -1117,11 +947,7 @@ export class GitHubService {
     const target = this.lists.find(l => l.id === id);
     const owner = this.cacheKey;
     if (!target || !owner) return;
-    const confirmed = await appDialog.confirm({
-      title: "解散目录分组",
-      message: `确定解散目录分组「${target.name}」吗？下级收藏夹和仓库都会完整保留并移到上一级。`,
-      danger: false
-    });
+    const confirmed = await workspaceDialogs.unwrap(target.name);
     if (confirmed && owner === this.cacheKey) {
       await this.mutateLocalGroups(data => {
         unwrapLocalContainer(data, id);
@@ -1133,13 +959,7 @@ export class GitHubService {
     const target = this.lists.find(list => list.name === title), owner = this.cacheKey;
     if (!target || !owner) return;
     const isContainer = target.kind === "container";
-    const confirmed = await appDialog.confirm({
-      title: isContainer ? "删除目录及下级分组" : "删除本地分组",
-      message: isContainer
-        ? `确定删除目录「${title}」及其下属全部子分组吗？GitHub 收藏不会被取消。`
-        : `确定删除本机分组「${title}」吗？其他分组和 GitHub 收藏不会改变。`,
-      danger: true
-    });
+    const confirmed = await workspaceDialogs.deleteGroup(title, isContainer);
     if (confirmed && owner === this.cacheKey)
       await this.mutateLocalGroups(data => removeLocalGroup(data, target.id), "本地分组已删除，GitHub 收藏未改变。", owner);
   }
@@ -1147,16 +967,7 @@ export class GitHubService {
   public async promptCreateContainer(parentId?: string): Promise<void> {
     const owner = this.cacheKey;
     if (!owner) { this.actionMessage = "请先配置 GitHub 账号并读取收藏。"; this.actionError = true; this.publishStatus(); return; }
-    let name: string | null;
-    try {
-      name = await appDialog.prompt({
-        title: "新建目录分组",
-        message: "只用于整理左侧收藏夹树，可拖入多个收藏夹收纳（类似 B 站本地分组）。",
-        placeholder: "目录分组名称（如：具身智能、AI 基础设施）…",
-        defaultValue: ""
-      });
-    } catch { return; }
-    const trimmed = name?.trim();
+    const trimmed = await workspaceDialogs.createContainer();
     if (!trimmed || owner !== this.cacheKey) return;
     await this.mutateLocalGroups(data => addLocalContainer(data, trimmed, parentId), `目录分组「${trimmed}」已创建。`, owner);
   }
@@ -1164,24 +975,11 @@ export class GitHubService {
   public async promptCreateFolder(parentPrefix?: string): Promise<void> {
     const owner = this.cacheKey;
     if (!owner) { this.actionMessage = "请先配置 GitHub 账号并读取收藏。"; this.actionError = true; this.publishStatus(); return; }
-    let name: string | null;
     const prefix = parentPrefix?.trim();
     const matchedParent = prefix ? this.lists.find(l => l.name === prefix) : undefined;
     const isContainerParent = matchedParent?.kind === "container";
     const isSub = Boolean(prefix) && !isContainerParent;
-    try {
-      name = await appDialog.prompt({
-        title: matchedParent ? `新建「${prefix}」的子收藏夹` : "新建本地收藏夹",
-        message: isContainerParent
-          ? `将在目录分组「${prefix}」下新建收藏夹。`
-          : isSub
-            ? `将在「${prefix}」下创建子分组，系统会自动加上前缀。`
-            : "分组仅保存在本机，不创建 GitHub Lists。",
-        placeholder: isSub ? `子分组名称（如：工具、论文），自动归入 ${prefix}/…` : "收藏夹名称（如：前端工具、深度学习）…",
-        defaultValue: isSub ? `${prefix}/` : ""
-      });
-    } catch { return; }
-    const raw = name?.trim();
+    const raw = await workspaceDialogs.createFolder(prefix, Boolean(matchedParent), isContainerParent);
     if (!raw || owner !== this.cacheKey) return;
 
     let finalName = raw;
@@ -1396,7 +1194,7 @@ export class GitHubService {
       pages: this.pages,
       categoryRepos: this.categoryRepos,
       total: this.total,
-      buffer: this.getStarBuffer(),
+      buffer: this.prefetch.buffer,
       removeTombstone: (o, fullName) => this.removeUnstarTombstone(o, fullName)
     });
     if (!changed) return;
@@ -1431,7 +1229,7 @@ export class GitHubService {
     const target = this.copyStarTarget(repo);
     const owner = this.cacheKey;
     const pendingKey = `${owner}/${target.full_name.toLowerCase()}`;
-    const pendingSet = this.getPendingUnstars();
+    const pendingSet = this.pendingUnstars ??= new Set<string>();
     if (pendingSet.has(pendingKey)) return false;
     pendingSet.add(pendingKey);
 
@@ -1446,7 +1244,7 @@ export class GitHubService {
           };
         },
         executeWrite: ({ signal, markDispatched }) =>
-          this.enqueueStarWrite(
+          this.writes.enqueue(
             async () => {
               if (signal.aborted) return { state: "cancelled" as const };
               markDispatched();
@@ -1459,7 +1257,7 @@ export class GitHubService {
             }
           ),
         classifyWrite: (res) => (res.state === "cancelled" ? "cancelled" : res.state),
-        executeRestore: () => this.enqueueStarWrite(() => submitGitHubStar(target.full_name, headers, true), 650),
+        executeRestore: () => this.writes.enqueue(() => submitGitHubStar(target.full_name, headers, true), 650),
         classifyRestore: (res) => res.state === "confirmed",
         notifyUndo: (onUndo) => {
           githubStatusController.update({
@@ -1525,11 +1323,7 @@ export class GitHubService {
     this.starConfirmationPending = true;
     let accepted = false;
     try {
-      accepted = await appDialog.confirm({
-        title: batch ? "批量取消 Star 确认" : "取消收藏确认",
-        message: batch ? `确定取消这 ${targets.length} 个仓库的 Star 吗？仅处理本次确认前选中的仓库；本地分类与备注保留。` : `确定取消「${targets[0].full_name}」的 Star 吗？本地分类与备注保留。`,
-        danger: true
-      });
+      accepted = await workspaceDialogs.unstar(batch, targets.length, targets[0].full_name);
     } finally { this.starConfirmationPending = false; }
     if (!accepted) return;
     if (revision !== this.accountRevision || signal?.aborted || signal !== this.viewReadSignal) {
@@ -1561,7 +1355,7 @@ export class GitHubService {
         }
         break;
       }
-      const res = await this.enqueueStarWrite(() => submitGitHubStar(repo.full_name, headers, false), 650);
+      const res = await this.writes.enqueue(() => submitGitHubStar(repo.full_name, headers, false), 650);
       if (res.state === "confirmed") {
         confirmed++;
       } else {
@@ -1597,8 +1391,7 @@ export class GitHubService {
   }
 
   public async starRepository(repo: GitHubRawRepo, silent = false): Promise<boolean> {
-    if (!this.token && !silent && !this.viewReadSignal?.aborted && typeof window !== "undefined") {
-      window.open(`https://github.com/${repo.full_name.split("/").map(encodeURIComponent).join("/")}`, "_blank", "noopener,noreferrer");
+    if (!this.token && !silent && !this.viewReadSignal?.aborted && openRepositoryOnGitHub(repo.full_name)) {
       this.actionMessage = "已打开仓库页面，请在 GitHub 上操作 Star。"; this.publishStatus(); return false;
     }
     if (!this.canStartStarWrite()) return false;

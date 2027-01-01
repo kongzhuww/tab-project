@@ -5,8 +5,8 @@
 在仓库根目录运行。先按改动选一行，找不到再搜索测试名。目录均相对 `tests/`。
 
 - 查分组：`node tools/toolbox/run.mjs tests`，加 `--module=build` 只看一个主题。
-- 查本地改动：`node tools/toolbox/run.mjs affected`，确认范围后加 `--run` 跑推荐的 Node 测试。
-- 交付摘要：`node tools/toolbox/run.mjs verify --brief`（会重新构建；专项浏览器验收另跑）。
+- 查本地改动：`node tools/toolbox/run.mjs affected`，用 `--files=相对路径`、`--staged` 或 `--base=HEAD~1` 限定范围，`--why` 看理由。`--run` 跑推荐的 Node 测试，`--checks` 跑建议的本地检查。范围只影响选择，不切换工作区；审计与失败对照见 [工具箱说明](../tools/toolbox/README.md)。
+- 交付摘要：`node tools/toolbox/run.mjs verify --brief`（默认 delivery 计划，会重新构建；专项浏览器验收另跑）。验证计划统一定义在 `tools/toolbox/verification-plan.mjs`；`npm run verify:all` 是其 release 超集，增加隔离发行重建与指纹交接，不另维护检查清单。
 
 | 改动 | 优先查找 | 需要时补跑 Toolbox |
 |---|---|---|
@@ -27,7 +27,7 @@ node tools/toolbox/run.mjs generated
 ```
 
 - `npm test` 默认静默成功用例和日志，无警告时只回一行 `OK`（`npm test --silent` 可省去 npm 标题）；失败才输出用例位置、断言及失败文件的日志上下文，失败/取消仍返回非零。需要完整过程用 `npm test -- --verbose`，显式 `--test-reporter=tap` / `junit` 等保持原样（Toolbox 的结构化消费不受影响）。需要跳过与 TODO 统计时设置 `TAB_TEST_COUNTS=1`；零匹配或全部跳过不报 OK。
-- 定向用 `node --test`；`npm test` 会追加全量文件。交付前仍按 AGENTS.md 跑完整检查，只回传计数和失败摘要。
+- 定向用 `node --test`；`npm test` 会追加全量文件。开发可用 `verify --profile=dev` 只做依赖、类型、测试与 diff；交付按 AGENTS.md 跑 delivery 计划，保留 REVIEW、跳过计数和失败摘要，不在完整计划之后重复执行同一检查。
 - 构建产物或浏览器检查先跑 `npm run check`。Toolbox 的前置条件、隔离方式与参数见 [工具箱说明](../tools/toolbox/README.md)；默认命令不包含所有专项。
 - 新测试按主要职责归类，行为写进测试标题。仅特殊前置条件、真实服务边界或跨模块流程需要补文档，不维护逐文件清单。
 
@@ -37,8 +37,8 @@ node tools/toolbox/run.mjs generated
 - 插件资料只读：`node --test tests/readonly/local-resources.test.mjs tests/readonly/resource-runtime.test.mjs tests/readonly/local-native-ipc.test.mjs`。仅合成资料/临时IPC，覆盖明确来源、共享备注清空/历史冲突、AI范围/远程发送/组件禁用/撤销、书签与RSS站点权限、revision续页拒绝、流式/XML限制和无写入。运行中不读取真实资料，不把本机IPC误当仅本机模型。
 - POSIX 只读安装：`node --test tests/readonly/posix-install.test.mjs`，仅在隔离 HOME 中执行生成的安装器；覆盖配置权限、更新保留密钥、绑定冲突/符号链接/长 socket 路径拒绝、runner 参数与路径转义、真实 Host 握手和重连，不读取真实账号。Mac 临时 socket 测试使用短路径以避开系统默认临时目录的长度限制；Linux 浏览器须另行实测。
 - 只读任务入口：`node --test tests/readonly/*.test.mjs`。`compact-contract.test.mjs` 验证单一方法源/实际工厂/Host 生成物一致、titles 瘦身、链接去敏、预算预检和错误引导；`version-state.test.mjs` 用合成 DOM/权限与 Native 帧验证状态页和版本诊断，不接管真实浏览器或读取个人账号。`native-ipc` / `native-stdio-handshake` 使用临时配置验证真实进程/IPC，不读取既有 IPC 密钥。DOM 测试与静态主题检查不等于浏览器视觉验收。
-- `WARN` 不阻塞 CI：CSS 的 !important、裸色值、首屏 KiB 预算及结构增量线索。语法、缺失资源、禁用依赖、既有隔离规则和测试断言仍阻塞。用 `node tools/toolbox/run.mjs architecture --json` 查结构差异；`verify --verbose` 查分项日志。
-- `npm run check` 后执行 `npm run audit:startup`，或 `npm run audit:startup -- --json` 查看各入口最大的静态依赖。发布构建会校验实际扩展目录的 HTML、同步 ES 导入、入口样式及 KiB 预算。预算不等于实测耗时或内存，动态导入、运行时请求、媒体和内联脚本不计入。
+- `WARN` 不阻塞 CI：CSS 的 !important、裸色值及结构增量线索。语法、缺失资源、禁用依赖、既有隔离规则和测试断言仍阻塞。用 `node tools/toolbox/run.mjs architecture --json` 查结构差异；`verify --verbose` 查分项日志。
+- `npm run check` 后执行 `npm run audit:startup`，或 `npm run audit:startup -- --json` 查看各入口体积统计与最大的静态依赖。发布构建会校验实际扩展目录的 HTML、同步 ES 导入、入口样式及禁用急切导入；不设固定首屏 KiB 预算告警。静态字节数不等于实测耗时或内存，动态导入、运行时请求、媒体和内联脚本不计入。
 - `node --test tests/runtime/runtime-races.test.mjs` 验证书签失效、播放队列补全及按前缀读取的一致性。
 
 ## 跨端同步与历史数据兼容验收
@@ -51,7 +51,7 @@ node tools/toolbox/run.mjs generated
 
 ## 现行规则
 
-根 AGENTS.md 已按用户最新要求解除断言/无头 E2E 禁令。允许分层引入测试，但不得使用日常浏览器资料、真实凭据或云端写入作默认验证。本文不将旧的“本轮未运行测试”历史记录改写成已经完成。
+允许分层引入离线断言和隔离无头 E2E；不得使用日常浏览器资料、真实凭据或云端写入作默认验证。历史测试记录不代表当前版本已验收。
 
 ## 当前命令
 
@@ -61,8 +61,8 @@ npm run check
 git diff --check
 ```
 
-- `npm test`：Node 内置 test runner（Node 22.13+），通过 `scripts/run-tests.mjs` 递归发现 `tests/**/*.test.mjs` 下的离线自动化测试（数量以实际运行输出为准，避免新增测试后文档数字失真），无需安装额外测试依赖。覆盖发行策略、国际化、UI 统一契约（`tests/sdk/ui-unification.test.mjs`、`tests/architecture/unified-ai-workspace.test.mjs`）、多提供商模型中心与双传输 MCP 中心（`tests/architecture/model-registry-and-mcp.test.mjs`）、SVG 图标库（`tests/sdk/icon-asset-library.test.mjs`）、Manifest 权限与主机边界（`tests/security/manifest-permissions.test.mjs`）、存储/WebDAV 同步、核心状态机（FSM）、AI 工作区/定时调度/数字员工、书签与桌面整理专员及 GitHub 仓库分类专员（`tests/github/github-organizer.test.mjs`）等。部分测试使用 Node 内置 `stripTypeScriptTypes`（可能输出实验性 API 警告）。CI 与 Release 工作流均在执行前验证，依赖镜像不可达不应阻止这组零依赖测试。
-- `npm run check`：类型检查显式关闭增量缓存，避免 Vue/TypeScript 的旧 build-info 在跨模块类型变化后产生循环推断误报；不放宽 strict 或跳过类型检查。先校验所有 `_locales` 中解析后的扩展名称（最多 75 字符）和简介（最多 132 字符），再执行 TypeScript 检查及 Vite/后台构建，不冒充功能测试。隔离发行构建也包含该校验脚本。
+- `npm test`：Node 内置 test runner（Node 22.13+），通过 `scripts/run-tests.mjs` 递归发现 `tests/**/*.test.mjs` 下的离线自动化测试（数量以实际运行输出为准，避免新增测试后文档数字失真），使用已安装的项目依赖，部分用例需要 Vue、TypeScript 或 esbuild；测试运行器本身无需独立框架。覆盖发行策略、国际化、UI 统一契约（`tests/sdk/ui-unification.test.mjs`、`tests/architecture/unified-ai-workspace.test.mjs`）、多提供商模型中心与双传输 MCP 中心（`tests/architecture/model-registry-and-mcp.test.mjs`）、SVG 图标库（`tests/sdk/icon-asset-library.test.mjs`）、Manifest 权限与主机边界（`tests/security/manifest-permissions.test.mjs`）、存储/WebDAV 同步、核心状态机（FSM）、AI 工作区/定时调度/数字员工、书签与桌面整理专员及 GitHub 仓库分类专员（`tests/github/github-organizer.test.mjs`）等。部分测试使用 Node 内置 `stripTypeScriptTypes`（可能输出实验性 API 警告）。CI 与 Release 工作流在安装项目依赖后执行；离线执行不代表可以缺少这些依赖。
+- `npm run check`：类型检查使用 `tsconfig.ui.json` 的增量缓存；疑似缓存问题用 `npm run ui:typecheck:full` 关闭增量复核，不放宽 strict 或跳过类型检查。先校验所有 `_locales` 中解析后的扩展名称（最多 75 字符）和简介（最多 132 字符），再执行 TypeScript 检查及 Vite/后台构建，不冒充功能测试。隔离发行构建也包含该校验脚本。
 - `npm run release:build`：按需验证隔离发行构建，生成本地副本，不上传或发布。
 
 ## 已覆盖：发行策略

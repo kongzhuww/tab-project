@@ -1,47 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { readFile, lstat, readlink } from 'node:fs/promises';
+import { checkGuidanceReferences, missingReferences } from '../../tools/toolbox/doc-references.mjs';
 
-const read = path => readFile(new URL(`../../${path}`, import.meta.url), 'utf8');
+const url = path => new URL(`../../${path}`, import.meta.url);
+const read = path => readFile(url(path), 'utf8');
 
-test('repository instructions stay consolidated, accurate, and aligned with runtime capabilities', async () => {
-  const [agents, moduleIndex, modulesDoc, readme, readmeEn, manifest, nativeHost] = await Promise.all([
-    read('AGENTS.md'),
-    read('docs/MODULE_INDEX.md'),
-    read('docs/agent/modules.md'),
-    read('README.md'),
-    read('README.en.md'),
-    read('manifest.json'),
-    read('native-host/tab-project-native-host.mjs'),
+test('agent entrypoints share one source and route to nonempty task guidance', async () => {
+  const agents = await read('AGENTS.md');
+  assert.ok(agents.trim());
+  for (const alias of ['CLAUDE.md', 'GEMINI.md']) {
+    assert.equal((await lstat(url(alias))).isSymbolicLink(), true, `${alias} must share AGENTS.md`);
+    assert.equal((await readlink(url(alias))).replaceAll('\\', '/'), 'AGENTS.md');
+    assert.equal(await read(alias), agents);
+  }
+  // 路由是协作入口契约；不约束字节数、自然语言措辞、版本或业务组件名称。
+  const routes = [...agents.matchAll(/\]\((docs\/agent\/[^)]+\.md)\)/g)].map(match => match[1]);
+  assert.ok(routes.length > 0, 'Missing task guidance routes');
+  for (const path of routes) assert.ok((await read(path)).trim(), `Empty guidance: ${path}`);
+});
+
+test('current guidance links and explicit file references resolve before building', () => {
+  const { missing } = checkGuidanceReferences();
+  assert.deepEqual(missing, []);
+});
+
+test('reference checker covers nested guidance, root HTML and markdown links without fixing prose or length', () => {
+  const files = new Set(['src/theme/theme-init.ts', 'AGENTS.md', 'docs/agent/runtime.md', 'newtab.html', 'docs/a b.md']);
+  const docs = {
+    'AGENTS.md': '任意表述。'.repeat(1000) + '\n[运行](docs/agent/runtime.md) `newtab.html`',
+    'docs/agent/runtime.md': '[入口](../../newtab.html#entry) `src/theme/theme-init.ts` [构建产物](../../generated/view.js)\n[带空格](../a%20b.md)\n[缺失](../missing.md)\n`github.html`\n`src/styles/missing.css`\n[外部](https://example.invalid/path) [本页](#entry)\n```ts\n`example.html`\n```\n`src/**/*.ts` `src/core/` `chrome.storage.local`'
+  };
+  assert.deepEqual(missingReferences(docs, path => files.has(path)), [
+    'docs/agent/runtime.md:3 -> docs/missing.md',
+    'docs/agent/runtime.md:4 -> github.html',
+    'docs/agent/runtime.md:5 -> src/styles/missing.css'
   ]);
-  const hostVersion = nativeHost.match(/export const HOST_VERSION = '([^']+)'/)?.[1];
-  assert.ok(hostVersion, 'Missing HOST_VERSION in native-host/tab-project-native-host.mjs');
-
-  assert.ok(Buffer.byteLength(agents) <= 3072, 'Move task-specific guidance to docs/agent/');
-  for (const name of ['runtime', 'ui', 'sdk', 'modules']) {
-    const path = `docs/agent/${name}.md`;
-    assert.ok(agents.includes(`](${path})`) && (await read(path)).trim(), `Missing guidance: ${path}`);
-  }
-  assert.ok(JSON.parse(manifest).optional_permissions.includes('nativeMessaging'));
-  assert.match(agents, /现行 `manifest\.json` 在 `optional_permissions` 中包含 `nativeMessaging`/);
-  assert.doesNotMatch(agents, /仓库现行版本为 \*\*v1\.0\.21/);
-  assert.match(agents, /B站订阅不预置 UP 主/);
-  assert.match(agents, /AI 工作区入口 `AiWorkspaceDialog\.vue`/);
-  assert.doesNotMatch(agents, /AI 工作区 \/ Multica/);
-  assert.match(modulesDoc, /\*\*AI 工作区\*\*.*AiWorkspaceDialog\.vue/);
-  assert.doesNotMatch(modulesDoc, /AI 工作区 \/ Multica/);
-  assert.match(moduleIndex, /AI 工作区[\s\S]*AiWorkspaceDialog\.vue/);
-  assert.equal(existsSync(new URL('../../src/ai-workspace/AiWorkspaceDialog.vue', import.meta.url)), true);
-  assert.match(agents, /--window-focus-color.*仅用于.*聚焦边框/);
-  assert.ok(agents.includes(`HOST_VERSION ${hostVersion}`), `AGENTS.md should match HOST_VERSION ${hostVersion}`);
-  assert.doesNotMatch(agents, /禁止模块内放置「刷新」按钮/);
-  assert.ok(moduleIndex.includes(`v${hostVersion}`), `docs/MODULE_INDEX.md should match native-host v${hostVersion}`);
-
-  for (const stalePath of ['.cursorrules', '.cursorignore', 'ARCHITECTURE.md', 'PROJECT_CONVENTIONS.md', 'docs/history', 'docs/images', 'store-assets']) {
-    assert.equal(existsSync(new URL(`../../${stalePath}`, import.meta.url)), false, `${stalePath} should stay deleted`);
-  }
-  for (const doc of [agents, moduleIndex, readme, readmeEn]) {
-    assert.doesNotMatch(doc, /ARCHITECTURE\.md|PROJECT_CONVENTIONS\.md|docs\/CURRENT_STATE\.md|docs\/AGENT_MODULE_RULES\.md|docs\/DEVELOPMENT_BUILD\.md|docs\/AI_WORKSPACE_SCHEDULING\.md/);
-  }
+  assert.deepEqual(missingReferences({ 'docs/a.md': '[越界](../../outside.md)' }, () => true), ['docs/a.md:1 -> ../outside.md']);
 });

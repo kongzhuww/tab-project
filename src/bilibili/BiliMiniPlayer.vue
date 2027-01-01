@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import {
   biliMiniPlayerState,
   biliActiveMiniPlayerId,
@@ -9,7 +9,6 @@ import {
 } from "./mini-player-store";
 import { getBiliQualityShortLabel, bilibiliService } from "../services/bilibili.service";
 import { subtitleModalController } from "./subtitle-modal-store";
-import { attachBiliPlaybackSync, detachBiliPlaybackSync } from "./playback-sync";
 import { bilibiliChannelService } from "../services/bilibili-channel.service";
 import { formatBiliCompactNumber } from "./channel-format";
 import BiliRichText from "./BiliRichText.vue";
@@ -22,16 +21,14 @@ import { useVideoFailover } from "./use-video-failover";
 import { useVideoHoldSpeed } from "./video-hold-speed";
 import BiliVideoBoostHud from "./BiliVideoBoostHud.vue";
 import BiliVideoControls from "./BiliVideoControls.vue";
+import { useMiniPlayerPlayback } from "./useMiniPlayerPlayback";
 import { biliTheaterController } from "./theater-store";
 import { windowManagerController } from "../core/window-manager.store";
-import { updateReadOnlyUiBilibiliPlayback } from "../readonly/ui-context";
 import { t } from "../i18n";
 
 const props = defineProps<{ session?: BiliMiniPlayerState }>();
 const state = props.session ?? biliMiniPlayerState;
 const controller = {
-  play: () => biliMiniPlayerController.play(state.id),
-  pause: () => biliMiniPlayerController.pause(state.id),
   bringToFront: () => biliMiniPlayerController.bringToFront(state.id),
   toggleCollapse: (collapsed?: boolean) => biliMiniPlayerController.toggleCollapse(collapsed, state.id),
   toggleMute: (muted?: boolean) => biliMiniPlayerController.toggleMute(state.id, muted),
@@ -78,77 +75,33 @@ watch(pageExpanded, (expanded, _, onCleanup) => {
 watch(() => state.collapsed || !state.isOpen || state.useIframe || !state.videoSrc, unavailable => {
   if (unavailable) pageExpanded.value = false;
 });
-const controlsVisible = ref(false);
-const controlsInteracting = ref(false);
-let controlsHideTimer: ReturnType<typeof setTimeout> | null = null;
-
-function clearControlsHideTimer() {
-  if (controlsHideTimer != null) {
-    clearTimeout(controlsHideTimer);
-    controlsHideTimer = null;
-  }
-}
-
-function scheduleControlsHide() {
-  clearControlsHideTimer();
-  if (!state.isPlaying || controlsInteracting.value) return;
-  controlsHideTimer = setTimeout(() => {
-    if (state.isPlaying && !controlsInteracting.value) {
-      controlsVisible.value = false;
-    }
-    controlsHideTimer = null;
-  }, 2200);
-}
-
-function onScreenPointerEnter() {
-  controlsVisible.value = true;
-  scheduleControlsHide();
-}
-
-function onScreenPointerMove() {
-  controlsVisible.value = true;
-  scheduleControlsHide();
-}
-
-function onScreenPointerLeave() {
-  clearControlsHideTimer();
-  if (!controlsInteracting.value) {
-    controlsVisible.value = false;
-  }
-}
-
-function onScreenFocusOut(event: FocusEvent) {
-  const next = event.relatedTarget as Node | null;
-  if (!next || !screenRef.value?.contains(next)) {
-    if (!controlsInteracting.value && state.isPlaying) {
-      controlsVisible.value = false;
-    }
-  }
-}
-
-function onControlsInteractingChange(interacting: boolean) {
-  controlsInteracting.value = interacting;
-  if (interacting) {
-    clearControlsHideTimer();
-    controlsVisible.value = true;
-  } else {
-    scheduleControlsHide();
-  }
-}
-
-function togglePlayPause() {
-  const el = videoRef.value;
-  if (!el) return;
-  if (el.paused) {
-    void el.play().catch(() => {});
-  } else {
-    el.pause();
-  }
-}
-
-function onVideoClick() {
-  togglePlayPause();
-}
+const {
+  controlsVisible,
+  controlsInteracting,
+  isBuffering,
+  clearBuffering,
+  showControls,
+  onScreenPointerLeave,
+  onScreenFocusOut,
+  onControlsInteractingChange,
+  onVideoWaiting,
+  onVideoStalled,
+  togglePlayPause,
+  onVideoClick,
+  onLoadedMetadata,
+  onTimeUpdate,
+  onPlay,
+  onPause,
+  onVolumeChange,
+  onEnded,
+  prevEpisode,
+  nextEpisode
+} = useMiniPlayerPlayback({
+  state,
+  videoRef,
+  screenRef,
+  onTimeUpdate: updateFlyingDanmakus
+});
 
 useVideoFailover(state, videoRef, () => {
   state.errorMsg = t("bili.player.loadError");
@@ -578,31 +531,6 @@ function parseCommentTokens(message: string, emotes?: Record<string, string>): C
   return tokens;
 }
 
-// 监听播放倍速同步到 video 元素
-watch(
-  () => state.playbackRate,
-  (rate) => {
-    if (videoRef.value) {
-      videoRef.value.playbackRate = rate;
-    }
-  }
-);
-
-// 监听 videoSrc / bvid 变更，自动播放并设置倍速，同时将台词实时同步到底部台词栏
-watch(
-  () => [state.videoSrc, state.bvid],
-  async ([newSrc, bvid]) => {
-    if (newSrc && bvid) {
-      await nextTick();
-      if (!videoRef.value || state.videoSrc !== newSrc || state.bvid !== bvid) return;
-      videoRef.value.playbackRate = state.playbackRate;
-      videoRef.value.play().catch(() => {});
-      void attachBiliPlaybackSync({ bvid: state.bvid, title: state.title, cover: state.cover }, videoRef.value);
-    }
-  },
-  { immediate: true }
-);
-
 // 拖拽与缩放高性能调度 (rAF 节流 + 零 VNode Diff 架构)
 let dragRafId = 0;
 let currentLeft = 0;
@@ -820,160 +748,6 @@ function onResizePointerDown(e: PointerEvent) {
   document.addEventListener("visibilitychange", onResizeVisibilityChange);
 }
 
-// 播放控制
-function togglePlay() {
-  if (!videoRef.value) return;
-  if (videoRef.value.paused) {
-    videoRef.value.play().catch(() => {});
-  } else {
-    videoRef.value.pause();
-  }
-}
-
-const isBuffering = ref(false);
-let bufferingTimer: number | null = null;
-
-function clearBufferingTimer() {
-  if (bufferingTimer !== null) {
-    window.clearTimeout(bufferingTimer);
-    bufferingTimer = null;
-  }
-}
-
-function scheduleBuffering() {
-  if (isBuffering.value || bufferingTimer !== null) return;
-  bufferingTimer = window.setTimeout(() => {
-    bufferingTimer = null;
-    const video = videoRef.value;
-    if (video && !video.paused && !video.ended && video.readyState < 3) {
-      isBuffering.value = true;
-    }
-  }, 180);
-}
-
-function clearBuffering() {
-  clearBufferingTimer();
-  isBuffering.value = false;
-}
-
-function onVideoWaiting() {
-  scheduleBuffering();
-}
-
-function onVideoStalled() {
-  const video = videoRef.value;
-  if (video && !video.paused && !video.ended) {
-    scheduleBuffering();
-  }
-}
-
-function onLoadedMetadata() {
-  const video = videoRef.value;
-  if (!video) return;
-  if (Number.isFinite(state.playbackRate) && state.playbackRate > 0) {
-    video.playbackRate = state.playbackRate;
-  }
-  const target = state.currentTime;
-  if (Number.isFinite(target) && target > 1 && video.currentTime < 1) {
-    const maxSeek = Number.isFinite(video.duration) && video.duration > 1 ? video.duration - 0.5 : target;
-    try {
-      video.currentTime = Math.min(target, maxSeek);
-    } catch {}
-  }
-}
-
-function onTimeUpdate() {
-  if (videoRef.value) {
-    if (state.id) {
-      biliMiniPlayerController.syncCurrentTime(state.id, videoRef.value.currentTime, videoRef.value.duration || 0);
-    } else {
-      state.currentTime = videoRef.value.currentTime;
-      state.duration = videoRef.value.duration || 0;
-    }
-    updateFlyingDanmakus();
-    updateReadOnlyUiBilibiliPlayback(state.bvid, {
-      currentTime: videoRef.value.currentTime,
-      duration: Number.isFinite(videoRef.value.duration) ? videoRef.value.duration : null,
-      paused: Boolean(videoRef.value.paused)
-    });
-  }
-}
-
-function onPlay() {
-  if (typeof document !== "undefined") {
-    document.querySelectorAll("video, audio").forEach((m) => {
-      if (m !== videoRef.value && !(m as HTMLMediaElement).paused) {
-        try { (m as HTMLMediaElement).pause(); } catch {}
-      }
-    });
-  }
-  controller.play();
-  if (videoRef.value) {
-    updateReadOnlyUiBilibiliPlayback(state.bvid, {
-      currentTime: videoRef.value.currentTime,
-      duration: Number.isFinite(videoRef.value.duration) ? videoRef.value.duration : null,
-      paused: false
-    }, true);
-  }
-  if (videoRef.value && state.bvid) {
-    void attachBiliPlaybackSync({ bvid: state.bvid, title: state.title, cover: state.cover }, videoRef.value);
-  }
-}
-
-function onPause() {
-  controller.pause();
-  clearBuffering();
-  if (videoRef.value) {
-    updateReadOnlyUiBilibiliPlayback(state.bvid, {
-      currentTime: videoRef.value.currentTime,
-      duration: Number.isFinite(videoRef.value.duration) ? videoRef.value.duration : null,
-      paused: true
-    }, true);
-  }
-}
-
-function onVolumeChange() {
-  if (!videoRef.value) return;
-  const muted = Boolean(videoRef.value.muted || videoRef.value.volume === 0);
-  if (state.isMuted !== muted) {
-    controller.toggleMute(muted);
-  }
-}
-
-watch(() => state.isMuted, (muted) => {
-  if (videoRef.value && videoRef.value.muted !== muted) {
-    videoRef.value.muted = muted;
-  }
-});
-
-watch(() => state.videoSrc, () => {
-  clearBuffering();
-});
-
-onUnmounted(() => {
-  clearBuffering();
-});
-
-function onEnded() {
-  // 自动连播下一P
-  clearBuffering();
-  if (state.currentPageIndex < state.pages.length - 1) {
-    void controller.switchEpisode(state.currentPageIndex + 1);
-  }
-}
-
-function prevEpisode() {
-  if (state.currentPageIndex > 0) {
-    void controller.switchEpisode(state.currentPageIndex - 1);
-  }
-}
-
-function nextEpisode() {
-  if (state.currentPageIndex < state.pages.length - 1) {
-    void controller.switchEpisode(state.currentPageIndex + 1);
-  }
-}
-
 function toggleQualityMenu() {
   state.qualityMenuOpen = !state.qualityMenuOpen;
   if (state.qualityMenuOpen) {
@@ -1071,11 +845,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  if (videoRef.value) {
-    detachBiliPlaybackSync(videoRef.value);
-  }
   window.removeEventListener("click", handleOutsideClick);
-  clearControlsHideTimer();
   windowManagerController.unregister(registeredWindowId, () => playerRef.value);
   finishDrag?.();
   finishResize?.();
@@ -1313,8 +1083,8 @@ onUnmounted(() => {
               'is-controls-hidden':
                 !state.useIframe && state.videoSrc && state.isPlaying && !controlsVisible && !controlsInteracting
             }"
-            @pointerenter="onScreenPointerEnter"
-            @pointermove="onScreenPointerMove"
+            @pointerenter="showControls"
+            @pointermove="showControls"
             @pointerleave="onScreenPointerLeave"
             @focusin="controlsVisible = true"
             @focusout="onScreenFocusOut"

@@ -46,6 +46,8 @@ export interface GlobalSettingsConfig {
   showBookmarkFoldersTop: boolean;
   showStartupAnimation: boolean;
   startupAnimationStyle: string;
+  pageTransitionEnabled?: boolean;
+  pageTransitionStyle?: string;
   singleNewTab: boolean;
   enableQuickSearch: boolean;
   autoOpenSideDrawerOnAiNav?: boolean;
@@ -73,12 +75,12 @@ export interface IgnoredBookmarkFolder {
 export const GLOBAL_SETTINGS_KEYS: (keyof GlobalSettingsConfig)[] = [
   "homeSkin", "experimentalHome", "displaySize", "city", "showMotto", "showClock", "showSearch", "showWeather", "showSites", "showHomeGitHub", "allowSitesGithubOverlap", "showHomeNews", "showHomePlayer", "showHomeSiren", "showQuickSearchWallpaper", "sitesTransparency", "githubTransparency", "weatherTransparency", "newsTransparency", "playerTransparency", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
-  "showStartupAnimation", "startupAnimationStyle", "singleNewTab", "enableQuickSearch",
+  "showStartupAnimation", "startupAnimationStyle", "pageTransitionEnabled", "pageTransitionStyle", "singleNewTab", "enableQuickSearch",
   "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockPosition", "dockAutoHide", "bottomOrder", "bottomMatrixSizes", "heroGridPlacements", "liquidGlass", "sceneFrame", "windowFocusColor"
 ];
 
 export const SETTINGS_TOGGLE_KEYS: (keyof GlobalSettingsConfig)[] = [
-  "experimentalHome", "showStartupAnimation", "showMotto", "showClock", "showSearch", "showWeather", "showSites", "showHomeGitHub", "allowSitesGithubOverlap", "showHomeNews", "showHomePlayer", "showHomeSiren", "showQuickSearchWallpaper", "showBili",
+  "experimentalHome", "showStartupAnimation", "pageTransitionEnabled", "showMotto", "showClock", "showSearch", "showWeather", "showSites", "showHomeGitHub", "allowSitesGithubOverlap", "showHomeNews", "showHomePlayer", "showHomeSiren", "showQuickSearchWallpaper", "showBili",
   "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
   "showBookmarkFoldersTop", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockAutoHide"
 ];

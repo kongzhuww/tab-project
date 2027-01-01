@@ -63,3 +63,56 @@ test('RSS restoration keeps selection local and watches channel changes', async 
   assert.match(sync, /localStorage\.getItem\(key\)/);
   assert.match(rss, /logicweaver:sync-restored/);
 });
+
+test('page transition settings stay in core preferences and reject invalid types or styles', async () => {
+  const { classifyStorageKey } = await loadTsModule('src/core/storage-tiers.ts');
+  const { BACKUP_MODULE_MAP, SYNC_ALL_FIELD_LABELS } = await loadTsModule('src/services/sync-schema.ts');
+  const { parseSyncBackup } = await loadTsModule('src/services/sync-payload.ts');
+  const { SYNC_SHARD_KEYS } = await loadTsModule('src/services/webdav-shards.ts');
+  const { describeConflictForUser } = await loadTsModule('src/services/sync-diff.ts');
+  const { buildCorePreview, applyCoreChange } = await loadTsModule('src/services/core-sync-change.ts');
+
+  assert.equal(classifyStorageKey('pageTransitionEnabled'), 'preferences');
+  assert.equal(classifyStorageKey('pageTransitionStyle'), 'preferences');
+  assert.ok(BACKUP_MODULE_MAP.appearance.keys.includes('pageTransitionEnabled'));
+  assert.ok(BACKUP_MODULE_MAP.appearance.keys.includes('pageTransitionStyle'));
+  assert.ok(SYNC_SHARD_KEYS.core.includes('pageTransitionEnabled'));
+  assert.ok(SYNC_SHARD_KEYS.core.includes('pageTransitionStyle'));
+  assert.equal(SYNC_ALL_FIELD_LABELS.pageTransitionEnabled, '页面切换动画开关');
+  assert.equal(SYNC_ALL_FIELD_LABELS.pageTransitionStyle, '页面切换动画风格');
+
+  for (const style of ['fade', 'rise', 'slide', 'zoom']) {
+    const parsed = parseSyncBackup({ formatVersion: 2, settings: { pageTransitionEnabled: false, pageTransitionStyle: style } }, SYNC_SHARD_KEYS.core);
+    assert.deepEqual(parsed.sanitized, { pageTransitionEnabled: false, pageTransitionStyle: style });
+  }
+  assert.deepEqual(
+    selectSyncSettings({ pageTransitionEnabled: 'true', pageTransitionStyle: 'spin', theme: 'light' }, SYNC_SHARD_KEYS.core).sanitized,
+    { theme: 'light' }
+  );
+  assert.throws(() => parseSyncBackup({ formatVersion: 2, settings: { pageTransitionEnabled: 1, pageTransitionStyle: 'spin' } }, SYNC_SHARD_KEYS.core));
+
+  const conflict = describeConflictForUser({ key: 'pageTransitionStyle', reason: 'value-conflict', localValue: 'slide', remoteValue: 'zoom' });
+  assert.deepEqual(conflict, { title: '页面切换动画风格', detail: '本机「滑入」 / 云端「缩放」' });
+
+  const local = { pageTransitionEnabled: false, pageTransitionStyle: 'rise' };
+  const remote = { pageTransitionEnabled: true, pageTransitionStyle: 'fade' };
+  const preview = buildCorePreview(local, remote);
+  assert.equal(preview.rows.length, 2);
+  const styleRow = preview.rows.find(r => r.id === JSON.stringify(['pageTransitionStyle', null]));
+  const enabledRow = preview.rows.find(r => r.id === JSON.stringify(['pageTransitionEnabled', null]));
+  assert.deepEqual(styleRow.local, ['上浮']);
+  assert.deepEqual(styleRow.remote, ['淡入']);
+  assert.equal(styleRow.reason, '');
+  assert.deepEqual(enabledRow.local, ['关闭']);
+  assert.deepEqual(enabledRow.remote, ['开启']);
+  assert.equal(enabledRow.reason, '');
+  assert.equal(applyCoreChange(local, remote, styleRow.id).settings.pageTransitionStyle, 'rise');
+  assert.equal(applyCoreChange(local, remote, enabledRow.id).settings.pageTransitionEnabled, false);
+
+  const invalidPreview = buildCorePreview({ pageTransitionEnabled: 'yes', pageTransitionStyle: 'spin' }, remote);
+  assert.equal(invalidPreview.rows.length, 2);
+  assert.ok(invalidPreview.rows.every(r => r.state === 'remote-only' && r.reason));
+  for (const row of invalidPreview.rows) {
+    assert.throws(() => applyCoreChange({ pageTransitionEnabled: 'yes', pageTransitionStyle: 'spin' }, remote, row.id));
+  }
+});

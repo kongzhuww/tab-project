@@ -2,7 +2,7 @@
 
 ## 触发与范围
 
-- 推送正式版本 Tag（例如 `v1.0.9`，不含 `-` 后缀）：现有 Release 工作流先检查、隔离构建并发布附件，再调用 `Submit to Edge Add-ons` 工作流上传同一 Release ZIP 并提交审核。
+- 推送正式版本 Tag（例如 `v1.0.9`，不含 `-` 后缀）：现有 Release 工作流先检查、隔离构建并发布附件，再调用 `Submit to Edge Add-ons` 工作流从同一 Release ZIP 派生内部商店包并提交审核。
 - 推送预发布/测试 Tag（SemVer 后缀，包含 `-`，例如 `v1.0.32-rc.1`、`v1.0.32-beta.1`）：工作流照常构建并在 GitHub Releases 发布 Pre-release（附带对应 ZIP），但自动跳过 Edge 与 Chrome 商店提交，避免因漏写 commit message 误触发送审；且 `edge-store.yml` / `chrome-store.yml` 自身亦拒绝含 `-` 的预发布 Tag。
 - 普通 main 提交不送审。GitHub Release 工作流使用内置 GITHUB_TOKEN，因此不依赖另一个 `release.published` 事件触发工作流。
 - 补交已有版本：在 Actions 的 `Submit to Edge Add-ons` 中选择 Run workflow，填写已有正式 Release Tag，例如 `v1.0.8`。不要重复提交正在审核或已经上架的相同版本。
@@ -27,7 +27,7 @@
 
 ## 安全与校验
 
-仅允许稳定版数字 Tag；拒绝草稿、预发布版和版本不匹配的 ZIP。下载时校验 Release 提供的 SHA256SUMS（完整性检查，不是独立来源签名），读取根 manifest.json 确认 MV3 和版本。发布步骤不安装依赖、不执行发行 ZIP 内代码；商店凭据只注入最后的 API 步骤，且不跟随 API 重定向。
+仅允许稳定版数字 Tag；拒绝草稿、预发布版和版本不匹配的 ZIP。下载时校验 Release 提供的 SHA256SUMS（完整性检查，不是独立来源签名），读取根 manifest.json 确认 MV3 和版本。Chrome 和 Edge 在 CI 内移除官方 ZIP 的固定公钥和独立更新页，商店包不作为第二个 ZIP 发布。发布步骤不安装依赖、不执行发行 ZIP 内代码；商店凭据只注入最后的 API 步骤，且不跟随 API 重定向。
 
 对上传和提交写请求不自动重试。上传超时或提交结果不明时先去 Partner Center 查看，不能假称请求已撤回。提交轮询到达时间预算后保留待处理状态，不重复发起审核。
 

@@ -16,11 +16,19 @@ const {
 } = await loadTsModule('src/core/storage-repo.ts');
 
 const {
+  BACKUP_MODULES,
   SYNC_CONNECTION_GROUPS,
   SENSITIVE_SYNC_KEYS,
   SYNC_DIFF_SETTING_LABELS,
   canonicalJson
 } = await loadTsModule('src/services/sync-schema.ts');
+
+const {
+  getVisibleBackupModules,
+  resolveExportPresetIds,
+  resolveLocalExportFilename,
+  toggleBackupModuleId,
+} = await loadTsModule('src/sync/local-backup-options.ts');
 
 test('storage-repo supports callback and promise chrome.storage.local plus lastError rejection', async t => {
   const prevChrome = globalThis.chrome;
@@ -156,5 +164,52 @@ test('SettingsView delegates WebDAV section cleanly to WebDavSyncCard without se
   assert.match(webdavCard, /forceOverwriteMode/);
   assert.match(webdavCard, /appDialog\.confirm/);
   assert.match(webdavCard, /id="local-export-filename"/);
-  assert.match(webdavCard, /resolveLocalExportFilename/);
+  assert.match(webdavCard, /v-model="localExportFilename"/);
+  assert.match(webdavCard, /\blocalExportFilename\b[\s\S]*=\s*useLocalJsonBackup\(/);
+  assert.doesNotMatch(webdavCard, /\bresolveFilename\s*:/);
+  assert.doesNotMatch(webdavCard, /\bfunction\s+resolveLocalExportFilename\b/);
+  assert.doesNotMatch(webdavCard, /\bresolveLocalExportFilename\s*\(/);
+});
+
+test('useLocalJsonBackup sanitizes export filenames and filters non-sensitive presets safely', () => {
+  const fallback = 'tab-project-backup-2026-12-31.json';
+
+  assert.equal(resolveLocalExportFilename('', fallback), fallback);
+  assert.equal(resolveLocalExportFilename('   ', fallback), fallback);
+  assert.equal(resolveLocalExportFilename('...', fallback), fallback);
+  assert.equal(resolveLocalExportFilename('my-backup', fallback), 'my-backup.json');
+  assert.equal(resolveLocalExportFilename('report.JSON', fallback), 'report.JSON');
+  assert.equal(resolveLocalExportFilename('..secret', fallback), 'secret.json');
+  assert.equal(resolveLocalExportFilename('a/b\\c:d*e?f"g<h>i|j\u0007k', fallback), 'a-b-c-d-e-f-g-h-i-j-k.json');
+  assert.equal(resolveLocalExportFilename('../dir//name.json', fallback), '-dir-name.json');
+
+  const selected = Object.freeze(['core']);
+  assert.deepEqual(toggleBackupModuleId(selected, 'core'), []);
+  assert.deepEqual(toggleBackupModuleId(selected, 'office'), ['core', 'office']);
+  const withoutOffice = getVisibleBackupModules(false);
+  const withOffice = getVisibleBackupModules(true);
+  assert.equal(withoutOffice.some((m) => m.id === 'office'), false);
+  if (BACKUP_MODULES.some((m) => m.id === 'office')) {
+    assert.equal(withOffice.some((m) => m.id === 'office'), true);
+  }
+
+  const credentialsSpec = withOffice.find((m) => m.id === 'credentials');
+  assert.ok(credentialsSpec?.sensitive, 'credentials backup module must remain marked sensitive');
+
+  const nonSensitiveIds = resolveExportPresetIds(withoutOffice, 'non-sensitive');
+  assert.equal(nonSensitiveIds.includes('credentials'), false);
+  assert.equal(nonSensitiveIds.includes('office'), false);
+  for (const id of nonSensitiveIds) {
+    const mod = withoutOffice.find((m) => m.id === id);
+    assert.ok(mod && !mod.sensitive, `non-sensitive preset must exclude sensitive module: ${id}`);
+  }
+
+  const syntheticModules = [
+    { id: 'core', sensitive: false },
+    { id: 'credentials', sensitive: true },
+    { id: 'office', sensitive: false },
+  ];
+  assert.deepEqual(resolveExportPresetIds(syntheticModules, 'non-sensitive'), ['core', 'office']);
+  assert.deepEqual(resolveExportPresetIds(syntheticModules, 'all'), ['core', 'credentials', 'office']);
+  assert.deepEqual(resolveExportPresetIds(syntheticModules, 'none'), []);
 });

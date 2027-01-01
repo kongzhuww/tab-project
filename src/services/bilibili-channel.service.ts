@@ -41,22 +41,14 @@ import {
 } from "../bilibili/embedded-playback";
 export { BILI_EMBEDDED_POS_KEY };
 import { bindChannelFavoritesActions } from "../bilibili/channel-actions-router";
-function storageGet(keys: string[]): Promise<Record<string, any>> {
-  return readStorageWithFallback(keys).catch(() => ({}));
-}
-
 /** 可取消的关注/订阅视图读取。 */
-async function readChannelStorage(keys: string[], signal: AbortSignal): Promise<Record<string, any>> {
+async function readChannelStorage(keys: string[], signal?: AbortSignal): Promise<Record<string, any>> {
   try {
     return await readStorageWithFallback(keys, { signal });
   } catch (error) {
     if ((error as { name?: string })?.name === "AbortError") throw error;
     throw new Error("读取频道本地数据失败");
   }
-}
-
-function storageSet(items: Record<string, any>): Promise<void> {
-  return writeStorageWithFallback(items);
 }
 
 export class BilibiliChannelService {
@@ -68,7 +60,7 @@ export class BilibiliChannelService {
     setUpGroups: (groups) => { this.upGroupsState.groups = groups; },
     getFollowingsCache: () => this.upGroupsState.followingsCache,
     setFollowingsCache: (followings) => { this.upGroupsState.followingsCache = followings; },
-    readChannelStorage: (keys, signal) => readChannelStorage(keys, signal),
+    readChannelStorage,
     fetchUpLatestVideos: (mid, limit, signal) => this.fetchUpLatestVideos(mid, limit, signal)
   });
 
@@ -95,7 +87,7 @@ export class BilibiliChannelService {
     getUpGroups: () => this.upGroupsState.groups,
     initUpGroups: () => this.initBiliUpGroups(),
     loadFollowedUps: (force) => this.loadFollowedUps(force),
-    readChannelStorage: (keys, signal) => readChannelStorage(keys, signal)
+    readChannelStorage
   });
 
   public readonly subChannels: Record<string, BiliSubChannelInfo> = this.subscription.subChannels;
@@ -115,7 +107,7 @@ export class BilibiliChannelService {
   // ---------- 1. 关注分组与 UP 主管理 ----------
 
   public async initBiliUpGroups(): Promise<void> {
-    const stored = await storageGet(["biliFollowingGroupsV1", "biliFollowingsCacheV1", "biliUnfollowedMidsV1"]);
+    const stored = await readChannelStorage(["biliFollowingGroupsV1", "biliFollowingsCacheV1", "biliUnfollowedMidsV1"]);
     this.upGroupsState.groups = Array.isArray(stored.biliFollowingGroupsV1) ? stored.biliFollowingGroupsV1 : [];
     const unfollowedSet = new Set((Array.isArray(stored.biliUnfollowedMidsV1) ? stored.biliUnfollowedMidsV1 : []).map(String));
 
@@ -141,11 +133,11 @@ export class BilibiliChannelService {
   }
 
   public async saveBiliUpGroups(): Promise<void> {
-    await storageSet({ biliFollowingGroupsV1: this.upGroupsState.groups });
+    await writeStorageWithFallback({ biliFollowingGroupsV1: this.upGroupsState.groups });
   }
 
   public async loadFollowedUps(forceRefresh = false, onBatch?: () => void): Promise<BiliFollowedUp[]> {
-    const stored = await storageGet(["biliFollowingsCacheV1", "biliUnfollowedMidsV1"]);
+    const stored = await readChannelStorage(["biliFollowingsCacheV1", "biliUnfollowedMidsV1"]);
     const unfollowedSet = new Set((Array.isArray(stored.biliUnfollowedMidsV1) ? stored.biliUnfollowedMidsV1 : []).map(String));
 
     if (!forceRefresh && this.upGroupsState.followingsCache?.length &&
@@ -200,7 +192,7 @@ export class BilibiliChannelService {
 
       const list = Array.from(upMap.values());
       if (complete) {
-        await storageSet({ biliFollowingsCacheV1: { mid, updatedAt: Date.now(), list } });
+        await writeStorageWithFallback({ biliFollowingsCacheV1: { mid, updatedAt: Date.now(), list } });
       } else {
         notifyToast("部分关注分页加载失败，可稍后刷新重试");
       }

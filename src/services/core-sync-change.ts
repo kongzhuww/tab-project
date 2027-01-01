@@ -1,6 +1,7 @@
 import { canonicalJson, SYNC_ALL_FIELD_LABELS } from './sync-schema';
 import { extractShardSettings } from './webdav-shards';
 import { isRecord } from './sync-payload';
+import { isPageTransitionStyle, type PageTransitionStyle } from '../core/page-transition-style';
 import { AVAILABLE_SHORTCUT_TOOLS, DEFAULT_TOOL_SHORTCUTS } from './shortcut-definitions';
 
 export type CoreCategory = 'appearance' | 'dock' | 'navigation' | 'linked';
@@ -13,11 +14,12 @@ const orderKey = 'logicweaver_dock_custom_order';
 const installed = 'logicweaver_installed_dock_modules';
 const tools = new Map(AVAILABLE_SHORTCUT_TOOLS.map(t => [t.id, t.label]));
 const labels = new Map([...tools, ['github', 'GitHub'], ['bilibili', 'B 站'], ['bookmarks', '书签'], ['aihot', 'AI HOT'], ['ai', 'AI 助手']]);
-const switches = new Set(['dockAutoHide','showClock','showSearch','showWeather','showMotto','showHomePlayer','showHomeSiren','showHomeNews','showSites','showHomeGitHub','showQuickSearchWallpaper','showLeftNavigation','showNavBall','showBookmarkPanel','showBookmarkFoldersTop','showStartupAnimation','showHomeMusicVisualizer','enableQuickSearch','autoOpenSideDrawerOnAiNav','showBili','showTodo']);
+const switches = new Set(['dockAutoHide','showClock','showSearch','showWeather','showMotto','showHomePlayer','showHomeSiren','showHomeNews','showSites','showHomeGitHub','showQuickSearchWallpaper','showLeftNavigation','showNavBall','showBookmarkPanel','showBookmarkFoldersTop','showStartupAnimation','pageTransitionEnabled','showHomeMusicVisualizer','enableQuickSearch','autoOpenSideDrawerOnAiNav','showBili','showTodo']);
 const choices: Record<string, Record<string,string>> = {
   theme: { light:'浅色', dark:'深色', lonetrail:'暖纸色', auto:'跟随系统', obsidian:'深邃黑' },
   app_language: { zh:'简体中文', en:'English' }, dockPosition: { left:'左侧', right:'右侧', bottom:'底部', top:'顶部' },
   homeSkin: { transparent:'透明', glass:'玻璃', solid:'实色' }, startupAnimationStyle: { rhinelab:'莱茵生命', endfield:'终末地', astra:'孤星 · Ad Astra' },
+  pageTransitionStyle: { fade:'淡入', rise:'上浮', slide:'滑入', zoom:'缩放' } satisfies Record<PageTransitionStyle, string>,
 };
 const simple = new Set(['displaySize','city','windowFocusColor','lw_clock_font','lw_clock_color','lw_clock_tz','lw_side_font','lw_side_color','lw_bottom_font','lw_bottom_color','sitesTransparency','githubTransparency','weatherTransparency','newsTransparency','playerTransparency']);
 const ids = (v: unknown): v is string[] => Array.isArray(v) && v.every(id => typeof id === 'string' && /^[\w.:-]{1,100}$/.test(id)) && new Set(v).size === v.length;
@@ -28,6 +30,7 @@ const shortcutKey = (v: string) => v.toLowerCase().replace(/^(cmd|command)\+/, '
 function reason(key: string, part: string, value: unknown, other: unknown, cloud: Record<string, unknown>): string {
   if (value === undefined) return '仅云端有记录，不执行删除';
   if (switches.has(key) && typeof value === 'boolean') return '';
+  if (key === 'pageTransitionStyle') return isPageTransitionStyle(value) ? '' : linked;
   if (typeof value === 'string' && choices[key] && Object.hasOwn(choices[key],value)) return '';
   if (simple.has(key) && (typeof value === 'number' || typeof value === 'string' && value.length <= 100 && !/data:|:\/\//i.test(value))) return '';
   if (key === 'customShortcuts' && tools.has(part) && typeof value === 'string' && value.length <= 48) {

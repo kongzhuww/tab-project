@@ -5,7 +5,7 @@ import { githubRepoDetailController } from "./repo-detail-store";
 import GitHubStarButton from "./GitHubStarButton.vue";
 import { PaginationBar, SearchInput } from "../sdk/ui";
 import { ReadSessionSlot } from "../core/read-session";
-import { GH_SEARCH_SYNONYMS, type GitHubSearchRule } from "../services/github.service";
+import { GH_SEARCH_SYNONYMS, type GitHubSearchRule } from "./search-rule";
 
 const props = defineProps<{ query: string; requestId: number; rule: GitHubSearchRule; embedded?: boolean }>();
 const emit = defineEmits<{ back: [] }>();
@@ -26,7 +26,7 @@ function buildQuery(query: string): string {
   if (props.rule === "exact") return `"${query.replace(/"/g, "")}" in:name,description`;
   if (props.rule === "topic") return `topic:${query.replace(/\s+/g, "-")}`;
   if (props.rule === "smart") {
-    const synonyms = (GH_SEARCH_SYNONYMS as Record<string, string[]>)[query.toLowerCase()] || [];
+    const synonyms = GH_SEARCH_SYNONYMS[query.toLowerCase()] || [];
     if (synonyms.length) return `${query} ${synonyms.slice(0, 3).join(" OR ")}`;
   }
   return query;

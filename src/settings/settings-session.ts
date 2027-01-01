@@ -22,6 +22,7 @@ import { sameSettingValue, cloneSettingValue, SettingsSaveUnconfirmedError } fro
 import { dockController, dockState, isValidDockPosition } from "../dock/store";
 import { DEFAULT_WINDOW_FOCUS_COLOR, normalizeFocusColor, applyFocusColor } from "../theme/focus-color";
 import { appDialog } from "../core/app-dialog.store";
+import { isPageTransitionStyle } from "../core/page-transition-style";
 import { resolveLegacyQuickSearchFlag } from "./settings-helpers";
 
 declare const chrome: any;
@@ -55,6 +56,8 @@ export const defaultForm: SettingsConfig = {
   showBookmarkFoldersTop: false,
   showStartupAnimation: false,
   startupAnimationStyle: "endfield",
+  pageTransitionEnabled: true,
+  pageTransitionStyle: "fade",
   singleNewTab: false,
   enableQuickSearch: false,
   autoOpenSideDrawerOnAiNav: false,
@@ -229,6 +232,9 @@ export function createSettingsSession(active: () => boolean, currentTab: { value
           localStorage.setItem("logicweaverStartupStyle", cfg.startupAnimationStyle);
         } catch {}
       }
+      form.pageTransitionStyle = isPageTransitionStyle(form.pageTransitionStyle)
+        ? form.pageTransitionStyle
+        : "fade";
 
       if (cfg[SHORTCUT_STORAGE_KEY]) {
         customShortcuts.value = cfg[SHORTCUT_STORAGE_KEY];

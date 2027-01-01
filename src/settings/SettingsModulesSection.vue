@@ -37,7 +37,7 @@
         </section>
 
         <section class="layout-group" aria-labelledby="layout-startup-title">
-          <h3 id="layout-startup-title"><AppIcon name="sparkles" /> {{ t('settings.layout.startup') }}</h3>
+          <h3 id="layout-startup-title"><AppIcon name="sparkles" /> {{ t('settings.layout.animations') }}</h3>
           <div class="layout-controls" role="group" aria-labelledby="layout-startup-style">
             <span id="layout-startup-style" class="layout-label">{{ t('settings.startupStyle.label') }}</span>
             <div class="layout-select-action">
@@ -62,6 +62,43 @@
               :aria-label="t('settings.toggle.startupAnim')"
               @change="handleToggleStartupAnimation"
             />
+          </div>
+          <div class="layout-row">
+            <span class="layout-copy">
+              <b>{{ t('settings.layout.pageMotion') }}</b>
+              <small>{{ t('settings.layout.pageMotionHint') }}</small>
+            </span>
+            <AppSwitch
+              v-model="form.pageTransitionEnabled"
+              :aria-label="t('settings.layout.pageMotion')"
+              @change="handleTogglePageTransition"
+            />
+          </div>
+          <div class="layout-controls layout-controls-compact" role="group" aria-labelledby="layout-page-motion-style">
+            <span id="layout-page-motion-style" class="layout-label">{{ t('settings.pageMotion.styleLabel') }}</span>
+            <div class="layout-select-action">
+              <CustomSelect
+                :model-value="currentPageTransitionStyle"
+                :options="pageTransitionStyleOptions"
+                :disabled="!form.pageTransitionEnabled"
+                @change="handlePageTransitionStyleChange"
+              />
+              <button
+                type="button"
+                class="btn-secondary layout-preview"
+                :aria-label="t('settings.pageMotion.previewAria')"
+                @click="handlePreviewPageTransition"
+              >
+                {{ t('settings.pageMotion.preview') }}
+              </button>
+            </div>
+            <div class="page-motion-preview-track" aria-hidden="true">
+              <div ref="pageMotionPreviewRef" class="page-motion-preview-stage">
+                <span class="page-motion-preview-bar is-accent" />
+                <span class="page-motion-preview-bar" />
+                <span class="page-motion-preview-bar is-short" />
+              </div>
+            </div>
           </div>
         </section>
 
@@ -112,13 +149,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { AppSwitch } from "../sdk/ui";
 import AppIcon from "../components/AppIcon.vue";
 import CustomSelect, { type CustomSelectOption } from "../core/CustomSelect.vue";
 import { dockController, isValidDockPosition } from "../dock/store";
 import { isValidStageManagerPosition, setStageManagerPosition, stageManagerPosition } from "../core/stage-manager-position";
 import { requestBroadHttpOriginPermissions } from "../core/origin-permissions";
+import { previewPageTransition } from "../core/page-motion";
+import { PAGE_TRANSITION_STYLES, isPageTransitionStyle, type PageTransitionStyle } from "../core/page-transition-style";
 import { t } from "../i18n";
 import { useSettingsSession } from "./settings-session";
 
@@ -153,6 +192,32 @@ const startupStyleOptions = computed<CustomSelectOption[]>(() => [
   { value: "rhinelab", label: t("settings.startupStyle.rhinelab") },
   { value: "astra", label: t("settings.startupStyle.astra") },
 ]);
+
+const pageMotionPreviewRef = ref<HTMLElement | null>(null);
+
+const currentPageTransitionStyle = computed<PageTransitionStyle>(() =>
+  isPageTransitionStyle(form.pageTransitionStyle) ? form.pageTransitionStyle : "fade"
+);
+
+const pageTransitionStyleOptions = computed<CustomSelectOption[]>(() =>
+  PAGE_TRANSITION_STYLES.map(value => ({ value, label: t(`settings.pageMotion.${value}`) }))
+);
+
+function handleTogglePageTransition() {
+  void saveImmediate("pageTransitionEnabled");
+}
+
+function handlePageTransitionStyleChange(value: string | number) {
+  if (!isPageTransitionStyle(value)) return;
+  form.pageTransitionStyle = value;
+  void saveImmediate("pageTransitionStyle");
+}
+
+function handlePreviewPageTransition() {
+  const el = pageMotionPreviewRef.value;
+  if (!el) return;
+  previewPageTransition(el, currentPageTransitionStyle.value);
+}
 
 function previewStartup() {
   const win = typeof window !== "undefined" ? (window as any) : null;
@@ -295,6 +360,45 @@ async function onAutoOpenSideDrawerChange() {
   justify-content: space-between;
   gap: 14px;
   padding: 10px 0;
+}
+
+.layout-controls-compact {
+  padding-top: 2px;
+  padding-bottom: 0;
+}
+
+.page-motion-preview-track {
+  height: 36px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  contain: layout paint;
+}
+
+.page-motion-preview-stage {
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 10px;
+}
+
+.page-motion-preview-bar {
+  display: block;
+  height: 4px;
+  width: 68%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 42%, transparent);
+}
+
+.page-motion-preview-bar.is-accent {
+  width: 34%;
+  background: var(--brand-accent);
+}
+
+.page-motion-preview-bar.is-short {
+  width: 48%;
 }
 
 .layout-row:last-child {

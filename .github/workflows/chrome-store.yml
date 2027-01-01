@@ -38,7 +38,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          sparse-checkout: scripts/chrome-store-publish.mjs
+          sparse-checkout: |
+            scripts/chrome-store-publish.mjs
+            scripts/prepare-store.py
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -72,6 +74,10 @@ jobs:
             if ("v" + m.version !== process.env.RELEASE_TAG || m.manifest_version !== 3)
               throw new Error("Release tag and MV3 package version must match");
           '
+      - name: Prepare store package without portable updater
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: python3 -B scripts/prepare-store.py "release-assets/tab-project-${RELEASE_TAG}-extension.zip"
       - name: Upload package and submit to Chrome Web Store
         env:
           CHROME_SERVICE_ACCOUNT_JSON: ${{ secrets.CHROME_SERVICE_ACCOUNT_JSON }}

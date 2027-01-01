@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { imports, resolveLocal, source } from '../../tools/toolbox/source.mjs';
 import { fileURLToPath } from 'node:url';
 import { loadTsModule } from '../helpers/load-ts.mjs';
 
@@ -307,4 +307,38 @@ test('approval window retains explicit batch confirmation, AI cursor, per-step i
   assert.match(organizerBundle, /跟随单步/); assert.match(organizerBundle, /当前真实/);
   assert.match(organizerBundle, /stageStepsForPreview/); assert.match(organizerBundle, /visiblePendingStepIds/);
   assert.doesNotMatch(organizerBundle, /class="org-overlay"|backdrop-filter|class="org-disclosure"|dataConsent/);
+});
+
+test('organizer execution never imports its own facade at runtime', () => {
+  const file = 'src/agents/organizer-execution.ts';
+  const runtime = imports(source(file).ast, { dynamic: true }).filter(edge => !edge.typeOnly);
+  assert.ok(!runtime.some(edge => resolveLocal(file, edge.spec) === 'src/agents/workspace-organizer.ts'));
+});
+
+test('organizer facade preserves URL, name and prerequisite guards', () => {
+  // Reject credential-bearing and non-HTTP(S) URLs; do not truncate valid long URLs.
+  assert.equal(org.cleanHttpUrl('https://user:pass@example.com/path'), '');
+  assert.equal(org.cleanHttpUrl('https://user@example.com/path'), '');
+  assert.equal(org.cleanHttpUrl('javascript:alert(1)'), '');
+  assert.equal(org.cleanHttpUrl('file:///etc/passwd'), '');
+  const longUrl = `https://example.com/${'a'.repeat(340)}`;
+  assert.equal(org.cleanHttpUrl(longUrl), longUrl);
+
+  // Reject prototype-pollution keys, empty strings, and over-limit names.
+  for (const bad of ['__proto__', 'constructor', 'prototype', '', '   ', 'a'.repeat(81)]) {
+    assert.equal(org.cleanOrganizerName(bad), '');
+  }
+  assert.equal(org.cleanOrganizerName('  研发   资料  ', 10), '研发 资料');
+
+  // Enforce prerequisite status checks when resolving refs and dependsOn.
+  const creator = { id: 's1', order: 1, type: 'create_bookmark_folder', title: '', reason: '', status: 'pending', params: { parentBookmarkId: '1', folderName: '新目录' } };
+  const dependent = { id: 's2', order: 2, type: 'move_bookmark', title: '', reason: '', status: 'pending', params: { bookmarkId: 'b1' }, refs: { bookmarkTarget: 's1' }, dependsOn: ['s1'] };
+  assert.equal(org.resolveOrganizerParams(dependent, [creator, dependent], false).targetFolder, 'new:s1');
+  assert.throws(() => org.resolveOrganizerParams(dependent, [creator, dependent], true), /前置步骤尚未生效/);
+  for (const blocked of ['skipped', 'undone']) {
+    assert.throws(() => org.resolveOrganizerParams(dependent, [{ ...creator, status: blocked }, dependent], false), /前置步骤尚未生效/);
+  }
+  assert.throws(() => org.resolveOrganizerParams(dependent, [{ ...creator, status: 'applied' }, dependent], true), /找不到新建的书签目录/);
+  const waitOnly = { id: 's3', order: 3, type: 'rename_link', title: '', reason: '', status: 'pending', params: { bookmarkId: 'b1', newName: '新名' }, dependsOn: ['s1'] };
+  assert.throws(() => org.resolveOrganizerParams(waitOnly, [creator, waitOnly], true), /请先执行 #1/);
 });

@@ -1,4 +1,6 @@
+import { readExtensionStorage } from "../core/storage-repo";
 import { canonicalJson } from "./sync-schema";
+import type { SyncCheck } from "./sync-diff";
 import { encryptBackup } from "./webdav-crypto";
 import { getShardFileUrl } from "./webdav-shards";
 import {
@@ -54,17 +56,12 @@ export interface WallpaperBlobSyncResult {
   verifiedDescriptors?: Record<string, VerifiedWallpaperBlobEntry>;
 }
 
-export async function hasLocalWallpaperFile(storageKey: string): Promise<boolean> {
-  const file = await backgroundDbGet(storageKey);
-  return file instanceof Blob || (file?.type === 'web' && Array.isArray(file.files) && file.files.length > 0);
-}
-
-export async function isWallpaperBlobSyncEnabled(): Promise<boolean> {
-  if (typeof chrome === "undefined" || !chrome.storage?.local) return false;
+export async function isWallpaperBlobSyncEnabled(strict = false): Promise<boolean> {
   try {
-    const res = await chrome.storage.local.get(WALLPAPER_BLOB_SYNC_ENABLED_KEY);
-    return res?.[WALLPAPER_BLOB_SYNC_ENABLED_KEY] === true;
-  } catch {
+    const res = await readExtensionStorage(WALLPAPER_BLOB_SYNC_ENABLED_KEY);
+    return res[WALLPAPER_BLOB_SYNC_ENABLED_KEY] === true;
+  } catch (error) {
+    if (strict) throw error;
     return false;
   }
 }
@@ -256,6 +253,215 @@ export async function computeBlobContentHash(payload: SerializedWallpaperBlob): 
   return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+export type WallpaperBlobReadTransport = {
+  fetchDecoded: (url: string) => Promise<{ ok: boolean; notFound?: boolean; encrypted?: boolean; data?: any; error?: string }>;
+  fetchRaw?: (url: string) => Promise<string | null>;
+};
+
+const SAFE_BLOB_HASH_RE = /^[a-f0-9]{64}$/;
+
+function resolveSafeRemoteBlobUrl(manifestUrl: string, filename: string): string {
+  if (typeof filename !== "string" || !filename || filename.trim() !== filename) {
+    throw new Error("云端壁纸文件名无效");
+  }
+  let decoded = filename;
+  for (let i = 0; i < 2; i++) {
+    try {
+      const next = decodeURIComponent(decoded);
+      if (next === decoded) break;
+      decoded = next;
+    } catch {
+      throw new Error("云端壁纸文件名无效");
+    }
+  }
+  if (
+    !decoded ||
+    decoded === "." ||
+    decoded === ".." ||
+    decoded.trim() !== decoded ||
+    /[\\/?#:\x00-\x1f\x7f]/.test(filename) ||
+    /[\\/?#:\x00-\x1f\x7f]/.test(decoded) ||
+    /%[0-9a-f]{2}/i.test(decoded) || !/\.json$/i.test(decoded)
+  ) {
+    throw new Error("云端壁纸文件名不安全");
+  }
+  const base = new URL(manifestUrl);
+  const baseSlash = base.pathname.lastIndexOf("/");
+  const parentDir = baseSlash >= 0 ? base.pathname.slice(0, baseSlash + 1) : "/";
+  const resolved = new URL(getShardFileUrl(manifestUrl, filename, true));
+  const resolvedSlash = resolved.pathname.lastIndexOf("/");
+  const resolvedParent = resolvedSlash >= 0 ? resolved.pathname.slice(0, resolvedSlash + 1) : "/";
+  if (
+    resolved.origin !== base.origin ||
+    resolvedParent !== parentDir ||
+    resolved.pathname === base.pathname ||
+    resolved.search !== base.search ||
+    resolved.hash !== base.hash
+  ) {
+    throw new Error("云端壁纸文件路径越界");
+  }
+  return resolved.toString();
+}
+
+function createChunkReadTransport(
+  manifestUrl: string,
+  transport: WallpaperBlobReadTransport
+): Pick<ChunkObjectTransport, "getChunk"> {
+  return {
+    async getChunk(hash, keyScope) {
+      const url = getShardFileUrl(manifestUrl, getWallpaperChunkFilename(manifestUrl, hash, keyScope), true);
+      if (transport.fetchRaw) return transport.fetchRaw(url);
+      const res = await transport.fetchDecoded(url);
+      if (!res.ok || !res.data) return null;
+      return JSON.stringify(res.data);
+    }
+  };
+}
+
+type RemoteWallpaperReadResult =
+  | { status: "ok"; payload: SerializedWallpaperBlob; hash: string }
+  | { status: "notFound" }
+  | { status: "failed"; reason: string; corrupt?: boolean };
+
+async function readAndVerifyRemoteWallpaperBlob(params: {
+  manifestUrl: string;
+  meta: WebDavBlobMeta;
+  passphrase?: string | null;
+  transport: WallpaperBlobReadTransport;
+  chunkTransport: Pick<ChunkObjectTransport, "getChunk">;
+}): Promise<RemoteWallpaperReadResult> {
+  const { manifestUrl, meta, passphrase, transport, chunkTransport } = params;
+  if (!meta?.filename || typeof meta.hash !== "string" || !meta.hash) {
+    return { status: "failed", reason: "云端壁纸索引缺少文件名或摘要" };
+  }
+  const blobUrl = resolveSafeRemoteBlobUrl(manifestUrl, meta.filename);
+  const res = await transport.fetchDecoded(blobUrl);
+  if (!res.ok) {
+    if (res.notFound) return { status: "notFound" };
+    return { status: "failed", reason: res.error || "云端壁纸读取失败" };
+  }
+  if (!res.data || (passphrase ? !res.encrypted : res.encrypted)) {
+    return { status: "failed", reason: "云端壁纸内容为空或加密状态不匹配" };
+  }
+  let payloadToDecode = res.data;
+  if (meta.mode === "chunked" || res.data?.kind === "tab-project-chunk-manifest") {
+    const assembled = await downloadChunkedBlob({
+      manifest: res.data as ChunkedBlobManifest,
+      passphrase,
+      transport: chunkTransport
+    });
+    payloadToDecode = JSON.parse(new TextDecoder().decode(assembled));
+  }
+  const hash = await computeBlobContentHash(payloadToDecode);
+  if (hash !== meta.hash) {
+    return { status: "failed", reason: "云端壁纸内容校验失败", corrupt: true };
+  }
+  if (
+    !payloadToDecode ||
+    typeof payloadToDecode !== "object" ||
+    payloadToDecode.kind !== "tab-project-wallpaper-blob" ||
+    payloadToDecode.version !== 1
+  ) {
+    return { status: "failed", reason: "云端壁纸格式无效" };
+  }
+  return { status: "ok", payload: payloadToDecode as SerializedWallpaperBlob, hash };
+}
+
+export async function inspectWallpaperFiles(params: {
+  local: Record<string, unknown>;
+  remote: Record<string, unknown>;
+  existingBlobs?: Record<string, WebDavBlobMeta>;
+  manifestUrl: string;
+  passphrase?: string | null;
+  deep: boolean;
+  transport: WallpaperBlobReadTransport;
+  dbGet?: (key: string) => Promise<any>;
+}): Promise<SyncCheck> {
+  const dbGet = params.dbGet ?? ((k: string) => backgroundDbGet(k));
+  const targetKeys = [...new Set([
+    ...collectWallpaperStorageKeys(params.local),
+    ...collectWallpaperStorageKeys(params.remote)
+  ])];
+  if (!targetKeys.length) return { state: "empty" };
+
+  const existing = params.existingBlobs || {};
+  const chunkTransport = createChunkReadTransport(params.manifestUrl, params.transport);
+  let matchedCount = 0;
+  let hasMissingLocal = false;
+  let hasMissingCloud = false;
+  let hasDifferent = false;
+  let hasFailed = false;
+
+  for (const storageKey of targetKeys) {
+    const hasMeta = Object.hasOwn(existing, storageKey) && existing[storageKey] !== undefined && existing[storageKey] !== null;
+    const meta = hasMeta ? existing[storageKey] : undefined;
+    if (meta) {
+      if (typeof meta.hash !== "string" || !SAFE_BLOB_HASH_RE.test(meta.hash)) {
+        hasFailed = true;
+        continue;
+      }
+      resolveSafeRemoteBlobUrl(params.manifestUrl, meta.filename);
+      if (meta.encrypted !== undefined && Boolean(meta.encrypted) !== Boolean(params.passphrase)) {
+        hasFailed = true;
+        continue;
+      }
+    }
+
+    const localRaw = await dbGet(storageKey);
+    if (!localRaw) {
+      hasMissingLocal = true;
+      continue;
+    }
+    if (!meta) {
+      hasMissingCloud = true;
+      continue;
+    }
+
+    const serialized = await serializeWallpaperPayload(localRaw, MAX_CHUNKED_WALLPAPER_BYTES);
+    if (!serialized) {
+      hasFailed = true;
+      continue;
+    }
+    const localHash = await computeBlobContentHash(serialized.payload);
+    if (localHash !== meta.hash) {
+      hasDifferent = true;
+      continue;
+    }
+
+    if (!params.deep) {
+      matchedCount++;
+      continue;
+    }
+
+    const remoteRead = await readAndVerifyRemoteWallpaperBlob({
+      manifestUrl: params.manifestUrl,
+      meta,
+      passphrase: params.passphrase,
+      transport: params.transport,
+      chunkTransport
+    });
+    if (remoteRead.status === "notFound") {
+      hasMissingCloud = true;
+      continue;
+    }
+    if (remoteRead.status === "failed") {
+      hasFailed = true;
+      continue;
+    }
+    if (remoteRead.hash !== localHash) {
+      hasDifferent = true;
+      continue;
+    }
+    matchedCount++;
+  }
+
+  if (hasFailed) return { state: "failed", count: matchedCount };
+  if (hasDifferent) return { state: "different", count: matchedCount };
+  if (hasMissingLocal) return { state: "missingLocal", count: matchedCount };
+  if (hasMissingCloud) return { state: "missingCloud", count: matchedCount };
+  return { state: params.deep ? "same" : "indexed", count: matchedCount };
+}
+
 export async function syncWallpaperBlobs(params: {
   manifestUrl: string;
   passphrase?: string | null;
@@ -265,10 +471,8 @@ export async function syncWallpaperBlobs(params: {
   downloadOnly?: boolean;
   allowChunked?: boolean;
   chunkSize?: number;
-  transport: {
-    fetchDecoded: (url: string) => Promise<{ ok: boolean; notFound?: boolean; encrypted?: boolean; data?: any; error?: string }>;
+  transport: WallpaperBlobReadTransport & {
     putJson: (url: string, json: string, headersExtra?: Record<string, string>) => Promise<Response>;
-    fetchRaw?: (url: string) => Promise<string | null>;
   };
   db?: {
     get: (key: string) => Promise<any>;
@@ -295,6 +499,7 @@ export async function syncWallpaperBlobs(params: {
     }
   }
 
+  const chunkReadTransport = createChunkReadTransport(params.manifestUrl, params.transport);
   const chunkTransport: ChunkObjectTransport = {
     async hasChunk(hash, keyScope) {
       const url = getShardFileUrl(params.manifestUrl, getWallpaperChunkFilename(params.manifestUrl, hash, keyScope), true);
@@ -309,13 +514,7 @@ export async function syncWallpaperBlobs(params: {
         throw new Error(`分片 ${hash.slice(0, 12)} 上传失败 (HTTP ${resp.status})`);
       }
     },
-    async getChunk(hash, keyScope) {
-      const url = getShardFileUrl(params.manifestUrl, getWallpaperChunkFilename(params.manifestUrl, hash, keyScope), true);
-      if (params.transport.fetchRaw) return params.transport.fetchRaw(url);
-      const res = await params.transport.fetchDecoded(url);
-      if (!res.ok || !res.data) return null;
-      return JSON.stringify(res.data);
-    }
+    getChunk: chunkReadTransport.getChunk
   };
 
   let uploadedCount = 0;
@@ -460,27 +659,21 @@ export async function syncWallpaperBlobs(params: {
       if (localRaw) continue;
       const meta = nextBlobs[storageKey] || existing[storageKey];
       if (!meta?.filename) continue;
-      const blobUrl = getShardFileUrl(params.manifestUrl, meta.filename, true);
-      const res = await params.transport.fetchDecoded(blobUrl);
-      if (!res.ok || !res.data || (params.passphrase ? !res.encrypted : res.encrypted)) {
+      const readRes = await readAndVerifyRemoteWallpaperBlob({
+        manifestUrl: params.manifestUrl,
+        meta,
+        passphrase: params.passphrase,
+        transport: params.transport,
+        chunkTransport: chunkReadTransport
+      });
+      if (readRes.status !== "ok") {
         skippedCount++;
+        if (readRes.status === "failed" && readRes.corrupt) {
+          warnings.push('云端壁纸内容校验失败，未写入本机，请重新上传原文件。');
+        }
         continue;
       }
-      let payloadToDecode = res.data;
-      if (meta.mode === "chunked" || res.data?.kind === "tab-project-chunk-manifest") {
-        const assembled = await downloadChunkedBlob({
-          manifest: res.data as ChunkedBlobManifest,
-          passphrase: params.passphrase,
-          transport: chunkTransport
-        });
-        payloadToDecode = JSON.parse(new TextDecoder().decode(assembled));
-      }
-      if (await computeBlobContentHash(payloadToDecode) !== meta.hash) {
-        skippedCount++;
-        warnings.push('云端壁纸内容校验失败，未写入本机，请重新上传原文件。');
-        continue;
-      }
-      const restored = deserializeWallpaperPayload(payloadToDecode);
+      const restored = deserializeWallpaperPayload(readRes.payload);
       if (!restored) {
         skippedCount++;
         continue;

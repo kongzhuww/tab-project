@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { AppButton, AppIcon, AppModalShell, EmptyState } from '../sdk/ui';
-import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from '../core/storage-repo';
+import { usePeekPlayback } from '../ai-workspace/usePeekPlayback';
 import {
   EMPLOYEE_LIVE_PEEK_KEY,
   type EmployeePeekSnapshot,
   type PeekPhase,
 } from './employee-contract';
-
-let unwatchLivePeekStorage: (() => void) | undefined;
 
 const props = defineProps<{
   mode: 'live' | 'replay';
@@ -28,10 +26,10 @@ const emit = defineEmits<{
 const stageRef = ref<HTMLElement | null>(null);
 const liveSnapshot = ref<EmployeePeekSnapshot | null>(null);
 const liveTimeline = ref<string[]>([]);
-const replayIndex = ref(0);
-const playing = ref(true);
-let replayTimer: ReturnType<typeof setInterval> | null = null;
-let livePollTimer: ReturnType<typeof setInterval> | null = null;
+const { replayIndex, playing, togglePlay } = usePeekPlayback(
+  props, () => props.employeeId, EMPLOYEE_LIVE_PEEK_KEY, 1500, applyLiveSnapshot,
+  () => { liveSnapshot.value = null; liveTimeline.value = []; }
+);
 
 const cursorPos = ref<{ x: number; y: number; visible: boolean }>({ x: 80, y: 80, visible: false });
 const pulseKey = ref(0);
@@ -105,37 +103,6 @@ watch(
   { immediate: true }
 );
 
-function stopReplayTimer() {
-  if (replayTimer) {
-    clearInterval(replayTimer);
-    replayTimer = null;
-  }
-}
-
-function startReplayTimer() {
-  stopReplayTimer();
-  if (props.mode !== 'replay') return;
-  const frames = props.replayFrames || [];
-  if (frames.length <= 1) return;
-  replayTimer = setInterval(() => {
-    if (!playing.value) return;
-    if (replayIndex.value < frames.length - 1) {
-      replayIndex.value++;
-    } else {
-      playing.value = false;
-    }
-  }, 1500);
-}
-
-function togglePlay() {
-  const frames = props.replayFrames || [];
-  if (!frames.length) return;
-  if (!playing.value && replayIndex.value >= frames.length - 1) {
-    replayIndex.value = 0;
-  }
-  playing.value = !playing.value;
-}
-
 function applyLiveSnapshot(snap: EmployeePeekSnapshot | undefined) {
   if (!snap || (props.employeeId && snap.employeeId !== props.employeeId)) return;
   const prev = liveSnapshot.value;
@@ -164,53 +131,11 @@ function applyLiveSnapshot(snap: EmployeePeekSnapshot | undefined) {
   liveSnapshot.value = snap;
 }
 
-async function loadInitialLive() {
-  if (props.mode !== 'live' || !hasExtensionLocalStorage()) return;
-  try {
-    const stored = await readExtensionStorage(EMPLOYEE_LIVE_PEEK_KEY);
-    applyLiveSnapshot(stored?.[EMPLOYEE_LIVE_PEEK_KEY] as EmployeePeekSnapshot | undefined);
-  } catch {}
-}
-
-function onVisibilityChange() {
-  if (!document.hidden && props.mode === 'live') {
-    void loadInitialLive();
-  }
-}
-
 onMounted(() => {
-  document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('resize', updateCursorPosition);
-  if (props.mode === 'live') {
-    void loadInitialLive();
-    if (hasExtensionLocalStorage()) {
-      unwatchLivePeekStorage = watchLocalStorageKeys([EMPLOYEE_LIVE_PEEK_KEY], (changes) => {
-        applyLiveSnapshot(changes[EMPLOYEE_LIVE_PEEK_KEY]?.newValue as EmployeePeekSnapshot | undefined);
-      });
-    } else {
-      livePollTimer = setInterval(() => {
-        if (!document.hidden) void loadInitialLive();
-      }, 1500);
-    }
-  } else {
-    replayIndex.value = 0;
-    playing.value = true;
-    startReplayTimer();
-  }
   void updateCursorPosition();
 });
-
-onBeforeUnmount(() => {
-  stopReplayTimer();
-  if (livePollTimer) {
-    clearInterval(livePollTimer);
-    livePollTimer = null;
-  }
-  document.removeEventListener('visibilitychange', onVisibilityChange);
-  window.removeEventListener('resize', updateCursorPosition);
-  unwatchLivePeekStorage?.();
-  unwatchLivePeekStorage = undefined;
-});
+onBeforeUnmount(() => window.removeEventListener('resize', updateCursorPosition));
 </script>
 
 <template>

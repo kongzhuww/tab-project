@@ -1,3 +1,4 @@
+import { blobToPngBlob } from "../utils/image-png";
 import { reactive, readonly } from "vue";
 import { notificationController } from "../notifications/store";
 import { fetchWithTimeout } from "../core/http-timeout";
@@ -50,24 +51,6 @@ let activeGallery: ImageGalleryEntry[] = [];
 function releasePreviewUrl() {
   if (ownedPreviewUrl) URL.revokeObjectURL(ownedPreviewUrl);
   ownedPreviewUrl = "";
-}
-
-async function blobToPngBlob(srcBlob: Blob): Promise<Blob> {
-  if (srcBlob.type === "image/png") return srcBlob;
-  const bitmap = await createImageBitmap(srcBlob);
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("画布不可用");
-    ctx.drawImage(bitmap, 0, 0);
-    const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!pngBlob) throw new Error("PNG 转换失败");
-    return pngBlob;
-  } finally {
-    bitmap.close();
-  }
 }
 
 async function fetchViewerBlob(source: string): Promise<Blob> {

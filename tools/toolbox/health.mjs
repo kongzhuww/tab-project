@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root } from './fixture.mjs';
+import { checkGuidanceReferences } from './doc-references.mjs';
 
 const file = path => join(root, path);
 const read = path => readFileSync(file(path), 'utf8');
@@ -34,19 +35,15 @@ export function delivery(check) {
     if (pkg.scripts['office:build']) found.push('office:build');
     if (found.length) throw Error(found.join(', '));
   });
+  check('delivery.impact', async () => {
+    const { indexTests, auditImpact, auditCounts } = await import('./test-index.mjs');
+    const counts = auditCounts(auditImpact(indexTests()));
+    return { ...counts, review: Boolean(counts.unusedRules || counts['parse-error']) };
+  });
   check('delivery.docs', () => {
-    const docs = ['README.md', 'AGENTS.md', 'docs/MODULE_INDEX.md', 'docs/TESTING.md'];
-    const missing = [];
-    for (const doc of docs) {
-      const lines = read(doc).split('\n');
-      lines.forEach((line, i) => {
-        for (const [, path] of line.matchAll(/\x60((?:src|tools|tests|scripts|docs)\/[\w./-]+\.(?:vue|ts|mjs|css|md))\x60/g)) {
-          if (!existsSync(file(path))) missing.push(doc + ':' + (i + 1) + ' -> ' + path);
-        }
-      });
-    }
+    const { documents, missing } = checkGuidanceReferences();
     if (missing.length) throw Error(missing.join('; '));
-    return { documents: docs.length };
+    return { documents };
   });
 }
 

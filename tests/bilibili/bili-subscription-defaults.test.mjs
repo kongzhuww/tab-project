@@ -20,6 +20,15 @@ test('subscriptions start empty and restore only user-added channels', async t =
   }}] });
   const { BiliSubscriptionCoordinator: Coordinator } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
   const options = custom => ({ suspendEmbeddedPlayback() {}, getUpGroups: () => [], initUpGroups: async () => {}, loadFollowedUps: async () => [], readChannelStorage: async () => ({ biliSubCustomChannelsV1: custom }) });
+  let writes = 0;
+  globalThis.localStorage.setItem = () => { writes++; };
+  const failing = new Coordinator({ ...options([]), readChannelStorage: async () => { throw Error('storage unavailable'); } });
+  await assert.rejects(failing.subscribeFollowedBiliUp({ mid: '99' }), /storage unavailable/);
+  assert.equal(writes, 0);
+  assert.deepEqual(Object.keys(failing.subChannels), []);
+  const abort = new AbortController();
+  abort.abort();
+  await assert.rejects(failing.ensureSubCustomChannels(abort.signal), { name: 'AbortError' });
   const empty = new Coordinator(options([]));
   empty.setSubscriptionActive(true);
   await empty.loadSubVideo();

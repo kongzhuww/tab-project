@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { AppButton, AppIcon, AppModalShell, EmptyState } from '../sdk/ui';
-import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from '../core/storage-repo';
+import { usePeekPlayback } from './usePeekPlayback';
 import {
   AI_SCHEDULE_LIVE_PEEK_KEY,
   type SchedulePeekSnapshot,
 } from './schedule-contract';
-
-let unwatchSchedulePeekStorage: (() => void) | undefined;
 
 const props = defineProps<{
   mode: 'live' | 'replay';
@@ -26,10 +24,10 @@ const emit = defineEmits<{
 
 const stageRef = ref<HTMLElement | null>(null);
 const liveSnapshot = ref<SchedulePeekSnapshot | null>(null);
-const replayIndex = ref(0);
-const playing = ref(true);
-let replayTimer: ReturnType<typeof setInterval> | null = null;
-let livePollTimer: ReturnType<typeof setInterval> | null = null;
+const { replayIndex, playing, togglePlay } = usePeekPlayback(
+  props, () => props.jobId, AI_SCHEDULE_LIVE_PEEK_KEY, 1100, applyLiveSnapshot,
+  () => { liveSnapshot.value = null; }
+);
 
 const cursorPos = ref<{ x: number; y: number; visible: boolean }>({ x: 80, y: 80, visible: false });
 const pulseKey = ref(0);
@@ -78,37 +76,6 @@ watch(
   { immediate: true }
 );
 
-function stopReplayTimer() {
-  if (replayTimer) {
-    clearInterval(replayTimer);
-    replayTimer = null;
-  }
-}
-
-function startReplayTimer() {
-  stopReplayTimer();
-  if (props.mode !== 'replay') return;
-  const frames = props.replayFrames || [];
-  if (frames.length <= 1) return;
-  replayTimer = setInterval(() => {
-    if (!playing.value) return;
-    if (replayIndex.value < frames.length - 1) {
-      replayIndex.value++;
-    } else {
-      playing.value = false;
-    }
-  }, 1100);
-}
-
-function togglePlay() {
-  const frames = props.replayFrames || [];
-  if (!frames.length) return;
-  if (!playing.value && replayIndex.value >= frames.length - 1) {
-    replayIndex.value = 0;
-  }
-  playing.value = !playing.value;
-}
-
 function applyLiveSnapshot(snap: SchedulePeekSnapshot | undefined) {
   if (!snap || (props.jobId && snap.jobId !== props.jobId)) return;
   const prev = liveSnapshot.value;
@@ -127,53 +94,11 @@ function applyLiveSnapshot(snap: SchedulePeekSnapshot | undefined) {
   liveSnapshot.value = snap;
 }
 
-async function loadInitialLive() {
-  if (props.mode !== 'live' || !hasExtensionLocalStorage()) return;
-  try {
-    const stored = await readExtensionStorage(AI_SCHEDULE_LIVE_PEEK_KEY);
-    applyLiveSnapshot(stored?.[AI_SCHEDULE_LIVE_PEEK_KEY] as SchedulePeekSnapshot | undefined);
-  } catch {}
-}
-
-function onVisibilityChange() {
-  if (!document.hidden && props.mode === 'live') {
-    void loadInitialLive();
-  }
-}
-
 onMounted(() => {
-  document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('resize', updateCursorPosition);
-  if (props.mode === 'live') {
-    void loadInitialLive();
-    if (hasExtensionLocalStorage()) {
-      unwatchSchedulePeekStorage = watchLocalStorageKeys([AI_SCHEDULE_LIVE_PEEK_KEY], (changes) => {
-        applyLiveSnapshot(changes[AI_SCHEDULE_LIVE_PEEK_KEY]?.newValue as SchedulePeekSnapshot | undefined);
-      });
-    } else {
-      livePollTimer = setInterval(() => {
-        if (!document.hidden) void loadInitialLive();
-      }, 1500);
-    }
-  } else {
-    replayIndex.value = 0;
-    playing.value = true;
-    startReplayTimer();
-  }
   void updateCursorPosition();
 });
-
-onBeforeUnmount(() => {
-  stopReplayTimer();
-  if (livePollTimer) {
-    clearInterval(livePollTimer);
-    livePollTimer = null;
-  }
-  document.removeEventListener('visibilitychange', onVisibilityChange);
-  window.removeEventListener('resize', updateCursorPosition);
-  unwatchSchedulePeekStorage?.();
-  unwatchSchedulePeekStorage = undefined;
-});
+onBeforeUnmount(() => window.removeEventListener('resize', updateCursorPosition));
 </script>
 
 <template>

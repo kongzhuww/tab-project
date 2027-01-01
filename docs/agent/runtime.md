@@ -5,9 +5,9 @@
   - 新标签页：`newtab-bootstrap.html` → `newtab.html` → `generated/vue-ui.js` → `src/intro/main.ts` / `src/App.vue`（首帧由 `generated/theme-init.js` 与 `generated/newtab-init.js` 初始化主题与状态，规避 MV3 CSP 拦截）
   - Service Worker：`manifest.json` 加载 `generated/background.js`（源码 `src/background/index.ts`；构建产物由 `npm run check` 生成于 `generated/`，不跟踪进 Git）
   - 覆盖式侧栏：`sidepanel.html` / `src/sidepanel/SidePanelApp.vue` / `InPageSideDrawer.vue`（`src/background/web-side-drawer.ts` 按需注入，无浏览器原生 `sidePanel` 权限）
-  - 注册中心：内置模块与全屏卡片以 `src/modules/builtins.ts` 为准；B 站 (`bilibili.html`) / GitHub (`github.html`) 独立标签页为既有产品功能，不强行合并或关闭。
+  - 注册中心：内置模块与全屏卡片以 `src/modules/builtins.ts` 为准；B 站保留 `bilibili.html` 独立页，GitHub 使用主页工作区 `src/github/GitHubWorkspaceCard.vue`。独立构建入口以 `vite.ui.config.ts` 为准。
 - **本机 AI 与退役链路**：
-  - 现行 `manifest.json` 在 `optional_permissions` 中包含 `nativeMessaging`，`src/native-bridge/` 与 `native-host/`（`HOST_VERSION 1.13.0`）支持可选本机 AI CLI/ACP 与本机 `stdio` MCP 工具宿主；`debugger` 为 `optional_permissions` 按需申请。
+  - 现行 `manifest.json` 在 `optional_permissions` 中包含 `nativeMessaging`，`src/native-bridge/` 与 `native-host/` 支持可选本机 AI CLI/ACP 与本机 `stdio` MCP 工具宿主；`debugger` 按需申请。版本以 `native-host/tab-project-native-host.mjs` 的 `HOST_VERSION` 为准，升级须核对生成合同与兼容测试。
   - 本机 Agent 流式任务由 MV3 Service Worker 持有 Native 端口，工作台通过受信顶层扩展页面端口订阅。后台最多 3 个任务，规范化工作目录互斥（不解析链接别名）；其他页面可接管进度、逐次审批与停止。后台纯文本队列按会话共享，离开默认暂停；仅明确确认的当前批次允许在页面关闭后连续执行，停止、失败、设置变化或后台重启后暂停。任务中心按会话展示最新执行，审批回原会话处理。直接命令、旧 Host 不承诺后台执行。关闭浏览器或扩展重载后，未完成记录标为未知，不自动重发。系统通知只含通用状态，不带项目路径、正文、命令或审批参数。
   - 上下文中心使用 Web Locks 串行修改浏览器会话内的临时索引（最多 10 条），跨标签页刷新保留。命名快照仅本机保存，合并去重，超限整批拒绝；文件路径与任务只留在本页。启用 AI 工作区后，B站视频菜单和播放器、GitHub 星标、原生书签菜单可主动「加入上下文」，共用当前浏览器配置的临时集合；不打开工作区、不自动发布、不将收集通知写入历史。主动选择后预览并确认，只放入空白本机草稿或复用终端交接单，不自动发送。目录变化清除文件路径；剪藏、备注与 RSS 在分享前复核授权，标题仅供本地挑选。索引是给模型的读取建议，不扩大资料权限，详情仍由对应只读接口逐次校验。
   - 上下文中心 → 项目记忆：仅在打开该页时读取当前目录的本机手记（决策、约定、待办、已知问题），同目录跨 Agent 复用，切换目标清空勾选。不读取规则正文，不自动注入、不写项目文件、不向终端发布。勾选预览后仅放入空白本机草稿，变更版本或目标时阻止旧选择。
@@ -20,5 +20,6 @@
   - `projectReferences` 限定当前 Git 子树内的项目引用。输入 @ 或 /file 搜索，/diff 选择单文件变更；文件、目录清单或补丁需预览添加并在发送前复核。项目文本可能随用户消息传至 Agent 服务，不单独持久化原文；仅限可信目录。/clear 只清理草稿；/handoff 或会话标题旁的「交接」打开可编辑交接单。仅按用户填写或勾选的字段生成草稿，路径不带正文，默认不填历史消息。可留在原输入框，或在同一目录为可用的本机 Agent 准备新会话，不复用原 Session ID 或 MCP 挂载，不改默认 Agent，不自动发送。
   - 已彻底物理移除并严禁恢复：**海狸聊天室 (`chat`)、笔记本/Obsidian (`obsidian`)、QQ (`qq`)、YouTube (`youtube`)、模型评测 (`model`)、ArkPets/桌宠、原「常用网站 (`FavoriteSites`)」、经典皮肤 (`src/legacy-home/`)、独立同步/日历/频道模块、旧调试 CLI / Broker (`lw-cli`)**。
 - **四层正向依赖与服务契约**：
-  - `View (Vue SFC / src/toolkit/)` → `Store & Controller (reactive + useCardActivity)` → `Domain Service (Zero DOM + AbortSignal)` → `Infrastructure (chrome.storage.local / IndexedDB / OPFS / DNR)`。
+  - 新增/拆出的领域链路遵循 `View` → `Store & Controller` → `Domain Service (Zero DOM + AbortSignal)` → `Infrastructure`。既有应用门面仍可能编排控制器、交互与数据，不因放在 services 目录就视为纯领域服务。
+  - GitHub 试点：`src/services/github.service.ts` 保留公开调用入口与账号/写入状态；`src/github/workspace-actions.ts` 负责控制器事件映射、同步恢复订阅和浏览器打开动作。分组输入/确认与 Star 确认尚在门面内，不宣称分层迁移完成；后续按行为测试逐步拆分，不改存储键或远端写入语义。
   - 遵循 **Thin Facade**（门面不写长逻辑）、**Draft-Commit**（纯读取 + 活动校验提交）、**Activity-Guarded Sessions**（切页立即中止旧请求）、**Fail-Fast Storage**（检查 `chrome.runtime?.lastError`）。
