@@ -31,6 +31,8 @@ test('github.getCurrentPage parses repo/issue/PR/file URLs and never leaks non-G
     queryTabs: async q => q.active
       ? [{ url: 'https://private.example/secret', title: 'SECRET_TAB', active: true }]
       : [
+          { url: 'https://github.com/demo/repo/blob/main/%zz', lastAccessed: 40 },
+          { url: 'https://github.com/trending/javascript', lastAccessed: 30 },
           { url: 'https://github.com/a/b/issues/1', title: 'Issue 1', lastAccessed: 10 },
           { url: 'https://github.com/c/d/pull/2', title: 'PR 2', lastAccessed: 20 }
         ]
@@ -38,6 +40,7 @@ test('github.getCurrentPage parses repo/issue/PR/file URLs and never leaks non-G
   const amb = await multi.getCurrentPage({});
   assert.equal(amb.ok, true);
   assert.equal(amb.needsConfirmation, true);
+  assert.deepEqual(amb.candidates.map(item => item.repo), ['c/d', 'a/b']);
   assert.equal(amb.candidates[0].kind, 'pr');
   assert.equal(amb.candidates[1].kind, 'issue');
   assert(!JSON.stringify(amb).includes('SECRET_TAB'));

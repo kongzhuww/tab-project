@@ -7,22 +7,21 @@ import { readModuleBundle } from '../helpers/scan-source.mjs';
 
 const read = path => readFile(new URL(`../../${path}`, import.meta.url), 'utf8');
 
-test('homepage switches save independently via plugin store widgets and retain fixed layout slots', async () => {
-  const [settings, marketStore, launcher, sites, css, options, syncSchema] = await Promise.all([
-    read('src/settings/SettingsModulesSection.vue'),
-    read('src/modules/market-store.ts'),
+const prefsBundle = await build({
+  stdin: {
+    resolveDir: fileURLToPath(new URL('../../src/launcher/', import.meta.url)),
+    contents: "export * from './home-prefs.store'; export * from './hero-placement-store';",
+  },
+  bundle: true, format: 'esm', write: false, platform: 'node',
+});
+const prefsUrl = 'data:text/javascript;base64,' + Buffer.from(prefsBundle.outputFiles[0].text).toString('base64');
+
+test('homepage switches retain fixed layout slots', async () => {
+  const [launcher, sites, css] = await Promise.all([
     read('src/layout/AppLauncher.vue'),
     read('src/bookmarks/HomeBookmarksSection.vue'),
     readModuleBundle('src/styles', ['.css']),
-    read('src/services/options.service.ts'),
-    read('src/services/sync-schema.ts'),
   ]);
-  for (const key of ['showWeather', 'showSites', 'showHomeGitHub', 'showHomeNews', 'showHomePlayer', 'showTodo']) {
-    assert.match(marketStore, new RegExp(`["']${key}["']`));
-    assert.match(options, new RegExp(`"${key}"`));
-    assert.match(syncSchema, new RegExp(`"${key}"`));
-  }
-  assert.doesNotMatch(settings, /openDesktopWidgetsInMarket/);
   assert.match(launcher, /id="launcher-groups"[\s\S]*?is-hero-matrix[\s\S]*?'has-sites':\s*homePrefsState\.showSites[\s\S]*?'has-github':\s*showBottomGithub[\s\S]*?'has-media':\s*showBottomMedia[\s\S]*?'has-todo':\s*showBottomTodo/);
   assert.match(launcher, /home-module-hidden[^\n]*showWeather/);
   assert.match(launcher, /home-module-hidden[^\n]*showHomePlayer/);
@@ -39,19 +38,38 @@ test('saved home visibility and subsequent changes do not affect other switches'
   let listener;
   const old = { chrome: globalThis.chrome, document: globalThis.document };
   t.after(() => { globalThis.chrome = old.chrome; globalThis.document = old.document; });
-  globalThis.chrome = { storage: { local: { get: async () => saved }, onChanged: { addListener(fn) { listener = fn; }, removeListener() {} } } };
-  const bundle = await build({ entryPoints: [fileURLToPath(new URL('../../src/launcher/home-prefs.store.ts', import.meta.url))], bundle: true, format: 'esm', write: false, platform: 'node' });
-  const { homePrefsRuntime, homePrefsState } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+  globalThis.chrome = { storage: { local: { get: async () => ({ ...saved, showHomeSiren: false }) }, onChanged: { addListener(fn) { listener = fn; }, removeListener() {} } } };
+  const { homePrefsRuntime, homePrefsState } = await import(prefsUrl + '#visibility');
   globalThis.document = { body: { dataset: {}, classList: { toggle() {} } } };
   homePrefsRuntime.start();
+  listener({ showHomeSiren: { newValue: true } }, 'local');
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(homePrefsState.showHomeSiren, true);
+  listener({ showHomeSiren: { oldValue: true } }, 'local');
+  assert.equal(homePrefsState.showHomeSiren, false);
   for (const [key, value] of Object.entries(saved)) assert.equal(homePrefsState[key], value);
   assert.equal(homePrefsState.showTodo, false);
+  assert.equal(homePrefsState.showHomeGitHub, false);
   listener({ showHomePlayer: { newValue: false } }, 'local');
   assert.equal(homePrefsState.showHomePlayer, false);
   assert.equal(homePrefsState.showSites, true);
   assert.equal(homePrefsState.showHomeNews, false);
   homePrefsRuntime.stop();
+});
+
+test('merged stars share the bookmark slot and recover their own slot when bookmarks hide', async () => {
+  const { homePrefsState: prefs, getActiveHeroComponentIds, showBottomGithub, isOverlapMerged } = await import(prefsUrl + '#slots');
+  for (const [showSites, showHomeGitHub, allowSitesGithubOverlap, slots, merged] of [
+    [true, true, false, ['sites', 'github'], false],
+    [true, true, true, ['sites'], true],
+    [false, true, true, ['github'], false],
+    [true, false, true, ['sites'], false],
+  ]) {
+    Object.assign(prefs, { showSites, showHomeGitHub, allowSitesGithubOverlap });
+    assert.deepEqual(getActiveHeroComponentIds().filter(id => id === 'sites' || id === 'github'), slots);
+    assert.equal(showBottomGithub.value, slots.includes('github'));
+    assert.equal(isOverlapMerged.value, merged);
+  }
 });
 
 test('homeSkin defaults to transparent and preserves explicit glass and solid preferences', async t => {
@@ -61,8 +79,7 @@ test('homeSkin defaults to transparent and preserves explicit glass and solid pr
   const old = { chrome: globalThis.chrome, document: globalThis.document };
   t.after(() => { globalThis.chrome = old.chrome; globalThis.document = old.document; });
   globalThis.chrome = { storage: { local: { get: async () => saved }, onChanged: { addListener(fn) { listener = fn; }, removeListener() {} } } };
-  const bundle = await build({ entryPoints: [fileURLToPath(new URL('../../src/launcher/home-prefs.store.ts', import.meta.url))], bundle: true, format: 'esm', write: false, platform: 'node' });
-  const { homePrefsRuntime, homePrefsState, normalizeHomeSkin } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+  const { homePrefsRuntime, homePrefsState, normalizeHomeSkin } = await import(prefsUrl + '#skin');
   assert.equal(normalizeHomeSkin(undefined, false), 'transparent');
   assert.equal(normalizeHomeSkin('classic', false), 'transparent');
   assert.equal(normalizeHomeSkin('unknown', true), 'transparent');
@@ -96,32 +113,10 @@ test('homeSkin defaults to transparent and preserves explicit glass and solid pr
   homePrefsRuntime.stop();
 });
 
-test('showHomeGitHub defaults to false, Settings uses pointer drag, and external plugins show beta badge', async () => {
-  const bundle = await build({
-    entryPoints: [fileURLToPath(new URL('../../src/launcher/home-prefs-state.ts', import.meta.url))],
-    bundle: true,
-    format: 'esm',
-    write: false,
-    platform: 'node',
-  });
-  const { homePrefsState, HERO_COMPONENT_SPECS, HERO_TOP_WIDGET_SIZES } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
-  assert.equal(homePrefsState.showHomeGitHub, false);
-  assert.deepEqual(
-    Object.fromEntries(Object.entries(HERO_TOP_WIDGET_SIZES).map(([k, v]) => [k, `${v.cols}x${v.rows}`])),
-    { motto: '2x1', clock: '4x1', search: '4x1', player: '2x1', siren: '4x3', weather: '3x1' }
-  );
-  for (const heroId of ['motto', 'clock', 'search', 'player', 'siren', 'weather']) {
-    assert.equal(HERO_COMPONENT_SPECS[heroId].allowedSizes.length, 1);
-  }
-
+test('home widget settings, pointer drag and external plugin badge stay available', async () => {
   const [
-    optionsSource,
-    syncPayloadSource,
-    syncSchemaSource,
-    sessionSource,
     homeBookmarksSource,
     homeGithubSectionSource,
-    marketStoreSource,
     marketPanelSource,
     appOverlaysSource,
     widgetSettingsSource,
@@ -131,13 +126,8 @@ test('showHomeGitHub defaults to false, Settings uses pointer drag, and external
     settingsDragSource,
     externalPluginsSource,
   ] = await Promise.all([
-    read('src/services/options.service.ts'),
-    read('src/services/sync-payload.ts'),
-    read('src/services/sync-schema.ts'),
-    read('src/settings/settings-session.ts'),
     read('src/bookmarks/HomeBookmarksSection.vue'),
     read('src/github/HomeGitHubSection.vue'),
-    read('src/modules/market-store.ts'),
     read('src/modules/PluginMarketPanel.vue'),
     read('src/layout/AppOverlays.vue'),
     read('src/modules/WidgetSettingsModal.vue'),
@@ -148,26 +138,10 @@ test('showHomeGitHub defaults to false, Settings uses pointer drag, and external
     read('src/modules/ExternalWebPluginsSection.vue'),
   ]);
 
-  assert.match(optionsSource, /showHomeGitHub\?: boolean/);
-  assert.match(optionsSource, /"showHomeGitHub"/);
-  assert.match(optionsSource, /"allowSitesGithubOverlap"/);
-  assert.match(optionsSource, /"githubTransparency"/);
-  assert.match(optionsSource, /"bottomMatrixSizes"/);
-  assert.match(syncPayloadSource, /"showHomeGitHub"/);
-  assert.match(syncPayloadSource, /"allowSitesGithubOverlap"/);
-  assert.match(syncSchemaSource, /"showHomeGitHub"/);
-  assert.match(syncSchemaSource, /"allowSitesGithubOverlap"/);
-  assert.match(syncSchemaSource, /"githubTransparency"/);
-  assert.match(syncSchemaSource, /"bottomMatrixSizes"/);
-  assert.match(sessionSource, /showHomeGitHub:\s*false/);
-  assert.match(sessionSource, /allowSitesGithubOverlap:\s*false/);
-  assert.match(sessionSource, /githubTransparency:\s*6/);
-  assert.match(homeBookmarksSource, /homePrefsState\.showHomeGitHub/);
-  assert.match(homeBookmarksSource, /homePrefsState\.allowSitesGithubOverlap/);
+  assert.match(homeBookmarksSource, /v-if="isOverlapMerged"/);
   assert.match(homeBookmarksSource, /<HomeGitHubSection/);
   assert.match(homeGithubSectionSource, /<HomeGitHubStarsBoard/);
   assert.match(homeGithubSectionSource, /星标看板/);
-  assert.match(marketStoreSource, /"home-github":\s*"showHomeGitHub"/);
   assert.match(marketPanelSource, /pm-widget-gear-btn/);
   assert.doesNotMatch(marketPanelSource, /WidgetMatrixOverview/);
   assert.match(marketPanelSource, /openWidgetSettings\(item.id\)/);

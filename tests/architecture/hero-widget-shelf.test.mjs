@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import { computed, reactive } from 'vue';
+import { DEFAULT_HERO_MATRIX_SIZES, HERO_COMPONENT_SPECS, HERO_TOP_WIDGET_SIZES } from '../../src/launcher/home-prefs-state.ts';
 
 const text = p => readFile(new URL('../../'+p,import.meta.url),'utf8');
 
@@ -12,10 +13,10 @@ async function fixture(installWorks = true, overrides = {}) {
   const original = { todo:{col:7,row:7,cols:6,rows:2}, sites:{col:1,row:4,cols:6,rows:3} };
   const prefs = reactive({ showSites: true, heroGridPlacements: original, bottomMatrixSizes: {} });
   const writes=[];
-  const installed=new Set();
+  const installed=reactive(new Set());
   let normalizeCalls = 0;
   const ctx=vm.createContext({
-    reactive, computed,
+    reactive, computed, DEFAULT_HERO_MATRIX_SIZES, HERO_COMPONENT_SPECS, HERO_TOP_WIDGET_SIZES,
     homePrefsState:prefs, HERO_GRID_COLUMNS:12,HERO_GRID_MIN_ROWS:8,
     HERO_ID_TO_WIDGET_MARKET:{todo:"home-todo"},WIDGET_MARKET_TO_HERO_ID:{"home-todo":"todo"},
     resolveComponentSpan:()=>({cols:6,rows:2}), normalizeHeroGridPlacements:x=>{normalizeCalls+=1;return x;}, computeHeroGridTotalRows:()=>8,
@@ -23,7 +24,7 @@ async function fixture(installWorks = true, overrides = {}) {
     getHeroComponentLabel:x=>x, setAllowSitesGithubOverlap:async()=>{},
     saveHeroGridPlacements:async x=>{writes.push(x);prefs.heroGridPlacements=x;},
     settingsController:{state:{isOpen:false}},
-    pluginMarketController:{state:{isOpen:false},isInstalled:id=>installed.has(id),install:async id=>{if(installWorks)installed.add(id);return installWorks;},uninstall:async id=>installed.delete(id)},
+    pluginMarketController:{state:{isOpen:false},isInstalled:id=>id==="home-sites"?prefs.showSites:installed.has(id),install:async id=>{if(installWorks)installed.add(id);return installWorks;},uninstall:async id=>installed.delete(id)},
     ...overrides,
   });
   const code=stripTypeScriptTypes(await text('src/launcher/hero-placement-store.ts'))

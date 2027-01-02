@@ -2,7 +2,7 @@
 import AppIcon from "../components/AppIcon.vue";
 import { AppWindowFrame } from "../sdk/ui";
 import { computed } from "vue";
-import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
+import { getHomeWidgetFontFamily } from "../modules/widget-appearance";
 import BookmarkDeleteFolderDialog from "./BookmarkDeleteFolderDialog.vue";
 import BookmarkContextMenu from "./BookmarkContextMenu.vue";
 import BookmarkBoardSection from "./BookmarkBoardSection.vue";

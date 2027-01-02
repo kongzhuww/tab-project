@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
+import { playerRailTarget, railDrag, videoItem } from "../layout/hanging-rail";
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import {
   biliMiniPlayerState,
@@ -590,10 +590,17 @@ function onPointerDown(e: PointerEvent) {
     }
   };
 
+  let railCandidate: ReturnType<typeof videoItem>;
   const onPointerMove = (ev: PointerEvent) => {
-    if (!isDragging.value) return;
+    if (!isDragging.value || ev.pointerId !== e.pointerId) return;
     const deltaX = ev.clientX - dragStartX.value;
     const deltaY = ev.clientY - dragStartY.value;
+
+    if (!railCandidate && e.button === 0 && ev.clientY < 100 && Math.hypot(deltaX, deltaY) > 5 && playerRailTarget.value) {
+      railCandidate = videoItem(state, { currentTime: state.currentTime, duration: state.duration });
+      if (railCandidate) railDrag.value = railCandidate;
+    }
+    if (railCandidate && railDrag.value === railCandidate) playerRailTarget.value?.move(ev);
 
     curX = Math.min(maxX, Math.max(minX, initialPosX.value + deltaX));
     curY = Math.min(maxY, Math.max(8, initialPosY.value + deltaY));
@@ -610,7 +617,18 @@ function onPointerDown(e: PointerEvent) {
   const onVisibilityChange = () => {
     if (document.hidden) onPointerUp();
   };
-  const onPointerUp = () => {
+  const onPointerUp = (event?: Event) => {
+    if (railCandidate && railDrag.value === railCandidate) {
+      const target = playerRailTarget.value;
+      if (event instanceof PointerEvent && event.type === "pointerup" && event.pointerId === e.pointerId) {
+        if (target?.release(event)) {
+          curX = initialPosX.value;
+          curY = initialPosY.value;
+        }
+      } else {
+        target?.cancel();
+      }
+    }
     finishDrag = null;
     window.removeEventListener("pointermove", onPointerMove);
     window.removeEventListener("pointerup", onPointerUp);
@@ -1028,11 +1046,6 @@ onUnmounted(() => {
             >
               {{ t('bili.player.openInBili') }}
             </button>
-
-            <CollectContextButton v-if="state.bvid" class="bili-mini-desc-toggle"
-              :item="{kind:'video',bvid:state.bvid,title:state.title,url:biliWebUrl}">
-              <AppIcon name="folder" :size="13" />
-            </CollectContextButton>
 
             <!-- 简介抽屉开关 -->
             <button

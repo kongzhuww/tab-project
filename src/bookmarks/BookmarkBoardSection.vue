@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { dragReference } from "../layout/hanging-rail";
 import { InlineTitleInput } from "../sdk/interactions";
 import { AppIcon } from "../sdk/ui";
 import { VirtualGrid, useVirtualDrag } from "../sdk/virtual";
@@ -71,6 +72,7 @@ function handleLinkDragStart(link: BookmarkSectionLink, event: DragEvent) {
   beginDrag(`link:${link.id}`);
   hideBookmarkHoverBubble(link.id);
   onTileDragStart(link, event);
+  if (/^\d+$/.test(link.id)) dragReference(event, {kind:'bookmarks', id:link.id, title:link.title}, '书签');
 }
 
 function handleLinkDragEnd() {

@@ -50,8 +50,7 @@ export const __test = { newsPool, isLoading, errorMessage, pageOffset, fetchNews
           b.onResolve({ filter: /\.\.\/services\/aihot\.service$/ }, () => ({ path: 'aihot-service', namespace: 'mock' }));
           b.onResolve({ filter: /\.\.\/viewers\/store$/ }, () => ({ path: 'viewers', namespace: 'mock' }));
           b.onResolve({ filter: /\.\.\/clock\/store$/ }, () => ({ path: 'clock', namespace: 'mock' }));
-          b.onResolve({ filter: /\.\.\/modules\/widget-font-store$/ }, () => ({ path: 'font', namespace: 'mock' }));
-          b.onResolve({ filter: /\.\.\/modules\/widget-skin-store$/ }, () => ({ path: 'skin', namespace: 'mock' }));
+          b.onResolve({ filter: /\.\.\/modules\/widget-appearance$/ }, () => ({ path: 'appearance', namespace: 'mock' }));
           b.onResolve({ filter: /\.\.\/toolkit$/ }, () => ({ path: 'toolkit', namespace: 'mock' }));
           b.onResolve({ filter: /\.\.\/i18n$/ }, () => ({ path: 'i18n', namespace: 'mock' }));
           b.onResolve({ filter: /\.\.\/core\/http-timeout$/ }, () => ({ path: HTTP_TIMEOUT_PATH }));
@@ -89,12 +88,8 @@ export const __test = { newsPool, isLoading, errorMessage, pageOffset, fetchNews
             contents: `export const clockState = { bottom: { isCustomColor: false, colorHex: '' } };`,
             loader: 'js',
           }));
-          b.onLoad({ filter: /^font$/, namespace: 'mock' }, () => ({
-            contents: `export const getHomeWidgetFontFamily = () => 'sans-serif';`,
-            loader: 'js',
-          }));
-          b.onLoad({ filter: /^skin$/, namespace: 'mock' }, () => ({
-            contents: `export const getWidgetSkin = () => 'default';`,
+          b.onLoad({ filter: /^appearance$/, namespace: 'mock' }, () => ({
+            contents: `export const getHomeWidgetFontFamily = () => 'sans-serif'; export const getWidgetSkin = () => 'default';`,
             loader: 'js',
           }));
           b.onLoad({ filter: /^toolkit$/, namespace: 'mock' }, () => ({

@@ -8,8 +8,7 @@ import { weatherService, type WeatherCityItem } from "../services/weather.servic
 import { t, currentLanguage } from "../i18n";
 import { getGlassSurfaceProps, useHoverGlass } from "../toolkit";
 import { clockState } from "../clock/store";
-import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
-import { getWidgetSkin } from "../modules/widget-skin-store";
+import { getHomeWidgetFontFamily, getWidgetSkin } from "../modules/widget-appearance";
 
 ensureIconSprite();
 

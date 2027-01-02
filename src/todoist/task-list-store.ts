@@ -3,7 +3,8 @@ import { todoistModuleState, withTodoistWrite } from "./module-state";
 import { createTaskStartDateReader, parseDateKeyword } from "./task-date-helper";
 import { todoistCalendarSidebarController } from "./calendar-sidebar-store";
 import { ReadSessionSlot } from "../core/read-session";
-import { hasExtensionLocalStorage, writeExtensionStorage } from "../core/storage-repo";
+import { syncMirroredValue } from "../core/storage-repo";
+import { initialTodoistView, TODOIST_VIEW_KEY, type TodoistWorkspaceView } from "./workspace";
 
 export interface TodoistTaskItem {
   id: string;
@@ -50,7 +51,7 @@ export interface TodoistTaskListState {
   moveError: boolean;
   moveNeedsRefresh: boolean;
   emptyText: string;
-  view: "inbox" | "today" | "projects";
+  view: TodoistWorkspaceView;
   activeProjectId: string;
   activeProjectName: string;
   projects: TodoistProjectOption[];
@@ -68,7 +69,7 @@ export const todoistTaskListState = reactive<TodoistTaskListState>({
   moveError: false,
   moveNeedsRefresh: false,
   emptyText: "",
-  view: (typeof localStorage !== "undefined" && (localStorage.getItem("todoist_last_active_view") as any)) || "inbox",
+  view: initialTodoistView(),
   activeProjectId: "",
   activeProjectName: "",
   projects: [],
@@ -142,7 +143,7 @@ export const todoistTaskListController = {
       actionHandlers.delete(handler);
     };
   },
-  async loadWorkspace(view?: "inbox" | "today" | "projects", projectId?: string, force = false, allowInactive = false) {
+  async loadWorkspace(view?: TodoistWorkspaceView, projectId?: string, force = false, allowInactive = false) {
     if (!todoistModuleState.active && !allowInactive) return;
     if (todoistTaskListState.movingTaskId) {
       todoistTaskListState.moveMessage = "位置已在本页移动，正在后台保存；完成后可刷新看板。";
@@ -153,17 +154,15 @@ export const todoistTaskListController = {
       isCurrent: () => (todoistModuleState.active || allowInactive) && sessionSnapshot === todoistModuleState.session
     });
     const current = () => readSession.current();
-    const targetView = view || todoistTaskListState.view || (typeof localStorage !== "undefined" && (localStorage.getItem("todoist_last_active_view") as any)) || "inbox";
+    const targetView = view ?? todoistTaskListState.view;
     const targetProjectId = projectId || (targetView === "projects"
       ? (todoistTaskListState.activeProjectId || todoistService.getActiveProjectId()) : undefined);
-    const changed = targetView !== todoistTaskListState.view ||
+    const viewChanged = targetView !== todoistTaskListState.view;
+    const changed = viewChanged ||
       (targetView === "projects" && targetProjectId !== todoistTaskListState.activeProjectId);
-    todoistTaskListState.view = targetView;
-    if (typeof localStorage !== "undefined") {
-      try { localStorage.setItem("todoist_last_active_view", targetView); } catch {}
-    }
-    if (hasExtensionLocalStorage()) {
-      void writeExtensionStorage({ todoist_last_active_view: targetView }).catch(() => {});
+    if (viewChanged) {
+      todoistTaskListState.view = targetView;
+      void syncMirroredValue(TODOIST_VIEW_KEY, targetView, { rawString: true }).catch(() => {});
     }
 
     const apply = (data: any) => {

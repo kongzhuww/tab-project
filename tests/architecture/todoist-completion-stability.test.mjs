@@ -238,7 +238,6 @@ test('linked stores: calendar completion removes board task, reopen awaits refre
     '../services/todoist.service': serviceMock,
     './task-date-helper': dateMock,
     '../i18n': `export const t=x=>x`,
-    '../core/storage-repo': `export const hasExtensionLocalStorage=()=>false; export const writeExtensionStorage=async()=>{}`
   });
 
   await linked.todoistCalendarSidebarController.loadTodosForDate(date, true);
@@ -275,6 +274,7 @@ test('linked stores: calendar completion removes board task, reopen awaits refre
   );
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(linked.todoistModuleState.pendingWrites, 1, 'reopen must keep write pending until refresh finishes');
+  assert.equal(storage.has('todoist_last_active_view'), false, 'a refresh must not overwrite another tab’s selection');
   assert.deepEqual(state.calls, [['toggle', '1', false], 'invalidate', ['loadWorkspaceData', true]]);
   finishRefresh();
   await reopenDone;

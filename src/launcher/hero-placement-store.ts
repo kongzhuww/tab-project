@@ -11,7 +11,7 @@ import {
   resolveComponentSpan,
   type HeroPlacementCheckResult,
 } from './hero-grid';
-import type { HeroComponentId, HeroGridPlacementsMap } from './home-prefs-state';
+import { DEFAULT_HERO_MATRIX_SIZES, HERO_COMPONENT_SPECS, HERO_TOP_WIDGET_SIZES, type HeroComponentId, type HeroGridPlacementsMap } from './home-prefs-state';
 import { homePrefsState, saveHeroGridPlacements, setAllowSitesGithubOverlap } from './home-prefs.store';
 import { pluginMarketController } from '../modules/market-store';
 import { settingsController } from '../settings/store';
@@ -61,21 +61,24 @@ function triggerConflictFeedback(message: string): void {
   }
 }
 
-export function getActiveHeroComponentIds(): HeroComponentId[] {
-  const active: HeroComponentId[] = [];
-  if (homePrefsState.showMotto) active.push('motto');
-  if (homePrefsState.showClock) active.push('clock');
-  if (homePrefsState.showSearch) active.push('search');
-  if (homePrefsState.showHomePlayer) active.push('player');
-  if (homePrefsState.showHomeSiren) active.push('siren');
-  if (homePrefsState.showWeather) active.push('weather');
-  if (homePrefsState.showSites) active.push('sites');
-  const githubOverlapped = homePrefsState.showSites && homePrefsState.allowSitesGithubOverlap;
-  if (homePrefsState.showHomeGitHub && !githubOverlapped) active.push('github');
-  if (pluginMarketController.isInstalled('home-aihot')) active.push('media');
-  if (pluginMarketController.isInstalled('home-todo')) active.push('todo');
-  return active;
+export const isOverlapMerged = computed(() =>
+  homePrefsState.allowSitesGithubOverlap && homePrefsState.showSites && homePrefsState.showHomeGitHub
+);
+
+// 保持冲突提示的布局顺序，不随市场展示顺序改变。
+const gridOrder = Object.keys({ ...HERO_TOP_WIDGET_SIZES, ...DEFAULT_HERO_MATRIX_SIZES }) as HeroComponentId[];
+const activeHeroIds = computed(() => gridOrder.filter(id => {
+  if (id === 'github' && isOverlapMerged.value) return false;
+  return pluginMarketController.isInstalled(HERO_COMPONENT_SPECS[id].marketId);
+}));
+
+export function getActiveHeroComponentIds(): readonly HeroComponentId[] {
+  return activeHeroIds.value;
 }
+
+export const showBottomGithub = computed(() => activeHeroIds.value.includes('github'));
+export const showBottomMedia = computed(() => activeHeroIds.value.includes('media'));
+export const showBottomTodo = computed(() => activeHeroIds.value.includes('todo'));
 
 export function getHeroComponentSpan(heroId: HeroComponentId) {
   return resolveComponentSpan(heroId, homePrefsState.bottomMatrixSizes);
@@ -246,8 +249,7 @@ export async function commitHeroPlacementAt(
     }
   }
 
-  if (keepEditing && homePrefsState.allowSitesGithubOverlap &&
-      homePrefsState.showSites && homePrefsState.showHomeGitHub && (targetId === 'github' || targetId === 'sites')) {
+  if (keepEditing && isOverlapMerged.value && (targetId === 'github' || targetId === 'sites')) {
     await setAllowSitesGithubOverlap(false);
   }
 

@@ -106,6 +106,7 @@ import { todoistService } from "../services/todoist.service";
 import { todoistTitleDrafts } from "./title-drafts";
 import { useWindowDraggable, WindowControls } from "../sdk/ui";
 import { isImeComposing } from "../core/ime-keyboard";
+import { taskDescription, taskImages } from "./task-images";
 import TodoistInspectorBody from "./TodoistInspectorBody.vue";
 
 const inspectorGlass = getGlassSurfaceProps({ role: "modal", active: true, radius: 10 });
@@ -199,7 +200,7 @@ function updateSubtasksInDescription(newSubtasks: LocalSubtask[]) {
   const nonSubtaskLines = lines.filter(l => !l.match(/^\s*-\s*\[([ xX])\]/));
   const subtaskLines = newSubtasks.map(s => `- [${s.completed ? 'x' : ' '}] ${s.text}`);
   const finalDesc = [...nonSubtaskLines, ...subtaskLines].join("\n").trim();
-  editDescription.value = finalDesc.replace(/!\[.*?\]\((?:https?:\/\/|data:image\/)[^\s\)]+\)/g, "").trim();
+  editDescription.value = taskDescription(finalDesc).text;
   void todoistInspectorController.saveTitleAndDesc(editTitle.value, finalDesc);
 }
 
@@ -291,7 +292,7 @@ async function submitComment() {
 // Updating a title must not reset an independently edited description.
 watch(() => state.title, title => { editTitle.value = title || ""; }, { immediate: true });
 watch(() => state.description, description => {
-  editDescription.value = (description || "").replace(/!\[.*?\]\((?:https?:\/\/|data:image\/)[^\s\)]+\)/g, "").trim();
+  editDescription.value = taskDescription(description || "").text;
 }, { immediate: true });
 
 watch(() => state.startDate, d => { editStartDate.value = d || ""; }, { immediate: true });
@@ -340,35 +341,13 @@ function clearDueDate() {
   onDueChange();
 }
 
-// 提取当前任务中所有关联的图片
-const attachedImages = computed(() => {
-  const list: Array<{ url: string; name: string }> = [];
-  const seenUrls = new Set<string>();
-  const raw = state.description || "";
-  const regex = /!\[([^\]]*)\]\(((?:https?:\/\/|data:image\/)[^\s\)]+)\)/g;
-  let match;
-  while ((match = regex.exec(raw)) !== null) {
-    const url = match[2];
-    seenUrls.add(url);
-    list.push({
-      name: match[1] || "任务照片",
-      url
-    });
-  }
-  for (const ca of state.commentAttachments || []) {
-    if (!seenUrls.has(ca.url)) {
-      seenUrls.add(ca.url);
-      list.push(ca);
-    }
-  }
-  return list;
-});
+const attachedImages = computed(() => taskImages(state.description, state.comments));
 
 let titleDebounceTimer: ReturnType<typeof setTimeout> | undefined;
 let pendingDraft: { taskId: string; title: string; description: string } | undefined;
 
 function captureDraft() {
-  const imgMarkdown = (state.description.match(/!\[.*?\]\((?:https?:\/\/|data:image\/)[^\s\)]+\)/g) || []).join("\n\n");
+  const imgMarkdown = taskDescription(state.description).markdown;
   const parts = [editDescription.value.trim(), imgMarkdown].filter(Boolean);
   return {
     taskId: state.taskId,

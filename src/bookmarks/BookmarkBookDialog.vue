@@ -536,10 +536,6 @@ onUnmounted(() => {
                         ><AppIcon name="close" :size="11" /></button>
                       </div>
                       <div v-else class="bk-note-placeholder bk-media-placeholder">Ctrl+V 粘贴图片…</div>
-                      <div v-if="isImageSaving(slot.item)" class="bk-image-progress" role="status" aria-live="polite">
-                        <AppIcon name="refresh" :size="18" spin />
-                        <span>处理中…</span>
-                      </div>
                     </BookMaterialPane>
                   </div>
 
@@ -938,25 +934,6 @@ onUnmounted(() => {
   justify-content: center;
   transition: border-color 0.15s ease;
   outline: none;
-}
-
-.bk-image-progress {
-  position: absolute;
-  z-index: 2;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel);
-  color: var(--text);
-  font-size: 12px;
-  white-space: nowrap;
-  pointer-events: none;
 }
 
 .bk-slot-note.has-image {

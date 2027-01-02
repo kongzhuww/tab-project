@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { getWidgetSkin } from "../modules/widget-skin-store";
+import { getWidgetSkin } from "../modules/widget-appearance";
 import { onMounted, onUnmounted, watch } from "vue";
 import { clockState, clockController } from "./store";
 import { clockSettingsController } from "./settings-store";

@@ -11,12 +11,13 @@ import {
   type TodoistRawTask
 } from "../todoist/task-mapping";
 import type { TodoistColumnItem, TodoistProjectOption, TodoistTaskItem } from "../todoist/task-list-store";
+import type { TodoistWorkspaceView } from "../todoist/workspace";
 import type { TodoistWorkspaceData } from "./todoist-core";
 
 export const TODOIST_WORKSPACE_CACHE_KEY = "todoistWorkspaceCacheV3";
 
 export interface TodoistWorkspaceFetchDeps {
-  view: "inbox" | "today" | "projects";
+  view: TodoistWorkspaceView;
   targetProjectId?: string;
   signal?: AbortSignal;
   getWorkspaceCacheKey: (view: string, projectId?: string) => string;
@@ -37,12 +38,12 @@ export interface TodoistWorkspaceFetchDeps {
   getTasksByProject: (projectId: string, signal?: AbortSignal) => Promise<TodoistRawTask[]>;
   mapTasks: (rawTasks: TodoistRawTask[], nowStr: string, orderField?: "child_order" | "day_order") => TodoistTaskItem[];
   markSynced: () => void;
-  getCachedWorkspaceData: (view: "inbox" | "today" | "projects", targetProjectId?: string) => Promise<TodoistWorkspaceData | null>;
+  getCachedWorkspaceData: (view: TodoistWorkspaceView, targetProjectId?: string) => Promise<TodoistWorkspaceData | null>;
 }
 
 /** Read cached Todoist workspace snapshot from memory or extension local storage. */
 export async function readCachedTodoistWorkspace(params: {
-  view: "inbox" | "today" | "projects";
+  view: TodoistWorkspaceView;
   targetProjectId?: string;
   cacheKey: string;
   activeProjectId: string;

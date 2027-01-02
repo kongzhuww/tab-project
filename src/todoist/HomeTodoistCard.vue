@@ -4,8 +4,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { todoistTaskListController, todoistTaskListState } from "./task-list-store";
 import { clockState } from "../clock/store";
 import { openWidgetWorkspace } from "../launcher/open-widget-workspace";
-import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
-import { getWidgetSkin } from "../modules/widget-skin-store";
+import { getHomeWidgetFontFamily, getWidgetSkin } from "../modules/widget-appearance";
 import { attachNestedWheelScroll, getGlassSurfaceProps } from "../toolkit";
 
 const todoGlass = getGlassSurfaceProps({ active: true, blur: 22, saturate: 165, radius: 18 });

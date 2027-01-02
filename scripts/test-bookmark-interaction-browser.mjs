@@ -173,7 +173,12 @@ try {
     const fetchOriginal = window.fetch;
     window.fetch = async (input, opts) => {
       const url = String(input.url || input);
+      if (window.pausePreview && (url.startsWith('https://api.bilibili.com/x/web-interface/view?') || url === 'https://api.github.com/repos/demo/project')) {
+        window.pausePreview = false;
+        await new Promise(resolve => { window.resumePreview = resolve; });
+      }
       if (url.startsWith('https://api.bilibili.com/x/web-interface/view?')) return Response.json({code:0,data:{title:'合成视频',pic:'https://i0.hdslb.com/fixture.jpg',pages:[{cid:42}]}});
+      if (url === 'https://api.github.com/repos/demo/second') return new Response(null, {status:404});
       if (url === 'https://api.github.com/repos/demo/project') return Response.json({description:'合成仓库简介',language:'TypeScript',stargazers_count:42});
       return fetchOriginal(input, opts);
     };
@@ -196,7 +201,14 @@ try {
   assert.deepEqual(await switchMotion(100), []);
   await tab.command('Emulation.setEmulatedMedia', { features: [] });
   await tab.wait(`document.querySelector('[data-material-page="bili"]')`);
-  await tab.evaluate(`pasteLink('https://www.bilibili.com/video/BV1234567890/?spm_id_from=demo')`);
+  async function pasteWithLoading(url) {
+    await run(tab, url => { window.pausePreview = true; window.pasteLink(url); }, url);
+    await tab.wait("!!window.resumePreview && document.querySelector('.bk-image-progress')?.textContent.includes('加载中')");
+    assert.equal(await tab.evaluate("getComputedStyle(document.querySelector('.bk-image-progress')).position"),'absolute');
+    await tab.evaluate("window.resumePreview(); window.resumePreview = null");
+    await tab.wait("!document.querySelector('.bk-image-progress')");
+  }
+  await pasteWithLoading('https://www.bilibili.com/video/BV1234567890/?spm_id_from=demo');
   await tab.wait(`document.querySelector('.material-link.bili')?.textContent.includes('合成视频')`);
   assert.equal(await tab.evaluate(`document.querySelector('.material-link.bili img')?.src`), 'https://i0.hdslb.com/fixture.jpg');
   await click(tab, '.material-link.bili');
@@ -208,34 +220,64 @@ try {
   await tab.evaluate('scrollMaterial(-100)'); await tab.wait(`document.querySelector('.bk-slot-image')`);
   assert.equal(await tab.evaluate('document.querySelector(".bk-slot-image").src'), snapshot);
   await click(tab, '.material-dots button:first-child');
-  await tab.evaluate(`pasteLink('https://github.com/demo/project.git')`);
+  await pasteWithLoading('https://github.com/demo/project.git');
   await tab.wait(`document.querySelector('.material-link.github')?.textContent.includes('合成仓库简介')`);
   assert.equal(await tab.evaluate(`document.querySelectorAll('.material-dots .filled').length`), 3);
   assert.equal(await tab.evaluate('document.querySelector(".book-cover-count").textContent'), '1');
   await screenshot(tab, 'book-materials-github');
   await checkBookMenu(true);
   await tab.evaluate('Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{})))');
-  const material = await box(tab, '.material-link.github');
-  const startDrag = { x: material.x + 55, y: material.y + material.height / 2 };
-  await tab.command('Input.dispatchMouseEvent', { type:'mouseMoved', ...startDrag });
-  await tab.command('Input.dispatchMouseEvent', { type:'mousePressed', ...startDrag, buttons:1, button:'left', clickCount:1 });
-  await tab.command('Input.dispatchMouseEvent', { type:'mouseMoved', x:startDrag.x, y:startDrag.y - 20, button:'left', buttons:1 });
-  await tab.wait('!!document.querySelector(".rail-space")', 3000);
-  const space = await box(tab, '.rail-space');
-  for (const dx of [0, 2]) await tab.command('Input.dispatchMouseEvent', { type:'mouseMoved', x:space.x + 20 + dx, y:space.y + 12, button:'left', buttons:1 });
-  await tab.command('Input.dispatchMouseEvent', { type:'mouseReleased', x:space.x + 22, y:space.y + 12, button:'left', clickCount:1 });
-  await tab.wait(`document.querySelector('[data-rail-key="github:demo/project"]')`, 3000);
-  await click(tab, '.hanging-rail article button');
-  await tab.wait('!document.querySelector(".hanging-rail")');
-  await tab.evaluate('document.querySelector(".bk-slot-note").focus()');
-  console.log('PASS: drag book material to global rail and unpin');
+  async function dragTo(from, to, hint) {
+    const source = await box(tab, from);
+    const start = { x:source.x + 45, y:source.y + source.height / 2 };
+    const send = (type, point, buttons) => tab.command('Input.dispatchMouseEvent', { type, ...point, buttons, button:'left', clickCount:1 });
+    await send('mouseMoved',start,0);
+    await send('mousePressed',start,1);
+    await send('mouseMoved',{ x:start.x + 16, y:start.y + 8 },1);
+    await tab.wait(`!!document.querySelector('${to}')`,3000);
+    const dest = await box(tab,to);
+    const end = { x:dest.x + 50, y:dest.y + dest.height / 2 };
+    for (const dx of [-4,-2,0]) await send('mouseMoved',{...end,x:end.x+dx},1);
+    if (hint) await tab.wait(`document.querySelector('.material-drop')?.textContent.includes('${hint}')`,3000);
+    await send('mouseReleased',end,0);
+  }
+  for (const [kind,label,url] of [
+    ['github','GitHub 仓库','https://github.com/demo/project'],
+    ['bili','B 站视频','https://www.bilibili.com/video/BV1234567890/']
+  ]) {
+    await click(tab,kind === 'github' ? '.material-dots button:first-child' : '.material-dots button:last-child');
+    await tab.wait(`!!document.querySelector('.material-link.${kind}')`);
+    await tab.evaluate('Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{})))');
+    await dragTo('.material-link.'+kind,'.rail-space');
+    await tab.wait(`!!document.querySelector('.hanging-rail article.${kind}')`,3000);
+    await click(tab,'.material-remove');
+    await tab.wait("document.querySelectorAll('.material-dots .filled').length === 2 && !document.querySelector('.bk-image-progress')");
+    await click(tab,'.material-dots button:nth-child(2)');
+    await dragTo('.hanging-rail article.'+kind,'.bk-slot-note','添加'+label);
+    await tab.wait(`!!document.querySelector('.material-link.${kind}') && !document.querySelector('.bk-image-progress')`,5000);
+    assert.ok((await run(tab, async id => chrome.bookmarks.getChildren(id), group.id)).some(node=>node.url===url));
+    assert.equal(await tab.evaluate("document.querySelectorAll('.hanging-rail article').length"),1);
+    await click(tab,'.hanging-rail article .remove');
+    await tab.wait('!document.querySelector(".hanging-rail")');
+  }
+  await click(tab,'.material-dots button:first-child');
+  console.log('PASS: shared loading overlay, GitHub and Bili round trips via rail, original cards retained');
   console.log('PASS: shared book menu, Escape, protected primary bookmark, vertical motion reversal and reduced motion');
-  await tab.evaluate(`pasteLink('https://github.com/demo/second')`);
-  await tab.wait(`document.querySelector('.material-link.github')?.textContent.includes('demo/second')`);
+  await tab.evaluate('Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{})))');
+  await dragTo('.material-link.github','.rail-space');
+  await tab.wait("!!document.querySelector('.hanging-rail article.github')");
+  await tab.evaluate(`document.querySelector('.bk-slot-note').focus(); pasteLink('https://github.com/demo/second')`);
+  await tab.wait(`document.querySelector('.material-link.github')?.textContent.includes('demo/second') && !document.querySelector('.bk-image-progress')`);
+  await dragTo('.hanging-rail article.github','.bk-slot-note','替换GitHub 仓库');
+  await tab.wait(`document.querySelector('.material-link.github')?.textContent.includes('demo/project') && !document.querySelector('.bk-image-progress')`);
+  await click(tab,'.hanging-rail article .remove');
+  console.log('PASS: failed preview keeps the link, clears progress and allows replacement via rail');
   assert.equal(await run(tab, async id => (await chrome.bookmarks.getChildren(id)).length, group.id), 3);
   await click(tab, '.material-remove');
   await tab.wait(`document.querySelectorAll('.material-dots .filled').length === 2`);
   await click(tab, '.material-dots button:last-child');
+  await tab.wait("!!document.querySelector('.material-link.bili') && !!document.querySelector('.material-remove:not(:disabled)')");
+  await tab.evaluate("Promise.all(document.querySelector('.material-content').getAnimations().map(a=>a.finished.catch(()=>{})))");
   await click(tab, '.material-remove');
   await tab.wait(`document.querySelectorAll('.material-dots .filled').length === 1`);
   assert.deepEqual(await run(tab, async id => (await chrome.bookmarks.getChildren(id)).map(it => it.id), ids.book), [ids.link]);

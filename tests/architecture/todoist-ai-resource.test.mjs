@@ -5,11 +5,7 @@ import { loadTsModule } from '../helpers/load-ts.mjs';
 
 const read = path => readFile(new URL('../../src/' + path, import.meta.url), 'utf8');
 
-test('composer keeps retrieval and MCP without loading any legacy resource picker', async () => {
-  const menu = await read('ai-workspace/ComposerTools.vue');
-  assert.equal(menu.match(/<button [^>]*role="menuitem"/g)?.length, 2);
-  assert.match(menu, /检索资料/);
-  assert.match(menu, /挂载 MCP/);
+test('workspace excludes legacy resource panels and Todoist keeps its own drag protocol', async () => {
   assert.doesNotMatch(await read('ai-workspace/AiWorkspaceDialog.vue'), /AiHotPanel|ResourcePanel|TodoistPanel|TODOIST_RESOURCE_MIME/);
   const drag = await read('todoist/useTodoistBoardDrag.ts');
   assert.match(drag, /application\/x-todoist-task-id/);

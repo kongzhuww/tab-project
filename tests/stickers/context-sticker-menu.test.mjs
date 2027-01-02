@@ -215,7 +215,8 @@ test('all image previews unify on sdk/images and FloatingImageViewer without dup
     sidePanelApp,
     todoistInspector,
     todoistCard,
-    todoistCalendar
+    todoistCalendar,
+    todoistImage
   ] = await Promise.all([
     'src/viewers/FloatingImageViewer.vue',
     'src/viewers/image-viewer-store.ts',
@@ -228,7 +229,8 @@ test('all image previews unify on sdk/images and FloatingImageViewer without dup
     'src/sidepanel/SidePanelApp.vue',
     'src/todoist/TodoistInspectorBody.vue',
     'src/todoist/TodoistTaskCard.vue',
-    'src/todoist/TodoistCalendarSidebar.vue'
+    'src/todoist/TodoistCalendarSidebar.vue',
+    'src/todoist/TodoistImage.vue'
   ].map(path => readFile(new URL(`../../${path}`, import.meta.url), 'utf8')));
 
   assert.match(floatingViewer, /referrerpolicy="no-referrer"/);
@@ -242,6 +244,12 @@ test('all image previews unify on sdk/images and FloatingImageViewer without dup
   assert.doesNotMatch(biliSubCss, /\.bili-image-lightbox/);
   assert.match(sidePanelApp, /FloatingImageViewer/);
 
+  for (const src of [todoistInspector, todoistCard, todoistCalendar]) {
+    assert.match(src, /import TodoistImage from ["']\.\/TodoistImage\.vue["']/);
+    assert.match(src, /<TodoistImage\b/);
+    assert.doesNotMatch(src, /imageViewerController/);
+  }
+
   // Every feature caller goes through sdk/images instead of duplicating viewers or bypassing the SDK
   for (const src of [
     stickerBoard,
@@ -249,9 +257,7 @@ test('all image previews unify on sdk/images and FloatingImageViewer without dup
     biliSubPlayer,
     messageMarkdown,
     documentViewer,
-    todoistInspector,
-    todoistCard,
-    todoistCalendar
+    todoistImage
   ]) {
     assert.match(src, /from\s+["']\.\.\/sdk\/images["']/);
     assert.match(src, /images\.open\(/);

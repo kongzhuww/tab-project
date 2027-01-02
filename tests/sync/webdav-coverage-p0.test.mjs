@@ -20,7 +20,8 @@ test('P0 sync schema covers previously missing module keys and keeps API keys se
     'lw_clock_color',
     'lw_clock_tz',
     'dockPosition',
-    'dockAutoHide'
+    'dockAutoHide',
+    'railAutoFold'
   ]) {
     assert.ok(appearanceKeys.has(key), `appearance should include ${key}`);
   }
@@ -58,7 +59,8 @@ test('readSyncSettings and restoreSyncBackup round-trip raw string mirrors, alia
     showStartupAnimation: true,
     startupAnimationStyle: 'endfield',
     dockPosition: 'left',
-    dockAutoHide: true
+    dockAutoHide: true,
+    railAutoFold: true
   };
   const localMap = new Map([
     ['lw_clock_font', 'mono'],
@@ -126,6 +128,7 @@ test('readSyncSettings and restoreSyncBackup round-trip raw string mirrors, alia
   assert.equal(localMap.has('bili_radio_active_folder_id'), false);
   assert.equal(localMap.get('logicweaver_dock_position'), 'left');
   assert.equal(localMap.get('logicweaver_dock_auto_hide'), '1');
+  assert.equal(chromeStore.railAutoFold, true);
   assert.equal(localMap.get('showStartupAnimation'), '1');
   assert.equal(localMap.get('logicweaverEndfieldLoader'), '1');
   assert.equal(localMap.get('logicweaverStartupStyle'), 'endfield');

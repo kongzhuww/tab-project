@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import { commentImage, type TaskImage } from "./task-images";
 import { readReminder, saveReminder } from "./local-reminders";
 import { rememberTitleDraft, todoistTitleDrafts } from "./title-drafts";
 import { trackTodoistWrites } from "./module-state";
@@ -11,10 +12,7 @@ export interface TodoistCommentItem {
   id: string;
   content: string;
   postedAt: string;
-  attachment?: {
-    name: string;
-    url: string;
-  };
+  attachment?: TaskImage;
 }
 
 export interface TodoistInspectorState {
@@ -30,7 +28,6 @@ export interface TodoistInspectorState {
   labels: string[];
   reminderTime: string;
   comments: TodoistCommentItem[];
-  commentAttachments: Array<{ name: string; url: string }>;
   loading: boolean;
   saving: boolean;
   error: string;
@@ -50,7 +47,6 @@ export const todoistInspectorState = reactive<TodoistInspectorState>({
   labels: [],
   reminderTime: "",
   comments: [],
-  commentAttachments: [],
   loading: false,
   saving: false,
   error: "",
@@ -139,7 +135,7 @@ const inspectorController = {
     Object.assign(todoistInspectorState, {
       title: "", description: "", priority: 1,
       startDate: "", startTime: "", dueDate: "", dueTime: "",
-      labels: [], reminderTime: "", comments: [], commentAttachments: [], url: ""
+      labels: [], reminderTime: "", comments: [], url: ""
     });
 
     if (initialData) {
@@ -201,52 +197,12 @@ const inspectorController = {
         try {
           const comments = await todoistService.getComments(taskId, read.signal);
           if (comments && read.current()) {
-            const freshAtts: Array<{ name: string; url: string }> = [];
-            const parsedComments: TodoistCommentItem[] = [];
-            for (const c of comments) {
-              let att: { name: string; url: string } | undefined;
-              if (c?.attachment?.file_url) {
-                const name = c.attachment.file_name || "附件图片";
-                freshAtts.push({ name, url: c.attachment.file_url });
-                att = { name, url: c.attachment.file_url };
-              }
-              parsedComments.push({
-                id: c.id,
-                content: c.content || "",
-                postedAt: c.posted_at || "",
-                attachment: att
-              });
-            }
-            todoistInspectorState.commentAttachments = freshAtts;
-            todoistInspectorState.comments = parsedComments;
-
-            // 如果任务描述里有旧的过期 CloudFront 链接，用最新签名链接无缝替换刷新
-            if (freshAtts.length > 0 && todoistInspectorState.description) {
-              let updatedDesc = todoistInspectorState.description;
-              let hasReplaced = false;
-              let attIdx = 0;
-              updatedDesc = updatedDesc.replace(
-                /(!\[([^\]]*)\]\()https?:\/\/[^\s)]*cloudfront\.net[^\s)]*(\))/g,
-                (full, prefix: string, alt: string, suffix: string) => {
-                  const byName = alt ? freshAtts.find(a => a.name === alt) : undefined;
-                  const att = byName || freshAtts[attIdx++];
-                  if (!att) return full;
-                  hasReplaced = true;
-                  return `${prefix}${att.url}${suffix}`;
-                }
-              );
-              if (hasReplaced && !todoistTitleDrafts.has(taskId)) {
-                todoistInspectorState.description = updatedDesc;
-                for (const col of todoistTaskListState.columns) {
-                  const found = col.tasks.find((t) => String(t.id) === taskId);
-                  if (found) {
-                    found.description = updatedDesc;
-                    if (found._taskRaw) found._taskRaw.description = updatedDesc;
-                    break;
-                  }
-                }
-              }
-            }
+            todoistInspectorState.comments = comments.map(c => ({
+              id: c.id,
+              content: c.content || "",
+              postedAt: c.posted_at || "",
+              attachment: commentImage(c)
+            }));
           }
         } catch {}
       }

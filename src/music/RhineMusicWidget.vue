@@ -2,9 +2,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { getGlassSurfaceProps } from "../toolkit";
-import { getWidgetSkin } from "../modules/widget-skin-store";
+import { getWidgetSkin, getHomeWidgetFontFamily } from "../modules/widget-appearance";
 import { openWidgetWorkspace } from "../launcher/open-widget-workspace";
-import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
 import {
   DEFAULT_SIREN_COVER,
   homeMusicController,

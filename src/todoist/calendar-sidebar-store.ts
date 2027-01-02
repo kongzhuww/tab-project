@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import { taskDescription } from "./task-images";
 import { todoistErrorText } from "./api-error";
 import { todoistModuleState, withTodoistWrite } from "./module-state";
 import { todoistService, isTodoistTaskCompleted } from "../services/todoist.service";
@@ -59,7 +60,7 @@ function mapTask(task: any, readStart = createTaskStartDateReader()): CalendarTo
     priority: task.priority || 1, labels: task.labels || [], raw,
     scheduledDate: scheduled.date, time: scheduled.time,
     dueText: raw.due?.string || raw.due?.date || "",
-    thumbUrl: description.match(/!\[.*?\]\(((?:https?:\/\/|data:image\/)[^\s\)]+)\)/)?.[1]
+    thumbUrl: taskDescription(description).images[0]?.url
   };
 }
 let activeTasks: any[] = [];

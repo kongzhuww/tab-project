@@ -1,14 +1,11 @@
 import {
   HERO_COMPONENT_SPECS,
   HERO_GRID_DEFAULT_PLACEMENTS,
-  HERO_TOP_WIDGET_SIZES,
   parseHeroMatrixSize,
   type HeroBottomMatrixSizes,
   type HeroComponentId,
   type HeroGridPlacement,
   type HeroGridPlacementsMap,
-  type HeroTopWidgetId,
-  type HomeBottomModuleId,
 } from "./home-prefs-state";
 
 export const HERO_GRID_COLUMNS = 12;
@@ -16,48 +13,13 @@ export const HERO_GRID_MIN_ROWS = 8;
 
 export { HERO_GRID_DEFAULT_PLACEMENTS, type HeroGridPlacement, type HeroGridPlacementsMap };
 
-export const WIDGET_MARKET_TO_HERO_ID: Readonly<Record<string, HeroComponentId>> = {
-  "home-motto": "motto",
-  "home-clock": "clock",
-  "home-search": "search",
-  "home-weather": "weather",
-  "home-player": "player",
-  "home-siren": "siren",
-  "home-sites": "sites",
-  "home-github": "github",
-  "home-aihot": "media",
-  "home-todo": "todo",
-};
+const widgets = Object.values(HERO_COMPONENT_SPECS);
+export const WIDGET_MARKET_TO_HERO_ID: Readonly<Record<string, HeroComponentId>> =
+  Object.fromEntries(widgets.map(({ marketId, id }) => [marketId, id]));
+export const HERO_ID_TO_WIDGET_MARKET: Readonly<Partial<Record<HeroComponentId, string>>> =
+  Object.fromEntries(widgets.map(({ id, marketId }) => [id, marketId]));
 
-export const HERO_ID_TO_WIDGET_MARKET: Readonly<Partial<Record<HeroComponentId, string>>> = {
-  motto: "home-motto",
-  clock: "home-clock",
-  search: "home-search",
-  weather: "home-weather",
-  player: "home-player",
-  siren: "home-siren",
-  sites: "home-sites",
-  github: "home-github",
-  media: "home-aihot",
-  todo: "home-todo",
-};
-
-const ALL_COMPONENT_IDS: readonly HeroComponentId[] = [
-  "motto",
-  "player",
-  "siren",
-  "clock",
-  "weather",
-  "search",
-  "sites",
-  "github",
-  "media",
-  "todo",
-];
-
-function isTopWidget(id: HeroComponentId): id is HeroTopWidgetId {
-  return id === "motto" || id === "clock" || id === "search" || id === "player" || id === "siren" || id === "weather";
-}
+const ALL_COMPONENT_IDS = Object.keys(HERO_GRID_DEFAULT_PLACEMENTS) as HeroComponentId[];
 
 export function resolveComponentSpan(
   id: HeroComponentId,
@@ -68,11 +30,7 @@ export function resolveComponentSpan(
   if (parsed) {
     return { cols: parsed.cols, rows: parsed.rows };
   }
-  if (isTopWidget(id)) {
-    const spec = HERO_TOP_WIDGET_SIZES[id];
-    return { cols: spec.cols, rows: spec.rows };
-  }
-  const { cols, rows } = HERO_GRID_DEFAULT_PLACEMENTS[id];
+  const { cols, rows } = HERO_COMPONENT_SPECS[id].defaultSize;
   return { cols, rows };
 }
 

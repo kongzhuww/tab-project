@@ -39,8 +39,6 @@
         >
           {{ state.useIframe ? '直链播放' : '官方内嵌' }}
         </button>
-        <CollectContextButton v-if="state.bvid && state.canDirectPlay && !state.useIframe"
-          class="bili-theater-btn" :item="{kind:'video',bvid:state.bvid,title:state.title,part:state.currentPage}" />
         <a
           id="bili-theater-open-bili"
           class="bili-theater-btn"
@@ -287,7 +285,6 @@
 </template>
 
 <script setup lang="ts">
-import CollectContextButton from '../ai-workspace/CollectContextButton.vue';
 import { ref, computed, onMounted } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { ensureBilibiliTheaterStyles } from "./styles";

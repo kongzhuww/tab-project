@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { contextEntries } from './context-basket';
 import { groupWorkspaces, pathKey, workspaceName } from './native-workspaces';
 import AppIcon from '../components/AppIcon.vue';
 import { getGlassSurfaceProps } from '../toolkit';
@@ -16,7 +15,7 @@ import {
 } from './conversation-lifecycle';
 
 const props = defineProps<{
-  section: 'chat' | 'schedule' | 'agents' | 'tasks' | 'context';
+  section: 'chat' | 'schedule' | 'agents' | 'tasks';
   service: 'deepseek' | 'native';
   selectedId: string;
   conversations: LocalConversation[];
@@ -28,7 +27,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   new: [];
-  navigate: [section: 'schedule' | 'agents' | 'tasks' | 'context'];
+  navigate: [section: 'schedule' | 'agents' | 'tasks'];
   selectConversation: [id: string];
   deleteConversation: [id: string];
   toggleStarConversation: [id: string];
@@ -216,11 +215,6 @@ onBeforeUnmount(() => {
       <button class="nav-item" type="button" :disabled="disabled" :class="{ active: section === 'tasks' }" :aria-current="section === 'tasks' ? 'page' : undefined" @click="emit('navigate', 'tasks')">
         <AppIcon name="bar-chart" :size="15" />
         <span>任务中心</span>
-      </button>
-      <button class="nav-item context-nav" type="button" :disabled="disabled" :class="{ active: section === 'context' }" :aria-current="section === 'context' ? 'page' : undefined" @click="emit('navigate', 'context')">
-        <AppIcon name="book-open" :size="15" />
-        <span>上下文中心</span>
-        <small v-if="contextEntries.length" class="nav-count">{{ contextEntries.length }}</small>
       </button>
       <button class="nav-item" type="button" :class="{ active: section === 'schedule' }" :aria-current="section === 'schedule' ? 'page' : undefined" @click="emit('navigate', 'schedule')">
         <AppIcon name="clock" :size="15" />
@@ -457,7 +451,6 @@ onBeforeUnmount(() => {
 .nav-item:hover:not(:disabled),.project-heading:hover { background:var(--surface); color:var(--heading); }
 .nav-item.active { background:var(--rail-selected); font-weight:600; color:var(--heading); }
 .nav-item.active :deep(svg) { color:var(--rail-accent); }
-.nav-count { margin-left:auto; color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
 .new-button { min-height:36px; margin-bottom:9px; justify-content:center; gap:7px; background:var(--heading); color:var(--panel); font-weight:600; }
 .new-button :deep(svg) { color:inherit; }
 .new-button:hover:not(:disabled) { background:color-mix(in srgb,var(--heading) 88%,var(--panel)); color:var(--panel); }

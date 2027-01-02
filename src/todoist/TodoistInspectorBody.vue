@@ -48,10 +48,11 @@
         <small v-if="isUploadingImg" role="status">图片上传中…</small>
         <div v-if="attachedImages.length" class="attached-img-grid">
           <div v-for="img in attachedImages" :key="img.url" class="attached-img-card">
-            <button type="button" class="attached-img-link" @click="openImageViewer(img.url, img.name)">
-              <img :src="img.url" :alt="img.name" loading="lazy" />
-            </button>
-            <div class="attached-img-info"><span>{{ img.name }}</span><button type="button" title="移除图片" @click="emit('removeAttachedImage', img.url)"><AppIcon name="close" :size="11" /></button></div>
+            <TodoistImage class="attached-img-link" :task-id="state.taskId" :url="img.url" :name="img.name" />
+            <div class="attached-img-info">
+              <span>{{ img.name }}</span>
+              <button v-if="img.descriptionUrl" type="button" title="移除图片" @click="emit('removeAttachedImage', img.descriptionUrl)"><AppIcon name="close" :size="11" /></button>
+            </div>
           </div>
         </div>
       </section>
@@ -154,12 +155,7 @@
               </div>
               <div class="comment-text">{{ c.content }}</div>
               <div v-if="c.attachment?.url" class="comment-attached-thumb">
-                <img
-                  :src="c.attachment.url"
-                  alt="评论图片"
-                  class="comment-thumb-img"
-                  @click="openImageViewer(c.attachment.url, c.attachment.name)"
-                />
+                <TodoistImage class="comment-thumb-img" :task-id="state.taskId" :url="c.attachment.url" :name="c.attachment.name" />
               </div>
             </div>
           </div>
@@ -299,7 +295,8 @@ import ReminderPicker from "./ReminderPicker.vue";
 import { todoistService } from "../services/todoist.service";
 import { todoistModuleState } from "./module-state";
 import type { TodoistInspectorState } from "./inspector-store";
-import { images } from "../sdk/images";
+import TodoistImage from "./TodoistImage.vue";
+import type { TaskImage } from "./task-images";
 import { AppIcon, SearchInput } from "../sdk/ui";
 import { markdownAstEngine } from "../utils/markdown-ast";
 import TodoistDatePickerPopover from "./TodoistDatePickerPopover.vue";
@@ -321,7 +318,7 @@ const props = defineProps<{
   newSubtaskText: string;
   newCommentText: string;
   isSubmittingComment: boolean;
-  attachedImages: Array<{ url: string; name: string }>;
+  attachedImages: TaskImage[];
   availableLabels: string[];
 }>();
 
@@ -390,10 +387,8 @@ onUnmounted(() => {
 
 const renderedDescriptionHtml = computed(() => {
   if (!props.editDescription) return "";
-  // 过滤掉照片 Markdown 标记，图片在专门的缩略图区渲染
-  const textOnly = props.editDescription.replace(/!\[.*?\]\((?:https?:\/\/|data:image\/)[^\s\)]+\)/g, "").trim();
   const fragment = document.createElement("template");
-  fragment.innerHTML = markdownAstEngine.renderMarkdown(textOnly);
+  fragment.innerHTML = markdownAstEngine.renderMarkdown(props.editDescription);
   const allowed = new Set(["P", "BR", "UL", "OL", "LI", "STRONG", "B", "EM", "I", "DEL", "S", "CODE", "PRE", "BLOCKQUOTE", "A", "SPAN", "DIV", "H1", "H2", "H3", "H4", "HR"]);
   for (const el of Array.from(fragment.content.querySelectorAll("*"))) {
     if (!allowed.has(el.tagName)) { el.replaceWith(document.createTextNode(el.textContent || "")); continue; }
@@ -486,10 +481,6 @@ function createOrSelectLabel() {
   if (!name) return;
   emit('createLabel', name);
   labelSearchText.value = "";
-}
-
-function openImageViewer(url: string, name: string) {
-  images.open({ source: url, title: name });
 }
 
 function formatDisplayDate(dateStr?: string, timeStr?: string): string {

@@ -34,6 +34,17 @@
               @change="onDockAutoHideChange"
             />
           </div>
+          <div class="layout-row">
+            <span class="layout-copy">
+              <b>{{ t('settings.layout.railAutoFold') }}</b>
+              <small>{{ t('settings.layout.railAutoFoldHint') }}</small>
+            </span>
+            <AppSwitch
+              v-model="form.railAutoFold"
+              :aria-label="t('settings.layout.railAutoFold')"
+              @change="saveImmediate('railAutoFold')"
+            />
+          </div>
         </section>
 
         <section class="layout-group" aria-labelledby="layout-startup-title">

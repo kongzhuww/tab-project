@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dragReference } from '../layout/hanging-rail';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { AppButton, SegmentedTabs } from '../sdk/ui';
 import { findHandoffVideos, videoChoice, videoSources, type VideoChoice, type HandoffVideo, type VideoSource } from './handoff-video';
@@ -54,7 +55,8 @@ onBeforeUnmount(()=>{ ++revision; });
       <AppButton class="toggle-video" size="xs" variant="secondary" :aria-expanded="expanded" @click="expanded ? close() : expanded=true">{{ expanded ? '收起' : props.modelValue ? '更换' : '选择视频' }}</AppButton>
       <AppButton v-if="props.modelValue" size="xs" variant="ghost" @click="emit('update:modelValue',undefined)">移除</AppButton>
     </header>
-    <div v-if="props.modelValue" class="pinned">{{ props.modelValue.title }} · P{{ props.modelValue.part }}<br>{{ props.modelValue.url }}</div>
+    <div v-if="props.modelValue" class="pinned" draggable="true" title="拖到顶部挂架"
+      @dragstart.stop="dragReference($event,{kind:'video',video:props.modelValue},'B 站视频')">{{ props.modelValue.title }} · P{{ props.modelValue.part }}<br>{{ props.modelValue.url }}</div>
     <div v-if="props.modelValue" class="video-reading">
       <SegmentedTabs :options="modes" :model-value="reading" aria-label="视频资料读取方式" size="sm" @update:model-value="setMode" />
       <p v-if="reading==='auto'">模型按任务选择简介、P{{ props.modelValue.part }} 字幕或评论。无需提前加载。</p>
@@ -102,6 +104,7 @@ small { display:block; font-size:12px; }
 .video-reading { margin-bottom:8px; }
 .video-picker > input { box-sizing:border-box; width:100%; background:var(--panel); color:var(--text); font:inherit; padding:8px; margin-bottom:8px; border:1px solid var(--border); border-radius:8px; }
 .choices { max-height:200px; overflow:auto; }
+.pinned { cursor:grab; }
 .choice,.pinned { padding:8px 0; overflow-wrap:anywhere; line-height:1.5; }
 .choice + .choice { border-top:1px solid var(--border); }
 .pinned { color:var(--muted); }

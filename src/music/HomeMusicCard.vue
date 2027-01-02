@@ -13,8 +13,7 @@ import { t, currentLanguage } from "../i18n";
 import { getGlassSurfaceProps } from "../toolkit";
 import { clockState } from "../clock/store";
 import { openWidgetWorkspace } from "../launcher/open-widget-workspace";
-import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
-import { getWidgetSkin } from "../modules/widget-skin-store";
+import { getHomeWidgetFontFamily, getWidgetSkin } from "../modules/widget-appearance";
 
 const musicGlass = getGlassSurfaceProps({ active: true, radius: 18 });
 const musicTypographyStyle = computed(() => ({

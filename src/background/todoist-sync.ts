@@ -7,7 +7,9 @@
  * 3. 为前端准备缓存，减少打开工作区时的等待；数据新鲜度取决于同步结果
  */
 
+import { readExtensionStorage } from "../core/storage-repo";
 import { TodoistService } from "../services/todoist-core";
+import { normalizeTodoistView, TODOIST_VIEW_KEY } from "../todoist/workspace";
 
 const todoistService = TodoistService.getInstance();
 
@@ -20,22 +22,10 @@ export async function syncTodoistInBackground(): Promise<void> {
     const token = await todoistService.initToken();
     if (!token) return;
 
-    // 获取用户偏好的最后视图与活跃项目
-    let targetView: "inbox" | "today" | "projects" = "inbox";
-    let targetProjectId = todoistService.getActiveProjectId();
-
-    if (typeof chrome !== "undefined" && chrome.storage?.local) {
-      const stored = await chrome.storage.local.get(["todoist_last_active_view", "todoistActiveProjectIdV1"]);
-      if (stored.todoist_last_active_view === "projects" || stored.todoist_last_active_view === "today") {
-        targetView = stored.todoist_last_active_view;
-      }
-      if (stored.todoistActiveProjectIdV1) {
-        targetProjectId = String(stored.todoistActiveProjectIdV1);
-      }
-    }
-
-    // 静默拉取最新快照并持久化到 storage.local
-    await todoistService.fetchWorkspaceDataOnline(targetView, targetProjectId);
+    // initToken 已读取活动项目。预热只跟随视图，不重复解析项目偏好。
+    const stored = await readExtensionStorage(TODOIST_VIEW_KEY);
+    const view = normalizeTodoistView(stored[TODOIST_VIEW_KEY]);
+    await todoistService.fetchWorkspaceDataOnline(view, todoistService.getActiveProjectId());
   } catch (err) {
     // 后台静默处理，绝不弹窗打扰用户
     console.debug("[TodoistBgSync] Background sync skipped:", err);

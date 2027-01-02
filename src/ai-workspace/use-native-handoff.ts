@@ -1,10 +1,10 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import { pathKey } from './workspace-path';
 import type { useNativeAgent } from './use-native-agent';
+import type { MessageDraft } from './session-content';
 
-interface Draft { text:string; articles:unknown[]; resources:unknown[]; recipient?:string; recipientDir?:string }
-export function useNativeHandoff(agent:ReturnType<typeof useNativeAgent>, drafts:Record<string,Draft>,
-  draft:Ref<Draft>, available:()=>boolean, menu:()=>{paths:()=>string[];clear:()=>void}|undefined,
+export function useNativeHandoff(agent:ReturnType<typeof useNativeAgent>, drafts:Record<string,MessageDraft>,
+  draft:Ref<MessageDraft>, available:()=>boolean, menu:()=>{paths:()=>string[];clear:()=>void}|undefined,
   notice:Ref<string>, resetMounts:()=>void, focus:()=>void) {
   const open = ref(false), issue = ref('');
   const paths = ref<string[]>([]);
@@ -25,7 +25,7 @@ export function useNativeHandoff(agent:ReturnType<typeof useNativeAgent>, drafts
   function prepare(target:string,text:string) {
     if (!open.value || !available()) return;
     const next = target ? drafts['new-native:'+pathKey(agent.activeCwd.value)] : draft.value;
-    if (next && (next.text || next.articles.length || next.resources.length)) {
+    if (next && (next.text || next.articles.length || next.resources.length || next.materials?.length)) {
       issue.value='目标输入框已有草稿，请先保留或清空原草稿。也可以复制上方预览。'; return;
     }
     const sourceMenu = menu();

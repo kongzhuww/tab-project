@@ -8,11 +8,12 @@ import {
   homePrefsState,
   type HomeBottomModuleId,
 } from "../launcher/home-prefs-state";
-import { getHeroComponentGridStyle, getHeroComponentSpan } from "../launcher/hero-placement-store";
-import { pluginMarketController } from "../modules/market-store";
+import {
+  getHeroComponentGridStyle, getHeroComponentSpan, isOverlapMerged,
+  showBottomGithub, showBottomMedia, showBottomTodo,
+} from "../launcher/hero-placement-store";
 import { clockState } from "../clock/store";
-import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
-import { getWidgetSkin } from "../modules/widget-skin-store";
+import { getHomeWidgetFontFamily, getWidgetSkin } from "../modules/widget-appearance";
 import { getGlassSurfaceProps } from "../toolkit";
 
 const sitesGlass = getGlassSurfaceProps({ active: true, blur: 10, saturate: 120, radius: 18 });
@@ -26,13 +27,6 @@ const GitHubStarsLauncherDialog = defineAsyncComponent(() => import("../github/G
 const HomeGitHubStarsBoard = defineAsyncComponent(() => import("../github/HomeGitHubStarsBoard.vue"));
 const HomeGitHubSection = defineAsyncComponent(() => import("../github/HomeGitHubSection.vue"));
 const HomeTodoistCard = defineAsyncComponent(() => import("../todoist/HomeTodoistCard.vue"));
-
-const isOverlapMerged = computed(() =>
-  Boolean(homePrefsState.allowSitesGithubOverlap && homePrefsState.showSites && homePrefsState.showHomeGitHub)
-);
-const showBottomGithub = computed(() => homePrefsState.showHomeGitHub && !isOverlapMerged.value);
-const showBottomMedia = computed(() => homePrefsState.showHomeNews);
-const showBottomTodo = computed(() => pluginMarketController.isInstalled("home-todo"));
 
 function matrixAttrs(id: HomeBottomModuleId) {
   const span = getHeroComponentSpan(id);

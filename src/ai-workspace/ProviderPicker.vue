@@ -42,7 +42,6 @@ const emit = defineEmits<{
   chooseNative: [agentId: string, modelId?: string];
   chooseEffort: [effort: ReasoningEffort];
   choosePiThinking: [level: PiThinkingLevel];
-  openSettings: [];
   openNativeSettings: [];
 }>();
 
@@ -373,12 +372,7 @@ onBeforeUnmount(() => {
               </button>
             </div>
           </template>
-          <div v-else-if="!query" class="empty-block">
-            尚未配置云端或 Ollama 模型，
-            <button type="button" @click="closeMenu(); emit('openSettings')">前往模型中心配置 ↗</button>
-          </div>
-
-          <div class="divider" />
+          <div v-if="providerGroups.length" class="divider" />
 
           <!-- Local Native Agents & Pi Models -->
           <p class="heading">本机 Agent · CLI / ACP</p>
@@ -458,17 +452,13 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Bottom Quick Actions -->
-        <div class="menu-footer">
+        <div v-if="canAdjustEffort" class="menu-footer">
           <button
-            v-if="canAdjustEffort"
             type="button"
             class="foot-btn"
             @click="showEffort = true"
           >
             思考强度：{{ service === 'native' ? piThinkingLabels[piThinking || 'medium'] : effortLabels[effort || 'high'] }} ›
-          </button>
-          <button type="button" class="foot-btn accent" @click="closeMenu(); emit('openSettings')">
-            管理模型中心 ↗
           </button>
         </div>
       </template>

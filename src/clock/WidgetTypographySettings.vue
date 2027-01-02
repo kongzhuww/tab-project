@@ -6,9 +6,10 @@ import { t } from "../i18n";
 import { CLOCK_COLORS, CLOCK_FONTS, CLOCK_TIMEZONES, clockSettingsController } from "./settings-store";
 import { clockState, type HomeStyleTarget } from "./store";
 import { DEFAULT_CLOCK_FONT_ID, widgetFontFamily } from "../sdk/ui/font-presets";
-import { getHomeWidgetFont, setHomeWidgetFont, type HomeWidgetFontId } from "../modules/widget-font-store";
+import { getHomeWidgetFont, setHomeWidgetFont } from "../modules/widget-appearance";
+import type { HomeWidgetId } from "../launcher/home-prefs-state";
 
-const props = defineProps<{ widgetId: HomeWidgetFontId | "home-clock"; target?: HomeStyleTarget; sampleLabel: string }>();
+const props = defineProps<{ widgetId: HomeWidgetId; target?: HomeStyleTarget; sampleLabel: string }>();
 const state = clockSettingsController.state;
 const isClock = computed(() => props.widgetId === "home-clock");
 const fontId = computed(() => props.widgetId === "home-clock" ? state.font : getHomeWidgetFont(props.widgetId));

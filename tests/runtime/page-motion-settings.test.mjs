@@ -8,6 +8,36 @@ import { build } from "esbuild";
 
 const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), "utf8");
 
+// 仅构建一次；每个模拟存储加载独立的模块实例，避免监听器和状态跨用例复用。
+const stubPlugin = {
+  name: "stub-css-inline-and-vue",
+  setup(b) {
+    b.onResolve({ filter: /\.css(\?.*)?$/ }, (args) => ({ path: args.path, namespace: "stub-css" }));
+    b.onResolve({ filter: /\.vue$/ }, (args) => ({ path: args.path, namespace: "stub-vue" }));
+    b.onLoad({ filter: /.*/, namespace: "stub-css" }, () => ({ contents: "export default '';", loader: "js" }));
+    b.onLoad({ filter: /.*/, namespace: "stub-vue" }, () => ({ contents: "export default {};", loader: "js" }));
+  },
+};
+const settingsBundle = await build({
+  stdin: {
+    resolveDir: fileURLToPath(new URL("../../src/", import.meta.url)),
+    contents: `
+      export { createSettingsSession, defaultForm } from "./settings/settings-session";
+      export { GLOBAL_SETTINGS_KEYS, SETTINGS_TOGGLE_KEYS } from "./services/options.service";
+      export { HOME_WIDGET_PREF_MAP } from "./modules/market-store";
+      export { getKeysForBackupModules } from "./services/sync-schema";
+      export { selectSyncSettings } from "./services/sync-payload";
+    `,
+  },
+  bundle: true, format: "esm", write: false, platform: "node", plugins: [stubPlugin],
+});
+
+const tempDir = await mkdtemp(join(tmpdir(), "tp-page-motion-"));
+test.after(() => rm(tempDir, { recursive: true, force: true }));
+const sessionOut = join(tempDir, "settings-session.mjs");
+await writeFile(sessionOut, settingsBundle.outputFiles[0].contents);
+let instance = 0;
+
 async function loadSettingsSessionWithMockStorage(initialData = {}) {
   const store = new Map(Object.entries(initialData));
   const writes = [];
@@ -63,64 +93,50 @@ async function loadSettingsSessionWithMockStorage(initialData = {}) {
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   });
 
-  const tempDir = await mkdtemp(join(tmpdir(), "tp-page-motion-"));
-  const stubPlugin = {
-    name: "stub-css-inline-and-vue",
-    setup(b) {
-      b.onResolve({ filter: /\.css(\?.*)?$/ }, (args) => ({ path: args.path, namespace: "stub-css" }));
-      b.onResolve({ filter: /\.vue$/ }, (args) => ({ path: args.path, namespace: "stub-vue" }));
-      b.onLoad({ filter: /.*/, namespace: "stub-css" }, () => ({ contents: "export default '';", loader: "js" }));
-      b.onLoad({ filter: /.*/, namespace: "stub-vue" }, () => ({ contents: "export default {};", loader: "js" }));
-    },
-  };
-
-  const sessionOut = join(tempDir, "settings-session.mjs");
-  const optionsOut = join(tempDir, "options-service.mjs");
-  const [sessionBundle, optionsBundle] = await Promise.all([
-    build({
-      entryPoints: [fileURLToPath(new URL("../../src/settings/settings-session.ts", import.meta.url))],
-      bundle: true,
-      format: "esm",
-      write: false,
-      platform: "node",
-      plugins: [stubPlugin],
-    }),
-    build({
-      entryPoints: [fileURLToPath(new URL("../../src/services/options.service.ts", import.meta.url))],
-      bundle: true,
-      format: "esm",
-      write: false,
-      platform: "node",
-      plugins: [stubPlugin],
-    }),
-  ]);
-  await Promise.all([
-    writeFile(sessionOut, sessionBundle.outputFiles[0].text),
-    writeFile(optionsOut, optionsBundle.outputFiles[0].text),
-  ]);
-
-  const [{ createSettingsSession, defaultForm }, { GLOBAL_SETTINGS_KEYS, SETTINGS_TOGGLE_KEYS }] =
-    await Promise.all([
-      import(pathToFileURL(sessionOut).href),
-      import(pathToFileURL(optionsOut).href),
-    ]);
-
+  const settings = await import(pathToFileURL(sessionOut).href + "?instance=" + ++instance);
   return {
     store,
     writes,
-    defaultForm,
-    GLOBAL_SETTINGS_KEYS,
-    SETTINGS_TOGGLE_KEYS,
-    createSettingsSession,
+    ...settings,
     async restore() {
       for (const [key, desc] of Object.entries(prev)) {
         if (desc) Object.defineProperty(globalThis, key, desc);
         else delete globalThis[key];
       }
-      await rm(tempDir, { recursive: true, force: true });
     },
   };
 }
+
+test("home widgets map to independent, typed appearance settings", async t => {
+  const ctx = await loadSettingsSessionWithMockStorage();
+  t.after(ctx.restore);
+  const widgets = {
+    "home-weather": "showWeather", "home-sites": "showSites", "home-github": "showHomeGitHub",
+    "home-aihot": "showHomeNews", "home-player": "showHomePlayer", "home-todo": "showTodo",
+  };
+  for (const [id, key] of Object.entries(widgets)) assert.equal(ctx.HOME_WIDGET_PREF_MAP[id], key);
+  const toggles = [...Object.values(widgets), "allowSitesGithubOverlap"];
+  const keys = [...toggles, "githubTransparency", "bottomMatrixSizes"];
+  const appearance = ctx.getKeysForBackupModules(["appearance"]);
+  for (const key of keys) assert.ok(ctx.GLOBAL_SETTINGS_KEYS.includes(key) && appearance.includes(key), key);
+  const session = ctx.createSettingsSession(() => true, { value: "modules" });
+  t.after(() => session.dispose());
+  await session.loadAll();
+  assert.equal(session.form.showHomeGitHub, false);
+  assert.equal(session.form.allowSitesGithubOverlap, false);
+  assert.equal(session.form.githubTransparency, 6);
+  for (const key of toggles) {
+    assert.equal(typeof session.form[key], "boolean", key);
+    session.form[key] = !session.form[key];
+    await session.saveImmediate(key);
+    assert.deepEqual(ctx.writes.at(-1), { [key]: session.form[key] });
+  }
+  const saved = Object.fromEntries(ctx.store);
+  assert.deepEqual(ctx.selectSyncSettings(saved, appearance).sanitized, saved);
+  const invalid = { showHomeGitHub: "false", allowSitesGithubOverlap: 1, showWeather: false };
+  t.mock.method(console, "warn", () => {});
+  assert.deepEqual(ctx.selectSyncSettings(invalid, appearance).sanitized, { showWeather: false });
+});
 
 test("page transition keys default to enabled fade and stay independent of startup animation", async () => {
   const ctx = await loadSettingsSessionWithMockStorage({});

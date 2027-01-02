@@ -1,10 +1,9 @@
+import zh from "../i18n/locales/zh";
 import { moduleIcons } from '../sdk/ui/module-icons';
 import { noteSearchModuleDisabled } from "../sdk/search-module-policy";
 import { reactive, readonly } from "vue";
-import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
-import { homePrefsState } from "../launcher/home-prefs-state";
-
-declare const chrome: any;
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
+import { HERO_COMPONENT_SPECS, homePrefsState, type HomeWidgetId } from "../launcher/home-prefs-state";
 
 export type PluginCategory =
   | "all"
@@ -16,36 +15,15 @@ export type PluginCategory =
   | "media";
 
 export type StoreItemKind = "widget" | "module" | "plugin";
-export type HomeWidgetPrefKey =
-  | "showMotto"
-  | "showClock"
-  | "showSearch"
-  | "showWeather"
-  | "showHomePlayer"
-  | "showHomeSiren"
-  | "showSites"
-  | "showHomeGitHub"
-  | "showHomeNews"
-  | "showTodo";
-
-export const HOME_WIDGET_PREF_MAP: Readonly<Record<string, HomeWidgetPrefKey>> = {
-  "home-motto": "showMotto",
-  "home-clock": "showClock",
-  "home-search": "showSearch",
-  "home-weather": "showWeather",
-  "home-player": "showHomePlayer",
-  "home-siren": "showHomeSiren",
-  "home-sites": "showSites",
-  "home-github": "showHomeGitHub",
-  "home-aihot": "showHomeNews",
-  "home-todo": "showTodo",
-};
+const widgets = Object.values(HERO_COMPONENT_SPECS);
+export type HomeWidgetPrefKey = (typeof widgets)[number]["prefKey"];
+export const HOME_WIDGET_PREF_MAP: Readonly<Record<string, HomeWidgetPrefKey>> =
+  Object.fromEntries(widgets.map(({ marketId, prefKey }) => [marketId, prefKey]));
 
 const HOME_WIDGET_PARENT_PLUGIN: Readonly<Record<string, string>> = {
   "home-todo": "todoist",
 };
 
-const WIDGET_PREF_KEYS = Object.values(HOME_WIDGET_PREF_MAP) as HomeWidgetPrefKey[];
 
 export interface PluginMarketItem {
   id: string;
@@ -65,6 +43,19 @@ export interface PluginMarketItem {
   isDev?: boolean; // 实验性组件需显式逐项启用；不纳入批量启用
   devNotice?: string;
 }
+
+const widgetListings: Record<HomeWidgetId, Pick<PluginMarketItem, "version" | "category" | "icon" | "emoji">> = {
+  "home-motto": { version: "v1.0.0", category: "system", emoji: "💬" },
+  "home-clock": { version: "v1.0.0", category: "system", emoji: "🕒" },
+  "home-search": { version: "v1.0.0", category: "productivity", emoji: "🔍" },
+  "home-weather": { version: "v1.0.0", category: "system", emoji: "⛅" },
+  "home-player": { version: "v1.0.0", category: "media", emoji: "🎧" },
+  "home-siren": { version: "v1.0.0", category: "media", icon: moduleIcons.siren, emoji: "💿" },
+  "home-sites": { version: "v2.0.0", category: "productivity", icon: moduleIcons.backpack, emoji: "🗂️" },
+  "home-github": { version: "v1.0.0", category: "productivity", icon: moduleIcons.githubStar, emoji: "⭐" },
+  "home-aihot": { version: "v1.2.0", category: "productivity", icon: moduleIcons.aihot, emoji: "🔥" },
+  "home-todo": { version: "v1.1.0", category: "productivity", icon: moduleIcons.todoist, emoji: "✅" },
+};
 
 export const PLUGIN_CATALOG: readonly PluginMarketItem[] = [
   // ==================== 1. 独立模块区 (Modules) ====================
@@ -172,141 +163,17 @@ export const PLUGIN_CATALOG: readonly PluginMarketItem[] = [
   },
 
   // ==================== 3. 首页小组件区 (Home Widgets) ====================
-  {
-    id: "home-motto",
-    title: "标语组件",
-    version: "v1.0.0",
+  ...widgets.map(({ marketId: id, defaultSize }): PluginMarketItem => ({
+    id,
+    ...widgetListings[id],
     kind: "widget",
-    category: "system",
-    categoryLabel: "小组件 · 主页顶部",
-    emoji: "💬",
-    desc: "显示问候语或自定义标语。点击编辑，滚轮切换历史，可在首页网格中移动。",
-    author: "tab-project Lab",
-    tags: ["小组件", "问候标语", "顶部挂件"],
-    builtIn: true
-  },
-  {
-    id: "home-clock",
-    title: "时钟组件",
-    version: "v1.0.0",
-    kind: "widget",
-    category: "system",
-    categoryLabel: "小组件 · 主页核心",
-    emoji: "🕒",
-    desc: "首页数字时钟与日期卡片，支持字体风格、秒数开关与 12 列网格自由摆放（4×1）。",
-    author: "tab-project Lab",
-    tags: ["小组件", "数字时钟", "核心挂件"],
-    builtIn: true
-  },
-  {
-    id: "home-search",
-    title: "搜索栏",
-    version: "v1.0.0",
-    kind: "widget",
-    category: "productivity",
-    categoryLabel: "小组件 · 快捷搜索",
-    emoji: "🔍",
-    desc: "集成多引擎、/bm 书签过滤与 GitHub 检索的首页搜索栏，支持在 12 列网格中自由摆放（6×1）。",
-    author: "tab-project Lab",
-    tags: ["小组件", "极速搜索", "引擎切换"],
-    builtIn: true
-  },
-  {
-    id: "home-weather",
-    title: "天气组件",
-    version: "v1.0.0",
-    kind: "widget",
-    category: "system",
-    categoryLabel: "小组件 · 时钟右侧",
-    emoji: "⛅",
-    desc: "显示在首页时钟右侧的实时天气挂件，支持城市温度、天气图标与多日预报浮窗。",
-    author: "tab-project Lab",
-    tags: ["小组件", "实时天气", "时钟挂件"],
-    builtIn: true
-  },
-  {
-    id: "home-player",
-    title: "黑胶播放器",
-    version: "v1.0.0",
-    kind: "widget",
-    category: "media",
-    categoryLabel: "小组件 · 时钟左侧",
-    emoji: "🎧",
-    desc: "显示在首页时钟左侧的黑胶唱片播放卡片，支持切歌、暂停与专辑封面律动展示。",
-    author: "tab-project Lab",
-    tags: ["小组件", "黑胶音乐", "时钟挂件"],
-    builtIn: true
-  },
-  {
-    id: "home-siren",
-    title: "莱茵唱片",
-    version: "v1.0.0",
-    kind: "widget",
-    category: "media",
-    categoryLabel: "小组件 · 主页网格",
-    icon: moduleIcons.siren,
-    emoji: "💿",
-    desc: "精简版莱茵唱片小组件，上方展示当前音乐封面，下方一键切换曲目与播放/暂停。",
-    author: "tab-project Lab",
-    tags: ["小组件", "莱茵唱片", "音乐封面"],
-    builtIn: true
-  },
-  {
-    id: "home-sites",
-    title: "书签看板",
-    version: "v2.0.0",
-    kind: "widget",
-    category: "productivity",
-    categoryLabel: "小组件 · 主页底部",
-    icon: moduleIcons.backpack,
-    emoji: "🗂️",
-    desc: "新标签页底部核心书签网格看板，支持多板块切换、大/中文件夹收纳与拖拽整理。",
-    author: "tab-project Lab",
-    tags: ["小组件", "书签看板", "底部卡片"],
-    builtIn: true
-  },
-  {
-    id: "home-github",
-    title: "星标看板",
-    version: "v1.0.0",
-    kind: "widget",
-    category: "productivity",
-    categoryLabel: "小组件 · 主页底部",
-    icon: moduleIcons.githubStar,
-    emoji: "⭐",
-    desc: "展示 GitHub Star 分类与常用项目，支持方格矩阵独立陈列或与书签看板重叠切换。",
-    author: "GitHub Community",
-    tags: ["小组件", "星标看板", "方格矩阵"],
-    builtIn: true
-  },
-  {
-    id: "home-aihot",
-    title: "AI HOT 资讯卡片",
-    version: "v1.2.0",
-    kind: "widget",
-    category: "productivity",
-    categoryLabel: "小组件 · 主页底部",
-    icon: moduleIcons.aihot,
-    emoji: "🔥",
-    desc: "展示在主页底部的 AI 热点与自定义 RSS 情报流卡片，点击标题可直接在阅读器打开。",
-    author: "tab-project Lab",
-    tags: ["小组件", "AI 资讯", "底部卡片"],
-    builtIn: true
-  },
-  {
-    id: "home-todo",
-    title: "Todoist 待办卡片",
-    version: "v1.1.0",
-    kind: "widget",
-    category: "productivity",
-    categoryLabel: "小组件 · 主页底部",
-    icon: moduleIcons.todoist,
-    emoji: "✅",
-    desc: "展示在主页底部的 Todoist 任务概览卡片，实时同步收件箱、今天及项目待办任务。",
-    author: "Doist / tab-project",
-    tags: ["小组件", "Todoist", "底部卡片"],
-    builtIn: true
-  }
+    builtIn: true,
+    title: zh[`market.item.${id}.title`],
+    categoryLabel: zh[`market.item.${id}.category`],
+    desc: zh[`market.item.${id}.desc`].replace("{size}", defaultSize.shortLabel),
+    author: zh[`market.item.${id}.author`],
+    tags: zh[`market.item.${id}.tags`].split(","),
+  })),
 ];
 
 export const CORE_PLUGIN_IDS: readonly string[] = [
@@ -378,20 +245,6 @@ const state = reactive<PluginMarketState>({
   isDevMode: loadDevMode(),
   errorMessage: installedReadFailed ? "启用状态读取失败，暂不允许覆盖；重新打开可重读。" : ""
 });
-
-function hydrateWidgetPrefs(): void {
-  if (!hasExtensionLocalStorage()) return;
-  void readExtensionStorage(WIDGET_PREF_KEYS)
-    .then((values) => {
-      if (!values || typeof values !== "object") return;
-      for (const key of WIDGET_PREF_KEYS) {
-        if (Object.prototype.hasOwnProperty.call(values, key)) {
-          homePrefsState[key] = (values as Record<string, unknown>)[key] !== false;
-        }
-      }
-    })
-    .catch(() => {});
-}
 
 async function commitWidgetPref(id: string, enabled: boolean): Promise<boolean> {
   const prefKey = HOME_WIDGET_PREF_MAP[id];
@@ -513,24 +366,11 @@ if (typeof window !== "undefined") {
     }
   });
   if (hasExtensionLocalStorage()) {
-    void readExtensionStorage([STORAGE_KEY, ...WIDGET_PREF_KEYS]).then((res) => {
-      if (Array.isArray(res?.[STORAGE_KEY])) applySyncedInstalledIds(res[STORAGE_KEY]);
-      for (const key of WIDGET_PREF_KEYS) {
-        if (res && Object.prototype.hasOwnProperty.call(res, key)) {
-          homePrefsState[key] = (res as Record<string, unknown>)[key] !== false;
-        }
-      }
+    void readExtensionStorage(STORAGE_KEY).then(res => {
+      applySyncedInstalledIds(res[STORAGE_KEY]);
     }).catch(() => {});
-    chrome.storage?.onChanged?.addListener?.((changes: Record<string, { newValue?: unknown }>, area: string) => {
-      if (area !== "local") return;
-      if (changes[STORAGE_KEY]?.newValue) {
-        applySyncedInstalledIds(changes[STORAGE_KEY].newValue);
-      }
-      for (const key of WIDGET_PREF_KEYS) {
-        if (changes[key] !== undefined && Object.prototype.hasOwnProperty.call(changes[key], "newValue")) {
-          homePrefsState[key] = changes[key].newValue !== false;
-        }
-      }
+    watchLocalStorageKeys([STORAGE_KEY], changes => {
+      applySyncedInstalledIds(changes[STORAGE_KEY]?.newValue);
     });
   }
 }
@@ -572,7 +412,6 @@ export const pluginMarketController = {
       state.installedIds = next;
       window.dispatchEvent(new CustomEvent("logicweaver:dock-modules-changed"));
     }
-    hydrateWidgetPrefs();
     state.errorMessage = installedReadFailed ? "启用状态读取失败，暂不允许覆盖原数据。" : "";
   },
 

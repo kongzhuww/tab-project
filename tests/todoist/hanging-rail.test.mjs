@@ -52,6 +52,24 @@ test('only explicit video/repo → task recipes write local links, notify once a
   assert.equal(JSON.parse(store.get('todoist_repository_links_v1:42'))[0].fullName, 'Demo/Repo');
 });
 
+test('rail snapshots restore in order, canonicalize links and never restore a drag', t => {
+  const { store } = fixture(t);
+  rail.dragVideo(event(), { bvid: 'BV1234567890', title: 'Demo' });
+  rail.pinItem(rail.railDrag.value);
+  rail.dragTask(event(), { id: '42', content: 'Task' });
+  rail.pinItem(rail.railDrag.value);
+  rail.moveRailItem(1, 0);
+  rail.saveRail();
+  rail.clearRail();
+  const items = JSON.parse(store.get(rail.RAIL_KEY));
+  items[1].video.url = 'https://example.invalid/';
+  store.set(rail.RAIL_KEY, JSON.stringify([null, ...items, items[1], { kind: 'unknown' }]));
+  rail.restoreRail();
+  assert.deepEqual(rail.railItems.value.map(item => item.key), ['task:42', 'bili:BV1234567890']);
+  assert.equal(rail.railItems.value[1].video.url, 'https://www.bilibili.com/video/BV1234567890/');
+  assert.equal(rail.railDrag.value, null);
+});
+
 test('damaged existing associations must not be overwritten by rail drops', t => {
   const { store, events } = fixture(t);
   rail.dragTask(event(), { id: '42', content: 'Demo' }); const task = rail.railDrag.value;

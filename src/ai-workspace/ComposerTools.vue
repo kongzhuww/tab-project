@@ -5,7 +5,7 @@ import AppIcon from "../components/AppIcon.vue";
 import { getGlassSurfaceProps } from "../toolkit";
 const toolsMenuGlass = getGlassSurfaceProps({ role: "menu", active: true, radius: 12 });
 const props = defineProps<{ openUp?: boolean; busy: boolean; searching: boolean }>();
-const emit = defineEmits<{ retrieve: []; mount: [origin: HTMLButtonElement] }>();
+const emit = defineEmits<{ retrieve: []; materials: []; mount: [origin: HTMLButtonElement] }>();
 const open = ref(false);
 const root = ref<HTMLElement | null>(null);
 const trigger = ref<HTMLButtonElement | null>(null);
@@ -54,9 +54,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside));
 </script>
 <template>
   <div ref="root" class="tools" @focusout="onFocusOut" @keydown.esc.stop.prevent="close(true)">
-    <button ref="trigger" type="button" class="tools-trigger" :class="{active:open}" aria-label="添加工具与资料" title="检索资料或挂载 MCP" aria-haspopup="menu" :aria-expanded="open" @click="toggle" @keydown="onTriggerKey">{{ open ? '×' : '＋' }}</button>
+    <button ref="trigger" type="button" class="tools-trigger" :class="{active:open}" aria-label="添加工具与资料" title="添加素材、检索资料或挂载 MCP" aria-haspopup="menu" :aria-expanded="open" @click="toggle" @keydown="onTriggerKey">{{ open ? '×' : '＋' }}</button>
     <Transition name="tools-pop"><div v-if="open" class="tools-menu" :class="[toolsMenuGlass.class, {above}]" :style="[toolsMenuGlass.style,{maxHeight:maxHeight+'px',backgroundColor:'var(--panel)'}]" role="menu" aria-label="添加工具" @keydown="onMenuKey">
-      <button class="retrieve-item" type="button" role="menuitem" :disabled="busy || searching" title="检索已授权的跨模块资料，先预览再发送" @click="close(true);emit('retrieve')">
+      <button class="materials-item" type="button" role="menuitem" :disabled="busy" @click="close(true);emit('materials')">
+          <span class="tool-icon"><AppIcon name="folder" :size="15" /></span><span>添加素材</span>
+        </button>
+        <button class="retrieve-item" type="button" role="menuitem" :disabled="busy || searching" title="检索已授权的跨模块资料，先预览再发送" @click="close(true);emit('retrieve')">
         <span class="tool-icon"><AppIcon name="search" :size="15" /></span><span>{{ searching ? '检索中…' : '检索资料' }}</span><small>@资料</small>
       </button>
       <button class="mount-item" type="button" role="menuitem" :disabled="busy" aria-haspopup="menu" @click="openMounts">

@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { vPageMotion } from "../core/page-motion";
 import { computed, defineAsyncComponent, defineComponent, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { verifyMaterials } from './draft-material';
+import ComposerContextDrop from "./ComposerContextDrop.vue";
+import { discardReferences } from '../layout/hanging-rail';
+import { gated } from './context-sources';
+import type { ContextEntry } from './context-set';
 import AppIcon from "../components/AppIcon.vue";
 import { fullscreenCardState } from "../core/fullscreen-card-state";
 import { dockLifecycleController } from "../dock/dock-lifecycle.store";
 import type { AiHotFeedArticle } from "../aihot/aihot-feed-store";
-import { messageWithArticles } from "./session-content";
+import { composeMessage, MESSAGE_CHAR_LIMIT, type MessageDraft } from "./session-content";
 import ProviderPicker from "./ProviderPicker.vue";
 import NativePermissionBar from "./NativePermissionBar.vue";
 import NativeRunTrace from "./NativeRunTrace.vue";
@@ -34,7 +39,7 @@ import ComposerTools from "./ComposerTools.vue";
 import ClawdMascot from "./ClawdMascot.vue";
 import LoadingIndicator from "./LoadingIndicator.vue";
 import ResourceAttachmentCard from "./ResourceAttachment.vue";
-import { messageWithResources, RESOURCE_LIMIT, type ResourceAttachment } from "./resource-content";
+import { RESOURCE_LIMIT, type ResourceAttachment } from "./resource-content";
 import { shouldSendComposer } from "./composer-keyboard";
 import { aiWorkspaceBridge } from "./workspace-bridge";
 import ReplyFooter from './ReplyFooter.vue';
@@ -42,6 +47,7 @@ import { buildSessionTelemetry, extractChangedFiles, formatCompactK, parseContex
 import { resolveProviderEndpoint } from '../services/byok.service';
 import { pluginMarketController } from "../modules/market-store";
 import {
+  onAiRetrievalRevoked,
   getCurrentAiAuthRevision,
   resolveProviderDataDestination,
   type DataDestination,
@@ -51,7 +57,8 @@ import { useResourceRetrieval } from "./useResourceRetrieval";
 const TokenHudPopover = defineAsyncComponent(() => import('./TokenHudPopover.vue'));
 const HomeUsageCard = defineAsyncComponent(() => import('./HomeUsageCard.vue'));
 
-const ContextCenter = defineAsyncComponent(() => import('./ContextCenter.vue'));
+const ContextSourcePicker = defineAsyncComponent(() => import('./ContextSourcePicker.vue'));
+const ProjectMemory = defineAsyncComponent(() => import('./ProjectMemory.vue'));
 const AiSettings = defineAsyncComponent(() => import('./AiSettings.vue'));
 const AiSchedulePanel = defineAsyncComponent(() => import('./AiSchedulePanel.vue'));
 const EmployeesPanel = defineAsyncComponent(() => import('../agents/EmployeesPanel.vue'));
@@ -63,17 +70,16 @@ const MessageMarkdown = defineAsyncComponent({
 });
 
 const service = ref<'deepseek' | 'native'>('native');
-type WorkspaceSection = 'chat' | 'schedule' | 'agents' | 'tasks' | 'context';
+type WorkspaceSection = 'chat' | 'schedule' | 'agents' | 'tasks';
 const AI_WORKSPACE_SECTION_SESSION_KEY = 'lw-multica-section';
 function readSavedWorkspaceSection(): WorkspaceSection {
   try {
     const saved = sessionStorage.getItem(AI_WORKSPACE_SECTION_SESSION_KEY);
-    if (saved === 'context' || saved === 'tasks' || saved === 'chat' || saved === 'schedule' || saved === 'agents') return saved;
+    if (saved === 'tasks' || saved === 'chat' || saved === 'schedule' || saved === 'agents') return saved;
   } catch {}
   return 'chat';
 }
 const workspaceSection = ref<WorkspaceSection>(readSavedWorkspaceSection());
-const contextOpened = ref(workspaceSection.value === 'context');
 const scheduleOpened = ref(workspaceSection.value === 'schedule'), agentsOpened = ref(workspaceSection.value === 'agents');
 watch(workspaceSection, section => {
   try { sessionStorage.setItem(AI_WORKSPACE_SECTION_SESSION_KEY, section); } catch {}
@@ -198,7 +204,12 @@ onBeforeUnmount(() => {
   composerMotion?.cancel();
 });
 const composerInput = ref<HTMLTextAreaElement | null>(null);
-const drafts = reactive<Record<string, { text: string; recipient?:string; recipientDir?:string; articles: AiHotFeedArticle[]; resources: ResourceAttachment[] }>>({ new: { text: "", articles: [], resources: [] } });
+const materialPending = ref(false);
+const materialCwd = computed(() => service.value === 'native' && nativeConnected.value && nativeHostInfo.value?.projectReferences
+  ? nativeAgent.activeCwd.value : '');
+const drafts = reactive<Record<string, MessageDraft>>({
+  new: { text: "", articles: [], resources: [] },
+});
 const draftKey = computed(() => service.value === 'native'
   ? (nativeCurrentId.value ? `native:${nativeCurrentId.value}` : `new-native:${pathKey(nativeAgent.activeCwd.value)}`)
   : (byokCurrentId.value ? `byok:${byokCurrentId.value}` : 'new'));
@@ -273,12 +284,6 @@ watch(() => [workspaceVisible.value, aiWorkspaceBridge.pending?.id, anySending.v
   if (aiWorkspaceBridge.pending?.id === id) aiWorkspaceBridge.pending = null;
 }, { immediate: true });
 function navigateWorkspace(section: Exclude<WorkspaceSection,'chat'>) {
-  if (section==='context') {
-    if (projectMenu.value?.hasRefs() || handoff.open.value || retrievalPanelOpen.value || retrievalSearching.value) {
-      notice.value='请先处理当前项目引用、交接单或检索资料。'; return;
-    }
-    contextOpened.value=true;
-  }
   workspaceSection.value = section;
   if (section === 'schedule') scheduleOpened.value = true;
   if (section === 'agents') agentsOpened.value = true;
@@ -537,21 +542,54 @@ const contextPlan = computed<ContextPlan>(() => {
 });
 const handoff = useNativeHandoff(nativeAgent, drafts, draft,
   () => workspaceVisible.value && workspaceSection.value === 'chat' && service.value === 'native' && !settingsOpen.value &&
-    !anySending.value && !queueMode.value && !draft.value.articles.length && !draft.value.resources.length && !retrievalPanelOpen.value && !retrievalSearching.value,
+    !anySending.value && !queueMode.value && !draft.value.articles.length && !draft.value.resources.length && !draft.value.materials?.length && !materialPending.value && !retrievalPanelOpen.value && !retrievalSearching.value,
   () => projectMenu.value, notice, () => { mountedMcpIds.value = []; }, () => { void nextTick(() => composerInput.value?.focus()); });
-const contextBlocked = computed(() => {
-  if (service.value !== 'native') return '放入草稿前请先选择本机会话，也可以直接分享给终端。';
+const accessory = ref<'memory' | 'materials'>();
+const accessoryPanel = ref<HTMLElement>();
+const materialDrop = ref<InstanceType<typeof ComposerContextDrop>>();
+watch([workspaceVisible, workspaceSection, settingsOpen, draftKey, service, nativeAgent.activeCwd, handoff.open],
+  () => { accessory.value = undefined; }, { flush: 'sync' });
+watch(accessory, async value => {
+  if (value) { await nextTick(); accessoryPanel.value?.focus({preventScroll:true}); }
+});
+function closeAccessory() {
+  accessory.value = undefined;
+  composerInput.value?.focus({preventScroll:true});
+}
+async function attachMaterial(entry: ContextEntry) {
+  if (await materialDrop.value?.attach(entry)) closeAccessory();
+}
+let materialRevision = 0;
+function revokeMaterials(test: (entry: ContextEntry) => boolean) {
+  materialRevision++;
+  if (accessory.value === 'materials') accessory.value = undefined;
+  materialDrop.value?.reset();
+  discardReferences(test);
+}
+const stopMaterialWatch = onAiRetrievalRevoked(() => revokeMaterials(gated));
+const permissionRemoved = (event: { permissions?: string[] }) => {
+  if (event.permissions?.includes('bookmarks')) revokeMaterials(item => item.kind === 'bookmarks');
+};
+const bookmarkRemoval = (globalThis as any).chrome?.permissions?.onRemoved;
+bookmarkRemoval?.addListener?.(permissionRemoved);
+watch(nativeAgent.activeCwd, cwd => discardReferences(item => item.kind === 'file' && item.cwd !== cwd), { flush:'sync' });
+onBeforeUnmount(() => {
+  stopMaterialWatch();
+  bookmarkRemoval?.removeListener?.(permissionRemoved);
+  discardReferences(item => item.kind === 'file' || gated(item));
+});
+const memoryBlocked = computed(() => {
+  if (service.value !== 'native' || !nativeAgent.activeCwd.value) return '请先选择本机工作目录。';
   if (anySending.value || queueMode.value) return '当前会话有任务或队列，请先处理或切换会话。';
   const value=draft.value;
-  return value.text || value.articles.length || value.resources.length || retrievalPanelOpen.value || retrievalSearching.value
-    ? '当前输入框有草稿或附件，请先处理，或切换到空白会话。' : '';
+  return value.text || value.articles.length || value.resources.length || value.materials?.length || materialPending.value ||
+    projectMenu.value?.hasRefs() || retrievalPanelOpen.value || retrievalSearching.value
+    ? '请先处理当前草稿或切换到空白会话。' : '';
 });
-function insertContext(text:string) {
-  if (!workspaceVisible.value || workspaceSection.value!=='context' || contextBlocked.value || !text) return;
+function insertMemory(text:string) {
+  if (accessory.value !== 'memory' || memoryBlocked.value || !text) return;
   Object.assign(draft.value,{text,recipient:nativeActiveAgentId.value,recipientDir:pathKey(nativeAgent.activeCwd.value)});
-  workspaceSection.value='chat';
-  notice.value='所选内容已放入当前草稿，尚未发送。';
-  void nextTick(()=>composerInput.value?.focus());
+  closeAccessory();
 }
 function composerCommand(cmd: string) {
   const current = draft.value;
@@ -560,6 +598,7 @@ function composerCommand(cmd: string) {
     current.text = '';
     current.articles = [];
     current.resources = [];
+    delete current.materials;
     clearStagedRetrieval();
     projectMenu.value?.clear();
     notice.value = '';
@@ -569,7 +608,7 @@ function composerCommand(cmd: string) {
   void nextTick(() => composerInput.value?.focus());
 }
 function editForResend(text: string) {
-  if (projectMenu.value?.hasRefs() || draft.value.text || draft.value.articles.length || draft.value.resources.length || retrievalPanelOpen.value) {
+  if (projectMenu.value?.hasRefs() || draft.value.text || draft.value.articles.length || draft.value.resources.length || draft.value.materials?.length || materialPending.value || retrievalPanelOpen.value) {
     notice.value = '请先处理当前草稿和资料，再编辑历史消息。';
     return;
   }
@@ -582,14 +621,25 @@ function onComposerKeydown(event: KeyboardEvent) {
   event.preventDefault();
   void send();
 }
+// draftKey 已区分会话和新建工作目录。目标依赖发生变化时，旧发送不能沿用新目标。
+const sendTarget = computed(() => {
+  const native = service.value === 'native';
+  return {
+    service: service.value,
+    draftKey: draftKey.value,
+    providerId: native ? nativeActiveAgentId.value : byokCurrent.value?.providerId || byokProviderId.value,
+    modelId: native ? nativeCurrent.value?.model || nativeActiveModel.value : byokCurrent.value?.model || byokModel.value,
+  };
+});
+
 async function send() {
-  if (handoff.open.value || projectMenu.value?.intercept()) return;
+  if (materialPending.value || handoff.open.value || projectMenu.value?.intercept()) return;
   if (service.value === 'native' && handoff.wrongTarget.value) {
     notice.value = '目标已改变。请切回原 Agent 和目录，或清空草稿。'; return;
   }
   if (queueMode.value && draft.value.text.trim()) {
     const pending = draft.value, queuedText = pending.text;
-    const issue = projectMenu.value?.hasRefs() || pending.articles.length || pending.resources.length || retrievalPanelOpen.value || retrievalSearching.value
+    const issue = projectMenu.value?.hasRefs() || pending.articles.length || pending.resources.length || pending.materials?.length || retrievalPanelOpen.value || retrievalSearching.value
       ? '队列仅接受纯文本，请先移除附件或完成资料发送。'
       : await nativeQueue.enqueue(queuedText);
     if (issue) { notice.value = issue; return; }
@@ -603,6 +653,12 @@ async function send() {
     return;
   }
   const currentDraft = draft.value, text = currentDraft.text.trim();
+  const materials = currentDraft.materials;
+  const revision = materialRevision;
+  if (materials?.length && service.value === 'native' && /^(?:!|\/sh(?:\s|$))/.test(text)) {
+    notice.value = '直接命令不能附带素材，请移除素材或改用普通消息。';
+    return;
+  }
   if (service.value === 'native' && /^\/compact(?:\s|$)/i.test(text)) {
     if (text.toLowerCase() !== '/compact') { notice.value='摘要续接请单独输入 /compact。'; return; }
     handoff.show(true);
@@ -616,41 +672,24 @@ async function send() {
   }
 
   resetRetrievalNotice();
-  // Bind immutable target + draft + auth snapshot before any async resource resolution.
-  const sendSnapshot = {
-    service: service.value,
-    draftKey: draftKey.value,
-    conversationId: service.value === 'native' ? (nativeCurrentId.value || 'new') : (byokCurrentId.value || 'new'),
-    providerId: service.value === 'native'
-      ? `native:${nativeActiveAgentId.value}`
-      : (byokCurrent.value?.providerId || byokProviderId.value || 'byok'),
-    modelId: service.value === 'native'
-      ? (nativeCurrent.value?.model || nativeActiveModel.value || '')
-      : (byokCurrent.value?.model || byokModel.value || ''),
-    authRevision: retrievedAuthRevision.value || getCurrentAiAuthRevision(),
-    selectedKeys: [...selectedCandidateKeys.value],
-    draftVersion: draftMutationVersion.value,
-    text,
-  };
+  const target = sendTarget.value;
+  const authRevision = retrievedAuthRevision.value || getCurrentAiAuthRevision();
+  const draftVersion = draftMutationVersion.value;
+  const cwd = materialCwd.value;
+  const selectedKeys = [...selectedCandidateKeys.value];
   const snapshotMatches = () => (
-    service.value === sendSnapshot.service &&
-    draftKey.value === sendSnapshot.draftKey &&
-    (service.value === 'native' ? (nativeCurrentId.value || 'new') : (byokCurrentId.value || 'new')) === sendSnapshot.conversationId &&
-    (service.value === 'native'
-      ? `native:${nativeActiveAgentId.value}`
-      : (byokCurrent.value?.providerId || byokProviderId.value || 'byok')) === sendSnapshot.providerId &&
-    (service.value === 'native'
-      ? (nativeCurrent.value?.model || nativeActiveModel.value || '')
-      : (byokCurrent.value?.model || byokModel.value || '')) === sendSnapshot.modelId &&
-    selectedCandidateKeys.value.join('|') === sendSnapshot.selectedKeys.join('|') &&
-    draftMutationVersion.value === sendSnapshot.draftVersion &&
-    draft.value.text.trim() === sendSnapshot.text
+    sendTarget.value === target &&
+    draftMutationVersion.value === draftVersion &&
+    selectedCandidateKeys.value.length === selectedKeys.length &&
+    selectedKeys.every((key, index) => key === selectedCandidateKeys.value[index]) &&
+    draft.value.materials === materials && !materialPending.value &&
+    draft.value.text.trim() === text
   );
 
   let destination: DataDestination = 'unknown';
-  if (sendSnapshot.service === 'deepseek') {
+  if (target.service === 'deepseek') {
     try {
-      const endpoint = await resolveProviderEndpoint(byokCurrent.value?.providerId || byokProviderId.value);
+      const endpoint = await resolveProviderEndpoint(target.providerId);
       destination = resolveProviderDataDestination({ baseUrl: endpoint.baseUrl, isNative: false });
     } catch {
       destination = 'unknown';
@@ -663,7 +702,7 @@ async function send() {
   const hasSelectedResources = selectedRetrievalItems.value.length > 0;
   const retrievalOutcome = await resolveContextForSend({
     query: text,
-    authRevision: sendSnapshot.authRevision,
+    authRevision,
     destination,
     isRemoteProvider,
     snapshotMatches,
@@ -672,7 +711,6 @@ async function send() {
     if (retrievalOutcome.notice) notice.value = retrievalOutcome.notice;
     return;
   }
-  const resourceContextBlock = retrievalOutcome.contextBlock;
 
   const local = projectMenu.value;
   let projectBlock = '';
@@ -688,26 +726,37 @@ async function send() {
       return;
     }
   }
-  const combinedText = `${resourceContextBlock}${text}`;
-  const content = messageWithResources(messageWithArticles(combinedText, currentDraft.articles), currentDraft.resources);
+  if (materials?.length) {
+    try { await verifyMaterials(materials, materialCwd.value); }
+    catch (error) { notice.value = error instanceof Error ? error.message : '无法核对素材授权。'; return; }
+  }
+  if (!snapshotMatches() || anySending.value || (materials?.length &&
+      (revision !== materialRevision || cwd !== materialCwd.value || queueMode.value || !workspaceVisible.value ||
+       workspaceSection.value !== 'chat' || settingsOpen.value))) {
+    notice.value = '素材、草稿或发送目标已变化，请重新确认。';
+    return;
+  }
+  const { outgoing, history } = composeMessage(currentDraft, retrievalOutcome.excerpts, projectBlock);
+  if (outgoing.length > MESSAGE_CHAR_LIMIT) {
+    notice.value = '消息及附件内容过长，请控制在 100,000 字符以内。';
+    return;
+  }
   const clearAllDrafts = () => {
     delete currentDraft.recipient;
     delete currentDraft.recipientDir;
     currentDraft.text = '';
     currentDraft.articles = [];
     currentDraft.resources = [];
+    delete currentDraft.materials;
     clearStagedRetrieval();
   };
 
-  if (sendSnapshot.service === 'native') {
+  if (target.service === 'native') {
     const acpMcp = buildAcpMcpServersPayload(mcpServers.value, mountedMcpIds.value);
-    const outgoing = projectBlock ? `${content}\n\n${projectBlock}` : content;
-    if (projectBlock && outgoing.length > 100000) { notice.value = '消息和引用过长，请减少引用。'; return; }
-    await nativeQueue.send(text, outgoing, () => { notice.value = ''; local?.clear(); clearAllDrafts(); }, acpMcp,
-      projectBlock ? content + '\n\n（已附项目引用，正文不保存）' : content);
-    return;
+    await nativeQueue.send(text, outgoing, () => { notice.value = ''; local?.clear(); clearAllDrafts(); }, acpMcp, history);
+  } else {
+    await byok.send(text, outgoing, clearAllDrafts, mountedMcpIds.value, history);
   }
-  await byok.send(text, content, clearAllDrafts, mountedMcpIds.value);
 }
 </script>
 <template>
@@ -752,10 +801,7 @@ async function send() {
         <div v-else class="welcome">
           <div class="welcome-hero">
             <h1>需要我为你做些什么？</h1>
-            <p class="welcome-sub">
-              把问题交给你的助手，开启一段新会话。
-              <button type="button" class="welcome-guide-link" @click="openSettings('providers')">模型与 MCP 设置<AppIcon name="arrow-up-right" :size="16" /></button>
-            </p>
+            <p class="welcome-sub">把问题交给你的助手，开启一段新会话。</p>
           </div>
         </div>
         <div v-show="!handoff.open.value" ref="composerWrap" class="composer-wrap" :class="{centered:!currentConversation}">
@@ -792,11 +838,32 @@ async function send() {
           <div v-if="draft.articles.length" class="attachments"><span v-for="article in draft.articles" :key="article.url + article.title" class="attachment"><span class="attachment-title" :title="article.title">✦ {{ article.title }}</span><button type="button" class="attachment-remove" :disabled="anySending" :aria-label="`移除 ${article.title}`" title="移除文章" @click="removeArticle(article)">×</button></span></div>
           <NativeComposerMenu v-if="service === 'native'" ref="projectMenu" :key="JSON.stringify([draftKey,nativeAgent.activeCwd.value,nativeActiveAgentId,nativeActiveModel])" :text="draft.text" :cwd="nativeAgent.activeCwd.value" :target="nativeActiveAgentLabel" :supported="Boolean(nativeHostInfo?.projectReferences)" :disabled="anySending || queueMode" :visible="workspaceVisible && workspaceSection === 'chat' && !settingsOpen" @text="draft.text = $event" @command="composerCommand" @focus="composerInput?.focus()" />
           <NativeQueueBar v-if="service === 'native'" :queue="nativeQueue" :busy="anySending || Boolean(nativeAgent.blockReason.value)" :connected="nativeConnected" />
-          <div class="composer"><ClawdMascot :is-running="anySending" :is-thinking="isPetThinking" :has-error="activePetError" :hidden="!workspaceVisible || !!byokPendingApproval || (service === 'native' && (!!nativePermission || nativeQueue.hasItems.value))" /><div class="composer-input-row"><textarea ref="composerInput" v-model="draft.text" :disabled="anySending && !queueMode" rows="1" :placeholder="queueMode ? '输入下一条消息，Enter 加入队列…' : service === 'native' ? `${nativeActiveAgentLabel} · / 命令 · @ 项目文件 · ! 终端…` : '描述任务或提出问题…'" @input="resizeComposer" @keydown="onComposerKeydown" /><button v-if="queueMode" type="button" class="turbo-btn queue-add" :disabled="!draft.text.trim()" aria-label="加入队列" @click="send">排队</button><button v-if="nativeCanStop" type="button" class="send-button stop-button" :disabled="nativeStopping" :title="nativeStopping ? '正在停止' : '停止本机 Agent'" aria-label="停止本机 Agent" @click="nativeAgent.stop()">■</button><button v-else-if="byokSending" type="button" class="send-button stop-button" aria-label="停止生成" @click="byok.stop">■</button><button v-else-if="!queueMode" type="button" class="send-button" :class="{ ready: Boolean(draft.text.trim()) }" :disabled="nativeSending || !draft.text.trim() || (service === 'native' ? !nativeConnected : !byokConfigured)" aria-label="发送消息" @click="send"><span v-if="nativeSending">…</span><AppIcon v-else name="corner-down-left" :size="19" /></button></div><div class="composer-toolbar"><div class="composer-left"><button v-if="service === 'native'" type="button" class="turbo-btn" :class="{ active: nativeToolsEnabled }" :disabled="anySending || nativeActiveAgentId === 'opencode'" :aria-pressed="nativeActiveAgentId === 'opencode' ? undefined : nativeToolsEnabled" :title="nativeAgent.toolHint.value" @click="nativeAgent.toggleToolsEnabled()"><AppIcon name="shield-check" :size="14" /><span>{{ nativeAgent.toolMode.value }}</span></button><ComposerTools ref="composerTools" :open-up="currentConversation" :busy="anySending" :searching="retrievalSearching" @retrieve="searchStagedResources()" @mount="mountPicker?.show($event)" /><McpMountPopover ref="mountPicker" @focus-tools="composerTools?.focus()" :servers="mcpServers" :mounted-ids="mountedMcpIds" :open-up="currentConversation" :disabled="anySending" @toggle-mount="toggleMountedMcp" @open-mcp-settings="openSettings('mcp')" /><NativeWorkspacePicker v-if="service === 'native'" :cwd="nativeAgent.activeCwd.value" :default-cwd="nativeAgent.defaultCwd.value" :picker="Boolean(nativeHostInfo?.directoryPicker)" :disabled="navigationLocked || !nativeConnected" :visible="workspaceVisible && workspaceSection === 'chat'" @select="nativeAgent.switchWorkspace" /><button v-if="sessionTelemetry.turnCount" type="button" class="hud-stats-trigger" data-hud-trigger="1" :aria-expanded="hudOpen && hudAlign==='left'" title="查看轮次、工具、速度、缓存和 Token 用量" @click="toggleHud($event, 'left')">{{ sessionTelemetry.turnCount }} 轮 · {{ sessionTelemetry.totalToolCalls }} 步</button></div><div class="composer-right"><ProviderPicker ref="providerPicker" :service="service" :selected-id="service === 'native' ? (nativeActiveModel || 'native') : byokCurrent?.model || byokModel" :selected-provider-id="byokCurrent?.providerId || byokProviderId" :effort="byokCurrent?.reasoningEffort || byokEffort" :pi-thinking="nativeActiveThinking" :models="deepseekModels" :model-pool="byokModelPool" :byok-label="byokCurrent?.providerLabel || byokLabel" :byok-configured="byokConfigured" :pi-models="nativePiModels" :native-agents="nativeDiscoveredAgents" :acp-profiles="nativeAcpProfiles" :native-agent-id="nativeActiveAgentId" :native-agent-label="nativeActiveAgentLabel" :native-model-mode="nativeAgent.modelMode.value" :session-models="nativeCurrent?.sessionModels" :native-connected="nativeConnected" :pi-available="Boolean(nativeHostInfo?.piAvailable)" :disabled="anySending" @choose-model="service === 'deepseek' ? byok.chooseModel($event) : chooseDeepseek($event)" @choose-provider-model="chooseProviderModel" @choose-native="chooseNative" @choose-effort="byok.chooseEffort" @choose-pi-thinking="nativeAgent.chooseThinking" @open-settings="openSettings('providers')" @open-native-settings="openSettings('native')" /><button type="button" class="hud-ring-btn" data-hud-trigger="1" :aria-expanded="hudOpen && hudAlign==='right'" title="上下文检查器 · 本次发送与用量估算" aria-label="上下文检查器" @click="toggleHud($event, 'right')"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="var(--border,#dce3ec)" stroke-width="2.1"/><circle v-if="showContextEstimate" cx="8" cy="8" r="5.6" fill="none" :stroke="sessionTelemetry.ringColor" stroke-width="2.1" :stroke-dasharray="`${((sessionTelemetry.remainingPct / 100) * 35.19).toFixed(2)} 35.19`" stroke-linecap="round"/></svg><span v-if="showContextEstimate">≈{{ Math.round(sessionTelemetry.remainingPct) }}%</span></button></div></div></div>
+          <div class="composer"><ClawdMascot :is-running="anySending" :is-thinking="isPetThinking" :has-error="activePetError" :hidden="!workspaceVisible || !!byokPendingApproval || (service === 'native' && (!!nativePermission || nativeQueue.hasItems.value))" />
+            <ComposerContextDrop ref="materialDrop" :active="workspaceVisible && !settingsOpen && !handoff.open.value" :target="draftKey"
+              :cwd="materialCwd" :items="draft.materials" :disabled="anySending || queueMode"
+              @change="draft.materials = $event" @pending="materialPending = $event">
+              <div class="composer-input-row"><textarea ref="composerInput" v-model="draft.text" :disabled="anySending && !queueMode" rows="1" :placeholder="queueMode ? '输入下一条消息…' : '输入消息…'" @input="resizeComposer" @keydown="onComposerKeydown" /><button v-if="queueMode" type="button" class="turbo-btn queue-add" :disabled="!draft.text.trim()" aria-label="加入队列" @click="send">排队</button><button v-if="nativeCanStop" type="button" class="send-button stop-button" :disabled="nativeStopping" :title="nativeStopping ? '正在停止' : '停止本机 Agent'" aria-label="停止本机 Agent" @click="nativeAgent.stop()">■</button><button v-else-if="byokSending" type="button" class="send-button stop-button" aria-label="停止生成" @click="byok.stop">■</button><button v-else-if="!queueMode" type="button" class="send-button" :class="{ ready: Boolean(draft.text.trim()) }" :disabled="nativeSending || materialPending || !draft.text.trim() || (service === 'native' ? !nativeConnected : !byokConfigured)" aria-label="发送消息" @click="send"><span v-if="nativeSending">…</span><AppIcon v-else name="corner-down-left" :size="19" /></button></div>
+            </ComposerContextDrop>
+            <div class="composer-toolbar"><div class="composer-left">
+              <span v-if="service === 'native' && !nativeToolsEnabled && nativeActiveAgentId !== 'opencode'"
+                class="tool-restriction" role="status">{{ nativeAgent.isAcp.value ? '拒绝 ACP 权限请求' : nativeAgent.toolMode.value }}</span>
+              <ComposerTools ref="composerTools" @materials="accessory='materials'" :open-up="currentConversation" :busy="anySending" :searching="retrievalSearching" @retrieve="searchStagedResources()" @mount="mountPicker?.show($event)" /><McpMountPopover ref="mountPicker" @focus-tools="composerTools?.focus()" :servers="mcpServers" :mounted-ids="mountedMcpIds" :open-up="currentConversation" :disabled="anySending" @toggle-mount="toggleMountedMcp" @open-mcp-settings="openSettings('mcp')" /><NativeWorkspacePicker v-if="service === 'native'" @memory="accessory='memory'" :cwd="nativeAgent.activeCwd.value" :default-cwd="nativeAgent.defaultCwd.value" :picker="Boolean(nativeHostInfo?.directoryPicker)" :disabled="navigationLocked || !nativeConnected" :visible="workspaceVisible && workspaceSection === 'chat'" @select="nativeAgent.switchWorkspace" /><button v-if="sessionTelemetry.turnCount" type="button" class="hud-stats-trigger" data-hud-trigger="1" :aria-expanded="hudOpen && hudAlign==='left'" title="查看轮次、工具、速度、缓存和 Token 用量" @click="toggleHud($event, 'left')">{{ sessionTelemetry.turnCount }} 轮 · {{ sessionTelemetry.totalToolCalls }} 步</button></div><div class="composer-right"><ProviderPicker ref="providerPicker" :service="service" :selected-id="service === 'native' ? (nativeActiveModel || 'native') : byokCurrent?.model || byokModel" :selected-provider-id="byokCurrent?.providerId || byokProviderId" :effort="byokCurrent?.reasoningEffort || byokEffort" :pi-thinking="nativeActiveThinking" :models="deepseekModels" :model-pool="byokModelPool" :byok-label="byokCurrent?.providerLabel || byokLabel" :byok-configured="byokConfigured" :pi-models="nativePiModels" :native-agents="nativeDiscoveredAgents" :acp-profiles="nativeAcpProfiles" :native-agent-id="nativeActiveAgentId" :native-agent-label="nativeActiveAgentLabel" :native-model-mode="nativeAgent.modelMode.value" :session-models="nativeCurrent?.sessionModels" :native-connected="nativeConnected" :pi-available="Boolean(nativeHostInfo?.piAvailable)" :disabled="anySending" @choose-model="service === 'deepseek' ? byok.chooseModel($event) : chooseDeepseek($event)" @choose-provider-model="chooseProviderModel" @choose-native="chooseNative" @choose-effort="byok.chooseEffort" @choose-pi-thinking="nativeAgent.chooseThinking" @open-native-settings="openSettings('native')" /><button type="button" class="hud-ring-btn" data-hud-trigger="1" :aria-expanded="hudOpen && hudAlign==='right'" title="上下文检查器 · 本次发送与用量估算" aria-label="上下文检查器" @click="toggleHud($event, 'right')"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="var(--border,#dce3ec)" stroke-width="2.1"/><circle v-if="showContextEstimate" cx="8" cy="8" r="5.6" fill="none" :stroke="sessionTelemetry.ringColor" stroke-width="2.1" :stroke-dasharray="`${((sessionTelemetry.remainingPct / 100) * 35.19).toFixed(2)} 35.19`" stroke-linecap="round"/></svg><span v-if="showContextEstimate">≈{{ Math.round(sessionTelemetry.remainingPct) }}%</span></button></div></div></div>
           <p class="composer-hint"><template v-if="service === 'deepseek' && !byokConfigured">请先<button class="inline-setting" type="button" @click="openSettings('deepseek')">配置模型服务（或本机 Ollama）</button>。</template><template v-else-if="service === 'native' && !nativeConnected">请先<button class="inline-setting" type="button" @click="openSettings('native')">一键开启本机终端</button>（或切换右上角模型服务使用云端/Ollama）。</template><template v-else-if="service === 'native'"><NativeGitPanel v-if="nativeHostInfo?.gitWorkspace && nativeAgent.activeCwd.value && workspaceVisible && workspaceSection === 'chat'" :key="nativeAgent.activeCwd.value" :cwd="nativeAgent.activeCwd.value" :sending="nativeSending" :supports-tracking="Boolean(nativeHostInfo?.gitTurn)" :tracking="nativeAgent.tracking.value" @toggle-tracking="nativeAgent.toggleTracking" />本机 {{ nativeActiveAgentLabel }} · {{ nativeAgent.sessionHint.value }}</template><template v-else-if="draft.articles.length || draft.resources.length">所选资源将随消息发送，请检查敏感内容。</template><span>{{ queueMode ? 'Enter 排队' : 'Enter 发送' }} · Shift + Enter 换行</span></p>
         </div>
         </template>
-        <ContextCenter v-if="contextOpened" v-show="workspaceSection==='context'" :active="workspaceVisible && workspaceSection==='context' && !settingsOpen" :native="service==='native'" :cwd="nativeAgent.activeCwd.value" :can-search-files="service==='native' && nativeConnected && !!nativeHostInfo?.projectReferences" :target="service==='native' ? nativeActiveAgentLabel : '当前'" :target-key="JSON.stringify([draftKey,nativeActiveAgentId,nativeActiveModel])" :blocked="contextBlocked" @insert="insertContext" />
+        <section v-if="accessory" ref="accessoryPanel" class="composer-accessory" tabindex="-1"
+          aria-labelledby="accessory-title" @keydown.esc.stop.prevent="closeAccessory">
+          <header>
+            <strong id="accessory-title">{{ accessory === 'memory' ? '项目记忆' : '添加素材' }}</strong>
+            <button type="button" aria-label="关闭" @click="closeAccessory">×</button>
+          </header>
+          <ProjectMemory v-if="accessory === 'memory'" :key="nativeAgent.activeCwd.value" active
+            :cwd="nativeAgent.activeCwd.value" :target="nativeActiveAgentLabel"
+            :target-key="JSON.stringify([draftKey,nativeActiveAgentId,nativeActiveModel])"
+            :blocked="memoryBlocked" @insert="insertMemory" />
+          <ContextSourcePicker v-else :cwd="materialCwd" :can-search-files="!!materialCwd"
+            :selected="draft.materials?.map(item => item.entry) || []" @add="attachMaterial" />
+        </section>
         <NativeTaskCenter v-if="workspaceSection === 'tasks'" :agent="nativeAgent" :disabled="navigationLocked" @open="openNativeConversation" />
         <EmployeesPanel v-if="agentsOpened" v-show="workspaceSection === 'agents'" :active="workspaceVisible && workspaceSection === 'agents'" @open-library="openStandaloneLibrary" />
         <AiSchedulePanel v-if="scheduleOpened" v-show="workspaceSection === 'schedule'" embedded :active="workspaceVisible && workspaceSection === 'schedule'" :model="byokCurrent?.model || byokModel" :native-connected="nativeConnected" :native-agent-label="nativeActiveAgentLabel" @create-with-prompt="createAutomationWithPrompt" @open-settings="openSettings" />
@@ -806,6 +873,9 @@ async function send() {
   </section>
 </template>
 <style scoped>
+.composer-accessory { position:absolute; z-index:8; top:12px; right:12px; width:min(450px,calc(100% - 24px)); max-height:calc(100% - 24px); box-sizing:border-box; overflow:auto; overscroll-behavior:contain; padding:0 16px 16px; border:1px solid var(--border); border-radius:16px; background:var(--panel); color:var(--text); font-size:13px; outline:none; }
+.composer-accessory > header { position:sticky; top:0; z-index:1; display:flex; align-items:center; justify-content:space-between; padding:10px 0; background:var(--panel); }
+.composer-accessory > header button { background:transparent; border:0; color:var(--muted); font-size:20px; cursor:pointer; }
 .native-preview { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
 .reasoning { margin:6px 0; color:var(--muted); font-size:11px; }.reasoning summary { cursor:pointer; }.reasoning pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; font:inherit; line-height:1.6; }.incomplete { display:block; margin-top:4px; color:#b77912; font-size:11px; }.stop-button { font-size:12px!important; }.inline-setting { border:0; background:transparent; color:var(--brand-accent); padding:0 3px; cursor:pointer; font:inherit; font-weight:500; }
 /* Override the shared fullscreen inset while preserving space for the Dock. */
@@ -882,9 +952,8 @@ async function send() {
 .welcome-hero { text-align:center; }
 .welcome-hero h1 { font-size:clamp(24px,2.8vw,32px); font-weight:700; letter-spacing:-.02em; margin:0 0 10px; color:var(--heading); }
 .welcome-sub { margin:0; color:var(--muted); font-size:13px; line-height:1.6; }
-.welcome-guide-link { display:inline-flex; align-items:center; gap:3px; vertical-align:middle; border:0; background:transparent; padding:0 4px; margin-left:4px; color:var(--window-focus-color,#0ea5e9); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; }
-.welcome-guide-link:hover { text-decoration:underline; }
-.composer-wrap { position:relative; z-index:2; width:100%; max-width:800px; margin:6px auto 0; will-change:transform; }.composer-wrap.centered { max-width:800px; margin:0 auto auto; }.composer { position:relative; display:flex; flex-direction:column; gap:6px; padding:12px 14px 9px; border:1px solid var(--border); border-radius:16px; background:color-mix(in srgb,var(--panel) 92%,transparent); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); box-shadow:0 4px 18px rgba(15,23,42,.06); transition:border-color .15s ease,box-shadow .15s ease; }.composer:focus-within { border-color:color-mix(in srgb,var(--window-focus-color,#0ea5e9) 68%,var(--border)); box-shadow:0 0 0 2px color-mix(in srgb,var(--window-focus-color,#0ea5e9) 18%,transparent),0 8px 24px rgba(15,23,42,.08); }.composer-input-row { display:flex; align-items:flex-end; gap:8px; }.composer textarea { flex:1; width:100%; min-width:0; min-height:24px; max-height:160px; border:0; outline:0; resize:none; background:transparent; color:var(--text); padding:2px; line-height:1.55; overflow-y:auto; }.composer-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding-top:2px; }.composer-left,.composer-right { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; max-width:100%; }.composer-right { margin-left:auto; justify-content:flex-end; }.turbo-btn { display:inline-flex; align-items:center; gap:4px; border:0; background:transparent; padding:3px 6px; border-radius:6px; font-size:11.5px; color:var(--muted); white-space:nowrap; cursor:pointer; transition:background .15s,color .15s; }.turbo-btn svg { width:13px; height:13px; flex:none; }.turbo-btn:hover:not(:disabled) { background:var(--surface); color:var(--text); }.turbo-btn.active { color:var(--text); font-weight:500; }.turbo-btn.active svg { color:#16a34a; }.turbo-btn:disabled { opacity:.5; cursor:not-allowed; }.hud-stats-trigger { border:0; background:transparent; padding:3px 6px; border-radius:6px; font-size:11px; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; cursor:pointer; }.hud-stats-trigger:hover { background:var(--surface); color:var(--text); }.hud-ring-btn { display:inline-flex; white-space:nowrap; align-items:center; gap:5px; border:0; background:transparent; padding:4px 6px; border-radius:7px; font-size:11.5px; font-weight:550; color:var(--text); font-variant-numeric:tabular-nums; cursor:pointer; }.hud-ring-btn:hover { background:var(--surface); }.hud-ring-btn svg { width:15px; height:15px; transform:rotate(-90deg); flex:none; }.send-button { flex:none; width:28px; height:28px; border:0; border-radius:7px; font-size:14px!important; font-weight:600; background:transparent; color:var(--muted); display:grid; place-items:center; padding:0; line-height:1; transition:background .15s,color .15s; }.send-button.ready:not(:disabled) { background:rgba(2,132,199,.14); color:var(--brand-accent); }.send-button.ready:not(:disabled):hover { background:var(--brand-accent); color:#fff; }.stop-button { background:rgba(239,68,68,.12); color:var(--tp-surface-danger); }.composer-hint { color:color-mix(in srgb,var(--muted) 88%,transparent); font-size:10.5px; margin:7px 6px 0; }.composer-hint span { float:right; }.attachments { display:flex; flex-wrap:wrap; gap:6px; margin:0 8px 8px; }.attachment { max-width:270px; padding:5px 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:rgba(92,177,230,.12); border-radius:8px; color:var(--text); font-size:11px; }.attachment button { border:0; background:transparent; color:inherit; }.muted { color:var(--muted); font-size:12px; }.alert { color:var(--tp-control-warning-fg); background:rgba(245,158,11,.12); padding:9px; border-radius:7px; }.notice { color:#a05b14; font-size:12px; }.primary { border:0; border-radius:8px; padding:9px 15px; background:var(--brand-accent); color:white; }
+
+.composer-wrap { position:relative; z-index:2; width:100%; max-width:800px; margin:6px auto 0; will-change:transform; }.composer-wrap.centered { max-width:800px; margin:0 auto auto; }.composer { position:relative; display:flex; flex-direction:column; gap:6px; padding:12px 14px 9px; border:1px solid var(--border); border-radius:16px; background:color-mix(in srgb,var(--panel) 92%,transparent); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); box-shadow:0 4px 18px rgba(15,23,42,.06); transition:border-color .15s ease,box-shadow .15s ease; }.composer:focus-within { border-color:color-mix(in srgb,var(--window-focus-color,#0ea5e9) 68%,var(--border)); box-shadow:0 0 0 2px color-mix(in srgb,var(--window-focus-color,#0ea5e9) 18%,transparent),0 8px 24px rgba(15,23,42,.08); }.composer-input-row { display:flex; align-items:flex-end; gap:8px; }.composer textarea { flex:1; width:100%; min-width:0; min-height:24px; max-height:160px; border:0; outline:0; resize:none; background:transparent; color:var(--text); padding:2px; line-height:1.55; overflow-y:auto; }.composer-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding-top:2px; }.composer-left,.composer-right { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; max-width:100%; }.composer-right { margin-left:auto; justify-content:flex-end; }.turbo-btn { display:inline-flex; align-items:center; gap:4px; border:0; background:transparent; padding:3px 6px; border-radius:6px; font-size:11.5px; color:var(--muted); white-space:nowrap; cursor:pointer; transition:background .15s,color .15s; }.turbo-btn:hover:not(:disabled) { background:var(--surface); color:var(--text); }.tool-restriction { color:var(--muted); font-size:12px; white-space:nowrap; }.turbo-btn:disabled { opacity:.5; cursor:not-allowed; }.hud-stats-trigger { border:0; background:transparent; padding:3px 6px; border-radius:6px; font-size:11px; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; cursor:pointer; }.hud-stats-trigger:hover { background:var(--surface); color:var(--text); }.hud-ring-btn { display:inline-flex; white-space:nowrap; align-items:center; gap:5px; border:0; background:transparent; padding:4px 6px; border-radius:7px; font-size:11.5px; font-weight:550; color:var(--text); font-variant-numeric:tabular-nums; cursor:pointer; }.hud-ring-btn:hover { background:var(--surface); }.hud-ring-btn svg { width:15px; height:15px; transform:rotate(-90deg); flex:none; }.send-button { flex:none; width:28px; height:28px; border:0; border-radius:7px; font-size:14px!important; font-weight:600; background:transparent; color:var(--muted); display:grid; place-items:center; padding:0; line-height:1; transition:background .15s,color .15s; }.send-button.ready:not(:disabled) { background:rgba(2,132,199,.14); color:var(--brand-accent); }.send-button.ready:not(:disabled):hover { background:var(--brand-accent); color:#fff; }.stop-button { background:rgba(239,68,68,.12); color:var(--tp-surface-danger); }.composer-hint { color:color-mix(in srgb,var(--muted) 88%,transparent); font-size:10.5px; margin:7px 6px 0; }.composer-hint span { float:right; }.attachments { display:flex; flex-wrap:wrap; gap:6px; margin:0 8px 8px; }.attachment { max-width:270px; padding:5px 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:rgba(92,177,230,.12); border-radius:8px; color:var(--text); font-size:11px; }.attachment button { border:0; background:transparent; color:inherit; }.muted { color:var(--muted); font-size:12px; }.alert { color:var(--tp-control-warning-fg); background:rgba(245,158,11,.12); padding:9px; border-radius:7px; }.notice { color:#a05b14; font-size:12px; }.primary { border:0; border-radius:8px; padding:9px 15px; background:var(--brand-accent); color:white; }
 .resource-attachments { display:flex; flex-wrap:wrap; gap:8px; max-height:40vh; overflow:auto; margin:0 8px 8px; }
 .attachment { display:inline-flex; align-items:center; gap:6px; max-width:min(320px,100%); overflow:visible; }
 .attachment-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

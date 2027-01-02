@@ -4,43 +4,39 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
-async function loadHeroGridModules() {
-  const [gridBundle, prefsBundle] = await Promise.all([
-    build({
-      entryPoints: [fileURLToPath(new URL('../../src/launcher/hero-grid.ts', import.meta.url))],
-      bundle: true,
-      format: 'esm',
-      write: false,
-      platform: 'node',
-    }),
-    build({
-      entryPoints: [fileURLToPath(new URL('../../src/launcher/home-prefs-state.ts', import.meta.url))],
-      bundle: true,
-      format: 'esm',
-      write: false,
-      platform: 'node',
-    }),
-  ]);
-  const [heroGrid, prefsState] = await Promise.all([
-    import(`data:text/javascript;base64,${Buffer.from(gridBundle.outputFiles[0].text).toString('base64')}`),
-    import(`data:text/javascript;base64,${Buffer.from(prefsBundle.outputFiles[0].text).toString('base64')}`),
-  ]);
-  return { heroGrid, prefsState };
-}
+const bundle = await build({
+  stdin: {
+    contents: "export * as heroGrid from './hero-grid'; export * as prefsState from './home-prefs-state';",
+    resolveDir: fileURLToPath(new URL('../../src/launcher/', import.meta.url)),
+  },
+  bundle: true, format: 'esm', write: false, platform: 'node',
+});
+const { heroGrid, prefsState } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
-test('top hero widgets register single fixed matrix sizes across 12 columns', async () => {
-  const { prefsState } = await loadHeroGridModules();
-  const sizes = prefsState.HERO_TOP_WIDGET_SIZES;
-  assert.deepEqual({ cols: sizes.player.cols, rows: sizes.player.rows }, { cols: 2, rows: 1 });
-  assert.deepEqual({ cols: sizes.weather.cols, rows: sizes.weather.rows }, { cols: 3, rows: 1 });
-  assert.deepEqual({ cols: sizes.clock.cols, rows: sizes.clock.rows }, { cols: 4, rows: 1 });
-  assert.deepEqual({ cols: sizes.search.cols, rows: sizes.search.rows }, { cols: 4, rows: 1 });
-  assert.deepEqual({ cols: sizes.motto.cols, rows: sizes.motto.rows }, { cols: 2, rows: 1 });
+test('top hero widgets have one default size and offer presets within their resize limits', () => {
+  const expected = { motto: '2x1', clock: '4x1', search: '4x1', player: '2x1', siren: '4x3', weather: '3x1' };
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(prefsState.HERO_TOP_WIDGET_SIZES).map(([id, size]) => [id, `${size.cols}x${size.rows}`])),
+    expected,
+  );
+  for (const id of Object.keys(expected)) {
+    assert.equal(prefsState.getHeroComponentDefaultSpec(id).id, expected[id]);
+    const presets = prefsState.getHeroWidgetPresets(id);
+    assert.ok(presets.some(size => size.id === expected[id]), id);
+    for (const size of presets) {
+      assert.equal(prefsState.normalizeHeroMatrixSizes({ [id]: size.id })[id], size.id);
+    }
+  }
 });
 
-test('new user grid matches reference and honors explicit saved sizes', async () => {
-  const { heroGrid, prefsState } = await loadHeroGridModules();
+test('new user grid matches reference and honors explicit saved sizes', () => {
   const grid = heroGrid.normalizeHeroGridPlacements({});
+  for (const id of Object.keys(grid)) {
+    const marketId = heroGrid.HERO_ID_TO_WIDGET_MARKET[id];
+    assert.equal(heroGrid.WIDGET_MARKET_TO_HERO_ID[marketId], id);
+  }
+  assert.equal(heroGrid.HERO_ID_TO_WIDGET_MARKET.siren, 'home-siren');
+  assert.equal(heroGrid.WIDGET_MARKET_TO_HERO_ID['home-aihot'], 'media');
   for (const [id,col,row,cols,rows] of [
     ['motto',6,1,2,1], ['player',9,3,2,1], ['clock',5,2,4,1], ['weather',9,2,3,1],
     ['search',5,3,4,1], ['sites',1,4,6,3], ['media',7,4,6,3],
@@ -52,8 +48,7 @@ test('new user grid matches reference and honors explicit saved sizes', async ()
   assert.deepEqual(custom.search,{col:4,row:3,cols:6,rows:1});
 });
 
-test('default hero grid placements are completely collision-free', async () => {
-  const { heroGrid } = await loadHeroGridModules();
+test('default hero grid placements are completely collision-free', () => {
   const { HERO_GRID_DEFAULT_PLACEMENTS, HERO_GRID_MIN_ROWS, checkHeroPlacement } = heroGrid;
   const activeIds = Object.keys(HERO_GRID_DEFAULT_PLACEMENTS);
   for (const id of activeIds) {
@@ -74,8 +69,7 @@ test('default hero grid placements are completely collision-free', async () => {
   }
 });
 
-test('checkHeroPlacement rejects out-of-bounds right edge and overlapping cells without moving other widgets', async () => {
-  const { heroGrid, prefsState } = await loadHeroGridModules();
+test('checkHeroPlacement rejects out-of-bounds right edge and overlapping cells without moving other widgets', () => {
   const { HERO_GRID_MIN_ROWS, checkHeroPlacement } = heroGrid;
   const placements = prefsState.cloneDefaultHeroGridPlacements();
   const snapshotBefore = JSON.stringify(placements);
@@ -128,8 +122,7 @@ test('checkHeroPlacement rejects out-of-bounds right edge and overlapping cells 
   assert.equal(JSON.stringify(placements), snapshotBefore);
 });
 
-test('normalizeHeroGridPlacements respects custom coordinates and clamps cols within bounds', async () => {
-  const { heroGrid } = await loadHeroGridModules();
+test('normalizeHeroGridPlacements respects custom coordinates and clamps cols within bounds', () => {
   const { HERO_GRID_COLUMNS, normalizeHeroGridPlacements, resolveComponentSpan } = heroGrid;
   const normalized = normalizeHeroGridPlacements(
     {
@@ -148,8 +141,7 @@ test('normalizeHeroGridPlacements respects custom coordinates and clamps cols wi
   assert.deepEqual(normalized.motto, { col: 4, row: 3, cols: 2, rows: 1 });
 });
 
-test('dragging snaps from the original component cell and rejects positions outside the grid', async () => {
-  const { heroGrid } = await loadHeroGridModules();
+test('dragging snaps from the original component cell and rejects positions outside the grid', () => {
   const { getHeroDragCell } = heroGrid;
   assert.deepEqual(getHeroDragCell(5, 3, 49, -39, 100, 80, 8), { col: 5, row: 3 });
   assert.deepEqual(getHeroDragCell(5, 3, 51, -41, 100, 80, 8), { col: 6, row: 2 });
@@ -158,9 +150,8 @@ test('dragging snaps from the original component cell and rejects positions outs
 });
 
 test('PluginMarketPanel and HeroGridOverlay wire widget add and red conflict placement UI', async () => {
-  const [marketVue, marketStore, widgetSettingsVue, overlayVue, launcherVue, cardsCss, modulesSettingsVue] = await Promise.all([
+  const [marketVue, widgetSettingsVue, overlayVue, launcherVue, cardsCss, modulesSettingsVue] = await Promise.all([
     readFile(new URL('../../src/modules/PluginMarketPanel.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../../src/modules/market-store.ts', import.meta.url), 'utf8'),
     readFile(new URL('../../src/modules/WidgetSettingsModal.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/launcher/HeroGridOverlay.vue', import.meta.url), 'utf8'),
     readFile(new URL('../../src/layout/AppLauncher.vue', import.meta.url), 'utf8'),
@@ -168,9 +159,6 @@ test('PluginMarketPanel and HeroGridOverlay wire widget add and red conflict pla
     readFile(new URL('../../src/settings/SettingsModulesSection.vue', import.meta.url), 'utf8'),
   ]);
 
-  assert.match(marketStore, /id:\s*"home-motto"/);
-  assert.match(marketStore, /id:\s*"home-clock"/);
-  assert.match(marketStore, /id:\s*"home-search"/);
   assert.match(widgetSettingsVue, /"home-motto":/);
   assert.doesNotMatch(widgetSettingsVue, /调整位置|enterHeroGridEditMode/);
   assert.doesNotMatch(widgetSettingsVue, /setHeroWidgetMatrixSize|方格矩阵规格/);
@@ -228,7 +216,6 @@ test('PluginMarketPanel and HeroGridOverlay wire widget add and red conflict pla
   assert.match(sizeBtnSrc, /applyCustomSize/);
   assert.match(sizeBtnSrc, /hero-matrix-custom-row/);
 
-  const { prefsState, heroGrid } = await loadHeroGridModules();
   const customSizes = prefsState.normalizeHeroMatrixSizes({
     sites: '5x2',
     github: '3x3',
@@ -267,8 +254,7 @@ test('layout remove control stays within the editing toolbar', async () => {
   assert.doesNotMatch(rule, /position:\s*absolute|transform:\s*translate/);
 });
 
-test("shelf drag snaps the footprint around the pointer instead of starting at it", async () => {
-  const { heroGrid } = await loadHeroGridModules();
+test("shelf drag snaps the footprint around the pointer instead of starting at it", () => {
   const { centerHeroShelfPlacement } = heroGrid;
   assert.deepEqual(centerHeroShelfPlacement(6.5, 4, 6, 3, 10), {col:4,row:3});
   assert.deepEqual(centerHeroShelfPlacement(6.2, 4.5, 6, 2, 10), {col:4,row:4});

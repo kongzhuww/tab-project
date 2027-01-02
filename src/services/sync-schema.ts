@@ -66,7 +66,7 @@ export const BASE_SYNC_KEYS = [
   "showBookmarkFoldersTop", "showStartupAnimation", "startupAnimationStyle", "pageTransitionEnabled", "pageTransitionStyle",
   "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer",
   "sitesTransparency", "githubTransparency", "weatherTransparency", "newsTransparency", "playerTransparency",
-  "dockPosition", "dockAutoHide", "theme", "homeSkin", "experimentalHome", "bottomOrder", "bottomMatrixSizes", "heroGridPlacements", "liquidGlass", "sceneFrame", "windowFocusColor"
+  "dockPosition", "dockAutoHide", "railAutoFold", "theme", "homeSkin", "experimentalHome", "bottomOrder", "bottomMatrixSizes", "heroGridPlacements", "liquidGlass", "sceneFrame", "windowFocusColor"
 ] as const;
 
 export type BackupModuleId =
@@ -271,6 +271,7 @@ export const SYNC_DIFF_SETTING_LABELS: Record<string, string> = {
   heroGridPlacements: "主页 12 列网格坐标",
   dockPosition: "Dock 停靠方位",
   dockAutoHide: "Dock 自动隐藏",
+  railAutoFold: "挂架自动收起",
   lw_clock_font: "时钟字体",
   lw_clock_color: "时钟颜色",
   lw_clock_tz: "时钟时区",

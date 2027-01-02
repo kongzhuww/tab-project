@@ -1,30 +1,23 @@
 import { ref, watch, type WatchStopHandle } from "vue";
-import { hasExtensionLocalStorage, writeExtensionStorage } from "../core/storage-repo";
+import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys, writeExtensionStorage } from "../core/storage-repo";
 import {
-  HERO_COMPONENT_SPECS,
-  HERO_GRID_DEFAULT_PLACEMENTS,
-  HERO_MATRIX_SIZE_META,
-  formatHeroMatrixSizeId,
-  getHeroComponentDefaultSpec,
-  getHeroComponentMinSpan,
-  getHeroWidgetPresets,
+  HOME_TOGGLE_DEFAULTS,
+  clampHeroWidgetSize,
   homePrefsState,
   normalizeHeroMatrixSizes,
   normalizeHomeBottomOrder,
   normalizeHomeSkin,
-  parseHeroMatrixSize,
   type HeroComponentId,
   type HeroGridPlacementsMap,
-  type HeroMatrixSizeId,
   type HomeBottomModuleId,
 } from "./home-prefs-state";
-import { checkHeroPlacement, normalizeHeroGridPlacements, resolveComponentSpan } from "./hero-grid";
+import { checkHeroPlacement, normalizeHeroGridPlacements } from "./hero-grid";
 export {
   homePrefsState,
   normalizeHeroMatrixSizes,
   normalizeHomeBottomOrder,
   normalizeHomeSkin,
-  formatHeroMatrixSizeId,
+  clampHeroWidgetSize,
   getHeroComponentDefaultSpec,
   getHeroComponentMinSpan,
   getHeroWidgetPresets,
@@ -57,7 +50,7 @@ type Key = keyof typeof homePrefsState;
 const keys = Object.keys(homePrefsState) as Key[];
 let started = false;
 let generation = 0;
-let listener: ((changes: Record<string, { newValue: unknown }>, area: string) => void) | undefined;
+let stopStorage: (() => void) | undefined;
 let stopWatch: WatchStopHandle | undefined;
 
 function applyPrefs(values: Record<string, unknown>): void {
@@ -74,14 +67,17 @@ function applyPrefs(values: Record<string, unknown>): void {
         homePrefsState.bottomMatrixSizes
       );
     } else {
-      (homePrefsState as Record<string, unknown>)[key] = values[key] !== false;
+      const value = values[key];
+      homePrefsState[key] = typeof value === "boolean" ? value : HOME_TOGGLE_DEFAULTS[key];
     }
   }
 
-  homePrefsState.heroGridPlacements = normalizeHeroGridPlacements(
-    homePrefsState.heroGridPlacements,
-    homePrefsState.bottomMatrixSizes
-  );
+  if (Object.hasOwn(values, "bottomMatrixSizes") && !Object.hasOwn(values, "heroGridPlacements")) {
+    homePrefsState.heroGridPlacements = normalizeHeroGridPlacements(
+      homePrefsState.heroGridPlacements,
+      homePrefsState.bottomMatrixSizes
+    );
+  }
   if (Object.hasOwn(values, "homeSkin")) homePrefsState.homeSkin = normalizeHomeSkin(values.homeSkin);
   homePrefsState.experimentalHome = true;
 }
@@ -96,31 +92,27 @@ export async function saveHeroGridPlacements(next: HeroGridPlacementsMap): Promi
 
 export async function setHeroWidgetGridGeometry(
   id: HeroComponentId,
-  nextRect: { col: number; row: number; cols: number; rows: number },
+  nextRect: { cols: number; rows: number; col?: number; row?: number },
   activeIds?: readonly HeroComponentId[]
 ): Promise<{ ok: boolean; conflicts?: HeroComponentId[]; outOfBounds?: boolean }> {
-  const min = getHeroComponentMinSpan(id);
-  const clampedCols = Math.max(min.cols, Math.round(nextRect.cols));
-  const clampedRows = Math.max(min.rows, Math.round(nextRect.rows));
-  const sizeId = formatHeroMatrixSizeId(clampedCols, clampedRows);
-  const spec = parseHeroMatrixSize(sizeId);
-  if (!spec) return { ok: false };
+  const { cols, rows } = clampHeroWidgetSize(id, nextRect.cols, nextRect.rows);
+  if (!Number.isFinite(cols) || !Number.isFinite(rows)) return { ok: false };
   const currentPlacements = normalizeHeroGridPlacements(
     homePrefsState.heroGridPlacements,
     homePrefsState.bottomMatrixSizes
   );
-  const col = Math.max(1, Math.round(nextRect.col));
-  const row = Math.max(1, Math.round(nextRect.row));
+  const col = Math.max(1, Math.round(nextRect.col ?? currentPlacements[id].col));
+  const row = Math.max(1, Math.round(nextRect.row ?? currentPlacements[id].row));
   if (activeIds && activeIds.includes(id)) {
     const check = checkHeroPlacement({
       targetId: id,
       col,
       row,
-      cols: spec.cols,
-      rows: spec.rows,
+      cols,
+      rows,
       placements: currentPlacements,
       activeIds,
-      maxRows: Math.max(8, row + spec.rows + 1),
+      maxRows: Math.max(8, row + rows + 1),
     });
     if (!check.valid) {
       return { ok: false, conflicts: check.conflicts, outOfBounds: check.outOfBounds };
@@ -128,12 +120,12 @@ export async function setHeroWidgetGridGeometry(
   }
   const nextSizes = {
     ...normalizeHeroMatrixSizes(homePrefsState.bottomMatrixSizes),
-    [id]: spec.id as HeroMatrixSizeId,
+    [id]: `${cols}x${rows}` as const,
   };
   const nextPlacements = normalizeHeroGridPlacements(
     {
       ...currentPlacements,
-      [id]: { col, row, ...resolveComponentSpan(id, nextSizes) },
+      [id]: { col, row, cols, rows },
     },
     nextSizes
   );
@@ -146,25 +138,6 @@ export async function setHeroWidgetGridGeometry(
     }).catch(() => {});
   }
   return { ok: true };
-}
-
-export async function setHeroWidgetMatrixSize(
-  id: HeroComponentId,
-  size: HeroMatrixSizeId,
-  activeIds?: readonly HeroComponentId[]
-): Promise<{ ok: boolean; conflicts?: HeroComponentId[]; outOfBounds?: boolean }> {
-  const spec = parseHeroMatrixSize(size);
-  if (!spec) return { ok: false };
-  const currentPlacements = normalizeHeroGridPlacements(
-    homePrefsState.heroGridPlacements,
-    homePrefsState.bottomMatrixSizes
-  );
-  const current = currentPlacements[id];
-  return setHeroWidgetGridGeometry(
-    id,
-    { col: current.col, row: current.row, cols: spec.cols, rows: spec.rows },
-    activeIds
-  );
 }
 
 export async function setAllowSitesGithubOverlap(enabled: boolean): Promise<void> {
@@ -202,23 +175,29 @@ function syncView(): void {
 export const homePrefsReady = ref(!hasExtensionLocalStorage());
 let readyTimer: ReturnType<typeof setTimeout> | undefined;
 export const homePrefsRuntime = {
-  start(): void {
+  start({ syncBody = true } = {}): void {
     if (started) return;
     started = true;
     const currentGeneration = ++generation;
-    stopWatch = watch(() => keys.map((key) => homePrefsState[key]), syncView, { immediate: true, flush: "sync" });
-    const chrome = (globalThis as any).chrome;
-    listener = (changes, area) => {
-      if (area !== "local") return;
+    if (syncBody) {
+      stopWatch = watch(() => keys.map(key => homePrefsState[key]), syncView, { immediate: true, flush: "sync" });
+    }
+    // 首读期间已收到变更的键，以更新的事件为准。
+    const pending = new Set(keys);
+    stopStorage = watchLocalStorageKeys(keys, changes => {
       const updates: Record<string, unknown> = {};
-      for (const key of keys) if (changes[key]) updates[key] = changes[key].newValue;
+      for (const key of keys) {
+        if (!changes[key]) continue;
+        pending.delete(key);
+        updates[key] = changes[key].newValue;
+      }
       applyPrefs(updates);
-    };
-    chrome?.storage?.onChanged?.addListener(listener);
-    if (chrome?.storage?.local) {
+    });
+    if (hasExtensionLocalStorage()) {
       readyTimer = setTimeout(() => { if (started && generation === currentGeneration) homePrefsReady.value = true; }, 1200);
-      void chrome.storage.local.get(keys).then((stored: Record<string, unknown>) => {
-        if (started && generation === currentGeneration) applyPrefs({ homeSkin: undefined, ...stored });
+      void readExtensionStorage(keys).then(stored => {
+        if (!started || generation !== currentGeneration) return;
+        applyPrefs(Object.fromEntries(Array.from(pending, key => [key, stored[key]])));
       }).catch((error: unknown) => console.warn("[HomePrefs] 读取首页设置失败", error)).finally(() => {
         if (started && generation === currentGeneration) {
           clearTimeout(readyTimer);
@@ -233,7 +212,7 @@ export const homePrefsRuntime = {
     clearTimeout(readyTimer);
     stopWatch?.();
     stopWatch = undefined;
-    if (listener) (globalThis as any).chrome?.storage?.onChanged?.removeListener(listener);
-    listener = undefined;
+    stopStorage?.();
+    stopStorage = undefined;
   }
 };

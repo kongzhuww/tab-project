@@ -190,13 +190,6 @@ export function useNativeAgent(visible: () => boolean = () => false, centerVisib
     if (activeAgentId.value === 'codex') return '自动执行';
     return '允许调用工具';
   });
-  const toolHint = computed(() => {
-    if (isAcp.value) return '仅处理 ACP 主动发出的权限请求，不代表所有工具都会询问';
-    if (activeAgentId.value === 'pi') return piToolsEnabled.value
-      ? 'Pi 可读写本机文件、执行命令，浏览器不会逐次询问。点击关闭内置工具。'
-      : 'Pi 的内置工具已关闭。点击允许读写本机文件和执行命令，浏览器不会逐次询问。';
-    return '工具行为由当前 CLI 决定，不支持浏览器逐次审批';
-  });
   const sessionHint = computed(() => {
     if (isAcp.value && current.value?.canResume === false) return '此 ACP 不支持恢复 · 每轮独立';
     if (current.value?.externalSessionId) return '续接原会话';
@@ -448,12 +441,6 @@ export function useNativeAgent(visible: () => boolean = () => false, centerVisib
     }
   }
 
-  async function toggleToolsEnabled() {
-    if (sending.value) return;
-    piToolsEnabled.value = !piToolsEnabled.value;
-    await saveNativeBridgeConfig({ piToolsEnabled: piToolsEnabled.value });
-  }
-
   async function runDirectShell(chat: NativeConversation, rawCommand: string) {
     const cmd = rawCommand.trim();
     const result = await execNativeCommand(cmd, { cwd: chat.cwd || defaultCwd.value || undefined });
@@ -686,7 +673,6 @@ export function useNativeAgent(visible: () => boolean = () => false, centerVisib
     activeModel,
     modelMode,
     toolMode,
-    toolHint,
     isAcp,
     sessionHint,
     activeThinking,
@@ -725,7 +711,6 @@ export function useNativeAgent(visible: () => boolean = () => false, centerVisib
     chooseAgentAndModel,
     chooseModel,
     chooseThinking,
-    toggleToolsEnabled,
     send,
   };
 }

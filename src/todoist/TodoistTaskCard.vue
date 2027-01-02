@@ -134,38 +134,22 @@
         >{{ task.extraCountText }}</span>
       </div>
 
-      <div
-        v-if="displayThumb"
-        class="todoist-card-thumb-wrap"
-        :title="thumbFailed ? '点击重新加载图片' : '点击在小窗查看大图'"
-        @click.stop="thumbFailed ? retryCardImage() : openCardImage(displayThumb)"
-      >
-        <div v-if="thumbFailed" class="todoist-card-thumb-fallback">图片加载失败 · 点击重试</div>
-        <img
-          v-else
-          :key="`${displayThumb}#${thumbRetryKey}`"
-          :src="displayThumb"
-          class="todoist-card-thumb"
-          alt="任务照片"
-          loading="lazy"
-          referrerpolicy="no-referrer"
-          @load="onThumbLoad"
-          @error="onThumbError"
-        />
+      <TodoistImage v-if="thumb" class="todoist-card-thumb-wrap"
+        :task-id="task.id" :url="thumb" :name="task.content || '任务照片'">
         <span class="todoist-card-img-badge">🖼️ 附件照片</span>
-      </div>
+      </TodoistImage>
     </div>
   </article>
 </template>
 
 <script setup lang="ts">
 import { dragTask } from '../layout/hanging-rail';
-import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { isImeKey } from "./task-keyboard";
 import type { TodoistTaskItem } from "./task-list-store";
 import { todoistInspectorController } from "./inspector-store";
-import { todoistService } from "../services/todoist.service";
-import { images } from "../sdk/images";
+import TodoistImage from "./TodoistImage.vue";
+import { taskDescription } from "./task-images";
 import { formatMonthDayTime } from "./task-date-helper";
 import { getTaskRepositoryLinks } from "./repository-links";
 import { getTaskBiliVideoLinks, type BiliVideoLink } from "./bili-video-links";
@@ -217,17 +201,9 @@ watch(
   { immediate: true }
 );
 
-const parsedDescription = computed(() => {
-  const source = props.task.description || props.task._taskRaw?.description || "";
-  const thumb = source.match(/!\[.*?\]\(((?:https?:\/\/|data:image\/)[^\s\)]+)\)/)?.[1] || null;
-  return {
-    thumb,
-    text: source.replace(/!\[.*?\]\((?:https?:\/\/|data:image\/)[^\s\)]+\)/g, "").trim(),
-  };
-});
-
+const parsedDescription = computed(() => taskDescription(props.task.description || props.task._taskRaw?.description || ""));
 const cleanDesc = computed(() => parsedDescription.value.text);
-const thumb = computed(() => parsedDescription.value.thumb);
+const thumb = computed(() => parsedDescription.value.images[0]?.url);
 
 const repos = computed(() => {
   void props.repoLinksVersion;
@@ -283,96 +259,6 @@ function onCardClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null;
   if (target?.closest(".todoist-board-check, .todoist-task-actions, textarea, input, button")) return;
   void todoistInspectorController.openTask(props.task.id, props.task);
-}
-
-const thumbRetryCount = ref(0);
-const thumbRetryKey = ref(0);
-const thumbFailed = ref(false);
-const refreshedThumbUrl = ref<string | null>(null);
-let thumbRefreshAttempted = false;
-let thumbRetryTimer: ReturnType<typeof setTimeout> | null = null;
-
-const displayThumb = computed(() => refreshedThumbUrl.value || thumb.value);
-
-function clearThumbRetryTimer() {
-  if (thumbRetryTimer) {
-    clearTimeout(thumbRetryTimer);
-    thumbRetryTimer = null;
-  }
-}
-
-watch(thumb, () => {
-  clearThumbRetryTimer();
-  thumbRetryCount.value = 0;
-  thumbFailed.value = false;
-  refreshedThumbUrl.value = null;
-  thumbRefreshAttempted = false;
-  thumbRetryKey.value += 1;
-});
-
-function onThumbLoad() {
-  clearThumbRetryTimer();
-  thumbRetryCount.value = 0;
-  thumbFailed.value = false;
-}
-
-async function tryRefreshExpiredThumb(): Promise<boolean> {
-  if (thumbRefreshAttempted || !props.task.id) return false;
-  thumbRefreshAttempted = true;
-  try {
-    const comments = await todoistService.getComments(String(props.task.id));
-    if (!Array.isArray(comments)) return false;
-    for (const c of comments) {
-      const attUrl = String((c as any)?.file_attachment?.file_url || (c as any)?.attachment?.file_url || "").trim();
-      if (attUrl && attUrl !== displayThumb.value) {
-        refreshedThumbUrl.value = attUrl;
-        thumbRetryCount.value = 0;
-        thumbFailed.value = false;
-        thumbRetryKey.value += 1;
-        return true;
-      }
-    }
-  } catch {
-    // 单任务评论刷新失败时保持降级占位
-  }
-  return false;
-}
-
-function onThumbError() {
-  clearThumbRetryTimer();
-  if (thumbRetryCount.value === 0) {
-    thumbRetryCount.value = 1;
-    thumbRetryTimer = setTimeout(() => {
-      void tryRefreshExpiredThumb().then((refreshed) => {
-        if (!refreshed) thumbRetryKey.value += 1;
-      });
-    }, 500);
-    return;
-  }
-  if (thumbRetryCount.value < 2) {
-    thumbRetryCount.value += 1;
-    thumbRetryTimer = setTimeout(() => {
-      thumbRetryKey.value += 1;
-    }, 1800);
-    return;
-  }
-  thumbFailed.value = true;
-}
-
-function retryCardImage() {
-  clearThumbRetryTimer();
-  thumbRetryCount.value = 0;
-  thumbRefreshAttempted = false;
-  thumbFailed.value = false;
-  void tryRefreshExpiredThumb().then((refreshed) => {
-    if (!refreshed) thumbRetryKey.value += 1;
-  });
-}
-
-onUnmounted(clearThumbRetryTimer);
-
-function openCardImage(url: string) {
-  if (url) images.open({ source: url, title: props.task.content || "任务照片" });
 }
 
 function openTaskWebSite(url: string) {
@@ -469,23 +355,10 @@ function openGitHubRepo(fullName: string) {
   position: relative;
   border-radius: 6px;
   overflow: hidden;
-  max-height: 100px;
+  height: 90px;
+  --task-image-fit: cover;
   border: 1px solid var(--border);
   background: var(--surface-hover);
-}
-.todoist-card-thumb {
-  width: 100%;
-  height: 90px;
-  object-fit: cover;
-  display: block;
-}
-.todoist-card-thumb-fallback {
-  height: 90px;
-  display: grid;
-  place-items: center;
-  color: var(--muted);
-  font-size: 12px;
-  cursor: pointer;
 }
 .todoist-card-img-badge {
   position: absolute;

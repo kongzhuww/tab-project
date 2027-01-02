@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { AppIcon } from "../sdk/ui";
-import type { HomeSkinId } from "../launcher/home-prefs-state";
+import { HOME_SKINS, type HomeSkinId, type HomeWidgetId } from "../launcher/home-prefs-state";
 import { t } from "../i18n";
-import { getWidgetSkin, setWidgetSkin, WIDGET_SKINS, widgetSkinsReady, type WidgetSkinTarget } from "./widget-skin-store";
+import { getWidgetSkin, setWidgetSkin, widgetSkinsReady } from "./widget-appearance";
 
-const props = defineProps<{ widgetId: WidgetSkinTarget; sampleLabel: string }>();
+const props = defineProps<{ widgetId: HomeWidgetId; sampleLabel: string }>();
 const current = computed(() => getWidgetSkin(props.widgetId));
 const sample = computed(() => props.widgetId === "home-clock" ? "12:45" : props.sampleLabel);
 const saving = ref(false);
@@ -26,7 +26,7 @@ async function selectSkin(skin: HomeSkinId) {
     <h3>{{ t('settings.homeSkin.label') }}</h3>
     <div class="hero-skin-options" role="group" :aria-label="t('settings.homeSkin.label')">
       <button
-        v-for="skin in WIDGET_SKINS"
+        v-for="skin in HOME_SKINS"
         :key="skin"
         type="button"
         class="hero-skin-option"

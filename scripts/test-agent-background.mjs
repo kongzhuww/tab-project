@@ -6,13 +6,9 @@ import vue from '@vitejs/plugin-vue';
 import { launchIsolatedChromium } from './lib/isolated-chromium.mjs';
 
 const page = `
-import { createApp, h, ref } from 'vue';
-import Collect from '/src/ai-workspace/CollectContextButton.vue';
-import { addContext,contextEntries } from '/src/ai-workspace/context-basket';
-import { pluginMarketController } from '/src/modules/market-store';
-import StarsMenu from '/src/github/GitHubStarsContextMenus.vue';
-import BookmarkMenu from '/src/bookmarks/BookmarkNoteMenu.vue';
-import { bookmarkMenuController } from '/src/bookmarks/menu-store';
+import { createApp } from 'vue';
+import Rail from '/src/layout/HangingRail.vue';
+import { pinItem,videoItem } from '/src/layout/hanging-rail';
 import '/src/design/tokens/index.css';
 import '/src/styles/themes.css';
 import Workspace from '/src/ai-workspace/AiWorkspaceDialog.vue';
@@ -22,21 +18,14 @@ chrome.runtime.sendNativeMessage = async () => ({ok:true, agentStream:true,
 chrome.runtime.connectNative = () => { throw Error('Native port must belong to the worker'); };
 const openWorkspace=()=>{ fullscreenCardState.activeId='multica'; createApp(Workspace).mount('#app'); };
 if (location.search==='?collect') {
-  const enabled=ref(false), showRepo=ref(false);
-  pluginMarketController.isInstalled=id=>id==='multica' && enabled.value;
   chrome.permissions.contains=async()=>true;
-  const sample={kind:'video',title:'Collected clip',bvid:'BV1234567890',url:'https://www.bilibili.com/video/BV1234567890?p=2&token=private'};
-  const mount=document.body.appendChild(document.createElement('div'));
-  const fixture=createApp({render:()=>[
-    h(Collect,{item:sample,class:'sample-video'}),
-    h(StarsMenu,{contextMenuState:{visible:showRepo.value,repo:{full_name:'org/sample'},x:20,y:20},
-      listMenuState:{visible:false,x:0,y:0,list:null},lists:[],getRepoFolders:()=>[],onCloseContext:()=>{showRepo.value=false;}}),
-    h(BookmarkMenu),
-  ]});
-  fixture.mount(mount);
-  globalThis.contextTest={enabled,showRepo,entries:contextEntries,add:repo=>addContext({kind:'github',repo}),bookmark:()=>bookmarkMenuController.openMenu(
-    {id:'42',title:'Private title',url:'https://example.org/?private=1'},35,35,{note:'hidden note'}),
-    open:()=>{fixture.unmount();openWorkspace();}};
+  globalThis.contextTest={open:()=>{
+    openWorkspace();
+    createApp(Rail).mount(document.body.appendChild(document.createElement('div')));
+    pinItem(videoItem({title:'Collected clip · 测试很长的视频标题在窄卡片内显示且不挤压移除按钮',cover:'assets/icon-128.png',bvid:'BV1234567890',url:'https://www.bilibili.com/video/BV1234567890?p=2&token=private'}));
+    pinItem({kind:'github',key:'github:org/sample',title:'org/sample',repo:{fullName:'org/sample',description:''}});
+    pinItem({kind:'context',key:'context:bookmarks:42',title:'Private title',label:'书签',entry:{kind:'bookmarks',id:'42',title:'Private title'}});
+  }};
 } else openWorkspace();
 `;
 const worker = `
@@ -60,6 +49,7 @@ chrome.runtime.connectNative = () => {
     }
     if (msg.action === 'agent_run') {
       id = msg.id;
+      await chrome.storage.session.set({lastAgentPrompt:msg.prompt});
       const data = await chrome.storage.local.get('launches');
       await chrome.storage.local.set({ launches:(data.launches || 0)+1 });
       if (msg.agentId === 'codex') {
@@ -100,90 +90,122 @@ const styles = Object.keys(files).filter(name=>name.endsWith('.css')).map(name=>
 files['newtab.html'] = '<html><head><meta charset="utf-8">'+styles+'</head><body><div id="app"></div><script type="module" src="fixture.js"></script></body></html>';
 const browser = await launchIsolatedChromium({
   permissions:['storage','unlimitedStorage','alarms'],
-  binary:process.env.OFFICE_CHROMIUM_BIN, extraFiles:files, serviceWorker:'worker.js', rootDir:process.cwd(),
+  binary:process.env.OFFICE_CHROMIUM_BIN, copyItems:['assets'], extraFiles:files, serviceWorker:'worker.js', rootDir:process.cwd(),
 });
 try {
   const url = 'chrome-extension://'+browser.id+'/newtab.html';
   const collection=await browser.openFreshPageSession(url+'?collect');
   await collection.wait('!!globalThis.contextTest',6000);
   assert.equal(await collection.evaluate('!!document.querySelector(".collect-context")'),false);
-  await collection.evaluate('contextTest.enabled.value=true');
-  await collection.wait('!!document.querySelector(".sample-video")',3000);
-  await collection.evaluate('document.querySelector(".sample-video").click()');
-  await collection.wait('contextTest.entries.value.length===1',3000);
-  await collection.evaluate('document.querySelector(".sample-video").click()');
-  await collection.evaluate('contextTest.showRepo.value=true');
-  await collection.wait('!!document.querySelector(".gh-repo-context-menu .collect-context")',3000);
-  await collection.evaluate('document.querySelector(".gh-repo-context-menu .collect-context").click()');
-  await collection.wait('!contextTest.showRepo.value && contextTest.entries.value.length===2',3000);
-  await collection.evaluate('contextTest.bookmark()');
-  await collection.wait('!!document.querySelector("#bookmark-note-menu .collect-context")',3000);
-  await collection.evaluate('document.querySelector("#bookmark-note-menu .collect-context").click()');
-  await collection.wait('contextTest.entries.value.length===3',3000);
-  assert.equal(await collection.evaluate('!!document.querySelector(".context-nav")'),false);
-  assert.doesNotMatch(await collection.evaluate('JSON.stringify(contextTest.entries.value)'),/token|private=1|hidden note/);
-  await collection.evaluate('contextTest.open()');
-  await collection.wait('document.querySelector(".context-nav")?.textContent.includes("3")',4000);
-  await collection.evaluate('document.querySelector(".context-nav").click()');
-  await collection.wait('document.querySelectorAll(".context-center ol li").length===3',4000);
-  const captured=await collection.evaluate('document.querySelector(".context-center .preview pre").textContent');
-  assert.ok(captured.includes('org/sample') && captured.includes('"part":2') && captured.includes('"id":"42"'));
-  assert.doesNotMatch(captured,/token|example.org|Private title|hidden note/);
-  assert.equal(await collection.evaluate('chrome.storage.local.get("launches").then(d=>!!d.launches)'),false);
-  const peer=await browser.openFreshPageSession(url+'?collect');
-  await peer.wait('globalThis.contextTest?.entries.value.length===3',5000);
-  await collection.evaluate(`document.querySelector('.context-library summary').click();
-    const label=document.querySelector('.set-name');label.value='fixture-set';label.dispatchEvent(new Event('input'));
-    const job=document.querySelector('.context-center textarea');job.value='sensitive-task';job.dispatchEvent(new Event('input'));`);
-  await collection.evaluate('document.querySelector(".save-set").click()');
-  await collection.wait('!!document.querySelector(".merge-set")',4000);
-  const stored=await collection.evaluate('chrome.storage.local.get("aiContextLibraryV1").then(JSON.stringify)');
-  assert.match(stored,/fixture-set/);
-  assert.doesNotMatch(stored,/sensitive-task|Private title|Collected clip|token|hidden note/);
-  const clearSet=async()=>{
-    await collection.evaluate('document.querySelector(".clear-set").click()');
-    await collection.evaluate('document.querySelector(".clear-set").click()');
-    await peer.wait('contextTest.entries.value.length===0',4000);
+  await collection.evaluate('sessionStorage.setItem("lw-multica-section","context");contextTest.open()');
+  await collection.wait('!!document.querySelector(".composer textarea") && document.querySelectorAll(".hanging-rail article").length===3',5000);
+  await collection.evaluate(`const draft=document.querySelector('.composer textarea'); draft.value='原草稿'; draft.dispatchEvent(new Event('input'))`);
+  const dragIntoComposer=async (kind,tab=collection)=>{
+    const point=selector=>tab.evaluate(`(() => {const r=document.querySelector('${selector}').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+    const mouse=(type,point,buttons)=>tab.command('Input.dispatchMouseEvent',{type,...point,button:'left',buttons,clickCount:1});
+    const a=await point('.hanging-rail article.'+kind);
+    await mouse('mouseMoved',a,0); await mouse('mousePressed',a,1);
+    await mouse('mouseMoved',{x:a.x+15,y:a.y+15},1);
+    await tab.wait('!!document.querySelector(".hanging-rail .sorting")',3000);
+    const b=await point('.composer textarea');
+    await tab.wait('document.elementFromPoint('+b.x+','+b.y+')?.matches(".composer textarea")',3000);
+    for (const dx of [-4,-2,0]) await mouse('mouseMoved',{x:b.x+dx,y:b.y},1);
+    await tab.wait('!!document.querySelector(".context-drop .drop-hint")',3000);
+    await mouse('mouseReleased',b,0);
+    await tab.wait('!document.querySelector(".hanging-rail .sorting")',3000);
   };
-  await clearSet();
-  await collection.evaluate('chrome.permissions.contains=async()=>false;document.querySelector(".merge-set").click()');
-  await collection.wait('document.querySelector(".context-library [role=status]")?.textContent.includes("书签权限")',4000);
-  assert.equal(await collection.evaluate('contextTest.entries.value.length'),0);
-  await collection.evaluate('chrome.permissions.contains=async()=>true;document.querySelector(".merge-set").click()');
-  await peer.wait('contextTest.entries.value.length===3',4000);
-  await collection.evaluate('document.querySelector(".delete-set").click()');
-  await collection.evaluate('document.querySelector(".delete-set").click()');
-  await collection.wait('!document.querySelector(".merge-set")',3000);
-  await clearSet();
-  await Promise.all([
-    collection.evaluate('contextTest.add("org/first").then(()=>true)'),
-    peer.evaluate('contextTest.add("org/second").then(()=>true)'),
-  ]);
-  for (const tab of [collection,peer]) {
-    await tab.wait('contextTest.entries.value.length===2',4000);
-    assert.deepEqual(await tab.evaluate('contextTest.entries.value.map(item=>item.repo).sort()'),['org/first','org/second']);
-  }
-  await peer.evaluate('contextTest.beforeReload=true;setTimeout(()=>location.reload(),50);true');
-  await peer.wait('globalThis.contextTest?.entries.value.length===2 && !contextTest.beforeReload',5000);
-  await clearSet();
-  await peer.close();
+  await dragIntoComposer('bili');
+  await collection.wait('document.querySelector(".draft-material")?.textContent.includes("Collected clip")',3000);
+  await dragIntoComposer('bili');
+  await collection.wait('document.querySelector(".context-drop")?.textContent.includes("已附上")',3000);
+  await dragIntoComposer('github');
+  await dragIntoComposer('context');
+  await collection.wait('document.querySelectorAll(".draft-material").length===3',3000);
+  assert.equal(await collection.evaluate('document.querySelector(".composer textarea").value'),'原草稿');
+  assert.equal(await collection.evaluate('!!document.querySelector(".context-nav,.context-center")'),false);
+  assert.deepEqual(await collection.evaluate('chrome.storage.session.get("aiContextBasketV1")'),{});
+  await collection.evaluate('document.querySelector(".hanging-rail .rail-toggle").click()');
+  await collection.wait('document.querySelector(".draft-material img")?.naturalWidth>0',3000);
+  assert.ok(await collection.evaluate(`[...document.querySelectorAll('.draft-material')].every(card=>{
+    const close=card.querySelector('.material-remove').getBoundingClientRect();
+    return close.right <= card.getBoundingClientRect().right && close.width>0;
+  })`));
+  await collection.evaluate('document.querySelector(".draft-material .material-open").click()');
+  await collection.wait('!!document.querySelector(".material-preview:popover-open")',3000);
+  const markdown=await collection.evaluate('document.querySelector(".material-preview pre").textContent');
+  assert.match(markdown,/Collected clip/);
+  assert.match(markdown,/BV1234567890.*P2/);
+  assert.doesNotMatch(markdown,/token|private=1|hidden note|icon-128/);
+  await collection.evaluate('document.querySelector(".material-preview button").click()');
+  await collection.evaluate('document.querySelector(".draft-material .material-remove").click()');
+  await collection.wait('document.querySelectorAll(".draft-material").length===2',3000);
+  await collection.evaluate('chrome.permissions.contains=async()=>false;document.querySelector(".send-button").click()');
+  await collection.wait('document.body.innerText.includes("书签权限")',3000);
+  assert.equal(await collection.evaluate('document.querySelectorAll(".draft-material").length'),2);
+  await collection.evaluate('chrome.permissions.contains=async()=>true;document.querySelector(".draft-material .material-remove").click()');
+  await collection.wait('document.querySelectorAll(".draft-material").length===1',3000);
+  await collection.evaluate('document.querySelector(".draft-material .material-remove").click()');
+  await collection.wait('!document.querySelector(".draft-material")',3000);
+  assert.equal(await collection.evaluate('chrome.storage.local.get("launches").then(d=>!!d.launches)'),false);
+  console.log('PASS: attachments, dedupe, Markdown, revoked permission, old section falls back to chat without creating a basket');
   await collection.evaluate('chrome.storage.local.set({mcpServersConfigV1:[{id:"fixture",name:"Fixture server",transport:"stdio",command:"synthetic-only",enabled:true}]})');
   await collection.close();
   const first = await browser.openFreshPageSession(url);
   await first.evaluate('chrome.storage.local.set({nativeReadOnlyEnabledV1:true})');
   await first.wait('document.querySelector(".cwd-trigger")?.title === "D:/fixture"',8000);
-  const key=async (key,code)=>{
+  assert.equal(await first.evaluate('!!document.querySelector(".composer-left .turbo-btn,.tool-restriction")'),false);
+  const setTools = enabled => first.evaluate(`chrome.storage.local.get('nativeBridgeConfigV1').then(({nativeBridgeConfigV1})=>chrome.storage.local.set({nativeBridgeConfigV1:{...nativeBridgeConfigV1,piToolsEnabled:${enabled}}}))`);
+  await setTools(false);
+  await first.wait('document.querySelector(".composer-left span.tool-restriction")?.textContent.includes("内置工具已关")',3000);
+  await setTools(true);
+  await first.wait('!document.querySelector(".tool-restriction")',3000);
+  console.log('PASS: no composer permission toggle, passive status only when tools are off');
+  const key=async (key,code,tab=first)=>{
     for (const type of ['keyDown','keyUp']) {
-      await first.command('Input.dispatchKeyEvent',{type,key,code:key,windowsVirtualKeyCode:code,
+      await tab.command('Input.dispatchKeyEvent',{type,key,code:key,windowsVirtualKeyCode:code,
         ...(key==='Enter' && type==='keyDown' ? {text:'\r'} : {})});
     }
   };
   const menuClick=selector=>first.evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
+  await menuClick('.cwd-trigger');
+  await first.wait('!!document.querySelector(".cwd-panel input:not(:disabled)")',3000);
+  const bounds = selector => first.evaluate(`document.querySelector('${selector}').getBoundingClientRect().toJSON()`);
+  const movePanel = async (dx,dy) => {
+    const header = await bounds('.cwd-panel header');
+    const x = header.left+30, y = header.top+10;
+    for (const [type,px,py,buttons] of [['mousePressed',x,y,1],['mouseMoved',x+dx,y+dy,1],['mouseReleased',x+dx,y+dy,0]]) {
+      await first.command('Input.dispatchMouseEvent',{type,x:px,y:py,button:'left',buttons,clickCount:1});
+    }
+  };
+  await first.evaluate('document.fonts.ready.then(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{})))).then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))');
+  const initial = await bounds('.cwd-panel');
+  const area = await bounds('.workspace-main');
+  const dy = initial.top-area.top > 50 ? -32 : 32;
+  await movePanel(60,dy);
+  const moved = await bounds('.cwd-panel');
+
+  assert.ok(Math.abs(moved.left-initial.left-60)<1 && Math.abs(moved.top-initial.top-dy)<1,JSON.stringify({initial,moved,area,dy}));
+  await movePanel(-1500,-1500);
+  const edge = await bounds('.cwd-panel');
+  assert.ok(edge.left >= area.left && edge.top >= area.top);
+  await first.evaluate('document.querySelector(".cwd-panel input").focus()');
+  await key('Escape',27);
+  await first.wait('!document.querySelector(".cwd-panel") && document.activeElement.matches(".cwd-trigger")',3000);
+  await menuClick('.cwd-trigger');
+  await first.wait('!!document.querySelector(".cwd-panel")',3000);
+  assert.ok(Math.abs((await bounds('.cwd-panel')).left-initial.left)<1);
+  await menuClick('.cwd-trigger');
   assert.equal(await first.evaluate('document.querySelector(".mcp-trigger").offsetWidth'),0);
   assert.equal(await first.evaluate('!!document.querySelector(".hud-stats-trigger")'),false);
   await first.evaluate('document.querySelector(".tools-trigger").focus()');
   await key('ArrowDown',40);
-  await first.wait('document.querySelectorAll(".tools-menu [role=menuitem]").length===6',3000);
+  await first.wait('document.activeElement.matches(".tools-menu [role=menuitem]")',3000);
+  const actions = await first.evaluate(`Array.from(document.querySelectorAll('.tools-menu [role=menuitem]'),
+    item => item.innerText.trim())`);
+  assert.equal(actions.length,3);
+  assert.match(actions[0],/添加素材/);
+  assert.match(actions[1],/检索资料/);
+  assert.match(actions[2],/挂载 MCP/);
   await key('End',35);
   await first.wait('document.activeElement.matches(".mount-item")',3000);
   await key('Enter',13);
@@ -204,6 +226,11 @@ try {
     input.value='/model'; input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
   await key('Enter',13);
   await first.wait('document.querySelector(".picker .trigger")?.ariaExpanded==="true"',3000);
+  assert.doesNotMatch(await first.evaluate('document.querySelector(".picker").textContent'),/前往模型中心|管理模型中心/);
+  assert.ok(await first.evaluate('Array.from(document.querySelectorAll("button")).some(b=>b.offsetWidth && b.textContent.includes("模型与 MCP 设置"))'));
+  assert.equal(await first.evaluate('!!document.querySelector(".welcome-guide-link")'),false);
+  assert.equal(await first.evaluate('document.querySelector(".composer textarea").placeholder'),'输入消息…');
+  console.log('PASS: workspace panel drag, bounds, Escape and reopen; model settings only outside picker');
   await key('Escape',27);
   await first.wait('document.querySelector(".picker .trigger")?.ariaExpanded==="false" && document.activeElement===document.querySelector(".composer textarea")',3000);
   await first.evaluate(`(() => { const input = document.querySelector('.composer textarea'); input.value='demo'; input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
@@ -439,51 +466,51 @@ try {
   await third.wait('document.querySelector(".composer textarea").value==="preserve this draft"',3000);
   assert.equal(await third.evaluate('chrome.storage.local.get("launches").then(d=>d.launches)'),3);
   const click = selector => third.evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
-  await click('.context-nav');
-  await third.wait('!!document.querySelector(".context-center .toggle-video")',5000);
-  await click('.context-center .toggle-video');
-  await fill('.context-center .video-picker > input','https://www.bilibili.com/video/BV1234567890?p=3&token=private');
-  await click('.context-center .pin-manual');
-  await click('.context-center .add-video');
-  await click('.context-center .lw-select-trigger');
+  const pickMaterial=async()=>{
+    await third.evaluate('document.querySelector(".tools-trigger").focus()');
+    await key('ArrowDown',40,third);
+    await third.wait('document.activeElement.matches(".materials-item:not(:disabled)")',3000);
+    await key('Enter',13,third);
+    await third.wait('!!document.querySelector(".source-picker .toggle-video")',5000);
+  };
+  await pickMaterial();
+  await click('.source-picker .toggle-video');
+  await fill('.source-picker .video-picker > input','https://www.bilibili.com/video/BV1234567890?p=3&token=private');
+  await click('.source-picker .pin-manual');
+  await click('.source-picker .add-video');
+  await third.wait('document.querySelector(".draft-material")?.textContent.includes("P3") && !document.querySelector(".composer-accessory")',3000);
+  await pickMaterial();
+  await click('.source-picker .lw-select-trigger');
   await third.wait('!!document.querySelector(".lw-select-item")',3000);
   await third.evaluate('[...document.querySelectorAll(".lw-select-item")].find(el=>el.textContent.includes("GitHub")).click()');
   await third.wait('!!document.querySelector(".source-query")',3000);
   await fill('.source-query','https://github.com/synthetic/repo?token=private#readme');
   await click('.source-picker form button');
-  await third.wait('document.querySelectorAll(".context-center ol li").length===2',3000);
-  const index = await third.evaluate('document.querySelector(".context-center .preview pre").textContent');
-  assert.ok(index.includes('synthetic/repo') && index.includes('"part":3'));
-  assert.doesNotMatch(index,/token|private|fixture/);
-  assert.equal(await third.evaluate('document.querySelector(".context-to-chat").disabled'),true);
-  await click('.context-share');
-  await third.wait('!!document.querySelector(".context-center .publish-handoff:not(:disabled)")',4000);
-  await click('.context-center .publish-handoff');
-  await third.wait('!!document.querySelector(".context-center .claim-command")',3000);
-  assert.equal(await third.evaluate('chrome.storage.session.get("nativeTerminalHandoffV1").then(d=>d.nativeTerminalHandoffV1.text)'),index);
-  await click('.context-center .revoke-handoff');
-  await third.wait('!document.querySelector(".context-center .claim-command")',3000);
-  await click('.nav-item.new-button');
-  await third.wait('document.querySelector(".composer textarea")?.value==="preserve this draft"',3000);
-  await fill('.composer textarea','');
-  await click('.context-nav');
-  await third.wait('!!document.querySelector(".context-to-chat:not(:disabled)")',3000);
-  for (const theme of ['light','dark','lonetrail']) {
-    assert.equal(await third.evaluate(`(() => {
-      document.documentElement.dataset.theme = '${theme}';
-      const panel = document.querySelector('.context-center');
-      return panel.clientWidth > 0 && panel.scrollWidth <= panel.clientWidth + 1;
-    })()`),true);
+  await third.wait('document.querySelectorAll(".draft-material").length===2',3000);
+  assert.match(await third.evaluate('document.querySelector(".material-strip").textContent'),/synthetic\/repo/);
+  for(const term of ['"part":3','synthetic/repo']){
+    await click('.draft-material .material-open');
+    await third.wait('!!document.querySelector(".material-preview:popover-open")',3000);
+    const preview=await third.evaluate('document.querySelector(".material-preview pre").textContent');
+    assert.ok(preview.includes(term),preview);
+    assert.doesNotMatch(preview,/token|private|fixture/);
+    await click('.material-preview button');
+    await click('.draft-material .material-remove');
   }
-  await click('.context-to-chat');
-  await third.wait('!!document.querySelector(".composer textarea")',3000);
-  assert.equal(await third.evaluate('document.querySelector(".composer textarea").value'),index);
+  assert.equal(await third.evaluate('document.querySelector(".composer textarea").value'),'preserve this draft');
   assert.equal(await third.evaluate('chrome.storage.local.get("launches").then(d=>d.launches)'),3);
   const memoryTab=async()=>{
-    await click('.context-nav');
-    await third.wait('!!document.querySelector(".context-tabs button:nth-child(2)")',3000);
-    await click('.context-tabs button:nth-child(2)');
+    await click('.cwd-trigger');
+    await third.wait('!!document.querySelector(".cwd-panel .memory-open")',3000);
+    await click('.memory-open');
     await third.wait('!!document.querySelector(".memory-text")',4000);
+    for (const theme of ['light','dark','lonetrail']) {
+      assert.equal(await third.evaluate(`(() => {
+        document.documentElement.dataset.theme = '${theme}';
+        const panel = document.querySelector('.composer-accessory');
+        return panel.clientWidth > 0 && panel.scrollWidth <= panel.clientWidth + 1;
+      })()`),true);
+    }
   };
   await memoryTab();
   await fill('.memory-text','fixture decision');
@@ -516,8 +543,27 @@ try {
   await click('.memory-delete');
   await third.wait('!document.querySelector(".memory-delete")',3000);
   assert.deepEqual(await third.evaluate('chrome.storage.local.get(null).then(d=>[d.launches,Object.keys(d).some(k=>k.startsWith("nativeProjectMemoryV1:"))])'),[3,false]);
+  // 附件消息不是 plainPrompt，单独验收，避免改变前面纯文本摘要续接的样本。
+  const attached = await browser.openFreshPageSession(url+'?collect');
+  await attached.wait('!!globalThis.contextTest',5000);
+  await attached.evaluate('contextTest.open()');
+  await attached.wait('!!document.querySelector(".composer textarea") && !!document.querySelector(".hanging-rail article.bili")',5000);
+  await attached.evaluate(`const input=document.querySelector('.composer textarea');input.value='检查视频';input.dispatchEvent(new Event('input'))`);
+  await attached.wait('!!document.querySelector(".send-button:not(:disabled)")',5000);
+  await dragIntoComposer('bili',attached);
+  await attached.wait('!!document.querySelector(".draft-material")',3000);
+  await attached.evaluate('chrome.storage.session.remove("lastAgentPrompt")');
+  await attached.evaluate('document.querySelector(".hanging-rail .rail-toggle").click();document.querySelector(".send-button").click()');
+  await attached.wait('chrome.storage.session.get("lastAgentPrompt").then(d=>!!d.lastAgentPrompt)',6000);
+  const sent = await attached.evaluate('chrome.storage.session.get("lastAgentPrompt").then(d=>d.lastAgentPrompt)');
+  assert.equal(sent,'检查视频\n\n'+markdown);
+  await attached.wait('chrome.storage.local.get("nativeConversationsV1").then(d=>d.nativeConversationsV1.some(c=>c.messages.some(m=>m.role==="user" && m.content.startsWith("检查视频"))))',6000);
+  const storedPrompt = await attached.evaluate('chrome.storage.local.get("nativeConversationsV1").then(d=>d.nativeConversationsV1.flatMap(c=>c.messages).find(m=>m.role==="user" && m.content.startsWith("检查视频")).content)');
+  assert.equal(storedPrompt,'检查视频\n\n（已附 1 份素材）');
+  await attached.wait('!document.querySelector(".draft-material")',3000);
+  console.log('PASS: actual native request contains preview Markdown and attachment clears on acceptance');
   assert.equal(browser.exceptions.length,0);
-  console.log('PASS: project memory, MV3 approval reattachment, completion without a viewer, confirmed queue, task center, local summary continuation, isolated handoff, concurrent collections, named sets, reload and safe history');
+  console.log('PASS: project memory, MV3 approval reattachment, completion without a viewer, confirmed queue, task center, local summary continuation, isolated handoff, direct material selection and safe history');
 } finally {
   await browser.close({ removeTemp:true });
 }

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { loadTsModule } from "../helpers/load-ts.mjs";
 import { checkLocales, validateManifestLocales } from "../../scripts/validate-locales.mjs";
 
 const root = new URL("../../", import.meta.url);
@@ -86,10 +87,15 @@ test("manifest validation rejects overlong localized descriptions and missing de
 });
 
 test("every plugin catalog entry has localized display fields", async () => {
-  const source = await read('src/modules/market-store.ts');
-  const catalog = source.split('export const PLUGIN_CATALOG')[1].split('];')[0];
-  const ids = [...catalog.matchAll(/^\s*id:\s*"([^"]+)"/gm)].map(match => match[1]);
+  const { PLUGIN_CATALOG } = await loadTsModule('src/modules/market-store.ts');
+  const ids = PLUGIN_CATALOG.map(item => item.id);
   assert.ok(ids.includes('multica'));
+  const widgets = PLUGIN_CATALOG.filter(item => item.kind === 'widget');
+  assert.deepEqual(widgets.map(item => item.id), [
+    'home-motto', 'home-clock', 'home-search', 'home-weather', 'home-player',
+    'home-siren', 'home-sites', 'home-github', 'home-aihot', 'home-todo',
+  ]);
+  assert.match(widgets.find(item => item.id === 'home-search').desc, /4×1/);
   for (const id of ids) for (const field of ['title', 'category', 'author', 'desc', 'tags']) {
     const key = `market.item.${id}.${field}`;
     assert.ok(zh[key] && en[key], `missing ${key}`);

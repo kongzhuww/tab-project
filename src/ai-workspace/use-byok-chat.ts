@@ -27,7 +27,7 @@ import {
   setMcpToolPermission,
 } from '../services/mcp-hub.service';
 import type { ConversationAnnotations } from './conversation-lifecycle';
-import { sessionTitle } from './session-content';
+import { MESSAGE_CHAR_LIMIT, sessionTitle } from './session-content';
 import { publishAiNotification } from './ai-notifications';
 
 export type McpApprovalDecision = 'allow-once' | 'allow-always' | 'deny';
@@ -219,9 +219,9 @@ export function useByokChat() {
     });
   }
 
-  async function send(prompt: string, content: string, accepted: () => void, mountedMcpIds: string[] = []) {
+  async function send(prompt: string, content: string, accepted: () => void, mountedMcpIds: string[] = [], historyContent = content) {
     if (sending.value || !configured.value || !prompt.trim()) return;
-    if (content.length > 100000) { error.value = '消息及附件内容过长，请控制在 100,000 字符以内。'; return; }
+    if (content.length > MESSAGE_CHAR_LIMIT) { error.value = '消息及附件内容过长，请控制在 100,000 字符以内。'; return; }
     sending.value = true; error.value = ''; controller = new AbortController();
     let chat: LocalConversation | undefined, user: ChatMessage | undefined, assistant: ChatMessage | undefined, sent = false;
     let outcome: 'success' | 'error' | 'unknown' | null = null;
@@ -251,7 +251,7 @@ export function useByokChat() {
       const startedAt = Date.now();
 
       // Persist incomplete message placeholders before streaming so reloads keep the user prompt.
-      user = { role: 'user', content, incomplete: true, createdAt: startedAt };
+      user = { role: 'user', content: historyContent, incomplete: true, createdAt: startedAt };
       assistant = { role: 'assistant', content: '', incomplete: true, createdAt: startedAt };
       chat.messages.push(user, assistant);
       user = chat.messages[chat.messages.length - 2];

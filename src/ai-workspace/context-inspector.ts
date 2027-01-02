@@ -1,7 +1,7 @@
-import type { AiHotFeedArticle } from '../aihot/aihot-feed-store';
+import { materialBlock } from './draft-material';
 import { resolveMcpToolPermission, type McpServerConfig } from '../services/mcp-schema';
-import { messageWithArticles } from './session-content';
-import { messageWithResources, type ResourceAttachment } from './resource-content';
+import { MESSAGE_CHAR_LIMIT, messageWithArticles, retrievalExcerpts, retrievalPrefix, type MessageDraft } from './session-content';
+import { messageWithResources } from './resource-content';
 
 interface ProjectSummary {
   chars: number;
@@ -13,7 +13,7 @@ export type InputInspection = ReturnType<typeof inspectInput>;
 
 // Use the real serializers for wrapping costs. Only counts and display labels leave this helper.
 export function inspectInput(options: {
-  draft: { text: string; articles: AiHotFeedArticle[]; resources: ResourceAttachment[] };
+  draft: MessageDraft;
   project?: ProjectSummary;
   selected: readonly { module: string; title?: string; untrustedExcerpt?: string }[];
   native: boolean;
@@ -33,14 +33,16 @@ export function inspectInput(options: {
   const local = command || lookup || !!project?.choosing;
   if (local) warnings.push(command ? '直接执行，不经过 Agent。附件不会作为命令参数。' : '当前操作不会发送模型消息。');
   if (project?.items.length && (command || selected.length)) warnings.push('无法发送：项目引用不能与直接命令或跨模块检索混用。');
-  if (queue && (draft.articles.length || draft.resources.length || selected.length || project?.items.length)) warnings.push('队列仅接受纯文本，请先移除附件。');
+  if (queue && (draft.articles.length || draft.resources.length || draft.materials?.length || selected.length || project?.items.length)) warnings.push('队列仅接受纯文本，请先移除附件。');
   if (!local) {
     rows.push({ label: '输入文本', chars: text.length, items: [] });
     if (selected.length) {
-      const excerpt = selected.map(item => item.untrustedExcerpt).filter(Boolean).join('\n\n');
-      rows.push({ label: '跨模块检索 · 发送前复核', chars: excerpt ? excerpt.length + 2 : 0,
+      const excerpts = retrievalExcerpts(selected);
+      rows.push({ label: '跨模块检索 · 发送前复核', chars: retrievalPrefix(excerpts).length,
         items: selected.map(item => `${item.module} · ${item.title || '未命名资料'}`) });
     }
+    if (draft.materials?.length) rows.push({ label: '本条消息素材',
+      chars: materialBlock(draft.materials).length, items: draft.materials.map(item => item.title) });
     if (draft.articles.length) rows.push({ label: 'AI 热点 · 摘要', chars: messageWithArticles('', draft.articles).length,
       items: draft.articles.map(item => item.title) });
     if (draft.resources.length) rows.push({ label: '资料附件', chars: messageWithResources('', draft.resources).length,
@@ -54,7 +56,7 @@ export function inspectInput(options: {
     if (project?.items.length) rows.push({ label: '项目引用 · 发送前复核', chars: project.chars + 2, items: project.items });
   }
   const chars = rows.reduce((sum, row) => sum + row.chars, 0);
-  if (native && chars > 100000) warnings.push('内容超过本机 Host 的 100,000 字符上限。');
+  if (native && chars > MESSAGE_CHAR_LIMIT) warnings.push('内容超过本机 Host 的 100,000 字符上限。');
   if (!text && chars) warnings.push('请补充提问后再发送。');
   return { rows, warnings, chars, mode, local };
 }

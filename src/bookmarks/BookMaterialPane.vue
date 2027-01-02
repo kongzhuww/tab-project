@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { dragVideo, dragRepository } from '../layout/hanging-rail';
+import { dragVideo, dragRepository, railDrag, railItems } from '../layout/hanging-rail';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { createMotionController } from '../sdk/motion';
 import { AppIcon } from '../sdk/ui';
@@ -70,13 +70,48 @@ async function save(kind: MaterialKind, target: ReturnType<typeof parseMaterial>
   catch (error) { warn(error instanceof Error ? error.message : '未能保存资料，请刷新核对。'); }
   finally { pending.value = false; }
 }
+function addMaterial(target: NonNullable<ReturnType<typeof parseMaterial>>) {
+  if (busy.value || props.busy) { warn('书签正在保存，请稍后重试。'); return; }
+  choose(target.kind);
+  if (props.item.materials?.[target.kind]?.url !== target.url) void save(target.kind, target);
+}
+
+// 只接收本页挂架上的卡片，不解析外部拖入的数据，也不改变挂架顺序。
+const overRail = ref(false);
+const railSource = computed(() => {
+  const item = railDrag.value;
+  if (!props.changeMaterial || !item || (item.kind !== 'github' && item.kind !== 'bili') || !railItems.value.includes(item)) return;
+  return item;
+});
+watch(railSource, () => { overRail.value = false; });
+function dragOver(event: DragEvent) {
+  if (!railSource.value || !event.dataTransfer) return;
+  event.preventDefault();
+  event.stopPropagation();
+  event.dataTransfer.dropEffect = busy.value || props.busy ? 'none' : 'copy';
+  overRail.value = !busy.value && !props.busy;
+}
+function dragLeave(event: DragEvent) {
+  if (!pane.value?.contains(event.relatedTarget as Node | null)) overRail.value = false;
+}
+function dropMaterial(event: DragEvent) {
+  const source = railSource.value;
+  if (!source) return;
+  event.preventDefault();
+  event.stopPropagation();
+  overRail.value = false;
+  const target = parseMaterial(source.kind === 'github' ? `https://github.com/${source.repo.fullName}` : source.video.url);
+  if (!target || target.kind !== source.kind) {
+    warn(source.kind === 'bili' ? '这条视频缺少 BV 号，请粘贴完整的 BV 视频链接。' : '无法识别仓库地址。');
+    return;
+  }
+  addMaterial(target);
+}
 function paste(event: ClipboardEvent) {
   const target = parseMaterial(event.clipboardData?.getData('text/plain') || '');
   if (target) {
     event.preventDefault();
-    if (busy.value) return;
-    choose(target.kind);
-    void save(target.kind, target);
+    addMaterial(target);
   } else if (Array.from(event.clipboardData?.items || []).some(entry => entry.type.startsWith('image/'))) {
     event.preventDefault();
     if (busy.value) return;
@@ -126,7 +161,7 @@ function dragMaterial(event: DragEvent) {
   const link = active.value;
   if (!link || busy.value) { event.preventDefault(); return; }
   if (link.kind === 'github') dragRepository(event, { full_name: link.name, description: preview.value?.title });
-  else dragVideo(event, { bvid: link.name, title: preview.value?.title, cover: preview.value?.cover });
+  else dragVideo(event, { bvid: link.name, url: link.url, title: preview.value?.title, cover: preview.value?.cover });
 }
 async function open() {
   const link = active.value, data = preview.value;
@@ -147,6 +182,7 @@ async function open() {
   <div ref="pane" class="bk-slot-note" :class="{ 'has-image': page === 'snapshot' && hasImage }"
     tabindex="0" role="group" :aria-label="`${item.title} · ${labels[page]}，滚轮或上下键切换，Ctrl+V 粘贴`"
     :aria-busy="busy || loading" :data-material-page="page"
+    @dragover="dragOver" @dragleave="dragLeave" @drop="dropMaterial"
     @pointerdown.stop @paste.stop="paste" @wheel.stop="wheel"
     @touchstart.passive="touchY = $event.touches[0].clientY" @touchend="swipe"
     @keydown.up.prevent.stop="step(-1)" @keydown.down.prevent.stop="step(1)">
@@ -166,10 +202,16 @@ async function open() {
           <small>{{ preview?.detail || 'GitHub' }}</small>
         </template>
       </button>
-      <span v-else class="material-empty">{{ labels[page] }}<br />Ctrl+V 粘贴链接</span>
+      <span v-else class="material-empty">{{ labels[page] }}<br />从挂架拖入或 Ctrl+V 粘贴</span>
       <button v-if="active" type="button" class="material-remove" :aria-label="`移除${labels[page]}`" :title="`移除${labels[page]}`" :disabled="busy || props.busy" @click.stop="save(active.kind, null)"><AppIcon name="close" :size="11" /></button>
-      <span v-if="pending || loading" class="material-spinner" role="status"><AppIcon name="refresh" :size="14" spin />{{ pending ? '保存中…' : '加载中…' }}</span>
     </template>
+    </div>
+    <div v-if="busy || loading" class="bk-image-progress" role="status" aria-live="polite">
+      <AppIcon name="refresh" :size="18" spin />
+      <span>{{ busy ? '处理中…' : '加载中…' }}</span>
+    </div>
+    <div v-if="overRail && railSource" class="material-drop">
+      松开{{ filled(railSource.kind) ? '替换' : '添加' }}{{ labels[railSource.kind] }}
     </div>
     <nav class="material-dots" aria-label="切换资料">
       <button v-for="key in pages" :key="key" type="button" :class="{ filled: filled(key) }" :aria-current="page === key ? 'true' : undefined"
@@ -193,10 +235,32 @@ async function open() {
 .material-link span, .material-link small { font-size:11px; color:var(--muted); }
 .bili { align-items:center; padding:0; }
 .bili img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-.bili strong, .bili :deep(.lw-app-icon), .material-spinner, .material-remove { background:var(--panel); color:var(--text); border-radius:6px; padding:4px; }
+.bili strong, .bili :deep(.lw-app-icon), .material-remove { background:var(--panel); color:var(--text); border-radius:6px; padding:4px; }
 .bili :deep(.lw-app-icon) { position:relative; border-radius:50%; }
 .bili strong { position:absolute; bottom:4px; left:5px; right:24px; white-space:nowrap; display:block; text-overflow:ellipsis; font-size:11px; }
 .material-remove { position:absolute; top:5px; left:5px; display:grid; border:1px solid var(--border); cursor:pointer; opacity:0; }
 .bk-slot-note:hover .material-remove, .material-remove:focus-visible { opacity:1; }
-.material-spinner { position:absolute; display:flex; align-items:center; gap:4px; font-size:11px; pointer-events:none; }
+.bk-image-progress {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.material-drop {
+  position:absolute; inset:0; z-index:4; display:grid; place-items:center; pointer-events:none;
+  background:var(--panel); color:var(--text); border:2px dashed var(--window-focus-color);
+  border-radius:inherit; font-size:12px;
+}
 </style>

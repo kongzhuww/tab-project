@@ -6,7 +6,8 @@
           v-for="proj in projects"
           :key="proj.id"
           type="button"
-          class="todoist-project-tab"
+          class="todoist-project-tab" draggable="true"
+          @dragstart.stop="dragReference($event, {kind:'todoist', id:proj.id, title:proj.name}, 'Todoist 项目')"
           :class="{ active: String(proj.id) === String(activeProjectId) }"
           @click="$emit('switch-project', proj.id)"
         >
@@ -47,6 +48,7 @@
 
 <script setup lang="ts">
 import { t } from "../i18n";
+import { dragReference } from "../layout/hanging-rail";
 import { AppIcon } from "../sdk/ui";
 import type { TodoistProjectOption } from "./task-list-store";
 

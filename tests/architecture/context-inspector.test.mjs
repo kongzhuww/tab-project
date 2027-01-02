@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { loadTsModule } from '../helpers/load-ts.mjs';
 
 const { inspectInput, inspectMcp } = await loadTsModule('src/ai-workspace/context-inspector.ts');
-const { messageWithArticles } = await loadTsModule('src/ai-workspace/session-content.ts');
-const { messageWithResources } = await loadTsModule('src/ai-workspace/resource-content.ts');
+const { composeMessage, retrievalExcerpts } = await loadTsModule('src/ai-workspace/session-content.ts');
 const { buildSessionTelemetry, formatTelemetryReport } = await loadTsModule('src/ai-workspace/token-hud.ts');
 const input = (text, extra = {}) => inspectInput({ native:true, queue:false, retrievalOpen:false, selected:[], draft:{text, articles:[], resources:[]}, ...extra });
 
@@ -14,10 +13,15 @@ test('estimate uses actual article, resource and retrieval wrappers without disp
     {kind:'github', title:'repo', visibility:'private', includeText:true, text:'private-readme'},
     {kind:'bilibili', title:'clip', includeText:false, text:'private-subtitles'},
   ];
-  const selected = [{module:'bookmarks',title:'bookmark',untrustedExcerpt:'private-excerpt'}];
-  const plan = input('', {draft:{text:'  private-draft  ', articles, resources}, selected});
-  const actual = messageWithResources(messageWithArticles('private-excerpt\n\nprivate-draft', articles), resources);
-  assert.equal(plan.chars, actual.length);
+  const selected = [{module:'bookmarks',title:'bookmark',untrustedExcerpt:'private-excerpt'}, {module:'notes',untrustedExcerpt:' '}];
+  const draft = {text:'  private-draft  ', articles, resources, materials:[{title:'file',markdown:'private-material'}]};
+  const plan = input('', {draft, selected});
+  const {outgoing,history} = composeMessage(draft, retrievalExcerpts(selected), '');
+  assert.equal(plan.chars, outgoing.length);
+  assert.ok(outgoing.startsWith('private-excerpt\n\nprivate-draft'));
+  assert.match(outgoing,/private-summary[\s\S]*private-readme[\s\S]*private-material$/);
+  assert.doesNotMatch(outgoing,/private-subtitles/);
+  assert.equal(history,'private-draft\n\n（已附 5 份素材）');
   assert.match(plan.warnings.join(), /私有/);
   assert.match(plan.rows.at(-1).items[0], /含 README/);
   assert.match(plan.rows.at(-1).items[1], /仅元数据/);

@@ -10,7 +10,8 @@ import type {
 } from "../todoist/task-list-store";
 import { createTodoistChangeChannel } from "../todoist/change-channel";
 import { TodoistApiError, todoistHttpError } from "../todoist/api-error";
-import { TODOIST_TOKEN_KEY } from "../todoist/settings-keys";
+import { TODOIST_ACTIVE_PROJECT_ID_KEY, TODOIST_TOKEN_KEY } from "../todoist/settings-keys";
+import type { TodoistWorkspaceView } from "../todoist/workspace";
 import { storageCache } from "./storage-cache.service";
 import {
   formatDueText,
@@ -23,6 +24,7 @@ import {
   type TodoistTimedTask,
   type TodoistTimerSnapshot
 } from "../todoist/task-mapping";
+import { FILE_ORIGIN, todoistFileUrl, type TaskComment } from "../todoist/task-images";
 import { uploadTodoistFile } from "../todoist/file-upload";
 import { deadlineSignal } from "../core/http-timeout";
 import {
@@ -98,8 +100,7 @@ export interface TodoistWorkspaceData {
 }
 
 export { TODOIST_TIMED_TASKS_KEY, TODOIST_TIMER_DURATION_KEY, TODOIST_WORKSPACE_CACHE_KEY };
-export { TODOIST_TOKEN_KEY } from "../todoist/settings-keys";
-export const TODOIST_ACTIVE_PROJECT_ID_KEY = "todoistActiveProjectIdV1";
+export { TODOIST_TOKEN_KEY, TODOIST_ACTIVE_PROJECT_ID_KEY };
 
 export class TodoistService {
   private static instance: TodoistService;
@@ -153,9 +154,9 @@ export class TodoistService {
         this.sessionEpoch += 1;
         this.token = nextToken;
       }
-      if (res[TODOIST_ACTIVE_PROJECT_ID_KEY]) {
-        this.activeProjectId = String(res[TODOIST_ACTIVE_PROJECT_ID_KEY]);
-      }
+      // 空字符串是明确清空；只有旧版本缺少该键时才沿用本地镜像。
+      const project = res[TODOIST_ACTIVE_PROJECT_ID_KEY];
+      if (typeof project === "string" || typeof project === "number") this.activeProjectId = String(project);
     }
     return this.token;
   }
@@ -165,7 +166,7 @@ export class TodoistService {
     if (typeof localStorage !== "undefined") {
       try { localStorage.setItem("todoist_active_project_id", this.activeProjectId); } catch {}
     }
-    if (hasExtensionLocalStorage() && this.activeProjectId) {
+    if (hasExtensionLocalStorage()) {
       const value = this.activeProjectId;
       void stateHooks.withWrite(async () => { await writeExtensionStorage({ [TODOIST_ACTIVE_PROJECT_ID_KEY]: value }); })
         .catch(() => console.warn("[Todoist] Project preference persistence failed."));
@@ -346,7 +347,7 @@ export class TodoistService {
   }
 
   public getFastSnapshot(
-    view: "inbox" | "today" | "projects" = "inbox",
+    view: TodoistWorkspaceView = "inbox",
     targetProjectId?: string
   ): TodoistWorkspaceData | null {
     if (this.workspaceCacheInvalidated) return null;
@@ -378,7 +379,7 @@ export class TodoistService {
   }
 
   public async getCachedWorkspaceData(
-    view: "inbox" | "today" | "projects" = "inbox",
+    view: TodoistWorkspaceView = "inbox",
     targetProjectId?: string
   ): Promise<TodoistWorkspaceData | null> {
     const key = this.getWorkspaceCacheKey(view, targetProjectId);
@@ -395,7 +396,7 @@ export class TodoistService {
   }
 
   public async loadWorkspaceData(
-    view: "inbox" | "today" | "projects" = "inbox",
+    view: TodoistWorkspaceView = "inbox",
     targetProjectId?: string,
     force = false,
     signal?: AbortSignal
@@ -424,7 +425,7 @@ export class TodoistService {
   }
 
   public async fetchWorkspaceDataOnline(
-    view: "inbox" | "today" | "projects" = "inbox",
+    view: TodoistWorkspaceView = "inbox",
     targetProjectId?: string,
     signal?: AbortSignal,
     options: { force?: boolean } = {}
@@ -896,23 +897,54 @@ export class TodoistService {
   }
 
   /**
-   * 获取指定任务的全部评论与文件附件列表
+   * 评论按页返回；首屏之外的旧附件同样可能需要更新签名。
    */
-  public async getComments(taskId: string, signal?: AbortSignal): Promise<Array<{
-    id: string;
-    task_id: string;
-    content: string;
-    posted_at: string;
-    attachment?: {
-      file_name: string;
-      file_size: number;
-      file_type: string;
-      file_url: string;
-      upload_state: string;
-    };
-  }>> {
-    const res = await this.api<any>(`/comments?task_id=${encodeURIComponent(taskId)}`, { signal });
-    return todoistResults(res);
+  public async getComments(taskId: string, signal?: AbortSignal): Promise<TaskComment[]> {
+    const comments: TaskComment[] = [];
+    if (!this.token) await this.initToken();
+    const epoch = this.sessionEpoch;
+    const query = new URLSearchParams({ task_id: taskId, limit: "100" });
+    const cursors = new Set<string>();
+    for (let page = 0; page < 5; page++) {
+      const res = await this.api(`/comments?${query}`, { signal });
+      if (epoch !== this.sessionEpoch) throw new TodoistApiError("configuration");
+      comments.push(...todoistResults<TaskComment>(res));
+      const cursor = res?.next_cursor;
+      if (!cursor || typeof cursor !== "string" || cursors.has(cursor)) break;
+      cursors.add(cursor);
+      query.set("cursor", cursor);
+    }
+    return comments;
+  }
+
+  // 仅此文件站接收认证。使用浏览器原生 fetch，跨源重定向到 CDN 时由浏览器移除 Authorization。
+  public async readTaskImage(raw: string, signal: AbortSignal): Promise<Blob> {
+    const url = todoistFileUrl(raw);
+    if (url?.origin !== FILE_ORIGIN) throw new Error("非 Todoist 文件地址");
+    signal.throwIfAborted();
+    if (!this.token) await this.initToken();
+    const epoch = this.sessionEpoch;
+    const token = await this.loadAccountToken();
+    signal.throwIfAborted();
+    if (!token || epoch !== this.sessionEpoch || token !== this.token) throw new TodoistApiError("configuration");
+    const deadline = deadlineSignal(15000, { parent: signal });
+    try {
+      const response = await fetch(url.href, {
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", signal: deadline.signal
+      });
+      if (!response.ok || !todoistFileUrl(response.url) ||
+          Number(response.headers.get("content-length")) > 32 * 1024 * 1024) {
+        await response.body?.cancel();
+        throw new Error("附件下载失败");
+      }
+      const blob = await response.blob();
+      if (!blob.size || blob.size > 32 * 1024 * 1024 || !/^image\//i.test(blob.type) ||
+          this.sessionEpoch !== epoch || token !== this.token) throw new Error("附件不可用");
+      return blob;
+    } finally {
+      deadline.dispose();
+    }
   }
 
   /**

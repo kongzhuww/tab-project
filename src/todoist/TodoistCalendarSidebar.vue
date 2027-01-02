@@ -131,15 +131,10 @@
             </div>
 
             <!-- 🖼️ 若任务附带照片，在日历卡片下方直接展示小缩略图 -->
-            <div
-              v-if="item.thumbUrl"
-              class="todoist-cal-thumb-box"
-              :title="t('todoist.calendar.viewPhoto')"
-              @click.stop="images.open({ source: item.thumbUrl, title: item.content })"
-            >
-              <img :src="item.thumbUrl" class="todoist-cal-thumb-img" :alt="t('todoist.calendar.taskPhoto')" loading="lazy" />
+            <TodoistImage v-if="item.thumbUrl" class="todoist-cal-thumb-box"
+              :task-id="item.id" :url="item.thumbUrl" :name="item.content" :title="t('todoist.calendar.viewPhoto')">
               <span class="todoist-cal-thumb-tag">{{ t('todoist.calendar.photoTag') }}</span>
-            </div>
+            </TodoistImage>
           </div>
         </template>
       </div>
@@ -151,7 +146,7 @@
 import { onMounted, onUnmounted, watch } from "vue";
 import { todoistModuleState } from "./module-state";
 import { calendarService } from "../services/calendar.service";
-import { images } from "../sdk/images";
+import TodoistImage from "./TodoistImage.vue";
 import {
   todoistCalendarSidebarState,
   todoistCalendarSidebarController,

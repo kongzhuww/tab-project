@@ -3,8 +3,7 @@ import { computed, defineAsyncComponent, ref } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import HomeGitHubStarsBoard from "./HomeGitHubStarsBoard.vue";
 import { clockState } from "../clock/store";
-import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
-import { getWidgetSkin } from "../modules/widget-skin-store";
+import { getHomeWidgetFontFamily, getWidgetSkin } from "../modules/widget-appearance";
 import { getGlassSurfaceProps } from "../toolkit";
 
 const props = defineProps<{

@@ -6,10 +6,9 @@ import {
   homePrefsState
 } from "../../src/launcher/home-prefs-state.ts";
 
-test("home-siren widget is registered in hero grid and defaults off", async () => {
-  const heroGrid = await readFile("src/launcher/hero-grid.ts", "utf8");
-  assert.match(heroGrid, /"home-siren":\s*"siren"/);
-  assert.match(heroGrid, /\bsiren:\s*"home-siren"/);
+test("home-siren widget is registered in hero grid and defaults off", () => {
+  assert.equal(HERO_COMPONENT_SPECS.siren.marketId, "home-siren");
+  assert.equal(HERO_COMPONENT_SPECS.siren.prefKey, "showHomeSiren");
   assert.equal(HERO_COMPONENT_SPECS.siren.label, "莱茵唱片");
   assert.equal(HERO_COMPONENT_SPECS.siren.defaultSize.cols, 4);
   assert.equal(HERO_COMPONENT_SPECS.siren.defaultSize.rows, 3);

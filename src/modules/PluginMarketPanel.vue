@@ -5,6 +5,7 @@ import ExternalWebPluginsSection from "./ExternalWebPluginsSection.vue";
 import { openWidgetSettings } from "./widget-settings-store";
 import { pluginMarketController, PLUGIN_CATALOG, type StoreItemKind } from "./market-store";
 import { enterHeroGridEditMode, startAddHeroWidget } from "../launcher/hero-placement-store";
+import { getHeroComponentDefaultSpec } from "../launcher/home-prefs-state";
 import { WIDGET_MARKET_TO_HERO_ID } from "../launcher/hero-grid";
 import { t } from "../i18n";
 
@@ -114,11 +115,10 @@ function getItemAuthor(id: string, fallback: string): string {
 
 function getItemDesc(id: string, fallback: string): string {
   const key = `market.item.${id}.desc` as const;
-  try {
-    return t(key as any);
-  } catch {
-    return fallback;
-  }
+  const widget = WIDGET_MARKET_TO_HERO_ID[id];
+  const params = widget ? { size: getHeroComponentDefaultSpec(widget).shortLabel } : undefined;
+  const desc = t(key as any, params);
+  return desc === key ? fallback : desc;
 }
 
 function getItemDevNotice(id: string, fallback?: string): string | undefined {

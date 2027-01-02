@@ -1,4 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { retrievalExcerpts } from "./session-content";
 import {
   estimateResourceContextTokens,
   onAiRetrievalRevoked,
@@ -34,7 +35,7 @@ export interface ResolveRetrievalSendInput {
 }
 
 export type ResolveRetrievalSendResult =
-  | { ok: true; contextBlock: string }
+  | { ok: true; excerpts: string[] }
   | { ok: false; notice?: string };
 
 export function useResourceRetrieval(options: UseResourceRetrievalOptions) {
@@ -134,7 +135,7 @@ export function useResourceRetrieval(options: UseResourceRetrievalOptions) {
   async function resolveContextForSend(input: ResolveRetrievalSendInput): Promise<ResolveRetrievalSendResult> {
     const selectedSnapshotItems = [...selectedRetrievalItems.value];
     if (selectedSnapshotItems.length === 0) {
-      return { ok: true, contextBlock: "" };
+      return { ok: true, excerpts: [] };
     }
 
     const staged: StagedAiResourceContext = {
@@ -221,13 +222,7 @@ export function useResourceRetrieval(options: UseResourceRetrievalOptions) {
     if (resolvedExcerpts.truncated) {
       retrievalNotice.value = `已按上限截断超额正文（最终附带约 ${resolvedExcerpts.estimatedTokens} tokens）。`;
     }
-    const chosenBlocks = resolvedExcerpts.results
-      .map((item) => item.untrustedExcerpt)
-      .filter((block): block is string => Boolean(block));
-    return {
-      ok: true,
-      contextBlock: chosenBlocks.length > 0 ? `${chosenBlocks.join("\n\n")}\n\n` : "",
-    };
+    return { ok: true, excerpts: retrievalExcerpts(resolvedExcerpts.results) };
   }
 
   return {

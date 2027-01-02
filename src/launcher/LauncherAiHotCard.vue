@@ -2,8 +2,7 @@
 import { ref, onMounted, onBeforeUnmount, computed } from "vue";
 import { aihotViewerController } from "../viewers/store";
 import { clockState } from "../clock/store";
-import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
-import { getWidgetSkin } from "../modules/widget-skin-store";
+import { getHomeWidgetFontFamily, getWidgetSkin } from "../modules/widget-appearance";
 import { getGlassSurfaceProps } from "../toolkit";
 import { withDeadlineSignal } from "../core/http-timeout";
 import { t, currentLanguage } from "../i18n";

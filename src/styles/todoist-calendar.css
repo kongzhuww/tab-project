@@ -390,11 +390,9 @@
   cursor: pointer;
 }
 
-.todoist-cal-thumb-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
+.todoist-cal-thumb-box.task-image {
+  width: calc(100% - 24px);
+  --task-image-fit: cover;
 }
 
 .todoist-cal-thumb-tag {

@@ -9,6 +9,8 @@ import { onImeEnter } from "../core/ime-keyboard";
 import { todoistService } from "../services/todoist.service";
 import { pluginMarketController } from '../modules/market-store';
 import { availableSidePanelViews, resolveEnabledSidePanelView } from './module-availability';
+import { parseGitHubTab } from "../github/page-target";
+import { biliVideoPage } from "./site-context";
 import type { TodoistColumnItem, TodoistTaskItem } from "../todoist/task-list-store";
 import {
   getActiveWebTab, isWebTab, loadLauncherPages,
@@ -656,8 +658,8 @@ function onWindowStorageChanged(event: StorageEvent) {
 }
 
 onMounted(() => {
-  window.addEventListener("pointerdown", closeBiliTabMenu);
-  window.addEventListener("keydown", onBiliMenuKeydown);
+  window.addEventListener("pointerdown", closeTabMenu);
+  window.addEventListener("keydown", onTabMenuKeydown);
   syncTheme();
   void refreshActiveTabInfo();
   void restorePersistedSidePanelViewTab().then((savedTab) => {
@@ -709,7 +711,8 @@ interface SpBiliPreviewMeta {
 }
 const biliPreviewCache = new Map<string, SpBiliPreviewMeta>();
 const hoveredBiliTab = ref<{ tab: PopupTab; bvid: string; meta: SpBiliPreviewMeta | null; top: number; left: number; width: number } | null>(null);
-const biliTabMenu = ref<{ tab: PopupTab; kind: "bili" | "github"; bvid?: string; repo?: string; x: number; y: number } | null>(null);
+type TabMenuTarget = { kind: "bili"; tab: PopupTab; bvid: string } | { kind: "github"; repo: string };
+const tabMenu = ref<(TabMenuTarget & { x: number; y: number }) | null>(null);
 const {
   expandedBiliSub,
   openSubtitle: openExpandedBiliSub,
@@ -718,11 +721,6 @@ const {
 } = useSidePanelSubtitle();
 let biliPreviewShowTimer: ReturnType<typeof setTimeout> | null = null;
 let biliPreviewHideTimer: ReturnType<typeof setTimeout> | null = null;
-
-function extractBiliBvid(url?: string): string {
-  const m = String(url || "").match(/bilibili\.com\/video\/(BV[0-9A-Za-z]+)/i);
-  return m ? m[1] : "";
-}
 
 function formatSpDuration(seconds: number): string {
   const s = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -735,7 +733,7 @@ function formatSpDuration(seconds: number): string {
 }
 
 function scheduleBiliPreview(tab: PopupTab, event: MouseEvent): void {
-  const bvid = extractBiliBvid(tab.url);
+  const bvid = biliVideoPage(tab.url)?.bvid;
   if (!bvid) return;
   if (biliPreviewHideTimer) { clearTimeout(biliPreviewHideTimer); biliPreviewHideTimer = null; }
   if (biliPreviewShowTimer) { clearTimeout(biliPreviewShowTimer); biliPreviewShowTimer = null; }
@@ -779,55 +777,30 @@ function clearBiliPreview(): void {
   }, 120);
 }
 
-const GITHUB_RESERVED_SEGMENTS = new Set([
-  "settings", "notifications", "explore", "trending", "topics", "search",
-  "marketplace", "sponsors", "login", "signup", "features", "pricing",
-  "orgs", "users", "issues", "pulls", "codespaces", "discussions",
-]);
-
-function extractGitHubRepo(url?: string): string {
-  const m = String(url || "").match(/^https?:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9_.-]{1,100})(?:[/?#]|$)/i);
-  if (!m) return "";
-  const owner = m[1];
-  const repo = m[2].replace(/\.git$/i, "");
-  if (GITHUB_RESERVED_SEGMENTS.has(owner.toLowerCase()) || repo === "." || repo === "..") return "";
-  return `${owner}/${repo}`;
-}
-
-function openBiliTabMenu(tab: PopupTab, event: MouseEvent): void {
-  const bvid = extractBiliBvid(tab.url);
-  if (bvid) {
-    event.preventDefault();
-    event.stopPropagation();
-    hoveredBiliTab.value = null;
-    biliTabMenu.value = {
-      tab,
-      kind: "bili",
-      bvid,
-      x: Math.max(8, Math.min(event.clientX, window.innerWidth - 136)),
-      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 52)),
-    };
-    return;
+function openTabMenu(tab: PopupTab, event: MouseEvent): void {
+  const video = biliVideoPage(tab.url);
+  let target: TabMenuTarget;
+  if (video) {
+    target = { kind: "bili", tab, bvid: video.bvid };
+  } else {
+    const page = parseGitHubTab(tab);
+    if (!page) return;
+    target = { kind: "github", repo: page.repo };
   }
-  const repo = extractGitHubRepo(tab.url);
-  if (repo) {
-    event.preventDefault();
-    event.stopPropagation();
-    hoveredBiliTab.value = null;
-    biliTabMenu.value = {
-      tab,
-      kind: "github",
-      repo,
-      x: Math.max(8, Math.min(event.clientX, window.innerWidth - 136)),
-      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 52)),
-    };
-  }
+  event.preventDefault();
+  event.stopPropagation();
+  hoveredBiliTab.value = null;
+  tabMenu.value = {
+    ...target,
+    x: Math.max(8, Math.min(event.clientX, window.innerWidth - 136)),
+    y: Math.max(8, Math.min(event.clientY, window.innerHeight - 52)),
+  };
 }
 
 async function locateGitHubRepoFromMenu(): Promise<void> {
-  const ctx = biliTabMenu.value;
-  if (!ctx || ctx.kind !== "github" || !ctx.repo) return;
-  closeBiliTabMenu();
+  const ctx = tabMenu.value;
+  if (ctx?.kind !== "github") return;
+  closeTabMenu();
   const target = ctx.repo.toLowerCase();
   try {
     const data = await readExtensionStorage(["ghStarredCache"]);
@@ -872,30 +845,30 @@ async function locateGitHubRepoFromMenu(): Promise<void> {
   }
 }
 
-function closeBiliTabMenu(): void {
-  biliTabMenu.value = null;
+function closeTabMenu(): void {
+  tabMenu.value = null;
 }
 
-function onBiliMenuKeydown(event: KeyboardEvent): void {
-  if (event.key === "Escape" && biliTabMenu.value) {
+function onTabMenuKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape" && tabMenu.value) {
     event.preventDefault();
     event.stopPropagation();
-    closeBiliTabMenu();
+    closeTabMenu();
   }
 }
 
 async function openBiliSubFromMenu(): Promise<void> {
-  const ctx = biliTabMenu.value;
-  if (!ctx || ctx.kind !== "bili" || !ctx.bvid || ctx.tab.id === undefined) return;
+  const ctx = tabMenu.value;
+  if (ctx?.kind !== "bili" || ctx.tab.id === undefined) return;
   const bvid = ctx.bvid;
   const title = ctx.tab.title || bvid;
-  closeBiliTabMenu();
+  closeTabMenu();
   await openExpandedBiliSub(ctx.tab.id, bvid, title);
 }
 
 onUnmounted(() => {
-  window.removeEventListener("pointerdown", closeBiliTabMenu);
-  window.removeEventListener("keydown", onBiliMenuKeydown);
+  window.removeEventListener("pointerdown", closeTabMenu);
+  window.removeEventListener("keydown", onTabMenuKeydown);
   if (biliPreviewShowTimer) clearTimeout(biliPreviewShowTimer);
   if (biliPreviewHideTimer) clearTimeout(biliPreviewHideTimer);
   cancelTodoistReads();
@@ -1099,11 +1072,11 @@ onUnmounted(() => {
                   <div
                     class="tab-tree-row"
                     :class="{ 'is-active-tab': tab.active, 'is-bili-sub-open': expandedBiliSub?.tabId === tab.id }"
-                    :title="extractBiliBvid(tab.url) ? '' : `${tab.title}\n${tab.url}`"
+                    :title="biliVideoPage(tab.url) ? '' : `${tab.title}\n${tab.url}`"
                     @click="handleSwitchTab(tab)"
                     @mouseenter="scheduleBiliPreview(tab, $event)"
                     @mouseleave="clearBiliPreview"
-                    @contextmenu="openBiliTabMenu(tab, $event)"
+                    @contextmenu="openTabMenu(tab, $event)"
                   >
                     <img
                       v-if="tab.favIconUrl && !tab.favIconUrl.startsWith('chrome://')"
@@ -1327,15 +1300,15 @@ onUnmounted(() => {
       </div>
 
       <div
-        v-if="biliTabMenu"
+        v-if="tabMenu"
         class="sp-bili-ctx-menu"
         role="menu"
-        :style="{ left: `${biliTabMenu.x}px`, top: `${biliTabMenu.y}px` }"
+        :style="{ left: `${tabMenu.x}px`, top: `${tabMenu.y}px` }"
         @pointerdown.stop
         @contextmenu.prevent.stop
       >
         <button
-          v-if="biliTabMenu.kind === 'bili'"
+          v-if="tabMenu.kind === 'bili'"
           type="button"
           class="sp-bili-ctx-item"
           role="menuitem"
@@ -1344,7 +1317,7 @@ onUnmounted(() => {
           字幕
         </button>
         <button
-          v-else-if="biliTabMenu.kind === 'github'"
+          v-else-if="tabMenu.kind === 'github'"
           type="button"
           class="sp-bili-ctx-item"
           role="menuitem"

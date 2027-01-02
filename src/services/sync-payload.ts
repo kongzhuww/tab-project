@@ -11,12 +11,15 @@ export const MAX_SAFE_SYNC_PAYLOAD_BYTES = 58 * 1024;
 /** Safe, value-free validation messages that may be shown to the user. */
 export class SyncBackupError extends Error {}
 
-const booleanKeys = new Set([
-  "showMotto", "showClock", "showSearch", "showWeather", "showSites", "showHomeGitHub", "allowSitesGithubOverlap", "showHomeNews", "showHomePlayer", "showHomeSiren", "showQuickSearchWallpaper", "showBili", "showTodo",
+// 只定义开关的值类型；是否允许同步仍由 sync-schema 的白名单决定。
+export const BOOLEAN_SETTING_KEYS = [
+  "experimentalHome", "showStartupAnimation", "pageTransitionEnabled",
+  "showMotto", "showClock", "showSearch", "showWeather", "showSites", "showHomeGitHub", "allowSitesGithubOverlap",
+  "showHomeNews", "showHomePlayer", "showHomeSiren", "showQuickSearchWallpaper", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
-  "showStartupAnimation", "pageTransitionEnabled", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "experimentalHome",
-  "dockAutoHide"
-]);
+  "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockAutoHide", "railAutoFold"
+] as const;
+const booleanKeys = new Set<string>(BOOLEAN_SETTING_KEYS);
 const arrayKeys = new Set([
   "bottomOrder", "searchIgnoredBookmarkFolders", "biliFollowingGroupsV1", "biliSubCustomChannelsV1", "biliRadioSeriesV1",
   "gh_my_repo_groups_v2", "heroBackgroundHistory",

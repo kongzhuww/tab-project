@@ -5,7 +5,7 @@ import { AppButton } from '../sdk/ui';
 import { pathKey, useNativeWorkspaces, workspaceName } from './native-workspaces';
 
 const props = defineProps<{ cwd: string; defaultCwd: string; picker: boolean; disabled: boolean; visible: boolean }>();
-const emit = defineEmits<{ select: [cwd: string] }>();
+const emit = defineEmits<{ select: [cwd: string]; memory: [] }>();
 const { pinned, recent, busy, error, load, togglePin, isPinned, select, cancel } = useNativeWorkspaces();
 const open = ref(false);
 const trigger = ref<HTMLButtonElement>();
@@ -18,7 +18,49 @@ const sections = computed(() => [
   { title: '最近使用', paths: recent.value },
 ]);
 
+// 目录面板跟随输入栏定位；只保留这一次展开的拖动偏移，不注册独立窗口。
+const offset = ref({ x: 0, y: 0 });
+let drag: { id: number; x: number; y: number } | undefined;
+function startDrag(event: PointerEvent) {
+  if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest('button')) return;
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  drag = { id: event.pointerId, x: event.clientX - offset.value.x, y: event.clientY - offset.value.y };
+}
+function moveDrag(event: PointerEvent) {
+  if (drag?.id !== event.pointerId) return;
+  position(event.clientX - drag.x, event.clientY - drag.y);
+}
+function endDrag(event: PointerEvent) {
+  if (drag?.id === event.pointerId) drag = undefined;
+}
+function position(x: number, y: number) {
+  const el = panel.value;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  const area = el.closest('.workspace-main')?.getBoundingClientRect();
+  const left = Math.max(0, area?.left ?? 0) + 8;
+  const top = Math.max(0, area?.top ?? 0) + 8;
+  const right = Math.min(innerWidth, area?.right ?? innerWidth) - rect.width - 8;
+  const bottom = Math.min(innerHeight, area?.bottom ?? innerHeight) - rect.height - 8;
+  const originX = rect.left - offset.value.x;
+  const originY = rect.top - offset.value.y;
+  offset.value = {
+    x: Math.max(left, Math.min(right, originX + x)) - originX,
+    y: Math.max(top, Math.min(bottom, originY + y)) - originY,
+  };
+}
+watch(panel, (el, _, cleanup) => {
+  if (!el) return;
+  const observer = new ResizeObserver(() => position(offset.value.x, offset.value.y));
+  observer.observe(el);
+  const area = el.closest('.workspace-main');
+  if (area) observer.observe(area);
+  cleanup(() => observer.disconnect());
+});
+
 function close(focus = false) {
+  drag = undefined;
   cancel();
   open.value = false;
   document.removeEventListener('pointerdown', outside, true);
@@ -32,9 +74,12 @@ async function toggle() {
   if (open.value) return close();
   const rect = trigger.value?.getBoundingClientRect();
   if (!rect) return;
-  const below = window.innerHeight - rect.bottom;
-  above.value = below < 380 && rect.top > below;
-  height.value = Math.max(120, Math.min(392, (above.value ? rect.top : below) - 28));
+  const area = trigger.value?.closest('.workspace-main')?.getBoundingClientRect();
+  const below = Math.min(innerHeight, area?.bottom ?? innerHeight) - rect.bottom;
+  const aboveSpace = rect.top - Math.max(0, area?.top ?? 0);
+  above.value = below < 380 && aboveSpace > below;
+  height.value = Math.max(120, Math.min(392, (above.value ? aboveSpace : below) - 28));
+  offset.value = { x: 0, y: 0 };
   input.value = '';
   open.value = true;
   document.addEventListener('pointerdown', outside, true);
@@ -57,8 +102,9 @@ onBeforeUnmount(() => close());
   <button ref="trigger" type="button" class="cwd-trigger" :title="cwd || '选择工作目录'" aria-label="选择工作目录" :aria-expanded="open" :disabled="disabled" @click="toggle" @keydown.esc.stop="close(true)">
     <AppIcon name="folder" :size="14" /><span>{{ cwd ? workspaceName(cwd) : '工作目录' }}</span><AppIcon name="chevron-down" :size="16" />
   </button>
-  <section v-if="open" ref="panel" class="cwd-panel" :class="{ above }" :style="{ maxHeight: `${height}px` }" aria-label="本机工作区" @keydown.esc.stop.prevent="close(true)">
-    <header>
+  <section v-if="open" ref="panel" class="cwd-panel" :class="{ above }" :style="{ maxHeight: `min(${height}px, calc(100dvh - 16px))`, translate: `${offset.x}px ${offset.y}px` }" aria-label="本机工作区" @keydown.esc.stop.prevent="close(true)">
+    <header @pointerdown="startDrag" @pointermove="moveDrag" @lostpointercapture="endDrag"
+      @pointerup="endDrag" @pointercancel="endDrag">
       <strong>{{ cwd ? '当前工作目录' : '工作目录' }}</strong>
       <button v-if="picker" type="button" class="browse" :disabled="busy" @click="choose()">
         <AppIcon name="folder" :size="14" />选择文件夹
@@ -66,6 +112,7 @@ onBeforeUnmount(() => close());
     </header>
     <div v-if="cwd" class="path-row current">
       <span class="location">{{ cwd }}</span>
+      <button type="button" class="pin memory-open" :disabled="busy" @click="close(true); emit('memory')">项目记忆</button>
       <button type="button" class="pin" :aria-pressed="isPinned(cwd)" :disabled="busy" @click="togglePin(cwd)">{{ isPinned(cwd) ? '取消固定' : '固定' }}</button>
     </div>
     <form @submit.prevent="choose(input)">
@@ -97,7 +144,8 @@ onBeforeUnmount(() => close());
 .cwd-panel.above { top:auto; bottom:calc(100% + 6px); }
 header,form,.path-row { display:flex; align-items:center; gap:7px; justify-content:space-between; }
 .path-row { border-radius:7px; }
-header { min-height:24px; }
+header { min-height:24px; cursor:grab; touch-action:none; user-select:none; position:sticky; top:-12px; background:var(--panel); }
+header:active { cursor:grabbing; }
 .browse { display:inline-flex; align-items:center; gap:5px; margin-right:-5px; color:var(--text); }
 .current { margin:4px 0 12px; }
 .location { min-width:0; line-height:1.5; overflow-wrap:anywhere; user-select:text; }

@@ -11,6 +11,7 @@
 import { sameSettingValue, cloneSettingValue, SettingsSaveUnconfirmedError } from "../settings/draft-values";
 import { mergeShortcutDraft, mergeIgnoredFolderDraft } from "../settings/entry-preferences";
 import { extractSyncPayload, type SyncPayloadResult } from "./sync.service";
+import { BOOLEAN_SETTING_KEYS } from "./sync-payload";
 import type { HeroBottomMatrixSizes, HeroGridPlacementsMap, HomeBottomModuleId, HomeSkinId } from "../launcher/home-prefs-state";
 import { normalizeFocusColor, WINDOW_FOCUS_STORAGE_KEY } from "../theme/focus-color";
 import { deadlineSignal } from "../core/http-timeout";
@@ -54,6 +55,7 @@ export interface GlobalSettingsConfig {
   showHomeMusicVisualizer: boolean;
   dockPosition?: "bottom" | "left" | "right" | "top";
   dockAutoHide?: boolean;
+  railAutoFold?: boolean;
   customAvatarUrl?: string;
   bottomOrder?: HomeBottomModuleId[];
   bottomMatrixSizes?: HeroBottomMatrixSizes;
@@ -76,14 +78,10 @@ export const GLOBAL_SETTINGS_KEYS: (keyof GlobalSettingsConfig)[] = [
   "homeSkin", "experimentalHome", "displaySize", "city", "showMotto", "showClock", "showSearch", "showWeather", "showSites", "showHomeGitHub", "allowSitesGithubOverlap", "showHomeNews", "showHomePlayer", "showHomeSiren", "showQuickSearchWallpaper", "sitesTransparency", "githubTransparency", "weatherTransparency", "newsTransparency", "playerTransparency", "showBili", "showTodo",
   "showLeftNavigation", "showNavBall", "showBookmarkPanel", "showBookmarkFoldersTop",
   "showStartupAnimation", "startupAnimationStyle", "pageTransitionEnabled", "pageTransitionStyle", "singleNewTab", "enableQuickSearch",
-  "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockPosition", "dockAutoHide", "bottomOrder", "bottomMatrixSizes", "heroGridPlacements", "liquidGlass", "sceneFrame", "windowFocusColor"
+  "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockPosition", "dockAutoHide", "railAutoFold", "bottomOrder", "bottomMatrixSizes", "heroGridPlacements", "liquidGlass", "sceneFrame", "windowFocusColor"
 ];
 
-export const SETTINGS_TOGGLE_KEYS: (keyof GlobalSettingsConfig)[] = [
-  "experimentalHome", "showStartupAnimation", "pageTransitionEnabled", "showMotto", "showClock", "showSearch", "showWeather", "showSites", "showHomeGitHub", "allowSitesGithubOverlap", "showHomeNews", "showHomePlayer", "showHomeSiren", "showQuickSearchWallpaper", "showBili",
-  "showTodo", "showLeftNavigation", "showNavBall", "showBookmarkPanel",
-  "showBookmarkFoldersTop", "singleNewTab", "enableQuickSearch", "autoOpenSideDrawerOnAiNav", "showHomeMusicVisualizer", "dockAutoHide"
-];
+export const SETTINGS_TOGGLE_KEYS: readonly (keyof GlobalSettingsConfig)[] = BOOLEAN_SETTING_KEYS;
 
 export const SHORTCUT_STORAGE_KEY = "customShortcuts";
 export const CUSTOM_AVATAR_STORAGE_KEY = "customNewtabAvatar";

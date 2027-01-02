@@ -4,15 +4,16 @@ import { AppIcon, AppModalShell, AppSwitch } from "../sdk/ui";
 import { hasExtensionLocalStorage, readExtensionStorage, writeExtensionStorage } from "../core/storage-repo";
 import WidgetTypographySettings from "../clock/WidgetTypographySettings.vue";
 import HomeSkinPicker from "./HomeSkinPicker.vue";
-import { getWidgetSkin } from "./widget-skin-store";
+import { getWidgetSkin } from "./widget-appearance";
 import MottoWidgetSettings from "../clock/MottoWidgetSettings.vue";
 import type { HomeStyleTarget } from "../clock/store";
-import type { HomeWidgetFontId } from "./widget-font-store";
+import { t } from "../i18n";
 import { activeWidgetSettingsId as widgetId, closeWidgetSettings } from "./widget-settings-store";
 import SettingsSearchSlots from "../settings/SettingsSearchSlots.vue";
 import SearchBookmarkFilter from "./SearchBookmarkFilter.vue";
 import SettingsRssSection from "../settings/SettingsRssSection.vue";
 import { clampTransparencyPercent } from "../settings/settings-helpers";
+import type { HomeWidgetId } from "../launcher/home-prefs-state";
 import { homePrefsState, setAllowSitesGithubOverlap } from "../launcher/home-prefs.store";
 import type { IconName } from "../icons";
 import { weatherController } from "../weather/store";
@@ -25,9 +26,8 @@ type TransparencyKey =
   | "playerTransparency";
 
 const WIDGET_META: Record<
-  HomeWidgetFontId | "home-clock",
+  HomeWidgetId,
   {
-    title: string;
     subtitle: string;
     icon: IconName;
     transparencyKey?: TransparencyKey;
@@ -39,23 +39,19 @@ const WIDGET_META: Record<
   }
 > = {
   "home-motto": {
-    title: "标语组件",
     subtitle: "编辑问候语和历史标语",
     icon: "file-text",
   },
   "home-clock": {
-    title: "时钟组件",
     subtitle: "设置时钟字体、颜色和时区",
     icon: "clock",
     styleTarget: "clock",
   },
   "home-search": {
-    title: "搜索栏",
     subtitle: "管理书签过滤和搜索引擎",
     icon: "search",
   },
   "home-weather": {
-    title: "天气组件",
     subtitle: "设置气象城市和显示样式",
     icon: "cloud",
     styleTarget: "side",
@@ -63,7 +59,6 @@ const WIDGET_META: Record<
     supportsCity: true,
   },
   "home-player": {
-    title: "黑胶播放器",
     subtitle: "设置播放器样式与律动效果",
     icon: "headphones",
     styleTarget: "side",
@@ -71,13 +66,11 @@ const WIDGET_META: Record<
     supportsVisualizer: true,
   },
   "home-siren": {
-    title: "莱茵唱片",
     subtitle: "精简封面与切歌小组件",
     icon: "music",
     transparencyKey: "playerTransparency",
   },
   "home-sites": {
-    title: "书签看板",
     subtitle: "设置书签看板的显示样式",
     icon: "bookmark",
     styleTarget: "bottom",
@@ -85,7 +78,6 @@ const WIDGET_META: Record<
     supportsOverlap: true,
   },
   "home-github": {
-    title: "星标看板",
     subtitle: "设置 GitHub 星标看板的显示样式",
     icon: "github",
     styleTarget: "bottom",
@@ -93,7 +85,6 @@ const WIDGET_META: Record<
     supportsOverlap: true,
   },
   "home-aihot": {
-    title: "AI HOT 资讯卡片",
     subtitle: "管理订阅和首页卡片样式",
     icon: "link",
     styleTarget: "bottom",
@@ -101,7 +92,6 @@ const WIDGET_META: Record<
     supportsRss: true,
   },
   "home-todo": {
-    title: "Todoist 待办卡片",
     subtitle: "设置待办卡片的显示样式",
     icon: "check",
     styleTarget: "bottom",
@@ -112,8 +102,11 @@ const widgetKey = computed(() => {
   const id = widgetId.value;
   return id && Object.prototype.hasOwnProperty.call(WIDGET_META, id) ? id as keyof typeof WIDGET_META : undefined;
 });
-const meta = computed(() => widgetKey.value ? WIDGET_META[widgetKey.value] : undefined);
-const isOpen = computed(() => Boolean(widgetId.value && meta.value));
+const meta = computed(() => {
+  const id = widgetKey.value;
+  return id ? { ...WIDGET_META[id], title: t(`market.item.${id}.title`) } : undefined;
+});
+const isOpen = computed(() => Boolean(meta.value));
 
 const transparencyValue = ref(6);
 const visualizerEnabled = ref(true);
@@ -226,7 +219,7 @@ async function saveCity(): Promise<void> {
       </div>
     </template>
 
-    <div v-if="meta" :key="meta.title" class="ws-body">
+    <div v-if="meta" :key="widgetKey" class="ws-body">
       <div v-if="meta.supportsOverlap" class="ws-section ws-row-card">
         <div class="ws-row-copy">
           <strong>共用看板位置</strong>

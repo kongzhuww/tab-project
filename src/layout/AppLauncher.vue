@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { fullscreenCardState } from "../core/fullscreen-card-state";
 import { vPageMotion } from "../core/page-motion";
-import { computed, onMounted, onUnmounted, reactive } from "vue";
+import { onMounted, onUnmounted, reactive } from "vue";
 import WeatherWidget from "../weather/WeatherWidget.vue";
 import HeroMotto from "../clock/HeroMotto.vue";
 import HeroClock from "../clock/HeroClock.vue";
@@ -14,26 +14,20 @@ import HeroLongPressRing from "../launcher/HeroLongPressRing.vue";
 import OrbitalStage from "../theme/packs/astra/OrbitalStage.vue";
 import { useHeroLayoutLongPress } from "../launcher/useHeroLayoutLongPress";
 import { homePrefsReady, homePrefsState } from "../launcher/home-prefs.store";
-import { getHeroComponentGridStyle, getHeroComponentSpan, heroPlacementState } from "../launcher/hero-placement-store";
-import { pluginMarketController } from "../modules/market-store";
+import {
+  getHeroComponentGridStyle, getHeroComponentSpan, heroPlacementState,
+  showBottomGithub, showBottomMedia, showBottomTodo,
+} from "../launcher/hero-placement-store";
 import { WallpaperService } from "../services/wallpaper.service";
 import { weatherState } from "../weather/store";
 import { getGlassSurfaceProps } from "../toolkit";
 import { hasExtensionLocalStorage, readExtensionStorage, watchLocalStorageKeys } from "../core/storage-repo";
 import { t } from "../i18n";
-import { getHomeWidgetFontFamily } from "../modules/widget-font-store";
-import { getWidgetSkin, widgetSkinsReady } from "../modules/widget-skin-store";
+import { getHomeWidgetFontFamily, getWidgetSkin, widgetSkinsReady } from "../modules/widget-appearance";
 
 const layoutLongPress = useHeroLayoutLongPress();
 const { longPressPointer, longPressIndicator } = layoutLongPress;
 const searchGlass = getGlassSurfaceProps({ active: true, radius: 18 });
-const isOverlapMerged = computed(() =>
-  Boolean(homePrefsState.allowSitesGithubOverlap && homePrefsState.showSites && homePrefsState.showHomeGitHub)
-);
-const showBottomGithub = computed(() => homePrefsState.showHomeGitHub && !isOverlapMerged.value);
-const showBottomMedia = computed(() => homePrefsState.showHomeNews);
-const showBottomTodo = computed(() => pluginMarketController.isInstalled("home-todo"));
-
 const transparency = reactive({
   sitesTransparency: 6,
   githubTransparency: 6,

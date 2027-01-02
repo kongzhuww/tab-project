@@ -9,12 +9,11 @@ import {
   getHeroComponentDefaultSpec,
   getHeroComponentMinSpan,
   getHeroWidgetPresets,
-  formatHeroMatrixSizeId,
+  clampHeroWidgetSize,
   homePrefsState,
   parseHeroMatrixSize,
-  setHeroWidgetMatrixSize,
+  setHeroWidgetGridGeometry,
   type HeroComponentId,
-  type HeroMatrixSizeId,
 } from "./home-prefs.store";
 import { getHeroComponentLabel } from "./hero-grid";
 import { enterHeroGridEditMode, getActiveHeroComponentIds } from "./hero-placement-store";
@@ -33,36 +32,25 @@ const conflictNotice = ref("");
 const defaultSpec = computed(() => getHeroComponentDefaultSpec(props.widgetId));
 const minSpan = computed(() => getHeroComponentMinSpan(props.widgetId));
 const presetOptions = computed(() => getHeroWidgetPresets(props.widgetId));
-const currentSize = computed<HeroMatrixSizeId>(
-  () => (homePrefsState.bottomMatrixSizes[props.widgetId] as HeroMatrixSizeId | undefined) || (defaultSpec.value.id as HeroMatrixSizeId)
-);
-const currentMeta = computed(
-  () => parseHeroMatrixSize(currentSize.value) || defaultSpec.value
+const currentMeta = computed(() =>
+  parseHeroMatrixSize(homePrefsState.bottomMatrixSizes[props.widgetId]) ?? defaultSpec.value
 );
 const customCols = ref(currentMeta.value.cols);
 const customRows = ref(currentMeta.value.rows);
 
-watch(
-  [open, currentMeta],
-  ([isOpen, meta]) => {
-    if (isOpen || meta) {
-      customCols.value = meta.cols;
-      customRows.value = meta.rows;
-    }
-  },
-  { immediate: true }
-);
+watch([open, currentMeta], ([, meta]) => {
+  customCols.value = meta.cols;
+  customRows.value = meta.rows;
+});
 
 async function applyCustomSize(): Promise<void> {
   const cols = Number(customCols.value);
   const rows = Number(customRows.value);
   if (!Number.isFinite(cols) || !Number.isFinite(rows)) return;
-  const clampedCols = Math.max(minSpan.value.cols, Math.min(HERO_MATRIX_MAX_COLS, Math.round(cols)));
-  const clampedRows = Math.max(minSpan.value.rows, Math.min(HERO_MATRIX_MAX_ROWS, Math.round(rows)));
-  const sizeId = formatHeroMatrixSizeId(clampedCols, clampedRows);
-  customCols.value = clampedCols;
-  customRows.value = clampedRows;
-  await selectSize(sizeId);
+  const size = clampHeroWidgetSize(props.widgetId, cols, rows);
+  customCols.value = size.cols;
+  customRows.value = size.rows;
+  await selectSize(size);
 }
 
 function close(): void {
@@ -81,9 +69,9 @@ function toggle(): void {
   open.value = true;
 }
 
-async function selectSize(size: HeroMatrixSizeId): Promise<void> {
+async function selectSize(size: { cols: number; rows: number }): Promise<void> {
   conflictNotice.value = "";
-  const res = await setHeroWidgetMatrixSize(props.widgetId, size, getActiveHeroComponentIds());
+  const res = await setHeroWidgetGridGeometry(props.widgetId, size, getActiveHeroComponentIds());
   if (!res.ok) {
     if (res.outOfBounds) {
       conflictNotice.value = "当前位置右侧空间不足，请先移动后再改尺寸";
@@ -144,9 +132,9 @@ function openGridMove(): void {
           :key="opt.id"
           type="button"
           class="hero-matrix-size-opt"
-          :class="{ active: currentSize === opt.id }"
-          :aria-pressed="currentSize === opt.id"
-          @click="selectSize(opt.id as HeroMatrixSizeId)"
+          :class="{ active: currentMeta.id === opt.id }"
+          :aria-pressed="currentMeta.id === opt.id"
+          @click="selectSize(opt)"
         >
           <b>{{ opt.shortLabel }}</b>
           <small>{{ opt.label.includes('自定义') ? `${opt.cols}列${opt.rows}行` : opt.label.split(' · ')[1] }}</small>
